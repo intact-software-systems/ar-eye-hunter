@@ -1,8 +1,11 @@
 import { browserCredentialStore } from '@shared-web/browser/auth/browser-credential-store.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
-import { isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
+import { isApiMutationRequestId } from '@shared/api/mutation/api-mutation-request.ts';
+import { isGuestInvitationVerifier, isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 
 import { readNightTitle, type NightGame } from './round.ts';
+
+export const gameNightCapacity = 6;
 
 export interface PendingGameNight {
     readonly kind: 'pending';
@@ -62,7 +65,9 @@ function toPendingGameNight(raw: string): PendingGameNight | undefined {
         return;
     }
     if (
-        !isApiJsonObject(saved) || typeof saved.requestId !== 'string' || !saved.requestId ||
+        !isApiJsonObject(saved) || !isApiMutationRequestId(saved.requestId) ||
+        !isGuestInvitationVerifier(saved.guestSecret) || !isGuestInvitationVerifier(saved.invitationSecret) ||
+        saved.capacity !== gameNightCapacity || saved.lifetimeMs !== undefined ||
         !isRoomGuestDisplayName(saved.displayName) ||
         !Array.isArray(saved.courtCapacities) || ![1, 2].includes(saved.courtCapacities.length) ||
         !saved.courtCapacities.every((capacity) => capacity === 2)
@@ -70,7 +75,7 @@ function toPendingGameNight(raw: string): PendingGameNight | undefined {
         return;
     }
     const title = readNightTitle(saved.displayName);
-    if (!title) {
+    if (!title || !isRoomGuestDisplayName(title.host)) {
         return;
     }
     return {

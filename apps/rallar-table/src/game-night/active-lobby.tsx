@@ -181,11 +181,13 @@ interface CourtProps extends EventActions {
 }
 
 function Court({ view, game, event, index, selection, select, ...actions }: CourtProps) {
+    const [interrupted, setInterrupted] = useState(false);
     const court = view.courts[index];
     const { groupId, occurrence, capacity, availableSeats } = court;
     const occupied = capacity - availableSeats;
     const visible = selection?.groupId === groupId && selection.occurrence === occurrence;
     const seated = view.offer?.deadline === null;
+    const connection = { game, event, lobbyId: view.lobby.groupId, groupId, occurrence, setInterrupted };
     return (
         <section className="night-court" aria-label={'Table ' + (index + 1)}>
             <div className="night-table">
@@ -195,28 +197,20 @@ function Court({ view, game, event, index, selection, select, ...actions }: Cour
             {visible && (
                 <RoundTable
                     key={selection.watch ? 'watch' : 'play'}
-                    {...selection}
-                    event={event}
-                    game={game}
-                    lobbyId={view.lobby.groupId}
+                    {...connection}
+                    watch={selection.watch}
                     onBack={() => select()}
                 />
             )}
             {occupied > 0 && view.isOrganizer && seated && view.offer.groupId !== groupId && (
-                <OtherTableStatus
-                    event={event}
-                    game={game}
-                    lobbyId={view.lobby.groupId}
-                    groupId={groupId}
-                    occurrence={occurrence}
-                />
+                <OtherTableStatus {...connection} />
             )}
             {occupied > 0 && (
                 <div className="night-actions">
                     {!seated && !visible && (
                         <button onClick={() => select({ groupId, occurrence, watch: true })}>Watch</button>
                     )}
-                    {view.isOrganizer && <ReleaseTable court={court} {...actions} />}
+                    {view.isOrganizer && <ReleaseTable court={court} interrupted={interrupted} {...actions} />}
                 </div>
             )}
         </section>

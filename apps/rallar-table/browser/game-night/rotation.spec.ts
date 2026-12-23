@@ -56,6 +56,10 @@ test('two queued watchers recover a lost move acknowledgement and rotate back af
     }
     await expect(bea.getByText('You won')).toBeVisible();
     await expect(cam.getByText('You lost')).toBeVisible();
+    await expect(bea.getByText(/host.*release.*Play next/i)).toBeVisible();
+    await bea.getByRole('button', { name: 'Back to lobby' }).click();
+    await expect(bea.getByRole('group', { name: 'Checkers board' })).toBeHidden();
+    await expect(bea.getByRole('button', { name: 'Resume seat' })).toBeEnabled();
     await expect(alex.getByText('Red won')).toBeVisible();
     await alex.getByRole('button', { name: 'Back to lobby' }).click();
     await expect(alex.getByRole('group', { name: 'Checkers board' })).toBeHidden();
@@ -212,6 +216,9 @@ test('namesakes keep separate turns through duplicate claims, reload and a confi
         await expect(player.getByText(/interrupted.*no winner/i)).toBeVisible();
         await expect(player.getByRole('button', { name: 'b4 red' })).toBeDisabled();
     }
+    await first.getByRole('button', { name: 'Back to lobby' }).click();
+    await first.getByRole('button', { name: 'Resume seat' }).click();
+    await expect(first.getByText(/interrupted.*no winner/i)).toBeVisible();
     await releaseTable(page);
     for (const player of [first, second]) {
         await expect(player.getByRole('button', { name: 'Play next' })).toBeEnabled();

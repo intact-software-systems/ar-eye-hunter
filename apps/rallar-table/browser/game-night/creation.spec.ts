@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-import { copyInvitation, createGameNight, openInvitation } from './guest-lobby.ts';
+import {
+    copyInvitation,
+    createGameNight,
+    openInvitation
+} from './guest-lobby.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
@@ -78,6 +82,35 @@ for (const state of ['cleared', 'replaced']) {
         }
     });
 }
+
+test('a damaged creation request offers discard instead of an impossible retry', async ({ page }) => {
+    await page.route('**/guest-events/requests/*', (route) => route.abort());
+    await createGameNight(page);
+    await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+    const store = '/@id/@shared-web/browser/auth/browser-credential-store.ts';
+    for (
+        const damage of [
+            { guestSecret: undefined },
+            { invitationSecret: undefined },
+            { requestId: 'short' },
+            { capacity: 3 },
+            { lifetimeMs: 0 }
+        ]
+    ) {
+        await page.evaluate(async ({ store, damage }) => {
+            const { browserCredentialStore } = await import(store);
+            const key = 'rallar.guest-event.create.' + JSON.stringify([location.origin, 'rallar-table', 'default']);
+            const saved = JSON.parse(await browserCredentialStore.read(key));
+            await browserCredentialStore.write(key, JSON.stringify({ ...saved, ...damage }));
+        }, { store, damage });
+        await createGameNight(page);
+        await expect(page.getByRole('alert')).toContainText(/discard/i);
+        await page.getByRole('button', { name: /Discard/ }).click();
+        await page.getByLabel('Display name').fill('Alex');
+        await page.getByRole('button', { name: 'Create' }).click();
+        await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+    }
+});
 
 test('explicit discard unblocks unsupported saved creation without erasing a replacement from another tab', async ({ page, context }) => {
     await page.goto('/');

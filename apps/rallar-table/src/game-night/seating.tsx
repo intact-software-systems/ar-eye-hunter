@@ -115,9 +115,10 @@ function SeatOffer({ view, game, offer, deadline, event, takeSeat, act, disabled
 
 interface ReleaseProps extends EventActions {
     readonly court: RoomEvent.View['courts'][number];
+    readonly interrupted: boolean;
 }
 
-export function ReleaseTable({ court, disabled, act }: ReleaseProps) {
+export function ReleaseTable({ court, interrupted, disabled, act }: ReleaseProps) {
     const [confirm, ask] = useState(false);
     if (!confirm) {
         return <button disabled={disabled} onClick={() => ask(true)}>Release table</button>;
@@ -133,9 +134,15 @@ export function ReleaseTable({ court, disabled, act }: ReleaseProps) {
     }
     return (
         <div>
-            <p>Give the table to the next pair? This ends any unfinished round without a winner.</p>
+            <p>
+                {interrupted
+                    ? 'End this round without a winner and give the table to the next pair?'
+                    : 'Give the table to the next pair? This ends any unfinished round without a winner.'}
+            </p>
             <div className="night-actions">
-                <button disabled={disabled} onClick={release}>Confirm release</button>
+                <button disabled={disabled} onClick={release}>
+                    {interrupted ? 'End interrupted round' : 'Confirm release'}
+                </button>
                 <button onClick={() => ask(false)}>Cancel</button>
             </div>
         </div>

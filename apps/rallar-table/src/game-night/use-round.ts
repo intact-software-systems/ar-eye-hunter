@@ -16,6 +16,7 @@ export interface RoundConnection extends RoundSelection {
     readonly lobbyId: string;
     readonly game: NightGame;
     readonly event: RallarRoomEvent;
+    setInterrupted(interrupted: boolean): void;
 }
 
 type RoundStatus = 'joining' | 'online' | 'pending' | 'offline' | 'denied' | 'gone';
@@ -25,7 +26,7 @@ interface RoundDisplay {
     setStatus(status: RoundStatus): void;
 }
 
-export function useRound({ game, lobbyId, groupId, occurrence, watch, event }: RoundConnection) {
+export function useRound({ game, lobbyId, groupId, occurrence, watch, event, setInterrupted }: RoundConnection) {
     const [view, update] = useState<RoundView>();
     const [status, setStatus] = useState<RoundStatus>('joining');
     const [attempt, reconnect] = useState(0);
@@ -33,13 +34,13 @@ export function useRound({ game, lobbyId, groupId, occurrence, watch, event }: R
     useEffect(() => {
         const ws = new WebSocket('/table-round');
         socket.current = ws;
-        connectRound(ws, { game, lobbyId, groupId, occurrence, watch, event }, { update, setStatus });
+        connectRound(ws, { game, lobbyId, groupId, occurrence, watch, event, setInterrupted }, { update, setStatus });
         return () => {
             socket.current = null;
             ws.onopen = ws.onmessage = ws.onclose = null;
             ws.close();
         };
-    }, [game, lobbyId, groupId, occurrence, watch, event, attempt]);
+    }, [game, lobbyId, groupId, occurrence, watch, event, setInterrupted, attempt]);
 
     function send(action?: readonly string[] | Action) {
         const ws = socket.current;
@@ -66,7 +67,7 @@ export function useRound({ game, lobbyId, groupId, occurrence, watch, event }: R
 
 function connectRound(
     ws: WebSocket,
-    { game, lobbyId, groupId, occurrence, watch, event }: RoundConnection,
+    { game, lobbyId, groupId, occurrence, watch, event, setInterrupted }: RoundConnection,
     { update, setStatus }: RoundDisplay
 ) {
     ws.onopen = () => ws.send(JSON.stringify({ ...credentials(), game, lobbyId, groupId, occurrence, watch }));
@@ -77,6 +78,7 @@ function connectRound(
             return;
         }
         update(next);
+        setInterrupted(next.interrupted);
         setStatus('online');
     };
     ws.onclose = ({ code }) => {

@@ -99,7 +99,8 @@ export function RoundTable(props: RoundTableProps) {
                     <History match={match} />
                 </>
             )}
-            {props.watch && <button onClick={props.onBack}>Back to lobby</button>}
+            {ended && !props.watch && <p>Once the host releases the table, choose Play next to queue again.</p>}
+            {(props.watch || ended) && <button onClick={props.onBack}>Back to lobby</button>}
             {!props.watch && match && !ended && (confirm
                 ? (
                     <>
@@ -109,7 +110,7 @@ export function RoundTable(props: RoundTableProps) {
                     </>
                 )
                 : <button onClick={() => setConfirm(true)}>Leave round</button>)}
-            {ended && <p>The host can now release the table for the next pair.</p>}
+            {ended && props.watch && <p>The host can now release the table for the next pair.</p>}
         </section>
     );
 }

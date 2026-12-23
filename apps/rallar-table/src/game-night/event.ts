@@ -19,6 +19,7 @@ import { readGameNightInvitation, type GameNightInvitation } from '../read-invit
 import { scope } from '../table-participants.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import {
+    gameNightCapacity,
     readCreationAttempt,
     type GameNightChoices,
     type InvalidCreation,
@@ -135,7 +136,7 @@ export async function hostGameNight(
     try {
         created = await creation.startEvent({
             displayName: nightTitle(choices.game, choices.displayName),
-            capacity: 6,
+            capacity: gameNightCapacity,
             courtCapacities: choices.twoTables ? [2, 2] : [2]
         }, signal);
     }

@@ -110,7 +110,7 @@ test('a seated successor rotates one table for queued watchers while the other g
     await expect(secondTable.getByRole('status')).toContainText('Round interrupted');
     await secondTable.getByRole('button', { name: 'Release table' }).click();
     const sent = bea.waitForRequest('**/event/requests/*');
-    await secondTable.getByRole('button', { name: 'Confirm release' }).click();
+    await secondTable.getByRole('button', { name: 'End interrupted round' }).click();
     const release = await sent;
     for (const watcher of [alex, finn]) {
         await expect(watcher.getByText('Your seat is ready at Table 2')).toBeVisible();

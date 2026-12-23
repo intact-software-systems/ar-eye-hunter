@@ -13,7 +13,6 @@ import {
     admit,
     copyInvitation,
     createGameNight,
-    releaseTable,
     takeSeat
 } from './guest-lobby.ts';
 
@@ -74,7 +73,8 @@ test('players still at the board can reopen the lobby after referee loss and see
             await expect(player.getByText(/interrupted.*no winner/i)).toBeVisible();
             await expect(player.getByRole('group', { name: 'Checkers board' })).toBeHidden();
         }
-        await releaseTable(page);
+        await page.getByRole('button', { name: 'Release table' }).click();
+        await page.getByRole('button', { name: 'End interrupted round' }).click();
         for (const player of players) {
             await takeSeat(player);
         }

@@ -28,9 +28,10 @@ separately from problems joining or playing.
    both players and watchers. An accepted move appears once. If you see
    **Round interrupted · no winner**, record it. In either case, leave Table 1
    in place until step 4.
-4. Time both rotations in steps 4 and 5 from **Confirm release** until the
-   next pair's first move. On Table 1, A chooses **Release table** and taps
-   **Confirm release** once. A and C choose **Take seat** when they receive
+4. Time both rotations in steps 4 and 5 from confirmation until the next
+   pair's first move. On Table 1, A chooses **Release table** and taps
+   **End interrupted round** if shown, otherwise **Confirm release**.
+   A and C choose **Take seat** when they receive
    their offers. Check the opening position and empty history. Read the seat labels
    to find Red. Play one move. Verify the previous pair cannot move. Table 2 should
    retain its first move and accept a reply. If an old release request is still
