@@ -10745,49 +10745,52 @@ Card G, a dead tab's message, asked on its own after the six:
 - Status: In force; the read at the send was decided by the orchestrator under the maintainer's delegation; the
   maintainer can change it
 - Other entries: found by D1238; keeps D568 and D1235 as they are
-- Fault: a room message with `outbox` fanout reached nobody from about two minutes after its room last changed, on one
-  API process as well as several. The sender was told `expired`, the listeners nothing.
+- Fault: a room message with `outbox` fanout did not reach members who were in the room and connected. The sender was
+  told `expired`, the listeners nothing. Two cases, both older than this work:
+  - On one process or several, from about two minutes after the room last changed: nobody.
+  - On several processes, from the moment a member joins: that member, until the list of the process that holds their
+    socket is replaced or runs out.
 - Reach:
   - Measured: a room topic declared with `fanout: "outbox"` in `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`. The setting is
     empty by default and nothing in `scripts/hosted-rallar` sets it. The hosted server's own environment was not seen.
-  - Measured as not affected: a room topic nobody declared. Its audience is named from a current read.
-  - Not affected on the default server: a room message published with `rallar.ws.publish` without named receivers. The
-    server names them from a current read (`readServerPublishAudience`), and the review ran that router. An earlier text
-    said otherwise and was wrong. A composition without that reader was not studied.
-  - Relic Hunters: no difference seen with and without the fix, one run each of over three minutes, read from the final
-    screenshots.
-- Cause, from source: the send picks receivers from the room list its process holds in memory, which is served only while
-  every presence lease in it runs. A heartbeat moves the lease in the database without a new revision, so nothing renewed
-  the list. The fault is older than #1205; the change that brought it was not looked for further.
-- Question, for the part that needs a read: "may I add one database read at the moment a send finds the room list
-  expired?"
+  - Measured as not affected by the first case: a room topic nobody declared. Its audience is named from a current read.
+- Cause, from source: the send picks receivers from the room list its process holds in memory. That list is served while
+  every presence lease in it runs. A heartbeat moves the lease in the database without a new revision, so nothing renews
+  the list. And a change replaces it only on the process whose worker runs the change; no other process is told.
+- Question: "may I add one database read at the moment a send finds the room list expired?"
 - Options:
   - A: "Add the read (my recommendation). It meets your condition: one read, at the send."
   - B: "Leave it out and state the case as a limit."
 - Decision, the orchestrator, 2026-12-23: "A, add the read (decided by me under the maintainer's delegation; it is a
-  read, not a write; changeable)."
-- Form:
-  - The list takes the current reads a process already makes, for a heartbeat's reply and at the dequeue. It takes one
-    when it is newer. At the same revision it takes one only when the list was not replaced while the read ran: then the
-    read is known to be the later of the two, so a late read brings nobody back. Two earlier rules compared leases
-    instead and could leave a room without receivers after leases had ended.
-  - A process that receives another's row makes no such read. When its list has expired it reads the room once, and only
-    when a session the row was admitted for has its socket open there. Rows that arrive during the read share it. A read
-    that fails or is too late makes the row retry, as any failed remote send does, so a session that already had it on
-    another process gets a second copy.
-- Figures, Chromium pages on PostgreSQL, a declared `outbox` topic, not kept as tests:
-  - 180 s, a message every 0.5 s, one and two processes, lost per listener: 122 of 360 on `main`, 0 of 360 with the first
-    part of the form.
-  - Three processes, all requests to one of them and only that one dequeuing, 240 s, a message every 2 s: 120 of 120 lost
-    with the first part alone, 0 of 120 with the read. This is a forced worst case.
-  - The read's cost over 600 s and 300 messages, all three dequeuing: 6 reads of 3 to 16 ms when all requests go to one
-    process, 0 reads when requests are spread in turn over the three. None of the 300 was lost in either.
-- Remaining gap, shown in a test probe, not in a run: when every lease of a room has ended and resumes at the same
-  revision while a slow read still sees the empty room, the slow read can win over a newer one. The room then has no
-  receivers on that process until its next read, at the latest the next heartbeat it serves. Ordering overlapping reads
-  by when they started would not be safe: the one that starts later can see the earlier state.
-- Code and tests: `group-state-snapshot-read-through-cache.ts`, `room-list-renewal.ts`; `quiet-room-list.test.ts`,
-  `quiet-room-row-delivery.test.ts`. They use an injected clock or an expired list instead of a two-minute wait.
-- Why no lane caught it: no lane keeps a room unchanged for two minutes while it sends on a declared `outbox` topic.
+  read, not a write; changeable)." Later the same day, on when it reads: "agreed, take the changed condition if the runs
+  lose nothing."
+- Form: before a send, the process looks at the sessions the message was admitted for whose socket is open there. If its
+  list does not name one of them, it reads the room once and sends to the receivers that read names. The result serves
+  that send only; the list and its rule are as before. Messages that arrive during a read share it, so they keep their
+  order. A read that fails or is too late makes the row retry, as any failed send does, so a session that already had the
+  message on another process can get a second copy.
+- Forms not taken, both built:
+  - Read only when the list has expired. It leaves the second case: a list from before the join has not expired.
+  - Let the list take the current reads a process already makes. It serves every room, needed a rule for which of two
+    reads is later, and three reviews in a row found a fault in that rule. It also changed ten existing assertions. This
+    form changes none.
+- Figures, PostgreSQL, a declared `outbox` topic, not kept as tests:
+  - Chromium, one and two processes, 180 s: 122 of 360 lost per listener on `main`. With this form, one process and
+    three, 240 s: 0 of 480.
+  - Chromium, three processes, one of them served no request and no queue, 240 s: 0 of 120 lost, 120 reads.
+  - Socket clients, three processes, a member who joined after the list was filled, 10 rounds of about 50 messages: that
+    member got nothing in 6 rounds on `main`, and every message in all 10 with this form.
+  - Socket clients, 32 members, 29 of them joining in under 6 s, 10 messages a second, two runs: 0 lost of about 9,930
+    copies sent at least 1 s after a join.
+- Cost: at most one read per message on each process with an admitted session's socket, 1 to 3 ms in the median and
+  26 ms at most. None while the list names everyone connected there. In a room that stays unchanged the list is not
+  renewed, so from about two minutes on every message costs that read.
+- A removed or banned member whose socket stays open got no copy of a message sent after the answer, and caused 1 and 2
+  reads in all.
+- Not part of this, seen on `main` too: a message sent within about 70 ms after a join was answered can miss that member.
+  The cause was not looked for.
+- Code and tests: `room-send-receivers.ts`, `queue-box-pub-sub-bridge.ts`; `quiet-room-row-delivery.test.ts`.
+- Why no lane caught it: no lane sends on a declared `outbox` topic to a room that has not changed for two minutes, or
+  to a member who joined through another process.
 - Database writes outside AppInbox: none.
 - Source: the implementing session's runs and the orchestrator's messages of 2026-12-23; #1296.

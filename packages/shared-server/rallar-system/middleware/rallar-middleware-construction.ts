@@ -111,7 +111,7 @@ export interface CreateRallarMiddlewareOptions {
     readonly readWsOutboxProducerProvenance?: WsOutboxProducerProvenanceReader;
     readonly readAuthenticatedConnectionScope: WsServerInboundConnectionScopeReader['readAuthenticatedConnectionScope'];
     readonly findGroupSnapshotByRef?: WsServerTargetResolutionOptions['findGroupSnapshotByRef'];
-    /** Reads the room's current state for a send whose room `findGroupSnapshotByRef` no longer finds. */
+    /** Reads the room's current state for a send to an admitted session that `findGroupSnapshotByRef` does not show. */
     readonly readCurrentGroupSnapshot?: RoomSendReceivers.Dependencies['readCurrentRoom'];
     readonly findClientSnapshotByRef?: WsServerTargetResolutionOptions['findClientSnapshotByRef'];
     readonly now?: WsServerTargetResolutionOptions['now'];

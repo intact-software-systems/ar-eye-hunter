@@ -77,7 +77,7 @@ export interface CreateQueueBoxPubSubOutboxPublisherOptions {
     readonly capturedRecipientEligibilityFilters?: Pick<WsCapturedRecipientEligibilityFilters, 'local' | 'socket'>;
     /** Bounds each re-check's read; background timers by default. */
     readonly timers?: Timers;
-    /** Absent, a room row finds no receivers here once this process's room list has run out. */
+    /** Absent, a room row reaches only the sessions this process's room list names. */
     readonly roomSendReceivers?: RoomSendReceivers;
 }
 
