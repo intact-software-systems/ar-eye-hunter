@@ -1,5 +1,6 @@
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { createPSqlNewerWsConnectionReader } from '@shared-server/rallar-system/client-state/connection-holder/postgres/create-p-sql-newer-ws-connection-reader.ts';
+import { installRouteRuleView } from '@shared-server/rallar-system/websocket/session-route/route-rule-experiment.ts';
 import { SessionRouteHandover } from '@shared-server/rallar-system/websocket/session-route/session-route-handover.ts';
 import { SessionRouteView } from '@shared-server/rallar-system/websocket/session-route/session-route-view.ts';
 import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
@@ -29,7 +30,7 @@ export function createApiV1SessionRouteHandover(input: CreateApiV1SessionRouteHa
     const cluster = createApiV1SessionRouteCluster(input);
     // Without other processes nobody can take the session over, so a lapsed lease takes nothing from this one.
     const isOwnLeaseValid = cluster === undefined ? () => true : input.isOwnLeaseValid;
-    return new SessionRouteHandover({
+    const handover = new SessionRouteHandover({
         view: new SessionRouteView({ holderId: input.holderId, nowMs, isOwnLeaseValid }),
         socketServer: input.socketServer,
         cluster,
@@ -37,6 +38,9 @@ export function createApiV1SessionRouteHandover(input: CreateApiV1SessionRouteHa
         nowMs,
         onFailure: (error) => console.error('Session route handover failed:', error)
     });
+    // EXPERIMENT (route rule, never merge).
+    installRouteRuleView((sessionId, generationId) => handover.resolveRouteCause(sessionId, generationId));
+    return handover;
 }
 
 /** Only PostgreSQL pub/sub joins API processes; without it this process holds every socket there is. */

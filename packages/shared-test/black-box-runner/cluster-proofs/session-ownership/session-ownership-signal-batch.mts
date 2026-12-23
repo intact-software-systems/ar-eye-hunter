@@ -48,6 +48,11 @@ export class SessionOwnershipSignalBatch {
         return new SessionOwnershipSignalBatch(input, messageIds);
     }
 
+    /** EXPERIMENT (route rule measurement, never merge): the batch's signals, for a count by signal. */
+    get messageIds(): ReadonlySet<string> {
+        return this.#messageIds;
+    }
+
     /** Whether the socket took every signal of the batch at least once. */
     isWholeOn(socket: SessionOwnershipProofSocket): boolean {
         return socket.toDelivery(this.#messageIds).distinctSignals === this.#messageIds.size;

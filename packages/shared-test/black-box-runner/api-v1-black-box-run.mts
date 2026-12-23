@@ -71,6 +71,8 @@ const MANAGED_API_PASSTHROUGH_NAMES = [
     'RALLAR_BLACK_BOX_PGLITE_SNAPSHOT_DIR',
     'RALLAR_BUILD_ID',
     'RALLAR_BUILD_COMMITTED_AT_EPOCH_MS',
+    // EXPERIMENT (route rule, never merge): each managed API process reads its delivery rule from this.
+    'ROUTE_RULE',
     'TZ'
 ] as const;
 /** The build every managed server states on its clock answers; the server-time-build recipe reads the same two values. */

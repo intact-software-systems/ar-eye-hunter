@@ -144,6 +144,11 @@ export class SessionRouteHandover {
         return this.#dependencies.view.registerConnect(connect);
     }
 
+    /** EXPERIMENT (route rule, never merge): the view's answer for a socket here, with the cause of `uncertain`. */
+    resolveRouteCause(sessionId: string, generationId: string): SessionRouteView.RouteCause {
+        return this.#dependencies.view.resolveRouteCause(sessionId, generationId);
+    }
+
     /** Once the socket is open. A claim that is not published is repeated as an unanswered one is. */
     publishClaim(claim: SessionRouteClaim): void {
         this.#scheduleRepeat(claim);

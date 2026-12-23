@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { ApiV1RtcTopologyProofApi } from '../../topology-replay/api-v1-rtc-topology-proof-api.mts';
 import type { ManagedClusterProof } from '../run-managed-cluster-proof.mts';
+import { MEASURE_SCENARIOS } from './measure-scenarios.mts';
 import { ProofDatabaseRelay } from './proof-database-relay.mts';
 import { readWsConnectionHolderLossBoundMs } from './read-ws-connection-holder-loss-bound-ms.mts';
 import { SESSION_HANDOVER_SCENARIOS } from './session-handover-scenarios.mts';
@@ -102,7 +103,7 @@ export class SessionOwnershipClusterScenario {
             await this.#writeEvidence(scenarios, results)
                 .finally(() => Promise.all([databaseRelay.close(), database.close(), claims.close()]));
         }
-        const whole = scenarios.length === SCENARIOS.length;
+        const whole = isWholeProof(scenarios);
         const filterNotice = `FILTERED RUN: ${scenarios.length} of ${SCENARIOS.length} scenarios; not the whole proof.`;
         const report = toFailureReport(scenarios, results);
         if (report !== null) {
@@ -122,13 +123,18 @@ export class SessionOwnershipClusterScenario {
             port: plan.port
         }));
         const expectedScenarios = scenarios.map((scenario) => scenario.name);
-        const filtered = scenarios.length < SCENARIOS.length;
+        const filtered = !isWholeProof(scenarios);
         const status = toFailureReport(scenarios, results) === null ? 'passed' : 'failed';
         await writeFile(
             `${this.#input.artifactDir}/session-ownership-cluster-proof.json`,
             JSON.stringify({ status, filtered, processes, expectedScenarios, results }, null, 2)
         );
     }
+}
+
+/** EXPERIMENT (route rule measurement, never merge): a run that names a measurement is never the whole proof. */
+function isWholeProof(scenarios: readonly SessionOwnershipScenario[]): boolean {
+    return scenarios.length === SCENARIOS.length && scenarios.every((scenario) => SCENARIOS.includes(scenario));
 }
 
 /** The scenarios a filter selects, in the proof's order; a name the proof does not have is a mistake in the filter. */
@@ -140,13 +146,16 @@ function resolveScenarios(filter: string | undefined): readonly SessionOwnership
         return SCENARIOS.filter((scenario) => !scenario.waitsOutLossBound);
     }
     const names = filter.split(',').map((name) => name.trim());
-    const unrecognized = names.filter((name) => SCENARIOS.every((scenario) => scenario.name !== name));
+    // EXPERIMENT (route rule measurement, never merge): a measurement is carried out only when it is named, so the
+    // whole proof and `short` are the same scenarios as before.
+    const selectable = [...SCENARIOS, ...MEASURE_SCENARIOS];
+    const unrecognized = names.filter((name) => selectable.every((scenario) => scenario.name !== name));
     assert.deepEqual(
         unrecognized,
         [],
         `${SCENARIO_FILTER_VARIABLE} is ${SHORT_SCENARIOS_FILTER} or names only scenarios of the proof`
     );
-    return SCENARIOS.filter((scenario) => names.includes(scenario.name));
+    return selectable.filter((scenario) => names.includes(scenario.name));
 }
 
 /**

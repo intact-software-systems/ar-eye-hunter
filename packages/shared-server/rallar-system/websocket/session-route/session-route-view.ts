@@ -27,6 +27,13 @@ export namespace SessionRouteView {
      */
     export type Route = 'here' | 'elsewhere' | 'uncertain';
 
+    /**
+     * EXPERIMENT (route rule, never merge): the route with `uncertain` split by its cause. `own-lease` when this
+     * process's lease is not valid, whether or not another holder is awaited too; `awaited-holders` when the lease is
+     * valid and an older connection's holder has not answered.
+     */
+    export type RouteCause = 'here' | 'elsewhere' | 'awaited-holders' | 'own-lease';
+
     /** A connect of this process whose transaction committed. */
     export interface Connect {
         readonly sessionId: string;
@@ -102,6 +109,10 @@ export class SessionRouteView {
         };
         this.#remembered.delete(connect.sessionId);
         this.#claiming.set(connect.sessionId, registered);
+        // EXPERIMENT (measurement, never merge).
+        console.log(
+            `ROUTE-CLAIM ${connect.sessionId} ${connect.generationVersion} ${awaitedHolderIds.size} ${Date.now()}`
+        );
         return {
             status: 'registered',
             claim: awaitedHolderIds.size > 0 ? toSessionRouteClaim(connect.sessionId, registered) : undefined
@@ -191,11 +202,20 @@ export class SessionRouteView {
     }
 
     resolveRoute(sessionId: string, generationId: string): SessionRouteView.Route {
+        const cause = this.resolveRouteCause(sessionId, generationId);
+        return cause === 'awaited-holders' || cause === 'own-lease' ? 'uncertain' : cause;
+    }
+
+    /** EXPERIMENT (route rule, never merge): `resolveRoute` with the cause of `uncertain`. */
+    resolveRouteCause(sessionId: string, generationId: string): SessionRouteView.RouteCause {
         const claiming = this.#claiming.get(sessionId);
         if (claiming?.generationId !== generationId) {
             return 'elsewhere';
         }
-        return claiming.awaitedHolderIds.size === 0 && this.#dependencies.isOwnLeaseValid() ? 'here' : 'uncertain';
+        if (!this.#dependencies.isOwnLeaseValid()) {
+            return 'own-lease';
+        }
+        return claiming.awaitedHolderIds.size === 0 ? 'here' : 'awaited-holders';
     }
 
     getUnansweredClaims(): readonly SessionRouteClaim[] {
@@ -218,6 +238,10 @@ export class SessionRouteView {
         for (const [recordKey, holderId] of claiming.awaitedHolderIds) {
             if (isAnswered(holderId, recordKey)) {
                 claiming.awaitedHolderIds.delete(recordKey);
+                if (claiming.awaitedHolderIds.size === 0) {
+                    // EXPERIMENT (measurement, never merge).
+                    console.log(`ROUTE-HERE ${sessionId} ${claiming.generationVersion} ${Date.now()}`);
+                }
             }
         }
         this.#forgetAnsweredClosed(sessionId);

@@ -17,6 +17,7 @@ import {
 } from '../observability/timing.ts';
 import { encodeLiveWsNotice } from '../queue-pubsub/live-ws-notice.ts';
 import type { RallarServerWsRouterOptions } from '../websocket/router/rallar-server-ws-router-contracts.ts';
+import { decideRouteRule, getRouteRule } from '../websocket/session-route/route-rule-experiment.ts';
 import { decodeRtcSignalingRoute } from './decode-rtc-signaling-route.ts';
 import { isInstanceLocalRtcSignal } from './is-instance-local-rtc-signal.ts';
 
@@ -163,6 +164,10 @@ async function relayRtcSignalingAttempt(attempt: RtcSignalingRelayAttempt, scope
         attempt.operation = 'expired-before-dispatch';
         return;
     }
+    if (getRouteRule() !== 'today') {
+        await relayRtcSignalingAttemptByRouteRule(attempt, scope, expiresAtMs);
+        return;
+    }
     const here = writeRtcSignalHereOnce(relay, scope, expiresAtMs);
     attempt.sent = here.sent;
     if (here.sent.sentCount > 0) {
@@ -176,6 +181,34 @@ async function relayRtcSignalingAttempt(attempt: RtcSignalingRelayAttempt, scope
         if (await relay.readConnectionCurrentness(here.holder)) {
             return;
         }
+    }
+    attempt.operation = 'cluster-notice';
+    attempt.publicationStartedAtMs = relay.timing ? relay.nowEpochMs() : undefined;
+    await publishRtcSignalingNotice({ relay, publication: relay.publication, scope, expiresAtMs });
+}
+
+/**
+ * EXPERIMENT (route rule, never merge). The view decides before anything is written: a socket here that is the
+ * session's connection takes the signal and nothing is published; one whose route is uncertain takes nothing and
+ * nothing is published; with no such socket here the signal is published and nothing is written here. No database read.
+ */
+async function relayRtcSignalingAttemptByRouteRule(
+    attempt: RtcSignalingRelayAttempt,
+    scope: StateScope,
+    expiresAtMs: number
+): Promise<void> {
+    const { relay } = attempt;
+    const socket = relay.context.server.connections.get(relay.recipientSessionId);
+    const decision = decideRouteRule(relay.recipientSessionId, socket, 'relay');
+    if (decision === 'write') {
+        attempt.sent = writeRtcSignalHereOnce(relay, scope, expiresAtMs).sent;
+        if (attempt.sent.sentCount > 0) {
+            attempt.operation = 'local-send';
+        }
+        return;
+    }
+    if (decision === 'refuse' || !relay.publication) {
+        return;
     }
     attempt.operation = 'cluster-notice';
     attempt.publicationStartedAtMs = relay.timing ? relay.nowEpochMs() : undefined;

@@ -2,6 +2,7 @@ import { parseAuthoritativeClientSnapshot } from '@shared/api/authoritative-stat
 import type { StateScope } from '@shared/api/state-types.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import assert from 'node:assert/strict';
+import { dirname } from 'node:path';
 import type { ManagedApiServerPlan } from '../../managed-api/with-managed-api-server-plans.mts';
 import type { ApiV1RtcTopologyProofApi, ProofSession } from '../../topology-replay/api-v1-rtc-topology-proof-api.mts';
 import { SessionOwnershipProcessFaults } from './session-ownership-process-faults.mts';
@@ -112,6 +113,11 @@ export class SessionOwnershipTrial {
 
     get holderLossBoundMs(): number {
         return this.#input.holderLossBoundMs;
+    }
+
+    /** EXPERIMENT (route rule measurement, never merge): where the run's API process logs and artifacts are. */
+    get artifactDir(): string {
+        return dirname(this.#toPlan('A').logPath);
     }
 
     /** Dates the handover at now, on the proof's clock. */

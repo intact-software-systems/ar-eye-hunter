@@ -1,4 +1,8 @@
 import type { LiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
+import {
+    decideRouteRule,
+    getRouteRule
+} from '@shared-server/rallar-system/websocket/session-route/route-rule-experiment.ts';
 import { validateALOutboundRecipientScope } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
 import { readWsQueueBoxServerScopedTargetScope } from '@shared/services/ws-queue-box-server/scope/requires-ws-queue-box-server-recipient-scope.ts';
 import type { CapturedWsRecipientEligibilityInputDto } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
@@ -74,7 +78,20 @@ export function filterEligibleLiveWsSessionIds(input: FilterEligibleLiveWsSessio
         if (audience?.mode === 'principal' && facts.principalId !== audience.principalRef.principalId) {
             continue;
         }
+        // EXPERIMENT (route rule, never merge): a unicast notice is written only where the view says so. A receiving
+        // process publishes nothing, so `refuse` and `not-here` both leave the socket unwritten.
+        if (
+            getRouteRule() !== 'today' && isPeerLiveWsNotice(input.notice) &&
+            decideRouteRule(sessionId, connection, 'subscriber') !== 'write'
+        ) {
+            continue;
+        }
         eligible.push(sessionId);
     }
     return eligible;
+}
+
+/** EXPERIMENT (route rule, never merge): an RTC signal's notice, and the server's own unicast, name a peer audience. */
+function isPeerLiveWsNotice(notice: LiveWsNotice): boolean {
+    return (notice.delivery === 'inline' ? notice.audience.mode : notice.audienceMode) === 'peer';
 }

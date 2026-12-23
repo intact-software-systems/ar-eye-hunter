@@ -21,6 +21,7 @@ import {
     isRoomSnapshotPublication,
     partitionRoomSnapshotPublication
 } from '../../queue-pubsub/partition-room-snapshot-publication.ts';
+import { decideRouteRule, getRouteRule } from '../session-route/route-rule-experiment.ts';
 import type {
     PublishRallarServerWsMessageInput,
     RallarServerWsPublication
@@ -114,7 +115,9 @@ async function publishLocalFirstOrLiveWsNotice(encoded: EncodedLiveWsPublication
     const { input, publication, notice } = encoded;
     const readConnectionCurrentness = publication.readConnectionCurrentness;
     if (notice.audience.mode === 'peer' && input.inbound === undefined && readConnectionCurrentness !== undefined) {
-        return await publishLocalFirstLiveWsNotice(encoded, readConnectionCurrentness);
+        return getRouteRule() === 'today'
+            ? await publishLocalFirstLiveWsNotice(encoded, readConnectionCurrentness)
+            : await publishLiveWsNoticeByRouteRule(encoded, notice.audience.recipientSessionIds);
     }
     const published = await publishLiveWsNotice(encoded);
     return published.result.status === 'cluster-published'
@@ -178,6 +181,44 @@ async function publishLocalFirstLiveWsNotice(
     return localFailure === undefined
         ? published
         : toLocalFailurePublication(published, `Local WS send failed before publication: ${localFailure}`);
+}
+
+/**
+ * EXPERIMENT (route rule, never merge). The view decides before anything is written, in place of the currentness read:
+ * a session whose connection is here is written here; one whose route is uncertain is neither written nor published
+ * for; one with no such socket here is left to the notice, which is published when any session is. A peer audience
+ * names one session, so in practice exactly one of the three happens.
+ */
+async function publishLiveWsNoticeByRouteRule(
+    encoded: EncodedLiveWsPublication,
+    recipientSessionIds: readonly string[]
+): Promise<RallarServerWsPublication> {
+    const { input, notice } = encoded;
+    const decisions = recipientSessionIds.map((sessionId) => ({
+        sessionId,
+        decision: decideRouteRule(sessionId, input.service.socket.connections.get(sessionId), 'server-unicast')
+    }));
+    const writtenHere = decisions.filter(({ decision }) => decision === 'write').map(({ sessionId }) => sessionId);
+    const local = writtenHere.length > 0 ? writeLocalLiveWsNotice(input, notice, writtenHere) : undefined;
+    if (decisions.some(({ decision }) => decision === 'not-here')) {
+        const published = await publishLiveWsNotice(encoded);
+        const localFailure = local === undefined ? undefined : toLocalWriteFailureText(local);
+        return localFailure === undefined
+            ? published
+            : toLocalFailurePublication(published, `Local WS send failed before publication: ${localFailure}`);
+    }
+    if (local === undefined) {
+        return {
+            result: { fanout: input.fanout, status: 'no-recipients', message: input.message, entries: [] },
+            noticeTransportFailed: false
+        };
+    }
+    return local.right === undefined
+        ? failedLivePublication(input, local.left ?? 'Local WS send failed.')
+        : {
+            result: toRallarServerWsLivePublishResult(input.message, input.fanout, local.right),
+            noticeTransportFailed: false
+        };
 }
 
 /**
@@ -273,14 +314,18 @@ function toLiveWsPublicationInput(input: ToLiveWsPublicationInput): Either<strin
 /** Writes to the notice's recipients connected and authorized here, with the authority a receiving process uses. */
 function writeLocalLiveWsNotice(
     input: PublishRallarServerWsMessageInput,
-    notice: LiveWsPublicationInput
+    notice: LiveWsPublicationInput,
+    // EXPERIMENT (route rule, never merge): the sessions of the audience the view lets this process write.
+    routeRuleRecipientSessionIds?: readonly string[]
 ): Either<string, WsServerLiveSendResult> {
     try {
         return Either.ofRight(input.service.sendToTargetsWithResult({
             message: input.message,
             sentPositions: null,
             expiresAtMs: notice.expiresAtMs,
-            recipientSessionIds: notice.audience.mode === 'broad' ? undefined : notice.audience.recipientSessionIds,
+            recipientSessionIds: notice.audience.mode === 'broad'
+                ? undefined
+                : routeRuleRecipientSessionIds ?? notice.audience.recipientSessionIds,
             inboundScope: notice.scope,
             recipientScope: notice.scope,
             recipientPrincipalId: notice.audience.mode === 'principal'
