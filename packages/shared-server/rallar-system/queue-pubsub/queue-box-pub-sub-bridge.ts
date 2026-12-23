@@ -630,7 +630,7 @@ async function sendToCapturedLocalTargets(
         judgedDrops: input.judgedDrops
     }, options);
     const eligibleSessionIds = eligibility.eligibleSessionIds ??
-        await options.roomSendReceivers?.readReceivers(message, policy?.admittedAudience ?? []);
+        await options.roomSendReceivers?.readReceivers(message, policy?.admittedAudience);
     const result = options.wsQBoxServerService.sendToTargetsWithResult(toWsQueueBoxServerCapturedSendInput({
         message,
         key: entry.key,

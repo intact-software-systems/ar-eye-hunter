@@ -128,7 +128,7 @@ describe('a room row that reaches a process whose room list has run out', () => 
 describe('the read that names the receivers of a send', () => {
     it('is joined by a later row even when the list came back during it, so the rows keep their order', async () => {
         const read = Promise.withResolvers<GroupSnapshot | undefined>();
-        let list: GroupSnapshot | undefined;
+        let list: GroupSnapshot | undefined = undefined;
         const receivers = createReceivers({ findRoomList: () => list, readCurrentRoom: () => read.promise });
         const order: string[] = [];
         const first = receivers.readReceivers(createRoomMessage(1), ['bob']).then(() => order.push('first'));

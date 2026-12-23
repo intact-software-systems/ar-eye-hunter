@@ -41,7 +41,7 @@ export class RoomSendReceivers {
     /** Undefined: the send resolves its targets from the list this process holds. */
     async readReceivers(
         message: ALMessage,
-        admittedAudience: readonly string[]
+        admittedAudience: readonly string[] = []
     ): Promise<readonly string[] | undefined> {
         const { socket, findRoomList, resolveReceivers } = this.#dependencies;
         const ref = readALTargetGroupRef(message);

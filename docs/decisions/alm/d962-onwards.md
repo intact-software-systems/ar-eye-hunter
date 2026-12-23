@@ -10776,19 +10776,20 @@ Card G, a dead tab's message, asked on its own after the six:
   - Let the list take the current reads a process already makes. It serves every room, needed a rule for which of two
     reads is later, and three reviews in a row found a fault in that rule. It also changed ten existing assertions. This
     form changes none.
-- Figures, PostgreSQL, a declared `outbox` topic, not kept as tests:
-  - Chromium, one and two processes, 180 s: 122 of 360 lost per listener on `main`. With this form, one process and
-    three, 240 s: 0 of 480.
-  - Chromium, three processes, one of them served no request and no queue, 240 s: 0 of 120 lost, 120 reads.
+- Figures, PostgreSQL, a declared `outbox` topic, not kept as tests. Runs marked (a) are from before the read only added
+  receivers, when its answer replaced the list for that send:
+  - Chromium, one process: 122 of 360 lost per listener in 180 s on `main`; 0 of 480 in 240 s with this form (a).
+  - Chromium, three processes, this form: 0 of 360 per listener in 180 s.
+  - Chromium, three processes, one of them served no request and no queue, this form: 0 of 60 in 120 s, 60 reads.
   - Socket clients, three processes, a member who joined after the list was filled, 10 rounds of about 50 messages: that
-    member got nothing in 6 rounds on `main`, and every message in all 10 with this form.
-  - Socket clients, 32 members, 29 of them joining in under 6 s, 10 messages a second, two runs: 0 lost of about 9,930
-    copies sent at least 1 s after a join.
-- Cost: at most one read per new message on each process with an admitted session's socket, 1 to 3 ms in the median and
+    member got nothing in 6 rounds on `main`. With this form they got every message in all 10; in 8 the list lacked them.
+  - Socket clients, 32 members, 29 of them joining in under 6 s, 10 messages a second, two runs with this form: 0 lost of
+    9,919 copies sent at least 1 s after a join, in each.
+- Cost: at most one read per new message on each process with an admitted session's socket, 1 to 5 ms in the median and
   26 ms at most. None while the list names everyone connected there. In a room that stays unchanged the list is not
-  renewed, so from about two minutes on every message costs that read.
-- A removed or banned member whose socket stays open got no copy of a message sent after the answer, and caused 1 and 2
-  reads in all.
+  renewed, so from about two minutes on every message costs that read; so does every message while a list lacks a member.
+- A removed or banned member whose socket stays open got no copy of a message sent after the answer, and one copy that was
+  already on its way. They cause no read for later messages, which are not admitted for them.
 - Messages held for a session whose socket is not open yet are sent one by one, each with its own read. A new message can
   overtake them, on `main` as well.
 - Not part of this, as on `main`:
