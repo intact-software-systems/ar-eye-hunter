@@ -8583,6 +8583,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   With the first half alone, and with both, one more update reached nobody because it never left the publisher. The fix has two halves: a page
   keeps the record of the layout it replaced when a newer layout than the named one arrives, and it forwards over every
   replaced layout still inside the first half of its overlap.
+- Where the fix is kept: branch `claude/rtc-replaced-layout-overlap`, commits 809bb7d1f and 23d5beb23 with their
+  tests, on `main` of 2026-12-23 (c5968f0bb). It must be redone on a newer `main`.
 - Code and tests: none changed. The [limits page](../../rallar-alm-limits.md#delivery-and-repeats) states it.
 - Source: the maintainer, 2026-12-23, by a question card of the coordinating session, relayed by it; the traces are in
   section 11.9 of `plans/active/alm-hosted-chain-preparation.md`; #1282.
