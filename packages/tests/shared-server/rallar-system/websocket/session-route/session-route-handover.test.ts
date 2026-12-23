@@ -57,6 +57,7 @@ class HandoverModel {
     nowMs = 0;
     startedProcesses = 0;
     lapsedWhilePaused = 0;
+    readonly seed: number;
     readonly random: () => number;
     readonly processes: Process[] = [];
     readonly generations: Generation[] = [];
@@ -87,6 +88,7 @@ class HandoverModel {
     ];
 
     constructor(seed: number) {
+        this.seed = seed;
         this.registerShare = seed % 3 === 0 ? 0.01 : 0.10;
         this.random = createSeededRandom(seed);
         for (let count = 0; count < PROCESS_COUNT; count += 1) {
@@ -392,10 +394,15 @@ class HandoverModel {
         );
     }
 
+    /** Runs after every step, hundreds of thousands of times, so it builds an `expect` for a broken model alone. */
     assertOneHere(): void {
         const here = this.getHere();
-        expect(here.length).toBeLessThanOrEqual(1);
-        expect(here.flatMap((generation) => this.getOlderOpen(generation))).toEqual([]);
+        const olderOpen = here.flatMap((generation) => this.getOlderOpen(generation));
+        if (here.length > 1 || olderOpen.length > 0) {
+            const toIds = (generations: readonly Generation[]) => generations.map(({ generationId }) => generationId);
+            expect({ seed: this.seed, here: toIds(here), olderOpen: toIds(olderOpen) })
+                .toEqual({ seed: this.seed, here: toIds(here).slice(0, 1), olderOpen: [] });
+        }
     }
 
     /** The newest connect is refused for its age or its process's lapsed lease alone. */
