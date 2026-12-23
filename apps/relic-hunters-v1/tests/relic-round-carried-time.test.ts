@@ -29,8 +29,8 @@ import { RelicRuntimeBackend } from './relic-runtime-backend.ts';
 
 const ROUND_STARTED_AT_EPOCH_MS = 1_800_000_000_000;
 const ROUND_TIME_LIMIT_MS = 60_000;
-/** Half the width of the server-time window this page holds while it is connected. */
-const UNCERTAINTY_MS = 20;
+/** The page's window of server time is this wide and the server is at its early edge, where an early submit shows. */
+const WINDOW_WIDTH_MS = 560;
 
 const { page: servedPage } = vi.hoisted(() => ({
     page: { backend: undefined as RelicHuntersRuntime.Dependencies | undefined }
@@ -66,7 +66,7 @@ describe('A planned round after the page lost the server time', () => {
         expect(page.turn().isRoundOver).toBe(false);
         expect(page.sentPlans()).toEqual([]);
 
-        await page.pass(1_000);
+        await page.pass(250);
         expect(page.turn().isRoundOver).toBe(true);
         expect(page.sentPlans()).toEqual([chosen]);
         await page.pass(10_000);
@@ -148,13 +148,13 @@ async function openPlanningPage({ knowsServerTime } = { knowsServerTime: true })
     let known = knowsServerTime;
     const backend = Object.assign(new RelicRuntimeBackend(), {
         serverClock: {
-            deadlineAfter: (durationMs: number) => known ? serverEpochMs + UNCERTAINTY_MS + durationMs : undefined,
+            deadlineAfter: (durationMs: number) => known ? serverEpochMs + WINDOW_WIDTH_MS + durationMs : undefined,
             compareDeadline: (deadlineEpochMs: number) =>
                 !known
                     ? 'unavailable' as const
-                    : serverEpochMs + UNCERTAINTY_MS < deadlineEpochMs
+                    : serverEpochMs + WINDOW_WIDTH_MS < deadlineEpochMs
                     ? 'before' as const
-                    : serverEpochMs - UNCERTAINTY_MS >= deadlineEpochMs
+                    : serverEpochMs >= deadlineEpochMs
                     ? 'at-or-after' as const
                     : 'overlaps' as const
         },
