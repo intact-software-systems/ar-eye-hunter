@@ -101,8 +101,10 @@ describe('CRDT mutation safety and audience invariants', () => {
         });
         const fanout = JSON.parse(computed.outboxWrites[1]!.entry.resource);
         expect(fanout.targets).toEqual({
-            mode: 'unicast',
-            toPeerId: 'principal-1'
+            mode: 'broadcast',
+            scope: 'principal',
+            principalRef: { applicationId: 'app-1', workspaceId: 'workspace-1', principalId: 'principal-1' },
+            exceptPeerIds: ['session-1']
         });
     });
 

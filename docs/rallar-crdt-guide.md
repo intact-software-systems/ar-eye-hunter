@@ -328,10 +328,9 @@ Implemented now:
 - local IndexedDB persistence through internal `rallar.data` stores
 - same-origin tab sync
 - room WS/RTC live sync
-- principal durable-append fanout to the principal's live sessions, through the
-  WS target resolver's `findClientSnapshotByRef`
-- the browser does not yet apply that fanout on the principal's other open
-  pages; they show the edit after the document is opened again
+- principal durable-append fanout as a principal broadcast, which the
+  principal's other open pages apply live; only sessions signed in as that
+  principal receive it
 - server topic validation/authorization/fanout
 - durable append log contracts and Postgres/PGlite repository
 - durable WS and HTTP catch-up from snapshot plus append-log pages

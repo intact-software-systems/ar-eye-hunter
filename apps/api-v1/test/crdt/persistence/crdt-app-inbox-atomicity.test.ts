@@ -324,7 +324,7 @@ function assertFanoutDelivery(
         proofState === 'missing'
             ? []
             : scope === 'principal'
-            ? ['session-1', 'recipient']
+            ? ['recipient']
             : scope === 'room'
             ? ['recipient', 'wrong-principal']
             : ['recipient', 'wrong-principal', 'late-joiner']
