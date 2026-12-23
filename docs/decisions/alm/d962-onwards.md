@@ -7575,6 +7575,68 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: `tests/playwright/grumpy-town/online-responsiveness.spec.ts`.
 - Source: the coordinating session's message of 2026-12-23 to the working session; #1244.
 
+### D1201
+
+- Date: 2026-12-23
+- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
+  overturned by the maintainer.
+- Question, as the working session put it to the coordinating session: "When a host loses connection
+  just after confirming a moment the other player never saw confirmed, whose ending counts?"
+- Options, word for word, in the order shown:
+  - "The round as it ended (Recommended)": "the returning host accepts the result of the player who
+    took over. Costs the host the last moment of play, about 0.2 s in the recorded case (7 ticks),
+    including points from it. Allowed only for an ended round under a newer host."
+  - "The later confirmed moment": "the player who took over switches to it. Nothing confirmed is lost,
+    but a result already on screen changes, and that player must keep the unconfirmed state after
+    ending the round."
+- Decision: the coordinating session, 2026-12-23, "decided by the orchestrator under the maintainer's
+  delegation: option A, the round as it ended counts", "only for an ended round, only under a newer
+  host (a proven takeover, not merely a later message)", with a test for each case it must still
+  refuse.
+- Measured before the change, on `main` at 31ea89171 with #1244 and #1251 merged in, in a browser with
+  the connection cut at the last confirmation: in 3 of 4 probe runs the returning host was still stuck
+  when the watch ended (after 46 to 86 s), on "Connection paused. Waiting for confirmed match state…" or
+  on its own finished result, and the other player's "New round" did nothing. In the fourth run the
+  returning page recovered by itself within about 5 s. After the host closed its page, a second "New
+  round" press about 20 s later opened a lobby; an earlier press was not tried. The browser test failed
+  5 of 6 times without the change and passed 3 of 3 with it.
+- Measured on `main` at 98965cd52 with #1244, on the older browser case "a host returning from silent
+  network loss", 12 runs each: without the change 5 of 12 runs ended stuck, with it none. One of the 12
+  with the change failed later, on another fault: a pending "New round" is dropped when a player leaves and
+  re-enters the player list. That fault is there without the change too, and is not fixed here.
+- Who gives way: only a player that has to catch up: its own connection was interrupted, it was replaced
+  as host, or a returned host reported that it is still at the last confirmed moment. A player who stayed
+  and heard the last confirmation keeps it; without this limit two players could each wait for the other
+  for ever.
+- Bound: the ending may lie at most one checkpoint lead (4.5 s of round time) before the last confirmed
+  moment, because a host never simulates further ahead than that. If two confirmations in a row were
+  lost and are together longer, the ending is still refused.
+- Cost: the returning host loses the play after the other player's last confirmed moment, points
+  included; 1 to 13 ticks (up to 0.4 s) in the forced cases, at most 4.5 s. A loss of points was
+  not measured: no one had scored in the forced rounds. When recovery could not be confirmed, the
+  interrupted round's text says that points count up to the last moment every player confirmed; a round
+  ended by a roster change keeps its own text.
+- Known limit, ruled on by the maintainer: a returning host that had already confirmed the round as
+  finished sees its result replaced by "Round interrupted" (seen twice in a browser; how often it
+  happens was not measured). Question, on a card of the coordinating session, 2026-12-23: "Grumpy Town:
+  the host loses their connection in the middle of a round, and another player takes over as host. When
+  the first host comes back, their page ends the old round as "interrupted", without a winner. Sometimes
+  the round had already finished properly on the first host's screen. Should the winners then count on
+  both screens?" Options, word for word:
+  - "Keep 'interrupted' for 1.0 (Recommended)": "Same ending as in every other case where the host drops
+    out. Small and almost done. The first host may briefly have seen a winner that then no longer counts.
+    How often this happens hasn't been measured."
+  - "Let the winners count on both screens": "The finished result has to be sent to the new host, who
+    must check and accept it. A larger change with its own pull request; size not measured."
+  - Answer: "Keep 'interrupted' for 1.0 (Recommended)", relayed by the coordinating session.
+- Code and tests: `apps/grumpy-town/src/match/agreement/checkpoint-policy.ts`,
+  `apps/grumpy-town/src/match/agreement/match-checkpoints.ts`,
+  `apps/grumpy-town/src/match/agreement/town-match-recovery-window.ts`,
+  `apps/grumpy-town/src/online/online-match.ts`,
+  `packages/tests/grumpy-town/returning-host-ending.test.ts`,
+  `tests/playwright/grumpy-town/online-match.spec.ts`.
+- Source: the coordinating session's messages of 2026-12-23 to the working session.
+
 ### D1134
 
 - Date: 2026-12-21
