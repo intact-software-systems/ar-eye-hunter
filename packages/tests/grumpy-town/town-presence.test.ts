@@ -44,16 +44,51 @@ function acceptTownHost(room: GroupSnapshot, seat: RoomDirectorSuccessionSeat, n
     return { ...room, group: { ...room.group, metadata: result.metadata } };
 }
 
+function rejectUnexpectedCall(): never {
+    throw new Error('Reading the wait text uses no room command.');
+}
+
 function readHostWaitReason(room: GroupSnapshot, seat: RoomDirectorSuccessionSeat): string | undefined {
-    const browser = {
+    const status = () => ({
+        role: 'none',
+        state: 'none',
+        isDirector: false,
+        isFresh: false,
+        active: false,
+        freshness: 'none',
+        nowEpochMs: 0
+    } as const);
+    const browser: TownMatchRoom.Browser = {
         compareDeadline: () => 'before',
         deadlineAfter: () => 0,
         isConnected: () => true,
-        session: () => ({ clientId: seat.principalId, sessionId: seat.sessionId }),
-        rooms: { current: () => room, state: () => ({ members: [] }) },
-        director: { status: () => ({}), createRelay: () => ({ stop() {} }) },
-        rtc: { disconnectPeer() {} }
-    } as TownMatchRoom.Dependencies['browser'];
+        session: () => ({
+            clientId: seat.principalId,
+            sessionId: seat.sessionId,
+            username: seat.principalId,
+            accessToken: 'test',
+            expiresAtEpochMs: 60_000
+        }),
+        rooms: {
+            current: () => room,
+            state: () => ({ rooms: [], members: [] }),
+            changeDirector: rejectUnexpectedCall,
+            session: rejectUnexpectedCall
+        },
+        director: {
+            status,
+            createRelay: () => ({
+                status,
+                sendIntent: rejectUnexpectedCall,
+                sendOutput: rejectUnexpectedCall,
+                sendHeartbeat: rejectUnexpectedCall,
+                sendSnapshot: rejectUnexpectedCall,
+                requestSync: rejectUnexpectedCall,
+                stop() {}
+            })
+        },
+        rtc: { disconnectPeer: rejectUnexpectedCall }
+    };
     return new TownMatchRoom({ browser, timers: createDefaultTimers() }, room.group).getView().appointmentEligibility.reason;
 }
 

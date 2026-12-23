@@ -27,11 +27,14 @@ import type { TownMatchIdentity } from './town-match.ts';
 
 export namespace TownMatchRoom {
     export interface Dependencies {
-        readonly browser: Pick<
-            RallarFacade,
-            'compareDeadline' | 'deadlineAfter' | 'rtc' | 'director' | 'rooms' | 'session' | 'isConnected'
-        >;
+        readonly browser: Browser;
         readonly timers: Timers;
+    }
+    export interface Browser
+        extends Pick<RallarFacade, 'compareDeadline' | 'deadlineAfter' | 'session' | 'isConnected'> {
+        readonly rooms: Pick<RallarFacade['rooms'], 'changeDirector' | 'current' | 'session' | 'state'>;
+        readonly director: Pick<RallarFacade['director'], 'createRelay' | 'status'>;
+        readonly rtc: Pick<RallarFacade['rtc'], 'disconnectPeer'>;
     }
     export interface View {
         readonly director: RallarDirectorStatus;
