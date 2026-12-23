@@ -10258,6 +10258,25 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: `.github/workflows/release-gate.yml` (`alm-full`), `.github/workflows/alm-conformance-observation.yml`, `packages/tests/repo/alm-observation-workflow.test.ts`.
 - Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it.
 
+### D1249
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1146, which shortened the hand-over; D1129 and D1120, whose limit for relayed RTC is the closest ruled one; D1157, which asks for this ruling. D1235 is another case: a player who was removed.
+- Question: as the coordinating session showed it on a question card: "When a direct connection between two players isn't ready, an ordered message goes through the server instead. If that takes longer than 7 to 10.5 seconds, the receiving app is told that the message was skipped, and it never arrives. Should ALM 1.0 have a repair for this? In ordinary test runs, 0 of 140 such messages were late, and the slowest took 0.84 seconds. It happened only when a test held the message back for 12 or 13 seconds. No game sends messages this way today."
+- Options, word for word, in the order shown:
+  - "State it as a limit (Recommended)": "Nothing is built. The documentation says that the receiving app is told about the skip, and that a sender who asked for no receipt isn't told. This also settles the last undecided case of the ALM 1.0 condition about lost messages."
+  - "Switch after 3 seconds": "The page hands the message to the server after about 3 seconds at the latest. An estimated 40 to 80 lines plus tests, not built. It wouldn't have acted in any of the 140 ordinary cases. It doesn't help when the whole page or the server connection is stuck, and it could send more messages through the server than needed."
+  - "Accept it late": "The receiver still gets the message after it was reported as skipped. The app would then get message 4 after message 7, although it asked for the right order. It's the largest option, its size isn't known, and it needs a separate approval from you because more has to be stored."
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "State it as a limit (Recommended)". No criterion's wording changes.
+- Reason, as the chosen option gives it: the option's own text above.
+- Read after the answer: "the last undecided case" does not hold. The readiness plan, section 1, lists what else under criterion 2 has no ruling.
+- What ran: the fallback's artifacts of 14 lane runs that hold #1237, 13 on `main` and the gate run 51382558716. 140 hop-ordered hand-overs of sends that were not ready, median 0.21 s, longest 0.84 s (run 51374780309). The lane holds RTC back artificially, so 0 of 140 is no rate for the field.
+- What was forced: a scratch copy of `hand-over-mid-stream`, in-memory API, three Chromium pages, one run per case. With the sender's RTC work held 12 s, or one send's WS leg held 13 s, both receivers were told `gave-up` once for each late send, refused the copies as stale and got the rest in order. The sender's handle read `expired` with a receipt (`receiver`; for the 12 s hold also `all-logical-recipients`) and `transport-accepted` without. With the work held 5 s everything arrived in order.
+- Not verified: the forced cases on PostgreSQL or a second time, a real disconnect, the `group-leader` receipt, and the artifacts of four more runs, which could not be downloaded; their fallback jobs passed. That no game sends this way was read in the code.
+- Code and tests: none changed. The [limits page](../../rallar-alm-limits.md) states it.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; #1309.
+
 ### D1241
 
 - Date: 2026-12-23
