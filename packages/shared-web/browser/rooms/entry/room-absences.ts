@@ -3,6 +3,7 @@ import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 
 import { toAuthSessionKey } from '../../auth/to-auth-session-key.ts';
 import type { GroupRef, GroupSnapshot } from '../room-group-state-translation.ts';
+import { isActiveMember } from './presence-reconnect.ts';
 
 export namespace RoomAbsences {
     export interface Input {
@@ -35,7 +36,7 @@ export class RoomAbsences {
     /** Leaves a recorded refusal as it is: asking to leave does not make the refused presence count again. */
     withdraw(room: GroupRef): void {
         const session = this.input.readSession();
-        if (session && !this.isAbsent(room, session)) {
+        if (session && !this.find(room, session)) {
             this.record(room, 'withdrawn');
         }
     }
@@ -54,8 +55,11 @@ export class RoomAbsences {
         });
     }
 
-    isAbsent(room: GroupRef, session: AuthSession): boolean {
-        return this.find(room, session) !== undefined;
+    /** The server drops the page's presence while its socket is away; the player is still a member of the room. */
+    isInRoom(snapshot: GroupSnapshot, session: AuthSession, returningRoom: GroupRef | undefined): boolean {
+        const isReturning = returningRoom !== undefined && isSameGroupRef(snapshot.group, returningRoom) &&
+            !this.find(returningRoom, session) && isActiveMember(snapshot, session);
+        return isReturning || this.isPresent(snapshot, session);
     }
 
     /** A snapshot from before a refusal still lists the presence that the server no longer accepts. */

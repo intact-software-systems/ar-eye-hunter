@@ -164,7 +164,9 @@ async function departRoom(
 ): Promise<GroupSnapshot | undefined> {
     const { input, context, target, leaveOptions } = departure;
     // Before the request: its answer can be lost, or the membership kept, although the presence ended.
-    input.stateStore.withdrawPresence(target.roomRef ?? target.roomId);
+    if (target.roomRef) {
+        input.stateStore.withdrawPresence(target.roomRef);
+    }
     const snapshot = await leaveStateGroup(leave);
     fence.assertCurrent();
     input.stateStore.clearCurrentRoomIfMatches(target.roomRef ?? target.roomId, leaveOptions.clearCurrent ?? true);

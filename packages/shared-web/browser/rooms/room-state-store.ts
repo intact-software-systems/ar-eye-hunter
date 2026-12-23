@@ -14,7 +14,6 @@ import { toAuthSessionKey } from '../auth/to-auth-session-key.ts';
 import type { StateCacheChangeListener } from '../state-cache/browser-state-cache-lifecycle.ts';
 import type { RallarStateCacheReadPort } from '../state-cache/rallar-state-store.ts';
 import { EnteredRooms } from './entry/entered-rooms.ts';
-import { isActiveMember } from './entry/presence-reconnect.ts';
 import { RoomAbsences } from './entry/room-absences.ts';
 import type { RallarRoomState } from './rallar-room-contracts.ts';
 import {
@@ -67,7 +66,7 @@ export interface RallarRoomStateStorePort {
      * only for as long as the snapshot lists that presence. It stays entered until the leave succeeds, so the page still
      * returns to it on its next socket.
      */
-    withdrawPresence(room: string | GroupRef): void;
+    withdrawPresence(room: GroupRef): void;
     /** Drops what is recorded of a refused or withdrawn presence once a snapshot lists a later one. */
     forgetEndedAbsences(): void;
     readGroupSnapshots(): GroupSnapshot[];
@@ -175,8 +174,7 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         if (
             currentRoomSnapshot &&
             isGroupActive(currentRoomSnapshot) &&
-            (this.absences.isPresent(currentRoomSnapshot, session) ||
-                this.isReturningTo(currentRoomSnapshot, session))
+            this.absences.isInRoom(currentRoomSnapshot, session, returningRoom)
         ) {
             return currentRoomSnapshot.group;
         }
@@ -255,14 +253,6 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         return selected && this.isEntered(selected) ? selected : undefined;
     }
 
-    /** The server drops the page's presence while its socket is away; the player is still a member of the room. */
-    private isReturningTo(snapshot: GroupSnapshot, session: AuthSession): boolean {
-        const returningRoom = this.returningRoom();
-        return returningRoom !== undefined && isSameGroupRef(snapshot.group, returningRoom) &&
-            !this.absences.isAbsent(returningRoom, session) &&
-            isActiveMember(snapshot, session);
-    }
-
     enteredRooms(): readonly GroupRef[] {
         return this.entered.list();
     }
@@ -289,11 +279,8 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         return this.isSelection(room);
     }
 
-    withdrawPresence(room: string | GroupRef): void {
-        const withdrawn = this.resolveRoomRef(room);
-        if (withdrawn) {
-            this.absences.withdraw(withdrawn);
-        }
+    withdrawPresence(room: GroupRef): void {
+        this.absences.withdraw(room);
     }
 
     forgetEndedAbsences(): void {
