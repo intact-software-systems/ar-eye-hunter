@@ -1519,3 +1519,7 @@ and it has no status list.
     second) could not be spent on purpose: that process answered about 12
     connects a second. If one is refused, by reading, the client sends up to six
     requests at once and then backs off from 1 s to 30 s with no random part.
+  - AR Eye Hunter's automatic return knows only the refusals it received itself.
+    A join refused on the first connect or through a button, followed by a tab
+    switch within the stated wait (about a second), is repeated at once; shown
+    in a test with a stated wait of 30 s.
