@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { usePageReloadAtSafePoint } from '@shared-react/page-reload/use-page-reload-at-safe-point.ts';
 import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 
+import { ArenaDisconnectionNotice } from './arena-ui/arena-disconnection-notice.tsx';
 import { ArenaOperations } from './arena-ui/arena-operations.tsx';
 import {
     ArenaHud,
@@ -17,6 +18,7 @@ import { toArenaDiagnosticsAttributes } from './arena-ui/to-arena-labels.ts';
 import { useReturnedArenaOutcome } from './arena-ui/use-returned-arena-outcome.ts';
 import { arenaRoomEntry } from './game/arena-runtime/arena-room-entry.ts';
 import { isArenaReloadSafePoint } from './game/arena-runtime/is-arena-reload-safe-point.ts';
+import { resolveArenaDisconnection } from './game/arena-runtime/resolve-arena-disconnection.ts';
 import { useRallarArena } from './game/arena-runtime/use-rallar-arena.ts';
 
 interface AppProps {
@@ -29,6 +31,7 @@ export default function App({ pageReload }: AppProps) {
     const [returnedFrom, writeReturnedFrom] = useReturnedArenaOutcome(pageReload.wasOpenedBySignal());
     const outcome = resolveShownArenaOutcome(presentation.winnerMatch, arena, returnedFrom);
     usePageReloadAtSafePoint(pageReload, isArenaReloadSafePoint({ arena, showsOutcome: outcome !== undefined }));
+    const disconnection = resolveArenaDisconnection(arena.connectionState);
     const [operationsOpen, setOperationsOpen] = useState(() =>
         window.matchMedia('(pointer: fine) and (min-width: 961px)').matches
     );
@@ -60,11 +63,22 @@ export default function App({ pageReload }: AppProps) {
             >
                 {operationsOpen ? 'Close Ops' : 'Ops'}
             </button>
-            <ArenaOperations
-                arena={arena}
-                localColor={presentation.localColor}
-                matchRemainingMs={presentation.matchRemainingMs}
-            />
+            {/* The panels' own reads connect when the page is shown again, so a disconnection closes them. */}
+            {disconnection
+                ? (
+                    <ArenaDisconnectionNotice
+                        disconnection={disconnection}
+                        error={arena.error}
+                        onReconnect={arena.reconnect}
+                    />
+                )
+                : (
+                    <ArenaOperations
+                        arena={arena}
+                        localColor={presentation.localColor}
+                        matchRemainingMs={presentation.matchRemainingMs}
+                    />
+                )}
             <ArenaPeers arena={arena} />
             {diagnosticsOpen && (
                 <DiagnosticsDrawer
