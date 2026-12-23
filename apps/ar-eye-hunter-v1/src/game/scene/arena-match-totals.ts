@@ -1,3 +1,4 @@
+import type { ArenaMatchState } from '@ar-eye-hunter/arena-contracts.ts';
 import type { LocalPlayerState } from '@ar-eye-hunter/arena-player-state.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Try } from '@shared/resilience/Either.ts';
@@ -9,13 +10,16 @@ export namespace ArenaMatchTotals {
         readonly tabStorage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
         readonly recentTotals: ArenaRecentTotalsRecorder;
     }
-    export interface Match {
-        readonly matchId: string;
+    export interface Arena {
         readonly sessionId: string;
+        /** Undefined until the page is shown an arena with a match. */
+        readonly match: ArenaMatchState | undefined;
     }
 }
 
-interface StoredMatchTotals extends ArenaMatchTotals.Match {
+interface StoredMatchTotals {
+    readonly matchId: string;
+    readonly sessionId: string;
     readonly recorded: readonly ArenaRecordedTotals[];
 }
 
@@ -29,84 +33,103 @@ const MATCH_TOTALS_KEY = 'ar-eye-hunter.arena.match-totals';
  */
 export class ArenaMatchTotals {
     private readonly input: ArenaMatchTotals.Input;
-    private countedMatchId: string | undefined;
-    private endedMatchId: string | undefined;
+    private readSessionId: string | undefined;
+    private earlier: StoredMatchTotals | undefined;
+    private isCountingOn = false;
     private stored: StoredMatchTotals | undefined;
 
     constructor(input: ArenaMatchTotals.Input) {
         this.input = input;
     }
 
-    /** Counts the player in the match: the first time, on from the totals the tab stored for it. */
-    countIn(match: ArenaMatchTotals.Match, player: LocalPlayerState, nowEpochMs: number): LocalPlayerState {
+    /**
+     * Counts on from the first frame, before the page knows the match: a match that ends in between would otherwise
+     * keep the zero the page stated.
+     */
+    count(player: LocalPlayerState, arena: ArenaMatchTotals.Arena, nowEpochMs: number): LocalPlayerState {
         const { recentTotals } = this.input;
-        const earlier = this.countedMatchId === match.matchId ? undefined : this.readStoredTotals(match);
-        this.countedMatchId = match.matchId;
-        if (earlier) {
-            recentTotals.continueFrom(earlier);
-        }
-        const counted = toCountedPlayer(player, earlier?.at(-1)?.score ?? 0, recentTotals.getRecorded().at(-1));
+        const counted = toKnownKillsAndDeaths(this.countOn(player, arena), recentTotals.getRecorded().at(-1));
         recentTotals.record(counted, nowEpochMs);
-        this.store(match);
+        if (arena.match?.status === 'active') {
+            this.store(arena.match.matchId, arena.sessionId);
+        }
+        else if (arena.match) {
+            this.forget(arena.match.matchId);
+        }
         return counted;
     }
 
-    /** Removes the totals of a match that ended; another match's stay, as a page can be shown an earlier arena first. */
-    forget(match: ArenaMatchTotals.Match): void {
-        if (this.endedMatchId === match.matchId) {
-            return;
+    private countOn(player: LocalPlayerState, arena: ArenaMatchTotals.Arena): LocalPlayerState {
+        if (this.readSessionId !== arena.sessionId) {
+            this.readSessionId = arena.sessionId;
+            this.earlier = this.readStoredTotals(arena.sessionId);
+            this.stored = this.earlier;
         }
-        this.endedMatchId = match.matchId;
-        if (this.readStoredTotals(match)) {
+        const last = this.earlier?.recorded.at(-1);
+        if (!this.earlier || !last || this.isCountingOn === isMeasuredWith(this.earlier, arena)) {
+            return player;
+        }
+        this.isCountingOn = !this.isCountingOn;
+        this.input.recentTotals.continueFrom(this.isCountingOn ? this.earlier.recorded : []);
+        return this.isCountingOn ? toPlayerWithScore(player, last.score) : toPlayerWithout(player, last);
+    }
+
+    /** Another match's totals stay, as a page can be shown an earlier arena first. */
+    private forget(matchId: string): void {
+        if (this.stored?.matchId === matchId) {
+            this.stored = undefined;
             Try.compute(() => this.input.tabStorage.removeItem(MATCH_TOTALS_KEY));
         }
     }
 
-    /** A player without totals has nothing to keep; the entry of another match, shown later, then stays. */
-    private store(match: ArenaMatchTotals.Match): void {
+    private store(matchId: string, sessionId: string): void {
         const recorded = this.input.recentTotals.getRecorded();
-        if (
-            this.stored?.matchId === match.matchId && this.stored.recorded === recorded ||
-            recorded.every(isWithoutTotals)
-        ) {
+        if (this.stored?.matchId === matchId && this.stored.recorded === recorded) {
             return;
         }
-        this.stored = { ...match, recorded };
+        this.stored = { matchId, sessionId, recorded };
         Try.compute(() => this.input.tabStorage.setItem(MATCH_TOTALS_KEY, JSON.stringify(this.stored)));
     }
 
-    private readStoredTotals(match: ArenaMatchTotals.Match): readonly ArenaRecordedTotals[] | undefined {
+    private readStoredTotals(sessionId: string): StoredMatchTotals | undefined {
         const entry = Try.compute(() => {
             const value: ApiJsonValue = JSON.parse(this.input.tabStorage.getItem(MATCH_TOTALS_KEY) ?? 'null');
             return toStoredMatchTotals(value);
         }).fold(() => undefined, (stored) => stored);
-        return entry?.matchId === match.matchId && entry.sessionId === match.sessionId ? entry.recorded : undefined;
+        return entry?.sessionId === sessionId ? entry : undefined;
     }
 }
 
-/**
- * The score is the page's own count, so the earlier one is added. Kills and deaths come from the director's arena,
- * which can still hold the player from before the reload or know none yet; they only grow, so the higher count holds.
- */
-function toCountedPlayer(
-    player: LocalPlayerState,
-    earlierScore: number,
-    known: ArenaRecordedTotals | undefined
-): LocalPlayerState {
-    const kills = Math.max(player.vitals.kills, known?.kills ?? 0);
-    const deaths = Math.max(player.vitals.deaths, known?.deaths ?? 0);
-    if (earlierScore === 0 && kills === player.vitals.kills && deaths === player.vitals.deaths) {
-        return player;
-    }
+/** Another running match without start values for the player measures from zero, so earlier totals must not count. */
+function isMeasuredWith(earlier: StoredMatchTotals, { match, sessionId }: ArenaMatchTotals.Arena): boolean {
+    return match?.status !== 'active' || match.matchId === earlier.matchId || Object.hasOwn(match.baseline, sessionId);
+}
+
+function toPlayerWithScore(player: LocalPlayerState, earlierScore: number): LocalPlayerState {
+    return { ...player, combat: { ...player.combat, score: player.combat.score + earlierScore } };
+}
+
+function toPlayerWithout(player: LocalPlayerState, earlier: ArenaRecordedTotals): LocalPlayerState {
     return {
-        ...player,
-        combat: { ...player.combat, score: player.combat.score + earlierScore },
-        vitals: { ...player.vitals, kills, deaths }
+        ...toPlayerWithScore(player, -earlier.score),
+        vitals: {
+            ...player.vitals,
+            kills: Math.max(0, player.vitals.kills - earlier.kills),
+            deaths: Math.max(0, player.vitals.deaths - earlier.deaths)
+        }
     };
 }
 
-function isWithoutTotals({ score, kills, deaths }: ArenaRecordedTotals): boolean {
-    return score === 0 && kills === 0 && deaths === 0;
+/**
+ * Kills and deaths come from the director's arena, which can still hold the player from before the reload or know none
+ * yet. They only grow, so the higher count holds; the score is the page's own count.
+ */
+function toKnownKillsAndDeaths(player: LocalPlayerState, known: ArenaRecordedTotals | undefined): LocalPlayerState {
+    const kills = Math.max(player.vitals.kills, known?.kills ?? 0);
+    const deaths = Math.max(player.vitals.deaths, known?.deaths ?? 0);
+    return kills === player.vitals.kills && deaths === player.vitals.deaths
+        ? player
+        : { ...player, vitals: { ...player.vitals, kills, deaths } };
 }
 
 function toStoredMatchTotals(value: ApiJsonValue): StoredMatchTotals | undefined {

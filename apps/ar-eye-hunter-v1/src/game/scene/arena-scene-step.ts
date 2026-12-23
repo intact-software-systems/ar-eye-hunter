@@ -427,20 +427,16 @@ function publishLocalPose(input: ArenaSceneStepInput, nowEpochMs: number): void 
 
 function recordLocalTotals(input: ArenaSceneStepInput, now: number): void {
     const { runtime, localSessionId } = input;
-    const match = input.getArenaSnapshot()?.match;
-    if (match && localSessionId) {
-        const counting = { matchId: match.matchId, sessionId: localSessionId };
-        if (match.status === 'active') {
-            const { score } = runtime.localPlayer.combat;
-            runtime.localPlayer = runtime.matchTotals.countIn(counting, runtime.localPlayer, now);
-            if (runtime.localPlayer.combat.score !== score) {
-                input.onLocalCombatChange(runtime.localPlayer.combat);
-            }
-            return;
-        }
-        runtime.matchTotals.forget(counting);
+    if (!localSessionId) {
+        runtime.recentTotals.record(runtime.localPlayer, now);
+        return;
     }
-    runtime.recentTotals.record(runtime.localPlayer, now);
+    const { score } = runtime.localPlayer.combat;
+    const match = input.getArenaSnapshot()?.match;
+    runtime.localPlayer = runtime.matchTotals.count(runtime.localPlayer, { sessionId: localSessionId, match }, now);
+    if (runtime.localPlayer.combat.score !== score) {
+        input.onLocalCombatChange(runtime.localPlayer.combat);
+    }
 }
 
 function isAwaitingLocalTotals(input: ArenaSceneStepInput): boolean {
