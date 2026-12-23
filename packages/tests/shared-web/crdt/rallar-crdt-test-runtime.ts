@@ -335,7 +335,7 @@ export class FakeCrdtTransportNetwork {
                     endpoint.deliver(transport, input);
                 }
             }
-            if (this.appendResponses && input.typeId === RALLAR_CRDT_UPDATE_TYPE_ID) {
+            if (input.typeId === RALLAR_CRDT_UPDATE_TYPE_ID) {
                 this.deliverAppendResponse(
                     fromEndpointId,
                     transport,
@@ -395,7 +395,7 @@ export class FakeCrdtTransportNetwork {
         input: RallarCrdtTransportSendInput<RallarCrdtUpdateEnvelope>
     ): void {
         const endpoint = this.endpoints.get(endpointId);
-        if (!endpoint) {
+        if (!endpoint || !this.appendResponses) {
             return;
         }
 
