@@ -1716,3 +1716,10 @@ and it has no status list.
   stores are `approved` since D1232 (2026-12-23). Wording only: no write, class
   or count changes. Left alone because a change to the register needs the
   maintainer's own yes.
+- Grumpy Town carries its checkpoint as a string inside a string: it stringifies the snapshot
+  (`apps/grumpy-town/src/match/agreement/match-snapshot.ts`) and then the whole frame
+  (`apps/grumpy-town/src/match/realtime/town-match-transport.ts`) before the platform adds its own
+  two levels. Sending the frame as a value removes the app's levels; the "all four levels" row
+  that slice 1 of `plans/active/rallar-wire.md` derives is the target. Outside that plan by ruling
+  (2026-12-23). The snapshot digest is taken over the snapshot text, so the change has to keep
+  what the digest covers.
