@@ -1,4 +1,5 @@
 import { GroupLifecyclePolicyRepository } from '@shared-server/rallar-system/group-state/persistence/group-lifecycle-policy-repository.ts';
+import type { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
 import { GroupTopologyConfigRepository } from '@shared-server/rallar-system/topology/config/persistence/group-topology-config-repository.ts';
 import type { RtcDeadLinkReportResult } from '@shared-server/rallar-system/topology/dead-link-report/compute-rtc-dead-link-report.ts';
 import { RtcDeadLinkReportInboxService } from '@shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-inbox-service.ts';
@@ -18,6 +19,7 @@ import { RallarRtcTopologyService } from '@shared-server/rallar-system/topology/
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createDefaultGroupLifecyclePolicy } from '@shared/api/group-lifecycle/group-lifecycle-policy-presets.ts';
 import type { GroupLifecycleState, GroupTopologyReplanningMode } from '@shared/api/group-lifecycle/group-lifecycle-policy.ts';
+import type { GroupPresenceSession } from '@shared/api/group-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 import type { RtcTopologyPlanRecord } from '@shared/api/topology-plan/rtc-topology-plan-record.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
@@ -67,6 +69,12 @@ export interface DeadLinkRoomHarness {
     /** Runs one row of plan work whether it is due or not, as a server whose clock is ahead of the queue's would. */
     runPlanWorkEntry(entry: ResourceEntry): Promise<void>;
     leave(sessionId: string): Promise<void>;
+    /** The session says that it is about to leave, and is still in the room. */
+    startLeaving(sessionId: string): Promise<void>;
+    /** The session leaves and is back under its id, connected at a time that its server's clock gives. */
+    rejoin(sessionId: string, connectedAtEpochMs: number): Promise<void>;
+    /** The session is alive: its presence lasts longer, and is the same presence. */
+    heartbeat(sessionId: string): Promise<void>;
     /** Sets the room's configured topology to a mesh in which a player that joins gets two links. */
     useMesh(): Promise<void>;
     setLifecycle(lifecycleState: GroupLifecycleState, replanning: GroupTopologyReplanningMode): Promise<void>;
@@ -113,27 +121,35 @@ export async function createDeadLinkRoomHarness(layouts: readonly RallarOverlayT
                 reportId: toReportId(1),
                 ...overrides
             };
-            await service.enqueue({ request, alSenderId: alSenderId ?? request.reporterSessionId, traceId: 'trace-dead-link' });
+            const { key } = await service.enqueue({ request, alSenderId: alSenderId ?? request.reporterSessionId, traceId: 'trace-dead-link' });
             await harness.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createResilience());
+            // A command that lost a race is due again only after a delay of the real clock.
+            while (await harness.results.findByKey(key) === undefined) {
+                await new Promise((resolve) => setTimeout(resolve, 1));
+                await harness.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createResilience());
+            }
         },
         readPlanWork: () => [...harness.database.outboxEntries.values()].filter((entry) => entry.key.topicId === RTC_TOPOLOGY_OUTBOX_TOPIC),
         ...planning,
-        leave: async (sessionId) => {
-            const summary = (await harness.repository.readPresenceSummaryEntries(DEAD_LINK_ROOM)).current;
-            if (summary === undefined) {
-                throw new Error('Expected the room to have a presence summary');
-            }
-            const activeSessions = summary.value.activeSessions.filter((session) => session.sessionId !== sessionId);
-            const activePrincipalIds = [...new Set(activeSessions.map((session) => session.principalId))].sort();
-            await harness.repository.updatePresenceSummary({
-                ...summary.value,
-                causalRevision: { ...summary.value.causalRevision, presenceRevision: summary.value.causalRevision.presenceRevision + 1 },
-                activeSessions,
-                activeSessionIds: activeSessions.map((session) => session.sessionId),
-                activeSessionCount: activeSessions.length,
-                activePrincipalIds,
-                activePrincipalCount: activePrincipalIds.length
-            }, summary.entry.revision);
+        leave: async (sessionId) => await writePresence(harness.repository, (sessions) => sessions.filter((session) => session.sessionId !== sessionId)),
+        startLeaving: async (sessionId) => {
+            await writePresenceOf(harness.repository, sessionId, (session) => ({ ...session, drainingAtEpochMs: clock.nowEpochMs }));
+        },
+        rejoin: async (sessionId, connectedAtEpochMs) => {
+            await writePresenceOf(harness.repository, sessionId, (session) => ({
+                ...session,
+                generationId: `${session.generationId}-again`,
+                generationVersion: connectedAtEpochMs,
+                connectedAtEpochMs,
+                lastHeartbeatAtEpochMs: connectedAtEpochMs
+            }));
+        },
+        heartbeat: async (sessionId) => {
+            await writePresenceOf(harness.repository, sessionId, (session) => ({
+                ...session,
+                lastHeartbeatAtEpochMs: clock.nowEpochMs,
+                expiresAtEpochMs: clock.nowEpochMs + DEAD_LINK_SESSION_LIFETIME_MS
+            }));
         },
         useMesh: async () => {
             await new GroupTopologyConfigRepository(harness.runtimeRepository).commitConfig({
@@ -171,12 +187,47 @@ export async function createDeadLinkRoomHarness(layouts: readonly RallarOverlayT
                 reportedSessionId: 'bob-session',
                 reportId: toReportId(99),
                 acceptedAtEpochMs: clock.nowEpochMs,
-                endsAtEpochMs: clock.nowEpochMs + 150_000
+                endsAtEpochMs: clock.nowEpochMs + 150_000,
+                reporterPresence: { generationId: 'alice-second-session-generation', generationVersion: clock.nowEpochMs - 1 },
+                reportedPresence: { generationId: 'bob-session-generation', generationVersion: clock.nowEpochMs - 1 }
             }));
         },
         readReports: async () => (await harness.runtimeRepository.findAllEntries(RTC_DEAD_LINK_REPORTS_NAMESPACE)).map(decodeStoredRtcDeadLinkReport),
         readResults: () => harness.results.allEntries().map((entry) => JSON.parse(entry.resource))
     };
+}
+
+async function writePresenceOf(
+    repository: GroupStateRepository,
+    sessionId: string,
+    change: (session: GroupPresenceSession) => GroupPresenceSession
+): Promise<void> {
+    await writePresence(repository, (sessions) => sessions.map((session) => session.sessionId === sessionId ? change(session) : session));
+}
+
+/** Writes the room's presence summary, and the row of every session in it, as presence work does. */
+async function writePresence(
+    repository: GroupStateRepository,
+    change: (sessions: readonly GroupPresenceSession[]) => readonly GroupPresenceSession[]
+): Promise<void> {
+    const summary = (await repository.readPresenceSummaryEntries(DEAD_LINK_ROOM)).current;
+    if (summary === undefined) {
+        throw new Error('Expected the room to have a presence summary');
+    }
+    const activeSessions = change(summary.value.activeSessions);
+    for (const session of activeSessions) {
+        await repository.putPresenceSession(session);
+    }
+    const activePrincipalIds = [...new Set(activeSessions.map((session) => session.principalId))].sort();
+    await repository.updatePresenceSummary({
+        ...summary.value,
+        causalRevision: { ...summary.value.causalRevision, presenceRevision: summary.value.causalRevision.presenceRevision + 1 },
+        activeSessions,
+        activeSessionIds: activeSessions.map((session) => session.sessionId),
+        activeSessionCount: activeSessions.length,
+        activePrincipalIds,
+        activePrincipalCount: activePrincipalIds.length
+    }, summary.entry.revision);
 }
 
 function createReportService(harness: AuthorityHarness, clock: DeadLinkRoomHarness['clock'], wakeOwningQueue: () => void): RtcDeadLinkReportInboxService {

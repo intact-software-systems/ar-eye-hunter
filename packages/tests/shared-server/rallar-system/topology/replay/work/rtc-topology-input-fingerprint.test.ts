@@ -256,8 +256,10 @@ describe('RTC topology input fingerprint inputs', () => {
         expect(new Set([digestOf([]), digestOf([REPORT]), digestOf([{ ...REPORT, ...changed }])]).size).toBe(3);
     });
 
-    it('is the same whatever order the dead-link reports are read in', () => {
-        const second = { ...REPORT, reporterSessionId: 'peer-3', reporterPrincipalId: 'user-3' };
+    it.each([
+        { reports: 'two players', second: { ...REPORT, reporterSessionId: 'peer-3', reporterPrincipalId: 'user-3' } },
+        { reports: 'one player at two times', second: { ...REPORT, acceptedAtEpochMs: 2_000 } }
+    ])('is the same whatever order the dead-link reports of $reports are read in', ({ second }) => {
         const digestOf = (deadLinkReports: readonly RtcDeadLinkReport[]) => computeRtcTopologyInputFingerprint({ ...fingerprintFacts({}), deadLinkReports });
 
         expect(digestOf([REPORT, second])).toBe(digestOf([second, REPORT]));

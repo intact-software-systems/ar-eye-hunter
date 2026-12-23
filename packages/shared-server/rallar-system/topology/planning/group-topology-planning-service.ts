@@ -170,7 +170,12 @@ export class GroupTopologyPlanningService {
                 rttReportingDegreeLimit: this.dependencies.serverDefaults?.rttReportingDegreeLimit
             }),
             rttMeasurements,
-            deadLinkReports: resolveDeadLinkReportsInForce({ reports: deadLinkReports, group, replanning, nowEpochMs }),
+            deadLinkReports: resolveDeadLinkReportsInForce({
+                reports: deadLinkReports,
+                group,
+                replanning,
+                atEpochMs: Math.max(nowEpochMs, input.layoutUpdatedAtEpochMs ?? nowEpochMs)
+            }),
             rttReplanMinimumLayoutAgeMs: this.dependencies.topologyService.readRttReplanMinimumLayoutAgeMs(),
             replanning,
             reshapeBounds: toTopologyReshapeBounds(lifecyclePolicy),

@@ -76,7 +76,7 @@ function resolveTopologyReplanCauses(input: ResolveTopologyReplanCausesInput): r
         config: (!input.rttRefresh && !input.changeGated) || configChanged,
         rtt: input.rttRefresh,
         'dead-link': input.deadLinks.started,
-        'dead-link-end': input.deadLinks.endedSessionIds.length > 0
+        'dead-link-end': input.deadLinks.ended
     };
     return TOPOLOGY_REPLAN_CAUSES.filter((cause) => present[cause]);
 }

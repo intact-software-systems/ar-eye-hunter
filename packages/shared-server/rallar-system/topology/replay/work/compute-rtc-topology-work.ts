@@ -21,6 +21,7 @@ import {
     type RtcTopologyMutationInput,
     type RtcTopologyMutationRead
 } from '../../mutation/rtc-topology-mutations.ts';
+import { toTopologyPlanningGroup } from '../../planning/canonical-topology-planning-input.ts';
 import {
     computeGroupTopologyFromAuthority,
     validateComputedTopologySnapshot
@@ -328,7 +329,7 @@ function computeWorkDeadLinkReportChange(
     return computeDeadLinkReportChange({
         planned: read.storedPlanInputs?.deadLinkReports ?? [],
         current: read.authority.deadLinkReports,
-        activeSessionIds: readGroupMemberSessionIds(read.authority.group)
+        layoutSessionIds: readGroupMemberSessionIds(toTopologyPlanningGroup(read.authority.group))
     });
 }
 

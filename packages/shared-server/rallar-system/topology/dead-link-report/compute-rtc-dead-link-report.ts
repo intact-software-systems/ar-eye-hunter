@@ -1,3 +1,4 @@
+import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -14,6 +15,10 @@ import { computeAppOutboxInsert, type AppOutboxInsert } from '../../app-outbox/a
 import { validateComputedProjection } from '../../computed-data-validation.ts';
 import { isLivePairInActiveGroupAt } from '../../rtc-rtt/policy/rtc-rtt-measurement-policy.ts';
 import { computeRtcTopologyDeadLinkReportEntries } from '../mutation/rtc-topology-outbox-entry.ts';
+import {
+    resolveCountingDeadLinkReports,
+    type DeadLinkPlayerPresence
+} from '../planning/dead-link/resolve-dead-link-reports-in-force.ts';
 import { toRtcDeadLinkReportQueueIdentity, type RtcDeadLinkReportCommand } from './rtc-dead-link-report-command.ts';
 import type { RtcDeadLinkReportRead, RtcDeadLinkReportRoomRead } from './rtc-dead-link-report-repository.ts';
 import {
@@ -22,7 +27,17 @@ import {
     type StoredRtcDeadLinkReport
 } from './stored-rtc-dead-link-report.ts';
 
-export type RtcDeadLinkReportRefusal = 'not-live-in-room' | 'not-neighbours' | 'no-free-place';
+/**
+ * A reported player already passes nothing on. A player who vanished is hung on one page after another, and without a
+ * limit its reports take the places that those pages need for another link.
+ */
+const MAX_REPORTS_OF_ONE_PLAYER = 2;
+
+export type RtcDeadLinkReportRefusal =
+    | 'not-live-in-room'
+    | 'already-reported-twice'
+    | 'no-free-place'
+    | 'not-neighbours';
 
 /** What AppInbox keeps for the command and answers every copy of it with. */
 export type RtcDeadLinkReportResult =
@@ -84,7 +99,7 @@ export function validateRtcDeadLinkReport(
 
 /**
  * The place a report would take, judged without a layout, so that none is read for a report that is refused anyway.
- * Every report that still counts keeps its place, also after its session left and for a link reported before.
+ * A report keeps its place until its time is over, also after its session left and for a link reported before.
  */
 export function resolveRtcDeadLinkReportPlace(
     { command, read, atEpochMs }: RtcDeadLinkReportPlaceInput
@@ -99,8 +114,18 @@ export function resolveRtcDeadLinkReportPlace(
     ) {
         return Either.ofLeft('not-live-in-room');
     }
+    const { group, reports } = read;
+    const reportsOfPlayer = resolveCountingDeadLinkReports({ reports, group, atEpochMs })
+        .filter((report) => report.reportedSessionId === command.reportedSessionId);
+    if (reportsOfPlayer.length >= MAX_REPORTS_OF_ONE_PLAYER) {
+        return Either.ofLeft('already-reported-twice');
+    }
     const taken = new Set(
-        read.reportsOfUser.filter((report) => report.endsAtEpochMs > atEpochMs).map((report) => report.place)
+        reports
+            .filter((report) =>
+                report.reporterPrincipalId === command.reporterPrincipalId && report.endsAtEpochMs > atEpochMs
+            )
+            .map((report) => report.place)
     );
     return Either.either(() => 'no-free-place', () => RTC_DEAD_LINK_REPORT_PLACES.find((place) => !taken.has(place)));
 }
@@ -118,7 +143,7 @@ function resolveAcceptedPlace(input: RtcDeadLinkReportInput): Either<RtcDeadLink
 }
 
 function computeAcceptance(
-    { command, completionFacts, traceId }: RtcDeadLinkReportInput,
+    { command, read, completionFacts, traceId }: RtcDeadLinkReportInput,
     accepted: Pick<StoredRtcDeadLinkReport, 'place' | 'acceptedAtEpochMs' | 'endsAtEpochMs'>
 ): RtcDeadLinkReportAcceptance {
     const { groupRef, reporterPrincipalId, reporterSessionId, reportedSessionId, reportId } = command;
@@ -128,7 +153,9 @@ function computeAcceptance(
             reporterPrincipalId,
             reporterSessionId,
             reportedSessionId,
-            reportId
+            reportId,
+            reporterPresence: toPlayerPresence(read.group, reporterSessionId),
+            reportedPresence: toPlayerPresence(read.group, reportedSessionId)
         }),
         planWorkWrites: computeRtcTopologyDeadLinkReportEntries({
             ...accepted,
@@ -138,6 +165,15 @@ function computeAcceptance(
             traceId
         }).map(computeAppOutboxInsert)
     };
+}
+
+/** An accepted report names two players that are live in the room it was judged by. */
+function toPlayerPresence(group: GroupSnapshot | null, sessionId: string): DeadLinkPlayerPresence {
+    const session = group?.activeSessions.find((active) => active.sessionId === sessionId);
+    if (session === undefined) {
+        throw new TypeError('An accepted RTC dead-link report requires both players in the room');
+    }
+    return { generationId: session.generationId, generationVersion: session.generationVersion };
 }
 
 function computeCompletion(

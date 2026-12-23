@@ -13,28 +13,33 @@ describe('computeDeadLinkReportChange', () => {
         expect(computeDeadLinkReportChange({
             planned: [ALICE_REPORTS_BOB, CAROL_REPORTS_BOB],
             current: [CAROL_REPORTS_BOB, ALICE_REPORTS_BOB],
-            activeSessionIds: PLAYERS
-        })).toEqual({ started: false, endedSessionIds: [] });
+            layoutSessionIds: PLAYERS
+        })).toEqual({ started: false, ended: false, endedSessionIds: [] });
     });
 
-    it('starts with a report that the layout was not planned with, also a later one of the same pair', () => {
-        for (const planned of [[], [createDeadLinkFixtureReport('alice', 'bob', 500)]]) {
-            expect(computeDeadLinkReportChange({ planned, current: [ALICE_REPORTS_BOB], activeSessionIds: PLAYERS }))
-                .toEqual({ started: true, endedSessionIds: [] });
-        }
+    it('starts with a report that the layout was not planned with', () => {
+        expect(computeDeadLinkReportChange({ planned: [], current: [ALICE_REPORTS_BOB], layoutSessionIds: PLAYERS }))
+            .toEqual({ started: true, ended: false, endedSessionIds: [] });
     });
 
-    it('ends for a player when no report about it counts any more', () => {
+    it('starts and ends when a later report of the same pair takes over', () => {
+        const planned = [createDeadLinkFixtureReport('alice', 'bob', 500)];
+
+        expect(computeDeadLinkReportChange({ planned, current: [ALICE_REPORTS_BOB], layoutSessionIds: PLAYERS }))
+            .toEqual({ started: true, ended: true, endedSessionIds: [] });
+    });
+
+    it('ends with one of several reports, and gives a player its part back only when no report about it counts any more', () => {
         const planned = [ALICE_REPORTS_BOB, CAROL_REPORTS_BOB, createDeadLinkFixtureReport('carol', 'dave', 3_000)];
 
-        expect(computeDeadLinkReportChange({ planned, current: planned.slice(1), activeSessionIds: PLAYERS }).endedSessionIds)
-            .toEqual([]);
-        expect(computeDeadLinkReportChange({ planned, current: [], activeSessionIds: PLAYERS }).endedSessionIds)
+        expect(computeDeadLinkReportChange({ planned, current: planned.slice(1), layoutSessionIds: PLAYERS }))
+            .toEqual({ started: false, ended: true, endedSessionIds: [] });
+        expect(computeDeadLinkReportChange({ planned, current: [], layoutSessionIds: PLAYERS }).endedSessionIds)
             .toEqual(['bob', 'dave']);
     });
 
     it('does not end for a player that left', () => {
-        expect(computeDeadLinkReportChange({ planned: [ALICE_REPORTS_BOB], current: [], activeSessionIds: ['alice', 'carol'] }))
-            .toEqual({ started: false, endedSessionIds: [] });
+        expect(computeDeadLinkReportChange({ planned: [ALICE_REPORTS_BOB], current: [], layoutSessionIds: ['alice', 'carol'] }))
+            .toEqual({ started: false, ended: false, endedSessionIds: [] });
     });
 });

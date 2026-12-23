@@ -20,7 +20,10 @@ import {
     groupStateGroupStorageKey
 } from '../../group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
 import { RtcTopologyRepositoryInvariantCorruptionError } from '../persistence/rtc-topology-errors.ts';
-import type { RtcDeadLinkReport } from '../planning/dead-link/rtc-dead-link-report.ts';
+import type {
+    DeadLinkPlayerPresence,
+    TimedRtcDeadLinkReport
+} from '../planning/dead-link/resolve-dead-link-reports-in-force.ts';
 
 export const RTC_DEAD_LINK_REPORTS_NAMESPACE = 'rtc-topology:dead-link-reports';
 
@@ -28,10 +31,9 @@ export const RTC_DEAD_LINK_REPORTS_NAMESPACE = 'rtc-topology:dead-link-reports';
 export const RTC_DEAD_LINK_REPORT_PLACES = [1, 2, 3] as const;
 
 /** A report in one of its user's places in the room. The row is the place: it is free when the row has ended. */
-export interface StoredRtcDeadLinkReport extends RtcDeadLinkReport {
+export interface StoredRtcDeadLinkReport extends TimedRtcDeadLinkReport {
     readonly place: number;
     readonly reportId: string;
-    readonly endsAtEpochMs: number;
 }
 
 const STORED_REPORT_KEYS = [
@@ -39,17 +41,19 @@ const STORED_REPORT_KEYS = [
     'reportedSessionId',
     'reportId',
     'acceptedAtEpochMs',
-    'endsAtEpochMs'
+    'endsAtEpochMs',
+    'reporterPresence',
+    'reportedPresence'
 ] as const satisfies readonly (keyof StoredRtcDeadLinkReport)[];
+
+const PRESENCE_KEYS = [
+    'generationId',
+    'generationVersion'
+] as const satisfies readonly (keyof DeadLinkPlayerPresence)[];
 
 /** The prefix of the keys of every report in a room. */
 export function toRtcDeadLinkReportsKeyPrefix(groupRef: GroupRef): string {
     return `${groupStateGroupStorageKey(groupRef)}:`;
-}
-
-/** The prefix of the keys of every place a user has in a room. */
-export function toRtcDeadLinkReportPlacesKeyPrefix(groupRef: GroupRef, reporterPrincipalId: string): string {
-    return `${groupStateChildStorageKey(groupRef, 'principal', reporterPrincipalId)}:`;
 }
 
 /** Inserts into the place only while no report that still counts holds it; a lost race is a conflict. */
@@ -92,7 +96,9 @@ export function decodeStoredRtcDeadLinkReport(
             reportedSessionId: stored.reportedSessionId,
             reportId: stored.reportId,
             acceptedAtEpochMs: stored.acceptedAtEpochMs,
-            endsAtEpochMs: stored.endsAtEpochMs
+            endsAtEpochMs: stored.endsAtEpochMs,
+            reporterPresence: decodePresence(stored.reporterPresence, 'Stored RTC dead-link reporterPresence'),
+            reportedPresence: decodePresence(stored.reportedPresence, 'Stored RTC dead-link reportedPresence')
         };
     }
     catch (error) {
@@ -101,4 +107,12 @@ export function decodeStoredRtcDeadLinkReport(
             error instanceof Error ? error.message : 'Stored RTC dead-link report is invalid'
         );
     }
+}
+
+function decodePresence(value: unknown, label: string): DeadLinkPlayerPresence {
+    const presence = requireRecord(value, label);
+    requireExactKeys(presence, PRESENCE_KEYS, label);
+    requireString(presence.generationId, `${label} generationId`);
+    requireEpoch(presence.generationVersion, `${label} generationVersion`);
+    return { generationId: presence.generationId, generationVersion: presence.generationVersion };
 }

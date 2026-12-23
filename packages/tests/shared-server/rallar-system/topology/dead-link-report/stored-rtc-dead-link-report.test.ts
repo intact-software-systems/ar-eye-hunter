@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
     computeRtcDeadLinkReportWrite,
     decodeStoredRtcDeadLinkReport,
-    toRtcDeadLinkReportPlacesKeyPrefix
+    toRtcDeadLinkReportsKeyPrefix
 } from '@shared-server/rallar-system/topology/dead-link-report/stored-rtc-dead-link-report.ts';
 import { RtcTopologyRepositoryInvariantCorruptionError } from '@shared-server/rallar-system/topology/persistence/rtc-topology-errors.ts';
 
@@ -17,7 +17,9 @@ const REPORT = {
     reportedSessionId: 'bob-session',
     reportId: toReportId(7),
     acceptedAtEpochMs: 1_000,
-    endsAtEpochMs: 151_000
+    endsAtEpochMs: 151_000,
+    reporterPresence: { generationId: 'alice-generation', generationVersion: 900 },
+    reportedPresence: { generationId: 'bob-generation', generationVersion: 800 }
 };
 
 describe('a stored dead-link report', () => {
@@ -28,16 +30,17 @@ describe('a stored dead-link report', () => {
         expect(write).toMatchObject({ operation: 'insert', expireAtTimestamp: 151_000 });
     });
 
-    it('is not among the places of a user whose name only starts the same', () => {
-        const { key } = computeRtcDeadLinkReportWrite(ROOM, REPORT);
+    it('is not among the reports of a room whose name only starts the same', () => {
+        const { key } = computeRtcDeadLinkReportWrite({ ...ROOM, groupId: 'room:two' }, REPORT);
 
-        expect(key.startsWith(toRtcDeadLinkReportPlacesKeyPrefix(ROOM, 'alice:one'))).toBe(true);
-        expect(key.startsWith(toRtcDeadLinkReportPlacesKeyPrefix(ROOM, 'alice'))).toBe(false);
+        expect(key.startsWith(toRtcDeadLinkReportsKeyPrefix({ ...ROOM, groupId: 'room:two' }))).toBe(true);
+        expect(key.startsWith(toRtcDeadLinkReportsKeyPrefix(ROOM))).toBe(false);
     });
 
     it.each([
         ['an unknown field', { extra: true }],
         ['no end', { endsAtEpochMs: undefined }],
+        ['a player whose stay is not named', { reportedPresence: { generationId: 'bob-generation' } }],
         ['an id that no page draws', { reportId: 'too-short' }]
     ])('is reported as corrupt with %s', (_name, change) => {
         const { key, value } = computeRtcDeadLinkReportWrite(ROOM, REPORT);
