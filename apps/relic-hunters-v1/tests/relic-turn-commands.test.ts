@@ -292,7 +292,7 @@ describe('a hunter turn while an earlier command is pending', () => {
         };
         await act(async () => void turn?.actions.submit());
         await pass(ROUND_ENDED_MS);
-        await act(async () => acknowledged.resolve({ state: 'acknowledged', reason: undefined }));
+        await act(async () => acknowledged.resolve({ state: 'acknowledged', reason: undefined, unanswered: false }));
         await pass(1_000);
         expect(sentKinds()).toEqual(['submit-action']);
     });
@@ -408,7 +408,7 @@ describe('a hunter turn while an earlier command is pending', () => {
 
     it('sends the plan of a round that ran out once when the server received it and changed nothing', async () => {
         await play(expedition('planning'));
-        backend.wsDelivery = { state: 'acknowledged', reason: undefined };
+        backend.wsDelivery = { state: 'acknowledged', reason: undefined, unanswered: false };
         await pass(ROUND_ENDED_MS);
         expect(sentKinds()).toEqual(['submit-action']);
     });
@@ -437,7 +437,7 @@ describe('a hunter turn while an earlier command is pending', () => {
         await rendered();
         void turn?.actions.continueReview();
         await rendered();
-        answer.resolve({ state: 'acknowledged', reason: undefined });
+        answer.resolve({ state: 'acknowledged', reason: undefined, unanswered: false });
         await rendered();
         vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
         expect(sentKinds()).toEqual(['continue-review']);
@@ -445,7 +445,7 @@ describe('a hunter turn while an earlier command is pending', () => {
 
     it('lets the hunter repeat a review request that was received and changed nothing', async () => {
         await play(expedition('review'));
-        backend.wsDelivery = { state: 'acknowledged', reason: undefined };
+        backend.wsDelivery = { state: 'acknowledged', reason: undefined, unanswered: false };
         await act(async () => await turn?.actions.continueReview());
         await act(async () => await turn?.actions.continueReview());
         expect(sentKinds()).toEqual(['continue-review']);

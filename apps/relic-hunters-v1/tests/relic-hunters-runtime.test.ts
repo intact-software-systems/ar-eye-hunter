@@ -11,6 +11,7 @@ import {
     createRelicGame,
     RELIC_PROTOCOL_VERSION,
     toPublicRelicSnapshot,
+    type RelicCommand,
     type RelicHunterEvent,
     type RelicPublicSnapshot
 } from '@relic-hunters/mod.ts';
@@ -1478,7 +1479,7 @@ function directoryEntry(groupId: string): GroupDirectoryEntry {
     };
 }
 
-function refusedPlan(): RelicHunterEvent {
+function refusedPlan(): Extract<RelicHunterEvent, { readonly kind: 'command-refused'; }> {
     return {
         protocolVersion: RELIC_PROTOCOL_VERSION,
         gameId: 'room-1',
