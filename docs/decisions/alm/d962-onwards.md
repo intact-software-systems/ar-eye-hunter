@@ -9583,3 +9583,32 @@ Card G, a dead tab's message, asked on its own after the six:
   so. That entry counts four runs on `main` since #885; the question counts nine, and the list of the nine was not read here.
 - Code and tests: none changed. The limits entry marked R18 in `docs/rallar-alm-limits.md`.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session, relayed by it; #1243.
+
+### D1189
+
+- Date: 2026-12-23
+- Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026;
+  the maintainer can change it
+- Other entries: None
+- Question: the implementing session reported, while it built a browser case for another pull request
+  (#1252), that the player who directs an AR Eye room is not shown the other players' shots. Is this
+  fixed, and where?
+- Options: none were listed. The finding was reported as a side finding and answered directly.
+- Decision: the player who directs a room is shown every other player's shots, as the other players are.
+  The orchestrator, 2026-12-23: "If it holds and no document says the director should not see
+  them, fix it in its own small pull request (D1189, decided by me under delegation)".
+- Reason: not recorded beyond the condition in the ruling, which the evidence below meets.
+- Evidence that it holds, local runs in headless Chromium without a GPU, a guest fires while the
+  director's scene runs: the director's "Shots" count stayed 0 in 3 of 3 runs without the fix and rose to
+  1 in 3 of 3 with it. A unit test failed first with "the director is shown the shot: expected [] to
+  include 'peer-1'". No document was found that says the director should not see these shots.
+- Cause, from source: a guest sends its shot to the director, whose page publishes it to the room, and a
+  published event reaches only the other pages. It has been so since `f493f4a30` (2026-06-06).
+- Code and tests: `accept-arena-match-intent.ts` takes the guest's shot in on the director's page before it
+  publishes it; hits and pickups are also taken in there, through calls of their own. Tests:
+  `arena-game-realtime.test.ts` and `arena-director-delivery.test.ts` in `packages/tests/ar-eye-hunter-v1/`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrator's messages of 2026-12-23 to the implementing session; #1274. The id was given
+  by the orchestrator.
+- Publication: the maintainer allowed the push and the draft pull request in the implementing session on
+  2026-12-23. That was a permission to publish, not a ruling on this question.
