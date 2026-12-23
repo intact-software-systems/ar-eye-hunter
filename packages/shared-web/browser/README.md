@@ -141,7 +141,8 @@ directory does not own product workflows.
   [state-snapshot-http-api.ts](./state-read/state-snapshot-http-api.ts), then
   returns the validated `StateSnapshots` result.
 - [refreshStateHeartbeat](./session/refresh-state-heartbeat.ts) owns heartbeat
-  retry and missing-presence repair. Client-session HTTP lives in
+  retry. The socket's own connect, not a heartbeat, restores a missing client session. Client-session
+  HTTP lives in
   [client-session-http-api.ts](./session/client-session-http-api.ts), while
   room presence HTTP remains with the room group-state owner.
 - [appointStateGroupDirector](./director/appoint-room-director.ts) owns director
@@ -243,8 +244,8 @@ The browser transport storage and WebSocket owners are feature-colocated:
   disconnect and a lost server clock, when the server closes its socket as
   `connection-replaced` because a later connect of the session took its place
   ([session-connection-lifecycle.ts](./session/session-connection-lifecycle.ts)),
-  so the lock follows the socket to the tab that connected last. The tab it is
-  granted to drains the
+  so the lock follows the socket to the tab whose connection replaced it. The tab
+  it is granted to drains the
   session's durable lanes; every other tab admits and waits, and the next
   tab's lock is granted when the owner's connect ends, whose bootstrap batch
   takes over. Ownership turns true at most once per connect and never back

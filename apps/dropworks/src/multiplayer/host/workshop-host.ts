@@ -10,6 +10,7 @@ import {
 } from '../workshop-role.ts';
 import type { WorkshopRole } from '../workshop-role.ts';
 import { WorkshopRound } from '../workshop-round.ts';
+import { resolvePublishedAnswer, toPulse } from './resolve-published-answer.ts';
 import { WorkshopHostDrawing } from './workshop-host-drawing.ts';
 
 export namespace WorkshopHost {
@@ -33,7 +34,8 @@ export class WorkshopHost implements WorkshopRole {
     private readonly joins = new Map<string, number>();
     private readonly incompatiblePeers = new Set<string>();
     private state: WorkshopRole.State | undefined = undefined;
-    private published = false;
+    /** The state last published, which never runs ahead of the saved drawing. */
+    private published: WorkshopPacket.State | undefined = undefined;
 
     constructor(dependencies: WorkshopHost.Dependencies) {
         this.dependencies = dependencies;
@@ -106,7 +108,15 @@ export class WorkshopHost implements WorkshopRole {
     receive(packet: WorkshopPacket.Control | WorkshopPacket.Motion, seat: GroupPresenceSession): void {
         const sender = seat.sessionId;
         if (packet.type === 'hello') {
-            void this.dependencies.enqueue(() => this.answerHello(packet, sender));
+            const answer = this.members.has(sender)
+                ? resolvePublishedAnswer(this.published, packet, sender)
+                : undefined;
+            if (answer === undefined) {
+                void this.dependencies.enqueue(() => this.answerHello(packet, sender));
+            }
+            else {
+                this.send(answer, [sender]);
+            }
         }
         else if (packet.type === 'action') {
             void this.dependencies.enqueue(async () => {
@@ -128,18 +138,23 @@ export class WorkshopHost implements WorkshopRole {
 
     /** The host applies its own commands in the same order as every player's. */
     async submit(command: WorkshopCommand): Promise<Either<WorkshopRole.CommandRejection, null>> {
-        await this.dependencies.enqueue(() => this.accept(this.dependencies.own, command));
+        await this.dependencies.enqueueAction(() => this.accept(this.dependencies.own, command));
         return Either.ofRight(null);
     }
 
-    /** Commits a result that could not be saved yet and settles the roster again. */
+    /**
+     * Commits a result that could not be saved yet and settles the roster again. A round left behind its drawing is
+     * restored as after a lost connection: the host detaches, and the next heartbeat attaches it again.
+     */
     beat(): void {
         this.drawing.commitResult();
-        void this.dependencies.enqueue(() => this.reconcileRoster());
+        void this.dependencies.enqueue(async () =>
+            this.drawing.isRoundBehind() ? this.detach() : await this.reconcileRoster()
+        );
     }
 
     rosterChanged(): void {
-        if (this.published && this.drawing.isConnected()) {
+        if (this.published !== undefined && this.drawing.isConnected()) {
             void this.dependencies.enqueue(() => this.reconcileRoster());
         }
     }
@@ -151,7 +166,7 @@ export class WorkshopHost implements WorkshopRole {
 
     render(changed: boolean): void {
         const drawing = this.drawing.getDrawing();
-        if (!this.drawing.isConnected() || !this.published || drawing === undefined) {
+        if (!this.drawing.isConnected() || this.published === undefined || drawing === undefined) {
             return;
         }
         const state = toWorkshopState(this.round.state, drawing.state, this.dependencies.own);
@@ -166,20 +181,15 @@ export class WorkshopHost implements WorkshopRole {
             return;
         }
         this.incompatiblePeers.delete(sender);
+        await this.drawing.catchUpAttempt(packet.epoch);
         if (packet.epoch === this.drawing.getDrawingAttempt() && !await this.admitJoin(packet, sender)) {
             return;
         }
         if (packet.revision !== this.round.state.revision) {
-            this.broadcast([sender]);
+            this.sendState([sender]);
             return;
         }
-        this.send({
-            type: 'pulse',
-            directorEpoch: this.director.epoch,
-            epoch: this.drawing.getDrawingAttempt(),
-            revision: packet.revision,
-            sequence: this.drawing.requireDrawing().state.sequence
-        }, [sender]);
+        this.send(toPulse(this.toStatePacket()), [sender]);
     }
 
     /**
@@ -210,7 +220,7 @@ export class WorkshopHost implements WorkshopRole {
         if (
             command.epoch !== state.epoch || !state.players.includes(sender) || command.seq <= (state.seen[sender] ?? 0)
         ) {
-            this.broadcast();
+            this.sendState(this.listGuests());
             return;
         }
         const seat = findWorkshopSeat(this.dependencies.session, sender);
@@ -251,16 +261,9 @@ export class WorkshopHost implements WorkshopRole {
     private pruneRoster(): string[] {
         const own = this.dependencies.own;
         const active = (this.dependencies.session.snapshot()?.activeSessions ?? []).map((seat) => seat.sessionId);
-        for (const member of this.members) {
-            if (!active.includes(member)) {
-                this.members.delete(member);
-            }
-        }
-        for (const peer of this.incompatiblePeers) {
-            if (!active.includes(peer)) {
-                this.incompatiblePeers.delete(peer);
-                this.render(false);
-            }
+        removeAbsent(this.members, active);
+        if (removeAbsent(this.incompatiblePeers, active)) {
+            this.render(false);
         }
         if (active.includes(own)) {
             this.members.add(own);
@@ -272,32 +275,46 @@ export class WorkshopHost implements WorkshopRole {
         if (this.drawing.isRetired()) {
             return;
         }
-        this.published = true;
         this.round.state.revision++;
+        this.published = this.toStatePacket();
         this.render(true);
         if (this.drawing.isConnected()) {
-            this.broadcast();
+            this.send(this.published, this.listGuests());
         }
     }
 
-    private broadcast(recipients = [...this.members].filter((peer) => peer !== this.dependencies.own)): void {
-        const drawing = this.drawing.getDrawing();
-        if (recipients.length === 0 || drawing === undefined) {
-            return;
-        }
+    private sendState(recipients: readonly string[]): void {
+        this.published = this.toStatePacket();
+        this.send(this.published, recipients);
+    }
+
+    private toStatePacket(): WorkshopPacket.State {
         const state = this.round.state;
-        this.send({
+        return {
             type: 'state',
             directorEpoch: this.director.epoch,
             state: { ...state, seen: { ...state.seen } },
             joins: Object.fromEntries(this.joins),
-            sequence: drawing.state.sequence,
+            sequence: this.drawing.requireDrawing().state.sequence,
             motion: this.drawing.getMotion(),
             frameNumber: this.drawing.getFrameNumber()
-        }, recipients);
+        };
+    }
+
+    private listGuests(): string[] {
+        return [...this.members].filter((peer) => peer !== this.dependencies.own);
     }
 
     private send(packet: WorkshopPacket.Control, recipients: readonly string[]): void {
-        this.dependencies.transport.sendControl(packet, recipients);
+        if (recipients.length > 0) {
+            this.dependencies.transport.sendControl(packet, recipients);
+        }
     }
+}
+
+/** Drops the peers that left; answers whether any did. */
+function removeAbsent(peers: Set<string>, active: readonly string[]): boolean {
+    const absent = [...peers].filter((peer) => !active.includes(peer));
+    absent.forEach((peer) => peers.delete(peer));
+    return absent.length > 0;
 }

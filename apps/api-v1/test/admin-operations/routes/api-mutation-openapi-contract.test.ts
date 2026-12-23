@@ -332,7 +332,7 @@ test('OpenAPI gives every covered mutation the canonical failure envelope', asyn
                 assert.equal(
                     requireObject(requireObject(response.headers)['Retry-After'])
                         .description,
-                    'Seconds to wait before retrying the rate-limited request.',
+                    'Whole seconds, at least 1, to wait before retrying the rate-limited request.',
                     `${mutation.method} ${mutation.path} ${status}`
                 );
             }

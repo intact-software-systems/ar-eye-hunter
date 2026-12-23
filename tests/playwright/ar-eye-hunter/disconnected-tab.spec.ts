@@ -2,6 +2,7 @@ import { devices, expect, type Locator, type Page } from '@playwright/test';
 
 import { installAnimationFrameGate } from '../../../packages/shared-test/install-animation-frame-gate.ts';
 
+import { installPageVisibility, setPageVisibility } from '../page-visibility.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
 import { appointArenaDirector, openArenaOperations, signInRoomPlayer } from '../room-player-journey.ts';
 import { RoomSocketInterruption } from '../room-socket-interruption.ts';
@@ -68,12 +69,12 @@ roomBrowserTest(
         const matchId = await readMatchId(bob);
         const sockets = countRoomSockets(page);
 
-        await setVisibility(page, 'hidden');
+        await setPageVisibility(page, 'hidden');
         await expect(page.getByText('Rejoining arena...').first()).toBeVisible();
         await page.waitForTimeout(QUIET_MS);
         expect(sockets.opened).toBe(0);
 
-        await setVisibility(page, 'visible');
+        await setPageVisibility(page, 'visible');
         await expect(page.getByText('Rejoining arena...', { exact: true })).toHaveCount(0);
         await expect(activeArena(page)).toContainText(arena);
         await expect(page.getByRole('alertdialog')).toHaveCount(0);
@@ -96,21 +97,21 @@ roomBrowserTest(
         await page.getByRole('button', { name: '3m', exact: true }).click();
         const matchId = await readMatchId(bob);
 
-        await setVisibility(bob, 'hidden');
+        await setPageVisibility(bob, 'hidden');
         await bob.waitForTimeout(QUIET_MS);
-        await setVisibility(bob, 'visible');
+        await setPageVisibility(bob, 'visible');
         await expect(bob.getByText('2 hunters linked').first()).toBeVisible();
         await bob.getByRole('button', { name: /^Squad Link/ }).click();
         await expect(bob.getByText('Arena host: fresh')).toBeVisible();
         await expect(activeArena(bob)).toContainText(arena);
         await expect(gameCanvas(bob)).toHaveAttribute('data-arena-match-id', matchId);
 
-        await setVisibility(bob, 'hidden');
+        await setPageVisibility(bob, 'hidden');
         await page.getByRole('button', { name: /^Ban / }).click();
         await page.getByRole('button', { name: 'Confirm ban', exact: true }).click();
         await expect(page.getByRole('region', { name: 'Room moderation', exact: true }).getByRole('status'))
             .toContainText('was banned');
-        await setVisibility(bob, 'visible');
+        await setPageVisibility(bob, 'visible');
         await expect(bob.getByText(/^You are not in an arena\./)).toBeVisible();
         await expect(activeArena(bob)).toHaveCount(0);
         await expect(bob.getByRole('button', { name: 'New Arena', exact: true })).toBeEnabled();
@@ -186,21 +187,6 @@ function countRoomSockets(page: Page): { opened: number; } {
         }
     });
     return sockets;
-}
-
-/** Headless Chromium never hides a tab, so the page reads the visibility the test gives it. */
-function installPageVisibility(): void {
-    let visibility: DocumentVisibilityState = 'visible';
-    Object.defineProperty(document, 'visibilityState', { get: () => visibility });
-    Object.defineProperty(document, 'hidden', { get: () => visibility === 'hidden' });
-    window.addEventListener('test-visibility', (event) => {
-        visibility = (event as CustomEvent<DocumentVisibilityState>).detail;
-        document.dispatchEvent(new Event('visibilitychange'));
-    });
-}
-
-async function setVisibility(page: Page, visibility: DocumentVisibilityState): Promise<void> {
-    await page.evaluate((detail) => window.dispatchEvent(new CustomEvent('test-visibility', { detail })), visibility);
 }
 
 async function readMatchId(page: Page): Promise<string> {

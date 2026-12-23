@@ -4,13 +4,17 @@ import type { RallarWsLifecycleCloseInput } from '@shared-server/rallar-system/w
 import type { ClientPrincipalRef, ClientSnapshot } from '@shared/api/client-types.ts';
 import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
-interface AuthorisedWsClientDisconnectInput {
+/** What this process keeps of a socket it registered. */
+export interface AuthorisedWsConnectionRecord {
     readonly connection: ClientAuthorisedWsSessionConnectAppInboxPayload;
-    readonly disconnectedAtEpochMs: number;
-    readonly reason: string;
+    /**
+     * The generation's version as its committed connect's durable result gave it: the same number on every API
+     * process, greater for a newer connection of the session.
+     */
+    readonly generationVersion: number;
 }
 
-const AUTHORISED_CONNECTIONS = new Map<string, ClientAuthorisedWsSessionConnectAppInboxPayload>();
+const AUTHORISED_CONNECTIONS = new Map<string, AuthorisedWsConnectionRecord>();
 
 export interface AuthorisedWsConnectionEligibility {
     readonly scope: ClientAuthorisedWsSessionConnectAppInboxPayload['scope'];
@@ -21,39 +25,38 @@ export interface AuthorisedWsConnectionEligibility {
 export function rememberAuthorisedWsConnection(
     sessionId: string,
     generationId: string,
-    connection: ClientAuthorisedWsSessionConnectAppInboxPayload
+    record: AuthorisedWsConnectionRecord
 ): void {
-    AUTHORISED_CONNECTIONS.set(
-        toAuthorisedConnectionKey(sessionId, generationId),
-        connection
-    );
+    AUTHORISED_CONNECTIONS.set(toAuthorisedConnectionKey(sessionId, generationId), record);
+}
+
+/** The generation version of a socket registered here, or undefined when this process registered no such socket. */
+export function readAuthorisedWsConnectionGenerationVersion(connection: ConnectionContext): number | undefined {
+    return readRegisteredConnection(connection)?.generationVersion;
+}
+
+function readRegisteredConnection(connection: ConnectionContext): AuthorisedWsConnectionRecord | undefined {
+    const record = AUTHORISED_CONNECTIONS.get(toAuthorisedConnectionKey(connection.id, connection.generationId));
+    return record?.connection.generationStartedAtEpochMs === connection.generationStartedAtEpochMs ? record : undefined;
+}
+
+/** Takes back the record of a socket whose upgrade failed; no close will release it. */
+export function forgetAuthorisedWsConnection(sessionId: string, generationId: string): void {
+    AUTHORISED_CONNECTIONS.delete(toAuthorisedConnectionKey(sessionId, generationId));
 }
 
 export function readAuthorisedWsConnectionIdentity(
     connection: ConnectionContext
 ): Readonly<{ principalId: string; }> | undefined {
-    const authorised = AUTHORISED_CONNECTIONS.get(
-        toAuthorisedConnectionKey(connection.id, connection.generationId)
-    );
-    if (
-        !authorised ||
-        authorised.generationStartedAtEpochMs !== connection.generationStartedAtEpochMs
-    ) {
-        return undefined;
-    }
-    return { principalId: authorised.principalId };
+    const authorised = readRegisteredConnection(connection)?.connection;
+    return authorised ? { principalId: authorised.principalId } : undefined;
 }
 
 export function readAuthorisedWsConnectionEligibility(
     connection: ConnectionContext
 ): AuthorisedWsConnectionEligibility | undefined {
-    const authorised = AUTHORISED_CONNECTIONS.get(
-        toAuthorisedConnectionKey(connection.id, connection.generationId)
-    );
-    if (
-        !authorised || authorised.generationId !== connection.generationId ||
-        authorised.generationStartedAtEpochMs !== connection.generationStartedAtEpochMs
-    ) {
+    const authorised = readRegisteredConnection(connection)?.connection;
+    if (!authorised || authorised.generationId !== connection.generationId) {
         return undefined;
     }
     return {
@@ -96,25 +99,12 @@ export function createCurrentAuthorisedWsConnectionReader(
         await readAuthorisedWsConnectionCurrentness(connection, (ref) => clientStates.readCurrentSnapshot(ref));
 }
 
-export function toAuthorisedWsClientDisconnectInput(
-    input: RallarWsLifecycleCloseInput
-): AuthorisedWsClientDisconnectInput {
-    return {
-        connection: readAuthorisedWsConnection(input),
-        disconnectedAtEpochMs: input.disconnectedAtEpochMs,
-        reason: input.reason
-    };
-}
-
 export function releaseAuthorisedWsCloseFacts(
     input: RallarWsLifecycleCloseInput
 ): void {
     const key = toAuthorisedConnectionKey(input.sessionId, input.generationId);
-    const connection = AUTHORISED_CONNECTIONS.get(key);
-    if (
-        connection &&
-        connection.generationStartedAtEpochMs === input.generationStartedAtEpochMs
-    ) {
+    const record = AUTHORISED_CONNECTIONS.get(key);
+    if (record?.connection.generationStartedAtEpochMs === input.generationStartedAtEpochMs) {
         AUTHORISED_CONNECTIONS.delete(key);
     }
 }
@@ -122,24 +112,21 @@ export function releaseAuthorisedWsCloseFacts(
 export function hasAuthorisedWsCloseFacts(
     input: RallarWsLifecycleCloseInput
 ): boolean {
-    const connection = AUTHORISED_CONNECTIONS.get(
+    const record = AUTHORISED_CONNECTIONS.get(
         toAuthorisedConnectionKey(input.sessionId, input.generationId)
     );
-    return connection?.generationStartedAtEpochMs === input.generationStartedAtEpochMs;
+    return record?.connection.generationStartedAtEpochMs === input.generationStartedAtEpochMs;
 }
 
 export function readAuthorisedWsConnection(
     input: RallarWsLifecycleCloseInput
 ): ClientAuthorisedWsSessionConnectAppInboxPayload {
     const key = toAuthorisedConnectionKey(input.sessionId, input.generationId);
-    const connection = AUTHORISED_CONNECTIONS.get(key);
-    if (
-        !connection ||
-        connection.generationStartedAtEpochMs !== input.generationStartedAtEpochMs
-    ) {
+    const record = AUTHORISED_CONNECTIONS.get(key);
+    if (record?.connection.generationStartedAtEpochMs !== input.generationStartedAtEpochMs) {
         throw new Error('Trusted authorised WebSocket connection facts are unavailable');
     }
-    return connection;
+    return record.connection;
 }
 
 function toAuthorisedConnectionKey(sessionId: string, generationId: string): string {

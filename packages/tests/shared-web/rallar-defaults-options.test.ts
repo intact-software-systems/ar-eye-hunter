@@ -17,13 +17,15 @@ describe('Rallar defaults and operation options', () => {
         expect(explicitRetry).toHaveBeenCalledWith(failure, 2);
         expect(toRallarCommandOptions({ maxAttempts: 3 })).toEqual({
             maxAttempts: 3,
-            shouldRetry: shouldRetryRallarOperation
+            shouldRetry: shouldRetryRallarOperation,
+            retryDelayMs: expect.any(Function)
         });
         expect(toRallarWorkflowPolicies({})).toEqual({});
         expect(toRallarWorkflowPolicies({ maxAttempts: 3 })).toEqual({
             command: {
                 maxAttempts: 3,
-                shouldRetry: shouldRetryRallarOperation
+                shouldRetry: shouldRetryRallarOperation,
+                retryDelayMs: expect.any(Function)
             }
         });
     });

@@ -278,12 +278,12 @@ async function connect(
 ): Promise<string> {
     const nowEpochMs = Date.now();
     const authSession = await putSession(harness, `${label}-${harness.runId}`);
-    const ticketDigest = await putAuthorisedWsTestTicket(runtime.authSessions, authSession);
+    const presentedTicket = await putAuthorisedWsTestTicket(runtime.authSessions, { session: authSession, generationVersion: 1 });
     const result = await runtime.runUntilCompletion(() =>
         runtime.client.writeAuthorisedWsClientConnect({
             authSession,
             generationId: `${label}-generation`,
-            ticketDigest,
+            ...presentedTicket,
             holderId: TEST_WS_CONNECTION_HOLDER_ID,
             traceId: 'trace-app-inbox-finished-retention',
             input: { ...harness.scope, clientInstanceId: 'browser', connectedAtEpochMs: nowEpochMs }

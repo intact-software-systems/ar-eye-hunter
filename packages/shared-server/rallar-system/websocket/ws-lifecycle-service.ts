@@ -1,7 +1,5 @@
 import type { WebSocketServerCallbacks } from '@shared/websocket/json-web-socket-server.ts';
 
-import { compareWsSessionGeneration } from './ws-session-generation-computation.ts';
-
 export interface RallarWsLifecycleCloseInput {
     readonly sessionId: string;
     readonly generationId: string;
@@ -121,22 +119,9 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
     }
 
     private observeClose(input: RallarWsLifecycleCloseInput): void {
-        // A newer generation supersedes an older close only while that one waits for a scheduled retry. One in flight
-        // finishes: its disconnect is what releases its own holder record.
-        for (const existing of [...this.pending.values()]) {
-            if (
-                existing.input.sessionId === input.sessionId &&
-                compareWsSessionGeneration(existing.input, input) < 0 &&
-                isWaitingForRetry(existing)
-            ) {
-                this.release(existing.input);
-            }
-        }
-        const existing = this.pending.get(closeKey(input));
-        if (existing || this.hasNewerGeneration(input)) {
-            if (!existing) {
-                this.dependencies.releaseCloseFacts(input);
-            }
+        // Every generation's close is written, whatever other closes of its session wait: each ends only the generation
+        // it names and is what releases that generation's holder record.
+        if (this.pending.has(closeKey(input))) {
             return;
         }
         const entry: PendingClose = {
@@ -147,13 +132,6 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
         };
         this.pending.set(closeKey(input), entry);
         void this.startCloseWrite(input, entry.token);
-    }
-
-    private hasNewerGeneration(input: RallarWsLifecycleCloseInput): boolean {
-        return [...this.pending.values()].some((candidate) =>
-            candidate.input.sessionId === input.sessionId &&
-            compareWsSessionGeneration(candidate.input, input) > 0
-        );
     }
 
     private startCloseWrite(input: RallarWsLifecycleCloseInput, token: object): Promise<void> {

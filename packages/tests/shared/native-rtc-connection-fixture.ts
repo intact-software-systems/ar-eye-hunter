@@ -102,6 +102,8 @@ export interface NativeRtcConnectionPorts {
     readonly signalingDiagnostics?: RtcSignalingDiagnostics;
     readonly faultPort: TransportFaultPort;
     readonly peerAdmission: WebRtcConnectionService.PeerAdmission;
+    /** Absent, the device's clock agrees with the server's. */
+    readonly readServerExpiryEpochMs?: WebRtcConnectionService.Dependencies['readServerExpiryEpochMs'];
 }
 
 export function createNativeRtcConnectionFixture(
@@ -117,6 +119,7 @@ export function createNativeRtcConnectionFixture(
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         nowEpochMs: () => Date.now(),
         timers: createDefaultTimers(),
+        readServerExpiryEpochMs: ports.readServerExpiryEpochMs ?? (() => Date.now()),
         writeRetainedSignalsDueNow: async (envelopes: readonly ALMessage[]) => {
             broughtDueSenderIds.push(...envelopes.map((envelope) => envelope.id.senderId));
             return [];

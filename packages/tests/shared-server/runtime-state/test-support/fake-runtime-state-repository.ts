@@ -20,6 +20,7 @@ import { assertRuntimeStateExpectedRevision, assertRuntimeStateUpsertExpectedRev
 import type { TestClientStateEventStoreOwner, TestGroupStateEventStoreOwner } from '@shared-test/shared-server/create-test-state-repositories.ts';
 import { TestClientStateEventStore } from '@shared-test/shared-server/test-client-state-event-store.ts';
 import { TestGroupStateEventStore } from '@shared-test/shared-server/test-group-state-event-store.ts';
+import { createTestInboxRowNumbers } from '../../rallar-system/app-inbox/test-support/create-test-inbox-row-numbers.ts';
 import { applyFakeRuntimeStateGuardedBatch } from './apply-fake-runtime-state-guarded-batch.ts';
 
 export class FakeRuntimeStateRepository
@@ -27,6 +28,8 @@ export class FakeRuntimeStateRepository
     readonly data = new Map<string, RuntimeStateEntry>();
     readonly clientStateEventStore = new TestClientStateEventStore();
     readonly groupStateEventStore = new TestGroupStateEventStore();
+    /** The row numbers of this store's inbox: every driver built over the store numbers its commands on one scale. */
+    readonly inboxRowNumbers = createTestInboxRowNumbers();
     beforeUpsert?: (namespace: string, key: string) => void | Promise<void>;
     beforeConditionalWrite?: (
         operation: 'insertIfAbsent' | 'upsertIfRevision' | 'deleteIfRevision',

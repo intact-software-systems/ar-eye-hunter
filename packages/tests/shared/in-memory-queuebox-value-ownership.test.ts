@@ -269,7 +269,8 @@ function createEntry() {
         },
         status: EntityStatus.NEW as EntityStatus,
         dequeueAudit: { attempts: 0 },
-        db: { id: 'row-1' }
+        // The number an empty queue gives the first row it stores.
+        db: { id: '1' }
     };
 }
 

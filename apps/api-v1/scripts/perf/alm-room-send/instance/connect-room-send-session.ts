@@ -36,8 +36,13 @@ export function connectRoomSendSession(input: ConnectRoomSendSessionInput): Room
         socket: input.socket,
         ...socketServer.mintConnectionGeneration({ observedAtEpochMs: connectedAtEpochMs })
     });
-    rememberAuthorisedWsConnection(sessionPeerId, connection.generationId, toConnectFacts(input, connection));
-    if (socketServer.registerConnection(connection)) {
+    // The run issues no tickets, so no row number orders its connects; the server mints each start after the last.
+    const generationVersion = connection.generationStartedAtEpochMs;
+    rememberAuthorisedWsConnection(sessionPeerId, connection.generationId, {
+        connection: toConnectFacts(input, connection),
+        generationVersion
+    });
+    if (socketServer.registerConnection(connection, generationVersion)) {
         socketServer.dispatchConnectionOpen(connection);
     }
     return (disconnectedAtEpochMs) => {

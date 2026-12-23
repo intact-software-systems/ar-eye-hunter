@@ -48,6 +48,7 @@ export function validateRallarCrdtServerLiveEnvelope(
     if (envelope.right !== undefined) {
         issues.push(
             ...validateLiveDocumentScope({
+                kind: input.kind,
                 document: envelope.right.document,
                 topicScope: input.topicScope,
                 context: input.context,
@@ -65,6 +66,7 @@ export function validateRallarCrdtServerLiveEnvelope(
 }
 
 interface ValidateLiveDocumentScopeInput {
+    readonly kind: RallarCrdtServerEnvelopeKind;
     readonly document: RallarCrdtDocumentRef;
     readonly topicScope: RallarCrdtServerTopicScope;
     readonly context: RallarCrdtServerLiveValidationContext;
@@ -87,7 +89,8 @@ function validateLiveDocumentScope(
     if (
         input.document.scope === 'principal' &&
         input.options.allowPrincipalDocuments === true &&
-        input.options.mutationIngress
+        input.options.mutationIngress &&
+        (input.kind === 'update' || (input.options.authorizeDocument && input.options.readSenderPrincipalId))
     ) {
         return issues;
     }
@@ -96,7 +99,8 @@ function validateLiveDocumentScope(
         issues.push({
             path: '$.document.scope',
             code: 'unsupported-live-document-scope',
-            message: 'app.crdt principal live messages require durable AppInbox mutation ingress.'
+            message:
+                'app.crdt principal live messages require durable AppInbox mutation ingress, and peer frames also authorizeDocument and readSenderPrincipalId.'
         });
         return issues;
     }

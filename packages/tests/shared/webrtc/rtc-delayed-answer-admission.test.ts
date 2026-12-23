@@ -69,6 +69,7 @@ it('settles an answer delayed by admission conflict without applying it to a rep
         signalingDiagnostics: { nowEpochMs: Date.now, record: (event) => signals.push(event) },
         nowEpochMs: () => Date.now(),
         timers: createDefaultTimers(),
+        readServerExpiryEpochMs: () => Date.now(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });

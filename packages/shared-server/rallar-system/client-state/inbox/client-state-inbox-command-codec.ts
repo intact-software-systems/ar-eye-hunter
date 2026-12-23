@@ -17,6 +17,7 @@ import type {
 import type { JsonWireObject, JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { ClientExpiredSessionPageInput } from '../client-state-service-contracts.ts';
 import type {
+    ClientAuthorisedWsConnectAbandonAppInboxPayload,
     ClientAuthorisedWsSessionConnectAppInboxPayload,
     ClientAuthorisedWsSessionDisconnectAppInboxPayload,
     ClientAuthorisedWsTicketConnectAppInboxPayload,
@@ -149,7 +150,7 @@ export function decodeClientAuthorisedWsTicketConnectAppInboxPayload(
     const payload = requireJsonWireObject(value, 'Authorised WebSocket ticket connect AppInbox payload');
     requireExactKeys(
         payload,
-        ['connection', 'ticketDigest', 'holderId'],
+        ['connection', 'ticketDigest', 'ticketIssuedAtEpochMs', 'holderId'],
         'Authorised WebSocket ticket connect AppInbox payload'
     );
     return {
@@ -157,6 +158,7 @@ export function decodeClientAuthorisedWsTicketConnectAppInboxPayload(
             requireJsonWireValue(payload.connection, 'Authorised WebSocket connection')
         ),
         ticketDigest: decodeString(payload.ticketDigest, 'Authorised WebSocket ticket digest'),
+        ticketIssuedAtEpochMs: decodeEpoch(payload.ticketIssuedAtEpochMs, 'Authorised WebSocket ticket issue time'),
         holderId: decodeString(payload.holderId, 'Authorised WebSocket connection holder id')
     };
 }
@@ -182,6 +184,29 @@ export function decodeClientAuthorisedWsSessionDisconnectAppInboxPayload(
             'Authorised WebSocket disconnect time'
         ),
         reason: decodeString(payload.reason, 'Authorised WebSocket disconnect reason')
+    };
+}
+
+export function decodeClientAuthorisedWsConnectAbandonAppInboxPayload(
+    value: JsonWireValue
+): ClientAuthorisedWsConnectAbandonAppInboxPayload {
+    const payload = requireJsonWireObject(value, 'Authorised WebSocket connect abandon AppInbox payload');
+    requireExactKeys(
+        payload,
+        ['connection', 'ticketDigest', 'ticketIssuedAtEpochMs', 'disconnectedAtEpochMs', 'reason'],
+        'Authorised WebSocket connect abandon AppInbox payload'
+    );
+    return {
+        connection: decodeClientAuthorisedWsSessionConnectAppInboxPayload(
+            requireJsonWireValue(payload.connection, 'Authorised WebSocket connection')
+        ),
+        ticketDigest: decodeString(payload.ticketDigest, 'Authorised WebSocket ticket digest'),
+        ticketIssuedAtEpochMs: decodeEpoch(payload.ticketIssuedAtEpochMs, 'Authorised WebSocket ticket issue time'),
+        disconnectedAtEpochMs: decodeEpoch(
+            payload.disconnectedAtEpochMs,
+            'Authorised WebSocket connect abandon time'
+        ),
+        reason: decodeString(payload.reason, 'Authorised WebSocket connect abandon reason')
     };
 }
 

@@ -13,23 +13,16 @@ import { AL_RECEIPT_RECORD_WORK_LEASE_MS } from '@shared/alm/receipt-record/al-r
 import { AL_WORK_READINESS_MEMORY_MS, ALWorkLoop, type ALWorkBatchDiagnostics } from '@shared/alm/work/al-work-loop.ts';
 import { createALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import { AL_WORK_UNDESCRIBED_COMMIT } from '@shared/alm/work/al-work-readiness-memory.ts';
-import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
-import { IndexedDbConnection, openIndexedDbWithStores } from '@shared/persistence/open-indexed-db.ts';
-import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
-import { toIndexedDbQueueStoreDefinition } from '@shared/queuebox/indexed-db-queue-box-store.ts';
-import { IndexedDbQueueBox } from '@shared/queuebox/indexed-db-queue-box.ts';
 import { ResourceInboxLostReservationError, type QueueBoxResourceEntryRepository } from '@shared/queuebox/queue-box-types.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
-import '../../../setup-browser-indexeddb.ts';
 import { createManualTimers } from '../../resilience/manual-timers.ts';
 import { createEngine, newWorkEntry, readTestALWorkReadyAtMs, toTestALWorkReadySelection } from './al-work-test-entries.ts';
+import { createALWorkTestQueue, type ALTestQueueStorage } from './al-work-test-queue.ts';
 
 const AL_TEST_TYPES: ReadonlySet<string> = new Set(['AL_TEST']);
 // Every ALM durable lane leases its claims for the same 10 s; the cases below run on that lease.
 const LEASE_MS = AL_INBOUND_WORK_LEASE_MS;
-
-type ALTestQueueStorage = 'memory' | 'indexeddb';
 
 /** One work loop over the shared queue, as one tab's or one server instance's lane is. */
 interface ClaimingInstance {
@@ -104,7 +97,7 @@ async function startLongHandlerRun(storage: ALTestQueueStorage, answers: LongHan
     // A row stamps its own due time from the wall clock as it is built, so the lane clock starts past it.
     const timers = createManualTimers(Date.now() + 1_000);
     const nowMs = () => timers.nowMs();
-    const queue = await createQueue(storage, () => Temporal.Instant.fromEpochMilliseconds(nowMs()));
+    const queue = await createALWorkTestQueue(storage, () => Temporal.Instant.fromEpochMilliseconds(nowMs()));
     const runs: string[] = [];
     const lostReleases: string[] = [];
     const releaseEntries = queue.releaseEntries.bind(queue);
@@ -196,19 +189,4 @@ async function triggerBatch(instance: ClaimingInstance): Promise<ALWorkBatchDiag
     const ended = instance.nextBatchEnd();
     instance.workLoop.committed(AL_WORK_UNDESCRIBED_COMMIT);
     return await ended;
-}
-
-async function createQueue(
-    storage: ALTestQueueStorage,
-    now: () => Temporal.Instant
-): Promise<QueueBoxResourceEntryRepository> {
-    if (storage === 'memory') {
-        return new InMemoryQueueBox(undefined, now);
-    }
-    const connection = new IndexedDbConnection(() =>
-        openIndexedDbWithStores(`al-work-claim-renewal-${crypto.randomUUID()}`, [toIndexedDbQueueStoreDefinition('entries')])
-    );
-    const db = await connection.open();
-    onTestFinished(() => db.close());
-    return new IndexedDbQueueBox({ connection, storeName: 'entries', now, observer: createPassThroughIndexedDbOperationObserver() });
 }

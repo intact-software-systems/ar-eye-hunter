@@ -7,7 +7,12 @@ import type { TransportFaultPort } from '../transport-faults/transport-fault-por
 
 import { OnQRtcMessageCallback, QRtcClientCallbacks } from './qrtc-client-callbacks.ts';
 import { QRtcPeerConnection } from './qrtc-peer-connection.ts';
-import { isRtcQueuedSendExpired, RtcDataChannelSendQueue } from './rtc-data-channel-send-queue.ts';
+import {
+    computeRtcDeadlineRejection,
+    readRtcQueuedSendRejection,
+    RtcDataChannelSendQueue,
+    type RtcSendRejection
+} from './rtc-data-channel-send-queue.ts';
 import { toRtcRetiredNativeSnapshot } from './rtc-native-observation-boundary.ts';
 import {
     readRtcNativeEventError,
@@ -38,9 +43,11 @@ export interface RtcDataChannelFlowControlPolicy {
 
 export interface RtcDataChannelSendOptions {
     readonly key?: string;
+    /** The longest wait in the queue, elapsed on the device's clock since `now` answered. */
     readonly maxAgeMs?: number;
-    /** Absolute deadline, independent of time spent preparing or queueing this send. */
+    /** Absolute deadline on the server's clock, independent of time spent preparing or queueing this send. */
     readonly expiresAtEpochMs?: number;
+    /** The device time `maxAgeMs` counts from. Absent, the time of the call. */
     readonly now?: () => number;
     /** Stops local queued work only; submission to the native channel cannot be undone. */
     readonly signal?: AbortSignal;
@@ -137,11 +144,6 @@ type RtcFaultedSend =
     | Readonly<{ kind: 'send-rewritten'; data: string; }>
     | Readonly<{ kind: 'pass'; }>;
 
-interface RtcSendRejection {
-    readonly status: 'cancelled' | 'expired' | 'closed';
-    readonly reason: string;
-}
-
 const DEFAULT_FLOW_CONTROL: Required<RtcDataChannelFlowControlPolicy> = {
     highWatermarkBytes: 64 * 1024,
     lowWatermarkBytes: 16 * 1024,
@@ -193,10 +195,21 @@ export namespace QRtcDataChannel {
         readonly bufferedAmount: number;
     }
 
+    export interface Clocks {
+        /**
+         * The latest time it can be on the server, which every send deadline is judged by; undefined while no calibrated
+         * server time is held. Read only for a send that has a deadline.
+         */
+        readonly readServerExpiryEpochMs: () => number | undefined;
+        /** This device's wall clock, which measures only how long a send has waited (`maxAgeMs`). */
+        readonly readDeviceEpochMs: () => number;
+    }
+
     export interface InputDto {
         readonly peerId: string;
         readonly dataChannelName: string;
         readonly faultPort: TransportFaultPort;
+        readonly clocks: Clocks;
         readonly dataChannelInit?: RTCDataChannelInit;
         readonly binaryType?: BinaryType;
         readonly flowControl?: RtcDataChannelFlowControlPolicy;
@@ -229,18 +242,15 @@ export class QRtcDataChannel {
 
     public readonly peerConnection: QRtcPeerConnection;
     public readonly input: QRtcDataChannel.InputDto;
-    private readonly now: () => number;
     private readonly timers: Timers;
 
     constructor(
         peerConnection: QRtcPeerConnection,
-        input: QRtcDataChannel.InputDto,
-        now: () => number = Date.now
+        input: QRtcDataChannel.InputDto
     ) {
         this.peerConnection = peerConnection;
         this.input = input;
-        this.now = now;
-        this.timers = { ...createDefaultTimers(), nowMs: now };
+        this.timers = { ...createDefaultTimers(), nowMs: input.clocks.readDeviceEpochMs };
         this.flowControlPolicy = { ...DEFAULT_FLOW_CONTROL, ...input.flowControl };
         this.status = {
             state: RtcSessionState.Idle,
@@ -336,11 +346,7 @@ export class QRtcDataChannel {
         data: RtcDataChannelPayload,
         options: RtcDataChannelSendOptions = {}
     ): RtcDataChannelSendResult {
-        const initialRejection = computeRtcSendRejection(
-            options.signal?.aborted === true,
-            options.expiresAtEpochMs,
-            this.now()
-        );
+        const initialRejection = this.readSendRejection(options);
         if (initialRejection) {
             return this.rejectSend(initialRejection, options);
         }
@@ -363,11 +369,7 @@ export class QRtcDataChannel {
 
         this.flushQueuedSends();
 
-        const submissionRejection = computeRtcSendRejection(
-            options.signal?.aborted === true,
-            options.expiresAtEpochMs,
-            this.now()
-        );
+        const submissionRejection = this.readSendRejection(options);
         if (submissionRejection) {
             return this.rejectSend(submissionRejection, options);
         }
@@ -383,6 +385,15 @@ export class QRtcDataChannel {
         }
 
         return this.submitNativeSend(dc, sent, options);
+    }
+
+    private readSendRejection(options: RtcDataChannelSendOptions): RtcSendRejection | undefined {
+        if (options.signal?.aborted === true) {
+            return { status: 'cancelled', reason: 'Send cancelled before native submission' };
+        }
+        return options.expiresAtEpochMs === undefined
+            ? undefined
+            : computeRtcDeadlineRejection(options.expiresAtEpochMs, this.input.clocks.readServerExpiryEpochMs());
     }
 
     private submitNativeSend(
@@ -993,7 +1004,7 @@ export class QRtcDataChannel {
         options: RtcDataChannelSendOptions
     ): RtcDataChannelSendResult {
         const policy = this.flowControlPolicy;
-        const createdAtEpochMs = (options.now ?? this.now)();
+        const createdAtEpochMs = (options.now ?? this.input.clocks.readDeviceEpochMs)();
         const queued: RtcDataChannelSendQueue.QueuedSend<RtcQueuedPayload> = {
             payload: { data: payload, onSettled: options.onSettled },
             key: options.key,
@@ -1048,13 +1059,9 @@ export class QRtcDataChannel {
             if (!next) {
                 break;
             }
-            if (isRtcQueuedSendExpired(next, this.now())) {
-                this.counters.droppedStale += 1;
-                this.settleQueuedSend(next, {
-                    status: 'expired',
-                    reason: 'Queued payload expired',
-                    submissionAttempted: false
-                });
+            const rejection = readRtcQueuedSendRejection(next, this.input.clocks);
+            if (rejection) {
+                this.settleRejectedQueuedSend(next, rejection);
                 continue;
             }
             try {
@@ -1098,24 +1105,29 @@ export class QRtcDataChannel {
     }
 
     private expireQueuedSends(): void {
-        for (const expired of this.sendQueue.removeExpired(this.now())) {
-            this.counters.droppedStale += 1;
-            this.settleQueuedSend(expired, {
-                status: 'expired',
-                reason: 'Queued payload expired',
-                submissionAttempted: false
-            });
+        for (const { queued, rejection } of this.sendQueue.removeRejected(this.input.clocks)) {
+            this.settleRejectedQueuedSend(queued, rejection);
         }
+    }
+
+    private settleRejectedQueuedSend(
+        queued: RtcDataChannelSendQueue.QueuedSend<RtcQueuedPayload>,
+        rejection: RtcSendRejection
+    ): void {
+        if (rejection.status === 'expired') {
+            this.counters.droppedStale += 1;
+        }
+        this.settleQueuedSend(queued, { ...rejection, submissionAttempted: false });
     }
 
     private scheduleQueueExpiry(): void {
         this.cancelQueueExpiry?.();
         this.cancelQueueExpiry = undefined;
-        const expiryAtMs = this.sendQueue.nextExpiryAtMs();
-        if (expiryAtMs === undefined) {
+        const expiryDelayMs = this.sendQueue.readNextExpiryDelayMs(this.input.clocks);
+        if (expiryDelayMs === undefined) {
             return;
         }
-        this.cancelQueueExpiry = scheduleAtDeadline(this.timers, expiryAtMs, () => {
+        this.cancelQueueExpiry = scheduleAtDeadline(this.timers, this.timers.nowMs() + expiryDelayMs, () => {
             this.cancelQueueExpiry = undefined;
             this.expireQueuedSends();
             this.scheduleQueueExpiry();
@@ -1212,19 +1224,6 @@ export class QRtcDataChannel {
 
         this.counters.receivedBinary += 1;
     }
-}
-
-function computeRtcSendRejection(
-    aborted: boolean,
-    expiresAtEpochMs: number | undefined,
-    nowMs: number
-): RtcSendRejection | undefined {
-    if (aborted) {
-        return { status: 'cancelled', reason: 'Send cancelled before native submission' };
-    }
-    return expiresAtEpochMs !== undefined && expiresAtEpochMs <= nowMs
-        ? { status: 'expired', reason: 'Send deadline elapsed before native submission' }
-        : undefined;
 }
 
 function parentSnapshotUnavailable(): RtcSignalingDiagnostics.CaptureStatus {

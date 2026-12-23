@@ -1,7 +1,8 @@
 import {
     describe,
     expect,
-    it
+    it,
+    vi
 } from 'vitest';
 
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
@@ -192,9 +193,7 @@ describe('AL work observation boundary', () => {
             await fixture.workLoop.ready();
             expect(fixture.order).toEqual(['capture-present', 'batch:drained:1000', 'sink']);
             complete?.({ status: 'completed' });
-            await settled;
-            await Promise.resolve();
-            expect(fixture.order).toContain('release:completed:99000');
+            await vi.waitFor(() => expect(fixture.order).toContain('release:completed:99000'), { interval: 1 });
         }
         finally {
             complete?.({ status: 'completed' });

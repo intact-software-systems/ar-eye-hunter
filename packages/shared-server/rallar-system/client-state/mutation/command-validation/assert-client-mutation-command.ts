@@ -49,6 +49,7 @@ export function assertClientMutationFacts(facts: unknown): asserts facts is Clie
             'eventId',
             'commandHash',
             'attemptCount',
+            'inboxRowNumber',
             'expireAtEpochMs',
             'disconnectedSessionRetentionMs',
             'traceId'
@@ -61,6 +62,7 @@ export function assertClientMutationFacts(facts: unknown): asserts facts is Clie
     requireNonEmptyString(value.eventId, 'Client mutation facts.eventId');
     requireSha256(value.commandHash, 'Client mutation facts.commandHash');
     requirePositiveSafeInteger(value.attemptCount, 'Client mutation facts.attemptCount');
+    requirePositiveSafeInteger(value.inboxRowNumber, 'Client mutation facts.inboxRowNumber');
     requireTimestamp(value.expireAtEpochMs, 'Client mutation facts.expireAtEpochMs');
     requirePositiveSafeInteger(
         value.disconnectedSessionRetentionMs,

@@ -107,6 +107,80 @@ describe('the way back of a page the platform disconnected', () => {
         expect(attempts).toHaveLength(6);
     });
 
+    it.each([
+        { refusedAt: 'the attempt itself', toFailure: (refusal: ApiHttpError) => refusal },
+        {
+            refusedAt: 'a cause of its failure',
+            toFailure: (refusal: ApiHttpError) => new Error('Not in.', { cause: new Error('Partly in.', { cause: refusal }) })
+        }
+    ])('waits as long as a rate limit at $refusedAt states, and up to a second more', async ({ toFailure }) => {
+        vi.spyOn(Math, 'random').mockReturnValue(0.5);
+        results = [() => Promise.reject(toFailure(toRefusal('3')))];
+        await disconnect(SUSPENDED);
+
+        await vi.advanceTimersByTimeAsync(3_499);
+        expect(attempts).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(attempts).toHaveLength(2);
+        expect(told).toEqual(['suspended']);
+    });
+
+    it('waits as long as a rate limit states when the page was hidden during that attempt', async () => {
+        vi.spyOn(Math, 'random').mockReturnValue(0);
+        results = [async () => {
+            visibility = 'hidden';
+            throw toRefusal('3');
+        }];
+        await disconnect(SUSPENDED);
+        await showPage('visible');
+
+        await vi.advanceTimersByTimeAsync(2_999);
+        expect(attempts).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(attempts).toHaveLength(2);
+    });
+
+    it('waits as long as a rate limit states when the page is suspended again meanwhile', async () => {
+        vi.spyOn(Math, 'random').mockReturnValue(0);
+        results = [() => Promise.reject(toRefusal('30'))];
+        await disconnect(SUSPENDED);
+        await vi.advanceTimersByTimeAsync(1_000);
+        await disconnect(SUSPENDED);
+
+        await vi.advanceTimersByTimeAsync(28_999);
+        expect(attempts).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(attempts).toHaveLength(2);
+    });
+
+    it('tries at once when its player asks for it, whatever a rate limit states', async () => {
+        results = [() => Promise.reject(toRefusal('30'))];
+        await disconnect(SUSPENDED);
+        wayBack.resume();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(attempts).toHaveLength(2);
+    });
+
+    it('adds no more to a stated wait for attempts the page was hidden during', async () => {
+        vi.spyOn(Math, 'random').mockReturnValue(0.5);
+        results = Array.from({ length: 5 }, () => async () => {
+            visibility = 'hidden';
+            throw new Error('Cannot calibrate a hidden browser connection.');
+        });
+        results.push(() => Promise.reject(toRefusal('3')));
+        await disconnect(SUSPENDED);
+        for (let index = 0; index < 5; index += 1) {
+            await showPage('visible');
+        }
+        expect(attempts).toHaveLength(6);
+
+        await vi.advanceTimersByTimeAsync(3_499);
+        expect(attempts).toHaveLength(6);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(attempts).toHaveLength(7);
+    });
+
     it('spends no attempt on one the page was hidden during', async () => {
         results = Array.from({ length: 10 }, () => async () => {
             visibility = 'hidden';
@@ -187,3 +261,7 @@ describe('the way back of a page the platform disconnected', () => {
         expect(told).toEqual(['suspended']);
     });
 });
+
+function toRefusal(retryAfter: string): ApiHttpError {
+    return new ApiHttpError('PUT', '/join', 429, 'too many', new Headers({ 'Retry-After': retryAfter }));
+}

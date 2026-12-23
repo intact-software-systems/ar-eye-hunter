@@ -1,26 +1,19 @@
 import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toALSequenceMintTrackKey } from '@shared/al-contracts/al-runtime.ts';
-import { hasALDeliveryDurableWork } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { Either } from '@shared/resilience/Either.ts';
-import { resolveWsQueueBoxServerProvenScope } from '@shared/services/ws-queue-box-server/scope/resolve-ws-queue-box-server-recipient-scope.ts';
-import type { WsServerLiveSendResult } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import type { WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import type { LiveWsInboundReference } from '../../queue-pubsub/live-ws-notice.ts';
 import { publishRallarServerLiveWsNotice } from './publish-rallar-server-live-ws-notice.ts';
+import { publishRallarServerWsFanout } from './publish-rallar-server-ws-fanout.ts';
 import {
     isAuthorizedRoomAudience,
     readRallarServerWsPublicationAudience,
-    resolveAuthorizedRoomSessionIds,
     type RallarServerWsPublicationAudience,
     type RallarServerWsPublicationRefusal,
     type ReadRallarServerWsPublicationAudienceInput
 } from './rallar-server-ws-publication-audience.ts';
-import {
-    toRallarServerWsLivePublishResult,
-    toRallarServerWsOutboxPublishResult
-} from './rallar-server-ws-publish-result.ts';
 import type {
     RallarServerWsPublishInputDto,
     RallarServerWsPublishResult,
@@ -159,81 +152,6 @@ async function publishAuthorizedRallarServerWsMessage(
     return toPublication(await publishRallarServerWsFanout(input));
 }
 
-async function publishRallarServerWsFanout(
-    input: PublishRallarServerWsMessageInput
-): Promise<RallarServerWsPublishResult> {
-    switch (input.fanout) {
-        case 'none':
-            return { fanout: 'none', status: 'none', message: input.message, sentCount: 0, entries: [] };
-        case 'outbox': {
-            const admitted = toAdmittedAudience(input);
-            const result = await input.service.enqueueOutboxIfAbsent(input.message, {
-                admittedAudience: admitted?.sessionIds,
-                admittedConnectionGenerationIds: admitted?.connectionGenerationIds,
-                recipientScope: readALTargetGroupRef(input.message) === undefined
-                    ? resolveWsQueueBoxServerProvenScope(input.message, input.inboundScope) ?? undefined
-                    : undefined
-            });
-            if (hasALDeliveryDurableWork(result.verdict)) {
-                input.wakeOutbox?.();
-            }
-            return toRallarServerWsOutboxPublishResult(input.fanout, result);
-        }
-        case 'live-only': {
-            const groupRef = readALTargetGroupRef(input.message);
-            const recipientSessionIds = input.audience === undefined ? undefined : resolveAuthorizedRoomSessionIds({
-                message: input.message,
-                audience: input.audience,
-                admittedPeerIds: input.admittedPeerIds,
-                topic: input.topic,
-                nowEpochMs: input.nowEpochMs
-            });
-            const result = input.service.sendToTargetsWithResult({
-                message: input.message,
-                sentPositions: null,
-                recipientSessionIds,
-                admittedPeerIds: input.admittedPeerIds,
-                roomSessionGenerations: input.topic.participation === 'server'
-                    ? input.audience?.recipientConnectionGenerationIds
-                    : undefined,
-                requireAuthenticatedRecipient: input.topic.participation === 'server' || undefined,
-                inboundScope: input.inboundScope,
-                recipientScope: input.audience && groupRef
-                    ? { applicationId: groupRef.applicationId, workspaceId: groupRef.workspaceId }
-                    : undefined
-            });
-            if (result.status === 'no-recipients') {
-                console.warn(`Rallar server WS topic had no recipients: ${input.message.route.topicId}`);
-            }
-            input.service.sendOrderingReport(
-                input.message,
-                recipientSessionIds,
-                toLiveOnlyUnsentSessionIds(recipientSessionIds, result)
-            );
-            return toRallarServerWsLivePublishResult(input.message, input.fanout, result);
-        }
-    }
-}
-
-/**
- * The audience sessions a live-only fanout sent nothing: a failed write, a position already past the sequence, or no
- * socket here. This fanout runs only without the live notice transport, so no other instance sends the copy and a
- * session with no socket here reached nobody. With no room audience it names the failures alone.
- */
-function toLiveOnlyUnsentSessionIds(
-    audience: readonly string[] | undefined,
-    result: WsServerLiveSendResult
-): readonly string[] {
-    const unsent = new Set([...result.failures.map((failure) => failure.peerId), ...result.belowPositionPeerIds]);
-    if (audience === undefined) {
-        return [...unsent];
-    }
-    const sent = new Set(
-        result.recipients.map((recipient) => recipient.peerId).filter((peerId) => !unsent.has(peerId))
-    );
-    return audience.filter((sessionId) => !sent.has(sessionId));
-}
-
 /** Only the outbox admission mints the server's own sequence; any other fanout would send the keyed message unsequenced. */
 function isUnmintedServerSequence(input: PublishRallarServerWsMessageInput): boolean {
     return input.fanout !== 'outbox' && input.message.id.senderId === input.service.name &&
@@ -247,38 +165,4 @@ function toFailedPublishResult(input: PublishRallarServerWsMessageInput, reason:
 /** A publication that never reached the notice transport. */
 function toPublication(result: RallarServerWsPublishResult): RallarServerWsPublication {
     return { result, noticeTransportFailed: false };
-}
-
-interface AdmittedOutboxAudience {
-    readonly sessionIds: readonly string[];
-    /** A granted topic's captured generation of each admitted session the route's audience still subscribes. */
-    readonly connectionGenerationIds: Readonly<Record<string, string>> | undefined;
-}
-
-/**
- * The sessions the live branch would address, handed to the outbox beside the message: the server's own
- * outbound owner sends to that audience and its pending row expects it, never the sessions that happen to
- * be connected to the instance that dequeues it (D24, D43). The wire message stays as the origin sent it,
- * so a room larger than the collection limit still fans out. On a granted topic the admitted sessions are those the
- * route's audience still subscribes, and each one's subscription generation travels with it (D489).
- */
-function toAdmittedAudience(input: PublishRallarServerWsMessageInput): AdmittedOutboxAudience | undefined {
-    const { message, audience, admittedPeerIds } = input;
-    if (audience === undefined) {
-        return undefined;
-    }
-    const sessionIds = resolveAuthorizedRoomSessionIds({
-        message,
-        audience,
-        admittedPeerIds,
-        topic: input.topic,
-        nowEpochMs: input.nowEpochMs
-    });
-    const generations = audience.recipientConnectionGenerationIds;
-    return {
-        sessionIds,
-        connectionGenerationIds: input.topic.participation === 'granted'
-            ? Object.fromEntries(sessionIds.map((sessionId) => [sessionId, generations[sessionId]]))
-            : undefined
-    };
 }

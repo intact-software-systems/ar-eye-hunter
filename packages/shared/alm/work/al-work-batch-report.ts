@@ -10,8 +10,8 @@ export namespace ALWorkBatchReport {
         readonly clock: { nowMs(): number; };
         readonly workerId: string;
         readonly diagnostics: ((event: ALWorkDiagnostics) => void) | undefined;
-        /** The lost claims a batch's end states, taken only when it states one, so none goes unstated. */
-        readonly claimLeases: Pick<ALWorkClaimLeases, 'takeLostCount'>;
+        /** The lost and lapse-released claims a batch's end states, taken only when it states one, so none goes unstated. */
+        readonly claimLeases: Pick<ALWorkClaimLeases, 'takeLostCount' | 'takeLapseReleasedCount'>;
     }
 
     /** What a running batch has accumulated: its outcome counts and the two phases the loop itself times. */
@@ -86,6 +86,7 @@ export class ALWorkBatchReport {
             durationMs: computeALWorkElapsedMs(batchStartedAtMs, clock.nowMs()),
             ...progress,
             lostClaimCount: claimLeases.takeLostCount(),
+            lapseReleasedCount: claimLeases.takeLapseReleasedCount(),
             selectionDurationMs: selection.selectionDurationMs,
             claimDurationMs: selection.claimDurationMs,
             queueWaitMs: computeALWorkQueueWaitMs(selection.earliestDueAtMs, batchStartedAtMs),
@@ -98,6 +99,23 @@ export class ALWorkBatchReport {
 /** A clock that steps backwards under a system time change must never report a negative phase. */
 export function computeALWorkElapsedMs(startedAtMs: number, endedAtMs: number): number {
     return Math.max(0, endedAtMs - startedAtMs);
+}
+
+/** A stretch of time on the loop's clock. */
+export interface ALWorkSpan {
+    readonly startedAtMs: number;
+    readonly endedAtMs: number;
+}
+
+/** The time at least one of the spans covers: what two of them share counts once. */
+export function computeALWorkSpansMs(spans: readonly ALWorkSpan[]): number {
+    let coveredMs = 0;
+    let coveredUntilMs = -Infinity;
+    for (const span of spans.toSorted((left, right) => left.startedAtMs - right.startedAtMs)) {
+        coveredMs += computeALWorkElapsedMs(Math.max(span.startedAtMs, coveredUntilMs), span.endedAtMs);
+        coveredUntilMs = Math.max(coveredUntilMs, span.endedAtMs);
+    }
+    return coveredMs;
 }
 
 /** A batch that claimed nothing waited on nothing, so it reports no wait rather than a made-up one. */

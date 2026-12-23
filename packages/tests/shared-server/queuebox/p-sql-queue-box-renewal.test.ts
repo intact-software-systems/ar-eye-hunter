@@ -7,7 +7,8 @@ import { createPSqlResourceInboxRepository } from '@shared-server/queuebox/postg
 import { PSqlQueueBox } from '@shared-server/queuebox/postgres/p-sql-queue-box.ts';
 import { EntityStatus, NEVER_EXPIRE_TS, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
-import { describeQueueReservationRenewalContract } from '../../shared/queuebox/queue-reservation-renewal-contract.ts';
+import { describeALWorkClaimLapseReleaseContract } from '../../shared/alm/work/al-work-claim-lapse-release-contract.ts';
+import { describeQueueReservationRenewalContract, type RenewalQueue } from '../../shared/queuebox/queue-reservation-renewal-contract.ts';
 import { createPSqlRenewalQueue } from './p-sql-renewal-queue.ts';
 import { createResourceInboxTestStorage, type ResourceInboxTestStorage } from './resource-inbox-test-storage.ts';
 
@@ -17,11 +18,15 @@ afterEach(async () => {
     await Promise.all(openStorages.splice(0).map(async (storage) => await storage.close()));
 });
 
-describeQueueReservationRenewalContract('PGlite', async () => {
+async function createPGliteRenewalQueue(): Promise<RenewalQueue> {
     const storage = await createResourceInboxTestStorage('queuebox_renewal', 1, 'memory');
     openStorages.push(storage);
     return createPSqlRenewalQueue(storage.sql);
-});
+}
+
+describeQueueReservationRenewalContract('PGlite', createPGliteRenewalQueue);
+
+describeALWorkClaimLapseReleaseContract('PGlite', createPGliteRenewalQueue);
 
 interface CapturedStatement {
     readonly text: string;
