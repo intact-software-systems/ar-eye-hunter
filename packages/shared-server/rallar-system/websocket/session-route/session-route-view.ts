@@ -3,8 +3,7 @@ import type { SessionRouteClaim, SessionRouteRelease } from './session-route-not
 
 /**
  * How long a version is remembered once nothing here claims for it. A connect that began longer ago is refused by its
- * age, so no connect outlives the memory that would refuse it, whatever completion wait a deployment configures. It is
- * the time the WebSocket route already gives a connect to open its socket.
+ * age, so no connect outlives the memory that would refuse it, whatever completion wait a deployment configures.
  */
 export const SESSION_ROUTE_RETENTION_MS = 120_000;
 

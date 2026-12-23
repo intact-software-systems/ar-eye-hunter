@@ -4091,7 +4091,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 ### D1137
 
 - Date: 2026-12-22 (the first answer 2026-12-21)
-- Status: In force
+- Status: In force; amended by D1149
 - Other entries: D1140 (its `generationVersion` is the number this entry orders by), D1136 (part
   (a)), D1132 (the live delivery slice that found the misorder).
 - Question, asked in eight parts: which of two connections of one session is the newer one? `main`
@@ -4198,7 +4198,8 @@ The question and its options, word for word as put to the maintainer on 2026-12-
     newer: the route answers `409` before the upgrade and enqueues the older generation's disconnect,
     and a socket that reaches registration anyway is closed as `connection-replaced`. The process
     compares only with a connection it has open, so if the newer one has already closed, the older
-    socket opens although the session row names the newer, disconnected one. On two processes nothing
+    socket opens although the session row names the newer, disconnected one. (Since then that connect
+    is refused with `409` too: D1149.) On two processes nothing
     closes the older socket: both stay open, and the session row names the later. The older socket
     still receives messages addressed to the principal, 2 of 2 runs (measured 2026-12-22 on two
     instances with PostgreSQL, not published). `plans/backlog.md` holds the later fix. (Since then the
@@ -5244,8 +5245,9 @@ The question and its options, word for word as put to the maintainer:
 
 - Date: 2026-12-22
 - Status: In force
-- Other entries: D1132 (the lease the handover relies on when no release arrives); D1153 (the general
-  rule for a NOTIFY that writes no row).
+- Other entries: amends D1137 (two of its stated consequences, the last addition below); D1132 (the
+  lease the handover relies on when no release arrives); D1153 (the general rule for a NOTIFY that
+  writes no row).
 - Question: as the coordinating session showed it on a question card: "#1229's ownership view needs a
   notice between API processes when a session reconnects on another process. May it be a PostgreSQL
   NOTIFY issued from the WebSocket connect path after the connect's AppInbox commit, and from the
@@ -5282,6 +5284,14 @@ The question and its options, word for word as put to the maintainer:
     a connection whose holder record is gone, and every 15 s each process closes a socket whose session
     row names a newer WebSocket connection. The lease stays the bound for a killed or frozen process
     (D1132).
+  - Two consequences stated in D1137 no longer hold. On two processes the older socket of a session is
+    closed, as above. And an older connect whose socket is late is refused with `409` wherever its
+    process knows of the newer connection, not only while that one is open there: each process
+    remembers the newest number it stored or was told of for 120 s after that connection closed or was
+    taken over elsewhere, and refuses a connect that began longer ago. So where the newer connection has
+    already closed, the older socket no longer opens. A browser's first connect that is refused is not
+    retried, and the session then has no connected tab until an application connects again; a refused
+    reconnect asks for a new ticket and connects. Stated in `docs/rallar-alm-limits.md`.
 - Code and tests: `packages/shared-server/rallar-system/websocket/session-route/`,
   `packages/shared-server/rallar-system/client-state/connection-holder/`,
   `apps/api-v1/src/composition/create-api-v1-session-route-handover.ts`,

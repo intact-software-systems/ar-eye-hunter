@@ -1855,6 +1855,18 @@ tabs without `BroadcastChannel` do, and a waiting tab's handle reads no relayed
 settlement; see [Upgrade skew](rallar-alm-limits.md#upgrade-skew). Without the
 Locks API every tab sends its own, as before.
 
+The server closes the first tab's socket as `connection-replaced` also when the
+two tabs are connected to two API processes of a cluster on PostgreSQL:
+normally within milliseconds, and within about 15 s where the notice between
+the processes is lost;
+[the handover between API processes](../packages/shared-server/docs/persistence-and-replay.md#handover-between-api-processes)
+states the cases that take longer. Where the second tab's connection is not
+open when the first tab's socket is closed, because its connect failed after
+it was stored or its socket closed again, the close has code 1012 and reason
+`replacement-not-open` instead. That close does not end the first tab's
+connect: the tab reconnects by itself, as after a restart of the server, so
+that the session is not left without a connected tab.
+
 A browser without IndexedDB has no durable storage and no memory stand-in:
 each connect decides that once, and its durable sends follow the same rule
 without reaching the carrier. Any other storage failure is tried again by the

@@ -6,8 +6,10 @@ until the next tick. Both use the same delivery code once a value is released. N
 wait for a worker, a session lookup or a reconnect.
 
 This is a design for implementation. Of it, the session handover between API processes is built (slice 1): it
-changes how every API-v1 cluster on PostgreSQL ends a session's old socket. It changes no public API, schema or
-default, and nothing else of the design runs yet.
+changes how every API-v1 cluster on PostgreSQL ends a session's old socket. A client can see that: a tab whose
+session connected again on another process is now disconnected, a socket can be closed with the new `1012`
+`replacement-not-open`, and an older connect that used to open can be refused with `409`. It changes no request or
+message format, no schema and no default, and nothing else of the design runs yet.
 The binding decisions cover [delivery](../../docs/decisions/alm/d962-onwards.md#d1121),
 [ownership](../../docs/decisions/alm/d962-onwards.md#d1122),
 [replica transport](../../docs/decisions/alm/d962-onwards.md#d1123),
@@ -24,7 +26,10 @@ both revisions must include `d879dbef0d`.
 criteria in [the readiness plan](alm-v1-production-readiness.md). Until a slice here lands, an RTC
 signal that expires in the server's queue under load stays a stated limit of 1.0. Each slice that
 ships adds its own rows to the carrier matrix, its cells to the conformance lane and its entries
-to the limits page and the developer guide.
+to the limits page and the developer guide. For slice 1: the takeover adds its limits and the two-tab paragraph of
+the API reference. It adds no matrix row, no lane cell and no guide entry, because it changes what no send comes to
+on any carrier and adds nothing an application calls. #1229 changes a delivery and finishes the slice, so it checks
+the three again.
 
 ## Why change this path
 
@@ -422,19 +427,18 @@ scenarios. The second, #1229, holds what changes a delivery:
 
 Which of the two meets each condition of "Done when" below:
 
-| Condition                                                    | Met by                                                                                                                                                                       |
-| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Baseline recorded                                            | #1219.                                                                                                                                                                       |
-| No overlapping active owners                                 | The takeover, for the view: it answers "here" on at most one process. #1229, for delivery: until the relay asks the view, a signal reaches an old socket that is still open. |
-| No send to an obsolete socket after fencing                  | The takeover (pause-past-expiry), on #1225.                                                                                                                                  |
-| No unauthorized receipt                                      | The takeover, after a logout (D1141, both revocation scenarios). #1229, after a membership or a grant is revoked.                                                            |
-| No database lookup during resolution                         | #1229. The view answers from memory, but both reads above still run, once for each message they cover.                                                                       |
-| Eventual recovery after reconciliation                       | The takeover (the four recovery scenarios).                                                                                                                                  |
-| Drops counted while uncertain                                | #1229, after the maintainer has weighed the evidence.                                                                                                                        |
-| Reconnect delay measured in the three cases, its bound ruled | #1219 and D1132.                                                                                                                                                             |
-| #1224 and #1225 on `main`                                    | Both are.                                                                                                                                                                    |
-| Medium-scale PostgreSQL gate and topology replay, unweakened | Each of the two, on its own final revision.                                                                                                                                  |
-
+| Condition                                                    | Met by                                                                                                                                                                                                                                           |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Baseline recorded                                            | #1219.                                                                                                                                                                                                                                           |
+| No overlapping active owners                                 | The takeover, for the view: it answers "here" on at most one process. #1229, for delivery: until the relay asks the view, a signal reaches an old socket that is still open.                                                                     |
+| No send to an obsolete socket after fencing                  | #1225, on `main`. The evidence here is pause-past-expiry alone, which waits out the lease, is run by hand and is in no lane.                                                                                                                     |
+| No unauthorized receipt                                      | After a logout: #1234, on `main` (D1141). The takeover adds nothing to it. Both revocation scenarios pass, but "relay after logout" is not exercised: the server has closed every socket first. After a membership or a grant is revoked: #1229. |
+| No database lookup during resolution                         | #1229. The view answers from memory, but both reads above still run, once for each message they cover.                                                                                                                                           |
+| Eventual recovery after reconciliation                       | The takeover (the four recovery scenarios).                                                                                                                                                                                                      |
+| Drops counted while uncertain                                | #1229, after the maintainer has weighed the evidence.                                                                                                                                                                                            |
+| Reconnect delay measured in the three cases, its bound ruled | #1219 and D1132.                                                                                                                                                                                                                                 |
+| #1224 and #1225 on `main`                                    | Both are.                                                                                                                                                                                                                                        |
+| Medium-scale PostgreSQL gate and topology replay, unweakened | Each of the two, on its own final revision.                                                                                                                                                                                                      |
 Slice 1 is done when both are merged. The takeover alone does not finish it.
 
 **What dropping while uncertain would cost.** Measured on 2026-12-23 at `86e8a0785`, on three API
