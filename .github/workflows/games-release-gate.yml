@@ -159,7 +159,8 @@ jobs:
         run: |
           npx playwright test --config apps/relic-hunters-v1/playwright.full-stack.config.ts \
             tests/playwright/relic-hunters/full-stack-continuity.spec.ts \
-            tests/playwright/relic-hunters/full-stack-planning-companion.spec.ts --trace=retain-on-failure
+            tests/playwright/relic-hunters/full-stack-planning-companion.spec.ts \
+            tests/playwright/relic-hunters/full-stack-refused-hunter.spec.ts --trace=retain-on-failure
 
       - name: Run Relic propagation and checkpoint replay browser tests
         if: ${{ matrix.lane == 'relic-continuity' }}
