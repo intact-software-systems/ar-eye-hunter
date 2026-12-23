@@ -6,6 +6,8 @@ import type {
 } from '@shared/api/group-deadlines/room-timeline.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
+import { fnv1a64 } from '@shared/queuebox/AppQueueIdentity.ts';
+import { stableJsonStringify } from '@shared/repository/state-utils.ts';
 import type { TownMatchFrame } from './match-protocol.ts';
 
 interface GuestRoundClockPort {
@@ -34,32 +36,32 @@ export async function writeGuestRoundClock(port: GuestRoundClockPort, change: Gu
     };
     if (action.kind === 'start') {
         // A round whose start was lost starts again under the same id and needs its own clock.
-        await port.advanceTimeline(room, {
+        const start = {
             ...command,
             phase: matchId,
             participantPrincipalIds: action.players,
             durationMs: action.durationMs
-        }, 'grumpy-town-guest-round-start-' + matchId + '-' + command.expectedRevision);
+        };
+        await port.advanceTimeline(room, start, toClockRequestId(matchId, start));
     }
     else if (timeline?.phase === matchId) {
         if (action.kind === 'finish') {
-            await port.advanceTimeline(
-                room,
-                { ...command, phase: 'results', durationMs: 1 },
-                'grumpy-town-guest-round-finish-' + matchId
-            );
+            const finish = { ...command, phase: 'results', durationMs: 1 };
+            await port.advanceTimeline(room, finish, toClockRequestId(matchId, finish));
         }
         else if (
             timeline.status === 'running' && timeline.startedAtEpochMs !== undefined &&
             timeline.endsAtEpochMs - timeline.startedAtEpochMs < action.totalDurationMs
         ) {
-            await port.extendTimeline(
-                room,
-                { ...command, durationMs: action.durationMs },
-                'grumpy-town-guest-round-extend-' + matchId + '-' + action.totalDurationMs
-            );
+            const extension = { ...command, durationMs: action.durationMs };
+            await port.extendTimeline(room, extension, toClockRequestId(matchId, extension));
         }
     }
+}
+
+/** The room keeps an answer, a refusal too, under its request id: one id for one content, so only a repeat reuses it. */
+function toClockRequestId(matchId: string, content: RoomTimelineAdvance | RoomTimelineExtension): string {
+    return `grumpy-town-guest-round-${matchId}-${fnv1a64(stableJsonStringify(content))}`;
 }
 
 /** A guest finishing a round can exchange checkpoints and controls only for that occurrence. */

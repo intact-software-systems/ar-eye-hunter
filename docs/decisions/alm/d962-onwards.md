@@ -8506,13 +8506,19 @@ option texts were the drafted options with their costs. The shortened wording sh
   finish. When a start is lost and the round is started again, which start does that clock follow?
 - Cause: a round started again keeps its match id, and the page wrote no clock when the room's clock already
   named that id. The clock kept the end of the lost start.
-- Decision: every start writes the clock. The request id carries the clock's revision, so a start without an
-  answer is repeated as the same request, and a later start is a new one.
+- Decision: every start of a round with a guest writes the clock. The request id is made from the content of the
+  request, for a start, an extension and the end of a round: a request without an answer is repeated under the same
+  id, and any other content gets an id of its own. The room keeps a refusal under its id and refuses that id with
+  other content, so before, a start refused because a player had left stayed refused after the roster was right.
+- Follows from it: a round started again is refused, as a first start is, when a guest's time is over or a player
+  is no longer in the room.
 - Measured in a browser, a host cut off at the start and a guest who starts again, "Extend by 1 minute"
   pressed in the last 8 s: refused in 2 of 2 runs before ("Only a live or paused phase can be revised."),
   accepted in 2 of 2 after. The clock had ended about 14 s too early.
 - Database writes: no new path. One more update of the room, through its existing route and AppInbox
-  (`GROUP_UPDATE`), when a round with a guest is started again.
+  (`GROUP_UPDATE`), when a round with a guest is started again, or started twice before the start is confirmed.
+- Limits: a start whose answer is lost and which is pressed again before the page sees the new clock keeps the
+  first press's end. A refused request with the same content stays refused until the clock changes.
 - Code and tests: `apps/grumpy-town/src/match/guest-round-clock.ts`;
   `packages/tests/grumpy-town/town-guest-round-clock.test.ts`.
 - Source: the coordinating session, 2026-12-23, which gave the id.

@@ -106,7 +106,8 @@ it('retries a round extension using the same request identity and stops once the
     await expect(writeGuestRoundClock(port, change)).rejects.toThrow('lost acknowledgement');
     await writeGuestRoundClock(port, change);
     await writeGuestRoundClock(port, { ...change, timeline: { ...change.timeline, revision: 5, endsAtEpochMs: 244000 } });
-    expect(requests).toEqual(['grumpy-town-guest-round-extend-round-a-243000', 'grumpy-town-guest-round-extend-round-a-243000']);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]).toBe(requests[0]);
 });
 
 it('allows a finishing guest to exchange controls and checkpoints only in the admitted round', () => {
@@ -117,6 +118,66 @@ it('allows a finishing guest to exchange controls and checkpoints only in the ad
     for (const kind of ['ready', 'extend', 'start', 'rematch']) {
         expect(permitsFinishingGuestAction('round-a', { matchId: 'round-a', action: { kind } })).toBe(false);
     }
+});
+
+// The room keeps a refusal under its request id and refuses the same id with other content.
+it.each(
+    [
+        {
+            name: 'a start whose player left in between',
+            refused: { kind: 'start', durationMs: 183_000, players: ['owner', 'guest', 'gone'] },
+            next: { kind: 'start', durationMs: 183_000, players: ['owner', 'guest'] },
+            nextRevision: 4
+        },
+        {
+            name: 'an extension sent from an older clock',
+            refused: { kind: 'extend', durationMs: 60_000, totalDurationMs: 243_000 },
+            next: { kind: 'extend', durationMs: 60_000, totalDurationMs: 243_000 },
+            nextRevision: 5
+        },
+        {
+            name: 'a finish sent from an older clock',
+            refused: { kind: 'finish' },
+            next: { kind: 'finish' },
+            nextRevision: 5
+        }
+    ] as const
+)('sends $name as a new request after the refusal', async ({ refused, next, nextRevision }) => {
+    const kept = new Map<string, string>();
+    const accepted: string[] = [];
+    const submit = async (_room: GroupRef, change: RoomTimelineAdvance | RoomTimelineExtension, requestId: string) => {
+        const content = JSON.stringify(change);
+        const isFirst = kept.size === 0;
+        if ((kept.get(requestId) ?? content) !== content) {
+            throw new Error('request id used with other content');
+        }
+        kept.set(requestId, content);
+        if (isFirst) {
+            throw new Error('refused');
+        }
+        accepted.push(content);
+    };
+    const port = { advanceTimeline: submit, extendTimeline: submit };
+    const change = (revision: number) => ({
+        room: { applicationId: 'game', workspaceId: 'friends', groupId: 'square' },
+        matchId: 'round-a',
+        directorEpoch: 2,
+        timeline: {
+            name: 'guest-play',
+            revision,
+            phase: 'round-a',
+            startedAtRevision: 3,
+            startedAtEpochMs: 1000,
+            startedBy: 'director',
+            status: 'running',
+            endsAtEpochMs: 184_000
+        } as const
+    });
+
+    await expect(writeGuestRoundClock(port, { ...change(4), action: refused })).rejects.toThrow('refused');
+    await writeGuestRoundClock(port, { ...change(nextRevision), action: next });
+
+    expect(accepted).toHaveLength(1);
 });
 
 it('gives a round started again its own end for extensions, for a guest whose time runs out and for one who joined since', async () => {
