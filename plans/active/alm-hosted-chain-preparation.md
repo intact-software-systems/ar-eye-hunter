@@ -34,9 +34,10 @@ Four findings change what the go-ahead is about.
    (`agent_source` `hetzner` or `mixed`).
 3. **The secret alone would move nothing.** No per-role secret name exists, and the workflows would have to be split
    over two hosts before a worker starts anywhere but the api host (section 2.1).
-4. **Three of the chain's pieces are not built**: the hosted step that stops one API replica, the hosted manifests of
-   the rung's own points, and the recorders for most of the figures "measured capacity" must report. Manifest 25 also
-   cannot run hosted yet. Sections 3, 4 and 6 say what each needs.
+4. **Two of the chain's pieces are not whole**: the hosted step that stops one API replica, of which only the script
+   exists (11.1), and the recorders of "measured capacity", of which the API replicas' memory, the store's row counts and
+   the delivered ages are built (section 6). The rung's manifests are built (11.2). What manifest 25 needs is built too,
+   and no hosted run has proven it (3.1).
 
 ## 2. Row 12: hosted prerequisites
 
@@ -383,7 +384,8 @@ pinned to 25 entries at `:205-232`), and to the entry code's profile label, whic
 
 ### 4.3 The hosted fault step: what existed, and the design
 
-Item 1 of the design is built (section 11.1); items 2 to 4 are not.
+Item 1 of the design is built (section 11.1). Items 2 to 4 are not, and come in a pull request of their own after #1289
+(11.5, item 3).
 
 Exists (read):
 
@@ -580,11 +582,13 @@ removes it (section 9).
 
 Not ready, in the order the chain needs them:
 
-1. The rung's manifests in the catalogue, with their tests (4.2). Local work.
+1. The rung's manifests in the catalogue, with their tests: built (11.2). Not run hosted.
 2. Manifest 25 (3.1). The principal step and the topic declaration are built; only a hosted run proves them.
 3. The clock offset (3.2). The local work is done (11.6); the hosted reading is not.
-4. The hosted fault step (4.3). Local work for the script and its tests, then a hosted run.
-5. The recorders of section 6. Local work.
+4. The hosted fault step (4.3). The script is built (11.1). The rest is local work in a pull request of its own, after
+   #1289 (11.5, item 3), then a hosted run.
+5. The recorders section 6 still lists as "None found". Those of the API replicas' memory and the store's row counts are
+   built (11.5, item 4); only a hosted run proves them.
 6. A hosted 15-agent delivery pass: none is on record; the rung's first steady-state run over `rtc` is that pass.
 
 ## 11. Rulings of 2026-12-22 and what has been built since
@@ -600,6 +604,13 @@ the manifest and so no restart per run; fault 1 on a `live` point passes on the 
 and a run in which no session dropped is void.
 
 Nothing below ran on a host. No workflow was dispatched.
+
+**What merging this pull request starts by itself.** It changes the hosted runner and the controller scripts, so the push
+to `main` selects `hetzner-supported-distributed-manifests.yml` (reason `deployment-runner`). That is the repository's
+routine after such a merge: it rolls the API out, which stops and starts every replica and declares manifest 25's topic,
+and then runs the hosted manifests 01, 02, 03, 04 and 05a, two agents each. It is not part of the proof chain, proves
+nothing of the rung, and is not the go-ahead: manifest 25 and the rung still wait for the maintainer, and the two guidance
+runs start only when someone dispatches them.
 
 ### 11.1 The one-replica fault script (built, proven against stubs)
 
@@ -702,9 +713,11 @@ window.
    within 142, 146, 166 and 145, 113, 137 ms; the slowest 434, 356, 454 and 467, 287, 368 ms; an event log of 42 to 43
    and 52 to 54 MB; the same CPU and memory. An earlier pair of runs had a slower slowest delivery with the setting,
    while this session used the machine itself.
-3. Fault 1: ruled as D1225 (a page reports a dead neighbour, and a cleanly stopping server leaves its players in the
-   room), built in its own pull request. Then a point variant whose gates fit the ruling, the hook in `14` timed from
-   the window, the workflow's `always()` restart step, the judge's pass, fail or void.
+3. Fault 1: not in this pull request. The platform change comes first: ruled as D1225 (a page reports a dead neighbour,
+   and a cleanly stopping server leaves its players in the room) and D1227, built in #1289. Both ids have no entry in
+   `docs/decisions/` until #1289 is on `main`. The hosted parts follow it in a small pull request of their own: a point
+   variant whose gates fit the ruling, the hook in `14` timed from the window, the workflow's `always()` restart step, the
+   judge's pass, fail or void.
 4. Built, nothing hosted: `19-record-api-host-figures.sh`, which `14` starts beside every run and ends with it. It leaves
    the memory of each API replica every 5 s and the store's row counts before and after in `api-host-figures.json`, among
    the run's artifacts; no workflow changed. The counts cover the tables a run adds rows to and leaves them in: the
@@ -939,5 +952,5 @@ D1042 accepts a crashed relay as a 1.0 limit, printed as 0.8 to 1.6 s. Three run
 sent up to 0.7, 1.0 and 1.1 s after the relay left were missed, two or three per player. The limits page now names the
 killed server's case beside it.
 
-The maintainer has the question with three options: state the loss as a limit, leave the removals to the lease, or let
-fault 1 kill the server instead. A follow-up in which the neighbour reports the closed peer is being tried locally.
+The maintainer was asked with three options: state the loss as a limit, leave the removals to the lease, or let fault 1
+kill the server instead. The answer is D1225, built in #1289 (11.5, item 3).
