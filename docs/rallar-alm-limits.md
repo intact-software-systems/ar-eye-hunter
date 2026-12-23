@@ -48,6 +48,10 @@ Every entry states `main` as of #1011, except an entry whose source names a late
 
 ## Ordering
 
+No 1.0 game relies on gap repair today. Relic Hunters sends an ordered track and a gated game lane proves
+it; the repair itself is proven by the ALM conformance lane, not in a game
+([D1197](decisions/alm/d962-onwards.md#d1197)).
+
 - **Stated limit for 1.0.** One hop-ordered track held about 2 messages a second at +5 ms of database latency on `main` (2 runs of 3, on a loaded host), and a browser session refuses a hop-ordered send past that figure: 2 sends a second on its track, with a burst of 2. A track is one sender session's sends on one `orderingKey` in one room, or in none for a world broadcast; an RTC room send that states `seq` alone is on the room's key. A send past the rate ends `rejected` with `evidence.failure` `{ kind: 'refused', reason: 'capacity', limit: 'ordered-track-rate' }`, before any carrier attempt and with no fallback, on every carrier. It took no sequence: send it again once the track has refilled, and a send that stated `seq` keeps that `seq`. `rallar.messages.readUsage().orderedTrackRate` states the figures. For a faster ordered stream, use edge order (`order: 'edge'`), which kept up at 5 and 10 a second from one sender at +0 and +5 ms.
   - Applies to: Browser sessions on every carrier (`ws`, `rtc`, `rtc-with-ws-fallback`, `ws-then-rtc`); sends that name an ordering key. Unordered and edge-ordered sends are never charged.
   - Removed by: Nothing planned.

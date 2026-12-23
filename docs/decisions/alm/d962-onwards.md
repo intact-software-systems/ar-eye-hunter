@@ -7631,3 +7631,38 @@ option texts were the drafted options with their costs. The shortened wording sh
   (`npm run perf:alm:receipt-end`).
 - Source: the maintainer in person, 2026-12-22, by four question cards of the coordinating session,
   relayed by it; #1232.
+
+### D1197
+
+- Date: 2026-12-23
+- Status: In force; decided under delegation, so the maintainer can change it
+- Other entries: D1143 (what "runs in a game" means; stands), D1129 and D1130 (the ordered tracks that
+  reach a page).
+- Question: as the implementing session put it to the coordinating session: "The 1.0 mode 'Ordering with
+  gap repair': what must a game prove?"
+- Options, word for word, in the order shown:
+  - "The ordered send in a game, the repair in the ALM lane (recommended)": "row 15 counts this mode as
+    met by #1235; the limits page says that no 1.0 game relies on the repair today. No new code."
+  - "A game must show the repair": "Relic's round events would have to change so that a gap is possible.
+    Cost not measured. It would be a product change made for a test."
+  - "Only the ALM lane counts for this mode": "the same result as A, but stated as an exception to
+    criterion 8."
+- Decision: the coordinating session, 2026-12-23, under the maintainer's delegation as that session
+  relayed it ("Choose recommended if backed by evidence"): the first option. The maintainer did not see
+  this question.
+- Reason, as the coordinating session gave it: the second is "a product change made for a test", the
+  third "an exception that A does not need".
+- Evidence put with the question, local runs in headless Chromium:
+  - Relic Hunters' round transitions: with one copy of the first message withheld, the server's retry
+    sent it again before the second existed; with every copy withheld, the page started at the second and
+    asked for nothing. One run each. By source, each round is a new track sent as a broadcast, and a page
+    asks for a track's missing start only when a frozen multicast names it.
+  - Client state-sync events, the only other ordered track that reaches a game's page: with every copy of
+    one event withheld, the page asked for it and passed it on in order, 5 of 5. Two earlier sets of runs
+    passed 2 of 3 and 0 of 6; in the failed ones that were logged the page had closed its own socket under
+    the test's socket routing. No game shows these events, and after a forced reconnect the page did not
+    ask for the one it missed.
+- Code and tests: no new code. The ordered send: the member who enters during a round, in
+  `tests/playwright/relic-hunters/full-stack-propagation.spec.ts` (#1235). The repair: the ALM
+  conformance lane's `ordering-gap-repair` cell.
+- Source: the coordinating session's message of 2026-12-23; #1252. The id was given by it.
