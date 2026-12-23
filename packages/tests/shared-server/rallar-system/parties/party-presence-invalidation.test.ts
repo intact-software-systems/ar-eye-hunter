@@ -100,6 +100,7 @@ async function presenceFixture(storage: ResourceInboxTestStorage): Promise<Party
                 traceId: 'presence-test-trace',
                 eventId: input.commandId,
                 attemptCount: 1,
+                inboxRowNumber: party.inboxRowNumbers.assignRowNumber(input.commandId),
                 disconnectedSessionRetentionMs: 600000
             },
             input.operation === 'expireSession'
@@ -403,12 +404,15 @@ describe('party views follow semantic client presence', () => {
                 disconnectedSessionRetentionMs: 600000
             });
             const session = fixture.party.sessions[0]!;
-            const ticketDigest = await putAuthorisedWsTestTicket(fixture.party.auth, session);
+            const presentedTicket = await putAuthorisedWsTestTicket(fixture.party.auth, {
+                session,
+                generationVersion: fixture.party.inboxRowNumbers.issueTicketGenerationVersion()
+            });
             for (const generationId of ['generation-new', 'generation-replay']) {
                 const pending = service.writeAuthorisedWsClientConnect({
                     authSession: session,
                     generationId,
-                    ticketDigest,
+                    ...presentedTicket,
                     holderId: TEST_WS_CONNECTION_HOLDER_ID,
                     traceId: 'ws-presence-test',
                     input: {

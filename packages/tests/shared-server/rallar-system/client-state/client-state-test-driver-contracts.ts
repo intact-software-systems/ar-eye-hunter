@@ -21,6 +21,11 @@ export interface ClientStateTestAuthorisedWsInput {
     readonly platform?: ClientPlatform;
     readonly capabilities?: readonly string[];
     readonly displayName?: string;
+    /**
+     * The inbox row number of the issue of the ticket the connect consumes, for a test that orders connections
+     * itself; absent when the ticket is issued as the connect starts, after every ticket before it.
+     */
+    readonly ticketGenerationVersion?: number;
 }
 
 export type ClientStatePhaseTestDriver =

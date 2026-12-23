@@ -20,8 +20,8 @@ interface InvertedRows {
 }
 
 describe('Postgres resource inbox NEW claim order', () => {
-    // The row-id sequence caches a block per session, so an older row can hold a higher id than a younger one.
-    postgresIt('claims the older NEW row first when a younger row drew a lower id from another session', async () => {
+    // A row's id is drawn before its transaction commits and its age is stamped apart, so the two orders can disagree.
+    postgresIt('claims the older NEW row first when a younger row holds a lower id', async () => {
         await withInvertedRows(async (storage, rows) => {
             expect(rows.youngerRowId).toBeLessThan(rows.olderRowId);
 
@@ -35,7 +35,7 @@ describe('Postgres resource inbox NEW claim order', () => {
         });
     });
 
-    postgresIt('names the older NEW row its context head when a younger row drew a lower id from another session', async () => {
+    postgresIt('names the older NEW row its context head when a younger row holds a lower id', async () => {
         await withInvertedRows(async (storage) => {
             const contextClaim: ResourceInboxContextClaim = { excludedContextIds: new Set() };
 
@@ -89,44 +89,37 @@ function toAppInboxEntry(resourceId: string, createdAt: Temporal.Instant): Resou
     return QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.APP_INBOX, createdAt);
 }
 
-/**
- * Session A draws its id block first and session B the next one; B inserts the older row, then A the younger,
- * so the younger row holds the lower id.
- */
+/** The younger row is given the lower of two drawn ids outright: an id order that disagrees with the rows' ages. */
 async function withInvertedRows(
     verify: (storage: ResourceInboxTestStorage, rows: InvertedRows) => Promise<void>
 ): Promise<void> {
     const storage = await createResourceInboxTestStorage('resource_inbox_claim_order', 2);
     try {
-        const blockDrawn = Promise.withResolvers<void>();
-        const olderInserted = Promise.withResolvers<bigint>();
-        const younger = storage.sql.begin(async (sessionA) => {
-            await sessionA`select nextval('trans_inbox_seq')`;
-            blockDrawn.resolve();
-            await olderInserted.promise;
-            return await insertNewRow(sessionA, { resourceId: 'younger', createdAgoSeconds: 5 });
-        });
-        await blockDrawn.promise;
-        const older = await storage.sql.begin(async (sessionB) => {
-            await sessionB`select nextval('trans_inbox_seq')`;
-            return await insertNewRow(sessionB, { resourceId: 'older', createdAgoSeconds: 10 });
-        });
-        olderInserted.resolve(older);
-        await verify(storage, { olderRowId: older, youngerRowId: await younger });
+        const [lower, higher] = await storage.sql<{ id: string; }[]>`
+            select nextval('trans_inbox_seq')::text as id from generate_series(1, 2)`;
+        const older = await insertNewRow(storage.sql, { resourceId: 'older', createdAgoSeconds: 10, rowId: BigInt(higher!.id) });
+        const younger = await insertNewRow(storage.sql, { resourceId: 'younger', createdAgoSeconds: 5, rowId: BigInt(lower!.id) });
+        await verify(storage, { olderRowId: older, youngerRowId: younger });
     }
     finally {
         await storage.close();
     }
 }
 
+interface NewRow {
+    readonly resourceId: string;
+    readonly createdAgoSeconds: number;
+    readonly rowId: bigint;
+}
+
 async function insertNewRow(
     sql: PSqlSql,
-    { resourceId, createdAgoSeconds }: { readonly resourceId: string; readonly createdAgoSeconds: number; }
+    { resourceId, createdAgoSeconds, rowId }: NewRow
 ): Promise<bigint> {
     const rows = await sql<{ ri_row_id: bigint; }[]>`
-        insert into resource_inbox (ri_resource_id, ri_topic_id, ri_resource, ri_type_id, ri_status,
+        insert into resource_inbox (ri_row_id, ri_resource_id, ri_topic_id, ri_resource, ri_type_id, ri_status,
             fk_ext_bank_id, system_date, created_by, created_ts, expire_ts, ri_attempts)
-        values (${resourceId}, 'app-inbox.test', ${JSON.stringify({ resourceId })}, ${EnqueuedType.APP_INBOX},
+        values (${rowId.toString()}::bigint, ${resourceId}, 'app-inbox.test', ${JSON.stringify({ resourceId })}, ${EnqueuedType.APP_INBOX},
             ${EntityStatus.NEW}, 'context-1', '2026-10-21', 'server-1',
             (now() at time zone 'UTC') - (${createdAgoSeconds}::int * interval '1 second'),
             (now() at time zone 'UTC') + interval '1 day', 0)

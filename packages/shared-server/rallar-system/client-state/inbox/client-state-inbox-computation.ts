@@ -34,16 +34,6 @@ import {
     type GuardedViewPublication
 } from '../../websocket/outbox/guarded-view-publication.ts';
 import {
-    computeWsSessionConnectGuard,
-    computeWsSessionGenerationClosed,
-    isWsSessionGenerationClosed,
-    type WsSessionGenerationCloseFacts,
-    type WsSessionGenerationFacts,
-    type WsSessionGenerationGuardFacts,
-    type WsSessionGenerationLifecycleComputed,
-    type WsSessionGenerationLifecycleRead
-} from '../../websocket/ws-session-generation-computation.ts';
-import {
     requiresClientWrite,
     toClientStateWritten,
     type ClientExpiredSessionPage,
@@ -64,7 +54,10 @@ import type {
 } from '../mutation/client-mutation-contracts.ts';
 import { computeClientExpirySequence } from '../mutation/compute/compute-client-expiry-sequence.ts';
 import { computeClientMutationNoOp } from '../mutation/compute/compute-client-mutation-result.ts';
-import { computeClientMutation } from '../mutation/compute/compute-client-mutation.ts';
+import {
+    computeAuthorisedWsConnectMutation,
+    computeClientMutation
+} from '../mutation/compute/compute-client-mutation.ts';
 import { isAuthorisedWsDisconnectOfEndedGeneration } from '../mutation/compute/compute-client-session-disconnect.ts';
 import { assertClientMutationInvariants } from '../mutation/result-validation/assert-client-mutation.ts';
 import type {
@@ -76,19 +69,15 @@ import type {
     TicketRejectedAuthorisedWsSessionResult
 } from './client-state-inbox-result-codec.ts';
 import { computeAuthorisedWsConnectRuntimeBatch } from './compute-authorised-ws-connect-runtime-batch.ts';
-
-/** An authorised WebSocket disconnect's close high-water and the holder record it releases. */
-interface ClientMutationDisconnectLifecycleInput {
-    readonly facts: WsSessionGenerationCloseFacts;
-    readonly read: WsSessionGenerationLifecycleRead;
-    readonly holderRead: WsConnectionHolderRecordEntry | null;
-}
+import {
+    resolveAuthorisedWsConnectGenerationVersion,
+    type AuthorisedWsConnectGeneration
+} from './resolve-authorised-ws-connect-generation-version.ts';
 
 export interface CompletedClientMutationOperationComputed {
     readonly outcome: 'completed';
     readonly mutation: Exclude<ClientMutationComputed, { outcome: 'idempotency-conflict'; }>;
-    readonly lifecycleComputed: WsSessionGenerationLifecycleComputed | undefined;
-    /** The disconnect's delete of its generation's holder record, written after the lifecycle row. */
+    /** A disconnect's delete of its generation's holder record, its transaction's first write, or null without one. */
     readonly holderRelease: RuntimeStateGuardedBatchDelete | null;
     readonly durableResult: ClientStateWritten;
     readonly completion: AppInboxCompletionComputed<ClientStateWritten>;
@@ -109,7 +98,7 @@ export type AuthorisedWsConnectOperationComputed =
         & Omit<Extract<ClientMutationOperationComputed, { outcome: 'completed'; }>, 'holderRelease'>
         & {
             ticketConsumption: AuthWsTicketConsumption;
-            /** The ticket, lifecycle, holder-record and client rows, all written by this one statement. */
+            /** The ticket, holder-record and client rows, all written by this one statement. */
             runtimeBatch: RuntimeStateGuardedBatchWrite;
         }
     >
@@ -119,7 +108,7 @@ export type AuthorisedWsConnectOperationComputed =
 export interface InactiveAuthorisedWsConnectComputed {
     readonly outcome: 'inactive';
     /** Why the connect writes no presence; the durable result does not carry it. */
-    readonly reason: 'generation-closed' | 'holder-lease-lost';
+    readonly reason: 'holder-lease-lost' | 'generation-superseded';
     readonly ticketConsumption: AuthWsTicketConsumption;
     readonly durableResult: InactiveAuthorisedWsSessionResult;
     readonly completion: AppInboxCompletionComputed<InactiveAuthorisedWsSessionResult>;
@@ -133,7 +122,6 @@ export interface TicketRejectedAuthorisedWsConnectComputed {
 }
 
 export interface MissingSessionDisconnectComputed {
-    readonly lifecycleComputed: WsSessionGenerationLifecycleComputed;
     readonly holderRelease: RuntimeStateGuardedBatchDelete | null;
     readonly durableResult: InactiveAuthorisedWsSessionResult;
     readonly completion: AppInboxCompletionComputed<InactiveAuthorisedWsSessionResult>;
@@ -164,14 +152,16 @@ export interface ComputeClientMutationOperationInput {
     readonly command: ClientMutationCommand;
     readonly read: ClientMutationRead;
     readonly completionFacts: AppInboxCompletionFacts;
-    readonly lifecycle: ClientMutationDisconnectLifecycleInput | undefined;
+    /** The live holder record of the generation an authorised disconnect ends; null for every other command. */
+    readonly holderRead: WsConnectionHolderRecordEntry | null;
 }
 
 interface AssertClientMutationOperationInput {
     readonly command: ClientMutationCommand;
     readonly read: ClientMutationRead;
     readonly completionFacts: AppInboxCompletionFacts;
-    readonly lifecycle: ClientMutationDisconnectLifecycleInput | undefined;
+    /** The live holder record of the generation an authorised disconnect ends; null for every other command. */
+    readonly holderRead: WsConnectionHolderRecordEntry | null;
     readonly computed: ClientMutationOperationComputed;
 }
 
@@ -181,8 +171,6 @@ export interface ComputeAuthorisedWsConnectOperationInput {
     readonly ticketRead: AuthWsTicketConsumptionRead;
     readonly command: ClientMutationCommand;
     readonly read: ClientMutationRead;
-    readonly lifecycleFacts: WsSessionGenerationFacts;
-    readonly lifecycleRead: WsSessionGenerationLifecycleRead;
     readonly holderId: string;
     readonly holderLease: WsConnectionHolderLease;
     readonly holderRead: WsConnectionHolderRecordEntry | null;
@@ -195,8 +183,6 @@ interface AssertAuthorisedWsConnectOperationInput {
     readonly ticketRead: AuthWsTicketConsumptionRead;
     readonly command: ClientMutationCommand;
     readonly read: ClientMutationRead;
-    readonly lifecycleFacts: WsSessionGenerationFacts;
-    readonly lifecycleRead: WsSessionGenerationLifecycleRead;
     readonly holderId: string;
     readonly holderLease: WsConnectionHolderLease;
     readonly holderRead: WsConnectionHolderRecordEntry | null;
@@ -206,16 +192,12 @@ interface AssertAuthorisedWsConnectOperationInput {
 
 export interface ComputeMissingSessionDisconnectInput {
     readonly commandInput: ClientAuthorisedWsSessionDisconnectAppInboxPayload;
-    readonly lifecycleFacts: WsSessionGenerationCloseFacts;
-    readonly lifecycleRead: WsSessionGenerationLifecycleRead;
     readonly holderRead: WsConnectionHolderRecordEntry | null;
     readonly completionFacts: AppInboxCompletionFacts;
 }
 
 interface AssertMissingSessionDisconnectInput {
     readonly commandInput: ClientAuthorisedWsSessionDisconnectAppInboxPayload;
-    readonly lifecycleFacts: WsSessionGenerationCloseFacts;
-    readonly lifecycleRead: WsSessionGenerationLifecycleRead;
     readonly holderRead: WsConnectionHolderRecordEntry | null;
     readonly completionFacts: AppInboxCompletionFacts;
     readonly computed: MissingSessionDisconnectComputed;
@@ -247,15 +229,11 @@ export function computeClientMutationOperation(
             ? computeEndedGenerationDisconnect(input)
             : { outcome: 'idempotency-conflict', mutation };
     }
-    const lifecycleComputed = input.lifecycle === undefined
-        ? undefined
-        : computeWsSessionGenerationClosed(input.lifecycle.facts, input.lifecycle.read);
     const durableResult = toClientStateWritten(mutation);
     return {
         outcome: 'completed',
         mutation,
-        lifecycleComputed,
-        holderRelease: computeWsConnectionHolderReleased(input.lifecycle?.holderRead ?? null),
+        holderRelease: computeWsConnectionHolderReleased(input.holderRead),
         durableResult,
         completion: computeCompletion(input.completionFacts, durableResult),
         writes: requiresClientWrite(mutation) ? [mutation] : [],
@@ -265,7 +243,7 @@ export function computeClientMutationOperation(
 
 /**
  * A close of a generation an earlier close already ended, by the maintainer's ruling "Already closed = no-op": it ends
- * no row and writes no client row, event, idempotency record or lifecycle guard, so the first close's instant stands.
+ * no row and writes no client row, event or idempotency record, so the first close's instant stands.
  * The first close released the generation's holder record; a record still there would be released as by any close.
  */
 function computeEndedGenerationDisconnect(
@@ -276,8 +254,7 @@ function computeEndedGenerationDisconnect(
     return {
         outcome: 'completed',
         mutation,
-        lifecycleComputed: undefined,
-        holderRelease: computeWsConnectionHolderReleased(input.lifecycle?.holderRead ?? null),
+        holderRelease: computeWsConnectionHolderReleased(input.holderRead),
         durableResult,
         completion: computeCompletion(input.completionFacts, durableResult),
         writes: [],
@@ -305,42 +282,45 @@ export function computeAuthorisedWsConnectOperation(
     input: ComputeAuthorisedWsConnectOperationInput
 ): AuthorisedWsConnectOperationComputed {
     const issues = validateAuthWsTicketConsumption(input.ticketClaim, input.ticketRead);
-    if (issues.length > 0) {
+    const ticket = input.ticketRead.ticket;
+    if (ticket === null || issues.length > 0) {
         return computeTicketRejectedConnect(input, issues);
     }
-    const ticketConsumption = computeAuthWsTicketConsumption(input.ticketRead);
-    if (isWsSessionGenerationClosed(input.lifecycleFacts, input.lifecycleRead)) {
-        return computeInactiveConnect(input, { reason: 'generation-closed', ticketConsumption });
-    }
+    const ticketConsumption = computeAuthWsTicketConsumption(ticket.entry);
     if (!isHolderLeaseLive(input)) {
         return computeInactiveConnect(input, { reason: 'holder-lease-lost', ticketConsumption });
     }
-    return computeAcceptedConnect(input, ticketConsumption);
-}
-
-/** A connect whose ticket, generation and holder all admit it: its mutation and every row its batch writes. */
-function computeAcceptedConnect(
-    input: ComputeAuthorisedWsConnectOperationInput,
-    ticketConsumption: AuthWsTicketConsumption
-): AuthorisedWsConnectOperationComputed {
-    const mutation = computeClientMutation({ command: input.command, read: input.read });
+    const mutation = computeAuthorisedWsConnectMutation({
+        command: input.command,
+        read: input.read,
+        ticket: ticket.value
+    });
     if (mutation.outcome === 'idempotency-conflict') {
         return { outcome: 'idempotency-conflict', mutation };
     }
-    const lifecycleGuardFacts = toWsSessionGenerationGuardFacts(
-        input.connection,
-        input.lifecycleFacts
-    );
-    const lifecycleComputed = computeWsSessionConnectGuard(
-        lifecycleGuardFacts,
-        input.lifecycleRead
-    );
     const durableResult = toClientStateWritten(mutation);
+    if (resolveAuthorisedWsConnectGenerationVersion(durableResult, toConnectGeneration(input)) === undefined) {
+        // A newer connection of this session is already stored: this connect opens nothing, and its socket must not stay.
+        return computeInactiveConnect(input, { reason: 'generation-superseded', ticketConsumption });
+    }
+    return computeOpenedConnect(input, { mutation, durableResult, ticketConsumption });
+}
+
+interface OpenedConnect {
+    readonly mutation: Exclude<ClientMutationComputed, { outcome: 'idempotency-conflict'; }>;
+    readonly durableResult: ClientStateWritten;
+    readonly ticketConsumption: AuthWsTicketConsumption;
+}
+
+/** A connect whose result names its generation active: the ticket, holder record and client rows its batch writes. */
+function computeOpenedConnect(
+    input: ComputeAuthorisedWsConnectOperationInput,
+    { mutation, durableResult, ticketConsumption }: OpenedConnect
+): AuthorisedWsConnectOperationComputed {
     const writes = requiresClientWrite(mutation) ? [mutation] : [];
     return {
         outcome: 'completed',
         mutation,
-        lifecycleComputed,
         durableResult,
         completion: computeCompletion(input.completionFacts, durableResult),
         writes,
@@ -348,16 +328,24 @@ function computeAcceptedConnect(
         ticketConsumption,
         runtimeBatch: computeAuthorisedWsConnectRuntimeBatch({
             ticketConsumption,
-            lifecycleComputed,
             holderRecorded: computeWsConnectionHolderRecorded({
                 holderId: input.holderId,
                 connection: input.connection,
-                expireAtEpochMs: lifecycleGuardFacts.expireAtEpochMs,
+                expireAtEpochMs: toHolderRecordExpiry(input.connection),
                 current: input.holderRead
             }),
             writes
         })
     };
+}
+
+/** The holder record outlives every retry of its connect and the auth session it opened with. */
+function toHolderRecordExpiry(connection: ClientAuthorisedWsSessionConnectAppInboxPayload): number {
+    return resourceInboxRetryExpiryAtEpochMs(connection.generationStartedAtEpochMs, connection.expiresAtEpochMs);
+}
+
+function toConnectGeneration(input: ComputeAuthorisedWsConnectOperationInput): AuthorisedWsConnectGeneration {
+    return { sessionId: input.connection.authSession.sessionId, generationId: input.connection.generationId };
 }
 
 function computeTicketRejectedConnect(
@@ -431,17 +419,12 @@ export function assertAuthorisedWsConnectOperation(
 export function computeMissingSessionDisconnect(
     input: ComputeMissingSessionDisconnectInput
 ): MissingSessionDisconnectComputed {
-    const lifecycleComputed = computeWsSessionGenerationClosed(
-        input.lifecycleFacts,
-        input.lifecycleRead
-    );
     const durableResult = {
         status: 'inactive',
         sessionId: input.commandInput.connection.authSession.sessionId,
         generationId: input.commandInput.connection.generationId
     } as const;
     return {
-        lifecycleComputed,
         holderRelease: computeWsConnectionHolderReleased(input.holderRead),
         durableResult,
         completion: computeCompletion(input.completionFacts, durableResult)
@@ -543,19 +526,6 @@ function assertExactOperationComputed<Expected, Candidate>(
     if (projectionIssue !== undefined) {
         throw projectionIssue.cause;
     }
-}
-
-function toWsSessionGenerationGuardFacts(
-    connection: ClientAuthorisedWsSessionConnectAppInboxPayload,
-    lifecycleFacts: WsSessionGenerationFacts
-): WsSessionGenerationGuardFacts {
-    return {
-        ...lifecycleFacts,
-        expireAtEpochMs: resourceInboxRetryExpiryAtEpochMs(
-            connection.generationStartedAtEpochMs,
-            connection.expiresAtEpochMs
-        )
-    };
 }
 
 interface ComputeExpiredSessionSuccessorEntryInput {

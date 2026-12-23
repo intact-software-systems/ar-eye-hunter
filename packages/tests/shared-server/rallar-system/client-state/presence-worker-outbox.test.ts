@@ -18,7 +18,8 @@ import {
     emptyRead,
     heartbeatCommand,
     readAfterWrite,
-    requireWrite
+    requireWrite,
+    withInboxRowNumber
 } from './client-mutation-compute-test-fixtures.ts';
 
 it.each(['client-heartbeat', 'client-reconnect', 'client-disconnect'] as const)(
@@ -29,7 +30,7 @@ it.each(['client-heartbeat', 'client-reconnect', 'client-disconnect'] as const)(
         const command = operation === 'client-heartbeat'
             ? heartbeatCommand()
             : operation === 'client-reconnect'
-            ? connectCommand('reconnect', 'generation-2')
+            ? withInboxRowNumber(connectCommand('reconnect', 'generation-2'), 2)
             : disconnectCommand();
         const computed = requireWrite(computeClientMutation({ command, read: readAfterWrite(command, connected) }));
         const messages = computed.outbox.map(({ write }) => decodePersistedALMessage(write.entry.resource));
