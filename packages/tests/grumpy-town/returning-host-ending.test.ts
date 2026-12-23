@@ -6,6 +6,12 @@ import {
 
 import { TownMatchCheckpoints, type TownCheckpoint } from '../../../apps/grumpy-town/src/match/agreement/match-checkpoints.ts';
 import { TOWN_MATCH_CHECKPOINT_LEAD_TICKS } from '../../../apps/grumpy-town/src/match/agreement/town-match-recovery-window.ts';
+import {
+    TOWN_MATCH_BUILD,
+    TOWN_MATCH_PROTOCOL,
+    type TownMatchFrame
+} from '../../../apps/grumpy-town/src/match/match-protocol.ts';
+import { resolveTownFrameMatchId } from '../../../apps/grumpy-town/src/match/realtime/resolve-town-frame-match-id.ts';
 import { createTownMatch, type TownMatchState } from '../../../apps/grumpy-town/src/match/town-match.ts';
 import { resolveCompletedRound } from '../../../apps/grumpy-town/src/online/online-match.ts';
 
@@ -139,6 +145,101 @@ describe('a host returning after its last confirmation was lost', () => {
         host.changeAuthority(takeover);
         const ended = { ...toPlaying(108), matchId: 'another', phase: 'interrupted' as const };
         expect(host.propose(toCheckpoint(2, 9, ended), 'bob-session').left).toContain('fresh lobby');
+    });
+});
+
+describe('a host returning after the other player opened a new lobby', () => {
+    const nextLobby: TownMatchState = { ...round, matchId: 'next' };
+    const lostStart: TownMatchState = { ...round, phase: 'countdown', countdownTicks: 60 };
+
+    function toProposalFrame({ epoch, sequence, state }: TownCheckpoint): TownMatchFrame {
+        return {
+            protocol: TOWN_MATCH_PROTOCOL,
+            build: TOWN_MATCH_BUILD,
+            roomRef: { applicationId: 'game', workspaceId: 'friends', groupId: 'square' },
+            epoch,
+            sequence,
+            matchId: state.matchId,
+            action: { kind: 'proposal', digest: 'a'.repeat(64), snapshot: '' }
+        };
+    }
+
+    it.each([
+        ['a new round was opened meanwhile', toPlaying(108), nextLobby],
+        ['only it knew that the round had started', lostStart, round]
+    ])('joins the lobby when %s', (_case, confirmed, lobby) => {
+        const { host } = loseLastConfirmation(confirmed);
+        host.changeAuthority(takeover);
+        const opened = toCheckpoint(2, 9, lobby);
+        expect([undefined, lobby.matchId]).toContain(resolveTownFrameMatchId(toProposalFrame(opened), host.getState()));
+        expect(host.propose(opened, 'bob-session').right).toBe(true);
+        host.commit(opened, 'bob-session');
+        host.acknowledge(opened, 'alice-session');
+        host.acknowledge(opened, 'bob-session');
+        expect(host.getState().committed?.state).toMatchObject({ phase: 'lobby', matchId: lobby.matchId });
+    });
+
+    it('refuses a new round that has already started', () => {
+        const { host } = loseLastConfirmation(toPlaying(108));
+        host.changeAuthority(takeover);
+        const started = toCheckpoint(2, 9, { ...toPlaying(5), matchId: 'next' });
+        expect(host.propose(started, 'bob-session').left).toContain('fresh lobby');
+    });
+
+    it('refuses the lobby of the host it already knew', () => {
+        const guest = new TownMatchCheckpoints(firstHost, 'bob-session');
+        const confirmed = toCheckpoint(1, 2, toPlaying(108));
+        guest.propose(confirmed, 'alice-session');
+        guest.acknowledge(confirmed, 'alice-session');
+        guest.acknowledge(confirmed, 'bob-session');
+        guest.commit(confirmed, 'alice-session');
+        guest.interruptTransport();
+        const opened = toCheckpoint(1, 9, nextLobby);
+        expect(resolveTownFrameMatchId(toProposalFrame(opened), guest.getState())).toBe('round');
+        expect(guest.propose(opened, 'alice-session').left).toContain('fresh lobby');
+    });
+
+    it('refuses the late lobby of an earlier host after following a later one', () => {
+        const { host } = loseLastConfirmation(toPlaying(108));
+        host.changeAuthority(takeover);
+        host.changeAuthority({ epoch: 3, sessionId: 'alice-session', members: [alice, bob] });
+        expect(host.propose(toCheckpoint(2, 9, nextLobby), 'bob-session').left).toContain('appointed director');
+        host.changeAuthority({ ...takeover, epoch: 4 });
+        expect(host.propose(toCheckpoint(2, 9, nextLobby), 'bob-session').left).toContain('appointed director');
+    });
+
+    it('keeps a round start only a player who stayed heard confirmed, also when the old host went back to it', () => {
+        const carol = { id: 'carol', sessionId: 'carol-session', displayName: 'Carol' };
+        const members = [alice, bob, carol];
+        const lobby = createTownMatch('round', members).right!;
+        const stayed = new TownMatchCheckpoints({ ...firstHost, members }, 'carol-session');
+        const start = toCheckpoint(1, 2, { ...lobby, phase: 'countdown', countdownTicks: 90 });
+        stayed.propose(start, 'alice-session');
+        for (const member of members) {
+            stayed.acknowledge(start, member.sessionId);
+        }
+        stayed.commit(start, 'alice-session');
+        stayed.propose(toCheckpoint(1, 3, { ...lobby, phase: 'countdown', countdownTicks: 80 }), 'alice-session');
+        stayed.recover('alice-session', start, true);
+        stayed.changeAuthority({ ...takeover, members: [bob, carol] });
+        const reopened = toCheckpoint(2, 9, createTownMatch('round', [bob, carol]).right!);
+        expect(stayed.propose(reopened, 'bob-session').left).toContain('restart');
+    });
+
+    it('refuses a lobby from a player who stayed and still plays the round', () => {
+        const carol = { id: 'carol', sessionId: 'carol-session', displayName: 'Carol' };
+        const members = [alice, bob, carol];
+        const stayed = new TownMatchCheckpoints({ ...firstHost, members }, 'carol-session');
+        const confirmed = toCheckpoint(1, 2, { ...createTownMatch('round', members).right!, phase: 'playing', tick: 108 });
+        stayed.propose(confirmed, 'alice-session');
+        for (const member of members) {
+            stayed.acknowledge(confirmed, member.sessionId);
+        }
+        stayed.commit(confirmed, 'alice-session');
+        stayed.changeAuthority({ ...takeover, members: [bob, carol] });
+        const opened = toCheckpoint(2, 9, createTownMatch('next', [bob, carol]).right!);
+        expect(resolveTownFrameMatchId(toProposalFrame(opened), stayed.getState())).toBe('round');
+        expect(stayed.propose(opened, 'bob-session').left).toContain('fresh lobby');
     });
 });
 

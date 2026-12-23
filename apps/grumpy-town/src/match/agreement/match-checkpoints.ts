@@ -40,6 +40,10 @@ export namespace TownMatchCheckpoints {
         readonly recoveryRequired: boolean;
         readonly recoveryCheckpoint: TownCheckpoint | undefined;
         readonly retainedProposals: readonly TownCheckpoint[];
+        /** This player follows another host and its own newest state may be behind or ahead of that host's. */
+        readonly catchingUp: boolean;
+        /** Narrower than catching up: this player's own connection was interrupted, or it was replaced as host. */
+        readonly returning: boolean;
     }
 }
 
@@ -55,6 +59,7 @@ export class TownMatchCheckpoints {
     private recoveryCheckpoint: TownCheckpoint | undefined;
     private recoveryCommitWitness = false;
     private resynchronizing = false;
+    private wasAway = false;
 
     constructor(authority: TownMatchAuthority, localSessionId: string) {
         this.authority = authority;
@@ -74,6 +79,8 @@ export class TownMatchCheckpoints {
             recoveryRequired: this.recoveryRequired,
             recoveryCheckpoint: this.recoveryCheckpoint,
             retainedProposals: this.retainedProposals,
+            catchingUp: (this.resynchronizing || this.wasAway) && this.localSessionId !== this.authority.sessionId,
+            returning: this.wasAway && this.localSessionId !== this.authority.sessionId,
             recovered: this.recoveryCommitWitness && recoveryMembers.length >= 2 &&
                 recoveryMembers.some((member) => member.sessionId === this.authority.sessionId) &&
                 recoveryMembers.every((member) => this.recoverySessions.has(member.sessionId))
@@ -91,8 +98,7 @@ export class TownMatchCheckpoints {
     }
 
     propose(checkpoint: TownCheckpoint, senderId: string): Either<string, boolean> {
-        const catchingUp = this.resynchronizing && this.localSessionId !== this.authority.sessionId;
-        const decision = validateCheckpointProposal({ checkpoint, senderId, state: this.getState(), catchingUp });
+        const decision = validateCheckpointProposal({ checkpoint, senderId, state: this.getState() });
         if (!decision.right) {
             return decision;
         }
@@ -143,7 +149,7 @@ export class TownMatchCheckpoints {
             return Either.ofRight(false);
         }
         // Only a host the others could not reach is replaced, whatever it still confirmed to itself meanwhile.
-        this.resynchronizing ||= this.authority.sessionId === this.localSessionId &&
+        this.wasAway ||= this.authority.sessionId === this.localSessionId &&
             authority.sessionId !== this.localSessionId;
         this.authority = authority;
         this.retainPendingProposal();
@@ -158,7 +164,7 @@ export class TownMatchCheckpoints {
         if (this.localSessionId !== this.authority.sessionId) {
             this.retainPendingProposal();
         }
-        this.resynchronizing = true;
+        this.wasAway = true;
     }
 
     recover(senderId: string, checkpoint: TownCheckpointIdentity, committed: boolean): Either<string, boolean> {
@@ -232,6 +238,7 @@ export class TownMatchCheckpoints {
         this.recoveryCommitWitness = false;
         this.recoveryRequired = false;
         this.resynchronizing = false;
+        this.wasAway = false;
         this.pending = undefined;
         return true;
     }

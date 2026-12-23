@@ -379,6 +379,85 @@ test('the same match continues after its host briefly disconnects with a proposa
     }
 });
 
+for (const missed of ['the opening of a new round', 'that nobody else saw the round start'] as const) {
+    test(`a host that missed ${missed} joins the lobby of the player who took over`, async ({ browser }) => {
+        test.setTimeout(120000);
+        const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
+        const pages = await Promise.all(contexts.map((context) => context.newPage()));
+        const [alice, bob] = pages;
+        const cutAtStart = missed === 'that nobody else saw the round start';
+        const traffic: string[] = [];
+        let startSequence: number | undefined;
+        let blackhole = false;
+        let recovered = false;
+        await contexts[0].routeWebSocket(/\/api\/ws\//, (socket) => {
+            const server = socket.connectToServer();
+            socket.onMessage((message) => {
+                const frame = cutAtStart && !startSequence ? decodeMatchWire(message) : undefined;
+                if (
+                    frame?.action.kind === 'proposal' &&
+                    decodeTownMatchSnapshot(frame.action.snapshot).right?.phase === 'countdown'
+                ) {
+                    startSequence = frame.sequence;
+                }
+                const action = startSequence ? decodeMatchWire(message)?.action : undefined;
+                blackhole ||= !recovered && action?.kind === 'commit' && action.proposalSequence === startSequence;
+                if (!blackhole) {
+                    server.send(message);
+                }
+            });
+            server.onMessage((message) => {
+                if (!blackhole) {
+                    socket.send(message);
+                }
+            });
+        });
+        await contexts[0].route('**/api/**', (route) => blackhole ? route.abort() : route.continue());
+        pages.forEach((page, index) => recordMatchTraffic(page, index, traffic));
+        try {
+            const bothPlaying = startTownMatch(pages).then(() => true, () => false);
+            if (cutAtStart) {
+                await expect.poll(() => blackhole, { timeout: 60000 }).toBe(true);
+                await expect(bob.getByRole('button', { name: 'Start round', exact: true })).toBeVisible({
+                    timeout: 40000
+                });
+                expect(await bothPlaying, 'the other player must not have seen the start').toBe(false);
+            }
+            else {
+                expect(await bothPlaying).toBe(true);
+                blackhole = true;
+                await expect(bob.getByRole('heading', { name: 'Round interrupted', exact: true })).toBeVisible({
+                    timeout: 25000
+                });
+                await bob.getByRole('button', { name: 'New round', exact: true }).click();
+                await expect(bob.locator('#online-game')).toHaveAttribute('data-phase', 'lobby');
+            }
+            recovered = true;
+            blackhole = false;
+            await expect(alice.getByRole('button', { name: 'Ready', exact: true })).toBeEnabled({ timeout: 20000 });
+            await expect(alice.getByRole('button', { name: 'Start round', exact: true })).toBeHidden();
+            for (const page of pages) {
+                const ready = page.getByRole('button', { name: 'Ready', exact: true });
+                if (await ready.isVisible()) {
+                    await ready.click();
+                }
+            }
+            await bob.getByRole('button', { name: 'Start round', exact: true }).click();
+            for (const page of pages) {
+                await expect(page.locator('#online-game')).toHaveAttribute('data-phase', 'playing', { timeout: 15000 });
+            }
+            expect(await alice.locator('#online-game').getAttribute('data-match-id')).toBe(
+                await bob.locator('#online-game').getAttribute('data-match-id')
+            );
+        }
+        finally {
+            blackhole = false;
+            await writeMatchTraffic(traffic);
+            await Promise.all(contexts.map((context) => context.close()));
+        }
+    });
+}
+
 test('a lost prepared graphics context revokes readiness and leaves a usable exit', async ({ page }) => {
     await registerPlayer(page, `grumpy-town-context-${Date.now()}`);
     await page.getByRole('button', { name: 'Create town', exact: true }).click();
