@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+
 import { TableAuthority } from '../src/online/table-authority.ts';
 import { isTableSnapshot } from '../src/online/table-protocol.ts';
 
@@ -17,24 +18,33 @@ function board(stacks: Partial<Record<number, number>>, dice: Position['dice'], 
     return { points, dice, bar: barCounts, off: remaining, side: 0 };
 }
 
+function scriptedGame(faces: number[]) {
+    const dice = faces.values();
+    return createBackgammon(() => {
+        const face = dice.next();
+        if (face.done) {
+            throw new Error('No more dice in this game');
+        }
+        return face.value;
+    });
+}
+
 it('rerolls opening ties, plays both dice for the higher seat, and consumes no rolls on replays or rejections', () => {
-    const faces = [4, 4, 3, 6, 5, 5];
-    const roll = vi.fn(() => faces.shift()!);
-    const rules = createBackgammon(roll);
+    const rules = scriptedGame([4, 4, 3, 6, 5, 5, 4, 1]);
     const start = createMatch(rules, 'race');
     expect(start.position).toMatchObject({ side: 1, dice: [3, 6], bar: [0, 0], off: [0, 0] });
     expect(isPosition(start.position, [])).toBe(true);
     const turn = { id: 'race', seat: 1, revision: 0, action: [{ from: 0, to: 6, die: 6 }, { from: 11, to: 14, die: 3 }] } as const;
     expect(playTurn(rules, start, { ...turn, action: [] })).toBe(start);
     expect(playTurn(rules, start, { ...turn, action: turn.action.slice(1) })).toBe(start);
-    expect(roll).toHaveBeenCalledTimes(4);
     const next = playTurn(rules, start, turn);
     expect(next.position).toMatchObject({ side: 0, dice: [5, 5] });
     expect(next.history).toEqual(['3-6 1/7 12/15']);
     expect(playTurn(rules, next, turn)).toBe(next);
     expect(isPosition(next.position, next.history)).toBe(true);
     expect(isPosition(next.position, ['6-3 1/7 12/15'])).toBe(false);
-    expect(roll).toHaveBeenCalledTimes(6);
+    const reply = playTurn(rules, next, { id: 'race', seat: 0, revision: 1, action: legalTurns(next.position)[0] });
+    expect(reply.position.dice).toEqual([4, 1]);
 });
 
 it('forces re-entry onto a blot before moving again and cannot land on a made point', () => {
@@ -82,17 +92,17 @@ it.each([
     { stacks: { 0: 1, 12: -15 }, reason: 'Gammon · 2 points' },
     { stacks: { 0: 1, 5: -1, 12: -14 }, reason: 'Backgammon · 3 points' }
 ])('ends with $reason and never rolls for a finished game', ({ stacks, reason }) => {
-    const roll = vi.fn(() => 6);
+    const rules = scriptedGame([5, 2]);
     const start = board(stacks, [1, 3]);
-    const end = createBackgammon(roll).apply(start, [{ from: 0, to: off, die: 3 }]).right!;
+    const end = rules.apply(start, [{ from: 0, to: off, die: 3 }]).right!;
     expect(end.result).toEqual({ winner: 0, reason });
     expect(legalTurns(end)).toEqual([]);
     expect(chooseTurn(end, 'Hard', 0)).toBeUndefined();
-    expect(roll).not.toHaveBeenCalled();
+    expect(rules.initial().dice).toEqual([5, 2]);
 });
 
 it('rejects malformed actions, fabricated openings, incorrect totals, and forged outcomes', () => {
-    const start = createBackgammon(vi.fn(() => 1).mockReturnValueOnce(6)).initial();
+    const start = opening([6, 1]);
     expect(isAction([])).toBe(true);
     expect(isAction(legalTurns(start)[0])).toBe(true);
     for (const value of [null, {}, [null], Array(2), [{ from: 0, to: 25, die: 2 }], [{ from: 0, to: 1, die: 0 }], Array(5).fill({ from: 0, to: 1, die: 1 })]) {
@@ -142,8 +152,7 @@ it('keeps one accepted roll when the authority receives a duplicate and rebinds 
     const host = { principalId: 'host', sessionId: 'one', generationId: 'first' };
     const guest = { principalId: 'guest', sessionId: 'two', generationId: 'second' };
     const participants = [host, guest];
-    const roll = vi.fn(() => 2).mockReturnValueOnce(6);
-    const rules = createBackgammon(roll);
+    const rules = scriptedGame([6, 2, 2, 2, 1, 5]);
     const authority = new TableAuthority({ rules, owner: host.principalId, epoch: 1, newId: () => 'match' });
     const command = { game: rules.id, version: rules.version, matchId: 'match', revision: 0 };
     authority.decide(host, { ...command, id: 'one', kind: 'ready' }, participants);
@@ -157,7 +166,14 @@ it('keeps one accepted roll when the authority receives a duplicate and rebinds 
     expect(recovered.seats[1]).toEqual(phone);
     expect(recovered.match).toBe(accepted.match);
     expect(isTableSnapshot(recovered, rules, isPosition)).toBe(true);
-    expect(roll).toHaveBeenCalledTimes(4);
+    const reply = authority.decide(phone, {
+        ...command,
+        id: 'reply',
+        revision: 1,
+        kind: 'turn',
+        action: legalTurns(recovered.match.position)[0]
+    }, [host, phone]);
+    expect(reply.match.position.dice).toEqual([1, 5]);
 });
 
 it('scores a backgammon for Onyx when Ivory has no checkers off and one on the bar', () => {
@@ -166,10 +182,10 @@ it('scores a backgammon for Onyx when Ivory has no checkers off and one on the b
     expect(end?.result).toEqual({ winner: 1, reason: 'Backgammon · 3 points' });
 });
 
-it('selects legal turns on all levels and decodes accepted history without calling the dice source', () => {
-    const rules = createBackgammon(vi.fn(() => 2).mockReturnValueOnce(5));
+it('selects legal turns on all levels and decodes accepted history without browser randomness', () => {
+    const rules = scriptedGame([5, 2, 2, 2, 4, 3, 6, 5]);
     const match = createMatch(rules, 'race');
-    const roll = vi.spyOn(crypto, 'getRandomValues');
+    vi.stubGlobal('crypto', undefined);
     try {
         const turns = legalTurns(match.position);
         for (const level of ['Easy', 'Medium', 'Hard'] as const) {
@@ -178,9 +194,8 @@ it('selects legal turns on all levels and decodes accepted history without calli
             const next = playTurn(rules, match, { id: 'race', revision: 0, seat: 0, action: action! });
             expect(isPosition(next.position, next.history)).toBe(true);
         }
-        expect(roll).not.toHaveBeenCalled();
     }
     finally {
-        roll.mockRestore();
+        vi.unstubAllGlobals();
     }
 });
