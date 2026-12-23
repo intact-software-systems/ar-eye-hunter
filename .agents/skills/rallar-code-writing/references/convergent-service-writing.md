@@ -156,8 +156,9 @@ precedent for any other store or write.
 
 **What it may carry.** Only the ALM transport's own rows on the WS server: a
 message's deduplication identity, ordering position, buffered and delivered
-slots, retransmission and pending-acknowledgement state, its work rows, and the
-`WS_OUTBOX` rows its admissions produce. They are written in a store built on
+slots, retransmission and pending-acknowledgement state, its receipt's head and
+confirmation rows (D1232), its work rows, and the `WS_OUTBOX` rows its
+admissions produce. They are written in a store built on
 the `ALAdmissionWorkBackend` port by a construction the registry names in
 `wiringModules`, through the backend's `write` or its work queue.
 
@@ -189,7 +190,8 @@ AppInbox", and joins the path only with the maintainer's approval of that write.
    commit's hold on claimed rows that "Row locks" in
    `packages/shared-server/docs/persistence-and-replay.md` records.
 8. One store implementation serves memory, IndexedDB and PostgreSQL through the
-   one port.
+   one port. The receipt record is built on memory and PostgreSQL only: no
+   browser runs it.
 
 **How it differs from AppInbox.** The store's backend opens its own
 transaction, and its work queue opens its own; no service write receives a
@@ -202,11 +204,16 @@ with "Keep two steps (Recommended)", because the final outbox row depends on
 dispatch-time authority, application handlers, proxy rules and the fan-out
 choice that the admission's transaction does not hold
 (`packages/shared/services/ws-queue-box-server/README.md`, "Two steps before a
-final outbox row"). That ruling keeps this one shape; it allows no other
+final outbox row"). The same day's ruling on the terminal receipt, also "Keep two
+steps (Recommended)", keeps the receipt record's `AL_RECEIPT_ENDED` work row
+before the terminal receipt's `WS_OUTBOX` row: the record and the outbound store
+are two backends, each with its own transaction
+(`packages/shared/alm/receipt-record/README.md`, "The terminal receipt: two
+steps"). The two rulings keep these two shapes; they allow no other
 intermediate row.
 
-Four more differences are ruled, each by the maintainer's answer on 2026-11-29
-to a question of the review, and each is a requirement of the path:
+Five more differences are ruled, each by the maintainer's answer to a question
+of the review, on 2026-11-29 but for the last, and each is a requirement of the path:
 
 - **In-call retries.** A lost write is tried at most three times in one call;
   after the third, it goes to the parked-work row. Question 4: "Option 1".
@@ -226,6 +233,11 @@ to a question of the review, and each is a requirement of the path:
   no durable result row; a repeat is answered from the stored rows and reads
   the same answer. This ends if a repeat cannot be answered from stored rows.
   Question 9: "Allow in-memory results (Recommended)".
+- **A lost count.** A receipt's `count` that loses its write is not retried and
+  leaves no work row: it is counted in the server's memory, and the receipt can
+  end `timed-out` without that recipient. This holds for the receipt record
+  alone. Question 3, on 2026-11-28: "State it as a limit, always count it
+  (Recommended)".
 
 A store keeps each of these only where it exists today and adds none. The
 outbound peer control's in-call attempts are the one addition, ruled with R1b

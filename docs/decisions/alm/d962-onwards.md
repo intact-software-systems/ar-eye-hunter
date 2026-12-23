@@ -2242,7 +2242,7 @@ Record, verbatim from the source:
 ### D1033
 
 - Date: 2026-11-28
-- Status: In force; amended by D1214
+- Status: In force; amended by D1214, D1232
 - Question: Does the confirmation-row exception cover all three paths: an ACK, a recipient's
   outside-audience NACK of a server publication, and the server's own `not-sent` record?
 - Options: as asked, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), entry `alm-receipt-record/confirmation-row`.
@@ -2323,7 +2323,7 @@ Record, verbatim from the source:
 ### D1037
 
 - Date: 2026-11-29
-- Status: In force; amended by D1214
+- Status: In force; amended by D1214, D1232
 - Question: The two confirmation writes entered by a notice from another instance or by a socket
   opening are incoming: are they covered by the confirmation-row exception?
 - Options: as asked, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), entry `alm-receipt-record/confirmation-row`.
@@ -9090,7 +9090,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1147
 
 - Date: 2026-12-22
-- Status: In force
+- Status: In force; amended by D1232
 - Other entries: D831 (the ruling "Measure first, then decide (Recommended)" this one follows),
   D770 and D779 (the earlier record of the receipt record's direct writes; D770's `end` is ruled
   here, its `open` is not).
@@ -9338,7 +9338,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1214
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; amended by D1232
 - Other entries: amends D770, D779, D830 (the `open`, put off there, is ruled here), D833, D1033 and D1037 (the count
   on a cluster notice and on a socket opening joins the confirmation row's exception); supersedes D835, which said what
   followed for the `open` until a ruling.
@@ -9369,6 +9369,36 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/shared-server/integration/postgres/ws-receipt-record-cluster.test.ts`.
 - Source: the maintainer's answers of 2026-12-23 to two question cards of the coordinating session, relayed by it. The
   evidence is section 13 of `plans/active/app-inbox-direct-writes-review.md`. The id was given by the coordinating
+  session.
+
+### D1232
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: amends D770 and D779 (the store itself is ruled here), D833, D1033, D1037 and D1214 (the count's
+  exception no longer ends when ALM is feature-complete), and D1147 and D1214 (the store they leave `under-review` is
+  `approved`).
+- Question: two, asked the same day on two cards, each as "This writes outside AppInbox": what should the state of the
+  store `alm-receipt-record` be, and, now that it is approved, should the confirmation row's approval still end when ALM
+  is declared feature-complete?
+- Options: as asked, word for word, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md),
+  the `review` of entry `alm-receipt-record` and the last ruling of entry `alm-receipt-record/confirmation-row`.
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Approve it, second path (Recommended)",
+  then "Remove that end (Recommended)". Worded by the implementing session, not said by the maintainer: the store is on
+  the transport admission path beside the inbound and outbound admission stores, for the rows and paths its registry
+  entry lists. Its three exceptions stay with their conditions. No production code and no write changed.
+- What the approval brings with it: the path's rule text names a receipt's head and confirmation rows, the contract test
+  runs for the store in memory and on PostgreSQL, and the registry lists where the store departs from AppInbox's rules,
+  each by an answer the maintainer had already given: a lost count is not retried (D834), the ended work row comes before
+  the terminal receipt's outbox row, and results are answered from stored rows.
+- Reason, as the chosen options give it: the options' own text, in the registry.
+- Code and tests:
+  `packages/shared/alm/receipt-record/al-receipt-record.ts`,
+  `packages/tests/shared/alm/transport-admission-path/transport-admission-path-contract.ts`,
+  `packages/tests/shared-server/integration/postgres/transport-admission-path-contract.test.ts`,
+  `packages/tests/repo/direct-write-check/direct-write-registry.test.ts`.
+- Source: the maintainer's answers of 2026-12-23 to two question cards of the coordinating session, relayed by it. The
+  evidence is section 14 of `plans/active/app-inbox-direct-writes-review.md`. The id was given by the coordinating
   session.
 
 ### D1158

@@ -1,7 +1,7 @@
 # AppInbox Direct-Write Registry
 
 An entry records that a write exists. It is not an approval. A store's review is the record of the maintainer's ruling
-on that store: two stores are `approved`, on the transport admission path, and no other entry is approved. An
+on that store: three stores are `approved`, on the transport admission path, and no other entry is approved. An
 exception, held under a store, is not an entry: it records the maintainer's approval of one row and the write that
 produces it, under its conditions, and is no precedent.
 
@@ -25,11 +25,11 @@ nothing outside AppInbox.
 These three stores are written directly on incoming WebSocket paths, in a transaction the ALM backend opens itself and
 through the backend's own queue outside that transaction. The maintainer learned of them on 2026-11-27.
 
-| Store                    | Constructed by                                                                                                        | Incoming path                                         | Review         |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | -------------- |
-| `alm-inbound-admission`  | `packages/shared-server/al-runtime/postgres/create-p-sql-al-runtime-stores.ts#createPSqlALInboundRuntimeStores`       | a WebSocket data frame admitted by the WS server      | `approved`     |
-| `alm-outbound-admission` | `packages/shared-server/al-runtime/postgres/create-p-sql-al-runtime-stores.ts#createPSqlALOutboundRuntimeStores`      | a republished frame with an outbox fan-out; a control | `approved`     |
-| `alm-receipt-record`     | `packages/shared-server/al-runtime/postgres/create-p-sql-al-receipt-record-stores.ts#createPSqlALReceiptRecordStores` | a receipted data frame; an incoming ACK               | `under-review` |
+| Store                    | Constructed by                                                                                                        | Incoming path                                         | Review     |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ---------- |
+| `alm-inbound-admission`  | `packages/shared-server/al-runtime/postgres/create-p-sql-al-runtime-stores.ts#createPSqlALInboundRuntimeStores`       | a WebSocket data frame admitted by the WS server      | `approved` |
+| `alm-outbound-admission` | `packages/shared-server/al-runtime/postgres/create-p-sql-al-runtime-stores.ts#createPSqlALOutboundRuntimeStores`      | a republished frame with an outbox fan-out; a control | `approved` |
+| `alm-receipt-record`     | `packages/shared-server/al-runtime/postgres/create-p-sql-al-receipt-record-stores.ts#createPSqlALReceiptRecordStores` | a receipted data frame; an incoming ACK               | `approved` |
 
 `alm-inbound-admission` and `alm-outbound-admission` are `approved`: on 2026-11-29 the maintainer answered question 1 of
 `plans/active/app-inbox-direct-writes-review.md` with option 1, "(d) Keep them, as a named second mutation path in the
@@ -46,15 +46,16 @@ option 3. Its options, as the 1.0 plan records them: a second write path (Recomm
 exception ((a)); move them behind AppInbox ((c)); split the decision (option 5); "change nothing" stated in the question
 text.
 
-`alm-receipt-record` is `under-review` and stays so: the maintainer has not ruled on the store (question 2 of the
-review). Its three exceptions each record the ruling on one write ("Exceptions" below): the confirmation row, since
+`alm-receipt-record` is `approved` since 2026-12-23 (D1232): the maintainer answered the question on the store itself
+with "Approve it, second path (Recommended)", for the rows and paths its entry lists and no other. The question names
+the renewal of a claim (D1117) and not the release at that renewal (D1138), which the maintainer had ruled on its own
+the day before; the entry quotes both. Its three exceptions each record the ruling on one write ("Exceptions" below): the confirmation row, since
 2026-12-22 the head's end on its incoming paths (D1147), and since 2026-12-23 the head's open on its two (D1214), when
 the confirmation row's exception also took the count on a cluster notice and a socket opening. Its rows and incoming paths also quote the maintainer's rulings
-on named writes, and none of them is a ruling on the store: R21's receipt of one approves one family's rows ("The
+on named writes, each given while the store was under review, and none of them is the ruling on the store: R21's receipt of one approves one family's rows ("The
 approval covers this family's rows in the two stores and nothing else; both stores stay `under-review`"); a live-id
 copy's end of a head is approved and nothing else ("that end is approved in the `alm-receipt-record` store");
-and R2 put off the head's open until D1214. The end's approval says in the question's own words that
-"The store `alm-receipt-record` stays under review".
+and R2 put off the head's open until D1214.
 
 None of the three is precedent for any other write.
 
@@ -79,7 +80,7 @@ contract run is listed in `TRANSPORT_ADMISSION_PATH_STORE_IDS`
 compares with the approved stores.
 
 The check also reads `scripts/direct-write-check/direct-write-review-pins.json`, which holds the approved store ids
-(`alm-inbound-admission` and `alm-outbound-admission`), the three stores and their states, each exception with its store, state, open conditions and writes, and the
+(all three stores'), the three stores and their states, each exception with its store, state, open conditions and writes, and the
 class of every registered surface, with the computed attributes and stores of each `transport-direct` one. An approval,
 a new store, an exception added or removed or whose state, open conditions or writes moved, a surface added, removed or
 given another class, and a `transport-direct` surface whose count, statements, methods or stores moved fail the check
@@ -113,7 +114,7 @@ field states them as the one write they are.
 
 The end's exception was asked three times on 2026-12-22, and the third asking is its approval. The first named four incoming
 entries and offered "Behind AppInbox"; its answer's label placed the write "on the transport admission path", which the
-store is not on. The second added three incoming entries that tests had found and offered no option naming AppInbox,
+store was not on then. The second added three incoming entries that tests had found and offered no option naming AppInbox,
 which the rule above requires for a new path. The third names all seven entries, says the store stays under review,
 offers "Move the end behind AppInbox", and says "Your answer replaces both earlier ones". The first two are kept in the
 exception's `rulings` as history.
@@ -167,6 +168,10 @@ D1214's second answer widens `alm-receipt-record/confirmation-row` by two incomi
 outside AppInbox" with an option that names AppInbox, as a widening needs, and stands among that exception's `rulings`
 because the row's approval is the first question's.
 
+D1232's second answer, "Remove that end (Recommended)", takes the end at ALM's feature-complete out of that exception's
+`endTriggers`: the approval's own words still name it, and the ruling, the last of the exception's `rulings`, replaces
+them there. Its two other ends stay.
+
 The parked message's question was asked twice. The second asking, which names both paths and offers "Move it into
 AppInbox", supersedes the first answer and is the exception's approval. Its scope ruling ("Park scope") was asked
 between the two and is kept as a ruling: the second question states the same two paths, so the ruling agrees with the
@@ -178,7 +183,8 @@ An approved store's `departures` list is the ledger of where the store departs f
 transport admission path keeps, each by the maintainer's answer to a question of
 `plans/active/app-inbox-direct-writes-review.md` (the ledger itself: question 4, "In the registry, checked
 (Recommended)"). A departure records what the code does today; it approves no write, widens nothing, and is not a
-precedent for any other store, row or path. A store under review records none.
+precedent for any other store, row or path. A store under review records none. The receipt record has no in-call retry, no
+retry that reuses an authorization and no final outbox row of its own, so it records nothing for questions 4, 7 and 8.
 
 Which record of those answers stands was itself ruled. As the review records it, where "this file" is the review: The
 answers to questions 4, 7, 8, 9 and 10 were recorded by the session that asked them, while this file and the doctrine,
@@ -353,7 +359,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
 {
   "version": 1,
   "owner": "Repository-governance maintainers",
-  "reviewCondition": "The two stores the maintainer approved on 2026-11-29 are on the transport admission path of convergent-service-writing.md for the rows, incoming paths and writes their entries list; alm-receipt-record stays under review until the maintainer rules on it at the revisit ordered on 2026-11-27. Beside those approvals and the exceptions a store holds, each the maintainer's ruling on one write, this file quotes the maintainer's rulings on single writes, each where the write is recorded, and the writes the maintainer declined. None of them is a ruling on a store: alm-receipt-record stays under-review, and the maintainer has approved in it only the named row families, R21's receipt of one (\"The approval covers this family's rows in the two stores and nothing else; both stores stay `under-review`\"), the end of a head by a live-id copy (\"that end is approved in the `alm-receipt-record` store\"), on 2026-12-22, the head's end on its incoming paths (D1147, \"Written exception, all seven (Recommended)\", the exception alm-receipt-record/ended-head) and, on 2026-12-23 (D1214), the head's open on its two incoming paths (\"Allow it as an exception (Recommended)\", the exception alm-receipt-record/open-head) and the confirmation row on a cluster notice and a socket opening (\"Add both to the exception (Recommended)\", the exception alm-receipt-record/confirmation-row).",
+  "reviewCondition": "The three stores the maintainer approved, alm-inbound-admission and alm-outbound-admission on 2026-11-29 and alm-receipt-record on 2026-12-23 (D1232), are on the transport admission path of convergent-service-writing.md for the rows, incoming paths and writes their entries list. Beside those approvals and the exceptions a store holds, each the maintainer's ruling on one write, this file quotes the maintainer's rulings on single writes, each where the write is recorded, and the writes the maintainer declined. None of them is a ruling on a store.",
   "wiringModules": [
     "packages/shared-server/al-runtime/postgres/p-sql-admission-work-backend.ts",
     "packages/shared-server/al-runtime/postgres/create-p-sql-al-runtime-stores.ts",
@@ -728,7 +734,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
           "evidence": [
             "Question 6 of plans/active/app-inbox-direct-writes-review.md: first answered \"Option 1. Make a follow up task to review if one transaction is beneficial.\", then, after the one-transaction review (#983), answered for the inbound path as quoted here. The question and its answer, as the AppInbox review records them: Question 6. The intermediate work row before the terminal receipt's outbox row. The receipt record's `end` writes an `AL_RECEIPT_ENDED` work row, and a worker writes the terminal receipt's `WS_OUTBOX` row in a later transaction. The doctrine says final outbox rows are written in the same transaction, with no intermediate outbox. The inbound path has the same shape: an admission's `AL_INBOUND` work row comes before the `WS_OUTBOX` row the router writes at dispatch. The record and the outbound store are two backends behind one port, each with its own transaction, so the second alternative needs one transaction across both. The review makes no recommendation. Allow this on the direct path, or require the outbox row in the deciding transaction? First answered on 2026-11-29. Options: allow it as a ledger entry (Recommended); require one transaction. Answer: \"Option 1. Make a follow up task to review if one transaction is beneficial.\" Answered again on 2026-11-29, after that one-transaction review (#983), once for each path: The terminal receipt: \"Keep two steps (Recommended)\". The ended work row stays, and the worker writes the outbox row later. The invariant: each ended head yields exactly one terminal `WS_OUTBOX` row under its one control id (`toWsQueueBoxServerEndedReceiptControlId`), or one counted loss. It is pinned by `packages/tests/shared/services/ws-queue-box-server-receipt-losses.test.ts`, and the gaps that were silent are counted in the WS server's memory: an outbox verdict that stores no row and that no later attempt can change (before, every verdict but `storage-unavailable` and `failed` completed the ended row silently), an ended row whose claim reads no ended head, and an ended row the work queue gives up on. A row that expires unclaimed, or between two attempts, is seen by no process and is not counted. Measured on 2026-11-29 (PostgreSQL 16, three instances, five publishers at 2 Hz for 20 s), from the ended row's commit to the outbox row's commit on the database clock: p50 10.6 to 11.6 ms at +0 ms and 86.1 to 91.0 ms at +5 ms for unordered sends, and 1,600 of 1,600 ended rows became exactly one outbox row (`packages/shared/alm/receipt-record/README.md`, \"The terminal receipt: two steps\"). The inbound path: \"Keep two steps (Recommended)\". The admission's `AL_INBOUND` work row before the router's `WS_OUTBOX` row stays. Its reason: the final outbox row depends on dispatch-time authority, application handlers, proxy rules and the fan-out choice, all decided in `packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts` (`route`), which the admission's transaction does not hold (`packages/shared/services/ws-queue-box-server/README.md`, \"Two steps before a final outbox row\").",
             "packages/shared/services/ws-queue-box-server/README.md, \"Two steps before a final outbox row\".",
-            "\"How it differs from AppInbox\" under \"The transport admission path\" in .agents/skills/rallar-code-writing/references/convergent-service-writing.md: the ruling keeps this one shape and allows no other intermediate row."
+            "\"How it differs from AppInbox\" under \"The transport admission path\" in .agents/skills/rallar-code-writing/references/convergent-service-writing.md: the ruling keeps this shape, and the receipt record's beside it, and allows no other intermediate row."
           ],
           "tests": [
             {
@@ -1231,15 +1237,32 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       ],
       "incomingPaths": [
         "A WebSocket data frame that opens a receipt, a client unicast that names no room included: admitAuthorizedMessage -> receipts.writeAdmittedReceipt (packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts). The client unicast that names no room is R21's receipt of one, ruled by the maintainer on 2026-11-29 to the question \"This writes outside AppInbox. It departs from the rule \"AppInbox is mandatory for every incoming database mutation\". The receipt of one you ruled for a room-less unicast would write, on the WS server's incoming paths: (1) in the receipt record (`alm-receipt-record`, under review): one head row per receipted room-less unicast and one confirmation row for its addressee in runtime_state_store, plus resource_inbox work rows AL_RECEIPT_DEADLINE and AL_RECEIPT_ENDED; (2) in the server's outbound store and outbox (`alm-outbound-admission`, under review): the rows of the terminal receipt sent to the origin, and of an `admitted` no socket took, with one WS_OUTBOX row each. Paths: a WebSocket data frame, admitAuthorizedMessage -> receipts.writeAdmittedReceipt; an incoming ACK control, onControlMessage -> receipts.acceptControlMessage; the record's worker at the deadline. Transaction: PSqlAdmissionWorkBackend.write opens its own; AppInbox is not involved. Today these rows are written for room sends only, so this widens both writes to a new family of messages. What AppInbox would cost instead: not measured. Do you approve this write?\" Options: \"Approve, same review (Recommended)\": \"The room-less unicast's receipt uses the receipt record and the receipt's outbound rows, written outside AppInbox, and both stay under the AppInbox review with the stores: whatever the review rules for the room receipt applies to this family too. One receipt implementation, and an ACK that reaches another server is counted in the record every server shares. The pull request and the registry state the widening.\"; \"Through AppInbox\": \"The opening, each counted ACK and the end of a room-less unicast's receipt run as AppInbox commands. No write outside AppInbox. Cost not measured: at least a transaction and a queue wait at admission, at the ACK and at the end, and a second receipt implementation beside the record that room sends keep using.\"; \"No receipt, refuse instead\": \"Withdraw the receipt of one: a room-less unicast that asks a receiver receipt is refused at admission with a NACK. No database write at all. Delivery across servers is built as ruled.\" Answer: \"Approve, same review (Recommended)\". The 1.0 plan records with the answer: The approval covers this family's rows in the two stores and nothing else; both stores stay `under-review`, and the registry and the receipt pull request state the widening. Since #986 the outbound admission store is `approved` on the transport admission path and the receipt record stays `under-review`; whether that changes how this approval reads is not stated in the sources read.",
-        "An incoming ACK control: onControlMessage -> receipts.acceptControlMessage (ws-queue-box-server-service.ts).",
-        "A notice from another server instance, and a socket opening, whose local send skips a recipient (packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.writeOutsideAudience and .sendHeldRow), which count that recipient outside the audience: covered since 2026-12-23 by the exception alm-receipt-record/confirmation-row (D1214). Their earlier record: Question 10. Writes entered by a cluster notice or a socket opening. Your definition settles half of this. These rows are database writes: a transport's own receipt and outbox rows count. It does not settle whether their entry is an incoming path. Each begins with a queue row's dequeue, which the definition places outside the rule, but the write happens later and elsewhere: an instance that receives another instance's outbox notice counts outside-audience confirmations in the receipt record, rewrites the `WS_OUTBOX` row for a retry when its local send fails, and advances its topology replay cursor when the notice names a topology publication; and a row held for an awaited session counts the same confirmations when that session's socket opens (section 2, \"Entered by a cluster notice or a socket opening\"). The definition names an HTTP request, a WebSocket frame and a peer message as incoming, and a queue row and a timer as not. A notice from another server instance and a socket opening are in neither list. The review makes no recommendation. Is a notice from another server instance a peer message in your definition, and is a socket opening an incoming path? Where the answer is yes, the write joins the direct writes of questions 1 and 2; where it is no, the registry lists it as downstream work with the notice or the opening as its trigger. Answered on 2026-11-29. Options: both incoming; neither; notice no, opening yes; notice yes, opening no. Answer: \"Both are incoming\". A notice from another instance is a peer message and a socket opening is incoming; their writes (the outside-audience confirmations, the `WS_OUTBOX` retry rewrite, the topology replay cursor and the awaited session's confirmations) join the second write path. For the receipt record's two confirmation writes, entered by a cluster notice or by a socket opening, the maintainer then ruled on 2026-11-29, asked as \"This writes outside AppInbox\": \"Incoming, store stays under review (Recommended)\". They are incoming writes of the receipt record store, outside the confirmation-row exception, and stay with the store, under review, until its own ruling; nothing is approved or widened. (A first version of that question wrongly put these writes on the transport admission path, which the receipt record is not on; its answer is superseded.) The ruling of 2026-12-23 on the two paths is a ruling on these two writes, not on the store."
+        "An incoming ACK, NACK or repair control: onControlMessage -> receipts.acceptControlMessage (ws-queue-box-server-service.ts), and for a control addressed to the server the not-sent record its repair makes. The exceptions alm-receipt-record/confirmation-row and alm-receipt-record/ended-head below list each path in full; the approval's question names the three controls (D1232).",
+        "A notice from another server instance, and a socket opening, whose local send skips a recipient (packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.writeOutsideAudience and .sendHeldRow), which count that recipient outside the audience: covered since 2026-12-23 by the exception alm-receipt-record/confirmation-row (D1214). Their earlier record: Question 10. Writes entered by a cluster notice or a socket opening. Your definition settles half of this. These rows are database writes: a transport's own receipt and outbox rows count. It does not settle whether their entry is an incoming path. Each begins with a queue row's dequeue, which the definition places outside the rule, but the write happens later and elsewhere: an instance that receives another instance's outbox notice counts outside-audience confirmations in the receipt record, rewrites the `WS_OUTBOX` row for a retry when its local send fails, and advances its topology replay cursor when the notice names a topology publication; and a row held for an awaited session counts the same confirmations when that session's socket opens (section 2, \"Entered by a cluster notice or a socket opening\"). The definition names an HTTP request, a WebSocket frame and a peer message as incoming, and a queue row and a timer as not. A notice from another server instance and a socket opening are in neither list. The review makes no recommendation. Is a notice from another server instance a peer message in your definition, and is a socket opening an incoming path? Where the answer is yes, the write joins the direct writes of questions 1 and 2; where it is no, the registry lists it as downstream work with the notice or the opening as its trigger. Answered on 2026-11-29. Options: both incoming; neither; notice no, opening yes; notice yes, opening no. Answer: \"Both are incoming\". A notice from another instance is a peer message and a socket opening is incoming; their writes (the outside-audience confirmations, the `WS_OUTBOX` retry rewrite, the topology replay cursor and the awaited session's confirmations) join the second write path. For the receipt record's two confirmation writes, entered by a cluster notice or by a socket opening, the maintainer then ruled on 2026-11-29, asked as \"This writes outside AppInbox\": \"Incoming, store stays under review (Recommended)\". They are incoming writes of the receipt record store, outside the confirmation-row exception, and stay with the store, under review, until its own ruling; nothing is approved or widened. (A first version of that question wrongly put these writes on the transport admission path, which the receipt record is not on; its answer is superseded.) The ruling of 2026-12-23 on the two paths is a ruling on these two writes, not on the store; the store was approved later that day (D1232)."
       ],
       "transaction": "PSqlAdmissionWorkBackend.write opens its own transaction with this.sql.begin; AppInbox is not involved. Its worker (receipt-record/al-receipt-record-worker.ts) claims, renews and releases resource_inbox rows through the backend's own queue, backend.workQueue, with the ALM work queue port (work/al-work-queue-port.ts), outside write.",
-      "earlierRecord": "Decision rows D770 and D779 of the ALM improvement plan are an earlier decision record of this store, written before the rule of 2026-11-27. That plan is a temporary document under `playground/alm/` and is removed when ALM is feature complete. The record is not an approval; the maintainer has not ruled on the store, and its three exceptions each record the ruling on one write.",
+      "earlierRecord": "Decision rows D770 and D779 of the ALM improvement plan are an earlier decision record of this store, written before the rule of 2026-11-27. That plan is a temporary document under `playground/alm/` and is removed when ALM is feature complete. The record is not an approval; the maintainer's ruling on the store is the review below (D1232).",
       "review": {
-        "state": "under-review",
-        "since": "2026-11-27",
-        "raised": "The maintainer learned of the ALM direct writes on 2026-11-27 and ordered this guard; the maintainer has not ruled on the store, and its three exceptions each record the ruling on one write."
+        "state": "approved",
+        "question": "This writes outside AppInbox. It departs from the rule \"AppInbox is mandatory for every incoming database mutation\". What should the state of the store alm-receipt-record be? It is the server's record of who has received a message, under review since 27 November. You have already ruled on each of its writes on incoming paths; the store as a whole has no ruling, and ALM 1.0's criterion 8 waits for it. Rows: in runtime_state_store, one head row per receipted message and one confirmation row per answering recipient. In resource_inbox, the work rows AL_RECEIPT_DEADLINE and AL_RECEIPT_ENDED, and the renewal of their claims. Paths: a WebSocket message, an ACK, NACK or repair message, a notice from another server, and a socket that opens. Each goes through PSqlAdmissionWorkBackend.write, in its own transaction. AppInbox would cost 10 more database round trips for each open, count or end (17 or 15 instead of 7 or 5), three transactions instead of one, and 2.2 to 5.1 times the delay. Moving all three together was not measured. Evidence: the store passes the test that the two approved stores must pass, all 5 cases, both in memory and on PostgreSQL.",
+        "options": [
+          {
+            "label": "Approve it, second path (Recommended)",
+            "description": "It joins the two approved stores, only for the rows and paths listed. The rule's list of what that path may carry gains the head and confirmation rows. The three exceptions stay with their conditions. No production code changes. A lost count is still not retried, as you ruled."
+          },
+          {
+            "label": "Keep it under review",
+            "description": "Nothing changes. The three exceptions still cover the writes on incoming paths. Criterion 8 stays open on this point."
+          },
+          {
+            "label": "Move it behind AppInbox",
+            "description": "Opening, counting and ending become AppInbox commands, and the three exceptions end. A product change, built test first, at the cost above."
+          }
+        ],
+        "recommended": "Approve it, second path (Recommended)",
+        "costOfAppInbox": "Per open, count or end: 10 more round trips (17, 15 and 17 against 7, 5 and 7), three transactions against one, 2.2 to 5.1 times the delay (sections 12 and 13 of plans/active/app-inbox-direct-writes-review.md, on a shared 4-CPU container). Moving all three together was not measured.",
+        "answer": "Approve it, second path (Recommended)",
+        "answeredOn": "2026-12-23"
       },
       "exceptions": [
         {
@@ -1534,8 +1557,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
           ],
           "endTriggers": [
             "The write widens: a new caller, self call or port call of a write above (direct-write.exception-changed), or a new row or policy on the path.",
-            "A receipt fails because of a lost count.",
-            "ALM is feature-complete."
+            "A receipt fails because of a lost count."
           ],
           "approval": {
             "question": "For recording a recipient's ACK in the receipt record, which way should it go? This writes outside AppInbox under option A: the recipient's confirmation row, on an incoming ACK. The review found the two equally safe. AppInbox has nothing to re-check here, and it costs about 3 times the database transactions per ACK and keeps 2 rows per ACK for a day.",
@@ -1658,6 +1680,27 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
               ],
               "recommended": "Add both to the exception (Recommended)",
               "answer": "Add both to the exception (Recommended)",
+              "answeredOn": "2026-12-23"
+            },
+            {
+              "topic": "The end at feature-complete (D1232)",
+              "question": "This writes outside AppInbox. It departs from the rule \"AppInbox is mandatory for every incoming database mutation\". It follows from your answer on the store alm-receipt-record. Your approval of 28 November for the confirmation row says that it ends when ALM is declared feature-complete. Opening and ending a receipt have no such end date. Now that the store is approved, should that end date stay? Row: one confirmation row in runtime_state_store per answering recipient. Paths: an ACK, NACK or repair message, a notice from another server, and a socket that opens. AppInbox would cost 15 database round trips instead of 5, three transactions instead of one, and 2.8 to 5.0 times the delay, measured for the counts the server makes itself.",
+              "options": [
+                {
+                  "label": "Remove that end (Recommended)",
+                  "description": "The count stays direct under the store's approval. Its two other ends stay: if the write widens, or if a receipt fails because of a lost count."
+                },
+                {
+                  "label": "Keep it",
+                  "description": "When ALM is declared feature-complete, the count needs a new ruling from you before it can stay direct."
+                },
+                {
+                  "label": "Move the count behind AppInbox",
+                  "description": "The count becomes an AppInbox command. A product change, built test first, at the cost above."
+                }
+              ],
+              "recommended": "Remove that end (Recommended)",
+              "answer": "Remove that end (Recommended)",
               "answeredOn": "2026-12-23"
             }
           ]
@@ -2135,6 +2178,84 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
             "answeredOn": "2026-12-23"
           },
           "rulings": []
+        }
+      ],
+      "departures": [
+        {
+          "id": "alm-receipt-record/lost-count-not-retried",
+          "rule": "A conflict exits that attempt; queue redelivery starts again from `read`",
+          "departure": "A count makes one attempt. When its commit rolls back and the re-read finds no confirmation row, it answers conflict, is not retried and leaves no work row: the WS server counts it in its memory, and the receipt can end timed-out without that recipient.",
+          "code": [
+            "packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.writeConfirmation",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.recordDroppedCount"
+          ],
+          "evidence": [
+            "Question 3 of plans/active/app-inbox-direct-writes-review.md; the question, its options and the answer stand word for word among the rulings of the exception alm-receipt-record/confirmation-row below (\"Lost count\").",
+            "packages/shared/alm/receipt-record/README.md, \"A lost count\"."
+          ],
+          "tests": [
+            {
+              "path": "packages/tests/shared/services/ws-queue-box-server-receipt-losses.test.ts",
+              "name": "counts a session's ACK whose count the record drops"
+            },
+            {
+              "path": "packages/tests/shared/services/ws-queue-box-server-receipt-losses.test.ts",
+              "name": "counts the server's own not-sent record whose count the record drops"
+            }
+          ],
+          "answer": "State it as a limit, always count it (Recommended)",
+          "answeredOn": "2026-11-28",
+          "endTrigger": "A receipt fails because of a lost count, which also ends the exception alm-receipt-record/confirmation-row.",
+          "precedent": "not a precedent"
+        },
+        {
+          "id": "alm-receipt-record/work-row-before-outbox",
+          "rule": "In the same transaction, write authoritative state, event, receipt, durable result, and final `APP_OUTBOX` or `WS_OUTBOX` rows directly through `ResourceInboxRepository`. There is no intermediate mutation outbox.",
+          "departure": "The transaction that ends a head commits its AL_RECEIPT_ENDED work row, not the final WS_OUTBOX row. The receipt worker has the terminal receipt written from the claimed work row in a later transaction, the outbound store's, because the two stores are two backends with a transaction each.",
+          "code": [
+            "packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.end",
+            "packages/shared/alm/receipt-record/al-receipt-record-worker.ts#ALReceiptRecordWorker.writeEnded"
+          ],
+          "evidence": [
+            "Question 6 of plans/active/app-inbox-direct-writes-review.md: first answered \"Option 1. Make a follow up task to review if one transaction is beneficial.\", then, after the one-transaction review (#983), answered for the terminal receipt as quoted here. The question and its answer, as the AppInbox review records them: Question 6. The intermediate work row before the terminal receipt's outbox row. The receipt record's `end` writes an `AL_RECEIPT_ENDED` work row, and a worker writes the terminal receipt's `WS_OUTBOX` row in a later transaction. The doctrine says final outbox rows are written in the same transaction, with no intermediate outbox. The inbound path has the same shape: an admission's `AL_INBOUND` work row comes before the `WS_OUTBOX` row the router writes at dispatch. The record and the outbound store are two backends behind one port, each with its own transaction, so the second alternative needs one transaction across both. The review makes no recommendation. Allow this on the direct path, or require the outbox row in the deciding transaction? First answered on 2026-11-29. Options: allow it as a ledger entry (Recommended); require one transaction. Answer: \"Option 1. Make a follow up task to review if one transaction is beneficial.\" Answered again on 2026-11-29, after that one-transaction review (#983), once for each path: The terminal receipt: \"Keep two steps (Recommended)\". The ended work row stays, and the worker writes the outbox row later. The invariant: each ended head yields exactly one terminal `WS_OUTBOX` row under its one control id (`toWsQueueBoxServerEndedReceiptControlId`), or one counted loss. It is pinned by `packages/tests/shared/services/ws-queue-box-server-receipt-losses.test.ts`, and the gaps that were silent are counted in the WS server's memory: an outbox verdict that stores no row and that no later attempt can change (before, every verdict but `storage-unavailable` and `failed` completed the ended row silently), an ended row whose claim reads no ended head, and an ended row the work queue gives up on. A row that expires unclaimed, or between two attempts, is seen by no process and is not counted. Measured on 2026-11-29 (PostgreSQL 16, three instances, five publishers at 2 Hz for 20 s), from the ended row's commit to the outbox row's commit on the database clock: p50 10.6 to 11.6 ms at +0 ms and 86.1 to 91.0 ms at +5 ms for unordered sends, and 1,600 of 1,600 ended rows became exactly one outbox row (`packages/shared/alm/receipt-record/README.md`, \"The terminal receipt: two steps\"). The inbound path: \"Keep two steps (Recommended)\". The admission's `AL_INBOUND` work row before the router's `WS_OUTBOX` row stays. Its reason: the final outbox row depends on dispatch-time authority, application handlers, proxy rules and the fan-out choice, all decided in `packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts` (`route`), which the admission's transaction does not hold (`packages/shared/services/ws-queue-box-server/README.md`, \"Two steps before a final outbox row\").",
+            "packages/shared/alm/receipt-record/README.md, \"The terminal receipt: two steps\"."
+          ],
+          "tests": [
+            {
+              "path": "packages/tests/shared/services/ws-queue-box-server-receipt-record.test.ts",
+              "name": "enqueues one terminal receipt for an ended work row claimed twice"
+            }
+          ],
+          "answer": "Keep two steps (Recommended)",
+          "answeredOn": "2026-11-29",
+          "endTrigger": "The record and the outbound store come to share one transaction, so that the end could write the final row; a second intermediate row is a new departure and needs the maintainer's ruling first.",
+          "precedent": "not a precedent"
+        },
+        {
+          "id": "alm-receipt-record/results-from-stored-rows",
+          "rule": "A matching replay returns the durable winner.",
+          "departure": "An open, a count or an end returns its result in memory and keeps no durable result row. A repeat is answered from the stored rows instead: a repeated ACK reads its confirmation row and answers repeated, and a re-sent message is answered from the receipt's head.",
+          "code": [
+            "packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.writeConfirmation",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.answerCopy"
+          ],
+          "evidence": [
+            "Question 9 of plans/active/app-inbox-direct-writes-review.md, and \"Results from stored rows\" under \"The transport admission path\" in .agents/skills/rallar-code-writing/references/convergent-service-writing.md. The question and its answer, as the AppInbox review records them: Question 9. No durable result row. The direct writes return their result in memory; AppInbox keeps a durable typed result that a retry replays. A repeated frame is answered from stored rows, not from a stored result: a re-sent message from its dedup row, a re-sent receipted send from the receipt's head (`packages/shared/alm/receipt-record/README.md:156-161`). The review makes no recommendation. Accept the in-memory result for the direct path, or require a durable result? Answered on 2026-11-29. Options: allow in-memory results (Recommended); require a durable result. Answer: \"Allow in-memory results (Recommended)\". A ledger entry; a repeat is answered from stored rows, pinned by tests that a repeat reads the same answer; it ends if a repeat cannot be answered from stored rows."
+          ],
+          "tests": [
+            {
+              "path": "packages/tests/shared/services/ws-queue-box-server-receipt-record.test.ts",
+              "name": "counts a repeated ACK once"
+            },
+            {
+              "path": "packages/tests/shared/services/ws-queue-box-server-receipt-record.test.ts",
+              "name": "answers a re-sent copy on another instance from the record"
+            }
+          ],
+          "answer": "Allow in-memory results (Recommended)",
+          "answeredOn": "2026-11-29",
+          "endTrigger": "A repeat cannot be answered from the stored rows.",
+          "precedent": "not a precedent"
         }
       ]
     }

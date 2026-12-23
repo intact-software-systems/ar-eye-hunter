@@ -1,9 +1,9 @@
 {
-  "approvedStoreIds": ["alm-inbound-admission", "alm-outbound-admission"],
+  "approvedStoreIds": ["alm-inbound-admission", "alm-outbound-admission", "alm-receipt-record"],
   "stores": [
     { "id": "alm-inbound-admission", "state": "approved" },
     { "id": "alm-outbound-admission", "state": "approved" },
-    { "id": "alm-receipt-record", "state": "under-review" }
+    { "id": "alm-receipt-record", "state": "approved" }
   ],
   "exceptions": [
     {

@@ -12,7 +12,11 @@ import { EntityStatus, NEVER_EXPIRE_TS, type ResourceEntry } from '@shared/queue
  * `convergent-service-writing.md`). A store joins the path only with a contract run: every run supplies a subject for
  * each id, and the registry test compares this list with the approved stores.
  */
-export const TRANSPORT_ADMISSION_PATH_STORE_IDS = ['alm-inbound-admission', 'alm-outbound-admission'] as const;
+export const TRANSPORT_ADMISSION_PATH_STORE_IDS = [
+    'alm-inbound-admission',
+    'alm-outbound-admission',
+    'alm-receipt-record'
+] as const;
 
 export type TransportAdmissionPathStoreId = (typeof TRANSPORT_ADMISSION_PATH_STORE_IDS)[number];
 
