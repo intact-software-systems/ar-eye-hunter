@@ -109,7 +109,9 @@ jobs:
           mkdir -p tmp/perf/ar-eye-browser
           (
             while true; do
-              date -u +%s%3N
+              # Not date +%s%3N: Ubuntu 26.04's date prints the milliseconds without their leading zeros.
+              epoch_us="${EPOCHREALTIME//[!0-9]/}"
+              echo "${epoch_us%???}"
               ps -eo pid,ppid,pcpu,rss,comm
               head -1 /proc/stat
               sleep 1

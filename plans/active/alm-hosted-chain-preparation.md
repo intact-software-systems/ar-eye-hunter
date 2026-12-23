@@ -687,12 +687,15 @@ window.
    the clocks cause. What remains is in 11.8: overtaken frames, which the judge lists apart (D1181), and two
    platform gaps when layout changes come close together (11.9), which are with the maintainer.
 2. Done: the judge step (11.10), and the log setting with which a subscriber's page can prove a skip
-   (`subscriberAlmDiagnostics: 'admissions'`), which manifests 26 to 31 state. Its load, ran on one 4-vCPU machine with
-   all 15 pages, manifest 26 in full, two runs each way: no delivery lost in any; 87 and 92 % of one core for the pages
-   against 83 and 85; an event log of 54 MB against 42 and 43. The slowest delivery was 630 and 837 ms against 262 and
-   202, the worst ones in the seconds in which this session used the machine itself; without those, 396 ms.
-3. Fault 1: first the ruling that 11.11 needs, then a point variant whose gates fit the ruling, the hook in `14` timed from the window, the workflow's
-   `always()` restart step, the judge's pass, fail or void.
+   (`subscriberAlmDiagnostics: 'admissions'`), which manifests 26 to 31 state. It does not slow deliveries. Ran on one
+   4-vCPU machine with all 15 pages and no other work on it, manifest 26 in full, three runs each way in turn, every
+   one of the 8,400 deliveries there in each. Without and with the setting: median 38, 42, 41 and 45, 41, 44 ms; 99 %
+   within 142, 146, 166 and 145, 113, 137 ms; the slowest 434, 356, 454 and 467, 287, 368 ms; an event log of 42 to 43
+   and 52 to 54 MB; the same CPU and memory. An earlier pair of runs had a slower slowest delivery with the setting,
+   while this session used the machine itself.
+3. Fault 1: ruled as D1225 (a page reports a dead neighbour, and a cleanly stopping server leaves its players in the
+   room), built in its own pull request. Then a point variant whose gates fit the ruling, the hook in `14` timed from
+   the window, the workflow's `always()` restart step, the judge's pass, fail or void.
 4. The recorders of section 6 (replica memory, store row counts).
 5. Manifest 25's principal step and topic declaration (3.1).
 6. The dispatch's statement of whether it will restart the API.
