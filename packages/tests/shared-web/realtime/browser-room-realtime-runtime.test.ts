@@ -21,7 +21,7 @@ import type { WebRtcConnectionService } from '@shared/services/web-rtc-connectio
 import { createDefaultBrowserServerClockFixture } from '../connection/browser-server-clock-fixture.ts';
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
 import { createRoomTransportFixture, type RoomTransportFixture } from './create-room-transport-fixture.ts';
-import { createNativeRealtimeLaneFixture } from './native-realtime-lane-fixture.ts';
+import { createNativeRealtimeLaneFixture, type NativeRealtimeLaneFixture } from './native-realtime-lane-fixture.ts';
 
 const rtcCaptureReceipt = await vi.hoisted(async () => (await import('../rtc/browser-rtc-capture-fixture.ts')).createBrowserRtcCaptureReceiptFixture());
 
@@ -185,6 +185,59 @@ describe('Rallar room realtime channel', () => {
         expect(ready.native.sent).toEqual([JSON.stringify({ x: 2 })]);
     });
 
+    it('sends only the newest value of a key, and none past its max age, that waited for the room', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const ready = await createNativeRealtimeLaneFixture('peer-ready', 'motion', { flowControl: { overflow: 'replace-by-key' } });
+        mockRoomMembers(['session-1', 'peer-ready']);
+        const opening = Promise.withResolvers<WebRtcConnectionService.PeerLaneOpenResult>();
+        const waitingPeerIds: string[] = [];
+        connection.ensurePeerLaneOpen.mockImplementation(async (peerId) => {
+            waitingPeerIds.push(peerId);
+            return await opening.promise;
+        });
+        const channel = createRallarFacade().realtime.room<PositionUpdate>({ roomId: 'room-1', laneId: 'motion', maxAgeMs: 250 });
+        let nowMs = 0;
+        const now = () => nowMs;
+        const sends = [channel.send({ x: 1 }, { key: 'other', now })];
+        nowMs = 200;
+        sends.push(channel.send({ x: 2 }, { key: 'pose', now }), channel.send({ x: 3 }, { key: 'pose', now }));
+        await vi.waitUntil(() => waitingPeerIds.length === sends.length);
+        nowMs = 251;
+        mockReadyPeer(ready);
+        opening.resolve({ status: 'open', peerId: 'peer-ready', laneId: 'motion', channel: ready.channel });
+
+        expect(await Promise.all(sends)).toMatchObject([
+            { status: 'failed', results: [{ result: { status: 'expired', key: 'other' } }] },
+            { status: 'failed', results: [{ result: { status: 'dropped', key: 'pose' } }] },
+            { status: 'sent', results: [{ result: { status: 'sent', key: 'pose' } }] }
+        ]);
+        expect(ready.native.sent).toEqual([JSON.stringify({ x: 3 })]);
+    });
+
+    it('drops a value that waited for a slow peer when a newer one of its key already went out', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const ready = await createNativeRealtimeLaneFixture('peer-ready', 'motion', { flowControl: { overflow: 'replace-by-key' } });
+        mockRoomMembers(['session-1', 'peer-ready', 'peer-slow']);
+        const slowStarted = Promise.withResolvers<void>();
+        const slow = Promise.withResolvers<WebRtcConnectionService.PeerLaneOpenResult>();
+        connection.ensurePeerLaneOpen.mockImplementation(async (peerId, laneId = 'motion') => {
+            if (peerId === 'peer-slow') {
+                slowStarted.resolve();
+                return await slow.promise;
+            }
+            return { status: 'open', peerId, laneId, channel: ready.channel };
+        });
+        const channel = createRallarFacade().realtime.room<PositionUpdate>({ roomId: 'room-1', laneId: 'motion', key: 'pose' });
+        const waiting = channel.send({ x: 1 });
+        await slowStarted.promise;
+        mockReadyPeer(ready);
+        expect((await channel.send({ x: 2 })).results).toMatchObject([{ result: { status: 'sent' } }]);
+        slow.resolve({ status: 'timeout', peerId: 'peer-slow', laneId: 'motion', error: new Error('timeout') });
+
+        expect((await waiting).results).toMatchObject([{ peerId: 'peer-ready', result: { status: 'dropped' } }]);
+        expect(ready.native.sent).toEqual([JSON.stringify({ x: 2 })]);
+    });
+
     it('does not send when a room lane has no ready peers after waiting', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         const slow = await createNativeRealtimeLaneFixture('peer-slow', 'motion', { open: false });
@@ -312,6 +365,13 @@ describe('Rallar room realtime channel', () => {
         expect(ready.native.sent).toEqual([JSON.stringify({ x: 1 })]);
     });
 });
+
+function mockReadyPeer(ready: NativeRealtimeLaneFixture): void {
+    connection.knownPeerIds.mockReturnValue(['peer-ready']);
+    connection.activePeerIds.mockReturnValue(['peer-ready']);
+    connection.readyPeerIdsForLane.mockReturnValue(['peer-ready']);
+    connection.readPeer.mockImplementation((peerId) => peerId === 'peer-ready' ? ready.peer : undefined);
+}
 
 function mockRoomMembers(sessionIds: readonly string[]): RoomTransportFixture {
     const fixture = createRoomTransportFixture({

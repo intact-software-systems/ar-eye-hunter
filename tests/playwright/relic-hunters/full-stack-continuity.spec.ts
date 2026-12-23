@@ -455,6 +455,8 @@ async function withdrawFromSharedSessionTab(other: Page): Promise<void> {
         await expect(other.locator('.lobby-party-row')).toHaveCount(0);
         // Leaving disconnects this session; the account remains because it is the room's last owner.
         expect((await membershipRemoval).status()).toBe(403);
+        // Relic drops a room entry that starts while the leave is still finishing.
+        await expect(other.getByRole('button', { name: 'Leave room', exact: true })).toBeEnabled();
     }
     finally {
         response.resolve();

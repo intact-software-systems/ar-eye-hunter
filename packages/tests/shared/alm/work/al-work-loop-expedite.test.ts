@@ -131,6 +131,57 @@ it('states each run of an expedited row to that run: the first run, then each re
     expect(harness.claimRuns).toEqual(['in-flight:claimed:1', 'parked:expedited:1', 'parked:expedited:2', 'parked:expedited:3']);
 });
 
+it.each([
+    { spent: 'one of its runs on a not-ready answer that fell due', answers: ['not-ready', 'retry', 'retry', 'retry'] },
+    { spent: 'every run before its not-ready answer fell due', answers: ['retry', 'retry', 'not-ready', 'retry'] }
+])('gives an expedited row its runs and no more when it spent $spent', async ({ answers }) => {
+    const harness = createExpediteHarness(16);
+    const left = [...answers];
+    harness.answers.set('parked', () => left.shift() === 'retry' ? { status: 'retry' } : { status: 'not-ready', readyAtMs: 0 });
+    const open = harness.hold('a-in-flight');
+    const openBehind = harness.hold('z-behind');
+    await harness.port.retainIfAbsent(newWorkEntry('AL_TEST', 'a-in-flight'));
+    await harness.port.retainIfAbsent(newWorkEntry('AL_TEST', 'z-behind'));
+    harness.workLoop.committed(AL_WORK_UNDESCRIBED_COMMIT);
+    await expect.poll(() => harness.log).toContain('run:a-in-flight');
+
+    await retainExpedited(harness, ['parked']);
+    open();
+
+    await expect.poll(() => harness.log).toContain('run:z-behind');
+    const claimRuns = [...harness.claimRuns];
+    openBehind();
+    await harness.workLoop.dispose();
+    expect(claimRuns).toEqual([
+        'a-in-flight:claimed:1',
+        'parked:expedited:1',
+        'parked:expedited:2',
+        'parked:expedited:3',
+        'z-behind:claimed:1'
+    ]);
+});
+
+it('runs an expedited row ahead of a selected row whose not-ready answer fell due, which runs again behind it', async () => {
+    const harness = createExpediteHarness(16);
+    let inFlightRuns = 0;
+    harness.answers.set(
+        'a-in-flight',
+        () => (inFlightRuns += 1) === 1 ? { status: 'not-ready', readyAtMs: 0 } : { status: 'completed' }
+    );
+    const open = harness.hold('a-in-flight');
+    await harness.port.retainIfAbsent(newWorkEntry('AL_TEST', 'a-in-flight'));
+    await harness.port.retainIfAbsent(newWorkEntry('AL_TEST', 'z-selected'));
+    harness.workLoop.committed(AL_WORK_UNDESCRIBED_COMMIT);
+    await expect.poll(() => harness.log).toContain('run:a-in-flight');
+
+    await retainExpedited(harness, ['parked']);
+    open();
+
+    await expect.poll(() => harness.log).toContain('run:z-selected');
+    await harness.workLoop.dispose();
+    expect(harness.log).toEqual(['run:a-in-flight', 'read:parked', 'run:parked', 'run:a-in-flight', 'run:z-selected']);
+});
+
 it('runs an expedited row no more once the work loop is disposed', async () => {
     const harness = createExpediteHarness(16);
     const disposals: Promise<void>[] = [];

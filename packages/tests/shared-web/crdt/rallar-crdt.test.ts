@@ -19,6 +19,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
     createHttpCatchUpResponse,
+    createOneEditCatchUpPage,
     createOversizedRefusingCrdtTransport,
     createTransportDocument,
     FakeBroadcastChannel,
@@ -912,5 +913,80 @@ describe('Rallar CRDT browser facade', () => {
         expect(document.health()).toMatchObject({
             lastServerAppendSequence: 1
         });
+    });
+
+    it('asks after its own first edit once that is the next stored one', async () => {
+        const network = new FakeCrdtTransportNetwork({ appendResponses: 'accepted' });
+        const document = await createTransportDocument({ replicaId: 'tab-a', network, transport: 'ws' });
+        await document.applyLocal(rallarCrdtBatch([{ kind: 'map.set', path: [], key: 'title', value: 'Mine' }]));
+        await waitFor(() => document.pendingUpdates().length === 0);
+
+        await document.sync();
+
+        expect(network.sentCatchUpPositions().at(-1)).toBe(1);
+    });
+
+    it('reads an edit stored before its own acknowledged edit', async () => {
+        let answers = false;
+        const network = new FakeCrdtTransportNetwork({
+            appendResponses: 'accepted',
+            storedBefore: 1,
+            answerCatchUp: (request) => createOneEditCatchUpPage(request, answers ? 1 : 0)
+        });
+        const document = await createTransportDocument({ replicaId: 'tab-a', network, transport: 'ws' });
+        await document.applyLocal(rallarCrdtBatch([{ kind: 'map.set', path: [], key: 'title', value: 'Mine' }]));
+        await waitFor(() => document.pendingUpdates().length === 0);
+        expect(document.health()).toMatchObject({ lastServerAppendSequence: 2 });
+
+        answers = true;
+        await document.sync();
+
+        await waitFor(() => 'edit-1' in document.read());
+        expect(document.read()).toEqual({ title: 'Mine', 'edit-1': 'stored' });
+    });
+
+    it('reads every page of stored edits over WS', async () => {
+        const network = new FakeCrdtTransportNetwork({ answerCatchUp: (request) => createOneEditCatchUpPage(request, 3) });
+
+        const document = await createTransportDocument({ replicaId: 'tab-a', network, transport: 'ws' });
+
+        await waitFor(() => 'edit-3' in document.read());
+        expect(document.read()).toEqual({ 'edit-1': 'stored', 'edit-2': 'stored', 'edit-3': 'stored' });
+        expect(network.sentCatchUpPositions()).toEqual([undefined, 1, 2]);
+    });
+
+    it('stops at a page that claims more but moves no further', async () => {
+        const network = new FakeCrdtTransportNetwork({
+            answerCatchUp: (request) => {
+                const response = createOneEditCatchUpPage(request, 0);
+                return { ...response, page: { ...response.page, hasMore: true } };
+            }
+        });
+
+        const document = await createTransportDocument({ replicaId: 'tab-a', network, transport: 'ws' });
+        await document.sync();
+
+        expect(network.sentCatchUpPositions()).toEqual([undefined, undefined]);
+    });
+
+    it('reads every page of stored edits over HTTP', async () => {
+        const document = await createRallarCrdtFacade({
+            data: createRallarDataFacade({ manager: new RepositoryManager(), resolveScopeKey: resolveTestDataScopeKey }),
+            ...UNCONNECTED_PAGE_LIMITS
+        }).open<CrdtTestDocument>('room-checklist', {
+            applicationId: 'rallar-test',
+            workspaceId: 'main',
+            documentType: 'checklist',
+            documentId: roomRef.groupId,
+            scope: { kind: 'room', roomRef },
+            persist: false,
+            tabSync: false,
+            transport: 'ws',
+            durableCatchUp: async (request) => createOneEditCatchUpPage(request, 3)
+        });
+
+        await document.sync();
+
+        expect(document.read()).toEqual({ 'edit-1': 'stored', 'edit-2': 'stored', 'edit-3': 'stored' });
     });
 });
