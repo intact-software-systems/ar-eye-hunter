@@ -55,6 +55,7 @@ export function RelicLobby({ game, preferences }: RelicLobbyProps) {
             <RoomModerationPanel
                 session={game.session}
                 rooms={rallar.rooms}
+                serverClock={game.serverClock}
             />
             <RelicRoomHosting game={game} />
             {game.roomId && <RelicCurrentRoomActions game={game} />}
