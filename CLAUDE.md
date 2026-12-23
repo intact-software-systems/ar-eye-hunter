@@ -396,7 +396,7 @@ Its lanes run in parallel:
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `checks-games`   | game app builds and game Bun server checks                                                                                                                                                                                        |
 | `bun-games`      | `test:bun:games` (relic-hunter-server-v1 + ar-eye-hunter-server-v1)                                                                                                                                                               |
-| `e2e-game-rooms` | the nine game-room browser lanes: `dropworks`, `ar-eye`, `relic`, `relic-continuity`, `move-together`, `matchmaking`, `ar-eye-tournaments`, `relic-tournaments`, `grumpy-town` (its five shared-round files; the rest are manual) |
+| `e2e-game-rooms` | the nine game-room browser lanes: `dropworks`, `ar-eye`, `relic`, `relic-continuity`, `move-together`, `matchmaking`, `ar-eye-tournaments`, `relic-tournaments`, `grumpy-town` (five shared-round files, two more observed only)  |
 
 `npm run check:test-reachability` fails when a tracked test file is run by no CI workflow and is not
 owned by an entry (owner, command, reason) in `tests/manual-suites.json`.

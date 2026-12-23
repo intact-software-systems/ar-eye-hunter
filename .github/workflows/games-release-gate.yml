@@ -110,6 +110,18 @@ jobs:
             tests/playwright/grumpy-town/online-player-colors.spec.ts \
             tests/playwright/grumpy-town/online-presence.spec.ts --trace=retain-on-failure
 
+      # An observation (D1211): a failure here is reported on the run and its evidence uploaded, but it fails no lane.
+      - name: Observe Grumpy Town host loss and realtime (non-blocking)
+        id: grumpy-town-observation
+        if: ${{ !cancelled() && matrix.lane == 'grumpy-town' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          npx playwright test --config apps/grumpy-town/playwright.config.ts \
+            tests/playwright/grumpy-town/online-host-loss.spec.ts \
+            tests/playwright/grumpy-town/online-realtime.spec.ts \
+            --output=tmp/grumpy-town-playwright-observation --trace=retain-on-failure
+
       - name: Run AR Eye room entry browser tests
         if: ${{ matrix.lane == 'ar-eye' }}
         env:
@@ -269,7 +281,7 @@ jobs:
             tests/playwright/relic-hunters/turn-reset.spec.ts --trace=retain-on-failure --workers=1
 
       - name: Upload game room failure evidence
-        if: failure()
+        if: ${{ failure() || steps.grumpy-town-observation.outcome == 'failure' }}
         uses: actions/upload-artifact@v7
         with:
           name: game-room-browser-failures-${{ matrix.lane }}
@@ -278,5 +290,6 @@ jobs:
             apps/relic-hunters-v1/test-results
             tmp/dropworks-playwright
             tmp/grumpy-town-playwright
+            tmp/grumpy-town-playwright-observation
           if-no-files-found: warn
           retention-days: 7

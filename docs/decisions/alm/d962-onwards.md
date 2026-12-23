@@ -8366,6 +8366,26 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer, 2026-12-22, by question cards of the coordinating session, relayed by it;
   #1235. The evidence put with the questions is in #1235's description.
 
+### D1211
+
+- Date: 2026-12-23
+- Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026;
+  the maintainer can change it
+- Other entries: D1143 (its answer (4), the five shared-round files; stands)
+- Question: do `online-host-loss.spec.ts` and `online-realtime.spec.ts` join Grumpy Town's gated lane?
+- Options: not recorded; this session received the ruling through the Grumpy Town session.
+- Decision: both files join the lane as an observation that blocks nothing, once #1244 is on `main` and
+  each has passed 10 of 10. The Grumpy Town session's words: "join your lane, but only after #1244 is on
+  main and only if each passes 10 of 10 here. First as an observation on GitHub, not blocking."
+- Reason: not recorded.
+- Evidence, reported by the Grumpy Town session from a cloud container with one worker and no retries:
+  each file has two cases. Ten rounds each on #1244 with #1251: 20 of 20 case runs for both files. With
+  #1244 alone: 20 of 20 for `online-host-loss`, 19 of 20 for `online-realtime`. Not run on GitHub's
+  machines before this.
+- Code and tests: the `grumpy-town` lane of `.github/workflows/games-release-gate.yml`;
+  `packages/tests/repo/games-release-gate-lanes.test.ts`.
+- Source: the Grumpy Town session's messages of 2026-12-23, which name the orchestrator; #1235.
+
 ### D1145
 
 - Date: 2026-12-22
