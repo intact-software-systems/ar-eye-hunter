@@ -246,14 +246,15 @@ export class RoomStateStore implements RallarRoomStateStorePort {
     }
 
     departRoom(room: GroupRef): boolean {
-        const selected = this.selection !== undefined && isSameGroupRef(this.selection.room, room);
-        return this.entered.leave(room) && selected;
+        return this.entered.leave(room) && this.isSelection(room);
     }
 
     departEveryRoom(): boolean {
-        const selected = this.selection !== undefined && this.entered.leave(this.selection.room);
-        this.entered.leaveAll();
-        return selected;
+        return this.entered.leaveAll().some((room) => this.isSelection(room));
+    }
+
+    private isSelection(room: GroupRef): boolean {
+        return this.selection !== undefined && isSameGroupRef(this.selection.room, room);
     }
 
     setCurrentRoom(snapshot: GroupSnapshot): void {

@@ -44,8 +44,10 @@ export class EnteredRooms {
         return true;
     }
 
-    /** Also when the session cannot be read just now: its rooms must not reappear once it can. */
-    leaveAll(): void {
+    /** The rooms it left. Also when the session cannot be read just now: its rooms must not reappear once it can. */
+    leaveAll(): readonly GroupRef[] {
+        const left = this.entries?.rooms ?? [];
         this.entries = undefined;
+        return left;
     }
 }
