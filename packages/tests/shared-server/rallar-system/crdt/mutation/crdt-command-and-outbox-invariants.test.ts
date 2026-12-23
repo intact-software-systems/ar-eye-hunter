@@ -70,6 +70,33 @@ describe('CRDT command and outbox invariants', () => {
         });
     });
 
+    it('fans a principal document out to its principal, whose client id differs from the actor\'s username', async () => {
+        const document: RallarCrdtDocumentRef = {
+            applicationId: 'app-1',
+            workspaceId: 'workspace-1',
+            scope: 'principal',
+            documentType: 'checklist',
+            documentId: 'document-1',
+            principalId: 'client-1'
+        };
+        const command = await createCrdtMutationCommand({
+            operation: 'append',
+            commandId: 'principal-update',
+            actor: { actorId: 'client-1', principalId: 'alice', sessionId: 'session-1', serverId: 'server-1' },
+            capturedAtEpochMs: 1_000,
+            expireAtEpochMs: 61_000,
+            document,
+            responseAudience: { kind: 'principal', senderSessionId: 'session-1', topicId: 'app.crdt', contextId: 'client-1' },
+            update: { ...update('principal-update'), document },
+            authorizationScope: 'principal'
+        });
+
+        const accepted = compute(command, read());
+
+        expect(outboxMessage(accepted, 'reply').targets).toEqual({ mode: 'unicast', toPeerId: 'session-1' });
+        expect(outboxMessage(accepted, 'fanout').targets).toEqual({ mode: 'unicast', toPeerId: 'client-1' });
+    });
+
     it('rejects unknown fields in incoming update and generated WS payloads', async () => {
         const invalidUpdate = update('unknown');
         Reflect.set(invalidUpdate, 'unexpected', true);

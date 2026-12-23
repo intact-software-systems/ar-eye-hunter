@@ -37,6 +37,7 @@ import {
 import { installNativeRtcRuntime, type NativeRtcRuntime } from '../native-rtc-connection-fixture.ts';
 import { ROOM_PUBLICATION_CRYPTO } from '../signature/publication-crypto-fixtures.ts';
 import { DeterministicRtcOfferIds } from '../webrtc/deterministic-rtc-offer-ids.ts';
+import { createAgreeingRtcSendClocks } from '../webrtc/rtc-send-clocks-fixture.ts';
 import { NO_RTC_GRANTED_TOPICS } from './rtc-granted-topic-reader-fixtures.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from './rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from './rtc-topic-subscription-reader-fixtures.ts';
@@ -105,6 +106,7 @@ function createChannel(): QRtcDataChannel {
     peer.connect();
     const channel = new QRtcDataChannel(peer, {
         faultPort: createPassThroughTransportFaultPort(),
+        clocks: createAgreeingRtcSendClocks(),
         peerId: 'peer-1',
         dataChannelName: 'alm',
         flowControl: {}

@@ -84,6 +84,7 @@ export async function runRtcDataChannelCloseRetention(
     const startedAt = performance.now();
     const dataChannel = new QRtcDataChannel(peerFixture.peer, {
         faultPort: createPassThroughTransportFaultPort(),
+        clocks: { readServerExpiryEpochMs: () => Date.now(), readDeviceEpochMs: () => Date.now() },
         peerId: 'perf-peer',
         dataChannelName: 'realtime',
         flowControl: {

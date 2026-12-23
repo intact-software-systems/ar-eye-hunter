@@ -101,13 +101,13 @@ export function createApiCrdtDocumentAuthorizer(
         if (command.document.scope === 'room') {
             return await authorizeRoomDocument(dependencies, {
                 document: command.document,
-                actorPrincipalId: command.actor.principalId,
+                actorPrincipalId: session.clientId,
                 sessionId: session.sessionId
             }, 'write');
         }
         return await authorizeDocumentAccess({
             document: command.document,
-            actorPrincipalId: command.actor.principalId,
+            actorPrincipalId: session.clientId,
             sessionId: session.sessionId
         });
     };

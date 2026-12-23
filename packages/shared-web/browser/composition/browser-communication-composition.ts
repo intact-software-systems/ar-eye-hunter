@@ -94,7 +94,6 @@ export interface CreateBrowserMessagingCompositionInput {
     readonly deliveries: BrowserRallarDeliveryRegistry;
     readonly sessionDeliveries: BrowserSessionDeliveries;
     readonly publicationStages: BrowserPublicationStages;
-    readonly nowMs: () => number;
     readonly wsInbox: BrowserWebSocketInbox;
     readonly tabInbound: BrowserTabInboundComposition;
     readonly state: BrowserStateComposition;
@@ -168,7 +167,6 @@ export function createBrowserMessagingComposition(
         deliveries: input.deliveries,
         sessionDeliveries: input.sessionDeliveries,
         publicationStages: input.publicationStages,
-        nowMs: input.nowMs,
         timers: createDefaultTimers(),
         nowMonotonicMs: () => globalThis.performance.now(),
         newEdgeOrderStreamId: crypto.randomUUID.bind(crypto),

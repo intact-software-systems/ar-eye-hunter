@@ -6,7 +6,6 @@ import {
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { FULL_STACK_SPA_START_TIMEOUT_MS } from '../../packages/shared-test/rallar-bb-test/browser-test-budgets/full-stack-web-server-start-timeouts.ts';
 import { FULL_STACK_EXPECT_TIMEOUT_MS } from '../../packages/shared-test/rallar-bb-test/browser-test-budgets/playwright-expect-timeouts.ts';
 import { loadLiveRtcPerformanceAttempt } from '../../tests/playwright/rallar-black-box/live-rtc-performance-evidence.ts';
 import { readGovernedLiveRtcControlServer } from '../../tests/playwright/rallar-black-box/read-governed-live-rtc-control-server.ts';
@@ -22,6 +21,7 @@ import {
     createFullStackControlWebServer,
     readFullStackControlBaseUrl
 } from './playwright-full-stack-control-server.ts';
+import { createFullStackPageServer, readFullStackPageBuild } from './playwright-full-stack-page-server.ts';
 import {
     createDefaultFullStackRtcProductionDependencies,
     createFullStackRtcPreviewServer,
@@ -141,19 +141,13 @@ if (preparedProduction?.right) {
 }
 const spaWebServer = preparedProduction?.right
     ? createFullStackRtcPreviewServer(preparedProduction.right)
-    : {
-        command: signalingSchedule
-            ? `cd ../.. && npm --workspace rallar-black-box-headless run build && npm --workspace rallar-black-box-headless run preview -- --host 127.0.0.1 --strictPort --port ${
-                portFromBaseUrl(fullStackSpaBaseUrl)
-            }`
-            : `cd ../.. && npm --workspace ${
-                headlessSpaEnabled ? 'rallar-black-box-headless' : 'rallar-black-box'
-            } run dev -- --port ${portFromBaseUrl(fullStackSpaBaseUrl)} --force`,
-        env: { VITE_RALLAR_API_BASE_URL: fullStackApiBaseUrl },
-        url: headlessSpaEnabled ? `${fullStackSpaBaseUrl}/headless/` : fullStackSpaBaseUrl,
-        reuseExistingServer,
-        timeout: FULL_STACK_SPA_START_TIMEOUT_MS
-    };
+    : createFullStackPageServer({
+        workspace: headlessSpaEnabled ? 'rallar-black-box-headless' : 'rallar-black-box',
+        build: signalingSchedule ? 'production' : readFullStackPageBuild(),
+        spaBaseUrl: fullStackSpaBaseUrl,
+        apiBaseUrl: fullStackApiBaseUrl,
+        reuseExistingServer
+    });
 
 const webServer: NonNullable<PlaywrightTestConfig['webServer']> = [
     ...(fullStackEnabled
