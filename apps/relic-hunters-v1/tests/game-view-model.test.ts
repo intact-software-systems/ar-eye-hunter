@@ -68,6 +68,30 @@ describe('computeRelicGameViewModel', () => {
         expect(viewModel.objective).toContain('Find relics, then escape within 10 rounds.');
     });
 
+    it.each(
+        [
+            ['a move to the room the hunter stands in', { kind: 'move', targetRoomId: 'entrance' }],
+            ['a move without a room', { kind: 'move' }],
+            ['a steal from a hunter who is elsewhere', { kind: 'steal', targetPlayerId: 'carol-session' }],
+            ['an escape away from the exit', { kind: 'escape' }]
+        ] as const
+    )('selects a search instead of %s, and no other target', (_case, draft) => {
+        const viewModel = computeRelicGameViewModel({
+            revealedEvents: [],
+            snapshot: planningSnapshot(),
+            localPlayerId: 'alice-session',
+            canCommand: true,
+            draft,
+            lang: 'en'
+        });
+
+        expect(viewModel.moveTargets).not.toEqual([]);
+        expect(viewModel.stealTargets).not.toEqual([]);
+        expect(viewModel.selectedAction).toEqual({ kind: 'search' });
+        expect(viewModel.actionInfo.label).toBe('Search');
+        expect(viewModel.turnStatus.canSubmit).toBe(true);
+    });
+
     it('preserves banked history without offering controls to a withdrawn escaped hunter', () => {
         const base = planningSnapshot();
         const snapshot = {

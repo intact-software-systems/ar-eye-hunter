@@ -65,6 +65,8 @@ export interface RelicGameViewModel {
     readonly stealTargets: readonly RelicPlayer[];
     readonly progress?: RelicProgressSummary;
     readonly objective: string;
+    /** The action the page shows as selected and sends: the draft, or a search once the draft is not possible. */
+    readonly selectedAction: RelicActionInput;
     readonly actionInfo: RelicActionInfo;
     readonly actionOptions: Readonly<Record<RelicActionKind, RelicActionOption>>;
     readonly submitBlocker?: string;
@@ -101,7 +103,7 @@ interface RelicActionOptionInput extends RelicActionContext {
 interface RelicActionValidationInput {
     readonly snapshot: RelicPublicSnapshot;
     readonly player: RelicPlayer;
-    readonly draft: ActionDraft;
+    readonly kind: RelicActionKind;
     readonly moveTargets: readonly string[];
     readonly stealTargets: readonly RelicPlayer[];
     readonly currentRoom: RelicPublicSnapshot['map'][number] | undefined;
@@ -111,9 +113,12 @@ interface RelicWarningsInput {
     readonly snapshot: RelicPublicSnapshot | undefined;
     readonly currentPlayer: RelicPlayer | undefined;
     readonly currentRoom: RelicPublicSnapshot['map'][number] | undefined;
-    readonly draft: ActionDraft;
+    readonly selectedAction: RelicActionInput;
     readonly revealedEvents: readonly RelicEvent[];
 }
+
+/** Always allowed: the plan of a hunter who chooses nothing. */
+export const RELIC_DEFAULT_ACTION: RelicActionInput = { kind: 'search' };
 
 export const RELIC_ACTION_KINDS: readonly RelicActionKind[] = [
     'move',
@@ -160,23 +165,18 @@ export function computeRelicGameViewModel({
     const moveTargets = snapshot && currentPlayer
         ? legalMoveTargets(snapshot, currentPlayer)
         : [];
-    const stealTargets = snapshot?.players.filter((player) =>
-        currentPlayer &&
-        player.playerId !== currentPlayer.playerId &&
-        player.roomId === currentPlayer.roomId &&
-        !player.escaped &&
-        !player.defeated
-    ) ?? [];
-    const actionContext = { snapshot, currentPlayer, currentRoom, moveTargets, stealTargets };
-    const submitBlocker = snapshot && currentPlayer
-        ? computeActionBlocker({ ...actionContext, snapshot, player: currentPlayer, draft })
-        : undefined;
+    const stealTargets = snapshot && currentPlayer ? computeStealTargets(snapshot, currentPlayer) : [];
+    const actionOptions = computeActionOptions({ snapshot, currentPlayer, currentRoom, moveTargets, stealTargets });
+    const selectedAction = isPossibleAction(draft, { actionOptions, moveTargets, stealTargets })
+        ? draft
+        : RELIC_DEFAULT_ACTION;
+    const submitBlocker = actionOptions[selectedAction.kind].blocker;
     const turnStatus = computeTurnStatus({ snapshot, currentPlayer, canCommand, submitBlocker });
     const warnings = computeWarnings({
         snapshot,
         currentPlayer,
         currentRoom,
-        draft,
+        selectedAction,
         revealedEvents
     });
 
@@ -193,8 +193,9 @@ export function computeRelicGameViewModel({
         objective: snapshot
             ? toObjective(snapshot, currentPlayer, lang)
             : 'Create or join a room to begin the expedition.',
-        actionInfo: RELIC_ACTION_INFO[draft.kind],
-        actionOptions: computeActionOptions(actionContext),
+        selectedAction,
+        actionInfo: RELIC_ACTION_INFO[selectedAction.kind],
+        actionOptions,
         submitBlocker,
         turnStatus,
         warnings,
@@ -204,6 +205,33 @@ export function computeRelicGameViewModel({
         isAdmin: currentPlayer !== undefined && currentPlayer.playerId === adminPlayerId,
         roundNoiseCount: computeRoundNoiseCount(snapshot, revealedEvents)
     };
+}
+
+function computeStealTargets(snapshot: RelicPublicSnapshot, hunter: RelicPlayer): readonly RelicPlayer[] {
+    return snapshot.players.filter((player) =>
+        player.playerId !== hunter.playerId &&
+        player.roomId === hunter.roomId &&
+        !player.escaped &&
+        !player.defeated
+    );
+}
+
+function isPossibleAction(
+    action: ActionDraft,
+    { actionOptions, moveTargets, stealTargets }: Pick<
+        RelicGameViewModel,
+        'actionOptions' | 'moveTargets' | 'stealTargets'
+    >
+): boolean {
+    switch (action.kind) {
+        case 'move':
+            return moveTargets.some((roomId) => roomId === action.targetRoomId);
+        case 'steal':
+            return stealTargets.some((player) => player.playerId === action.targetPlayerId);
+        case 'search':
+        case 'escape':
+            return actionOptions[action.kind].legal;
+    }
 }
 
 function computeActionOptions(actionContext: RelicActionContext): Readonly<Record<RelicActionKind, RelicActionOption>> {
@@ -218,7 +246,7 @@ function computeActionOptions(actionContext: RelicActionContext): Readonly<Recor
 function computeActionOption(actionContext: RelicActionOptionInput): RelicActionOption {
     const { snapshot, currentPlayer, kind } = actionContext;
     const blocker = snapshot && currentPlayer
-        ? computeActionBlocker({ ...actionContext, snapshot, player: currentPlayer, draft: { kind } })
+        ? computeActionBlocker({ ...actionContext, snapshot, player: currentPlayer })
         : undefined;
     return {
         kind,
@@ -261,7 +289,7 @@ function computeTurnStatus(
 }
 
 function computeWarnings(
-    { snapshot, currentPlayer, currentRoom, draft, revealedEvents }: RelicWarningsInput
+    { snapshot, currentPlayer, currentRoom, selectedAction, revealedEvents }: RelicWarningsInput
 ): readonly RelicGameWarning[] {
     if (!snapshot) {
         return [];
@@ -288,7 +316,7 @@ function computeWarnings(
         });
     }
 
-    const danger = currentRoom && draft.kind === 'search'
+    const danger = currentRoom && selectedAction.kind === 'search'
         ? snapshot.roomInvestigations.find((investigation) => investigation.roomId === currentRoom.id)?.danger
         : undefined;
     if (danger) {
@@ -409,7 +437,7 @@ function computeActivePlayerCount(snapshot: RelicPublicSnapshot): number {
 }
 
 function computeActionBlocker(
-    { snapshot, player, draft, moveTargets, stealTargets, currentRoom }: RelicActionValidationInput
+    { snapshot, player, kind, moveTargets, stealTargets, currentRoom }: RelicActionValidationInput
 ): string | undefined {
     if (snapshot.tournament?.status === 'cancelled') {
         return 'This tournament match was cancelled.';
@@ -426,15 +454,15 @@ function computeActionBlocker(
         return 'You are down and cannot act this expedition.';
     }
 
-    if (draft.kind === 'move' && moveTargets.length === 0) {
+    if (kind === 'move' && moveTargets.length === 0) {
         return 'No open adjacent paths from this room.';
     }
 
-    if (draft.kind === 'steal' && stealTargets.length === 0) {
+    if (kind === 'steal' && stealTargets.length === 0) {
         return 'Steal needs another active hunter in this room.';
     }
 
-    if (draft.kind === 'escape' && currentRoom?.kind !== 'exit') {
+    if (kind === 'escape' && currentRoom?.kind !== 'exit') {
         return 'Escape only works from the Exit room.';
     }
 

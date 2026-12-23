@@ -15,7 +15,7 @@ import {
 
 import {
     computeRelicGameViewModel,
-    type ActionDraft,
+    RELIC_DEFAULT_ACTION,
     type RelicGameViewModel
 } from './game-view-model.ts';
 import { isRelicInputTarget } from './is-relic-input-target.ts';
@@ -30,12 +30,26 @@ import type { RelicPreferences } from './use-relic-preferences.ts';
 const COMMAND_ECHO_MS = 5_000;
 
 export interface RelicTurnSelection {
-    readonly draft: ActionDraft;
-    readonly primedAction: RelicActionInput | undefined;
     readonly roomId: string | undefined;
     setRoomId(roomId: string | undefined): void;
     prime(action: RelicActionInput): void;
 }
+
+interface RelicPlanSelection extends RelicTurnSelection {
+    /** As chosen; the view model's `selectedAction` is what the page shows and sends. */
+    readonly draft: RelicActionInput;
+    readonly primed: boolean;
+    planSent(action: RelicActionInput): void;
+    planRefused(): void;
+}
+
+interface RelicPlanChoice {
+    readonly action: RelicActionInput;
+    /** The round this hunter's plan went out for. The choice ends with that round. */
+    readonly sentForRound: string | undefined;
+}
+
+const NO_CHOICE: RelicPlanChoice = { action: RELIC_DEFAULT_ACTION, sentForRound: undefined };
 
 export interface RelicTurnActions {
     readonly lockedAction: RelicActionInput | undefined;
@@ -52,6 +66,8 @@ export interface RelicTurnActions {
 export interface RelicTurn {
     readonly selection: RelicTurnSelection;
     readonly viewModel: RelicGameViewModel;
+    /** What the hunter selected in this round, once they have. */
+    readonly primedAction: RelicActionInput | undefined;
     readonly sceneObjective: SceneObjective;
     readonly actions: RelicTurnActions;
     readonly timeRemainingMs: number | null;
@@ -84,16 +100,18 @@ export function useRelicTurn(
         preferences
     });
     const player = viewModel.currentPlayer;
+    const primedAction = selection.primed ? viewModel.selectedAction : undefined;
     return {
         selection,
         viewModel,
+        primedAction,
         actions,
         timeRemainingMs: roundClock.remainingMs,
         isRoundOver: roundClock.isOver,
         sceneObjective: deriveSceneObjective({
             snapshot: game.snapshot,
             localPlayerId: game.participation === 'player' ? game.playerId : undefined,
-            primedAction: selection.primedAction
+            primedAction
         }),
         planning: game.snapshot?.tournament?.status !== 'cancelled' && game.snapshot?.phase === 'planning' &&
             !!player && !player.escaped && !player.defeated,
@@ -101,42 +119,53 @@ export function useRelicTurn(
     };
 }
 
-function useRelicTurnSelection(game: RelicHuntersRuntime.Connection): RelicTurnSelection {
-    const [draft, setDraft] = useState<ActionDraft>({ kind: 'search' });
-    const [primedAction, setPrimedAction] = useState<RelicActionInput | undefined>();
+function useRelicTurnSelection({ snapshot, playerId, ...game }: RelicHuntersRuntime.Connection): RelicPlanSelection {
+    const [choice, setChoice] = useState(NO_CHOICE);
+    const [primed, setPrimed] = useState(false);
     const [roomId, setRoomId] = useState<string | undefined>();
-    const currentRoomId = game.snapshot?.players.find((player) => player.playerId === game.playerId)?.roomId;
+    const currentRoomId = snapshot?.players.find((player) => player.playerId === playerId)?.roomId;
     useEffect(() => {
-        setPrimedAction(undefined);
-    }, [currentRoomId, game.snapshot?.phase, game.snapshot?.round]);
-    const identityKey = JSON.stringify([
-        game.roomId,
-        game.playerId,
-        game.participation,
-        game.snapshot?.createdAtEpochMs
-    ]);
+        setPrimed(false);
+    }, [currentRoomId, snapshot?.phase, snapshot?.round]);
+    const identityKey = JSON.stringify([game.roomId, playerId, game.participation, snapshot?.createdAtEpochMs]);
     const [previousIdentityKey, setPreviousIdentityKey] = useState(identityKey);
     if (identityKey !== previousIdentityKey) {
         // Re-render before effects: an already-expired new round must not submit the old draft.
         setPreviousIdentityKey(identityKey);
-        setDraft({ kind: 'search' });
+        setChoice(NO_CHOICE);
         setRoomId(undefined);
-        setPrimedAction(undefined);
+        setPrimed(false);
+    }
+    const round = snapshot && toRelicRoundKey(snapshot);
+    if (choice.sentForRound !== round && playerId && snapshot?.submittedPlayerIds.includes(playerId)) {
+        // Another of the hunter's sessions can have planned this round.
+        setChoice((current) => ({ ...current, sentForRound: round }));
     }
     const prime = (action: RelicActionInput) => {
         playUiSound('select');
-        setDraft(action);
-        setPrimedAction(action);
+        setChoice(({ sentForRound }) => ({ action, sentForRound: sentForRound === round ? round : undefined }));
+        setPrimed(true);
         if (action.kind === 'move' && action.targetRoomId) {
             setRoomId(action.targetRoomId);
         }
     };
-    return { draft, primedAction, roomId, setRoomId, prime };
+    return {
+        draft: choice.sentForRound === undefined || choice.sentForRound === round
+            ? choice.action
+            : RELIC_DEFAULT_ACTION,
+        primed,
+        roomId,
+        setRoomId,
+        prime,
+        planSent: (action) => setChoice({ action, sentForRound: round }),
+        planRefused: () =>
+            setChoice((current) => current.sentForRound === round ? { ...current, sentForRound: undefined } : current)
+    };
 }
 
 interface RelicTurnActionsInput {
     readonly game: RelicHuntersRuntime.Connection;
-    readonly selection: RelicTurnSelection;
+    readonly selection: RelicPlanSelection;
     readonly viewModel: RelicGameViewModel;
     readonly enableAmbient: () => void;
 }
@@ -153,14 +182,18 @@ function useRelicTurnActions({ game, selection, viewModel, enableAmbient }: Reli
         if (!game.snapshot) {
             return 'interrupted';
         }
-        const action = toSelectedRelicAction(selection.draft, selection.roomId, viewModel);
+        const action = viewModel.selectedAction;
         setLockedAction(action);
+        selection.planSent(action);
         playActionSound(action.kind);
         enableAmbient();
         // A submission cut off by a disconnection has no answer, and the round clock sends it again.
         const result = await game.submitAction(action, toRelicPlannedRound(game.snapshot));
         if (result !== 'interrupted') {
             answeredAtMonotonicMs.current = performance.now();
+        }
+        if (result === 'refused') {
+            selection.planRefused();
         }
         return result;
     };
@@ -179,7 +212,7 @@ function useRelicTurnActions({ game, selection, viewModel, enableAmbient }: Reli
             }
         },
         continueReview,
-        selectKind: (kind) => selection.prime(toSelectedRelicAction({ kind }, selection.roomId, viewModel)),
+        selectKind: (kind) => selection.prime(toRelicAction(kind, selection.roomId, viewModel)),
         selectMove: (targetRoomId) => selection.prime({ kind: 'move', targetRoomId }),
         selectSteal: (targetPlayerId) => selection.prime({ kind: 'steal', targetPlayerId }),
         cycleTarget: (direction) => cycleRelicTarget(selection, viewModel, direction)
@@ -191,24 +224,21 @@ function isWithinCommandEcho(answeredAtMonotonicMs: number | undefined): boolean
     return answeredAtMonotonicMs !== undefined && performance.now() - answeredAtMonotonicMs < COMMAND_ECHO_MS;
 }
 
-function toSelectedRelicAction(
-    draft: ActionDraft,
+/** Pressing an action selects a target with it, which the page shows at once. */
+function toRelicAction(
+    kind: RelicActionKind,
     selectedRoomId: string | undefined,
-    viewModel: RelicGameViewModel
+    { moveTargets, stealTargets }: RelicGameViewModel
 ): RelicActionInput {
-    const selectedRoom = selectedRoomId && viewModel.moveTargets.includes(selectedRoomId)
-        ? selectedRoomId
-        : undefined;
-    if (draft.kind === 'move') {
-        return {
-            kind: draft.kind,
-            targetRoomId: draft.targetRoomId ?? selectedRoom ?? viewModel.moveTargets[0]
-        };
+    switch (kind) {
+        case 'move':
+            return { kind, targetRoomId: moveTargets.find((roomId) => roomId === selectedRoomId) ?? moveTargets[0] };
+        case 'steal':
+            return { kind, targetPlayerId: stealTargets[0]?.playerId };
+        case 'search':
+        case 'escape':
+            return { kind };
     }
-    if (draft.kind === 'steal') {
-        return { kind: draft.kind, targetPlayerId: draft.targetPlayerId ?? viewModel.stealTargets[0]?.playerId };
-    }
-    return { kind: draft.kind };
 }
 
 function cycleRelicTarget(
@@ -216,7 +246,7 @@ function cycleRelicTarget(
     viewModel: RelicGameViewModel,
     direction: -1 | 1
 ): void {
-    const action = toSelectedRelicAction(selection.draft, selection.roomId, viewModel);
+    const action = viewModel.selectedAction;
     if (action.kind === 'move' && viewModel.moveTargets.length > 1) {
         const index = Math.max(0, viewModel.moveTargets.indexOf(action.targetRoomId ?? ''));
         const targetRoomId =
