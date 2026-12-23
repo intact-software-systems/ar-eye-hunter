@@ -1651,3 +1651,20 @@ and it has no status list.
   `online-host-loss.spec.ts` also misses its 14.5 s limit for a new host on this
   machine: 3 of 8 runs on `main`, 2 of 8 with #1263, mean 14.2 and 14.0 s. No CI
   job runs it.
+- A receipt count that is lost and not counted as lost, which no path of this
+  repository's server was found to reach (D1232). An ACK written ahead by a
+  recipient the head names never sent commits after the head opened and after
+  the server's `not-sent` record read no row; the `not-sent` loses its insert
+  to a row it should have replaced and answers `repeated`. Shown with real
+  PostgreSQL transactions, 3 of 3 runs. Such a receipt ends `timed-out` either
+  way; only its outside-audience list lacks the recipient. The server's own
+  fan-out cannot reach it, since a row's audience never holds a never-sent
+  recipient. A rule added with `router.proxy(...)`, or a handler's
+  `context.proxy`, publishes the same message id to a freshly read audience
+  and might; that is read in the code, not shown. The fix, built, reviewed and
+  dropped for want of a case: after a lost write
+  `ALReceiptRecord.writeConfirmation` reads the head beside the row and answers
+  `conflict` when `isReplacedByConfirmation` holds, with no new write; it still
+  needs a test that an ordinary `not-sent` that loses its write stays
+  `repeated`. With no head at the re-read the loss cannot be told from a
+  genuine ACK.
