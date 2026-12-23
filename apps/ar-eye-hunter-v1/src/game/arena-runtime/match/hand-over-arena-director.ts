@@ -69,10 +69,10 @@ export async function handOverArenaDirector(input: HandOverArenaDirectorInput): 
     input.signal.throwIfAborted();
     const held = input.readSnapshot();
     const refusalAfterHold = readArenaHandOverRefusal(input, own);
-    if (refusalAfterHold !== undefined || !held?.match) {
+    const others = readArenaOtherPlayers(rallar.rooms.state().currentRoom, own.sessionId);
+    if (refusalAfterHold !== undefined || !held?.match || !others) {
         return refusalAfterHold ?? 'kept';
     }
-    const others = readArenaOtherPlayers(rallar.rooms.state().currentRoom, own.sessionId, input.timers.nowMs());
     const holding: ArenaHolding = { input, matchId: held.match.matchId, revision: held.revision, others };
     const successor = await waitForArenaHolder(holding, deadlineAtMs);
     if (!successor) {
@@ -94,8 +94,8 @@ export async function handOverArenaDirector(input: HandOverArenaDirectorInput): 
 
 /**
  * What a director that cannot hand its room over does: release it when it no longer directs or is alone in it, keep it
- * when its page moved to another room or the room's succession does not let it appoint another session; none when it
- * can hand over.
+ * when its page moved to another room, holds no server time to tell who is present, or the room's succession does not
+ * let it appoint another session; none when it can hand over.
  */
 function readArenaHandOverRefusal(
     input: HandOverArenaDirectorInput,
@@ -108,7 +108,11 @@ function readArenaHandOverRefusal(
     if (!room || !isSameGroupRef(room.group, input.roomRef)) {
         return 'kept';
     }
-    if (readArenaOtherPlayers(room, own.sessionId, input.timers.nowMs()).length === 0) {
+    const others = readArenaOtherPlayers(room, own.sessionId);
+    if (others === undefined) {
+        return 'kept';
+    }
+    if (others.length === 0) {
         return 'released';
     }
     const role = room.members.find((member) => member.principalId === own.principalId)?.role;

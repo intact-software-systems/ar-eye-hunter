@@ -34,6 +34,14 @@ export const roomBrowserTest = test.extend<RoomBrowserFixtures>({
     }
 });
 
+/** Sets the page's device clock this far ahead of the server's, or behind it when negative, before it first loads. */
+export async function setDeviceClockAhead(page: Page, aheadMs: number): Promise<void> {
+    await page.addInitScript((offsetMs) => {
+        const systemNow = Date.now;
+        Date.now = () => systemNow() + offsetMs;
+    }, aheadMs);
+}
+
 /** Owns one player's independent graphics process, timing capture and exported context trace. */
 export async function useIsolatedRoomPage(
     browser: Browser,

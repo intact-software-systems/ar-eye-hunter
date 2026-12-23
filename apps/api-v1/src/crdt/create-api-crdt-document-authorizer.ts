@@ -6,6 +6,7 @@ import type {
 } from '@shared/api/client-types.ts';
 import { DEFAULT_STATE_WORKSPACE_ID } from '@shared/api/state-types.ts';
 
+import { CRDT_DOCUMENT_ACCESS_DENIED_CODE } from '@shared-server/rallar-system/crdt/mutation/crdt-append-rejection.ts';
 import type {
     CrdtMutationAuthorityDecision,
     CrdtMutationPublicationAuthority,
@@ -285,5 +286,5 @@ function allowed(publicationAuthority: CrdtMutationPublicationAuthority): CrdtMu
 }
 
 function denied(): CrdtMutationAuthorityDecision {
-    return { allowed: false, code: 'authorization-scope-denied', publicationAuthority: null };
+    return { allowed: false, code: CRDT_DOCUMENT_ACCESS_DENIED_CODE, publicationAuthority: null };
 }

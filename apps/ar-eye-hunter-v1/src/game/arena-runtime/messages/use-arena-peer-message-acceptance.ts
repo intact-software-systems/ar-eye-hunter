@@ -54,7 +54,7 @@ export function useArenaPeerMessageAcceptance(input: ArenaPeerMessageAcceptanceI
     const acceptPeerShot = useCallback((reception: ArenaPeerShotReception) => {
         const { message, roomRef, peerId, isCurrent } = reception;
         if (
-            !isCurrent() || !isCurrentArenaPlayerSession(peerId, input.nowMs()) ||
+            !isCurrent() || !isCurrentArenaPlayerSession(peerId) ||
             message?.protocol !== GAME_PROTOCOL || message.kind !== 'director-shot-accepted' ||
             !message.roomRef || typeof message.roomRef.applicationId !== 'string' ||
             typeof message.roomRef.workspaceId !== 'string' || typeof message.roomRef.groupId !== 'string' ||
@@ -72,7 +72,7 @@ export function useArenaPeerMessageAcceptance(input: ArenaPeerMessageAcceptanceI
 
 function acceptArenaMotion(input: ArenaPeerMessageAcceptanceInput, reception: ArenaMotionReception): void {
     const { peerId, message, isCurrent } = reception;
-    if (!isCurrent() || !isCurrentArenaPlayerSession(peerId, input.nowMs()) || message.protocol !== GAME_PROTOCOL) {
+    if (!isCurrent() || !isCurrentArenaPlayerSession(peerId) || message.protocol !== GAME_PROTOCOL) {
         return;
     }
 

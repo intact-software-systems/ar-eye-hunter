@@ -44,6 +44,7 @@ describe('RallarGameDirectorRelayRuntime', () => {
             readSnapshot,
             rallar: toTestDouble<RallarGameRallarFacade>({
                 director: toTestDouble<RallarGameRallarFacade['director']>({ createRelay }),
+                deadlineAfter: (durationMs) => Date.now() + durationMs,
                 session: () => toTestDouble<NonNullable<ReturnType<RallarGameRallarFacade['session']>>>({ sessionId: 'local' }),
                 rooms: toTestDouble<RallarGameRallarFacade['rooms']>({
                     state: () =>

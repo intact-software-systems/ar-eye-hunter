@@ -35,6 +35,8 @@ export namespace BrowserRoomRealtimeRuntime {
             input: RallarRealtimeJsonSendInput<T>
         ): Promise<readonly RallarRealtimeSendResult[]>;
         onJson<T>(laneId: string, listener: RallarRealtimeListener<T>): RallarUnsubscribe;
+        /** Whether the room removed or banned the member behind the peer, whose connection another room can keep. */
+        isRevokedRoomPeer(roomRef: GroupRef, peerId: string): boolean;
     }
 
     export interface TargetInput<T> {
@@ -63,10 +65,15 @@ export class BrowserRoomRealtimeRuntime {
 
     create<T>(defaults: RallarRoomRealtimeJsonDefaults): RallarRoomRealtimeJsonChannel<T> {
         const laneId = this.input.resolveLaneId(defaults.laneId);
+        const memberListeners = new WeakMap<RallarRealtimeListener<T>, RallarRealtimeListener<T>>();
         return {
             send: async (data, options: RallarRoomRealtimeJsonSendOptions<T> = {}) =>
                 await this.send(defaults, data, options),
-            on: (listener) => this.input.onJson<T>(laneId, listener),
+            on: (listener) => {
+                const memberListener = memberListeners.get(listener) ?? this.toMemberListener(defaults, listener);
+                memberListeners.set(listener, memberListener);
+                return this.input.onJson<T>(laneId, memberListener);
+            },
             status: (options: RallarRoomRealtimeTransportOptions = {}) => {
                 const room = this.requireRoom(defaults, options, 'read room realtime status');
                 return this.input.rtc.roomStatus(room, {
@@ -83,6 +90,20 @@ export class BrowserRoomRealtimeRuntime {
                     timeoutMs: options.timeoutMs ?? defaults.waitTimeoutMs,
                     minReadyPeers: options.minReadyPeers ?? defaults.minReadyPeers
                 });
+            }
+        };
+    }
+
+    /** A lane carries no room, so a peer another shared room keeps connected still reaches the room that removed it. */
+    private toMemberListener<T>(
+        defaults: RallarRoomRealtimeJsonDefaults,
+        listener: RallarRealtimeListener<T>
+    ): RallarRealtimeListener<T> {
+        return async (message) => {
+            const room = this.resolveRoom(defaults, {});
+            const roomRef = room ? this.input.resolveRoomRef(room) : undefined;
+            if (!roomRef || !this.input.isRevokedRoomPeer(roomRef, message.peerId)) {
+                await listener(message);
             }
         };
     }

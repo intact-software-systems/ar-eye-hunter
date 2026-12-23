@@ -6,7 +6,7 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import type { RemotePlayer } from '../../arena-contracts.ts';
 import type { DirectorAttemptSource, DirectorAttemptState } from '../arena-connection-contracts.ts';
-import { isArenaPlayerSession, isCurrentArenaSpectator } from '../arena-participation.ts';
+import { isCurrentArenaSpectator, keepsArenaPlayerSession } from '../arena-participation.ts';
 
 export interface ArenaSessionSubscriptionsInput {
     readonly attemptDirectorAppointment: (source: DirectorAttemptSource) => Promise<void>;
@@ -39,7 +39,7 @@ export function startArenaSessionSubscriptions(input: ArenaSessionSubscriptionsI
                 const snapshot = input.arenaSnapshotRef.current;
                 if (snapshot) {
                     const players = snapshot.players.filter((player) =>
-                        isArenaPlayerSession(state.currentRoom, player.sessionId, input.nowMs())
+                        keepsArenaPlayerSession(state.currentRoom, player.sessionId)
                     );
                     if (players.length !== snapshot.players.length) {
                         const next = { ...snapshot, players };
@@ -48,9 +48,7 @@ export function startArenaSessionSubscriptions(input: ArenaSessionSubscriptionsI
                 }
                 input.setRemotePlayers((previous) =>
                     new Map(
-                        [...previous].filter(([sessionId]) =>
-                            isArenaPlayerSession(state.currentRoom, sessionId, input.nowMs())
-                        )
+                        [...previous].filter(([sessionId]) => keepsArenaPlayerSession(state.currentRoom, sessionId))
                     )
                 );
                 input.setRooms(state.rooms);

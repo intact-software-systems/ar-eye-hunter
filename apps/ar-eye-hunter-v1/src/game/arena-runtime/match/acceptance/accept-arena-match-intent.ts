@@ -42,7 +42,7 @@ export async function acceptArenaMatchIntent(
     envelope: RallarGameEnvelope<GameRealtimeMessage>
 ): Promise<void> {
     if (
-        !input.isCurrentNetworkGeneration(generation) || !isCurrentArenaPlayerSession(envelope.senderId, input.nowMs())
+        !input.isCurrentNetworkGeneration(generation) || !isCurrentArenaPlayerSession(envelope.senderId)
     ) {
         return;
     }

@@ -113,6 +113,19 @@ describe('Relic Hunters web API client', () => {
         await expect(fetchRelicSnapshot('room-1')).rejects.toThrow('Failed to load expedition: not a Relic snapshot');
     });
 
+    it.each([
+        ['a command the server cannot read', 400, 'Invalid relic command', 'The game is being updated. Wait a minute, then reload the page.'],
+        ['another bad request', 400, 'Invalid x-request-id', 'Failed to send expedition command: 400 {"error":"Invalid x-request-id"}'],
+        ['a rate limit', 429, 'Too many requests', 'Failed to send expedition command: 429 {"error":"Too many requests"}']
+    ])('names %s', async (_case, status, error, message) => {
+        writeSession(session());
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error }), { status })));
+
+        await expect(
+            sendRelicCommand({ gameId: 'room-1', command: joinCommand(), requestId: '11111111-1111-4111-8111-111111111111', sessionId: 'alice-session' })
+        ).rejects.toThrow(new Error(message));
+    });
+
     it('distinguishes a durable refusal from an uncertain transport failure', async () => {
         writeSession(session());
         const responses = [

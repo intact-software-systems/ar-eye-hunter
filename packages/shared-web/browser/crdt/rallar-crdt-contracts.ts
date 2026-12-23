@@ -73,6 +73,8 @@ export type RallarCrdtFacadeOptions = Readonly<{
     data: RallarDataFacade;
     readDefaults?: () => RallarCrdtFacadeDefaults | undefined;
     readTransport?: () => RallarCrdtMessageTransport | undefined;
+    /** The signed-in account's client id; none while nobody is signed in. */
+    readClientId?: () => string | undefined;
     /**
      * The topic policy the page read at its last connect, kept through a disconnect and a logout, whose update topic may
      * declare a payload limit; none before the page has read one.
@@ -105,10 +107,11 @@ export interface RallarCrdtUpdateRefusal {
 /**
  * Each mutation method answers `Right` with the update envelope when the edit was applied, also when its send was
  * deferred, failed on a carrier for a reason that can pass, or was refused later; such an update is pending and is
- * listed in `failedPendingUpdates()` once a send fails for good. `Left` means the edit was not applied. The call
- * rejects when the edit cannot be built, protected or applied, and nothing of it is kept; it also rejects when the
- * document's own local store, the tab broadcast or a metrics sink fails after the edit was applied, and then the edit
- * is applied, pending and listed failed as retryable, so the caller must not make it again.
+ * listed in `failedPendingUpdates()` once a send fails for good or the server refuses it for now. `Left` means the
+ * edit was not applied. The call rejects when the edit cannot be built, protected or applied, and nothing of it is
+ * kept; it also rejects when the document's own local store, the tab broadcast or a metrics sink fails after the
+ * edit was applied, and then the edit is applied, pending and listed failed as retryable, so the caller must not
+ * make it again.
  */
 export type RallarCrdtDocument<
     TValue extends RallarCrdtJsonValue,

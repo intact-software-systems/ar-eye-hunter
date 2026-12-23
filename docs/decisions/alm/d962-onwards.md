@@ -2242,7 +2242,7 @@ Record, verbatim from the source:
 ### D1033
 
 - Date: 2026-11-28
-- Status: In force; amended by D1214
+- Status: In force; amended by D1214, D1232
 - Question: Does the confirmation-row exception cover all three paths: an ACK, a recipient's
   outside-audience NACK of a server publication, and the server's own `not-sent` record?
 - Options: as asked, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), entry `alm-receipt-record/confirmation-row`.
@@ -2323,7 +2323,7 @@ Record, verbatim from the source:
 ### D1037
 
 - Date: 2026-11-29
-- Status: In force; amended by D1214
+- Status: In force; amended by D1214, D1232
 - Question: The two confirmation writes entered by a notice from another instance or by a socket
   opening are incoming: are they covered by the confirmation-row exception?
 - Options: as asked, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), entry `alm-receipt-record/confirmation-row`.
@@ -5678,7 +5678,7 @@ option texts were the drafted options with their costs. The shortened wording sh
   precise sample; the older layout so keeps its open overlap.
 - Not corrected here: a player whose device is ahead by more than what is left of the presence lease
   (120 s by default) can still go silent in a game match, because the match judges the lease by the
-  device's clock. That gets its own pull request. The other comparisons the search found, in the
+  device's clock. That is corrected by D1206. The other comparisons the search found, in the
   games and on the server, are listed in the pull request.
 - Unchanged: the page's cached room snapshots live 60 s of elapsed device time, so a device clock
   that jumps ahead by more than 60 s expires them at once.
@@ -5723,7 +5723,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1117
 
 - Date: 2026-12-18
-- Status: In force; amended by D1138
+- Status: In force; amended by D1138, D1232
 - Question: Readiness plan item 41 (R28): a handler or a batch that holds a work claim past the
   10 s lease has its row run again, and its own outcome is dropped. How should the ALM work loop
   keep the claims it still holds? Seven questions were put, one at a time, and three more after the
@@ -7518,6 +7518,101 @@ option texts were the drafted options with their costs. The shortened wording sh
   `docs/rallar-alm-limits.md`
 - Source: #1210.
 
+### D1206
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: completes D1166, whose "not corrected here" names this fault.
+- Question: Relic Hunters and AR Eye Hunter judged server times (presence leases, the end of a
+  round, the director's heartbeat) by the device's own clock, so a player with a wrong clock was
+  taken for absent, or their plan was sent early or late. What decides, and what does a page do
+  while it does not know the server's time?
+- Options: none were put to the maintainer; the coordinating session decided it on their behalf.
+- Decision: presence in a match has three answers, `present`, `absent` and `unknown`. A lease is
+  judged by the latest possible server time. `unknown` decides nothing: nobody is removed, no role
+  changes and no hand-over starts.
+- As built, one owner answers it for the games on the shared match code:
+  `readRallarGameSessionParticipation` (`packages/shared-web/game/match/rallar-game-participation.ts`).
+  The server clock is a required input and no game keeps an offset of its own. Grumpy Town judges its
+  own leases, by server time already.
+- Not corrected here, for D1207 in AR Eye Hunter, measured in a browser with one clock wrong: a hit is
+  refused when two players' clocks differ by more than 1.5 s (10 of 10 hits counted at 1.0 s, none at
+  1.7 s, and the shooter is not told). The match time and the pickups' end come from the host's clock:
+  a page 10 s ahead shows 0:00 for the last 10 s, skips its own time out after a kill and collected no
+  pickup. The tournament page is off in the same way. The election of a director
+  (`packages/shared-web/game/director/election.ts`) compares reports stamped by two devices: with one
+  clock 20 s off both pages elect themselves, and the server refuses the second. The heartbeat's age in
+  the diagnostics drawer uses the device's clock. The match start is not affected.
+- Also not corrected: a page whose clock runs fast cannot schedule a session that starts soon
+  (`packages/shared-react/scheduled-sessions-panel.tsx`).
+- Source: the coordinating session, 2026-12-23, under the maintainer's delegation; #1264.
+
+### D1209
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: follows from D1206 and D1171.
+- Question: what should a Relic Hunters round do when the page loses the server's time in the middle
+  of it? A hidden tab ends its connection, and its server clock with it.
+- Options: count on by elapsed device time; send nothing until the server's time is back; let the
+  server end the round. They were put to the coordinating session, not to the maintainer.
+- Decision: the live server time alone decides. Without it the page shows no countdown, sends no plan
+  by itself and does not offer "Resolve Timed-Out Round". The plan of a hidden tab goes out just after
+  the player returns, once, for its own round. Until then the round waits for it, unless a player
+  resolves it by hand; that plan then does not count, and the text at the button says so.
+- First decided and built the other way: the page counted on by elapsed time and sent the plan while
+  hidden, 60.4 s into a 60 s round. With #1265 (D1171) a disconnected page sends no command, and the
+  clock's end ends the connection in the same step, so the count could decide nothing any more. It was
+  removed before the merge.
+- Measured, one run each with a really hidden tab, in seconds from the start of planning: on `main`
+  (`6618b58f`) the tab was shown again at 104.3 and round 2 began at 117.1; on this change, 99.8 and
+  107.4. The wait for a hidden player came with #1265; D1171 did not rule on it.
+- As built, the countdown, the automatic plan, the round's repair and the button share one reading,
+  `readRelicRoundClock` (`apps/relic-hunters-v1/src/game/runtime/read-relic-round-clock.ts`).
+- A round that the server ends by itself would also cover a hidden or closed tab. It is in the backlog.
+- Source: the coordinating session, 2026-12-23, under the maintainer's delegation; #1264.
+
+### D1212
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: follows from D1209.
+- Question: a Relic Hunters plan did not say which round it was for, so one that reached the server
+  after its round had ended counted in the next round. How should it be kept out? And how should the
+  change go live, since page and server must match?
+- Options for the first: "the plan names its round", or the page asks the server for the round before
+  it sends. They were put to the coordinating session, not to the maintainer.
+- Decision, the first: the plan names its round. `submit-action` carries a required `round`, taken
+  from the snapshot the plan was made on and kept when the plan is sent again. The server's rules
+  refuse a plan for any other round as an ordinary refusal, on the same AppInbox path and with no new
+  database write.
+- Added later the same day by the coordinating session: the plan also names its game, `plannedGameId`,
+  because a late plan for round 1 was applied to round 1 of the next game after a reset or a rematch.
+  It goes in here since page and server change together anyway.
+- Decision, the second: ruled by the maintainer, 2026-12-23, word for word: "#1264 (Relic Hunters)
+  makes every plan name its round. Without it, a plan that arrives late can count in the next round; a
+  test proved this on the old code. The page and the game server must match, and you update the game
+  server by hand. While they differ, no plan is accepted: the player gets an error after about 32
+  seconds and can submit again. Pages that are already open work again after a reload once both sides
+  are new. How should it go live?" Options: "In one step (Recommended)": "I merge only when you're
+  ready. As soon as the new page is live, you update the game server with the script at a quiet time.
+  In between, nobody can plan. How long the script takes hasn't been measured. No old form stays in
+  the code."; "In two steps": "First a server that also accepts plans without a round, then the page,
+  then a small pull request that makes the round required. Nobody is interrupted, but it needs two
+  server updates and keeps the old form for a while, which you normally don't want." Answer: "In one
+  step (Recommended)".
+- As built, a refusal by the rules ends the automatic repeats of a plan; any other failure is tried
+  again. Over the live connection a refusal for membership or for a closed room comes after the receipt
+  and is not published, so the page takes that plan as accepted.
+- As built, a plan still waiting in the server's inbox when the server is updated ends as a malformed
+  command after one attempt, with the game unchanged. That hunter loses one plan and is not told.
+- As built, over the live connection the page cannot tell this refusal from a server that does not
+  answer, because the router answers a payload its topic's check refuses with `no-route`, which means
+  "try again". So the page names an update only as a possibility. Over HTTP it can tell, and says so.
+- Source: the coordinating session, 2026-12-23, under the maintainer's delegation, for the first; the
+  maintainer in person, 2026-12-23, by a question card of the coordinating session, relayed by it, for
+  the second; #1264.
+
 ### D1129
 
 - Date: 2026-12-20
@@ -7876,6 +7971,47 @@ option texts were the drafted options with their costs. The shortened wording sh
   `refresh-state-heartbeat-http.test.ts`.
 - Source: the coordinating session, 2026-12-23, which gave the id; #1263.
 
+### D1231
+
+- Date: 2026-12-23
+- Status: In force. Decided by the coordinating session under delegation, not by the maintainer.
+- Question: on a slow connection a player's round in Grumpy Town pauses with "Connection paused" although
+  nobody left. A page renews its presence in a room, but drops the answer when another member's change
+  arrives first. What should it keep from an overtaken answer?
+- Cause: a renewal that changes nothing but the lease raises no revision and sends no delta, so the renewed
+  lease reaches the page only in the answer to its own request. A room director's renewal does raise the
+  group revision, and its delta carries only the director's session. When that delta arrives first, the
+  answer is older than the held snapshot and was dropped whole. After several such answers in a row the
+  page's own lease ends in its cache while the server still has it. Grumpy Town's director renews about
+  once a second and its lease is 11 s.
+- Decision: an overtaken answer still gives its later session leases to the held snapshot, each only when
+  the session is in the held snapshot with the same content otherwise. Everything else in the held snapshot
+  stays: a member that left, was removed, reconnected or started to drain after the answer does not come
+  back. No server change and no change to what is sent.
+- Not taken: every active session's lease in each delta. It would make every director renewal carry every
+  member, for a fact the page is already told.
+- Measured in Grumpy Town, two players, one minute of play a run, all traffic over WS, the delay on the
+  guest only:
+
+  | Code                | Round trip | Runs with a pause, without / with | Runs in which the guest's lease ended, without / with |
+  | ------------------- | ---------- | --------------------------------- | ----------------------------------------------------- |
+  | `main` at a5148bdd0 | 400 ms     | 4 of 10 / 0 of 10                 | 4 of 10 / 0 of 10                                     |
+  | #1268 at 7a7c8f019  | 600 ms     | 11 of 12 / 1 of 12                | 11 of 12 / 0 of 12                                    |
+
+  `main` refuses a clock answer slower than 500 ms, so a 600 ms player cannot sign in there. The one pause
+  left lasted 1 s and has another cause: agreement messages of the host that never reached the guest.
+- Who it can reach: a room whose members' renewals raise its revision more often than an answer takes, with
+  a short `groupPresence` lease. Grumpy Town and Dropworks (lease 15 s, renewal every 2.5 s) set such a
+  policy; Dropworks was not measured. AR Eye Hunter has a director too and the default lease of 120 s,
+  which leaves far more room.
+- Limit, as before this entry: a full room snapshot at a later revision still replaces the held one with its
+  own, possibly older, leases. The next heartbeat answer brings the later lease back.
+- Code and tests: `adoptGroupSnapshotsFromHeartbeat` in
+  `packages/shared-web/browser/state-cache/group-heartbeat-snapshot-adoption.ts`,
+  `toGroupSnapshotWithLaterLeases` in `packages/shared/repository/group-state-snapshot-revision.ts`;
+  `packages/tests/shared-web/state-cache/browser-group-authority-retention.test.ts`.
+- Source: the coordinating session, 2026-12-23, which gave the id; first seen by the session of #1268.
+
 ### D1131
 
 - Date: 2026-12-21
@@ -8125,6 +8261,18 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: `tests/playwright/grumpy-town/online-responsiveness.spec.ts`.
 - Source: the coordinating session's message of 2026-12-23 to the working session; #1244.
 
+### D1244
+
+- Date: 2026-12-23
+- Status: In force
+- Question: when does a page close its peer connection to a member the server removes from the room?
+- Decision: at once, when the member's row in the room snapshot turns to `removed` or `banned`. The 15-second grace stays for every other cause: a drop, a reload, a member that leaves, a new layout. Decided by the coordinating session under delegation.
+- When the member's page is still present in another shared room, the connection stays by the ordinary rules. The room that removed the member delivers nothing more from it to its `realtime.room(...)` listeners until it admits it again. Media, `realtime.onJson(...)`, `realtime.onBinary(...)`, targeted channels and call channels belong to the connection, not to a room, and go on.
+- A removal counts once, in the first reconcile pass after it: a later drop or departure from another room gets the ordinary grace. So does a member that was removed, admitted again and removed again while this page was out of the room.
+- Reason: the room snapshot already tells a removal from an absence, so nothing on the server changes.
+- Code and tests: `packages/shared/services/group-dial/revoked-room-peers.ts`, `packages/shared/services/group-dial/retained-peer-connections.ts`, `packages/shared-web/browser/realtime/browser-room-realtime-runtime.ts`, `packages/tests/shared/web-rtc-group-manager-removed-member.test.ts`, `packages/tests/shared-web/realtime/browser-room-realtime-runtime.test.ts`
+- Source: the coordinating session's message of 2026-12-23.
+
 ### D1201
 
 - Date: 2026-12-23
@@ -8219,7 +8367,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1138
 
 - Date: 2026-12-22
-- Status: In force; amended by D1146
+- Status: In force; amended by D1146, D1232
 - Other entries: amends D1117 (rulings 8 to 10, the 60 s hold ceiling and the renewal a row's
   end refuses, now let only a claim still running lapse; a finished claim is released at that
   renewal), D1098 (the batch's end still writes one release; a renewal may write one or two before it)
@@ -8914,10 +9062,75 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Design an answer
   first (Recommended)".
 - Reason, as the chosen option gives it: the option's own text above.
-- Code and tests: `docs/rallar-crdt-guide.md` now says which refusals are answered. The behaviour
-  is unchanged: `compute-crdt-mutation-outcome.ts`.
-- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
-  relayed by it.
+- Second question, 2026-12-23, with the tested proposal: "When the server refuses a shared-document
+  edit because the player may not make it, should the page be told? A tested answer is ready. It goes
+  only to the player who sent the edit and says the same whether or not the document exists."
+- Its options, word for word, in the order shown:
+  - "Answer it (Recommended)": "The page lists the edit as failed and tries again at the next sync.
+    An edit that names another account is refused for good. Room edits by outsiders and spectators
+    still show only as pending."
+  - "Answer it, and show room refusals too": "The same, plus a further change so that the document
+    also lists edits the room check refuses. Not built or measured yet."
+  - "Keep it silent": "Nothing changes. An app can't tell a refused edit from a slow one, and edits
+    that name another account stay accepted."
+- Second decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Answer it
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `compute-crdt-mutation-outcome.ts` answers the refusal without the document's
+  metadata, `compute-crdt-outbox-writes.ts` addresses the answer to the sending session, in the
+  AppInbox transaction; `browser-crdt-durable-catch-up.ts` keeps the edit pending and lists it as
+  failed. Tests: `crdt-command-and-outbox-invariants.test.ts`, `crdt-app-inbox-atomicity.test.ts`,
+  `rallar-crdt.test.ts`; recipe `api-v1-crdt-client-scopes-self-registered`.
+- Source: the maintainer's answers of 2026-12-22 and 2026-12-23 to question cards of the coordinating
+  session, relayed by it.
+
+### D1185
+
+- Date: 2026-12-22
+- Status: In force
+- Question: may a shared-document edit name an account other than its sender in its own text? (A
+  summary, not a card's own words.)
+- Options: not recorded.
+- Decision: the coordinating session, 2026-12-22, under the maintainer's delegation: "refuse an edit
+  whose body names someone other than the authenticated sender, room and app documents, undo/redo's
+  second name included", built together with the answer of D1182. The maintainer's second answer in
+  D1182 covers it: "An edit that names another account is refused for good."
+- Reason: not recorded.
+- Rulings while building it: the refusal is `invalid-update`, which is final, because sending the
+  same edit again can't succeed. An edit may leave its author out. The page now names the signed-in
+  client id in an undo or redo; it named its replica id before, so an undo or redo of a page loaded
+  before the change is refused until that page reloads.
+- Limits: updates that pages send each other over RTC do not pass the server, and a name inside an
+  encrypted edit is not visible to it.
+- Code and tests: `compute-crdt-mutation.ts`; `crdt-command-and-outbox-invariants.test.ts`; recipe
+  `api-v1-crdt-room-self-registered`.
+- Source: a message of the coordinating session, 2026-12-22.
+
+### D1246
+
+- Date: 2026-12-23
+- Status: In force
+- Question: does the page really drop a pending shared-document edit when the server answers
+  `rate-limited` or `storage-failed`, and what is lost? (A summary, not a card's own words.)
+- Options: not recorded.
+- Decision: the coordinating session, 2026-12-23: "If it is real: red test, smallest fix (keep and
+  retry as you did for the refusal)".
+- Reason: not recorded.
+- Evidence, one API process on PostgreSQL and two browsers in one room, with a limit of 5 edits a
+  minute and 8 edits at once: 5 were stored and 3 refused. The author kept seeing all 8, with nothing
+  pending, and a sync a minute later sent nothing. A later edit was stored, but the other page never
+  showed it, because it depends on the refused ones; the author's own new device did not show it
+  either. With the change, the sync sent the 3, and every page showed all 9 edits (2 of 2 runs).
+- How likely: no rate limit is set by default, and then no edit was refused (200 at once, 2 runs). At a
+  limit of 60 a minute, 100 edits at 4 a second lost 40; at 600, none. No path was found that answers
+  an edit `storage-failed`; the page treats it the same because the server's contract marks both
+  retryable.
+- Limits: the page resends when the application calls `sync()`, not by itself, and a backlog larger
+  than the limit takes several, a minute apart. An edit refused for
+  good, for example over a size limit, still keeps the page's later edits from other pages (2 of 2
+  runs); that is not changed here.
+- Code and tests: `browser-crdt-durable-catch-up.ts`; `rallar-crdt.test.ts`.
+- Source: a message of the coordinating session, 2026-12-23.
 
 ### D1143
 
@@ -9234,7 +9447,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1147
 
 - Date: 2026-12-22
-- Status: In force
+- Status: In force; amended by D1232
 - Other entries: D831 (the ruling "Measure first, then decide (Recommended)" this one follows),
   D770 and D779 (the earlier record of the receipt record's direct writes; D770's `end` is ruled
   here, its `open` is not).
@@ -9482,7 +9695,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1214
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; amended by D1232
 - Other entries: amends D770, D779, D830 (the `open`, put off there, is ruled here), D833, D1033 and D1037 (the count
   on a cluster notice and on a socket opening joins the confirmation row's exception); supersedes D835, which said what
   followed for the `open` until a ruling.
@@ -9490,7 +9703,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   `open` stay a direct write on its two incoming paths, and may its count be written directly on the two paths that had
   no ruling, a notice from another server and a socket opening?
 - Options: as asked, word for word, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md),
-  entry `alm-receipt-record/open-head` and the last ruling of entry `alm-receipt-record/confirmation-row`.
+  entry `alm-receipt-record/open-head` and the ruling "Cluster notice and socket opening (D1214)" of entry
+  `alm-receipt-record/confirmation-row`.
 - Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Allow it as an exception (Recommended)",
   then "Add both to the exception (Recommended)". Worded by the implementing session, not said by the maintainer: both
   writes stay as they were, outside AppInbox, under a store that stays `under-review`. A failed `open` and a failed
@@ -9513,6 +9727,39 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/shared-server/integration/postgres/ws-receipt-record-cluster.test.ts`.
 - Source: the maintainer's answers of 2026-12-23 to two question cards of the coordinating session, relayed by it. The
   evidence is section 13 of `plans/active/app-inbox-direct-writes-review.md`. The id was given by the coordinating
+  session.
+
+### D1232
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: amends D770 and D779 (the store itself is ruled here), D833, D1033, D1037 and D1214 (the count's
+  exception no longer ends when ALM is feature-complete), and D846, D1117, D1138, D1147 and D1214 (the store they leave
+  `under-review` is `approved`).
+- Question: two, asked the same day on two cards, each as "This writes outside AppInbox": what should the state of the
+  store `alm-receipt-record` be, and, now that it is approved, should the confirmation row's approval still end when ALM
+  is declared feature-complete?
+- Options: as asked, word for word, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md),
+  the `review` of entry `alm-receipt-record` and the ruling "The end at feature-complete (D1232)" of entry
+  `alm-receipt-record/confirmation-row`.
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Approve it, second path (Recommended)",
+  then "Remove that end (Recommended)". Worded by the implementing session, not said by the maintainer: the store is on
+  the transport admission path beside the inbound and outbound admission stores, for the rows and paths its registry
+  entry lists. Its three exceptions stay with their conditions. No production code and no write changed.
+- What the approval brings with it: the path's rule text names a receipt's head and confirmation rows, the contract test
+  runs for the store in memory and on PostgreSQL, and the registry lists where the store departs from AppInbox's rules,
+  each by an answer the maintainer had already given: a lost count is not retried (D834), the ended work row comes before
+  the terminal receipt's outbox row, and results are answered from stored rows. The rule text also says, in the
+  implementing session's words, that the path allows that second intermediate row, that the lost count is the receipt
+  record's alone, and that this store is built on memory and PostgreSQL only, not on IndexedDB.
+- Reason, as the chosen options give it: the options' own text, in the registry.
+- Code and tests:
+  `packages/shared/alm/receipt-record/al-receipt-record.ts`,
+  `packages/tests/shared/alm/transport-admission-path/transport-admission-path-contract.ts`,
+  `packages/tests/shared-server/integration/postgres/transport-admission-path-contract.test.ts`,
+  `packages/tests/repo/direct-write-check/direct-write-registry.test.ts`.
+- Source: the maintainer's answers of 2026-12-23 to two question cards of the coordinating session, relayed by it. The
+  evidence is section 14 of `plans/active/app-inbox-direct-writes-review.md`. The id was given by the coordinating
   session.
 
 ### D1158
@@ -9859,6 +10106,56 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it.
 
+### D1195
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1159 and D1160, on the WS server's ordering and the limits page; neither rules this.
+- Question: "the server can admit message 2 before 1, asks for 1, and both arrive once and in order; the cell fails on the asking."
+- Options, word for word as put:
+  - (a) "Allow a request that names a message really sent, if it is answered and both arrive once and
+    in order (my recommendation: it tests what the user gets)."
+  - (b) "Send the messages one after the other's admission. Drawback: the cell sends them together on
+    purpose, so a slow machine cannot refill the bucket (2 a second) before the third, which must be
+    refused. Spacing them can make that refusal fail to come."
+  - (c) "Keep it strict: nothing changes and a rare red gate stays."
+- Decision: (a), by the orchestrating session under the maintainer's delegation of 22 December; the
+  maintainer can change it. It is for the conformance cell `ordered-track-rate`, on its three carriers.
+- Clarified by the same session, 2026-12-23: "a gap request is answered when a resend was committed, or
+  when the sender skipped it because the original had arrived (proved by the receiver's confirmation,
+  not by the sender's assumption). It must still fail when nothing was resent and nothing arrived, so
+  keep one test for that. The receiver's once-and-in-order check stays."
+- What the cell now claims: the sender admits no gap NACK about the track, or only ones that ask for
+  sequences 1 and 2, with one admitted `committed`, a repair of the cell's type dispatched, and both
+  sends that may be asked for ended `acknowledged` by the hop that asked; the receiver reads exactly
+  three copies, at sequences 1, 2 and 3 in arrival order, and omits nothing. A request for a message
+  never sent, a request with no repair, a skipped repair of a message nobody confirmed, a duplicate and
+  a wrong order each fail it. Until now the cell did not read the arrivals' order.
+- Why the repair's own commit is not claimed: when the original 1 arrives before the repair runs, its
+  ACK has ended the message and the commit is `not-attempted`. An expired message and one without a
+  route state the same, so the acknowledgement decides. It is asked after a committed resend too.
+- Not proved by the cell: which message a repair was for, or that the request rather than a timer raised
+  it. Over `ws` the acknowledgement is the WS server's, the hop that asked; that the receiving page got
+  the message is that page's own claim.
+- Reason, as the option gives it: it tests what the user gets.
+- Evidence: 40 local runs on `main` and 40 on #1245, over `ws` on PostgreSQL, held 0 requests. Hosted,
+  1 failure, at #1245's a0e7809b3, against 40 older jobs that passed, in an incomplete listing. That
+  job's own cause is inferred, not observed.
+- Evidence with the server made to hold message 1 until it had admitted 2, the real cell over `ws` in
+  browsers. With a long hold (the resend arrives first) the old rule failed 2 of 2 at the job's own
+  step, `sender-no-gap-nack`. With holds of 0, 20 and 60 ms (the original arrives first) a rule that
+  asks for a committed repair failed 5 of 6, and this rule passed 9 of 9.
+- Evidence with the receiving page made to hold message 1 the same way, over RTC, with holds of 0, 20
+  and 60 ms: the page asked for 1 in every run. This rule passed 9 of 9 over `rtc` and 9 of 9 over
+  `rtc-with-ws-fallback`; the old rule failed 3 of 3 on each, at `sender-no-gap-nack`. The hooks are
+  not kept.
+- Code and tests: `nackMissingFromSeq` and `nackMissingThroughSeq` on the `control-admission` event,
+  `seq` on a received copy, `toAnsweredGapRequestCommands`
+  (`conformance/alm/alm-conformance-repair-waits.ts`) and the cell;
+  `packages/tests/shared-test/alm-conformance-ordered-track-rate-gap-request.test.ts` runs the cell's
+  claims on each case.
+- Source: the orchestrating session's question and answer of 2026-12-23; #1233, #1245.
+
 ### D1165
 
 - Date: 2026-12-22
@@ -10020,6 +10317,51 @@ Card G, a dead tab's message, asked on its own after the six:
 - What stands behind the card: the runs were on `28084e2e` or `683485b4`, both before #1262, by the session that made them. Room sizes, run on the planner with no delay measured and the director as source: in a room of 4 nobody is behind another player, in a room of 5 three are, in a room of 15 thirteen. That AR Eye Hunter's movement updates go this way, and the player limits of the four games, were read in code.
 - Code and tests: none changed. The limits entry "A relay that only loses its API connection" in `docs/rallar-alm-limits.md` holds the figures.
 - Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it.
+
+### D1236
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: amends D794, which made `ws` required; accepts, for `rtc` and `rtc-with-ws-fallback`, what D702's second condition asks and D1196 keeps for runs before the page change.
+- Question: as the coordinating session relayed it from its question card: "Should the full ALM delivery tests be required before a merge for direct connections between players, and for direct connections with the server as backup? Today they are required only for the connection through the server. The other two already run on ready pull requests that can affect them, but nothing waits for them. You wanted to decide after #1237 had been through some runs: five have finished, all green. Since the test page became the production page, 24 runs on main have finished: direct failed 1, direct with backup 0. In 7 pull request runs neither failed. The one failure is a known fault that is not fixed: after a page reload, the connection formed too late (30 seconds). Green does not mean the ordering faults are gone: a faster page hides them."
+- Options, in the order shown:
+  - "Require both (Recommended)": Ten green runs in a row are there for both. The other half of your rule, a known cause for every failure, is not: at least three failures from before the page change have none, and one can no longer be looked up. You would accept those as they are. From then on, a failed required test may be re-run only once its cause is written down. The longest job takes 34 minutes, against 24 for the longest one measured in the gate today. A false stop costs 16 to 34 minutes plus the wait for a machine.
+  - "Require only the backup one": Direct with the server as backup becomes required: no failure in 31 runs, 34 minutes. It also has old failures without a known cause, which you would accept. Direct alone stays observed until the reload fault is fixed. The point in the 1.0 plan stays open for direct.
+  - "Keep both observed": Nothing changes and no pull request waits longer. A fault in direct connections is then seen only after the merge or if someone reads the result. The point in the 1.0 plan stays open for both.
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Require both (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- What it accepts: the failures of both carriers from before the production page that have no known cause stand as they are. Known when asked: `hand-over-left-out` in run 48685049090, whose events are gone, and one `hand-over-mid-stream` in run 51235832324, both over the fallback; one `checkpoint-recovery` in run 48823651055 over `rtc`. Many older `rtc` reds of `buffered-track-drains` and `relayed-gap-renewal` are matched to their cause by the cell's name, not by their events.
+- After the ruling: the question's figures were true when it was asked. Minutes later run 51336451332 (`a5148bdd0`), already under way then, finished red over the fallback: `edge-order-reload` waited in vain to see the room head, which the reloaded page had already applied (`sender-reload-head-applied`). The cause was read from the run's events the same day: a race in the lane's own wait, which starts reading after the update it waits for, not a fault of the product. On the production page that makes 25 finished `main` runs, `rtc` red in 1 and the fallback red in 1, with `rtc` at 21 green in a row and the fallback at none.
+- What it adds: a failed job of the required full scope is re-run only once the failure's cause is written down. How "written down" is read was not asked; the coordinating session decided it under its delegation, 2026-12-23: the pull request's description states the run's number, what was read in its events, and the cause or the matching ledger entry; "not known" does not allow a re-run by itself; one re-run per red; the ledger entry follows in the same pull request's next push, or in the next plan update at the latest.
+- Chosen by the sessions that built it, not asked: the fallback runs as two legs split by family, as D735 and D736 split `rtc` and `ws`, so the longest leg is about 22 minutes by estimate and not 34; and the observation workflow starts on no pull request, because the gate runs all it ran there.
+- What stands behind the card: the run counts are from the results of the lane's jobs and their logs. The ledger command could not finish where they were counted, because the network there refuses some of GitHub's artifact hosts.
+- Code and tests: `.github/workflows/release-gate.yml` (`alm-full`), `.github/workflows/alm-conformance-observation.yml`, `packages/tests/repo/alm-observation-workflow.test.ts`.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it.
+
+### D1241
+
+- Date: 2026-12-23
+- Status: In force; documents only, ordered by the coordinating session. No question was put to the maintainer, who can change it.
+- Question: over `ws`, an application that states its own `seq` and goes on past a send its track's rate refused stops its stream, untold. The API reference said to send the refused one again with the same `seq`, and not what happens otherwise. What do the documents say?
+- Options: none were listed.
+- Decision: the API reference, the guide and the limits page warn of it. No code changes.
+- Reason: found while the evidence of #1298 was collected; it needs no outage and no loss.
+- Evidence: #1298, item A2, runs of 2026-12-23 at `a5148bdd0`. In the stored track the server stood at 3, held 6 to 20 and asked for 4 to 5 eighteen times. A send that skips numbers states no predecessor (`isALOutboundSequenceSkippingHead` in `packages/shared/alm/outbound/admission/sequencing/to-al-outbound-origin-ordering.ts`), so the server keeps its own gap rule.
+- Database writes outside AppInbox: none.
+- Source: the coordinating session's message of 2026-12-23, which gave the id; #1298.
+
+### D1242
+
+- Date: 2026-12-23
+- Status: In force; documents only, ordered by the coordinating session. No question was put to the maintainer, who can change it.
+- Other entries: D1221, whose limit it completes for `ws`.
+- Question: over `ws`, does a `receiver` receipt that reads `acknowledged` cover a member who was away, and is that member told?
+- Options: none were listed.
+- Decision: the guide and the limits page say that it covers only the members present when the message was admitted, also where that is nobody but the sender, and that over `ws` the returning application was told `gave-up`. No code changes.
+- Reason: D1221's runs were over `rtc`, where the returning application is told nothing; the limits page said `ws` was not run.
+- Evidence: #1298, item B3, 4 runs of 4 at `a5148bdd0`, the receiver out for 5 s. Read in the database: the audience stored with messages 7, 13 and 14 names both sessions; with 8, 10 and 12, which the receiver never got, the sender's alone. With a receipt the server kept a receipt record for the first three, expecting the receiver, and none for the others. The receiver was told `gave-up` for 8 to 12.
+- Database writes outside AppInbox: none.
+- Source: the coordinating session's message of 2026-12-23, which gave the id; #1298.
 
 ### D1179
 
@@ -10339,3 +10681,70 @@ Card G, a dead tab's message, asked on its own after the six:
   by the orchestrator.
 - Publication: the maintainer allowed the push and the draft pull request in the implementing session on
   2026-12-23. That was a permission to publish, not a ruling on this question.
+
+### D1239
+
+- Date: 2026-12-23
+- Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026;
+  the maintainer can change it
+- Other entries: D1240 (whether 1.0 has a repair)
+- Question: after a page crashes and returns, a direct connection can take 13 to 18 s to come back. A
+  repair was built: a connection that replaces one with an unanswered offer makes an offer itself. Its
+  last version made one other case worse than `main`. Is it shipped?
+- Options: "C. Drop repair 1. The 17 s wait after a crash stays"; the others were to ship the repair with
+  "never more lost than main in the same case, and 0 in the crash return", chosen first and then failed,
+  or to "Require 0 lost everywhere", which was not tried.
+- Decision: dropped. The orchestrator set the bar, "never more lost than main in the same case, 0 in the
+  crash return in the browser, and no old page worse than main. Prove those three before publishing; if
+  one fails, C, no further patch", and after the second proof failed: "C it is".
+- Reason: a late offer from the other page's old connection, 1 ms after this page's new dial, while the
+  other page still reads its connection as connected. `main` linked in 0.19 to 0.26 s in 5 of 11 runs and
+  not within 60 s in 6 of 11. The repair took 30.1 s in 6 of 6. Measured with two real connection services
+  in one Chromium page, not in the full app.
+- A correction: the 30 s in that case was first accepted on the statement that `main` never links there.
+  That rested on 2 runs a timing and was wrong.
+- What stays on `main`: the entry on a crashed page's direct connection in
+  [the limits page](../../rallar-alm-limits.md#carriers).
+- What was measured afterwards: in 270 page returns (210 in the ALM lane on `main`, 60 local) no two
+  offers crossed. That says little about the repair, which adds offers `main` does not make. The slow
+  returns were 1 in the lane and 9 local, all 9 a crash with an immediate return where the returned page
+  waits for the other's offer. About 7 s of those 11 s is a wait in our own code.
+- Whether 1.0 has a repair is D1240. The design for a later one, the full table of cases and every
+  shape that failed are in
+  [`rtc-newer-connection-replaces-old.md`](../../../plans/active/rtc-newer-connection-replaces-old.md).
+- Code and tests: none changed.
+- Database writes outside AppInbox: none.
+- Source: the orchestrator's messages of 2026-12-23 to the implementing session. The id was given by the
+  orchestrator.
+
+### D1240
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1239 (the repair that was dropped)
+- Question: "Should ALM 1.0 have a repair for how slowly a direct connection comes back after a page crashes
+  and returns at once? Measured on main: 17 of 29 such returns took about 11 seconds, and in 5 of 33 returns
+  after 11 seconds away it took about 17.6 seconds. Ordinary reloads are fine: 0 of 70 were slow, and 1 of
+  210 returns in the ALM tests. Meanwhile, from the games' code and not yet seen in a game: in Relic Hunters
+  and AR Eye Hunter another player's movement can stand still, while shots, hits and commands still go
+  through the server. Dropworks and Grumpy Town also send movement through the server, but some of it can be
+  lost at the start."
+- Options:
+  - "State it as a limit (Recommended)": "No code changes for 1.0. The text says that after a crash a direct
+    connection can take about 11 to 18 seconds to come back, and what still works meanwhile. #1295 already
+    contains this, with the design for a later repair. The ALM test for direct connections can still fail from
+    it now and then; its cause is written down."
+  - "Try the small repair": "When the browser reports the connection as lost and the other page is back in the
+    room, it is replaced at once. Expected about 5 seconds instead of 11; calculated, not tried. A trial comes
+    first, and it is built only if no case becomes worse than on main. The rarer 17 seconds stay."
+  - "Build the larger rule": "A connection attempt from a newer page always replaces the old connection. It
+    aims at the rarer 17 seconds. The last repair of this kind made one case worse and was dropped. Network
+    outages must be measured first, and it does not help while the other player has an older page open."
+- Decision: "State it as a limit (Recommended)".
+- Reason: not recorded beyond the option's text.
+- Code and tests: none changed. The limit is under [Carriers](../../rallar-alm-limits.md#carriers); the design
+  for a later repair is in
+  [`rtc-newer-connection-replaces-old.md`](../../../plans/active/rtc-newer-connection-replaces-old.md).
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-23 to the orchestrator's question, relayed by it word for word;
+  #1295.
