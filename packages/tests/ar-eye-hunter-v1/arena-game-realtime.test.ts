@@ -790,6 +790,8 @@ describe('arena game realtime acceptance and egress', () => {
         await act(async () => config?.onIntent?.(intent));
 
         expect(events).toEqual([shot, shot]);
+        expect(arena.current?.remoteShots.map((remote) => remote.shot.sessionId), 'the director is shown the shot')
+            .toContain('peer-1');
         expect(snapshots).toEqual([]);
         expect(arena.current?.arenaSnapshot).toEqual(before);
     });

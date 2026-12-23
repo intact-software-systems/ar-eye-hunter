@@ -34,6 +34,8 @@ interface ArenaIntentOwner {
     readonly match: ArenaRallarGameMatchHandle;
 }
 
+type ArenaShotEvent = Extract<GameRealtimeMessage, { kind: 'director-shot-event' | 'director-shot-accepted'; }>;
+
 export async function acceptArenaMatchIntent(
     input: ArenaMatchRuntimeInput,
     generation: number,
@@ -50,6 +52,7 @@ export async function acceptArenaMatchIntent(
     if (!match || !roomId || !roomRef || !isSameGroupRef(envelope.roomRef, roomRef)) {
         return;
     }
+    const owner: ArenaIntentOwner = { input, generation, roomId, match };
     const message = envelope.payload;
     if (message.protocol === GAME_PROTOCOL && message.kind === 'player-hand-over-answer') {
         if (message.sessionId === envelope.senderId) {
@@ -58,7 +61,7 @@ export async function acceptArenaMatchIntent(
         return;
     }
     if (isArenaShotIntentFromSender(message, envelope.senderId)) {
-        await match.publishEvent({
+        await acceptArenaShotIntent(owner, {
             protocol: GAME_PROTOCOL,
             kind: 'director-shot-event',
             shot: message.shot
@@ -66,10 +69,16 @@ export async function acceptArenaMatchIntent(
         return;
     }
     if (isArenaAcceptedShotFromSender(message, envelope.senderId)) {
-        await match.publishEvent(message);
+        await acceptArenaShotIntent(owner, message);
         return;
     }
-    await acceptArenaStateIntent({ input, generation, roomId, match }, envelope);
+    await acceptArenaStateIntent(owner, envelope);
+}
+
+/** The director's own page shows the shot here: a published event reaches only the other pages. */
+async function acceptArenaShotIntent(owner: ArenaIntentOwner, shot: ArenaShotEvent): Promise<void> {
+    owner.input.acceptDirectorOutput(shot, () => isCurrentArenaIntentOwner(owner));
+    await owner.match.publishEvent(shot);
 }
 
 /**
