@@ -38,6 +38,17 @@ and it has no status list.
     `src/db`, `src/group-state`, `src/main.ts` and `prisma/`.
 
   Open: whether a rollout should depend on the test selection at all.
+- The games server updates itself right after the Relic Hunters page is live, when code it runs changed
+  (D1247). Start only after `Deploy Hetzner Games` has worked at least twice by hand on the real server.
+  - It rolls out the commit the page was deployed from, not each merge: a newer merge can replace a
+    waiting deployment.
+  - `deploy.yml` can call the same workflow. A failed rollout is a red run that names the earlier commit.
+  - It does not help with a change that makes the server refuse the old page's plans, as #1264 did. For
+    that, the server accepts both forms for one release.
+- A shared-document edit the server refuses for good (for example over `maxUpdateBytes`, unset by
+  default) keeps the page's later edits from other pages, because they depend on it: 2 of 2 runs with
+  a 3,000-byte limit, also after a sync and one more edit. Left as a recorded limit (D1246). Idea, not
+  tested: remove the refused edit from the author's page, so that later edits no longer depend on it.
 - The server ends the round of a casual Relic Hunters expedition itself when its time is over.
   Today such a round ends when every plan is in, or when a player presses "Resolve Timed-Out Round". A
   hidden tab sends its plan only after the return (D1209) and a closed tab sends none, so the others
@@ -45,6 +56,15 @@ and it has no status list.
   leave time after the deadline. A page sends its plan by itself only when the round is certainly
   over, and a plan that arrives after the server ended the round is refused. A tournament has that
   race today; how often a plan is lost in it is not measured.
+- No CI job type-checks `apps/relic-hunters-v1/tests`. A check finds 29 real errors in 12 files (counted
+  2026-12-23): `relic-planning-ai` 7, `relic-hunters-runtime` 5, `send-relic-ws-command` 3,
+  `subscribe-relic-hunter-events` 3, `send-relic-planning-request` 2,
+  `subscribe-relic-round-transitions` 2, `rallar-game-authority-adapter` 2, and one each in
+  `lighting-presets`, `relic-tab-return`, `scene-movement`, `relic-scene-lifecycle` and
+  `relic-scene-startup`. Fix them, then add the folder to a type check that CI runs.
+- AR Eye Hunter's director hand-over before a page reload is bounded by 20 s on the device's clock
+  (`hand-over-arena-director.ts`), so a clock set back meanwhile lengthens it. The same timers stamp
+  `startedAtEpochMs`, so changing them is not a one-line fix.
 - The WebSocket router answers a payload that can never pass (invalid JSON, or refused by its topic's
   check) with `no-route`, which a page treats as "try again". A refused Relic Hunters plan so looked
   like a silent server: the player was told after 32.3 s and 32.4 s (one run each, #1264).
@@ -1513,13 +1533,6 @@ and it has no status list.
   would not remove the need for the capture's `released` answer, since a
   publisher can still lapse, be released or be retired between a discovery and
   its capture.
-- One session's older socket on another API instance. When a newer connection of
-  the session commits on one instance, nothing closes an older socket the
-  session has on another, and it still receives messages addressed to the
-  principal: 2 of 2 runs, measured 2026-12-22 on two instances with PostgreSQL,
-  not published. The later fix: the instance holding the older socket closes it
-  when the newer connect commits. Not urgent, frequency not measured (D1137,
-  #1224).
 - A logout does not end a session connected over HTTP (D1193, #1224). It stays
   active, in its rooms too, until it expires, 24 h by default; it keeps no
   access. The fix is one for all three forms of the HTTP connect. Logout knows
@@ -1535,6 +1548,24 @@ and it has no status list.
   hash, which takes 44 to 51 of them on an idle machine (6 runs, 2026-12-23), so
   a slower hash fails it: seen on `main` and on #1224 in one container. The fix:
   bound the wait by time.
+- A room that lapses from the browser's cache is never reported. `rooms.state()`
+  reads as no room 60 s after the last snapshot (`BROWSER_STATE_CACHE_TTL_MS`),
+  and `rooms.onChange` says nothing until another cache change emits: on `main`
+  an archived room was gone from `state()` at 60.0 s and from `onChange` at
+  72.4 s; after an API restart that ended the page's connection, `onChange` said
+  nothing in the 70 s watched (4 runs, 2026-12-23). The browser caches set no
+  `deleteExpiredIntervalMs` (`initialise-browser-cache-repositories.ts`); the
+  server's do. D1202's trial tries that setting, game by game.
+- AR Eye Hunter holds a guest's shots for some seconds after a reconnect,
+  because the director's state still counts as stale
+  (`use-arena-combat-actions.ts`, `!director.isFresh`). Two runs with D1200:
+  shots at 2.4 and 6.2 to 6.7 s were dropped, the one at 9.9 s was sent; without
+  it, 7.0 s dropped and 10.0 s sent (2026-12-23). The test tries a shot about
+  every 3.5 s. The cause was not looked for.
+- Relic Hunters reads its expedition's snapshot before it re-enters the same
+  room, and decides nothing from it there (`changeFromCheckedRoom` in
+  `change-relic-room.ts`). It is part of the about one second longer that D1200
+  states after a 25 s outage. What leaving it out would save is not measured.
 - A browser cleanup sweep that observes another context's reset of an ALM
   database leaves the next connect's stores reporting `restored`, not
   `storage-reset`. The sweep's open reports the reset under the database name
@@ -1641,6 +1672,9 @@ and it has no status list.
   expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
   was not traced. A repair keeps the row's existing end on a rewrite, and starts
   with a red test.
+- `connect()` and `start()` ignore, without a word, options that differ from
+  those of the connection they join (`session-connection-lifecycle.ts`): custom
+  `dataChannelLanes` are lost when another operation connected first (D1213).
 - Grumpy Town pauses for the players who stayed when an absent one returns.
   After the old host's outage ended, the other two pages showed "Connection
   paused" for 6.2 to 7.8 s at the longest (4 of 4 runs on `main` 2eb95672d, 25 s

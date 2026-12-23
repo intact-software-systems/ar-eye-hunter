@@ -1,6 +1,6 @@
 import { validateJsonMessageSize, type JsonMessageRejection } from '../api/json-message-validation.ts';
 import { ExpectedConnectionHolds } from './expected-connection-holds.ts';
-import { CONNECTION_REPLACED_CLOSE } from './is-connection-replaced-close.ts';
+import { CONNECTION_REPLACED_CLOSE, REPLACEMENT_NOT_OPEN_CLOSE } from './is-connection-replaced-close.ts';
 
 export interface WebSocketServerCallbacks {
     onConnection?: (ctx: ConnectionContext) => void;
@@ -93,6 +93,13 @@ export namespace JsonWebSocketServer {
         readonly observedAtEpochMs?: number;
     }
 
+    /** A newer connection of an id, registered here or held by another process. */
+    export interface Replacement {
+        readonly generationVersion: number;
+        /** Whether its socket is open: only then may the page of the connection it replaces stay away. */
+        readonly isOpen: boolean;
+    }
+
     export interface ConnectionGeneration {
         readonly generationId: string;
         readonly generationStartedAtEpochMs: number;
@@ -182,7 +189,7 @@ export class JsonWebSocketServer {
     }
 
     /** Whether the connection registered under this id is as new as this generation version, or newer. */
-    isOvertaken(id: string, generationVersion: number): boolean {
+    private isOvertaken(id: string, generationVersion: number): boolean {
         const registered = this.generationVersions.get(id);
         return registered !== undefined && generationVersion <= registered;
     }
@@ -315,6 +322,20 @@ export class JsonWebSocketServer {
 
         this.closeContext(ctx, code, reason);
         return true;
+    }
+
+    /** Closes the connection registered under this id as replaced, unless it is as new as the replacement, or newer. */
+    closeReplacedConnection(connectionId: string, replacement: JsonWebSocketServer.Replacement): void {
+        const ctx = this.connections.get(connectionId);
+        if (ctx !== undefined && !this.isOvertaken(connectionId, replacement.generationVersion)) {
+            const close = replacement.isOpen ? CONNECTION_REPLACED_CLOSE : REPLACEMENT_NOT_OPEN_CLOSE;
+            this.closeContext(ctx, close.code, close.reason);
+        }
+    }
+
+    /** The version each registered connection came with, by connection id, as it stands now. */
+    getGenerationVersions(): ReadonlyMap<string, number> {
+        return new Map(this.generationVersions);
     }
 
     private closeContext(ctx: ConnectionContext, code?: number, reason?: string): void {

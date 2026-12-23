@@ -2,16 +2,21 @@ import type { SubscribeViewRecovery } from '@shared-web/browser/api/subscribe-vi
 import type { RallarMessage, RallarMessageTransport } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import { matchesRallarMessageSelector, normalizeRallarMessageSelector } from '@shared-web/browser/messages/rallar-message-selectors.ts';
 import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
+import type { RallarRoomPresenceRestoreEvent } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 
-export class ViewPushBrowser implements SubscribeViewRecovery.Browser {
+export class ViewPushBrowser implements SubscribeViewRecovery.RoomBrowser {
     private readonly frames = new SynchronousNotifications<RallarMessage<ApiJsonValue>>((error) => {
         throw error;
     });
     private readonly lifecycle = new SynchronousNotifications<RallarWsLifecycleEvent>((error) => {
+        throw error;
+    });
+
+    private readonly returns = new SynchronousNotifications<RallarRoomPresenceRestoreEvent>((error) => {
         throw error;
     });
 
@@ -29,6 +34,10 @@ export class ViewPushBrowser implements SubscribeViewRecovery.Browser {
     };
     readonly ws: SubscribeViewRecovery.Browser['ws'] = {
         onLifecycle: (listener) => this.lifecycle.subscribe(listener).unsubscribe
+    };
+
+    readonly rooms: SubscribeViewRecovery.RoomBrowser['rooms'] = {
+        onPresenceRestore: (listener) => this.returns.subscribe(listener).unsubscribe
     };
 
     readonly session: () => AuthSession | undefined;
@@ -51,6 +60,10 @@ export class ViewPushBrowser implements SubscribeViewRecovery.Browser {
             receivedAtEpochMs: 1,
             reply: () => Promise.reject(new Error('Invalidation has no reply'))
         });
+    }
+
+    returnTo(roomRef: RallarRoomPresenceRestoreEvent['roomRef']): void {
+        this.returns.publishLatest({ roomRef, status: 'restored', error: undefined });
     }
 
     close(code: number): void {

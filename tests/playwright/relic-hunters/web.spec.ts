@@ -13,6 +13,7 @@ import type { RelicCommand, RelicPublicSnapshot } from '../../../packages/relic-
 import {
     createGroupSnapshot,
     initBrowserTestTransport,
+    RELIC_ROOM_LINK,
     restoreAuthenticatedSession,
     session,
     startRelicBrowserBackend
@@ -279,7 +280,7 @@ test('captures core lobby layouts at desktop and mobile viewports', async ({ pag
     });
 
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto('/');
+    await page.goto(RELIC_ROOM_LINK);
     await page.getByRole('button', { name: 'Register' }).click();
     await page.getByLabel('Username').fill('alice');
     await page.getByLabel('Display name').fill('Alice');
@@ -310,7 +311,7 @@ test('keeps large-screen side menus reachable', async ({ page }) => {
         window.localStorage.setItem('auth.session', JSON.stringify(storedSession));
     }, session);
 
-    await page.goto('/');
+    await page.goto(RELIC_ROOM_LINK);
 
     const menu = page.getByRole('navigation', { name: 'Side panel sections' });
     await expect(menu.getByRole('button', { name: 'Rooms' })).toBeVisible();
@@ -349,7 +350,7 @@ test('shows the roster mismatch after recovering an expedition', async ({ page }
         relicSnapshot: { ...createRelicSnapshotWithPlayers(2), adminPlayerId: 'alice-session' }
     });
 
-    await page.goto('/');
+    await page.goto(RELIC_ROOM_LINK);
     await page.getByRole('button', { name: 'Register' }).click();
     await page.getByLabel('Username').fill('alice');
     await page.getByLabel('Display name').fill('Alice');
@@ -371,7 +372,7 @@ test('can reset when a joined expedition has lost players', async ({ page }) => 
         relicSnapshot: { ...createRelicSnapshotWithPlayers(2), adminPlayerId: 'alice-session' }
     });
 
-    await page.goto('/');
+    await page.goto(RELIC_ROOM_LINK);
     await page.getByRole('button', { name: 'Register' }).click();
     await page.getByLabel('Username').fill('alice');
     await page.getByLabel('Display name').fill('Alice');
@@ -395,7 +396,7 @@ test('can continue a mismatched expedition without resetting it', async ({ page 
         requests
     });
 
-    await page.goto('/');
+    await page.goto(RELIC_ROOM_LINK);
     await page.getByRole('button', { name: 'Register' }).click();
     await page.getByLabel('Username').fill('alice');
     await page.getByLabel('Display name').fill('Alice');
@@ -419,7 +420,7 @@ test('shows room presence separately and lets the Keeper start with joined hunte
         relicSnapshot: { ...createRelicSnapshotWithPlayers(1), adminPlayerId: 'alice-session' }
     });
 
-    await page.goto('/');
+    await page.goto(RELIC_ROOM_LINK);
     await page.getByRole('button', { name: 'Register' }).click();
     await page.getByLabel('Username').fill('alice');
     await page.getByLabel('Display name').fill('Alice');
@@ -451,7 +452,7 @@ test('joins through request-scoped REST and starts through the connected WS auth
         })
     });
 
-    await page.goto('/');
+    await page.goto(RELIC_ROOM_LINK);
     await page.getByRole('button', { name: 'Register' }).click();
     await page.getByLabel('Username').fill('alice');
     await page.getByLabel('Display name').fill('Alice');
@@ -504,7 +505,7 @@ test('can force-resolve a timed-out round from the browser UI', async ({ page })
         commandSnapshot: createResolvedSearchSnapshot()
     });
 
-    await page.goto('/');
+    await page.goto(RELIC_ROOM_LINK);
     await page.getByRole('button', { name: 'Register' }).click();
     await page.getByLabel('Username').fill('alice');
     await page.getByLabel('Display name').fill('Alice');
@@ -677,7 +678,7 @@ test('room selection primes a move plan without submitting it', async ({ page })
         commandBodies
     });
 
-    await page.goto('/');
+    await page.goto(RELIC_ROOM_LINK);
     await page.getByRole('button', { name: 'Register' }).click();
     await page.getByLabel('Username').fill('alice');
     await page.getByLabel('Display name').fill('Alice');
@@ -710,7 +711,7 @@ test('scene objective panel primes the recommended room action', async ({ page }
         commandBodies
     });
 
-    await page.goto('/');
+    await page.goto(RELIC_ROOM_LINK);
     await page.getByRole('button', { name: 'Register' }).click();
     await page.getByLabel('Username').fill('alice');
     await page.getByLabel('Display name').fill('Alice');
@@ -742,7 +743,7 @@ test('scene objective panel exposes escape when the hunter reaches the exit', as
         commandBodies
     });
 
-    await page.goto('/');
+    await page.goto(RELIC_ROOM_LINK);
     await page.getByRole('button', { name: 'Register' }).click();
     await page.getByLabel('Username').fill('alice');
     await page.getByLabel('Display name').fill('Alice');
@@ -784,7 +785,7 @@ test('shows party coordination and map occupancy for a split party', async ({ pa
         })
     });
 
-    await page.goto('/');
+    await page.goto(RELIC_ROOM_LINK);
     await page.getByRole('button', { name: 'Register' }).click();
     await page.getByLabel('Username').fill('alice');
     await page.getByLabel('Display name').fill('Alice');
@@ -821,7 +822,7 @@ test('resolved search marks the room objective as investigated', async ({ page }
         commandSnapshot: createResolvedStorageSearchSnapshot()
     });
 
-    await page.goto('/');
+    await page.goto(RELIC_ROOM_LINK);
     await page.getByRole('button', { name: 'Register' }).click();
     await page.getByLabel('Username').fill('alice');
     await page.getByLabel('Display name').fill('Alice');
@@ -878,7 +879,7 @@ test('shows the review phase before the director continues to the next turn', as
         }
     });
 
-    await page.goto('/');
+    await page.goto(RELIC_ROOM_LINK);
     await page.getByRole('button', { name: 'Register' }).click();
     await page.getByLabel('Username').fill('alice');
     await page.getByLabel('Display name').fill('Alice');

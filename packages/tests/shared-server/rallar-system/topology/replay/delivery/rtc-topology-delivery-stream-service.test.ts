@@ -190,6 +190,43 @@ describe('RTC topology delivery stream service', () => {
     });
 
     describe('local lease deadline', () => {
+        it('holds no valid lease from the deadline on, before the overdue timer runs', async () => {
+            const timers = createTimers();
+            let nowMs = 0;
+            const scheduler = createScheduler([]);
+            const service = createService({
+                repository: createRepository(),
+                scheduler,
+                timers: { schedule: timers.schedule, nowMs: () => nowMs },
+                healthFailures: []
+            });
+            expect(service.hasValidLease()).toBe(false);
+            await service.start();
+            nowMs = HEARTBEAT;
+            await scheduler.run(HEARTBEAT);
+
+            nowMs = HEARTBEAT + LEASE - 1;
+            expect(service.hasValidLease()).toBe(true);
+            nowMs += 1;
+            expect(service.hasValidLease()).toBe(false);
+        });
+
+        it('holds no valid lease once a renewal was refused, whatever its own clock says', async () => {
+            const scheduler = createScheduler([]);
+            const service = createService({
+                repository: createRepository({ renewStreamLease: async () => ({ status: 'lease-lost' }) }),
+                scheduler,
+                timers: createTimers(),
+                healthFailures: []
+            });
+            await service.start();
+            expect(service.hasValidLease()).toBe(true);
+
+            await scheduler.run(HEARTBEAT);
+
+            expect(service.hasValidLease()).toBe(false);
+        });
+
         it('fences at the last answered renewal send plus the lease when a later renewal never answers', async () => {
             const timers = createTimers();
             const scheduler = createScheduler([]);

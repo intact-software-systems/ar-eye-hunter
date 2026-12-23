@@ -275,7 +275,13 @@ it('continues the shared session head on the WS owner after the RTC owner that m
     writeSession(createTestAuthSession(sessionId, sessionId));
     configureGroupStateSnapshotRepository({ ttlMs: 60_000 });
     setGroupStateSnapshot(createGroupSnapshotFixture({ ...rtc.roomRef, sessionIds: [sessionId] }));
-    const ws = await openRecoveryOwner({ sessionId, principalId: sessionId, faults: createScriptedTransportFaultPort(), beforeOpenDelayMs: 0 });
+    const ws = await openRecoveryOwner({
+        sessionId,
+        principalId: sessionId,
+        faults: createScriptedTransportFaultPort(),
+        beforeOpenDelayMs: 0,
+        ownWsConnectionGeneration: { readKnown: () => `ws-generation-${sessionId}` }
+    });
     const third = createKeyedRoomSend(sessionId, rtc.roomRef, { orderingKey: RESTART_ORDERING_KEY, resourceId: 'three' });
     expect((await ws.service.enqueueOutboxIfAbsent(third)).verdict).toMatchObject({ kind: 'admitted' });
     await ws.drain();
