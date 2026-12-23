@@ -1175,8 +1175,9 @@ also waits for an inbound `effect-drain` whose `promoted` count is above zero (D
 history. `promoted` counts every delivery a batch ran by hand-on, but in this cell the track's in-order copies arrive
 one at a time, so every hand-on the receiver reads is of a buffered release. Over `ws` the WS server is the hop that buffers the track and releases it when seq 2 arrives, so the receiver
 reads the 66 arrivals and no promotion: the server NACKs the gap at each later frame's arrival; those reports are one
-attempt per requester, charged once (D573), so the held seq 2 does not settle `repair-exhausted` and the release
-delivers it. `churn-bounded-tracks` (`rtc`, where the receiver is the one hop that orders a track) closes the sender and
+attempt per requester (D573), and the server asks again while the gap stands, up to its fourth and last request, each a
+new attempt. The default budget of 4 covers them, with none to spare, so the held seq 2 does not settle
+`repair-exhausted` and the release delivers it. `churn-bounded-tracks` (`rtc`, where the receiver is the one hop that orders a track) closes the sender and
 reconnects it with the production count and byte limits and `maxTracks: 560`, since each of its tracks counts in its own
 ledger, sends seq 1 on 280 ordering keys of its own (`alm-rtc-churn-bounded-tracks-{loop.index}`: the cap of 256 and a
 margin) in a `loop` with `intervalMs: 75`, observes the last one `acknowledged`, within its 30 s lifetime, and closes: over `rtc`

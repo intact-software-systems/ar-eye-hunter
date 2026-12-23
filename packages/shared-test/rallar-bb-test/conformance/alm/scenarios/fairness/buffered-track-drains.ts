@@ -62,7 +62,7 @@ const NONZERO_LEADING_DIGITS = 9;
  * D190: seq 2 arrives after the buffered sends of one ordering key, and the receiver delivers them all: seq 3 to 66 on
  * both carriers. The sender's head only moves forward, so the sends leave in order and the transport reorders them: seq
  * 1 opens the receiver's track, seq 2 is held by its message id, the later sends leave, then seq 2 is released. Over
- * `ws` they leave as they are sent, each a pause after the last, below the server's send rate. Over `rtc` they are held
+ * `ws` they leave as they are sent, each a pause after the last, a pace below the server's send rate. Over `rtc` they are held
  * by the type while they are sent, at the runner's pace, and leave together: a browser session gives a gap up 7 to 10.5 s
  * after it opens, so the gap must not open while the sends are paced out: it opens at the release of the later sends
  * and closes one fault command later. A receiver with no position enters a recorded track at its first copy, so seq 1
@@ -70,8 +70,10 @@ const NONZERO_LEADING_DIGITS = 9;
  * acknowledge the later sends before seq 2 arrives, so a receipted send would wait out its ACK retries one after the
  * other. They are bare, without an admission observation each, and paced. Over `rtc` the receiver is the hop that
  * buffered them, so one of its inbound batches states a buffered release it ran by hand-on. The cell runs over both
- * carriers: over `ws` the server NACKs the gap at each later frame's arrival, and every report of the held seq 2 is the
- * same gap, so the sender's one retransmit is charged once and the hold's release delivers it (D573). Over `ws` the
+ * carriers: over `ws` the server NACKs the gap at each later frame's arrival, and those reports of the held seq 2 are
+ * one repair attempt (D573). The gap stands while the sends are paced, so the server asks again, up to its fourth and
+ * last request, each a new attempt: the default budget of 4 covers them, with none to spare, and the hold's release
+ * delivers seq 2. Over `ws` the
  * server is the hop that buffers the track and releases it when seq 2 arrives, so the receiver reads the arrivals and
  * the promotion observation is the RTC receiver's.
  */
