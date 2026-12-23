@@ -689,7 +689,8 @@ admission records it as the `control-admission` outbound diagnostic (outcome, th
 `rejected` or `duplicate` refusal, a NACK's own reason and the track it asks about, a repair's gap request number
 and requester, and how the admission ran) for every control it decides. A control or server receipt that arrives
 while the lane's batch runs is admitted by that batch in a turn (`ALWorkLoop.runInTurn`), between two of its claims:
-after the claim in flight and the expedited claims it took, before its next claim, so its reads and commits never run
+after the claim in flight, the expedited claims it took and at most one due `not-ready` claim it runs again (D1146),
+before its next claim, so its reads and commits never run
 beside a claim the batch runs one at a time. A batch's dequeue group (`runClaimGroup`) is not such a claim: its
 attempts start together when the batch starts and stay in flight beside the turns, so on a lane that admits dequeued
 rows -- the WS server's -- a control still races the grouped rows' commits for the message fence. Turns run oldest
@@ -1856,7 +1857,10 @@ every batch whose page observed a reservation.
 
 One work batch releases every claim it collected in a single queue write, with a disposition
 per entry, run once at the batch's end inside a `finally` so a throwing selection or claim
-cannot strand a reservation. One case writes earlier (D1138): a finished claim that a renewal
+cannot strand a reservation. A claim that answered `not-ready` keeps its row reserved until then, and while the batch
+still has a selected claim to run it runs again once due, one such run between two claims, ahead of the waiting turns
+or behind them; only its last answer is released (D1146). A claim its dequeue group ran does not run again in the
+batch. One case writes earlier (D1138): a finished claim that a renewal
 would let lapse, past its 60 s hold ceiling or refused for its row's end, is released by that
 renewal, those past the ceiling in one write and those refused in one more, and the batch's end
 does not write it again. `releaseDurationMs` measures the batch-end write and those earlier writes with the row
@@ -1916,7 +1920,8 @@ queues on overflow keeps queueing), on WS a socket at or above
 `AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES`, which holds every message, controls
 included. Each such deferral states a `congestion` `defer` diagnostic.
 
-Readiness uses the existing `RETRY` and future `nextTs`: release refunds only the
+A readiness wait that falls due inside its batch runs again there, uncharged, with no queue write (D1146). Otherwise
+readiness uses the existing `RETRY` and future `nextTs`: release refunds only the
 current reservation's attempt, preserving earlier failed attempts. It records neither
 adaptive success nor adaptive failure. Real attempt failures retain their normal
 retry budget. Readiness rechecks are bounded by the original message deadline, and

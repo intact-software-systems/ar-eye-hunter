@@ -180,6 +180,11 @@ abandoned proposals, from a briefly disconnected host, which must retransmit its
 exact outstanding proposal while its appointment and roster remain unchanged.
 Silent host connection loss and suspended host JavaScript now produce a shared
 interrupted outcome after the recovery deadline, including when the host resumes.
+If that host had confirmed a moment the other player never heard confirmed, it accepts
+the round as the other player ended it and gives up that last moment, at most 4.5 seconds
+of play with its points. A player who does not have to catch up keeps what it confirmed.
+This also holds for a round that had already finished on that host's screen: both screens end
+on "Round interrupted" and the winner shown there no longer counts (D1201, a stated limit).
 An old host can return as an observer after two survivors appoint a replacement;
 it cannot preempt the current host merely because its local heartbeat is stale.
 Real two-account browser trials now cover shared fruit/cleanup, a full three-minute
