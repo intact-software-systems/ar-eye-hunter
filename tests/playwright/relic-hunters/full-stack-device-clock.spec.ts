@@ -7,16 +7,16 @@ roomBrowserTest('a hunter whose device clock is 130 s fast plays a round', async
     await setDeviceClockAhead(guest, 130_000);
     await beginExpedition(host, guest);
 
-    await expect(guest.getByRole('button', { name: 'Submit Plan' })).toBeEnabled();
-    await host.getByRole('button', { name: 'Submit Plan' }).click();
-    await guest.getByRole('button', { name: 'Submit Plan' }).click();
+    await submitPlan(guest);
+    await expect(guest.getByText(/Plan locked/).first()).toBeVisible();
+    await submitPlan(host);
 
     await expect(guest.getByRole('region', { name: 'Round review', exact: true })).toBeVisible();
 });
 
 // The planning round lasts 60 s of server time, so this case waits one whole round; each device proves one direction.
 roomBrowserTest(
-    'a device 61 s slow and one 20 s fast both submit their plan when the round ends on the server',
+    'a device 61 s slow and one 20 s fast both plan until the round ends on the server',
     async ({ page: host, guest }) => {
         roomBrowserTest.setTimeout(180_000);
         await setDeviceClockAhead(host, -61_000);
@@ -25,21 +25,29 @@ roomBrowserTest(
         await expect(host.getByRole('button', { name: 'Submit Plan' })).toBeVisible();
         const startedAtMs = performance.now();
 
-        const [slowSeconds, fastSeconds] = await Promise.all(
-            [host, guest].map(async (page) => {
-                await page.getByText(/Plan locked/).first().waitFor({ timeout: 90_000 });
-                return (performance.now() - startedAtMs) / 1_000;
-            })
-        );
+        const ends = await Promise.all([host, guest].map(async (page) => {
+            const review = page.getByRole('region', { name: 'Round review', exact: true });
+            // The hunter whose plan arrives last goes straight to the review.
+            await page.getByText(/Plan locked/).or(review).first().waitFor({ timeout: 90_000 });
+            const planned = (performance.now() - startedAtMs) / 1_000;
+            await review.waitFor({ timeout: 90_000 });
+            return { planned, reviewed: (performance.now() - startedAtMs) / 1_000 };
+        }));
 
-        for (const seconds of [slowSeconds, fastSeconds]) {
-            expect(seconds).toBeGreaterThan(50);
-            expect(seconds).toBeLessThan(70);
+        for (const { planned, reviewed } of ends) {
+            expect(planned).toBeGreaterThan(50);
+            expect(reviewed).toBeLessThan(70);
         }
-        await expect(host.getByRole('region', { name: 'Round review', exact: true })).toBeVisible();
-        await expect(guest.getByRole('region', { name: 'Round review', exact: true })).toBeVisible();
     }
 );
+
+/** A plan submitted while the page still waits for its last command's receipt is not sent, so this waits for that one. */
+async function submitPlan(hunter: Page): Promise<void> {
+    const submit = hunter.getByRole('button', { name: 'Submit Plan' });
+    await expect(submit).toBeEnabled();
+    await expect(hunter.getByText(/^Command [a-z-]+$/)).toHaveCount(0);
+    await submit.click();
+}
 
 async function beginExpedition(host: Page, guest: Page): Promise<void> {
     await registerRelicHunter(host, 'clock-keeper');
