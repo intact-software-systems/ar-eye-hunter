@@ -88,7 +88,8 @@ recovery on WS. Rallar Server remains the only backend; RTC peer traffic needs n
 separate game service. The director relay is for low-rate authority coordination.
 
 Current rates: fixed 30 Hz host rules, at most 20 Hz fresh movement input and live
-host poses, and 10 Hz bounded checkpoint proposals. Live poses reach presentation
+host poses (at most 10 Hz while a recipient needs WS, D1237), and 10 Hz bounded
+checkpoint proposals. Live poses reach presentation
 without waiting for checkpoint agreement; they never commit gameplay outcomes.
 Refresh held state, send neutral on release, and expire input after 250 ms without
 fresh evidence. Idle clients still provide bounded control liveness for proximity interactions.

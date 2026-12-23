@@ -7041,6 +7041,43 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer's answers of 2026-12-22 to two question cards of the coordinating session,
   relayed by it.
 
+### D1237
+
+- Date: 2026-12-23
+- Status: In force. Decided by the coordinating session under delegation, not by the maintainer.
+- Question: when Grumpy Town's players have no direct (RTC) connection, the server never delivers about 17%
+  of the host's checkpoint messages, and a round can pause although nobody left. What should give way?
+- Cause: the server takes 20 sends a second from one player, with a burst of 40 and a floor of 2 a second
+  for each stream, and drops the rest, whatever they carry. A host that sends its poses over WS too offered
+  about 23 a second. With the rate raised in the test server only, nothing was lost.
+- Decision: while a live frame (poses, controls) needs WS for any recipient, live frames go at most every
+  100 ms; with RTC to everyone they keep the 50 ms cadence. Checkpoint messages are never held back. A
+  guest addresses its controls to the host only, since nobody else uses them. The server's limits stay.
+- Not taken: a higher server limit, which the coordinating session ruled out; a new pacing mechanism, since
+  the shared cadence function that Dropworks uses is enough.
+- Measured, everything over WS, no added delay, `main` at a5148bdd0 without and with the change:
+
+  | Players and length     | Host's checkpoint messages lost, before | After      | Confirmed states a second, before / after |
+  | ---------------------- | --------------------------------------- | ---------- | ----------------------------------------- |
+  | 2, three runs of 1 min | 143 of 858                              | 0 of 1,545 | 1.2 to 1.6 / 3.6 to 3.9                   |
+  | 3, three runs of 1 min | 91 of 887                               | 0 of 1,334 | 1.4 to 1.6 / 3.1 to 3.2                   |
+  | 2, two runs of 3 min   | not run                                 | 1 of 4,273 | not run / 3.9 to 4.0                      |
+
+  Lost counts acknowledgements and commits. One of the three 2-player runs without the change paused, for
+  3.5 s; no run with it did.
+- Known limits:
+  - A checkpoint costs the host three sends, at most 15 a second by its 100 ms exchange, so a fast host can
+    still pass the rate for a while and lives on the burst. The host's acknowledgement of its own proposal
+    says nothing new; leaving it out would save a third, and is a protocol change of its own.
+  - More live frames arrive more than 250 ms after the last one, when a receiver stops using it: 0.3% of
+    them against 0.03%, at most 288 ms. Before the change single gaps reached 2.2 s.
+  - One recipient without RTC lowers the rate for the others too.
+- Code and tests: `apps/grumpy-town/src/match/realtime/town-match-transport.ts`,
+  `apps/grumpy-town/src/match/realtime/to-town-frame-recipients.ts`,
+  `packages/tests/grumpy-town/match-transport.test.ts`,
+  `packages/tests/grumpy-town/to-town-frame-recipients.test.ts`.
+- Source: the coordinating session, 2026-12-23, which gave the id.
+
 ### D1123
 
 - Date: 2026-12-19
