@@ -757,7 +757,7 @@ sentence, or the question); its status.
 - [D699](alm/d682-d851.md#d699): A `timed-out` receipt always ends its receipt at the WS client (D696). Status: In force; confirmed by D923.
 - [D700](alm/d682-d851.md#d700): The proofs of today's limits, and the slice's runs (D696). Status: In force.
 - [D701](alm/d682-d851.md#d701): The maintainer's rulings of 2026-11-21 on the held-send path (D696 to D700). Status: In force; confirmed by D923.
-- [D702](alm/d682-d851.md#d702): The ALM conformance lane in CI: the smoke scope is required, the full scope is observed on PostgreSQL, and … Status: In force; amended by D794.
+- [D702](alm/d682-d851.md#d702): The ALM conformance lane in CI: the smoke scope is required, the full scope is observed on PostgreSQL, and … Status: In force; amended by D794, D1196.
 - [D703](alm/d682-d851.md#d703): The maintainer's rulings of 2026-11-21 on receipt truth, part C (the relay statement rules, D642), each asked … Status: In force.
 - [D704](alm/d682-d851.md#d704): Item 2: a relay encodes each control's signed content once per scan, and a retried copy's grouping compares … Status: In force; confirmed by D924.
 - [D705](alm/d682-d851.md#d705): Item 1: with no recorder left a relay forwards the control and the origin judges it (D703 ruling 3; replaces … Status: In force; confirmed by D924.
@@ -1180,6 +1180,7 @@ sentence, or the question); its status.
 - [D1186](alm/d962-onwards.md#d1186): A drop of more than about 1.5 s keeps a page offline for about 15 s: should it come back sooner? Taken on the maintainer's behalf: yes, a try about every 2.5 s with random spread, and the ticket circuit breaker counts only server failures. Status: In force.
 - [D1120](alm/d962-onwards.md#d1120): #1195 round 14 rulings: the relayed cells accept one told skip, `delivery-unfinished` and `held-message-lost` stay, a conversation dropped at the cap is stated; O1 and O2, decided overnight, ruled by the maintainer as stated limits; outage loss waits for the sender fix (#1214, D1128); O3, every run of the lane cell records its told start; O4, a never-settling listener stops its lane, a stated limit pinned by a test. Status: In force; amended by D1129.
 - [D1121](alm/d962-onwards.md#d1121): Immediate events and paced values share one live path. Status: In force.
+- [D1196](alm/d962-onwards.md#d1196): How does the ALM conformance lane run its test page? On the production build: the development build slows down as the page's event history grows. That this causes the red cells is not shown. Status: In force.
 - [D1122](alm/d962-onwards.md#d1122): WebSocket ownership and authorization outside live delivery. Status: In force.
 - [D1123](alm/d962-onwards.md#d1123): Replica transport selection and trust. Status: In force.
 - [D1124](alm/d962-onwards.md#d1124): Live delivery qualification and clean replacement. Status: In force.

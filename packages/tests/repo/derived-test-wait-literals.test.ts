@@ -78,6 +78,7 @@ const DERIVED_TEST_PATH_FILES = [
     'apps/rallar-black-box/playwright.full-stack.config.ts',
     'apps/rallar-black-box/playwright-full-stack-api-server.ts',
     'apps/rallar-black-box/playwright-full-stack-spa-server.ts',
+    'apps/rallar-black-box/playwright-full-stack-page-server.ts',
     'apps/rallar-black-box/playwright-full-stack-control-server.ts',
     'apps/rallar-black-box/src/headless-worker/headless-worker-runtime.ts',
     `${budgetsRoot}/control-request-timeout-ms.ts`,

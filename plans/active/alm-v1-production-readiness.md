@@ -317,7 +317,9 @@ Criterion 3 asks for the full scope required on all three carriers under D702's 
 runs green with no rerun, and every failure the lane ledger (`npm run alm:lane:ledger`) has read given a recorded root
 cause. D1129 pauses the sender work that would fix the relayed gap cells, because no production browser sends hop
 order and the measured changes did not pay for themselves; the block of 2026-12-20 reads that as not 1.0 work. Both
-are in force.
+are in force. Every run and every millisecond an operation in this section was taken on the test page's development
+build, which slows down as its event history grows; since D1196 the lane runs the production build, so later runs do
+not compare, "slow runner" here may partly mean "slow page", and a carrier's ten counted runs start after that change.
 
 The count, read on 2026-12-22 from the job conclusions and job logs of the 44 completed `main` push runs of
 `alm-conformance-observation.yml` from run 48685049090 (2026-12-11T00:50Z) to run 51069655470 (at `31e0b0c`, #1219's
