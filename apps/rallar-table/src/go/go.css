@@ -16,9 +16,9 @@
     position:absolute;
     inset:0;
     display:grid;
-
 }
 .go-points button {
+    container-type:inline-size;
     border:none;
     border-radius:50%;
     padding:0;
@@ -35,12 +35,12 @@
     border-radius:50%;
     position:absolute;
 }
-.go-points button:not([data-stone=empty]):before {box-shadow:.3cqw .45cqw .56cqw #311b0a88}
-.go-points [aria-disabled=false]:hover:before {outline:.36cqw solid #1e4838;background:#12493047}
+.go-points button:not([data-stone=empty]):before {box-shadow:3cqw 4cqw 5cqw #311b0a88}
+.go-points [aria-disabled=false]:hover:before {outline:max(1px, 4cqw) solid #1e4838;background:#12493047}
 .go-points [data-flat=true][data-stone=Black]:before {background:radial-gradient(circle at 35% 29%,#575d62,#101415 60%)}
 .go-points [data-flat=true][data-stone=White]:before {background:radial-gradient(circle at 35% 29%,white,#fff5dd 54%,#baa98d)}
-.go-points i {width:28%;aspect-ratio:1;border-radius:50%;border:.54cqw solid #e34425;position:relative}
-.go-points span {color:#fe4632;font:700 7cqw/1 system-ui;position:relative;text-shadow:0 0 .35cqw #230900}
+.go-points i {width:28%;aspect-ratio:1;border-radius:50%;border:max(1px, 5cqw) solid #e34425;position:absolute}
+.go-points span {color:#fe4632;font:700 80cqw/1 system-ui;position:absolute;text-shadow:0 0 4cqw #230900}
 .go-points [data-territory=White]:after,.go-points [data-territory=Black]:after {
     content:"";
     width:28%;

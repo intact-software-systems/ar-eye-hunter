@@ -1,34 +1,34 @@
 # Rallar Table decisions
 
-| Id            | Decision                                                    | Status   |
-| ------------- | ----------------------------------------------------------- | -------- |
-| [RT1](#rt1)   | Accept a complete turn in one operation                     | In force |
-| [RT2](#rt2)   | Keep the game independent of its opponent and renderer      | In force |
-| [RT3](#rt3)   | Use the creator as director for casual games                | In force |
-| [RT4](#rt4)   | Submit a Morris mill and removal as one turn                | In force |
-| [RT5](#rt5)   | Check room compatibility and use the accepted next seat     | In force |
-| [RT6](#rt6)   | Use chess.js with the bounded worker                        | In force |
-| [RT7](#rt7)   | Play Copenhagen Hnefatafl with explicit end conditions      | In force |
-| [RT8](#rt8)   | Share a room link by QR and reveal the join code separately | In force |
-| [RT9](#rt9)   | Keep accepted rolls and bonus turns in the match            | In force |
-| [RT10](#rt10) | Verify every seat before publishing a private view          | In force |
-| [RT11](#rt11) | Award another Ludo roll on sixes                            | In force |
-| [RT12](#rt12) | Exchange with blockers inside the goal camp                 | In force |
-| [RT13](#rt13) | Share shot outcomes and keep fleets private                 | In force |
-| [RT14](#rt14) | Draw one tile at a time and score a single round            | In force |
-| [RT15](#rt15) | Restore device-local setup choices by account               | In force |
-| [RT16](#rt16) | Invite a verified opponent to a fresh table                 | In force |
-| [RT17](#rt17) | Require every seat to agree to a new game                   | In force |
-| [RT18](#rt18) | Score 9×9 Go by agreement with dispute resumption           | In force |
-| [RT19](#rt19) | Opt into guest event hosting per deployment                 | In force |
-| [RT20](#rt20) | Verify guest players and spectators for each round          | In force |
-| [RT21](#rt21) | Transfer the organizer role independently of play           | In force |
-| [RT22](#rt22) | Verify the evening game before switching court credentials  | In force |
-| [RT23](#rt23) | Swap the Hex opening while keeping Rallar seats fixed       | In force |
-| [RT24](#rt24) | Keep Shogi drops and promotion in one accepted action       | In force |
-| [RT25](#rt25) | Admit Go players by board size                              | In force |
-| [RT26](#rt26) | Track Xiangqi threats by piece identity                     | In force |
-| [RT27](#rt27) | Pack large Go snapshots without losing repetition history   | In force |
+| Id            | Decision                                                    | Status                    |
+| ------------- | ----------------------------------------------------------- | ------------------------- |
+| [RT1](#rt1)   | Accept a complete turn in one operation                     | In force                  |
+| [RT2](#rt2)   | Keep the game independent of its opponent and renderer      | In force                  |
+| [RT3](#rt3)   | Use the creator as director for casual games                | In force                  |
+| [RT4](#rt4)   | Submit a Morris mill and removal as one turn                | In force                  |
+| [RT5](#rt5)   | Check room compatibility and use the accepted next seat     | In force                  |
+| [RT6](#rt6)   | Use chess.js with the bounded worker                        | In force                  |
+| [RT7](#rt7)   | Play Copenhagen Hnefatafl with explicit end conditions      | In force                  |
+| [RT8](#rt8)   | Share a room link by QR and reveal the join code separately | In force                  |
+| [RT9](#rt9)   | Keep accepted rolls and bonus turns in the match            | In force                  |
+| [RT10](#rt10) | Verify every seat before publishing a private view          | In force                  |
+| [RT11](#rt11) | Award another Ludo roll on sixes                            | In force                  |
+| [RT12](#rt12) | Exchange with blockers inside the goal camp                 | In force                  |
+| [RT13](#rt13) | Share shot outcomes and keep fleets private                 | In force                  |
+| [RT14](#rt14) | Draw one tile at a time and score a single round            | In force                  |
+| [RT15](#rt15) | Restore device-local setup choices by account               | In force                  |
+| [RT16](#rt16) | Invite a verified opponent to a fresh table                 | In force                  |
+| [RT17](#rt17) | Require every seat to agree to a new game                   | In force                  |
+| [RT18](#rt18) | Score 9×9 Go by agreement with dispute resumption           | In force                  |
+| [RT19](#rt19) | Opt into guest event hosting per deployment                 | In force                  |
+| [RT20](#rt20) | Verify guest players and spectators for each round          | In force                  |
+| [RT21](#rt21) | Transfer the organizer role independently of play           | In force                  |
+| [RT22](#rt22) | Verify the evening game before switching court credentials  | In force                  |
+| [RT23](#rt23) | Swap the Hex opening while keeping Rallar seats fixed       | In force                  |
+| [RT24](#rt24) | Keep Shogi drops and promotion in one accepted action       | In force                  |
+| [RT25](#rt25) | Admit Go players by board size                              | In force; amended by RT27 |
+| [RT26](#rt26) | Track Xiangqi threats by piece identity                     | In force                  |
+| [RT27](#rt27) | Pack large Go snapshots without losing repetition history   | In force                  |
 
 ### RT1
 
@@ -408,16 +408,16 @@
 ### RT25
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; amended by RT27
 - Question: How do players and the referee agree on a Go board size?
 - Options: Version the setup protocol to negotiate dimensions, or register each size as a rules identity.
-- Decision: Keep `go` version 1 for 9×9. Register `go-13` and `go-19` version 1 for the larger boards.
+- Decision: Keep `go` version 1 for 9×9. Register `go-13` version 1 for 13×13.
   Resolve a shared grid from the board length. Check the length against the admitted identity
   before accepting a move or displaying the friend board. Use the same scoring and superko rules.
 - Reason: Room verification already includes game, version and player count. Setup, invitations,
   recent games and rematches can carry this choice without another negotiation.
 - Code and tests: `apps/rallar-table/src/go`, `apps/rallar-table/server/create-referee.ts`,
-  `apps/rallar-table/tests/large-go.test.ts`, `apps/rallar-table/browser/large-go.spec.ts`
+  `apps/rallar-table/tests/go-13.test.ts`, `apps/rallar-table/browser/go-13.spec.ts`
 - Source: [Advanced classics](https://github.com/intact-software-systems/ar-eye-hunter/blob/59b14c729/plans/active/rallar-table-advanced-classics.md#later-outcomes-and-decisions-to-earn)
 
 ### RT26
@@ -442,12 +442,16 @@
 
 - Date: 2026-12-23
 - Status: In force
+- Other entries: amends RT25
 - Question: How can a late 19×19 reconnect retain exact positional superko?
 - Options: Send a full character per point, use a lossy history cutoff, or encode each position exactly.
-- Decision: On 19×19 only, group four consecutive points into one base-three number and store it
+- Decision: Register `go-19` version 1 for 19×19 under the same admission rules as RT25.
+  On 19×19 only, group four consecutive points into one base-three number and store it
   as one printable character. The fixed size makes the last group's empty padding unambiguous.
   Keep all prior keys. Keep the existing smaller games' representation.
 - Reason: Complete 19×19 trials reached 165,690 bytes with one character per point. Every prior
   position remains relevant for enforcing superko, including on the reconnecting player's board.
-- Code and tests: `apps/rallar-table/src/go/stones.ts`, `apps/rallar-table/tests/large-go.test.ts`
+- Code and tests: `apps/rallar-table/src/party/games.ts`, `apps/rallar-table/src/go/stones.ts`,
+  `apps/rallar-table/server/create-referee.ts`, `apps/rallar-table/tests/large-go.test.ts`,
+  `apps/rallar-table/browser/large-go.spec.ts`
 - Source: [Advanced classics, larger Go](https://github.com/intact-software-systems/ar-eye-hunter/blob/59b14c729/plans/active/rallar-table-advanced-classics.md#later-outcomes-and-decisions-to-earn)

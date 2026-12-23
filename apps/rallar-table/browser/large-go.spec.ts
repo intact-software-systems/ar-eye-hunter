@@ -185,6 +185,34 @@ for (
     );
 }
 
+test('19×19 Go keeps K10 centred when marking a vertical group dead on a phone', async ({ browser }) => {
+    test.setTimeout(90000);
+    const black = await browser.newPage();
+    const white = await browser.newPage({ hasTouch: true, viewport: phone });
+    const { link, code } = await createInvitation(black, /19×19 Go/);
+    await black.getByRole('button', { name: 'Ready' }).click();
+    await white.goto(link);
+    await register(white);
+    await white.getByLabel('Join code').fill(code);
+    await white.getByRole('button', { name: 'Join table' }).tap();
+    await white.getByRole('button', { name: 'Ready' }).tap();
+
+    for (let row = 19; row >= 10; row--) {
+        await black.getByLabel('A' + row + ', empty').click();
+        await white.getByRole('button', { name: 'Pass' }).tap();
+    }
+    await black.getByRole('button', { name: 'Pass' }).click();
+    await expect(white.getByRole('button', { name: 'Agree score' })).toBeEnabled();
+    const centre = white.getByLabel('K10, empty');
+    const readCentre = () => centre.evaluate((point: HTMLElement) => point.offsetTop + point.offsetHeight / 2);
+    const before = await readCentre();
+    await white.getByLabel('A19, Black').tap();
+    await expect(white.getByLabel(/A10, Black, marked dead/)).toBeVisible();
+    expect(await readCentre()).toBe(before);
+    await white.close();
+    await black.close();
+});
+
 async function readIntersections(page: Page, count: number) {
     const points = page.getByRole('button', { name: intersections });
     await expect(points).toHaveCount(count);
