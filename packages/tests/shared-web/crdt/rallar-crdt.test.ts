@@ -883,8 +883,14 @@ describe('Rallar CRDT browser facade', () => {
         ]);
     });
 
-    it('lists an edit its account may not make as failed, keeps it pending, and sends it again on sync', async () => {
-        const network = new FakeCrdtTransportNetwork({ appendResponses: 'unauthorized' });
+    it.each(
+        [
+            { refusal: 'unauthorized', reason: 'Not allowed now.' },
+            { refusal: 'rate-limited', reason: 'Not possible now.' },
+            { refusal: 'storage-failed', reason: 'Not possible now.' }
+        ] as const
+    )('lists an edit refused as $refusal as failed, keeps it pending, and sends it again on sync', async ({ refusal, reason }) => {
+        const network = new FakeCrdtTransportNetwork({ appendResponses: refusal });
         const document = await createTransportDocument({ replicaId: 'tab-a', network, transport: 'ws' });
 
         const update = requireRallarCrdtUpdate(
@@ -894,7 +900,7 @@ describe('Rallar CRDT browser facade', () => {
         await waitFor(() => document.failedPendingUpdates().length === 1);
         expect(document.pendingUpdates()).toEqual([update]);
         expect(document.failedPendingUpdates()).toEqual([
-            { update, failedAtEpochMs: expect.any(Number), retryable: true, reason: 'Not allowed now.' }
+            { update, failedAtEpochMs: expect.any(Number), retryable: true, reason }
         ]);
 
         network.appendResponses = 'accepted';
