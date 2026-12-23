@@ -117,7 +117,7 @@ async function runCancelledSend(pace: RunnerPace): Promise<Pick<ALDeliveryLifecy
 /**
  * The cell's cancel must read `cancelled` however long the peer's reload takes, and after it within the send's 30 s lifetime. A receipted RTC send whose 2 s deadline passes
  * while its recipient is away is charged a retry, and ends `failed` once its three are spent, a limit the product states
- * (`docs/rallar-alm-limits.md`, "Receipts"). One held while its recipient stays placed is charged nothing.
+ * (the ALM limits page, "Receipts"). One held while its recipient stays placed is charged nothing.
  */
 describe(`${KEY} cancels its open send however slow the reload is`, () => {
     it.each<RunnerPace>([
