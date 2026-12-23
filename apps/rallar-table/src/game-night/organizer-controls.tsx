@@ -1,82 +1,182 @@
 import { useEffect, useState } from 'react';
 
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
+import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
 import { toGameNightLink } from '../read-invitation.ts';
 import { GameNightShare } from '../table-invitation.tsx';
 import { followMembers, type GameNightVisit } from './event.ts';
 import type { EventActions } from './seating.tsx';
 
-interface OrganizerControlsProps extends EventActions {
-    readonly event: RallarRoomEvent;
-    readonly visit: GameNightVisit;
-    readonly visible: boolean;
+interface HostingProps extends EventActions {
+    readonly view: RoomEvent.View;
 }
 
-export function OrganizerControls({ event, visit, act, disabled, visible }: OrganizerControlsProps) {
-    if (!visible) {
-        return null;
-    }
-    function remove(principalId: string, displayName: string) {
-        act('removing ' + displayName, { action: 'remove', targetId: principalId });
-    }
+interface OrganizerControlsProps extends HostingProps {
+    readonly event: RallarRoomEvent;
+    readonly visit: GameNightVisit;
+}
 
-    function close() {
-        act('closing Game Night', { action: 'close' });
-    }
-
+export function OrganizerControls({ event, visit, act, disabled, view }: OrganizerControlsProps) {
+    const { handover } = view;
     return (
         <fieldset disabled={disabled}>
-            <Participants event={event} visit={visit} remove={remove} />
+            <h2>Participants</h2>
+            {handover && (
+                <button
+                    onClick={() =>
+                        act('cancelling the hosting offer', {
+                            action: 'cancel-handover',
+                            offerId: handover.offerId
+                        })}
+                >
+                    Cancel hosting offer
+                </button>
+            )}
+            <Participants event={event} visit={visit} act={act} handover={handover} />
             <GameNightShare link={toGameNightLink(visit)} />
-            <CloseGameNight close={close} />
+            <CloseGameNight close={() => act('closing Game Night', { action: 'close' })} />
         </fieldset>
     );
 }
 
+export function HostingOffer({ view, act, disabled }: HostingProps) {
+    const { handover, recoveryClaim } = view;
+    if (handover?.recipientId === view.principalId) {
+        return (
+            <div className="night-offer">
+                <span role="status">You’ve been invited to host Game Night.</span>
+                <button
+                    disabled={disabled}
+                    onClick={() =>
+                        act('accepting hosting', {
+                            action: 'accept-handover',
+                            offerId: handover.offerId
+                        })}
+                >
+                    Accept hosting
+                </button>
+            </div>
+        );
+    }
+    if (recoveryClaim) {
+        return (
+            <div className="night-offer">
+                <span role="status">The host is away. You can take over.</span>
+                <button
+                    disabled={disabled}
+                    onClick={() =>
+                        act('claiming hosting', {
+                            action: 'claim-organizer',
+                            lossId: recoveryClaim
+                        })}
+                >
+                    Claim hosting
+                </button>
+            </div>
+        );
+    }
+    return null;
+}
+
 function CloseGameNight({ close }: { close(): void; }) {
     const [confirm, setConfirm] = useState(false);
-    return (
-        <>
-            {confirm
-                ? (
-                    <>
-                        <p>Close the lobby for everyone?</p>
-                        <button onClick={close}>
-                            Confirm close
-                        </button>
-                        <button onClick={() => setConfirm(false)}>Cancel</button>
-                    </>
-                )
-                : <button onClick={() => setConfirm(true)}>Close Game Night</button>}
-        </>
-    );
-}
-
-interface RemoveParticipantProps {
-    remove(principalId: string, displayName: string): void;
-    readonly principalId: string;
-    readonly displayName: string;
-}
-
-function RemoveParticipant({ remove, principalId, displayName }: RemoveParticipantProps) {
-    const [confirm, setConfirm] = useState(false);
     if (!confirm) {
-        return <button aria-label={'Remove ' + displayName} onClick={() => setConfirm(true)}>Remove</button>;
+        return <button onClick={() => setConfirm(true)}>Close Game Night</button>;
     }
     return (
-        <div>
-            <p>End {displayName}’s access and free their place?</p>
-            <button onClick={() => remove(principalId, displayName)}>Confirm remove</button>
+        <>
+            <p>Close the lobby for everyone?</p>
+            <button onClick={close}>Confirm close</button>
             <button onClick={() => setConfirm(false)}>Cancel</button>
-        </div>
+        </>
     );
 }
 
 interface ParticipantsProps {
     readonly event: RallarRoomEvent;
     readonly visit: GameNightVisit;
-    readonly remove: RemoveParticipantProps['remove'];
+    readonly act: EventActions['act'];
+    readonly handover: RoomEvent.Handover | null;
+}
+
+function Participants({ event, visit, act, handover }: ParticipantsProps) {
+    const { roster, state, stale } = useRoster(event, visit);
+    const view = stale || state.error ? null : state.view;
+    const seats = view?.courts.flatMap((court) => court.seats);
+    return (
+        <>
+            {state.error && <p role="alert">Cannot load participants.</p>}
+            <ul aria-label="Participants" aria-live="polite">
+                {view?.players.map(({ principalId, displayName }) => (
+                    <li key={principalId}>
+                        {principalId === view.organizerId
+                            ? <bdi>{visit.displayName} · Host</bdi>
+                            : (
+                                <Participant
+                                    principalId={principalId}
+                                    displayName={displayName === principalId ? 'Guest' : displayName}
+                                    seated={!!seats?.some((seat) =>
+                                        seat.principalId === principalId && seat.deadline === null
+                                    )}
+                                    handover={handover}
+                                    act={act}
+                                />
+                            )}
+                    </li>
+                ))}
+            </ul>
+            <button className="link" onClick={() => roster.refresh()}>Refresh participants</button>
+        </>
+    );
+}
+
+interface ParticipantProps {
+    readonly principalId: string;
+    readonly displayName: string;
+    readonly seated: boolean;
+    readonly handover: RoomEvent.Handover | null;
+    readonly act: EventActions['act'];
+}
+
+function Participant({ principalId, displayName, seated, handover, act }: ParticipantProps) {
+    function offer() {
+        act('offering hosting', { action: 'offer-handover', recipientId: principalId });
+    }
+    function remove() {
+        act('removing a participant', { action: 'remove', targetId: principalId });
+    }
+    return (
+        <>
+            <bdi>{displayName}</bdi>
+            {!handover && <button aria-label={'Offer hosting to ' + displayName} onClick={offer}>Offer hosting</button>}
+            {handover?.recipientId === principalId && <span>Hosting offered</span>}
+            {seated
+                ? <span>Release the table before removing this player.</span>
+                : <RemoveParticipant remove={remove} displayName={displayName} />}
+        </>
+    );
+}
+
+interface RemoveParticipantProps {
+    remove(): void;
+    readonly displayName: string;
+}
+
+function RemoveParticipant({ remove, displayName }: RemoveParticipantProps) {
+    const [confirm, setConfirm] = useState(false);
+    if (!confirm) {
+        return <button aria-label={'Remove ' + displayName} onClick={() => setConfirm(true)}>Remove</button>;
+    }
+    return (
+        <div>
+            <p>
+                End <bdi>{displayName}</bdi>’s access and free their place?
+            </p>
+            <button onClick={remove}>Confirm remove</button>
+            <button onClick={() => setConfirm(false)}>Cancel</button>
+        </div>
+    );
 }
 
 function useRoster(event: RallarRoomEvent, visit: GameNightVisit) {
@@ -102,35 +202,4 @@ function useRoster(event: RallarRoomEvent, visit: GameNightVisit) {
     }, [roster, stale, revision]);
 
     return { roster, state, stale };
-}
-
-function Participants({ event, visit, remove }: ParticipantsProps) {
-    const { roster, state, stale } = useRoster(event, visit);
-    const view = stale || state.error ? null : state.view;
-    const seats = view?.courts.flatMap((court) => court.seats);
-    return (
-        <>
-            <h2>Participants</h2>
-            {state.error && <p role="alert">Cannot load participants.</p>}
-            <ul aria-label="Participants" aria-live="polite">
-                {view?.players.map((player) => (
-                    <li key={player.principalId}>
-                        {player.principalId === view.organizerId
-                            ? <bdi>{visit.displayName} · Host</bdi>
-                            : (
-                                <>
-                                    <bdi>{player.displayName}</bdi>
-                                    {seats?.some((seat) =>
-                                            seat.principalId === player.principalId && seat.deadline === null
-                                        )
-                                        ? <span>Release the table before removing this player.</span>
-                                        : <RemoveParticipant remove={remove} {...player} />}
-                                </>
-                            )}
-                    </li>
-                ))}
-            </ul>
-            <button className="link" onClick={() => roster.refresh()}>Refresh participants</button>
-        </>
-    );
 }

@@ -77,14 +77,15 @@ function Welcome({ entry, signal, entered }: WelcomeProps) {
         if (busy) {
             return;
         }
-        const displayName = String(new FormData(event.currentTarget).get('name')).trim();
+        const form = new FormData(event.currentTarget);
+        const displayName = String(form.get('name')).trim();
         if (!isRoomGuestDisplayName(displayName)) {
             setError('Enter a display name of up to 64 characters.');
             return;
         }
         setBusy(true);
         const admission = entry.kind === 'host'
-            ? hostGameNight(displayName, signal)
+            ? hostGameNight(displayName, form.has('twoTables'), signal)
             : enterGameNight({ ...entry.invitation, displayName }, signal);
         const next = await admission.catch((error) => gameNightFailure(toError(error)));
         if (signal.aborted) {
@@ -107,11 +108,21 @@ function Welcome({ entry, signal, entered }: WelcomeProps) {
             <p>
                 {entry.kind === 'host'
                     ? 'Invite up to five friends to a private Checkers lobby.'
-                    : <>{entry.host} invited you to play Checkers.</>}
+                    : (
+                        <>
+                            Join the Checkers evening started by <bdi>{entry.host}</bdi>.
+                        </>
+                    )}
             </p>
             <label>
                 Display name<input name="name" required maxLength={64} autoComplete="nickname" disabled={busy} />
             </label>
+            {entry.kind === 'host' && (
+                <label className="night-size">
+                    <input type="checkbox" name="twoTables" disabled={busy} />
+                    Two tables · up to four playing at once
+                </label>
+            )}
             {error && <p role="alert">{error}</p>}
             <button className="primary" disabled={busy}>{entry.kind === 'host' ? 'Create' : 'Join'}</button>
         </form>

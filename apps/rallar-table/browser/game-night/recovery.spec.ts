@@ -1,11 +1,21 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { WebSocket } from 'ws';
 
 import { attachTables } from '../../server/attach-tables.ts';
 import { play } from '../players.ts';
-import { copyInvitation, createGameNight, join, openInvitation } from './guest-lobby.ts';
+import {
+    admit,
+    copyInvitation,
+    createGameNight,
+    releaseTable,
+    takeSeat
+} from './guest-lobby.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
@@ -52,8 +62,7 @@ test('both players reloading after referee loss see an interruption until the ho
             await expect(player.getByText(/interrupted.*no winner/i)).toBeVisible();
             await expect(player.getByRole('group', { name: 'Checkers board' })).toBeHidden();
         }
-        await page.getByRole('button', { name: 'Release table' }).click();
-        await page.getByRole('button', { name: 'Confirm release' }).click();
+        await releaseTable(page);
         for (const player of [page, guest]) {
             await takeSeat(player);
         }
@@ -91,8 +100,7 @@ test('a seat still held after a verification denial lets the player reconnect', 
 
 async function startRound(page: Page, guest: Page) {
     await createGameNight(page);
-    await openInvitation(guest, await copyInvitation(page));
-    await join(guest, 'Cam');
+    await admit(guest, await copyInvitation(page), 'Cam');
     await takeSeat(page);
     await expect(page.getByText('Waiting for opponent')).toBeVisible();
     await takeSeat(guest);
@@ -100,16 +108,10 @@ async function startRound(page: Page, guest: Page) {
     await expect(guest.getByText('Your turn')).toBeVisible();
 }
 
-async function takeSeat(player: Page) {
-    await player.getByRole('button', { name: 'Play next' }).click();
-    await player.getByRole('button', { name: 'Take seat' }).click();
-}
-
 test('a blocked recovery marker leaves a retry path when storage returns', async ({ browser, page }) => {
     const guest = await browser.newPage();
     await createGameNight(page);
-    await openInvitation(guest, await copyInvitation(page));
-    await join(guest, 'Cam');
+    await admit(guest, await copyInvitation(page), 'Cam');
     await takeSeat(page);
     await expect(page.getByText('Waiting for opponent')).toBeVisible();
     await guest.evaluate(() => {

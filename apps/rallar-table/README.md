@@ -48,10 +48,15 @@ No ranked play, durable saves or mixed computer and human rooms are provided.
 
 Start the local API as above and launch the browser with
 `VITE_GAME_NIGHT=true npm --workspace rallar-table run dev`. Choose **Host Game Night**,
-enter a display name and share the participant QR or copied link. Visitors choose a name
-and tap **Join**. The link admits anyone who has it, so share it privately. Keep the
-hosting browser available. **Back to library** reserves your place and lets you resume
-in that tab. The host can remove a participant or close the evening.
+enter a display name and optionally select **Two tables** for four simultaneous players.
+Share the participant QR or copied link. Visitors choose a name
+and tap **Join**. The link admits anyone who has it, so share it privately. **Back to library** reserves your place and lets you resume
+in that tab. The host can remove a participant after releasing any claimed seat, or close the evening.
+
+Use **Offer hosting** in Participants before leaving. The other guest must choose
+**Accept hosting**. This preserves the boards, queue and invitation. If the host disappears,
+wait for **Claim hosting**. The local API allows recovery after two minutes without the host
+when no successors have been nominated. The first claim the server accepts wins.
 
 Choose **Play next**, then **Take seat** before the offer expires. **Watch** leaves
 your place in the queue intact. Use **Resume seat** after a reload. **Leave round**

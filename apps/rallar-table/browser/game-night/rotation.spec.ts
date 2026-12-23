@@ -1,7 +1,17 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
 import { play, readBoard } from '../players.ts';
-import { copyInvitation, createGameNight, expectVisitor, join, openInvitation } from './guest-lobby.ts';
+import {
+    admit,
+    copyInvitation,
+    createGameNight,
+    releaseTable,
+    takeSeat
+} from './guest-lobby.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
@@ -193,19 +203,3 @@ test('an expired claim cannot displace the next waiting player', async ({ browse
     await expect(next.getByRole('button', { name: 'd4 red' })).toBeVisible();
     await Promise.all([next.close(), late.close()]);
 });
-
-async function admit(page: Page, link: string, name: string) {
-    await openInvitation(page, link);
-    await join(page, name);
-    await expectVisitor(page);
-}
-
-async function takeSeat(page: Page) {
-    await page.getByRole('button', { name: 'Play next' }).click();
-    await page.getByRole('button', { name: 'Take seat' }).click();
-}
-
-async function releaseTable(host: Page) {
-    await host.getByRole('button', { name: 'Release table' }).click();
-    await host.getByRole('button', { name: 'Confirm release' }).click();
-}

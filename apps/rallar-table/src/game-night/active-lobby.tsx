@@ -7,7 +7,7 @@ import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { CheckersTable } from './checkers-table.tsx';
 import type { GameNightEntry } from './event.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
-import { OrganizerControls } from './organizer-controls.tsx';
+import { HostingOffer, OrganizerControls } from './organizer-controls.tsx';
 import {
     ReleaseTable,
     Seating,
@@ -20,10 +20,16 @@ interface PendingAction {
     readonly action: RallarRoomEvent.Action['action'] | 'claim';
 }
 
+function changesHosting(action: PendingAction['action']) {
+    return action === 'accept-handover' || action === 'claim-organizer' ||
+        action === 'offer-handover' || action === 'cancel-handover';
+}
+
 function useCourts(event: RallarRoomEvent) {
     const [state, setState] = useState(event.getState());
     const [selection, select] = useState<RoundSelection>();
     const [failure, report] = useState('');
+    const [hostingFailure, reportHosting] = useState('');
     const [pending, setPending] = useState<PendingAction>();
     useEffect(() => event.onChange(setState), [event]);
     const { view, busy, retryPending } = state;
@@ -39,20 +45,24 @@ function useCourts(event: RallarRoomEvent) {
         void event.returnToLobby().catch(() => report('Could not return to the lobby. Reload to recover your place.'));
     }, [event, returning, busy, retryPending, failure]);
 
-    const actions: EventActions = {
-        disabled: busy || retryPending || !!returning,
-        act(description, command) {
-            report('');
-            setPending({ description, action: command.action });
-            void event.act(command);
+    async function act(description: string, command: RallarRoomEvent.Action) {
+        report('');
+        reportHosting('');
+        setPending({ description, action: command.action });
+        await event.act(command);
+        if (changesHosting(command.action) && event.getState().error) {
+            reportHosting('Could not confirm the hosting change. Check who is hosting before trying again.');
+            await event.refresh();
         }
-    };
+    }
+    const actions: EventActions = { disabled: busy || retryPending || !!returning, act };
 
     async function takeSeat() {
         if (!offer) {
             return;
         }
         report('');
+        reportHosting('');
         setPending({ description: 'taking your seat', action: 'claim' });
         try {
             await event.enterCourt();
@@ -64,16 +74,29 @@ function useCourts(event: RallarRoomEvent) {
         }
     }
 
+    return { state, actions, pending, failure: failure || hostingFailure, selection, select, takeSeat };
+}
+
+function visibleRound(view: RoomEvent.View | null, selection?: RoundSelection) {
     const current = view?.courts.find((c) => c.groupId === selection?.groupId && c.occurrence === selection.occurrence);
+    const offer = view?.offer;
     const seated = offer?.deadline === null;
     const visible = current && (selection?.watch ? !seated : seated && offer.groupId === current.groupId);
-    return { state, actions, pending, failure, selection: visible ? selection : undefined, select, takeSeat };
+    return visible ? selection : undefined;
+}
+
+function courtOrder(view: RoomEvent.View, selection?: RoundSelection) {
+    const tables = view.courts.map((court, index) => ({ court, index }));
+    const active = tables.find(({ court }) => court.groupId === selection?.groupId);
+    return active ? [active, ...tables.filter((table) => table !== active)] : tables;
 }
 
 export function ActiveLobby({ event, visit }: Extract<GameNightEntry, { kind: 'active'; }>) {
-    const { state, actions, pending, failure, selection, select, takeSeat } = useCourts(event);
+    const courts = useCourts(event);
+    const { state, actions, pending, failure, select, takeSeat } = courts;
     const { view, busy, error, retryPending } = state;
     const open = !!view && !view.closed;
+    const selection = visibleRound(view, courts.selection);
     return (
         <>
             <h1>Game Night lobby</h1>
@@ -89,6 +112,7 @@ export function ActiveLobby({ event, visit }: Extract<GameNightEntry, { kind: 'a
                         Welcome, <bdi>{visit.displayName}</bdi>.{' '}
                         {view.isOrganizer ? 'You are hosting.' : 'You joined as a guest.'}
                     </p>
+                    {!view.isOrganizer && <HostingOffer view={view} {...actions} />}
                     <Seating
                         view={view}
                         event={event}
@@ -96,7 +120,7 @@ export function ActiveLobby({ event, visit }: Extract<GameNightEntry, { kind: 'a
                         playing={selection?.watch === false}
                         takeSeat={takeSeat}
                     />
-                    {view.courts.map((court, index) => (
+                    {courtOrder(view, selection).map(({ court, index }) => (
                         <Court
                             key={court.groupId + ':' + court.occurrence}
                             view={view}
@@ -109,19 +133,35 @@ export function ActiveLobby({ event, visit }: Extract<GameNightEntry, { kind: 'a
                     ))}
                 </>
             )}
-            {view && error && <p role="alert">Could not complete the action. Check your connection.</p>}
+            {view && error && !failure && <p role="alert">Could not complete the action. Check your connection.</p>}
             {open && failure && <p role="alert">{failure}</p>}
             {busy && pending && <p role="status">Pending {pending.description}…</p>}
-            {retryPending && pending && (pending.action === 'remove'
-                ? <button disabled={busy} onClick={() => location.reload()}>Reopen lobby to check participants</button>
-                : <button disabled={busy} onClick={() => event.retry()}>Retry {pending.description}</button>)}
-            <OrganizerControls event={event} visit={visit} {...actions} visible={open && view.isOrganizer} />
+            {open && retryPending && pending && <RetryAction event={event} pending={pending} busy={busy} view={view} />}
+            {open && view.isOrganizer && <OrganizerControls event={event} visit={visit} {...actions} view={view} />}
             {open && (
                 <p>Your place stays reserved while you’re away. Return from the library or reopen your invitation.</p>
             )}
             <button onClick={() => gameNightNavigation.returnToLibrary(open)}>Back to library</button>
         </>
     );
+}
+
+interface RetryActionProps {
+    readonly event: RallarRoomEvent;
+    readonly pending: PendingAction;
+    readonly busy: boolean;
+    readonly view: RoomEvent.View;
+}
+
+function RetryAction({ event, pending, busy, view }: RetryActionProps) {
+    const { action } = pending;
+    if (
+        action === 'remove' || changesHosting(action) ||
+        (!view.isOrganizer && (action === 'close' || action === 'release'))
+    ) {
+        return <button disabled={busy} onClick={() => location.reload()}>Reopen lobby to check current access</button>;
+    }
+    return <button disabled={busy} onClick={() => event.retry()}>Retry {pending.description}</button>;
 }
 
 interface CourtProps extends EventActions {

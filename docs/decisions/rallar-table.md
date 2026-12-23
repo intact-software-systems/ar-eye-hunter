@@ -22,6 +22,7 @@
 | [RT18](#rt18) | Score 9×9 Go by agreement with dispute resumption           | In force |
 | [RT19](#rt19) | Opt into guest event hosting per deployment                 | In force |
 | [RT20](#rt20) | Verify guest players and spectators for each round          | In force |
+| [RT21](#rt21) | Transfer the organizer role independently of play           | In force |
 
 ### RT1
 
@@ -333,4 +334,20 @@
   Release an interrupted table without awarding a winner. A process restart loses the position.
 - Code and tests: `apps/rallar-table/server/verify-round.ts`, `apps/rallar-table/server/table-round.ts`,
   `apps/rallar-table/tests/game-night/round.test.ts`, `apps/rallar-table/browser/game-night/rotation.spec.ts`
+- Source: [Game Night](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
+
+### RT21
+
+- Date: 2026-12-23
+- Status: In force
+- Question: How should two tables continue when the host leaves?
+- Options: Move the games to a replacement host or keep the referee running and transfer only event management.
+- Decision: Leave each court on its own occurrence. Offer hosting to a participant and require acceptance.
+  After unexpected host loss show a claim only when Rallar supplies the current recovery claim.
+  The local pilot uses the default server grace period with no nominated successors.
+- Reason: A live handover to a seated participant preserved both courts. Rallar immediately denied the
+  former organizer access to the private roster. A second participant was able to claim control after
+  the new host disconnected. A name or local timer cannot prove that a player may take over.
+- Code and tests: `apps/rallar-table/src/game-night/organizer-controls.tsx`,
+  `apps/rallar-table/browser/game-night/evening.spec.ts`
 - Source: [Game Night](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)

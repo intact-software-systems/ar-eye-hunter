@@ -80,10 +80,10 @@ async function previewGameNight(invitation: GameNightInvitation, signal: AbortSi
         : { kind: 'join', invitation, host: preview.displayName };
 }
 
-export async function hostGameNight(displayName: string, signal: AbortSignal) {
+export async function hostGameNight(displayName: string, twoTables: boolean, signal: AbortSignal) {
     const creation = new TemporaryRoomCreation(scope);
     const { room, invitationSecret } = await creation.startEvent(
-        { displayName, capacity: 6, courtCapacities: [2] },
+        { displayName, capacity: 6, courtCapacities: twoTables ? [2, 2] : [2] },
         signal
     );
     const visit = { lobby: room, invitationSecret, displayName };
