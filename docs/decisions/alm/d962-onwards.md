@@ -10026,6 +10026,18 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: none changed. The limits entry "A relay that only loses its API connection" in `docs/rallar-alm-limits.md` holds the figures.
 - Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it.
 
+### D1244
+
+- Date: 2026-12-23
+- Status: In force
+- Question: when does a page close its peer connection to a member the server removes from the room?
+- Decision: at once, when the member's row in the room snapshot turns to `removed` or `banned`. The 15-second grace stays for every other cause: a drop, a reload, a member that leaves, a new layout. Decided by the coordinating session under delegation.
+- When the member's page is still present in another shared room, the connection stays by the ordinary rules. The room that removed the member delivers nothing more from it to its `realtime.room(...)` listeners until it admits it again. Media, `realtime.onJson(...)`, `realtime.onBinary(...)`, targeted channels and call channels belong to the connection, not to a room, and go on.
+- A removal counts once, in the first reconcile pass after it: a later drop or departure from another room gets the ordinary grace. So does a member that was removed, admitted again and removed again while this page was out of the room.
+- Reason: the room snapshot already tells a removal from an absence, so nothing on the server changes.
+- Code and tests: `packages/shared/services/group-dial/revoked-room-peers.ts`, `packages/shared/services/group-dial/retained-peer-connections.ts`, `packages/shared-web/browser/realtime/browser-room-realtime-runtime.ts`, `packages/tests/shared/web-rtc-group-manager-removed-member.test.ts`, `packages/tests/shared-web/realtime/browser-room-realtime-runtime.test.ts`
+- Source: the coordinating session's message of 2026-12-23.
+
 ### D1179
 
 - Date: 2026-12-22
