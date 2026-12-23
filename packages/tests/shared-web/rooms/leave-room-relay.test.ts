@@ -272,9 +272,8 @@ function createLeaveRoomHarness(input: LeaveRoomHarnessInput): LeaveRoomHarness 
             input: { roomRef: ROOM_REF, ...(input.signal === undefined ? {} : { signal: input.signal }) },
             stateStore: {
                 findGroupSnapshot: () => snapshot,
-                resolveCurrentRoomRef: () => ROOM_REF,
+                departureRoom: () => ROOM_REF,
                 departRoom: () => {},
-                selectedRoom: () => undefined,
                 clearCurrentRoomIfMatches: () => {
                     clearedCurrent = true;
                 },

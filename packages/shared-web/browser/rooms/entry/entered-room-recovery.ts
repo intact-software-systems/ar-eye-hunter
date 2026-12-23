@@ -13,9 +13,10 @@ import { isActiveMember, needsPresenceRestore } from './presence-reconnect.ts';
 
 export namespace EnteredRoomRecovery {
     export interface Input extends Omit<EnteredRoomRestore.Input, 'socket' | 'isEntered' | 'publish'> {
-        /** The rooms a change may leave without naming them: the default, current and selected ones. */
+        /** The rooms a change may leave without naming them: the default one and the one it goes from. */
         readonly leaving: () => readonly GroupRef[];
         readonly entered: () => readonly GroupRef[];
+        readonly departEveryRoom: () => void;
         readonly findSnapshot: (room: GroupRef) => GroupSnapshot | undefined;
     }
 }
@@ -105,7 +106,7 @@ export class EnteredRoomRecovery {
     /** The page is out of its rooms until it enters one again: it disconnected, was hidden (D1165) or was replaced. */
     leaveEveryRoom(): void {
         this.endSocket();
-        this.input.entered().forEach((room) => this.input.depart(room));
+        this.input.departEveryRoom();
     }
 
     /**

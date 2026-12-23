@@ -32,10 +32,9 @@ export interface LeaveRoomInput {
     readonly stateStore: Pick<
         RallarRoomStateStorePort,
         | 'findGroupSnapshot'
-        | 'resolveCurrentRoomRef'
+        | 'departureRoom'
         | 'clearCurrentRoomIfMatches'
         | 'departRoom'
-        | 'selectedRoom'
         | 'onCacheChange'
     >;
     readonly roomLayoutSlots: Pick<RallarRoomLayoutSlotsPort, 'readAccepted'>;
@@ -183,7 +182,7 @@ function resolveLeaveTarget(input: LeaveRoomInput, leaveOptions: RallarLeaveRoom
         (leaveOptions.roomId
             ? (toGroupRefFromScope(leaveOptions.roomId, explicitScope) ??
                 input.stateStore.findGroupSnapshot(leaveOptions.roomId)?.group)
-            : (input.resolveDefaultRoomRef() ?? input.stateStore.resolveCurrentRoomRef()));
+            : (input.resolveDefaultRoomRef() ?? input.stateStore.departureRoom()));
     return {
         roomRef,
         roomId: leaveOptions.roomId ?? roomRef?.groupId,

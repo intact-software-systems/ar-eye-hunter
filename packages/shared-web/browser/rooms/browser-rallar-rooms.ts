@@ -379,8 +379,8 @@ function createRoomEntryOperations(
     | 'waitForPresence'
 > {
     const { rooms } = input;
-    const join: BrowserRallarRooms['join'] = (room, options = {}) =>
-        rooms.changeRoom(
+    const join: BrowserRallarRooms['join'] = async (room, options = {}) =>
+        await rooms.changeRoom(
             toJoinedGroupIds(room, options),
             () => joinRoom({ ...rooms, ...input.presence, room, options, createRoomSession: input.createSession })
         );
@@ -404,8 +404,8 @@ function createRoomEntryOperations(
             ),
         quickJoin: (options = {}) =>
             rooms.changeRoom([], () => quickJoinRoom({ ...rooms, ...input.presence, options })),
-        enter: (room, options = {}) =>
-            rooms.changeRoom(
+        enter: async (room, options = {}) =>
+            await rooms.changeRoom(
                 toJoinedGroupIds(room, options),
                 () => enterRoom({ ...rooms, ...input.presence, room, options, createRoomSession: input.createSession })
             ),

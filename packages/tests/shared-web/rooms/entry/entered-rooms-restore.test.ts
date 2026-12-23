@@ -12,6 +12,7 @@ import {
 import {
     createRoomSnapshot,
     getRoomWorkflowMocks,
+    publishRoomSnapshots,
     resetRoomWorkflowTestRuntime,
     seedRoomSnapshots
 } from '../room-workflow-test-runtime.ts';
@@ -20,6 +21,12 @@ import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
 import { requireRecord } from '@shared/api/exact-object-decoding.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupMove } from '@shared/api/mutation/group-move.ts';
+import { defaultRepositoryManager } from '@shared/cache/defaultRepositoryManager.ts';
+import {
+    configureGroupStateSnapshotRepository,
+    groupStateSnapshotRepositoryToken
+} from '@shared/repository/group-state-snapshots-repository.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import type { WebSocketClientCallbacks } from '@shared/websocket/json-web-socket-client.ts';
 
@@ -30,7 +37,44 @@ const scope = { applicationId: 'app-1', workspaceId: 'workspace-1' };
 
 installFakeBroadcastChannelPerTest();
 
-describe('the rooms a page returns to when its socket is replaced', () => {
+const MOVE: GroupMove = {
+    moveId: 'move-1',
+    source: { ...scope, groupId: 'a' },
+    destination: { ...scope, groupId: 'b' },
+    organizerSessionId: 'session-1',
+    participants: [{
+        principalId: 'principal-1',
+        sessionId: 'session-1',
+        generationId: 'generation-session-1',
+        generationVersion: 100,
+        confirmedAtEpochMs: 110,
+        arrivedAtEpochMs: null
+    }],
+    createdAtEpochMs: 100,
+    expiresAtEpochMs: 120100,
+    completedAtEpochMs: 120,
+    status: 'committed',
+    reason: null,
+    admissionFailure: null
+};
+
+const SWITCHES: readonly Readonly<{ name: string; keepsMembership: boolean; run: (page: RallarFacade) => Promise<unknown>; }>[] = [
+    { name: 'join', keepsMembership: false, run: async (page) => await page.rooms.join('b', { scope }) },
+    {
+        name: 'join keeping the membership',
+        keepsMembership: true,
+        run: async (page) => await page.rooms.join('b', { scope, preserveCurrentMembership: true })
+    },
+    {
+        name: 'create and switch',
+        keepsMembership: false,
+        run: async (page) => await page.rooms.createAndSwitch({ displayName: 'b', groupId: 'b', scope })
+    },
+    { name: 'quick join', keepsMembership: false, run: async (page) => await page.rooms.quickJoin({ scope }) },
+    { name: 'move', keepsMembership: true, run: async (page) => await page.rooms.activateMove(MOVE) }
+];
+
+describe('the rooms a page returns to when its socket is replaced', { timeout: 20_000 }, () => {
     let server: RoomServer;
 
     beforeEach(async () => {
@@ -122,16 +166,19 @@ describe('the rooms a page returns to when its socket is replaced', () => {
         server.dropSocket();
         server.reopenSocket();
         await vi.waitFor(() => expect(server.requestsSinceDrop()).toContain('GET a'), 8_000);
-        await page.rooms.join('b', { scope });
+        await expect(page.rooms.join('b', { scope })).rejects.toMatchObject({ name: 'RallarRoomSwitchPartialFailureError' });
         server.fail('a', undefined);
         await expectRestored(server, page, ['b']);
-    }, 20_000);
+    });
 
-    it('does not return to a room whose leave failed during a switch', async () => {
+    it.each(['join', 'create and switch'] as const)('does not return to a room whose leave failed during a %s', async (change) => {
         const page = await openPage(server);
         await page.rooms.join('a', { scope, maxAttempts: 1 });
         server.fail('a', 503);
-        await expect(page.rooms.join('b', { scope, maxAttempts: 1 })).rejects.toMatchObject({
+        const switching = change === 'join'
+            ? page.rooms.join('b', { scope, maxAttempts: 1 })
+            : page.rooms.createAndSwitch({ displayName: 'b', groupId: 'b', scope, maxAttempts: 1 });
+        await expect(switching).rejects.toMatchObject({
             name: 'RallarRoomSwitchPartialFailureError'
         });
         server.fail('a', undefined);
@@ -148,9 +195,108 @@ describe('the rooms a page returns to when its socket is replaced', () => {
         await vi.waitFor(() => expect(server.isPresent('b')).toBe(true), 8_000);
         expect(page.rooms.selected()?.groupId).toBe('a');
         expect(page.rooms.current()).toBeUndefined();
-        await page.rooms.leave().catch(() => undefined);
-        expect(server.isMember('b')).toBe(true);
-    }, 20_000);
+        server.fail('a', undefined);
+        await page.rooms.leave();
+        expect([server.isMember('a'), server.isMember('b')]).toEqual([false, true]);
+        expect(page.rooms.selected()).toBeUndefined();
+        await expectRestored(server, page, ['b']);
+    });
+
+    it('leaves the selected room when asked before the socket is back', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        server.dropSocket();
+        await page.rooms.leave();
+        expect(server.isMember('a')).toBe(false);
+        await expectRestored(server, page, []);
+    });
+
+    describe.each(['while connected', 'before the socket is back'] as const)('%s', (when) => {
+        it.each(SWITCHES)('ends the stay in the room a $name goes from', async ({ run, keepsMembership }) => {
+            const page = await openPage(server);
+            await page.rooms.join('a', { scope });
+            if (when === 'before the socket is back') {
+                server.dropSocket();
+            }
+            await run(page);
+            expect(server.isMember('a')).toBe(keepsMembership);
+            await expectRestored(server, page, ['b']);
+        });
+    });
+
+    it('connects for the first room call of a page that never connected', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const page = createRallarFacade();
+        onTestFinished(async () => await page.disconnect());
+        page.setDefaults(scope);
+        await defaultRepositoryManager.delete(groupStateSnapshotRepositoryToken);
+        const joining = page.rooms.join('a', { scope });
+        configureGroupStateSnapshotRepository({ ttlMs: 60_000 });
+        await joining;
+        expect(server.isPresent('a')).toBe(true);
+    });
+
+    it('waits for the restore of the room it joins again', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        await page.rooms.join('b', { scope, leaveCurrent: false });
+        const slow = server.hold('a');
+        server.dropSocket();
+        server.reopenSocket();
+        await vi.waitFor(() => expect(server.requestsSinceDrop()).toContain('GET a'));
+        const joining = page.rooms.join('a', { scope, leaveCurrent: false });
+        await settle();
+        expect(server.requestsSinceDrop()).not.toContain('POST a');
+        slow.resolve();
+        await joining;
+        expect(server.requestsSinceDrop().filter((request) => request.endsWith(' a'))).toEqual(['GET a', 'PUT a', 'POST a', 'PUT a']);
+    });
+
+    it.each([['a', 'the room it names'], ['b', 'the selected room when it names none']] as const)(
+        'waits with a leave for the restore of %s, %s',
+        async (room, _which) => {
+            const page = await openPage(server);
+            await page.rooms.join('a', { scope });
+            await page.rooms.join('b', { scope, leaveCurrent: false });
+            const slow = server.hold(room);
+            server.dropSocket();
+            server.reopenSocket();
+            await vi.waitFor(() => expect(server.requestsSinceDrop()).toContain(`GET ${room}`));
+            const leaving = page.rooms.leave(room === 'a' ? 'a' : undefined);
+            await settle();
+            expect(server.isMember(room)).toBe(true);
+            slow.resolve();
+            await leaving;
+            expect(server.isMember(room)).toBe(false);
+        }
+    );
+
+    it('stays out of its rooms after the page was hidden', async () => {
+        const document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+        vi.stubGlobal('document', document);
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        document.visibilityState = 'hidden';
+        document.dispatchEvent(new Event('visibilitychange'));
+        await expectRestored(server, page, []);
+    });
+
+    it('does not return to a room that no longer lists the member, even when it is added there again', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        await page.rooms.join('b', { scope, leaveCurrent: false });
+        await publishRoomSnapshots([createRoomSnapshot('a', ['other'], scope), server.snapshot('b')]);
+        await settle();
+        await expectRestored(server, page, ['b']);
+    });
+
+    it('rejects, and does not throw, for a room target that is missing', async () => {
+        const page = await openPage(server);
+        const missing: { room?: string; } = {};
+        // @ts-expect-error An untyped application can pass no room.
+        const joining = page.rooms.join(missing.room);
+        await expect(joining).rejects.toThrow();
+    });
 });
 
 async function openPage(server: RoomServer): Promise<RallarFacade> {
@@ -201,7 +347,23 @@ class RoomServer {
     private sockets = 1;
     private readonly rooms = new Map<string, ServedRoom>();
     private readonly failures = new Map<string, number>();
+    private readonly held = new Map<string, Promise<void>>();
     private requests: string[] = [];
+
+    /** The room's reads answer once the returned promise resolves. */
+    hold(room: string): PromiseWithResolvers<void> {
+        const held = Promise.withResolvers<void>();
+        this.held.set(room, held.promise);
+        return held;
+    }
+
+    snapshot(id: string): GroupSnapshot {
+        const room = this.rooms.get(id);
+        if (!room) {
+            throw new Error(`The server has no room ${id}.`);
+        }
+        return room.snapshot;
+    }
 
     fail(room: string, status: number | undefined): void {
         if (status === undefined) {
@@ -244,9 +406,12 @@ class RoomServer {
     }
 
     async answer(url: string, init?: RequestInit): Promise<Response> {
-        const id = /\/groups\/([^/?]+)/.exec(url)?.[1] ?? '';
+        const id = toRequestedRoom(url, init);
         const method = init?.method ?? 'GET';
         this.requests.push(`${method} ${id}`);
+        if (method === 'GET') {
+            await this.held.get(id);
+        }
         const failure = this.failures.get(id);
         if (failure !== undefined) {
             return new Response('failed', { status: failure });
@@ -254,8 +419,17 @@ class RoomServer {
         const room = this.rooms.get(id) ?? { snapshot: withPresence(createRoomSnapshot(id, ['other', 'session-1']), undefined), member: false };
         const next = answerRoom(room, url, method, init);
         this.rooms.set(id, next);
-        return toResponse(next.snapshot);
+        return toResponse(next.snapshot, url.includes('/quick-join/') ? { status: 'joined', snapshot: next.snapshot } : next.snapshot);
     }
+}
+
+/** A create names its room in the body; a quick join is always given room b. */
+function toRequestedRoom(url: string, init: RequestInit | undefined): string {
+    const named = /\/groups\/([^/?]+)/.exec(url)?.[1];
+    if (named === 'quick-join') {
+        return 'b';
+    }
+    return named ?? String(requireRecord(JSON.parse(String(init?.body)), 'Create').groupId);
 }
 
 function answerRoom(room: ServedRoom, url: string, method: string, init: RequestInit | undefined): ServedRoom {
@@ -294,8 +468,8 @@ function withPresence(snapshot: GroupSnapshot, request: Readonly<Record<string, 
     };
 }
 
-function toResponse(snapshot: GroupSnapshot): Response {
-    return Response.json(snapshot, {
+function toResponse(snapshot: GroupSnapshot, body: object): Response {
+    return Response.json(body, {
         headers: {
             'cache-control': 'no-store',
             'rallar-state-source': 'durable',

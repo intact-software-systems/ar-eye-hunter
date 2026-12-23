@@ -73,7 +73,8 @@ export interface RallarRoomState {
 
 /**
  * How a restore of this page's presence in one entered room ended after its socket was replaced or its presence
- * expired: `restored`; `retrying`, after a failure that may pass; `failed`, until the socket is next replaced; or
+ * expired: `restored`; `retrying`, after a failure that may pass; `failed`, until the socket is next replaced, or
+ * for a page with a `groupPresence` policy until its next retry; or
  * `ended`, when the room no longer lists this member, so the page no longer returns to it.
  */
 export interface RallarRoomPresenceRestoreEvent {

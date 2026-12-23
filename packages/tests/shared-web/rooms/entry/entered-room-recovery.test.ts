@@ -53,6 +53,9 @@ function fixture(groupPresence?: RallarGroupPresencePolicy) {
         depart: (left) => {
             entered = entered.filter((candidate) => candidate !== left);
         },
+        departEveryRoom: () => {
+            entered = [];
+        },
         findSnapshot: (wanted) => cached.find((candidate) => candidate.group.groupId === wanted.groupId),
         timers,
         newPresenceGenerationId: () => crypto.randomUUID(),
@@ -750,6 +753,25 @@ it('waits for the restore of a room the change names', async () => {
     slow.resolve(pointRead(inRoom(second)));
     await leaving;
     expect(test.restores.at(-1)).toMatchObject({ roomRef: second, status: 'restored' });
+});
+
+it('restores each room once while the page observes the others still absent', async () => {
+    const test = fixture({ leaseMs: 8_000, renewalIntervalMs: 1_000, requestTimeoutMs: 2_000, retryMs: 500 });
+    test.enter(second, room);
+    const slow = Promise.withResolvers<void>();
+    const calls = serveRooms((groupId, method) =>
+        method === 'GET'
+            ? slow.promise.then(() => pointRead(inRoom(groupId === 'second' ? second : room)))
+            : undefined
+    );
+    test.owner.onSocket('close');
+    test.owner.onSocket('open');
+    test.observe(inRoom(second), inRoom(room));
+    slow.resolve();
+    await test.owner.changeRoom(['second'], async () => {});
+    await test.owner.changeRoom(['second'], async () => {});
+    expect([...calls].sort()).toEqual(['GET second', 'GET selected', 'PUT second', 'PUT selected']);
+    expect(test.restores.map((event) => event.status)).toEqual(['restored', 'restored']);
 });
 
 it('spaces out the attempts for a room that keeps failing while the page keeps observing it absent', async () => {

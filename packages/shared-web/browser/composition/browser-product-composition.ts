@@ -12,6 +12,7 @@ import { createBrowserRallarRooms, type BrowserRallarRooms } from '@shared-web/b
 import type { RallarSessionController } from '@shared-web/browser/session/rallar-session-controller.ts';
 import { BrowserRallarStatsRuntime } from '@shared-web/browser/stats/browser-rallar-stats-runtime.ts';
 import type { RallarStatsOperations } from '@shared-web/browser/stats/rallar-stats-operations.ts';
+import { readConfiguredValue } from '@shared/cache/RepositoryManager.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { EnteredRoomRecovery } from '../rooms/entry/entered-room-recovery.ts';
@@ -79,11 +80,12 @@ export function createBrowserRoomsComposition(
         leaving: () =>
             [
                 input.state.resolveDefaultRoomRef(),
-                input.state.roomStateStore.resolveCurrentRoomRef(),
-                input.state.roomStateStore.selectedRoom()
+                // The first room call of a page connects it, and only then is there a cache to read.
+                readConfiguredValue(() => input.state.roomStateStore.departureRoom())
             ].filter((room) => room !== undefined),
         entered: () => input.state.roomStateStore.enteredRooms(),
         depart: (room) => input.state.roomStateStore.departRoom(room),
+        departEveryRoom: () => input.state.roomStateStore.departEveryRoom(),
         findSnapshot: (room) => input.state.roomStateStore.findGroupSnapshot(room),
         timers: createDefaultTimers(),
         newPresenceGenerationId: () => crypto.randomUUID(),

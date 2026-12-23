@@ -73,9 +73,12 @@ export class EnteredRoomRestore {
         this.epoch = input.socket().epoch;
     }
 
-    /** The page keeps observing its presence missing: a restore that failed waits out its backoff before the next. */
+    /**
+     * The page keeps observing its presence missing: a running restore answers that, and one that failed waits out its
+     * backoff before the next.
+     */
     observeAbsent(): void {
-        if (this.retries.getRetryAtMs(this.input.timers.nowMs()) === undefined) {
+        if (!this.pending && this.retries.getRetryAtMs(this.input.timers.nowMs()) === undefined) {
             this.request();
         }
     }

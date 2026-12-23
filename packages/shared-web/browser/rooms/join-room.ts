@@ -16,7 +16,7 @@ import { readGroupPresenceCreationEpochMs } from '../session/group-presence-poli
 
 import { toApiMutationWorkflowRequestId, tolerateStateWorkflowNotFound } from '../state-read/state-workflow-support.ts';
 import { adoptJoinedRoom } from './adopt-joined-room.ts';
-import { departSwitchedFromRooms, leaveSwitchedFromRoom } from './create-and-join-room.ts';
+import { leaveSwitchedFromRoom } from './create-and-join-room.ts';
 import { leaveRoomToEnd, type LeaveRoomInput } from './leave-room.ts';
 import type {
     RallarJoinRoomInput,
@@ -83,8 +83,7 @@ async function joinAuthenticatedRoom(input: JoinRoomInput): Promise<GroupSnapsho
     const context = await input.connect(options);
     sessionFence.assertCurrent(context);
     const session = sessionFence.session;
-    const currentRoomRef = input.stateStore.resolveCurrentRoomRef();
-    const selectedRoomRef = input.stateStore.selectedRoom();
+    const currentRoomRef = input.stateStore.departureRoom();
     const generationId = input.newPresenceGenerationId();
     const snapshot = await joinStateGroup({
         presenceOnly: target.options.presenceOnly,
@@ -120,7 +119,6 @@ async function joinAuthenticatedRoom(input: JoinRoomInput): Promise<GroupSnapsho
         context,
         snapshot: arrived,
         currentRoomRef,
-        selectedRoomRef,
         fence: sessionFence,
         options,
         leaveCurrent: target.options.leaveCurrent ?? true,
@@ -133,7 +131,6 @@ interface RoomJoinCompletion {
     readonly context: ApiMiddleware;
     readonly snapshot: GroupSnapshot;
     readonly currentRoomRef: GroupRef | undefined;
-    readonly selectedRoomRef: GroupRef | undefined;
     readonly fence: RoomSessionFence;
     readonly options: RallarOperationOptions;
     readonly leaveCurrent: boolean;
@@ -172,9 +169,6 @@ async function completeRoomJoin(completion: RoomJoinCompletion): Promise<GroupSn
     catch (cause) {
         throw createRoomJoinPartialFailureError(snapshot, toError(cause));
     }
-    if (leaveCurrent) {
-        departSwitchedFromRooms(input.stateStore, adopted, [currentRoomRef, completion.selectedRoomRef]);
-    }
     await leavePreviousRoomAfterJoin({
         input: { ...input, sessionFence: fence },
         joinedRoom: adopted,
@@ -208,8 +202,7 @@ async function activateAuthenticatedGroupMove(input: ActivateGroupMoveInput): Pr
     ) {
         throw new Error('Only an admitted participant can enter a committed move.');
     }
-    const current = input.stateStore.resolveCurrentRoomRef();
-    const selectedRoomRef = input.stateStore.selectedRoom();
+    const current = input.stateStore.departureRoom();
     if (current && !isSameGroupRef(current, move.source) && !isSameGroupRef(current, move.destination)) {
         throw new Error(`Return to source room ${move.source.groupId} before retrying this move.`);
     }
@@ -227,7 +220,7 @@ async function activateAuthenticatedGroupMove(input: ActivateGroupMoveInput): Pr
         )?.generationId ??
             context.middleware.heartbeat.generationId
     });
-    const adopted = await adoptRoomAfterDeparture({
+    return await adoptRoomAfterDeparture({
         dependencies: input,
         context,
         snapshot,
@@ -235,8 +228,6 @@ async function activateAuthenticatedGroupMove(input: ActivateGroupMoveInput): Pr
         fence,
         departedRoom
     });
-    departSwitchedFromRooms(input.stateStore, adopted, [selectedRoomRef]);
-    return adopted;
 }
 
 interface RoomPresenceHandoff {
@@ -390,8 +381,7 @@ async function quickJoinAuthenticatedRoom(input: QuickJoinRoomInput): Promise<Qu
     const sessionFence = captureRoomSession(input.requireSession, options.signal);
     const session = sessionFence.session;
     const context = await input.connect(options);
-    const currentRoomRef = input.stateStore.resolveCurrentRoomRef();
-    const selectedRoomRef = input.stateStore.selectedRoom();
+    const currentRoomRef = input.stateStore.departureRoom();
     const scope = input.resolveOperationScope(input.options.scope);
     const assertCurrent = () => sessionFence.assertCurrent(context);
     assertCurrent();
@@ -413,9 +403,6 @@ async function quickJoinAuthenticatedRoom(input: QuickJoinRoomInput): Promise<Qu
         joinedRoom: result.snapshot,
         assertCurrent
     });
-    if (input.options.leaveCurrent ?? true) {
-        departSwitchedFromRooms(input.stateStore, snapshot, [currentRoomRef, selectedRoomRef]);
-    }
     await leavePreviousRoomAfterJoin({
         input: { ...input, sessionFence: { session, assertCurrent } },
         operation: 'quick-join',
@@ -495,6 +482,8 @@ async function leavePreviousRoomAfterJoin(input: LeavePreviousRoomAfterJoinInput
     if (!(input.leaveCurrent ?? true) || !currentRoomRef || joinsCurrentRoom) {
         return;
     }
+    // Even when the leave then fails, a replaced socket must not bring the page back to the room it switched from.
+    input.input.stateStore.departRoom(currentRoomRef);
     await leaveSwitchedFromRoom({
         operation: input.operation,
         joinedRoom: input.joinedRoom,

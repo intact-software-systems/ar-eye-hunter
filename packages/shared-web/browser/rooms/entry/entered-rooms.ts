@@ -42,4 +42,9 @@ export class EnteredRooms {
             };
         }
     }
+
+    /** Also when the session cannot be read just now: its rooms must not reappear once it can. */
+    leaveAll(): void {
+        this.entries = undefined;
+    }
 }
