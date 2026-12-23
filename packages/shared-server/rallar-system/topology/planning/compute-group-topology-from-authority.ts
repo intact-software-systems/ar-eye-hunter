@@ -53,7 +53,6 @@ export function computeGroupTopologyFromAuthority(
             ...authority.kindHysteresisWidths,
             rttReportingDegreeLimit: authority.rttReportingDegreeLimit
         },
-        degreeLimit: authority.config.effective.degreeLimit,
         deadLinkReports: authority.deadLinkReports,
         plan: {
             group,

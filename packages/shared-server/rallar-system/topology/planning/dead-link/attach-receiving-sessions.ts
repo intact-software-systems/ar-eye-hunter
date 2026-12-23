@@ -1,6 +1,7 @@
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 
 import { compareRtcTopologyIdentifiers } from '../../persistence/rtc-topology-identifiers.ts';
+import { computeTopologyHopLevels } from '../compute-topology-hop-levels.ts';
 import type { RtcDeadLinkReport } from './rtc-dead-link-report.ts';
 
 type NextHopsBySessionId = RallarOverlayTopologySnapshot['nextHopsBySessionId'];
@@ -18,17 +19,15 @@ export interface AttachReceivingSessionsInput {
 
 /**
  * Gives each receiving player its one link; undefined when the places run out. A player with fewer relays that did not
- * report it chooses first. Its choice is its previous neighbour in the next plan, so the same room is planned the same.
+ * report it chooses first. It keeps its link in the next plan: its relay is a previous neighbour then.
  */
 export function attachReceivingSessions(input: AttachReceivingSessionsInput): NextHopsBySessionId | undefined {
-    const nextHopsBySessionId: Record<string, readonly string[]> = { ...input.relayNextHopsBySessionId };
+    let nextHopsBySessionId: NextHopsBySessionId | undefined = input.relayNextHopsBySessionId;
     for (const sessionId of computeReceiversInOrder(input)) {
-        const relay = resolveRelay(input, nextHopsBySessionId, sessionId);
-        if (relay === undefined) {
+        nextHopsBySessionId = attachReceivingSession(input, nextHopsBySessionId, sessionId);
+        if (nextHopsBySessionId === undefined) {
             return undefined;
         }
-        nextHopsBySessionId[relay] = [...nextHopsBySessionId[relay], sessionId].sort(compareRtcTopologyIdentifiers);
-        nextHopsBySessionId[sessionId] = [relay];
     }
     return nextHopsBySessionId;
 }
@@ -48,19 +47,36 @@ function computeReceiversInOrder(input: AttachReceivingSessionsInput): readonly 
         .map(({ sessionId }) => sessionId);
 }
 
-/**
- * The best relay with a free place: one that did not report the player before one that did, another user than the
- * reporters' before their other tabs, a previous neighbour, the fewest links, the lowest session id.
- */
-function resolveRelay(
+function attachReceivingSession(
     input: AttachReceivingSessionsInput,
     nextHopsBySessionId: NextHopsBySessionId,
     sessionId: string
-): string | undefined {
+): NextHopsBySessionId | undefined {
+    for (const relay of computeRelaysInOrder(input, nextHopsBySessionId, sessionId)) {
+        const withPlace = computeNextHopsWithPlace(input, nextHopsBySessionId, relay);
+        if (withPlace !== undefined) {
+            return {
+                ...withPlace,
+                [relay]: [...withPlace[relay], sessionId].sort(compareRtcTopologyIdentifiers),
+                [sessionId]: [relay]
+            };
+        }
+    }
+    return undefined;
+}
+
+/**
+ * The relays, best first: one that did not report the player before one that did, another user than the reporters'
+ * before their other tabs, a previous neighbour, the fewest links, the lowest session id.
+ */
+function computeRelaysInOrder(
+    input: AttachReceivingSessionsInput,
+    nextHopsBySessionId: NextHopsBySessionId,
+    sessionId: string
+): readonly string[] {
     const reports = input.reportsBySessionId.get(sessionId) ?? [];
     const previousNeighbours = input.previousNextHopsBySessionId[sessionId] ?? [];
     return [...input.principalIdByRelaySessionId]
-        .filter(([relay]) => nextHopsBySessionId[relay].length < input.degreeLimit)
         .map(([relay, principalId]) => ({
             relay,
             rank: [
@@ -72,7 +88,39 @@ function resolveRelay(
         }))
         .sort((left, right) =>
             compareRanks(left.rank, right.rank) || compareRtcTopologyIdentifiers(left.relay, right.relay)
-        )[0]?.relay;
+        )
+        .map(({ relay }) => relay);
+}
+
+/**
+ * The layout with a free place at the relay. A full relay ends a link that the others stay connected without, first one
+ * the repair has just made; undefined when it has none.
+ */
+function computeNextHopsWithPlace(
+    input: AttachReceivingSessionsInput,
+    nextHopsBySessionId: NextHopsBySessionId,
+    relay: string
+): NextHopsBySessionId | undefined {
+    const neighbours = nextHopsBySessionId[relay];
+    if (neighbours.length < input.degreeLimit) {
+        return nextHopsBySessionId;
+    }
+    const previousNeighbours = input.previousNextHopsBySessionId[relay] ?? [];
+    const spare = [
+        ...neighbours.filter((neighbour) => !previousNeighbours.includes(neighbour)),
+        ...neighbours.filter((neighbour) => previousNeighbours.includes(neighbour))
+    ].find((neighbour) => isConnectedWithoutLink(nextHopsBySessionId, relay, neighbour));
+    return spare === undefined ? undefined : {
+        ...nextHopsBySessionId,
+        [relay]: neighbours.filter((neighbour) => neighbour !== spare),
+        [spare]: nextHopsBySessionId[spare].filter((neighbour) => neighbour !== relay)
+    };
+}
+
+function isConnectedWithoutLink(nextHopsBySessionId: NextHopsBySessionId, from: string, to: string): boolean {
+    const neighboursOf = (sessionId: string): readonly string[] =>
+        nextHopsBySessionId[sessionId].filter((neighbour) => sessionId !== from || neighbour !== to);
+    return computeTopologyHopLevels(neighboursOf, from).flat().includes(to);
 }
 
 function compareRanks(left: readonly number[], right: readonly number[]): number {

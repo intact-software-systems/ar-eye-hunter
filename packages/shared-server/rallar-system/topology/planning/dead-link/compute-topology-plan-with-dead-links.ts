@@ -15,7 +15,6 @@ import type { RtcDeadLinkReport } from './rtc-dead-link-report.ts';
 
 export interface ComputeTopologyPlanWithDeadLinksInput {
     readonly serviceOptions: RallarRtcTopologyServiceOptions;
-    readonly degreeLimit: number;
     readonly plan: RtcTopologyPlanner.PlanInput;
     readonly deadLinkReports: readonly RtcDeadLinkReport[];
 }
@@ -74,12 +73,13 @@ function computePlanWithReceivers(
         previous: withoutReceivers(previous, reportsBySessionId),
         wholeRoom: group
     });
+    const { topology, degreeLimit } = relayPlan.snapshot;
     const nextHopsBySessionId = attachReceivingSessions({
         reportsBySessionId,
         principalIdByRelaySessionId: new Map(relays.map((session) => [session.sessionId, session.principalId])),
         relayNextHopsBySessionId: relayPlan.snapshot.nextHopsBySessionId,
         previousNextHopsBySessionId: previous?.state === 'active' ? previous.nextHopsBySessionId : {},
-        degreeLimit: input.degreeLimit
+        degreeLimit
     });
     if (nextHopsBySessionId === undefined) {
         return undefined;
@@ -87,11 +87,11 @@ function computePlanWithReceivers(
     const plan = planRallarRtcTopologySnapshot({
         group,
         previous,
-        topology: relayPlan.snapshot.topology,
+        topology,
         nextHopsBySessionId,
         derivation: relayPlan.derivation,
         heldReshapeReasons: relayPlan.heldReshapeReasons,
-        degreeLimit: input.degreeLimit,
+        degreeLimit,
         nowEpochMs
     });
     return { ...plan, planningObservation: { ...relayPlan.planningObservation, resultChanged: plan.changed } };

@@ -78,7 +78,6 @@ interface RtcTopologyPlanInput {
 interface PlanTopologySelectionInput {
     /** The whole room, also when the plan is of its relays only. */
     readonly group: GroupSnapshot;
-    readonly activeSize: number;
     readonly topologyOptions: RallarRtcTopologyServiceOptions;
     readonly previous: RallarOverlayTopologySnapshot | undefined;
     readonly reshape: TopologyReshapePermission;
@@ -305,9 +304,6 @@ export class RtcTopologyPlanner {
         const selected = this.selectPlanTopology(
             {
                 group: input.wholeRoom ?? input.group,
-                activeSize: input.wholeRoom === undefined
-                    ? input.activeSessionIds.length
-                    : readGroupMemberSessionIds(input.wholeRoom).length,
                 topologyOptions,
                 previous: input.previous,
                 reshape,
@@ -366,7 +362,7 @@ export class RtcTopologyPlanner {
             previousKind,
             selectedKind: topology,
             explicitKind: isExplicitTopologyKind(input.topologyOptions.topologyKind),
-            activeSize: input.activeSize,
+            activeSize: readGroupMemberSessionIds(input.group).length,
             degreeLimit: this.readDegreeLimit(input.topologyOptions)
         });
     }

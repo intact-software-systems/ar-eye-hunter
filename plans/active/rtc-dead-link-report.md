@@ -103,16 +103,36 @@ and passes nothing on. Which player it is, best first:
 Within each group a neighbour it already had comes first, then the player with the fewest links. Reported players with
 the fewest others to choose from choose first.
 
+**A full player makes a place.** It ends one link that the others stay connected without, first one that this plan has
+just made. A mesh has such links, a tree has none. Without this rule the repair around the reported player could fill
+every place but its reporter's, and a healthy player then kept only the dead link. Three rules were compared in 300
+rooms of each kind: 8, 15 and 30 players, tree and mesh, three to five links, after random joins and leaves. Links to
+players who are gone, and a cut link, carry nothing. The table counts the rooms in which a player who stayed is cut off,
+of 900 for each number of links:
+
+| Rooms                                               | Reporter as last resort | Role back instead | A full player makes a place |
+| --------------------------------------------------- | ----------------------- | ----------------- | --------------------------- |
+| One link cut, one end reports: mesh, 3 and 4 links  | 8, 2                    | 3, 2              | 0, 0                        |
+| One link cut, both ends report: mesh, 3 and 4 links | 13, 0                   | 3, 0              | 0, 0                        |
+| One link cut, mesh with 5 links or any tree         | 0                       | 0                 | 0                           |
+| A third gone, three rounds: mesh, 3, 4 and 5 links  | 48, 0, 0                | 47, 0, 0          | 0, 0, 0                     |
+| A third gone, three rounds: tree, 3, 4 and 5 links  | 3, 11, 10               | 3, 11, 10         | 3, 11, 10                   |
+
+It also moves fewer links: after a cut link in a mesh of 15 with 3 links, 1.1 new ones instead of 2.4.
+The price: the others have one spare link less while the report counts.
+
 - **When everyone reported the player**, the last resort counts. If one player was everybody's only neighbour and
   vanished, all of them report it. They are then linked to each other without it, and it hangs on one of them.
 - **Nobody is left out for lack of a place.** When places run out, half of the reported players pass messages on again,
   those with the oldest reports first, and the layout is made again, until all fit. So 200 players take ten layouts at
-  most, not two hundred. The order of choosing is simple, not the best possible: a player can hang on its reporter, or
-  get its role back, although another distribution would have fitted.
+  most, not two hundred. The order of choosing is simple, not the best possible: with several reported players, one can
+  hang on its reporter, or get its role back, although another distribution would have fitted. In the comparison above
+  a player hung on its reporter only in rooms of 8 with 3 links, and no role came back.
 - **The same room keeps its layout.** While every reported player has a place, planning it again with nothing changed
-  gives the same layout. There are two exceptions. A rebuild that uses RTT measurements can move links once or twice
-  more, because the layout decides which measurements count; that is so without reports too. And when places have run
-  out, a later plan can move some links. The server skips planning when nothing changed, so this needs another cause.
+  gives the same layout. There are two exceptions. Rebuilds that use RTT measurements can move links again, up to four
+  more times in 3000 simulated rooms, because the layout decides which measurements count. Without reports it is up to
+  four times too, and 1 % of the trees still moved after twelve. And when places have run out, a later plan can move
+  some links. The server skips planning when nothing changed, so this needs another cause.
 - **The kind of layout** follows the full number of players, so a report cannot turn a tree of five into a star.
 - **A reported leader stays the leader, but the tree is not built around it** while the report counts. Messages from it
   take more steps: in simulated trees of 15 and 30 players six instead of four, eight after a rebuild of the 30, and
@@ -121,9 +141,13 @@ the fewest others to choose from choose first.
 - **It does not wait for the reshape gate.** The gate holds back complete rebuilds, and a report changes part of the
   layout, like a player who leaves. As with players who leave, more than two at once, and more than a quarter of the
   room, are a rebuild when the gate is open; when it is closed the layout is still changed in place.
-- **A tree is not rebuilt around its leader while any report counts.** The repair can leave the leader deeper than a new
-  tree would, and today's rule would then rebuild the tree at the next plan, though nothing had changed. The price: a
-  leader appointed meanwhile can wait for its new tree until the reports end.
+- **While any report counts, a tree is not rebuilt only because its leader sits too deep.** The repair can leave the
+  leader deeper than a new tree would, and today's rule would then rebuild the tree at the next plan, though nothing had
+  changed. A plan that rebuilds the whole layout anyway, or a rebuild around the leader that the reshape gate held back
+  earlier, still goes ahead. The price: a leader appointed meanwhile can wait for its new tree until the reports end.
+- **A join can move a reported player in a tree.** The new player can take the place the reported one had, which then
+  hangs on another player: in 11 % of trees with 3 links, 3 % with 4 and 2 % with 5. In a mesh it keeps its place, except
+  in 1 % of meshes with 3 links. No join returned a role.
 - **It is automatic work.** In a room whose application moves the layout only on command, or in a frozen stage, a
   report changes nothing, and the players behind a dead link wait as long as today. Counting it as commanded, as a
   drain is, would let one page move a layout that the application holds still.
