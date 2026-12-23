@@ -1,14 +1,13 @@
 import type { RelicPublicSnapshot } from '@relic-hunters/mod.ts';
-import type { RallarGameDeadlineCountdown } from '@shared-web/game/match/rallar-game-deadline-countdown.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 
-import { readRelicRoundClock, readRelicRoundDeadline } from './read-relic-round-clock.ts';
+import { readRelicRoundClock, readRelicRoundDeadline, type RelicServerClock } from './read-relic-round-clock.ts';
 
 export namespace RelicRoundDeadlineRepair {
     export interface Dependencies {
         readonly timers: Timers;
-        readonly countdown: Pick<RallarGameDeadlineCountdown, 'read'>;
+        readonly serverClock: RelicServerClock;
         refresh(): Promise<void>;
     }
     export interface Config {
@@ -39,7 +38,10 @@ export class RelicRoundDeadlineRepair {
             return;
         }
         this.key = key;
-        this.waitForDeadline(snapshot, snapshot.roundTimeLimitMs);
+        // A page without the server time may have joined as the round began, so it waits the whole length at most.
+        const waitMs = readRelicRoundClock(snapshot, this.dependencies.serverClock).remainingMs ??
+            snapshot.roundTimeLimitMs;
+        this.cancelDeadline = this.dependencies.timers.schedule(() => this.start('now'), Math.max(0, waitMs));
     }
 
     /** Reads until a snapshot is observed, for a page that could not read the game when it connected. */
@@ -54,24 +56,6 @@ export class RelicRoundDeadlineRepair {
         this.cancelDeadline = undefined;
         this.stopRepeating = undefined;
         this.key = '';
-    }
-
-    /**
-     * A page that never knew the server time in this round may have joined as it began, so the wait is at most its
-     * whole length; the round's clock is asked again at each repair interval.
-     */
-    private waitForDeadline(snapshot: RelicPublicSnapshot, longestWaitMs: number): void {
-        const { countdown, timers } = this.dependencies;
-        const { remainingMs } = readRelicRoundClock(snapshot, countdown);
-        if (remainingMs !== null || longestWaitMs <= this.config.intervalMs) {
-            const waitMs = Math.max(0, remainingMs ?? longestWaitMs);
-            this.cancelDeadline = timers.schedule(() => this.start('now'), waitMs);
-            return;
-        }
-        this.cancelDeadline = timers.schedule(
-            () => this.waitForDeadline(snapshot, longestWaitMs - this.config.intervalMs),
-            this.config.intervalMs
-        );
     }
 
     private start(firstRun: 'now' | 'after-interval'): void {

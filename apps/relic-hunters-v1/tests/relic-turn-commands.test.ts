@@ -236,16 +236,24 @@ describe('a hunter turn while an earlier command is pending', () => {
         expect(new Set(sentRounds().slice(sentInRoundOne))).toEqual(new Set([2]));
     });
 
-    it('ends a round by the time it carried when the server time is lost with the connection', async () => {
+    it('sends the plan once, for its own round, when a hidden page gets connection and server time back together', async () => {
         await play(expedition('planning'));
-        await pass(1_000);
+        const start = backend.start.bind(backend);
+        const connected = Promise.withResolvers<void>();
+        backend.start = async () => {
+            await connected.promise;
+            backend.holdsServerTime = true;
+            return await start();
+        };
         backend.holdsServerTime = false;
         await act(async () => backend.disconnect(PAGE_HIDDEN));
         await pass(ROUND_ENDED_MS);
-        await settle();
-        await pass(1_000);
+        expect(turn?.isRoundOver).toBe(false);
+        expect(sentRounds()).toEqual([]);
 
-        expect(turn?.isRoundOver).toBe(true);
+        connected.resolve();
+        await settle();
+        await pass(2 * COMMAND_ECHO_MS);
         expect(sentRounds()).toEqual([1]);
     });
 

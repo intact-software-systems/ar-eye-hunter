@@ -1,26 +1,30 @@
 import { toRelicRoundTrackKey, type RelicPublicSnapshot } from '@relic-hunters/mod.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar.ts';
-import type { RallarGameDeadlineCountdown } from '@shared-web/game/match/rallar-game-deadline-countdown.ts';
 
 /** The page's readers of the server time a lease or a round deadline is judged by. */
 export type RelicServerClock = Pick<RallarFacade, 'deadlineAfter' | 'compareDeadline'>;
 
 export interface RelicRoundClock {
-    /** Null outside planning, and while the page has not known the server time in this round. */
+    /** Null outside planning and while the page holds no server time. Never too long: counted to the latest possible time. */
     readonly remainingMs: number | null;
     /** Only a server time that is certainly at or after the deadline ends the round. */
     readonly isOver: boolean;
 }
 
+/** The one reading of the round's time, for its countdown, automatic plan, Resolve button and repair. */
 export function readRelicRoundClock(
     snapshot: RelicPublicSnapshot | undefined,
-    countdown: Pick<RallarGameDeadlineCountdown, 'read'>
+    serverClock: RelicServerClock
 ): RelicRoundClock {
     const deadlineEpochMs = readRelicRoundDeadline(snapshot);
-    const reading = snapshot && deadlineEpochMs !== undefined
-        ? countdown.read({ key: toRelicRoundKey(snapshot), epochMs: deadlineEpochMs })
-        : undefined;
-    return { remainingMs: reading?.remainingMs ?? null, isOver: reading?.isOver ?? false };
+    const latestEpochMs = serverClock.deadlineAfter(0);
+    if (deadlineEpochMs === undefined || latestEpochMs === undefined) {
+        return { remainingMs: null, isOver: false };
+    }
+    return {
+        remainingMs: deadlineEpochMs - latestEpochMs,
+        isOver: serverClock.compareDeadline(deadlineEpochMs) === 'at-or-after'
+    };
 }
 
 /** One round of one game. */

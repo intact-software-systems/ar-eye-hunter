@@ -11,7 +11,6 @@ import {
     type RelicPublicSnapshot
 } from '@relic-hunters/mod.ts';
 import { toRallarRoomSummary } from '@shared-web/browser/rooms/room-group-state-translation.ts';
-import { RallarGameDeadlineCountdown } from '@shared-web/game/match/rallar-game-deadline-countdown.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { RelicLobby } from '../../../apps/relic-hunters-v1/src/game/hud/relic-lobby.tsx';
 import { RelicRoundPlan } from '../../../apps/relic-hunters-v1/src/game/hud/relic-plan.tsx';
@@ -210,7 +209,6 @@ function createConnection(
     const room = createRoom();
     const connection: Partial<RelicHuntersRuntime.Connection> = {
         serverClock,
-        roundCountdown: new RallarGameDeadlineCountdown({ serverClock, nowMonotonicMs: () => 0 }),
         snapshot: createSnapshot(phase),
         session: { clientId: 'alice', sessionId: 'alice', username: 'Alice', accessToken: 'token', expiresAtEpochMs: 1 },
         playerId: 'alice',

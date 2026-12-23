@@ -81,7 +81,7 @@ export class RelicRuntimeBackend implements RelicHuntersRuntime.Dependencies {
         return this.participationLock.admit(run);
     }
     public readonly timers = createManualTimers(1_000);
-    /** Time on the server and time passing on the device; a test with another clock than `timers` sets its own. */
+    /** Time on the server; a test with another clock than `timers` sets its own. */
     public nowEpochMs: () => number = () => this.timers.nowMs();
     public holdsServerTime = true;
     public readonly serverClock: RelicHuntersRuntime.Dependencies['serverClock'] = {
@@ -89,7 +89,6 @@ export class RelicRuntimeBackend implements RelicHuntersRuntime.Dependencies {
         compareDeadline: (deadlineEpochMs) =>
             this.holdsServerTime ? compareTestDeadline(() => this.nowEpochMs())(deadlineEpochMs) : 'unavailable'
     };
-    public readonly nowMonotonicMs = () => this.nowEpochMs();
     public session: AuthSession | undefined = {
         clientId: 'client-1',
         accessToken: 'token-1',

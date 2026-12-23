@@ -272,14 +272,14 @@ function useRelicReviewContinuation(game: RelicHuntersRuntime.Connection, isAdmi
 }
 
 function useRelicRoundClock(
-    { snapshot, roundCountdown }: Pick<RelicHuntersRuntime.Connection, 'snapshot' | 'roundCountdown'>,
+    { snapshot, serverClock }: Pick<RelicHuntersRuntime.Connection, 'snapshot' | 'serverClock'>,
     canSubmit: boolean,
     submitAtRoundEnd: () => Promise<void>
 ): RelicRoundClock {
     const [remainingMs, setRemainingMs] = useState<number | null>(null);
     const [isOver, setIsOver] = useState(false);
     const tick = useEffectEvent(() => {
-        const clock = readRelicRoundClock(snapshot, roundCountdown);
+        const clock = readRelicRoundClock(snapshot, serverClock);
         setRemainingMs(clock.remainingMs);
         setIsOver(clock.isOver);
         if (clock.isOver && canSubmit) {

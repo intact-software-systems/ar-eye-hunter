@@ -29,7 +29,6 @@ import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-roo
 import type { RallarRoomMove } from '@shared-web/browser/rooms/move/rallar-room-move.ts';
 import type { RallarRecentRooms } from '@shared-web/browser/rooms/recent-rooms/rallar-recent-rooms.ts';
 import { isSameAuthSession } from '@shared-web/browser/session/resolve-tab-session-change.ts';
-import { RallarGameDeadlineCountdown } from '@shared-web/game/match/rallar-game-deadline-countdown.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupDirectoryListing } from '@shared/api/group-directory/group-directory-listing.ts';
 import type { GroupJoinMode, GroupSnapshot } from '@shared/api/group-types.ts';
@@ -56,6 +55,7 @@ import {
 import { createRelicRoomName } from './runtime/create-relic-room-name.ts';
 import { deliverRelicCommand } from './runtime/deliver-relic-command.ts';
 import { isRelicDisconnected } from './runtime/is-relic-disconnected.ts';
+import type { RelicServerClock } from './runtime/read-relic-round-clock.ts';
 import {
     createRelicRematchDraft,
     type RelicCommandDraft,
@@ -109,8 +109,8 @@ export namespace RelicHuntersRuntime {
         extends
             RelicExpeditionParticipation.Dependencies,
             RelicTabReturn.Dependencies,
-            RelicRoomSubscription.Dependencies,
-            RallarGameDeadlineCountdown.Dependencies {
+            RelicRoomSubscription.Dependencies {
+        readonly serverClock: RelicServerClock;
         readonly roomMove: RallarRoomMove;
         readonly recentRooms: RallarRecentRooms;
         readonly directory: RallarRoomDirectory;
@@ -147,8 +147,7 @@ export namespace RelicHuntersRuntime {
         readonly roomMove: RallarRoomMove;
         readonly roomEntry: RallarRoomEntry;
         readonly recentRooms: RallarRecentRooms;
-        readonly serverClock: RelicHuntersRuntime.Dependencies['serverClock'];
-        readonly roundCountdown: RallarGameDeadlineCountdown;
+        readonly serverClock: RelicServerClock;
         readonly participation: 'player' | 'spectator' | undefined;
         readonly onlinePlayerCount: number;
         readonly session: AuthSession | undefined;
@@ -233,12 +232,10 @@ export class RelicHuntersRuntime {
     public constructor(deps: RelicHuntersRuntime.Dependencies) {
         this.deps = deps;
         this.admission = new RelicExpeditionParticipation(deps);
-        // The page's one count of the round, shared by its controls and the repair of a round it saw no end to.
-        const roundCountdown = new RallarGameDeadlineCountdown(deps);
         this.tabReturn = new RelicTabReturn(deps, this.returnPage());
         this.roundRepair = new RelicRoundDeadlineRepair({
             timers: deps.timers,
-            countdown: roundCountdown,
+            serverClock: deps.serverClock,
             refresh: () => this.hydrateRoom('timeout-repair')
         }, { intervalMs: SNAPSHOT_REPAIR_INTERVAL_MS });
         const session = deps.restoreSession();
@@ -247,7 +244,6 @@ export class RelicHuntersRuntime {
             roomEntry: deps.roomEntry,
             recentRooms: deps.recentRooms,
             serverClock: deps.serverClock,
-            roundCountdown,
             session,
             playerId: session?.sessionId,
             connectionState: session ? 'connecting' : 'signed-out',

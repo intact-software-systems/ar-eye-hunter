@@ -64,7 +64,6 @@ export function browserRelicRuntimeDeps(): RelicHuntersRuntime.Dependencies {
         ...createRelicRoomCapabilities(roomChange),
         timers: createDefaultTimers(),
         serverClock: rallar,
-        nowMonotonicMs: () => performance.now(),
         restoreSession: () => rallar.auth.restore(),
         login: (username, password) => rallar.auth.login({ username, password }),
         register: (username, password, displayName) =>

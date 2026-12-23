@@ -57,45 +57,6 @@ export function computeRemoteClockWindow(
     return Either.ofRight({ earliestEpochMs, latestEpochMs });
 }
 
-export interface ComputeCarriedRemoteClockWindowInput {
-    /** The latest bound of a valid window. */
-    readonly latestEpochMs: number;
-    readonly readAtMonotonicMs: number;
-    readonly policy: RemoteClockPolicy;
-    readonly nowMonotonicMs: number;
-}
-
-/**
- * Bounds the remote time by the local monotonic time that passed since a window's latest bound was read, for as long
- * as the reader needs it. Only that bound is known, so the earliest one starts from the widest window the policy
- * allows. Undefined when the monotonic clock moved backwards.
- */
-export function computeCarriedRemoteClockWindow(
-    { latestEpochMs, readAtMonotonicMs, policy, nowMonotonicMs }: ComputeCarriedRemoteClockWindowInput
-): RemoteClockWindow | undefined {
-    const elapsedMs = nowMonotonicMs - readAtMonotonicMs;
-    if (!(elapsedMs >= 0)) {
-        return undefined;
-    }
-    const driftRate = policy.maxRelativeDriftPpm / 1_000_000;
-    const intervalErrorMs = policy.maxMonotonicErrorMs * 2;
-    return {
-        earliestEpochMs: Math.floor(
-            latestEpochMs - computeWidestWindowMs(policy) + Math.max(0, elapsedMs - intervalErrorMs) * (1 - driftRate)
-        ),
-        latestEpochMs: Math.ceil(latestEpochMs + (elapsedMs + intervalErrorMs) * (1 + driftRate))
-    };
-}
-
-/** The width of `computeRemoteClockWindow` at the policy's longest round trip and age, with its rounding. */
-function computeWidestWindowMs(policy: RemoteClockPolicy): number {
-    const driftRate = policy.maxRelativeDriftPpm / 1_000_000;
-    return Math.ceil(
-        policy.maxRoundTripMs + policy.maxMonotonicErrorMs * 2 +
-            driftRate * (2 * policy.maxAgeMs + policy.maxRoundTripMs) + 4
-    );
-}
-
 /** The validity an observation has left at `nowMonotonicMs`; below zero once it has expired. */
 export function computeRemoteClockRemainingAgeMs(input: ComputeRemoteClockWindowInput): number {
     const { observation, policy, nowMonotonicMs } = input;
