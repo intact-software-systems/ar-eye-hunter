@@ -15,7 +15,6 @@ import {
     fromGroupStateSnapshotRepositoryKey,
     observeGroupStateSnapshot,
     removeGroupStateSnapshotIfUnchanged,
-    replaceGroupStateSnapshotIfUnchanged,
     toGroupStateSnapshotRepositoryKey
 } from '@shared/repository/group-state-snapshots-repository.ts';
 import type { StateSnapshotObservation } from '@shared/repository/state-snapshot-revision.ts';
@@ -130,34 +129,6 @@ export class GroupStateSnapshotReadThroughCache {
 
     public observe(snapshot: GroupSnapshot): StateSnapshotObservation {
         return observeGroupStateSnapshot(snapshot, this.options.manager);
-    }
-
-    /**
-     * Makes a current read and takes what it shows. A heartbeat moves leases without a new causal revision, so nothing
-     * else renews them here, and the snapshot is served only while its leases run (D1243). At the held revision the read
-     * is known to be later only when the held snapshot was not replaced while it ran.
-     */
-    public async takeCurrentRead(
-        ref: GroupRef,
-        readCurrent: () => Promise<GroupSnapshot | undefined>
-    ): Promise<GroupSnapshot | undefined> {
-        const { manager } = this.options;
-        const heldAtStart = findGroupStateSnapshotByRef(ref, manager);
-        const read = await readCurrent();
-        const held = findGroupStateSnapshotByRef(ref, manager);
-        if (read === undefined || held === read) {
-            return read;
-        }
-        const order = held === undefined
-            ? 'dominates'
-            : compareGroupCausalRevision(readGroupCausalRevision(read), readGroupCausalRevision(held));
-        if (order === 'dominates') {
-            observeGroupStateSnapshot(read, manager);
-        }
-        else if (order === 'equal' && held !== undefined && held === heldAtStart) {
-            replaceGroupStateSnapshotIfUnchanged(held, read, manager);
-        }
-        return read;
     }
 
     private async loadByRef(ref: GroupRef, forceRefresh = false): Promise<GroupSnapshot | undefined> {

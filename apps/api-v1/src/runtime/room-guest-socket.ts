@@ -6,7 +6,6 @@ import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-reso
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { validateJsonMessageSize } from '@shared/api/json-message-validation.ts';
-import { isGroupSnapshotLivenessAdvance } from '@shared/repository/group-state-snapshot-revision.ts';
 import { onGroupStateSnapshotChange } from '@shared/repository/group-state-snapshots-repository.ts';
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
 import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
@@ -70,10 +69,6 @@ export class RoomGuestSocket {
         this.socket = socket;
         this.stopWatching = onGroupStateSnapshotChange((change) => {
             if (!isSameGroupRef(change.groupRef, this.guest.roomRef)) {
-                return;
-            }
-            if (change.snapshot && this.isRenewedView(change.snapshot)) {
-                this.snapshot = change.snapshot;
                 return;
             }
             this.revision++;
@@ -153,12 +148,6 @@ export class RoomGuestSocket {
 
     private isLive(): boolean {
         return this.snapshot !== undefined && this.now() - this.checkedAt < RECONCILE_MS && this.seats(this.snapshot);
-    }
-
-    /** A heartbeat's change moves leases only: it invalidates no read, and the timer still bounds its age. */
-    private isRenewedView(snapshot: GroupSnapshot): boolean {
-        return this.snapshot !== undefined && this.seats(snapshot) &&
-            (snapshot === this.snapshot || isGroupSnapshotLivenessAdvance(this.snapshot, snapshot));
     }
 
     private seats(snapshot: GroupSnapshot): boolean {

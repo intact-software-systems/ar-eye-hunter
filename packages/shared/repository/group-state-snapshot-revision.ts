@@ -66,29 +66,13 @@ export function isGroupSnapshotCausalRevisionCovered(
 
 /** A current authoritative acquisition may advance leases without inventing a causal revision. */
 export function isGroupSnapshotSessionLeaseAdvance(current: GroupSnapshot, acquired: GroupSnapshot): boolean {
-    return jsonEquals(toLeaseInsensitiveSnapshot(current), toLeaseInsensitiveSnapshot(acquired)) &&
-        isCommonSessionLeaseAdvance(current, acquired);
-}
-
-/**
- * The same causal tuple and content apart from leases and from sessions only one of the two shows, with a lease of a
- * session both show moved forward and none moved back.
- */
-export function isGroupSnapshotLivenessAdvance(held: GroupSnapshot, read: GroupSnapshot): boolean {
-    return (isTuplePreservingGroupLivenessReduction(read, held) ||
-        isTuplePreservingGroupLivenessReduction(held, read)) &&
-        isCommonSessionLeaseAdvance(held, read);
-}
-
-/** Of the sessions both snapshots show, no lease moved back and at least one moved forward. */
-function isCommonSessionLeaseAdvance(current: GroupSnapshot, acquired: GroupSnapshot): boolean {
-    const previousSessions = new Map(current.activeSessions.map((session) => [session.sessionId, session]));
+    if (!jsonEquals(toLeaseInsensitiveSnapshot(current), toLeaseInsensitiveSnapshot(acquired))) {
+        return false;
+    }
     let advanced = false;
-    for (const next of acquired.activeSessions) {
-        const previous = previousSessions.get(next.sessionId);
-        if (previous === undefined) {
-            continue;
-        }
+    for (let index = 0; index < current.activeSessions.length; index += 1) {
+        const previous = current.activeSessions[index];
+        const next = acquired.activeSessions[index];
         if (
             next.lastHeartbeatAtEpochMs < previous.lastHeartbeatAtEpochMs ||
             next.expiresAtEpochMs < previous.expiresAtEpochMs

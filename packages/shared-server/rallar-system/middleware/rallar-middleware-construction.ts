@@ -43,7 +43,7 @@ import type {
     CreateQueueBoxPubSubOutboxPublisherOptions,
     InstallQueueBoxPubSubBridgeOptions
 } from '../queue-pubsub/queue-box-pub-sub-bridge.ts';
-import type { RoomListRenewal } from '../queue-pubsub/room-list-renewal.ts';
+import type { RoomSendReceivers } from '../queue-pubsub/room-send-receivers.ts';
 import type { RtcRttInboxService } from '../rtc-rtt/inbox/rtc-rtt-inbox-service.ts';
 import type { TopologyInboxService } from '../topology/inbox/topology-inbox-service.ts';
 import type { RtcTopologyExecutionRepository } from '../topology/persistence/rtc-topology-execution-repository.ts';
@@ -111,8 +111,8 @@ export interface CreateRallarMiddlewareOptions {
     readonly readWsOutboxProducerProvenance?: WsOutboxProducerProvenanceReader;
     readonly readAuthenticatedConnectionScope: WsServerInboundConnectionScopeReader['readAuthenticatedConnectionScope'];
     readonly findGroupSnapshotByRef?: WsServerTargetResolutionOptions['findGroupSnapshotByRef'];
-    /** Reads the room's current state and leaves it where `findGroupSnapshotByRef` finds it. */
-    readonly readCurrentGroupSnapshot?: RoomListRenewal.Dependencies['readCurrentRoom'];
+    /** Reads the room's current state for a send whose room `findGroupSnapshotByRef` no longer finds. */
+    readonly readCurrentGroupSnapshot?: RoomSendReceivers.Dependencies['readCurrentRoom'];
     readonly findClientSnapshotByRef?: WsServerTargetResolutionOptions['findClientSnapshotByRef'];
     readonly now?: WsServerTargetResolutionOptions['now'];
     readonly grantedTopics: WsServerTargetResolutionOptions['grantedTopics'];
@@ -167,7 +167,7 @@ export interface CreateRallarMiddlewareOptions {
     readonly queuePubSubBridge?:
         & Omit<
             CreateQueueBoxPubSubOutboxPublisherOptions,
-            'receiptObserver' | 'capturedRecipientEligibilityFilters' | 'roomListRenewal'
+            'receiptObserver' | 'capturedRecipientEligibilityFilters' | 'roomSendReceivers'
         >
         & Omit<
             InstallQueueBoxPubSubBridgeOptions,

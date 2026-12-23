@@ -54,7 +54,7 @@ for (const cacheState of ['cold', 'older-empty', 'same-tuple-expired'] as const)
             assert.ok(runtime.sent.every((send) => send.encoded === JSON.stringify(message)));
             assert.equal(runtime.reads.snapshots, 1);
             assert.equal(runtime.reads.revisions, 0);
-            assert.deepEqual(findGroupStateSnapshotByRef(snapshot.group, runtime.manager), snapshot);
+            assert.deepEqual(findGroupStateSnapshotByRef(snapshot.group, runtime.manager), cached);
         }
         finally {
             runtime.service.dispose();
@@ -159,10 +159,7 @@ test('same-tuple authoritative disconnect removes a recipient despite the cached
 
         await runtime.router.route(roomMessage(snapshot));
         assert.deepEqual(runtime.sent.map((send) => send.sessionId), ['session-3']);
-        assert.deepEqual(
-            findGroupStateSnapshotByRef(snapshot.group, runtime.manager)?.activeSessions.map((session) => session.sessionId),
-            ['session-1', 'session-3']
-        );
+        assert.deepEqual(findGroupStateSnapshotByRef(snapshot.group, runtime.manager), snapshot);
         assert.equal(runtime.reads.snapshots, 1);
     }
     finally {
@@ -171,7 +168,7 @@ test('same-tuple authoritative disconnect removes a recipient despite the cached
     }
 });
 
-test('a transformed proxy target inherits no room authority, and a public publish without a room list reaches nobody', async () => {
+test('transformed proxy targets and public publishes never inherit room authority', async () => {
     const snapshot = createGroupSnapshot(2, ['session-1', 'session-2']);
     const runtime = createLiveRoomRuntime(Date.now());
     try {
@@ -196,9 +193,6 @@ test('a transformed proxy target inherits no room authority, and a public publis
             })
         );
         runtime.sent.length = 0;
-        const roomList = findGroupStateSnapshotByRef(snapshot.group, runtime.manager);
-        assert.ok(roomList);
-        assert.equal(runtime.cache.evictIfUnchanged(snapshot.group, roomList), true);
         assert.equal(
             (await runtime.router.publish({ message })).status,
             'no-recipients'

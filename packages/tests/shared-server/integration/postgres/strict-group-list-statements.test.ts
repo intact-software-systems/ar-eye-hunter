@@ -169,7 +169,7 @@ function createStrictListRuntime(sql: PSqlSql): StrictListRuntime {
     });
     const groups = createCachedGroupStateService({
         durable,
-        cache: { findOrLoadByRef: (ref) => durable.readSnapshot(ref), observe: () => 'inserted', takeCurrentRead: (_ref, readCurrent) => readCurrent() },
+        cache: { findOrLoadByRef: (ref) => durable.readSnapshot(ref), observe: () => 'inserted' },
         current,
         principalGroups: createPrincipalGroupList({ repository, currentSnapshots: current, timing: undefined, serviceId: 'strict-group-list-statements-test' })
     });

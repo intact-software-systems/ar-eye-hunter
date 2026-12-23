@@ -4,7 +4,7 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import { createRallarMiddlewareInfrastructure } from '@shared-server/rallar-system/middleware/create-rallar-middleware-infrastructure.ts';
 import type { CreateRallarMiddlewareOptions } from '@shared-server/rallar-system/middleware/rallar-middleware-construction.ts';
 import type { QueueBoxPubSubBridge, QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
-import { RoomListRenewal } from '@shared-server/rallar-system/queue-pubsub/room-list-renewal.ts';
+import { RoomSendReceivers } from '@shared-server/rallar-system/queue-pubsub/room-send-receivers.ts';
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
@@ -45,6 +45,29 @@ describe('a room row that reaches a process whose room list has run out', () => 
         expect({ sent: bob.sent.length, reads: cluster.roomReads() }).toEqual({ sent: 5, reads: 1 });
     });
 
+    it('is sent after a new read each time, since the read leaves the list as it was', async () => {
+        const cluster = await createQuietCluster({ receivingList: undefined, currentRoom: ['alice', 'bob'] });
+        const bob = cluster.connectReceiving('bob');
+
+        await cluster.deliver(1);
+        await cluster.deliver(1);
+
+        expect({ sent: bob.sent.length, reads: cluster.roomReads() }).toEqual({ sent: 2, reads: 2 });
+    });
+
+    it('is sent by the process that dequeues it too', async () => {
+        const cluster = await createQuietCluster({
+            dequeuingList: undefined,
+            receivingList: undefined,
+            currentRoom: ['alice', 'bob']
+        });
+        const alice = cluster.connectDequeuing('alice');
+
+        await cluster.deliver(1);
+
+        expect(alice.sent.length).toBe(1);
+    });
+
     it('is not sent to a session the room no longer names, though its socket is still open', async () => {
         const cluster = await createQuietCluster({ receivingList: undefined, currentRoom: ['alice'] });
         const removed = cluster.connectReceiving('bob');
@@ -73,15 +96,15 @@ describe('a room row that reaches a process whose room list has run out', () => 
     });
 });
 
-describe('the read that renews a room list for a send', () => {
+describe('the read that names the receivers of a send', () => {
     it('is joined by a later row even when the list came back during it, so the rows keep their order', async () => {
         const read = Promise.withResolvers<GroupSnapshot | undefined>();
         let list: GroupSnapshot | undefined;
-        const renewal = createRenewal({ findRoomList: () => list, readCurrentRoom: () => read.promise });
+        const receivers = createReceivers({ findRoomList: () => list, readCurrentRoom: () => read.promise });
         const order: string[] = [];
-        const first = renewal.renewForSend(createRoomMessage(1), ['bob']).then(() => order.push('first'));
+        const first = receivers.readReceivers(createRoomMessage(1), ['bob']).then(() => order.push('first'));
         list = toRoom(['alice', 'bob']);
-        const second = renewal.renewForSend(createRoomMessage(2), ['bob']).then(() => order.push('second'));
+        const second = receivers.readReceivers(createRoomMessage(2), ['bob']).then(() => order.push('second'));
         await Promise.resolve();
         await Promise.resolve();
         expect(order).toEqual([]);
@@ -95,7 +118,7 @@ describe('the read that renews a room list for a send', () => {
     it('rejects when it does not answer in time, and the next row reads again', async () => {
         const deadlines: (() => void | Promise<void>)[] = [];
         let reads = 0;
-        const renewal = createRenewal({
+        const receivers = createReceivers({
             findRoomList: () => undefined,
             readCurrentRoom: () => {
                 reads += 1;
@@ -109,24 +132,31 @@ describe('the read that renews a room list for a send', () => {
                 }
             }
         });
-        const stalled = renewal.renewForSend(createRoomMessage(1), ['bob']);
+        const stalled = receivers.readReceivers(createRoomMessage(1), ['bob']);
         deadlines[0]?.();
 
         await expect(stalled).rejects.toBeInstanceOf(WsCapturedAudienceReadDeadlineError);
-        await renewal.renewForSend(createRoomMessage(2), ['bob']);
+        await receivers.readReceivers(createRoomMessage(2), ['bob']);
         expect(reads).toBe(2);
     });
 });
 
-function createRenewal(
-    input: Pick<RoomListRenewal.Dependencies, 'findRoomList' | 'readCurrentRoom'> & Partial<RoomListRenewal.Dependencies>
-): RoomListRenewal {
+function createReceivers(
+    input: Pick<RoomSendReceivers.Dependencies, 'findRoomList' | 'readCurrentRoom'> & Partial<RoomSendReceivers.Dependencies>
+): RoomSendReceivers {
     const socket = new JsonWebSocketServer();
     connect(socket, 'bob');
-    return new RoomListRenewal({ socket, timers: createDefaultBackgroundTimers(), ...input });
+    return new RoomSendReceivers({
+        socket,
+        timers: createDefaultBackgroundTimers(),
+        resolveReceivers: (_message, room) => room.activeSessions.map((session) => session.sessionId),
+        ...input
+    });
 }
 
 interface QuietClusterInput {
+    /** The dequeuing process's room list; absent, it holds the current room, and undefined, its list has run out. */
+    readonly dequeuingList?: readonly [string, ...string[]] | undefined;
     /** The sessions in the receiving process's room list; undefined, its list has run out. */
     readonly receivingList: readonly [string, ...string[]] | undefined;
     /** The sessions the database names as live in the room. */
@@ -134,6 +164,7 @@ interface QuietClusterInput {
 }
 
 interface QuietCluster {
+    connectDequeuing(sessionId: string): TestWebSocket;
     connectReceiving(sessionId: string): TestWebSocket;
     /** Room rows admitted for alice and bob: one process dequeues them, the other receives their notices at once. */
     deliver(rowCount: number): Promise<void>;
@@ -151,14 +182,17 @@ interface StartProcessInput {
 async function createQuietCluster(input: QuietClusterInput): Promise<QuietCluster> {
     const stores = createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeWsQueueBoxServerPreparedMessage });
     const current = toRoom(input.currentRoom);
-    let receivingList = input.receivingList && toRoom(input.receivingList);
+    const receivingList = input.receivingList && toRoom(input.receivingList);
     let reads = 0;
+    let deliveredRows = 0;
     const receivingSockets = new JsonWebSocketServer();
+    const dequeuingSockets = new JsonWebSocketServer();
+    const dequeuingList = 'dequeuingList' in input ? input.dequeuingList && toRoom(input.dequeuingList) : current;
     const dequeuing = await startProcess({
         name: 'dequeuing-process',
         stores,
-        socketServer: new JsonWebSocketServer(),
-        findRoomList: () => current,
+        socketServer: dequeuingSockets,
+        findRoomList: () => dequeuingList,
         readCurrentRoom: async () => current
     });
     const receiving = await startProcess({
@@ -169,24 +203,26 @@ async function createQuietCluster(input: QuietClusterInput): Promise<QuietCluste
         readCurrentRoom: async () => {
             reads += 1;
             await new Promise((resolve) => setTimeout(resolve, 20));
-            receivingList = current;
             return current;
         }
     });
     return {
         roomReads: () => reads,
+        connectDequeuing: (sessionId) => connect(dequeuingSockets, sessionId),
         connectReceiving: (sessionId) => connect(receivingSockets, sessionId),
         deliver: async (rowCount) => {
             for (let row = 0; row < rowCount; row += 1) {
-                await dequeuing.service.enqueueOutboxIfAbsent(createRoomMessage(row), {
+                await dequeuing.service.enqueueOutboxIfAbsent(createRoomMessage(deliveredRows + row), {
                     admittedAudience: ['alice', 'bob'],
                     admittedConnectionGenerationIds: undefined,
                     recipientScope: undefined
                 });
             }
             await dequeuing.engine.runOnce();
-            await expect.poll(() => dequeuing.bridge.published.length).toBe(rowCount);
-            await Promise.all(dequeuing.bridge.published.map((notice) => receiving.bridge.deliver(notice)));
+            await expect.poll(() => dequeuing.bridge.published.length).toBe(deliveredRows + rowCount);
+            const notices = dequeuing.bridge.published.slice(deliveredRows);
+            deliveredRows += rowCount;
+            await Promise.all(notices.map((notice) => receiving.bridge.deliver(notice)));
         }
     };
 }

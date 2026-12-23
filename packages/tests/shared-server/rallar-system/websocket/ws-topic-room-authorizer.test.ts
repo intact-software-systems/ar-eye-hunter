@@ -583,8 +583,7 @@ describe('createGroupRoomWsAuthorizer', () => {
             durable: durableService,
             cache: {
                 findOrLoadByRef: (ref, options) => readThroughCache.findOrLoadByRef(ref, options),
-                observe: (snapshot) => readThroughCache.observe(snapshot),
-                takeCurrentRead: (ref, readCurrent) => readThroughCache.takeCurrentRead(ref, readCurrent)
+                observe: (snapshot) => readThroughCache.observe(snapshot)
             },
             current: durableService,
             principalGroups: createTestPrincipalGroupList(groupRepository)
@@ -616,7 +615,7 @@ describe('createGroupRoomWsAuthorizer', () => {
             reason: 'membership-fenced',
             logMessage: expect.stringContaining('member-not-active')
         });
-        expect(readThroughCache.peek(group.group)?.activeSessions).toHaveLength(0);
+        expect(readThroughCache.peek(group.group)?.activeSessions).toHaveLength(1);
     });
 
     it('denies halted application data without reading pre-activation policy', async () => {

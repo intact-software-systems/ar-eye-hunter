@@ -7,7 +7,7 @@ import { AppTopics, EnqueuedType } from '@shared/api/api-config.ts';
 import { isStateSnapshotTopic } from '@shared/api/state-snapshot-page.ts';
 import { hasServerPushedViewTopic } from '@shared/api/views/view-invalidation.ts';
 import { Either } from '@shared/resilience/Either.ts';
-import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
+import { createDefaultBackgroundTimers, type Timers } from '@shared/resilience/timers.ts';
 import type { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
@@ -31,7 +31,7 @@ import {
     installQueueBoxPubSubBridge,
     type QueueBoxPubSubOutboxPublisher
 } from '../queue-pubsub/queue-box-pub-sub-bridge.ts';
-import { RoomListRenewal } from '../queue-pubsub/room-list-renewal.ts';
+import { RoomSendReceivers } from '../queue-pubsub/room-send-receivers.ts';
 import { createWsServerTargetResolver } from '../websocket/targets/create-ws-server-target-resolver.ts';
 import { initialiseRallarServerCacheRepositories } from './cache-repositories.ts';
 import type {
@@ -150,23 +150,39 @@ function createMiddlewareQueuePubSub(
         timers,
         receiptObserver: options.wsReceiptObserver,
         capturedRecipientEligibilityFilters: options.capturedRecipientEligibilityFilters,
-        roomListRenewal: createMiddlewareRoomListRenewal(options, { socket: webSocketServer, timers })
+        roomSendReceivers: createMiddlewareRoomSendReceivers(options, webSocketServer, timers)
     });
     return { bridgeOptions, publisher };
 }
 
-function createMiddlewareRoomListRenewal(
-    { findGroupSnapshotByRef, readCurrentGroupSnapshot }: CreateRallarMiddlewareOptions,
-    { socket, timers }: Pick<RoomListRenewal.Dependencies, 'socket' | 'timers'>
-): RoomListRenewal | undefined {
-    return findGroupSnapshotByRef === undefined || readCurrentGroupSnapshot === undefined
-        ? undefined
-        : new RoomListRenewal({
-            socket,
-            timers,
-            findRoomList: findGroupSnapshotByRef,
-            readCurrentRoom: readCurrentGroupSnapshot
-        });
+/** Absent when the composition brings its own target resolver, which owns where its receivers come from. */
+function createMiddlewareRoomSendReceivers(
+    options: CreateRallarMiddlewareOptions,
+    socket: JsonWebSocketServer,
+    timers: Timers
+): RoomSendReceivers | undefined {
+    const { targetResolver, findGroupSnapshotByRef, readCurrentGroupSnapshot, now, grantedTopics } = options;
+    if (
+        targetResolver !== undefined || findGroupSnapshotByRef === undefined || readCurrentGroupSnapshot === undefined
+    ) {
+        return undefined;
+    }
+    return new RoomSendReceivers({
+        socket,
+        timers,
+        findRoomList: findGroupSnapshotByRef,
+        readCurrentRoom: readCurrentGroupSnapshot,
+        resolveReceivers: (message, room) =>
+            new WsQueueBoxServerTargetResolution({
+                socket,
+                targetResolver: createWsServerTargetResolver(socket, {
+                    findGroupSnapshotByRef: () => room,
+                    findClientSnapshotByRef: undefined,
+                    now,
+                    grantedTopics
+                })
+            }).resolveOutboundRecipients(message).map((recipient) => recipient.peerId)
+    });
 }
 
 function installMiddlewareQueuePubSubBridge(input: InstallMiddlewareQueuePubSubBridgeInput): Promise<void> {

@@ -25,8 +25,7 @@ describe('cached state services', () => {
             durable,
             cache: {
                 findOrLoadByRef: rejectUnexpectedCacheAccess,
-                observe: rejectUnexpectedCacheAccess,
-                takeCurrentRead: rejectUnexpectedAsyncOperation
+                observe: rejectUnexpectedCacheAccess
             },
             current: durable,
             principalGroups: { listSnapshotsForPrincipal: rejectUnexpectedAsyncOperation }
@@ -35,9 +34,8 @@ describe('cached state services', () => {
         expect('createGroup' in service).toBe(false);
     });
 
-    it('reads current group authority from its current reader and offers it to the read-through cache', async () => {
+    it('reads current group authority from its current reader without the read-through cache', async () => {
         const revisioned = createGroupSnapshot(4, []);
-        const offered: GroupSnapshot[] = [];
         const durable = {
             ...createGroupStateServiceFixture(),
             readSnapshot: async (ref: GroupRef): Promise<GroupSnapshot> => {
@@ -49,14 +47,7 @@ describe('cached state services', () => {
             durable,
             cache: {
                 findOrLoadByRef: rejectUnexpectedCacheAccess,
-                observe: rejectUnexpectedCacheAccess,
-                takeCurrentRead: async (_ref, readCurrent) => {
-                    const read = await readCurrent();
-                    if (read) {
-                        offered.push(read);
-                    }
-                    return read;
-                }
+                observe: rejectUnexpectedCacheAccess
             },
             current: durable,
             principalGroups: { listSnapshotsForPrincipal: rejectUnexpectedAsyncOperation }
@@ -65,7 +56,6 @@ describe('cached state services', () => {
         const result = await service.readCurrentSnapshot(revisioned.group);
 
         expect(result).toBe(revisioned);
-        expect(offered).toEqual([revisioned]);
     });
 
     it('does not expose direct group presence mutations', () => {
@@ -74,8 +64,7 @@ describe('cached state services', () => {
             durable,
             cache: {
                 findOrLoadByRef: rejectUnexpectedCacheAccess,
-                observe: rejectUnexpectedCacheAccess,
-                takeCurrentRead: rejectUnexpectedAsyncOperation
+                observe: rejectUnexpectedCacheAccess
             },
             current: durable,
             principalGroups: { listSnapshotsForPrincipal: rejectUnexpectedAsyncOperation }
@@ -99,8 +88,7 @@ describe('cached state services', () => {
                 findOrLoadByRef: rejectUnexpectedCacheAccess,
                 observe: () => {
                     throw conflict;
-                },
-                takeCurrentRead: rejectUnexpectedAsyncOperation
+                }
             },
             current: durable,
             principalGroups: { listSnapshotsForPrincipal: rejectUnexpectedAsyncOperation }

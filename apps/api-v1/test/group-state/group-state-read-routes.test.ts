@@ -68,7 +68,7 @@ async function createSeededGroupStateService(
     });
     const service = createCachedGroupStateService({
         durable,
-        cache: { findOrLoadByRef: (ref) => durable.readSnapshot(ref), observe: () => 'inserted', takeCurrentRead: (_ref, readCurrent) => readCurrent() },
+        cache: { findOrLoadByRef: (ref) => durable.readSnapshot(ref), observe: () => 'inserted' },
         current: durable,
         principalGroups: createTestPrincipalGroupList(repository)
     });
