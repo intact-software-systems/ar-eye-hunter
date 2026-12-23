@@ -1609,9 +1609,10 @@ and it has no status list.
   expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
   was not traced. A repair keeps the row's existing end on a rewrite, and starts
   with a red test.
-- The server ends a Relic Hunters round itself when its time is over. Today a round ends when every
-  plan is in, or when a player presses "Resolve Timed-Out Round"; an open page sends its own plan
-  (D1209), a closed tab sends none, and the others wait. A mutation path with its own design.
+- The server ends the round of a casual Relic Hunters expedition itself when its time is over.
+  Today such a round ends when every plan is in, or when a player presses "Resolve Timed-Out Round". A
+  hidden tab sends its plan only after the return (D1209) and a closed tab sends none, so the others
+  wait. For a tournament the server already does it (`relic-tournament-deadline.ts`): start there.
 - The WebSocket router answers a payload that can never pass (invalid JSON, or refused by its topic's
   check) with `no-route`, which a page treats as "try again". A refused Relic Hunters plan so looked
   like a silent server: the player was told after 32.3 s and 32.4 s (one run each, #1264).

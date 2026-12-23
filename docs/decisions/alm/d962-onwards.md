@@ -7408,40 +7408,43 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Decision: presence in a match has three answers, `present`, `absent` and `unknown`. A lease is
   judged by the latest possible server time. `unknown` decides nothing: nobody is removed, no role
   changes and no hand-over starts.
-- As built, one owner answers it for every game: `readRallarGameSessionParticipation`
-  (`packages/shared-web/game/match/rallar-game-participation.ts`). The server clock is a required
-  input and no game keeps an offset of its own (the one exception is D1209).
-- Not corrected here: in AR Eye Hunter a hit is refused when two players' clocks differ by more than
-  1.5 s, a match start when they differ by more than 5 s, and the tournament page compares server
-  times with the device's clock. D1207 is their own pull request.
+- As built, one owner answers it for the games on the shared match code:
+  `readRallarGameSessionParticipation` (`packages/shared-web/game/match/rallar-game-participation.ts`).
+  The server clock is a required input and no game keeps an offset of its own. Grumpy Town judges its
+  own leases, by server time already.
+- Not corrected here, for D1207 in AR Eye Hunter: a hit is refused when two players' clocks differ by
+  more than 1.5 s, a match start when they differ by more than 5 s; the match time and the pickups'
+  end come from another player's clock; the tournament page and the heartbeat's age in the diagnostics
+  drawer compare server times with the device's clock; and the election of a director
+  (`packages/shared-web/game/director/election.ts`) compares reports stamped by two devices, so with
+  one clock 20 s off each page can elect itself (run on the function, not in a room).
+- Also not corrected: a page whose clock runs fast cannot schedule a session that starts soon
+  (`packages/shared-react/scheduled-sessions-panel.tsx`).
 - Source: the coordinating session, 2026-12-23, under the maintainer's delegation; #1264.
 
 ### D1209
 
 - Date: 2026-12-23
 - Status: In force
-- Other entries: an exception to D1206.
-- Question: what should a Relic Hunters round's countdown do when the page loses the server's time in
-  the middle of the round? A hidden tab ends its connection, and its server clock with it. By D1206
-  the page then sent nothing, so a hunter with a right clock who hid the tab lost the plan they had
-  chosen, and the others waited until someone resolved the round by hand; before #1264 the plan was
-  sent.
-- Options: count on by elapsed time; keep the rule and send nothing; let the server end the round.
-  They were put to the coordinating session, not to the maintainer.
-- Decision: count on. While the page knows the server's time it notes how much of the round is left;
-  when it loses that time it counts the rest down by elapsed device time (`performance.now`), never
-  by the wall clock. It sends the plan by itself only when the round is certainly over. A page that
-  never knew the server's time in this round counts nothing and sends nothing.
-- A hidden page ends its connection and sends no command until it is connected again (D1171). So the
-  plan of a hidden tab goes out just after the player returns, and the round waits for it until then,
-  unless a player presses "Resolve Timed-Out Round".
-- As built, the clock's own uncertainty and drift allowance are added, so a plan goes out late, never
-  early: by at most 0.69 s in a 60 s round and 1.17 s in a 300 s round, and later still by the page's
-  own tick, by the slower timers of a hidden tab and by the time a device sleeps.
-- As built, the countdown, the automatic plan, the round's repair and the "Resolve Timed-Out Round"
-  button read one count: `RallarGameDeadlineCountdown`
-  (`packages/shared-web/game/match/rallar-game-deadline-countdown.ts`). Presence does not use it.
-- A round that the server ends by itself would also cover a closed tab. It is in the backlog.
+- Other entries: follows from D1206 and D1171.
+- Question: what should a Relic Hunters round do when the page loses the server's time in the middle
+  of it? A hidden tab ends its connection, and its server clock with it.
+- Options: count on by elapsed device time; send nothing until the server's time is back; let the
+  server end the round. They were put to the coordinating session, not to the maintainer.
+- Decision: the live server time alone decides. Without it the page shows no countdown, sends no plan
+  by itself and does not offer "Resolve Timed-Out Round". The plan of a hidden tab goes out just after
+  the player returns, once, for its own round. Until then the round waits for it, unless a player
+  resolves it by hand; that plan then does not count, and the text at the button says so.
+- First decided and built the other way: the page counted on by elapsed time and sent the plan while
+  hidden, 60.4 s into a 60 s round. With #1265 (D1171) a disconnected page sends no command, and the
+  clock's end ends the connection in the same step, so the count could decide nothing any more. It was
+  removed before the merge.
+- Measured, one run each with a really hidden tab, in seconds from the start of planning: on `main`
+  (`6618b58f`) the tab was shown again at 104.3 and round 2 began at 117.1; on this change, 99.8 and
+  107.4. The wait for a hidden player came with #1265; D1171 did not rule on it.
+- As built, the countdown, the automatic plan, the round's repair and the button share one reading,
+  `readRelicRoundClock` (`apps/relic-hunters-v1/src/game/runtime/read-relic-round-clock.ts`).
+- A round that the server ends by itself would also cover a hidden or closed tab. It is in the backlog.
 - Source: the coordinating session, 2026-12-23, under the maintainer's delegation; #1264.
 
 ### D1212
@@ -7458,6 +7461,9 @@ option texts were the drafted options with their costs. The shortened wording sh
   from the snapshot the plan was made on and kept when the plan is sent again. The server's rules
   refuse a plan for any other round as an ordinary refusal, on the same AppInbox path and with no new
   database write.
+- Added later the same day by the coordinating session: the plan also names its game, `plannedGameId`,
+  because a late plan for round 1 was applied to round 1 of the next game after a reset or a rematch.
+  It goes in here since page and server change together anyway.
 - Decision, the second: ruled by the maintainer, 2026-12-23, word for word: "#1264 (Relic Hunters)
   makes every plan name its round. Without it, a plan that arrives late can count in the next round; a
   test proved this on the old code. The page and the game server must match, and you update the game
@@ -7470,6 +7476,11 @@ option texts were the drafted options with their costs. The shortened wording sh
   then a small pull request that makes the round required. Nobody is interrupted, but it needs two
   server updates and keeps the old form for a while, which you normally don't want." Answer: "In one
   step (Recommended)".
+- As built, a refusal by the rules ends the automatic repeats of a plan; any other failure is tried
+  again. Over the live connection a refusal for membership or for a closed room comes after the receipt
+  and is not published, so the page takes that plan as accepted.
+- As built, a plan still waiting in the server's inbox when the server is updated ends as a malformed
+  command after one attempt, with the game unchanged. That hunter loses one plan and is not told.
 - As built, over the live connection the page cannot tell this refusal from a server that does not
   answer, because the router answers a payload its topic's check refuses with `no-route`, which means
   "try again". So the page names an update only as a possibility. Over HTTP it can tell, and says so.
