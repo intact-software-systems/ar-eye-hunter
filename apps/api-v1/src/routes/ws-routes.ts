@@ -24,6 +24,7 @@ import type { WSEvents } from 'hono/ws';
 import { createJsonWebSocketEvents } from '../runtime/create-json-web-socket-events.ts';
 import { RoomGuestSocket } from '../runtime/room-guest-socket.ts';
 import {
+    forgetAuthorisedWsConnection,
     readAuthorisedWsConnection,
     rememberAuthorisedWsConnection
 } from '../runtime/rtc-topology/authorised-ws-connection-registry.ts';
@@ -230,6 +231,12 @@ async function registerAuthorisedWebSocket(
     if (!input.socketServer.isAcceptingConnections) {
         return await writeClosedGenerationResponse(context, input, { connect, reason: 'server-shutting-down' });
     }
+    // Bun opens the socket inside the upgrade call, and a row held for it re-checks whose socket it is as it opens.
+    rememberAuthorisedWsConnection(
+        connect.expected.id,
+        connect.generation.generationId,
+        toAuthorisedWsClientConnection(connect.enqueue)
+    );
     try {
         await input.upgradeWebSocket(
             context,
@@ -240,16 +247,12 @@ async function registerAuthorisedWebSocket(
                 guestSocket
             })
         );
-        rememberAuthorisedWsConnection(
-            connect.expected.id,
-            connect.generation.generationId,
-            toAuthorisedWsClientConnection(connect.enqueue)
-        );
         // Bun answers the upgrade itself; the 101 keeps the request's timing and trace on the upgrade path.
         return new Response(null, { status: 101 });
     }
     catch (error) {
         console.error('WebSocket upgrade failed after its connect committed', error);
+        forgetAuthorisedWsConnection(connect.expected.id, connect.generation.generationId);
         return await writeClosedGenerationResponse(context, input, { connect, reason: 'websocket-upgrade-failed' });
     }
 }

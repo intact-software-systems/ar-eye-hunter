@@ -181,6 +181,8 @@ scope.unsubscribe();
 
 `auth.logout(options?)` clears the local session, disconnects, calls the logout API when a session exists, closes authenticated data scopes, purges the ended session's browser ALM rows, emits state and a `logout` auth change, and then rethrows the first cleanup failure, if any. `auth.login` over a stored session, and a `connect` whose stored session changed, purge the replaced session's rows the same way after the disconnect. A purge that fails never keeps the session from ending: it states each of that session's stores `failing` on the `storage` diagnostics port.
 
+The logout API also ends the session's WebSocket on the server (D1141, [`docs/decisions/alm/d962-onwards.md`](decisions/alm/d962-onwards.md#d1141)). The API process that answered the logout closes the socket it holds for the session with close code `1000` and reason `auth-logout`; a client connected there receives the close and no `auth.session.logout` frame. A client whose socket is on another process of a cluster receives the `auth.session.logout` frame and then the same close, later: [the limits page](rallar-alm-limits.md#delivery-and-repeats) states the measured delay and what the socket still carries meanwhile. That process closes the socket whether or not it could write the frame, so a client waits for the close, not for the frame. The close is terminal: a client must not reconnect with that session, and a socket ticket issued before the logout is refused at the upgrade after it. The shared reconnect policy (`packages/shared/websocket/ws-client-reconnect.ts`) reads this close and ends reconnecting without requesting another socket.
+
 `auth.restore()` reads the locally stored session.
 
 `auth.isLoggedIn()` returns whether a stored session exists.
@@ -235,7 +237,8 @@ The platform disconnects a page as soon as it is hidden, frozen or left, and whe
 
 - **`suspended()`** is called at once when the page is disconnected this way, and by `resume()`. The app stops sending until `rejoin` resolves.
 - **`rejoin(signal)`** is called once the page is both visible and online. It must connect and enter the page's room, and reject when it could not. If the room is gone, the app shows that and resolves. The signal aborts when the attempt no longer counts, because another tab took the connection, the page was suspended again, 30 seconds passed, or `stop()` was called. The next attempt can start while an aborted one still runs, so the aborted one must change nothing more.
-- **`failed(error)`** is called with the last failure after six attempts, spread over 15.5 s of waiting, or at once after an `ApiHttpError` of 401, 403 or 404. Nothing more is attempted; offer the player a button that calls `resume()`. An attempt that fails while the page is hidden or offline is not counted.
+- **After a 429** the next attempt waits at least as long as its `Retry-After` states, plus a random part, so that pages refused together do not return together. A page suspended again meanwhile still waits; `resume()` does not: it starts afresh. An app that throws its own error passes the refusal on as that error's `cause`; `RallarRoomEntry.Failure` has it as `cause`.
+- **`failed(error)`** is called with the last failure after six attempts, spread over at least 15.5 s of waiting, or at once after an `ApiHttpError` of 401, 403 or 404. Nothing more is attempted; offer the player a button that calls `resume()`. An attempt that fails while the page is hidden or offline is not counted.
 
 A page hidden while it connects for the first time fails that connect and hears no `disconnected` event. An app that wants the same way back calls `resume()` when a connect failed and the page was hidden meanwhile.
 

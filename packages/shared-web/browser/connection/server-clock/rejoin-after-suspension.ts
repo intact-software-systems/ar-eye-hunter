@@ -1,12 +1,13 @@
 import { sleepWithAbortReason } from '@shared/resilience/timing/sleep-with-abort-reason.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import { computeRateLimitRetryDelayMs } from '../../api/compute-rate-limit-retry-delay-ms.ts';
 import { ApiHttpError } from '../../api/http-error.ts';
 import { BrowserActivity } from '../../browser-activity.ts';
 import type { RallarWsFacade } from '../../rallar-realtime-facade.ts';
 import { SERVER_CLOCK_ENDED_REASON_PREFIX } from '../../session/rallar-lifecycle-coordinator.ts';
 
-/** The waits before each attempt, 15.5 s in all; a page just shown can be ahead of its network. */
+/** The waits before each attempt, longer where a rate limit states it; a page just shown can be ahead of its network. */
 const ATTEMPT_DELAYS_MS = [0, 500, 1_000, 2_000, 4_000, 8_000] as const;
 /** Longer than a connect takes on a slow device; a request stalled by a network change would otherwise never end. */
 const ATTEMPT_TIMEOUT_MS = 30_000;
@@ -18,7 +19,8 @@ export interface RejoinAfterSuspensionInput {
     /** The connection is gone, or `resume` was called; the app stops sending until `rejoin` resolves. */
     suspended(): void;
     /**
-     * Connects and enters the page's room again, and rejects when it could not. The signal aborts once the attempt no
+     * Connects and enters the page's room again, and rejects when it could not. After a rate limit, as the error or a
+     * cause of it, the next attempt waits as long as the server states. The signal aborts once the attempt no
      * longer counts: another tab took the connection, the page was suspended again, 30 s passed, or stop. An attempt that
      * goes on after it must change nothing.
      */
@@ -28,9 +30,17 @@ export interface RejoinAfterSuspensionInput {
 }
 
 export interface RejoinAfterSuspension {
-    /** Starts the way back without its event: a connect failed because the page was hidden, or its player asks for it. */
+    /**
+     * Starts the way back without its event: a connect failed because the page was hidden, or its player asks for it. It
+     * tries at once, also while a rate limit still asks to wait.
+     */
     resume(): void;
     stop(): void;
+}
+
+interface RejoinWait {
+    /** On the `performance.now()` clock; kept across suspensions, or switching tabs again would skip a stated wait. */
+    untilMs: number;
 }
 
 /**
@@ -40,25 +50,29 @@ export interface RejoinAfterSuspension {
 export function startRejoinAfterSuspension(input: RejoinAfterSuspensionInput): RejoinAfterSuspension {
     const activity = new BrowserActivity();
     let current = new AbortController();
-    const resume = (): void => {
+    const wait: RejoinWait = { untilMs: 0 };
+    const restart = (): void => {
         current.abort();
         current = new AbortController();
         input.suspended();
-        void rejoinWhileActive(input, activity, current.signal);
+        void rejoinWhileActive({ input, activity, wait }, current.signal);
     };
     const unsubscribe = input.ws.onLifecycle((event) => {
         if (event.kind !== 'disconnected') {
             return;
         }
         if (event.reason?.startsWith(SERVER_CLOCK_ENDED_REASON_PREFIX)) {
-            resume();
+            restart();
         }
         else {
             current.abort();
         }
     }, { emitCurrent: false });
     return {
-        resume,
+        resume: () => {
+            wait.untilMs = 0;
+            restart();
+        },
         stop: () => {
             unsubscribe();
             current.abort();
@@ -66,15 +80,17 @@ export function startRejoinAfterSuspension(input: RejoinAfterSuspensionInput): R
     };
 }
 
-async function rejoinWhileActive(
-    input: RejoinAfterSuspensionInput,
-    activity: BrowserActivity,
-    signal: AbortSignal
-): Promise<void> {
+interface RejoinRun {
+    readonly input: RejoinAfterSuspensionInput;
+    readonly activity: BrowserActivity;
+    readonly wait: RejoinWait;
+}
+
+async function rejoinWhileActive(run: RejoinRun, signal: AbortSignal): Promise<void> {
     try {
-        const failure = await attemptRejoins(input, activity, signal);
+        const failure = await attemptRejoins(run, signal);
         if (failure && !signal.aborted) {
-            input.failed(failure);
+            run.input.failed(failure);
         }
     }
     catch (error) {
@@ -85,18 +101,17 @@ async function rejoinWhileActive(
 }
 
 /** Answers the last failure, or undefined once back; an attempt that fails while the page is away is not counted. */
-async function attemptRejoins(
-    input: RejoinAfterSuspensionInput,
-    activity: BrowserActivity,
-    signal: AbortSignal
-): Promise<Error | undefined> {
+async function attemptRejoins({ input, activity, wait }: RejoinRun, signal: AbortSignal): Promise<Error | undefined> {
     let failure: Error | undefined;
-    for (const delayMs of ATTEMPT_DELAYS_MS) {
-        await sleepWithAbortReason(delayMs, signal, () => signal.reason);
+    for (const [index, delayMs] of ATTEMPT_DELAYS_MS.entries()) {
+        let waitMs: number = delayMs;
         do {
+            await sleepWithAbortReason(Math.max(waitMs, wait.untilMs - performance.now()), signal, () => signal.reason);
             await waitUntilActive(activity, signal);
             failure = await attemptRejoin(input, signal);
             signal.throwIfAborted();
+            wait.untilMs = failure ? performance.now() + computeStatedWaitMs(failure, index + 1) : 0;
+            waitMs = 0;
         }
         while (failure && !activity.isActive());
         if (!failure || (failure instanceof ApiHttpError && FINAL_STATUSES.includes(failure.status))) {
@@ -104,6 +119,15 @@ async function attemptRejoins(
         }
     }
     return failure;
+}
+
+/** An app's own error can name the refusal as its cause. */
+function computeStatedWaitMs(failure: Error, attempt: number): number {
+    let error = failure;
+    while (!(error instanceof ApiHttpError) && error.cause instanceof Error) {
+        error = error.cause;
+    }
+    return computeRateLimitRetryDelayMs({ error, attempt, random: Math.random(), nowMs: Date.now() });
 }
 
 async function attemptRejoin(input: RejoinAfterSuspensionInput, signal: AbortSignal): Promise<Error | undefined> {

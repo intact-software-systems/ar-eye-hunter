@@ -8,6 +8,7 @@ import {
     decodeWsOutboxProvenance,
     type WsOutboxProvenance
 } from '@shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts';
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
 import {
     parseApiV1BlackBoxArgs,
@@ -20,7 +21,11 @@ import { withManagedPostgresRunDatabase } from '../managed-api/api-v1-managed-po
 import { startManagedApiServer, stopManagedApiServer } from '../managed-api/api-v1-managed-process-lifecycle.mts';
 import { withManagedApiServerPlans, type ManagedApiServerPlan } from '../managed-api/with-managed-api-server-plans.mts';
 import { ApiV1RtcTopologyProofApi, type ProofSession } from '../topology-replay/api-v1-rtc-topology-proof-api.mts';
-import { PlainClusterProofSocket, writeClusterProofSocketTarget } from './cluster-proof-socket.mts';
+import {
+    PlainClusterProofSocket,
+    writeClusterProofSocketTarget,
+    type ClusterProofSocket
+} from './cluster-proof-socket.mts';
 
 interface LogoutClusterScenario {
     readonly plans: readonly ManagedApiServerPlan[];
@@ -28,8 +33,36 @@ interface LogoutClusterScenario {
     readonly artifactDir: string;
 }
 
-/** How long process B has to deliver the logout notice, and each socket to open. */
+/** A value and when the proof saw it arrive. */
+interface Arrival<Value> {
+    readonly value: Value;
+    readonly arrivedAtMs: number;
+}
+
+interface LogoutScene {
+    readonly recipient: ProofSession;
+    readonly target: PlainClusterProofSocket;
+    readonly unrelated: PlainClusterProofSocket;
+}
+
+/** What the recipient's socket on process B received, timed from the logout's HTTP 200 on process A. */
+interface PeerLogoutObservation {
+    readonly frame: ALMessage;
+    readonly answerToFrameMs: number;
+    readonly answerToCloseMs: number;
+}
+
+interface LogoutEvidence {
+    readonly requestId: string;
+    readonly proof: WsOutboxProvenance;
+    readonly observation: PeerLogoutObservation;
+    readonly receiverCloses: readonly ClusterProofSocket.Close[];
+}
+
+/** How long process B has to deliver the logout notice and to close the socket, and each socket to open. */
 const LOGOUT_PROOF_TIMEOUT_MS = 10_000;
+/** How long the outsider's socket is watched after the recipient's closed. */
+const OUTSIDER_WATCH_MS = 500;
 
 async function runLogoutClusterProof(): Promise<void> {
     const options = parseApiV1BlackBoxArgs(process.argv.slice(2));
@@ -67,10 +100,45 @@ async function runLogoutClusterProof(): Promise<void> {
             stopServer: stopManagedApiServer
         });
     });
-    console.log(`PASS: auth logout A -> B; unrelated C remains open. Artifacts: ${artifactDir}`);
+    console.log(
+        `PASS: auth logout A -> B, notice then server close; unrelated C remains open. Artifacts: ${artifactDir}`
+    );
 }
 
 async function assertLogoutClusterDelivery(scenario: LogoutClusterScenario): Promise<void> {
+    const scene = await openLogoutScene(scenario);
+    const { recipient, target, unrelated } = scene;
+    const requestId = `auth-logout-proof-${crypto.randomUUID()}`;
+    try {
+        const observation = await observePeerLogout(scenario, scene, requestId);
+        const { frame } = observation;
+        assert.deepEqual(frame.targets, { mode: 'unicast', toPeerId: recipient.sessionId });
+        assert.deepEqual(JSON.parse(frame.payload.resource), {
+            sessionId: recipient.sessionId,
+            closeCode: 1000,
+            reason: 'auth-logout'
+        });
+        assert.deepEqual(target.closes, [{ code: 1000, reason: 'auth-logout' }]);
+        const proof = await readLogoutProof(scenario.databaseUrl, requestId);
+        assert.deepEqual(proof.messageId, frame.id.msgId);
+        if (proof.target.kind !== 'exact-invalidated-session') {
+            throw new Error(`Expected exact invalidated session proof, got ${proof.target.kind}`);
+        }
+        assert.deepEqual(proof.target.admittedAudience, [recipient.sessionId]);
+        await new Promise((resolve) => setTimeout(resolve, OUTSIDER_WATCH_MS));
+        assert.deepEqual(target.frames.filter((value) => value.id.msgId === frame.id.msgId).length, 1);
+        assert.deepEqual(unrelated.frames.filter((value) => value.route.topicId === 'auth.session.logout'), []);
+        unrelated.assertOpen();
+        await writeLogoutEvidence(scenario, { requestId, proof, observation, receiverCloses: target.closes });
+    }
+    finally {
+        target.close();
+        unrelated.close();
+    }
+}
+
+/** alice's session with its socket on process B, and bob's with its socket on process C; both log in on process A. */
+async function openLogoutScene(scenario: LogoutClusterScenario): Promise<LogoutScene> {
     const [primary, secondary, tertiary] = scenario.plans;
     assert.ok(primary && secondary && tertiary);
     const api = new ApiV1RtcTopologyProofApi({
@@ -93,45 +161,55 @@ async function assertLogoutClusterDelivery(scenario: LogoutClusterScenario): Pro
     const target = await openLogoutProofSocket(api, recipient);
     const unrelated = await openLogoutProofSocket(api, outsider);
     unrelated.assertOpen();
-    const requestId = `auth-logout-proof-${crypto.randomUUID()}`;
-    try {
-        const delivery = target.waitForFrame((frame) => frame.route.topicId === 'auth.session.logout');
-        const response = await fetch(`${primary.baseUrl}${toApiMutationRequestPath('/api/auth/logout', requestId)}`, {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${recipient.accessToken}`, 'x-client-id': recipient.clientId }
-        });
-        assert.deepEqual(response.status, 200);
-        assert.deepEqual(await response.json(), { loggedOut: true });
-        const frame = await delivery;
-        assert.deepEqual(frame.targets, { mode: 'unicast', toPeerId: recipient.sessionId });
-        assert.deepEqual(JSON.parse(frame.payload.resource), {
-            sessionId: recipient.sessionId,
-            closeCode: 1000,
-            reason: 'auth-logout'
-        });
-        const proof = await readLogoutProof(scenario.databaseUrl, requestId);
-        assert.deepEqual(proof.messageId, frame.id.msgId);
-        if (proof.target.kind !== 'exact-invalidated-session') {
-            throw new Error(`Expected exact invalidated session proof, got ${proof.target.kind}`);
-        }
-        assert.deepEqual(proof.target.admittedAudience, [recipient.sessionId]);
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        assert.deepEqual(target.frames.filter((value) => value.id.msgId === frame.id.msgId).length, 1);
-        assert.deepEqual(unrelated.frames.filter((value) => value.route.topicId === 'auth.session.logout'), []);
-        unrelated.assertOpen();
-        await writeLogoutEvidence(scenario, requestId, proof);
-    }
-    finally {
-        target.close();
-        unrelated.close();
-    }
+    return { recipient, target, unrelated };
 }
 
-async function writeLogoutEvidence(
+/**
+ * Logs the recipient out on process A and waits for the notice and then the close on its socket on process B. The
+ * proof closes nothing meanwhile, so the close it records is the server's. Both delays are measured, not bounded:
+ * the socket's timeout is the only limit on either.
+ */
+async function observePeerLogout(
     scenario: LogoutClusterScenario,
-    requestId: string,
-    proof: WsOutboxProvenance
-): Promise<void> {
+    scene: LogoutScene,
+    requestId: string
+): Promise<PeerLogoutObservation> {
+    const { recipient, target } = scene;
+    const [answeredAtMs, frameAt, closeAt] = await Promise.all([
+        writeLogout(scenario.plans[0]!.baseUrl, recipient, requestId),
+        target.waitForFrame((frame) => frame.route.topicId === 'auth.session.logout').then(toArrival),
+        target.waitForClose().then(toArrival)
+    ]);
+    const observation = {
+        frame: frameAt.value,
+        answerToFrameMs: frameAt.arrivedAtMs - answeredAtMs,
+        answerToCloseMs: closeAt.arrivedAtMs - answeredAtMs
+    };
+    console.log(
+        `auth logout on A: 200 -> notice on B ${observation.answerToFrameMs.toFixed(1)} ms, ` +
+            `200 -> close on B ${observation.answerToCloseMs.toFixed(1)} ms`
+    );
+    return observation;
+}
+
+/** Answers when the logout's HTTP 200 arrived. */
+async function writeLogout(apiBaseUrl: string, session: ProofSession, requestId: string): Promise<number> {
+    const response = await fetch(`${apiBaseUrl}${toApiMutationRequestPath('/api/auth/logout', requestId)}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${session.accessToken}`, 'x-client-id': session.clientId }
+    });
+    const answeredAtMs = performance.now();
+    assert.deepEqual(response.status, 200);
+    assert.deepEqual(await response.json(), { loggedOut: true });
+    return answeredAtMs;
+}
+
+function toArrival<Value>(value: Value): Arrival<Value> {
+    return { value, arrivedAtMs: performance.now() };
+}
+
+async function writeLogoutEvidence(scenario: LogoutClusterScenario, evidence: LogoutEvidence): Promise<void> {
+    const { requestId, proof, observation, receiverCloses } = evidence;
     await writeFile(
         `${scenario.artifactDir}/auth-logout-cluster-proof.json`,
         JSON.stringify(
@@ -142,6 +220,9 @@ async function writeLogoutEvidence(
                 requestId,
                 messageId: proof.messageId,
                 target: proof.target,
+                receiverCloses,
+                logoutAnswerToNoticeMs: observation.answerToFrameMs,
+                logoutAnswerToCloseMs: observation.answerToCloseMs,
                 queueWorkers: scenario.plans.map((plan) => plan.env.RALLAR_API_QUEUE_WORKERS)
             },
             null,

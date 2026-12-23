@@ -191,6 +191,40 @@ describe('WsQueueBoxClientService reconnect lifecycle', () => {
         expect(service.readHealth()).toMatchObject({ replaced: false, isOpen: true });
     });
 
+    it('ends reconnect on the server close of a logged-out session without requesting another socket or reading replaced', async () => {
+        vi.useFakeTimers();
+        const client = new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort());
+        const service = createDefaultReconnectService(client);
+        const socket = await openInitialConnection(client);
+        service.enableReconnect();
+
+        socket.disconnect(1000, 'auth-logout');
+        await vi.advanceTimersByTimeAsync(5_000);
+
+        expect(service.readHealth()).toMatchObject({
+            reconnectEnabled: false,
+            reconnecting: false,
+            reconnectAttempts: 0,
+            reconnectExhausted: false,
+            isOpen: false,
+            replaced: false
+        });
+        expect(TestWebSocket.instances).toHaveLength(1);
+    });
+
+    it('keeps reading replaced when a logged-out close follows the replacement on the same connection', async () => {
+        const client = new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort());
+        const service = createDefaultReconnectService(client);
+        const socket = await openInitialConnection(client);
+        service.enableReconnect();
+
+        socket.disconnect(1000, 'connection-replaced');
+        socket.disconnect(1000, 'auth-logout');
+
+        expect(service.readHealth()).toMatchObject({ reconnectEnabled: false, replaced: true });
+        expect(TestWebSocket.instances).toHaveLength(1);
+    });
+
     it('does not reconnect after an intentional service close', async () => {
         vi.useFakeTimers();
         const client = new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort());

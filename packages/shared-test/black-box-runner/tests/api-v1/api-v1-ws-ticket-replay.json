@@ -399,15 +399,6 @@
       }
     },
     {
-      "name": "closeFreshWebSocket",
-      "type": "ws.close",
-      "connection": "wsFresh",
-      "request": {
-        "code": 1000,
-        "reason": "done"
-      }
-    },
-    {
       "name": "logoutReplayUser",
       "type": "http",
       "connection": "api",
@@ -423,6 +414,18 @@
         "status": 200,
         "body": {
           "loggedOut": true
+        }
+      }
+    },
+    {
+      "name": "logoutClosesTheSessionSocket",
+      "type": "ws.wait",
+      "connection": "wsFresh",
+      "expect": {
+        "withinMs": 15000,
+        "close": {
+          "code": 1000,
+          "reason": "auth-logout"
         }
       }
     }
