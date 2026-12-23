@@ -7640,6 +7640,15 @@ option texts were the drafted options with their costs. The shortened wording sh
   session decided, under the maintainer's delegation, that a principal document's peer sync frames
   go to that principal's own sessions, in the same pull request.
 - Reason, as the chosen option gives it: the option's own text above.
+- What was wrong, written after the server ran the fix (31ea89171, 2026-12-23 04:01 UTC): over the
+  live connection any signed-in account that knew a principal document's owner, type and id could
+  read its stored edits (5 of 5 runs on the code before the change, where HTTP answered 403), a
+  session of another application could read an app document, and a signed-out session whose
+  connection was still open could read its own document. A principal document's peer sync frames,
+  which can carry unsent edits, reached every session in the application (3 of 3 runs). Room
+  documents refused non-members throughout. The runs were on a local server. Shared documents are
+  off for every document type in the default configuration; whether anyone read another account's
+  document on a deployed server was not examined.
 - Code and tests: `apps/api-v1/src/crdt/create-api-crdt-document-read-authorizer.ts` holds the one
   read rule, by client id; `install-rallar-crdt-ws-topics.ts` relays the peer frames;
   `resolve-ws-crdt-principal-target.ts` finds a principal's sockets by session id. The black-box
