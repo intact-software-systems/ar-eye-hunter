@@ -7,10 +7,9 @@ import {
     vi
 } from 'vitest';
 
-import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
-import { createDefaultWsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
-import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
+import { newALEventRoute, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import {
+    decodeRtcSignalingEnvelope,
     decodeRtcSignalingMessage
 } from '@shared/webrtc/decode-rtc-signaling-message.ts';
 import { QRtcPeerConnection } from '@shared/webrtc/qrtc-peer-connection.ts';
@@ -23,7 +22,6 @@ import {
 } from '@shared/webrtc/qrtc-signaling-contracts.ts';
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 import { WsRtcSignalingTransportUsingWsQBox } from '@shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts';
-import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
 import {
     installNativeRtcRuntime,
@@ -37,7 +35,15 @@ import {
     SimulatedRtcTrackEvent,
     SimulatedRtcTransceiver
 } from './native-rtc-media-fixture.ts';
+import { runTurnsUntil } from './run-turns-until.ts';
 import { DeterministicRtcOfferIds } from './webrtc/deterministic-rtc-offer-ids.ts';
+import { createSignalingQueueBox, openSignalingConnection } from './webrtc/ws-rtc-signaling-fixture.ts';
+import { TestWebSocket } from './websocket/test-web-socket.ts';
+
+/** How long a candidate is watched waiting behind an earlier one's application: 20 s of the 30 s it lives. */
+const INBOUND_WAIT_OBSERVED_MS = 20_000;
+/** The remote connection generation the receiving peer has applied an offer of. */
+const REMOTE_GENERATION = 20;
 
 describe('QRtcPeerConnection', () => {
     afterEach(() => {
@@ -498,15 +504,7 @@ describe('QRtcPeerConnection', () => {
 
     it('baseline of the shared chain: starts an ICE candidate send only after an earlier offer\'s 250 ms admission retry pause', async () => {
         vi.useFakeTimers();
-        const service = createDefaultWsQueueBoxClientService({
-            onOrderingSkip: () => {},
-            qosProvider: {},
-            socket: new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort()),
-            outbox: new InMemoryQueueBox(new Map()),
-            sessionId: 'self',
-            serverPeerId: 'server'
-        }).enableDefaultCallbacks();
-        onTestFinished(() => service.close(1000, 'test-finished'));
+        const service = createSignalingQueueBox('self');
         const admissions: string[] = [];
         vi.spyOn(service, 'enqueueOutboxIfAbsent').mockImplementation(async (message) => {
             admissions.push(decodeRtcSignalingMessage(message.payload.resource).signalType);
@@ -534,6 +532,45 @@ describe('QRtcPeerConnection', () => {
         await vi.advanceTimersByTimeAsync(1);
         expect(admissions).toEqual(['Offer', 'Offer', 'IceCandidate']);
         await Promise.all([offer, candidate]);
+    });
+
+    it('baseline of the inbound worker path: applies a received candidate after the socket message turn, before any timer', async () => {
+        // Timers are held and never advanced: whatever is applied below was applied without one.
+        vi.useFakeTimers();
+        const { native, socket, handed } = await connectReceivingPeer();
+
+        socket.receive(createCandidateFrame('candidate-1'));
+
+        expect(handed).toEqual([]);
+        expect(native.receivedCandidates).toEqual([]);
+        expect(await runTurnsUntil(() => native.receivedCandidates.length === 1)).toBeGreaterThan(0);
+        expect(handed).toEqual(['candidate-1']);
+        expect(native.receivedCandidates).toEqual([{ candidate: 'candidate-1' }]);
+    });
+
+    it('baseline of the inbound worker path: hands the receiver no later candidate while an earlier one is being applied', async () => {
+        vi.useFakeTimers();
+        const { native, socket, handed } = await connectReceivingPeer();
+        const applied = Promise.withResolvers<void>();
+        const addIceCandidate = native.addIceCandidate.bind(native);
+        vi.spyOn(native, 'addIceCandidate').mockImplementation(async (candidate) => {
+            if (candidate?.candidate === 'held') {
+                await applied.promise;
+            }
+            await addIceCandidate(candidate);
+        });
+        socket.receive(createCandidateFrame('held'));
+        await runTurnsUntil(() => handed.length === 1);
+
+        socket.receive(createCandidateFrame('behind'));
+        await vi.advanceTimersByTimeAsync(INBOUND_WAIT_OBSERVED_MS);
+
+        expect(handed).toEqual(['held']);
+        expect(native.receivedCandidates).toEqual([]);
+        applied.resolve();
+        await runTurnsUntil(() => native.receivedCandidates.length === 2);
+        expect(handed).toEqual(['held', 'behind']);
+        expect(native.receivedCandidates).toEqual([{ candidate: 'held' }, { candidate: 'behind' }]);
     });
 
     it('queues ice candidates until a remote description exists and answers remote offers', async () => {
@@ -1404,6 +1441,66 @@ function createPeerFixture(
         throw new Error('Expected a native connection after connect');
     }
     return { peer, native, sentSignals };
+}
+
+interface ReceivingPeerFixture extends PeerConnectionFixture {
+    readonly socket: TestWebSocket;
+    /** The candidate of each signal the adapter's receiver was handed, in order. */
+    readonly handed: readonly (string | undefined)[];
+}
+
+/**
+ * A peer that receives its signals as a browser does: from an open WS socket through the queue box's inbound worker
+ * and the signaling adapter's receiver. It has applied the remote offer, so a candidate is applied on arrival.
+ */
+async function connectReceivingPeer(): Promise<ReceivingPeerFixture> {
+    vi.stubGlobal('WebSocket', TestWebSocket);
+    onTestFinished(() => {
+        TestWebSocket.instances.length = 0;
+    });
+    const signaler = new WsRtcSignalingTransportUsingWsQBox(createSignalingQueueBox('self'), 'rtc', Date.now);
+    const fixture = createPeerFixture(true, {}, new DeterministicRtcOfferIds(), signaler);
+    const handed: (string | undefined)[] = [];
+    const socket = await openSignalingConnection(
+        signaler,
+        {
+            onOpen: async () => {},
+            onClose: async () => {},
+            onError: async () => {},
+            onMessage: async (_sessionId, _token, message) => {
+                const signal = decodeRtcSignalingEnvelope(message).right;
+                if (!signal) {
+                    throw new Error('Expected an RTC signal');
+                }
+                handed.push(signal.payload.candidate?.candidate);
+                await fixture.peer.receiveSignal(signal);
+            }
+        },
+        undefined,
+        'self'
+    );
+    await fixture.peer.receiveSignal(createRemoteOffer('offer-1', REMOTE_GENERATION, 'offer-sdp'));
+    return { ...fixture, socket, handed };
+}
+
+/** One ICE candidate of the remote peer as the server writes it to this session's socket. */
+function createCandidateFrame(candidate: string): string {
+    return JSON.stringify(newALUnicastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'peer-1',
+        route: newALEventRoute('rtc', 'self'),
+        toPeerId: 'self',
+        typeId: 'rtc',
+        resource: {
+            channel: 'RtcSignal',
+            type: 'Signal',
+            fromId: 'peer-1',
+            toId: 'self',
+            sessionId: 'peer-1',
+            token: 'token-1',
+            ...createRemoteCandidate(candidate, REMOTE_GENERATION)
+        }
+    }));
 }
 
 function createRecordingDependencies(events: RtcSignalingDiagnostics.Event[]): QRtcPeerConnection.Dependencies {

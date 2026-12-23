@@ -16,24 +16,20 @@ import {
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { isPendingALOutboundWork } from '@shared/alm/outbound/al-outbound-work-entry.ts';
-import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
-import { createDefaultWsQueueBoxClientService, type WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
-import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import {
     QRtcSignalingChannel,
     QRtcSignalingMsgType,
     QRtcSignalingType,
     type QRtcSignalingMessage,
-    type QRtcSignalingTransport,
     type QRtcSignalingTransportCallbacks
 } from '@shared/webrtc/qrtc-signaling-contracts.ts';
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 import { WsRtcSignalingTransportUsingWsQBox } from '@shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts';
-import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
 import { runTurnsUntil } from '../run-turns-until.ts';
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
+import { createSignalingQueueBox, openSignalingConnection } from './ws-rtc-signaling-fixture.ts';
 
 interface SignalingObservations {
     readonly lifecycle: string[];
@@ -326,20 +322,6 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
     });
 });
 
-function createSignalingQueueBox(): WsQueueBoxClientService {
-    const service = createDefaultWsQueueBoxClientService({
-        onOrderingSkip: () => {},
-        qosProvider: {},
-        socket: new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort()),
-
-        outbox: new InMemoryQueueBox(new Map()),
-        sessionId: 'session-1',
-        serverPeerId: 'server'
-    }).enableDefaultCallbacks();
-    onTestFinished(() => service.close(1000, 'test-finished'));
-    return service;
-}
-
 function createSignalingObservations(): SignalingObservations {
     const lifecycle: string[] = [];
     const messages: ALMessage[] = [];
@@ -361,22 +343,6 @@ function createSignalingObservations(): SignalingObservations {
             }
         }
     };
-}
-
-async function openSignalingConnection(
-    transport: QRtcSignalingTransport,
-    callbacks: QRtcSignalingTransportCallbacks,
-    signalingDiagnostics?: RtcSignalingDiagnostics
-): Promise<TestWebSocket> {
-    const connected = transport.connect({ sessionId: 'session-1', token: 'token-1', callbacks, signalingDiagnostics });
-    await Promise.resolve();
-    const socket = TestWebSocket.instances.at(-1);
-    if (!socket) {
-        throw new Error('Connecting signaling must create a WebSocket');
-    }
-    socket.open();
-    await connected;
-    return socket;
 }
 
 function createSignalingPayload(): QRtcSignalingMessage {
