@@ -813,7 +813,13 @@ but a sender forwards over that layout only for the first half of it, rounded
 down to a whole millisecond, so an overlap of 1 ms forwards never
 ([`resolveRtcRoomRoutingEdges`](../../multicast/room-authority/resolve-rtc-room-routing-edges.ts)).
 A copy is then not refused when two browsers applied the promotion up to that
-half apart. In that first half a relay and an origin also own that layout's
+half apart. A group snapshot can name the new layout before it arrives: the
+session then drops the layout it holds and records it as replaced from that
+instant. The record stays, from the same instant, when a newer layout of the
+room arrives in the named one's place; an older or incomparable layout, another
+room's, a removal and a tombstone clear it
+([`computeAcceptedLayoutTransitions`](../../repository/compute-accepted-layout-transitions.ts)).
+In that first half a relay and an origin also own that layout's
 authorized neighbours, after the accepted layout's children and without
 repeats, a frozen multicast pruned over that layout's own adjacency. The fallback is narrower in that
 half: when every recipient some layout in force places has a neighbour that leads to it and only the visited
