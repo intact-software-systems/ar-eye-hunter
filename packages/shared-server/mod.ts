@@ -155,7 +155,6 @@ export type {
     RallarCrdtServerEnvelopeKind,
     RallarCrdtServerLiveValidationContext,
     RallarCrdtServerMutationIngress,
-    RallarCrdtServerPrincipalFanoutInput,
     RallarCrdtServerTopicBridge,
     RallarCrdtServerTopicBridgeOptions,
     RallarCrdtServerTopicScope,

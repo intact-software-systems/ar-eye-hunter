@@ -253,7 +253,7 @@
       "expect": {
         "status": 429,
         "headers": {
-          "Retry-After": "60"
+          "Retry-After": "1"
         },
         "body": {
           "type": "api-mutation-failure",

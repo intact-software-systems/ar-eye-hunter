@@ -93,23 +93,10 @@ and it has no status list.
   `docs/rallar-alm-limits.md`, "Delivery and repeats". #1185 moves a session
   past it and announces the skip, ruled 2026-12-12: "Yes, in the browser now
   (Recommended)" (its D1109).
-- At the WS server, a track that has delivered waits without bound behind a
-  WS send that never reaches it while the origin keeps sending unreceipted
-  ("holds each later unreceipted copy behind it while their lifetimes last"
-  in `al-inbound-carrier-prior-below-position.test.ts`; the same on `main`;
-  stated in `docs/rallar-alm-limits.md`, "Delivery and repeats"). It ends only
-  when the origin goes quiet past every held copy's deadline, the track holds
-  256 copies, or its lifetime of about 60 minutes without a send ends. Ruled
-  2026-12-16, "Design it now, own PR (Recommended)" (D1106): a red test and a
-  design after #1185, and no write or code before the design is answered.
-- The origin's carrier-prior walk reads at most 32 lower sends
-  (`resolveALOutboundCarrierPriorSeq`): when all 32 ended or were replaced it
-  states 0 though an older send it still awaits lies below, and the WS server
-  passes that send. In a run with a real origin and WS server, `chat-2` lost
-  and newer values of one key following for about 17 s, `chat-36` states 0
-  and 1, 35 and 36 are delivered, on `main` too. Stated in
-  `docs/rallar-alm-limits.md`, "Delivery and repeats". Own PR in the sender
-  track, red test first.
+- At the WS server, an unreceipted hop-ordered track waits behind a send that
+  never arrives for as long as the origin keeps sending. A stated limit for
+  1.0 ("Keep the limit for 1.0 (Recommended)", D1173). Build the bound when a
+  production browser first sends hop order; D1173 holds the measured design.
 - `packages/shared/api/auth.ts` keeps one module-wide session over Web Storage
   (`configuredStorageKind`, `activeStorageKind`, `memorySession`; S9-R2,
   D610). Ruled its own slice (D642): an injected session-store port, its Web
@@ -1498,3 +1485,30 @@ and it has no status list.
   uses `vi.waitFor` with its default limit. It failed once in a whole unit run
   while other suites used the machine, and passed 3 of 3 alone. Give it a limit
   that a busy runner meets.
+- Rate limit answers outside room entry, left as they are by #1258. By reading,
+  not measured, except the presence restore.
+  - These 429 answers state the whole window in `Retry-After`, where a bucket
+    that refills continuously often frees a place far sooner: the blanket
+    `/api/state` limit on client-state writes, parties, friends, tournaments,
+    matchmaking, temporary rooms, sign-in, registration, the WebSocket ticket,
+    and AR Eye Hunter's arena input. The blanket limit's other `/api/state`
+    routes and the ICE route state no wait at all.
+    `RateLimiter.computeWaitMsAt` gives the real one.
+  - These clients repeat a request at once after a 429, whatever wait it states:
+    parties, friends, tournaments, matchmaking, scheduled sessions, the room
+    move requests, AR Eye Hunter's arena input, selected view watches, and the
+    room presence restore after a reconnect. `Command`'s `retryDelayMs` with
+    `computeRateLimitRetryDelayMs` is the wait room operations use.
+  - The presence restore, measured on 2026-12-22 because everyone reconnects
+    together after a server restart: `SelectedRoomRecovery` against one real
+    API process (in-memory, default limits, clients without a socket). All of
+    20 and all of 100 clients in one room sent one presence request each and
+    none was refused, in eight runs. The last was present after 2.3 to 3.8 s
+    with 20 and 20 to 27 s with 100. The room's limit (1,200 a minute, so 20 a
+    second) could not be spent on purpose: that process answered about 12
+    connects a second. If one is refused, by reading, the client sends up to six
+    requests at once and then backs off from 1 s to 30 s with no random part.
+  - AR Eye Hunter's automatic return knows only the refusals it received itself.
+    A join refused on the first connect or through a button, followed by a tab
+    switch within the stated wait (about a second), is repeated at once; shown
+    in a test with a stated wait of 30 s.

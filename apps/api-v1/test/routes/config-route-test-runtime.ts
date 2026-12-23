@@ -23,6 +23,7 @@ export function createConfigRouteTestDependencies(
         now: () => 2_000,
         createTokenId: () => 'token-id-1',
         appAuthInbox: {} as never,
+        closeLoggedOutSessionSocket: () => undefined,
         passwordDerivationAdmission: new AuthPasswordDerivationAdmission({ maxConcurrentDerivations: 1 }),
         authUserRepository: {} as never,
         authentication: {

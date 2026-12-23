@@ -322,7 +322,10 @@ describe('Browser session heartbeat', () => {
         expect(fetchCalls.filter((call) => call.url.includes('/clients/principal-1/'))).toHaveLength(3);
     });
 
-    it('uses the active scope and prunes a cached group after an authoritative heartbeat 404', async () => {
+    it.each([
+        ['the server\'s own 400', 400],
+        ['a 404', 404]
+    ])('uses the active scope and keeps a cached room whose heartbeat finds no session: %s', async (_case, status) => {
         vi.useFakeTimers();
         const staleGroup = createJoinedGroupSnapshot({
             groupId: 'stale-room',
@@ -346,7 +349,7 @@ describe('Browser session heartbeat', () => {
                 url.includes('/groups/stale-room/') &&
                 url.includes('/sessions/session-1/heartbeat/requests/')
             ) {
-                return createTextResponse('Group presence session not found: session-1', 404);
+                return createTextResponse('Group presence session not found: session-1', status);
             }
 
             return createTextResponse('unexpected', 500);
@@ -359,8 +362,7 @@ describe('Browser session heartbeat', () => {
             scope: {
                 applicationId: 'ar-eye-hunter',
                 workspaceId: 'default'
-            },
-            policies: { command: { maxAttempts: 3 } }
+            }
         });
         await vi.advanceTimersByTimeAsync(FIRST_RENEWAL_MS);
         handle.stop();
@@ -385,52 +387,8 @@ describe('Browser session heartbeat', () => {
             generationId: handle.generationId
         });
         expect(fetchCalls.every((call) => !hasRequestId(call.body))).toBe(true);
-        expect(
-            groupStateSnapshotsRepository.findGroupStateSnapshotByRef(staleGroup.group)
-        ).toBeUndefined();
-    });
-
-    it('preserves a newer group publication that races an authoritative heartbeat 404', async () => {
-        vi.useFakeTimers();
-        const observed = createJoinedGroupSnapshot({
-            groupId: 'stale-room',
-            applicationId: 'ar-eye-hunter',
-            workspaceId: 'default',
-            principalId: authSession.clientId,
-            sessionId: authSession.sessionId
-        });
-        const newer: GroupSnapshot = {
-            ...observed,
-            group: { ...observed.group, snapshotVersion: observed.group.snapshotVersion + 1 },
-            causalRevision: {
-                groupRevision: observed.causalRevision.groupRevision + 1,
-                presenceRevision: observed.causalRevision.presenceRevision
-            }
-        };
-        groupStateSnapshotsRepository.setGroupStateSnapshots([observed]);
-        stubFetch(({ url, method }) => {
-            if (method === 'POST' && url.includes('/clients/principal-1/')) {
-                return createJsonResponse(createOwnClientSnapshot('principal-1'));
-            }
-            if (method === 'POST' && url.includes('/groups/stale-room/')) {
-                groupStateSnapshotsRepository.setGroupStateSnapshots([newer]);
-                return createTextResponse('Group presence session not found: session-1', 404);
-            }
-            return createTextResponse('unexpected', 500);
-        });
-
-        const handle = await initHeartbeat(clientData, {
-            ...serverTime,
-            publicationKey: null,
-            authSession,
-            scope: { applicationId: 'ar-eye-hunter', workspaceId: 'default' }
-        });
-        await vi.advanceTimersByTimeAsync(FIRST_RENEWAL_MS);
-        handle.stop();
-        await groupStateSnapshotsRepository.waitForGroupStateSnapshotChangesIdle();
-
-        expect(fetchCalls.filter((call) => call.url.includes('/heartbeat'))).toHaveLength(2);
-        expect(groupStateSnapshotsRepository.findGroupStateSnapshotByRef(observed.group)).toBe(newer);
+        // The page's next room list decides whether the room is still its own.
+        expect(groupStateSnapshotsRepository.findGroupStateSnapshotByRef(staleGroup.group)).toBe(staleGroup);
     });
 
     it('keeps the joined room after the memory TTL when a heartbeat only advances session leases', async () => {
