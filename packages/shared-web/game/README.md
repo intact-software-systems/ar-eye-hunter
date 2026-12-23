@@ -99,7 +99,9 @@ latest values, such as a frame of every player's pose, beside the events that mu
 down by the page's live server time. When the page loses that time, as it does while its tab is
 hidden, the count goes on by elapsed device time (`performance.now`) since the last reading, never by
 the device's wall clock. It adds the server clock's own uncertainty and drift allowance, so a deadline
-is over late by up to about 0.6 s, never early. A page that never knew the server time under a key has
+is over late, never early. At worst that is 0.69 s for a deadline 60 s after the last reading, 0.93 s
+for 180 s and 1.17 s for 300 s. The page's own tick, the slowed timers of a hidden tab and any time the
+device sleeps come on top. A page that never knew the server time under a key has
 no reading for it. Presence does not use it: a lease needs the live server time.
 
 ## Spectator authorization
