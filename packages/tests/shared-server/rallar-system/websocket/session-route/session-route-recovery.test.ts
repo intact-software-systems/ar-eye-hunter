@@ -70,18 +70,53 @@ describe('The end of a claim nobody answers', () => {
         expect(b.view.getUnansweredClaims()).toEqual([]);
     });
 
-    it('does not come from a read that failed', async () => {
+    it.each(['leases', 'records'] as const)('does not come from a failed read of the %s, which keeps no claim from being repeated', async (read) => {
         const { cluster, a, b } = createProcesses();
         await a.connect(1);
         a.receive = undefined;
         await b.connect(2);
         cluster.disconnect(1);
-        cluster.readDeletedRecordKeys = () => Promise.reject(new Error('database gone'));
+        cluster.failingHolderRead = read;
 
-        await cluster.timers.advance(10_000);
+        await cluster.timers.advance(16_000);
 
         expect(b.route(2)).toBe('uncertain');
-        expect(b.failures[0]?.cause).toEqual(new Error('database gone'));
+        expect(cluster.published.map(({ atMs }) => atMs - 1_000)).toEqual([0, 1_000, 3_000, 7_000, 15_000]);
+        expect(new Set(b.failures.map(({ message, cause }) => `${message}: ${String(cause)}`)))
+            .toEqual(new Set(['Session route holder read failed: Error: database gone']));
+    });
+
+    it.each(['leases', 'records'] as const)('is looked for at most each four seconds, also while the read of the %s fails', async (read) => {
+        const { cluster, a, b } = createProcesses();
+        await a.connect(1);
+        a.receive = undefined;
+        cluster.failingHolderRead = read;
+        await b.connect(2);
+
+        await cluster.timers.advance(20_000);
+
+        const readAtMs = cluster.leaseReads.map(({ atMs }) => atMs);
+        const gaps = readAtMs.slice(1).map((atMs, index) => atMs - readAtMs[index]!);
+        expect(gaps.length).toBeGreaterThanOrEqual(3);
+        expect(Math.min(...gaps)).toBeGreaterThanOrEqual(4_000);
+        expect(Math.max(...gaps)).toBeLessThanOrEqual(5_000);
+    });
+
+    it('is looked for 500 records a read', async () => {
+        const { cluster, a, b } = createProcesses();
+        a.receive = undefined;
+        for (let index = 0; index < 501; index += 1) {
+            cluster.commit('a', 1, `session-${index}`);
+            await b.connect(2, `session-${index}`);
+        }
+        cluster.connections.filter(({ holderId }) => holderId === 'a').forEach((connection) => {
+            connection.isRecorded = false;
+        });
+
+        await cluster.timers.advance(1_000);
+
+        expect(cluster.recordReads.map(({ recordKeys }) => recordKeys.length)).toEqual([500, 1]);
+        expect(b.view.getUnansweredClaims()).toEqual([]);
     });
 });
 
@@ -170,6 +205,22 @@ describe('An older socket nobody claims', () => {
         cluster.onHeldRead = () => undefined;
         await cluster.timers.advance(15_000);
         expect(sockets.every((socket) => socket?.closedWith)).toBe(true);
+    });
+
+    it('is looked for in no further page once the process\'s stop began', async () => {
+        const { cluster, a } = createProcesses();
+        for (let index = 0; index < 501; index += 1) {
+            await a.connect(1, `session-${index}`);
+        }
+        let stopped: Promise<void> | undefined;
+        cluster.onHeldRead = () => {
+            stopped = a.stop();
+        };
+
+        await cluster.timers.advance(15_000);
+        await stopped;
+
+        expect(cluster.heldReads.map(({ held }) => held.length)).toEqual([500]);
     });
 
     it('is not looked for once the process stopped', async () => {

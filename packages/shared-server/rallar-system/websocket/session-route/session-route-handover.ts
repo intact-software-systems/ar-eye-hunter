@@ -26,7 +26,7 @@ import { startNewerWsConnectionReconciliation } from './start-newer-ws-connectio
 /** How often unanswered claims are looked at; this loop reads and publishes nothing while none is unanswered. */
 const SESSION_ROUTE_REPEAT_INTERVAL_MS = 1_000;
 
-/** With the run interval, awaited holders' leases and records are read at most 5 s apart. */
+/** With the run interval, awaited holders' leases and records are read at most 5 s apart, also where a read fails. */
 const SESSION_ROUTE_HOLDER_READ_INTERVAL_MS = 4_000;
 
 /**
@@ -179,14 +179,13 @@ export class SessionRouteHandover {
         }
     }
 
-    /** Every version this process still acts for: its sockets', and those of claims that outlived theirs. */
+    /** Every version this process still acts for: its sockets', and its unanswered claims', which outlive theirs. */
     #getHeldVersions(): readonly HeldWsConnectionVersion[] {
         const { socketServer, view } = this.#dependencies;
-        const socketVersions = socketServer.getGenerationVersions();
         return [
-            ...[...socketVersions].map(([sessionId, generationVersion]) => ({ sessionId, generationVersion })),
+            ...[...socketServer.getGenerationVersions()]
+                .map(([sessionId, generationVersion]) => ({ sessionId, generationVersion })),
             ...view.getUnansweredClaims()
-                .filter((claim) => claim.generationVersion !== socketVersions.get(claim.sessionId))
                 .map(({ sessionId, generationVersion }) => ({ sessionId, generationVersion }))
         ];
     }
@@ -230,15 +229,20 @@ export class SessionRouteHandover {
         }
     }
 
-    /** Stops awaiting what the database shows to be over. A read that fails shows nothing: its claims go on. */
+    /** Stops awaiting what the database shows to be over. A read that fails shows nothing: the claims go on. */
     async #removeClosedHolders(cluster: SessionRouteHandover.Cluster): Promise<void> {
-        const { view, nowMs } = this.#dependencies;
+        const { view, nowMs, onFailure } = this.#dependencies;
         const holderIds = [...new Set(view.getUnansweredClaims().flatMap((claim) => claim.awaitedHolderIds))];
         if (holderIds.length === 0 || nowMs() < this.#nextHolderReadAtMs) {
             return;
         }
-        await this.#removeLapsedHolders(cluster, holderIds);
-        await this.#removeDeletedRecords(cluster);
+        try {
+            await this.#removeLapsedHolders(cluster, holderIds);
+            await this.#removeDeletedRecords(cluster);
+        }
+        catch (error) {
+            onFailure(toFailure('Session route holder read failed', toError(error)));
+        }
         this.#nextHolderReadAtMs = nowMs() + SESSION_ROUTE_HOLDER_READ_INTERVAL_MS;
     }
 

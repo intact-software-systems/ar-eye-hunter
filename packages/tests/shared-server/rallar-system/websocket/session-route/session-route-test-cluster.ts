@@ -35,6 +35,8 @@ export class TestCluster {
     readonly processes: TestProcess[] = [];
     readonly published: { readonly atMs: number; readonly notice: SessionRouteWireNotice; }[] = [];
     publishFailure: Error | undefined;
+    /** Which of a claimant's two reads of the holders it awaits fails, each time it is made. */
+    failingHolderRead: 'leases' | 'records' | undefined;
     /** Read before each read of newer connections: it may throw, or change what the processes hold meanwhile. */
     onHeldRead: (held: readonly HeldWsConnectionVersion[]) => void = () => undefined;
     openPublishes = 0;
@@ -55,10 +57,23 @@ export class TestCluster {
         return this.connections.filter((connection) => connection.sessionId === sessionId && connection.isRecorded);
     }
 
-    readDeletedRecordKeys(recordKeys: readonly string[]): Promise<readonly string[]> {
+    async readHolderLeases(holderIds: readonly string[]): Promise<readonly WsConnectionHolderLease[]> {
+        this.leaseReads.push({ atMs: this.timers.nowMs(), holderIds });
+        this.assertHolderReadable('leases');
+        return holderIds.map((id) => toLease(id, this.leaseStates.get(id) ?? 'live'));
+    }
+
+    async readDeletedRecordKeys(recordKeys: readonly string[]): Promise<readonly string[]> {
         this.recordReads.push({ atMs: this.timers.nowMs(), recordKeys });
+        this.assertHolderReadable('records');
         const standing = this.connections.filter(({ isRecorded }) => isRecorded).map(({ recordKey }) => recordKey);
-        return Promise.resolve(recordKeys.filter((recordKey) => !standing.includes(recordKey)));
+        return recordKeys.filter((recordKey) => !standing.includes(recordKey));
+    }
+
+    assertHolderReadable(read: 'leases' | 'records'): void {
+        if (this.failingHolderRead === read) {
+            throw new Error('database gone');
+        }
     }
 
     async readNewerConnections(held: readonly HeldWsConnectionVersion[]): Promise<readonly NewerWsConnection[]> {
@@ -134,12 +149,7 @@ export class TestProcess {
                     readDeletedRecordKeys: (recordKeys) => cluster.readDeletedRecordKeys(recordKeys)
                 },
                 newerConnections: { readNewerConnections: (held) => cluster.readNewerConnections(held) },
-                leases: {
-                    readHolderLeases: (holderIds) => {
-                        cluster.leaseReads.push({ atMs: nowMs(), holderIds });
-                        return Promise.resolve(holderIds.map((id) => toLease(id, cluster.leaseStates.get(id) ?? 'live')));
-                    }
-                }
+                leases: { readHolderLeases: (holderIds) => cluster.readHolderLeases(holderIds) }
             },
             timers: cluster.timers,
             nowMs,
