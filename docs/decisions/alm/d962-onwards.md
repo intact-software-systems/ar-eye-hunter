@@ -11455,3 +11455,34 @@ Card G, a dead tab's message, asked on its own after the six:
   to a member who joined after the list was filled.
 - Database writes outside AppInbox: none.
 - Source: the implementing session's runs and the orchestrator's messages of 2026-12-23; #1296.
+
+### D1292
+
+- Date: 2026-12-23
+- Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026; the maintainer can
+  change it.
+- Question: the server answers "admitted" to a message on an `outbox` topic, and the outbox then does not take it. The
+  sender hears nothing and the server prints nothing. What is done about it?
+- Options, as the implementing session listed them:
+  1. State it on the limits page.
+  2. One warning when the outbox does not take an admitted message, with message id, topic and reason.
+  3. Tell the sender the reason with a NACK.
+  4. Leave it.
+- Decision: 1 and 2. "options 1 and 2, nothing told to the sender", with "no payload or member name in the line".
+- Reason: a message lost to a refusing database left no trace on the server. 3 costs more and serves no topic we ship.
+- What can lose an admitted message, from 18 cases through the real router with in-memory stores and simulated database
+  faults, none provoked in PostgreSQL:
+  - The server's own fields pass the envelope limit. A real page already sends the 99 bytes of `qos.expiry` the server
+    would add. JSON of 64 KiB, the payload limit, made an envelope of 79,548 bytes; only a payload made almost wholly of
+    quotes came near 131,072.
+  - The database refuses the row for good.
+  - The database stays away until the deadline: the row was tried 8 times in 10 s. This prints no warning here, because
+    the failure is the queue's to retry and not yet an answer.
+  - Write conflicts that never end: kept as pending and retried until the deadline. One conflict loses nothing.
+  - A `leader` receipt asked without the `group-leader` ack: refused, already with a warning. From reading, a page
+    refuses it before it sends.
+- Form: `publishRallarServerWsFanout` prints the warning when the outbox answers `failed`. It holds for every publication
+  on an `outbox` fanout, a server's own included. The reason is the outbox's or the database's own error text.
+- Test: `rallar-server-ws-outbox-refusal.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the implementing session's runs and the orchestrator's message of 2026-12-23.
