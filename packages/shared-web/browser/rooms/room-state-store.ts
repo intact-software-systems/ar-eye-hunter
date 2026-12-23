@@ -48,9 +48,12 @@ export interface RallarRoomStateStorePort {
     enteredRooms(): readonly GroupRef[];
     /** Records an entry that does not select the room; `setCurrentRoom` records its own. */
     enterRoom(room: GroupRef): void;
-    /** The page is out of the room: it left, only its presence did, or the server no longer lists it. */
-    departRoom(room: GroupRef): void;
-    departEveryRoom(): void;
+    /**
+     * The page is out of the room: it left, only its presence did, or the server no longer lists it. True when it was the
+     * selected one: another room, or none, may be current now without a snapshot change.
+     */
+    departRoom(room: GroupRef): boolean;
+    departEveryRoom(): boolean;
     readGroupSnapshots(): GroupSnapshot[];
     findGroupSnapshot(room: string | GroupRef | undefined): GroupSnapshot | undefined;
     /** Whether the cache ever held the room; an expired snapshot reads as absent but stays observed. */
@@ -242,12 +245,15 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         this.entered.enter(room);
     }
 
-    departRoom(room: GroupRef): void {
-        this.entered.leave(room);
+    departRoom(room: GroupRef): boolean {
+        const selected = this.selection !== undefined && isSameGroupRef(this.selection.room, room);
+        return this.entered.leave(room) && selected;
     }
 
-    departEveryRoom(): void {
+    departEveryRoom(): boolean {
+        const selected = this.selection !== undefined && this.entered.leave(this.selection.room);
         this.entered.leaveAll();
+        return selected;
     }
 
     setCurrentRoom(snapshot: GroupSnapshot): void {

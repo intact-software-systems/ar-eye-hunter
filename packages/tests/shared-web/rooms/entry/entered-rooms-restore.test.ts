@@ -333,12 +333,16 @@ describe('the rooms a page returns to when its socket is replaced', { timeout: 2
         }],
         ['its selected room is archived', async (_page: RallarFacade, room: RoomServer) => await room.end('a', 'archived')],
         ['its return to its selected room is refused', async (page: RallarFacade, room: RoomServer) => {
-            const ended = vi.fn();
-            onTestFinished(page.rooms.onPresenceRestore((event) => event.status === 'ended' && ended(event.roomRef.groupId)));
+            const ended: string[] = [];
+            onTestFinished(page.rooms.onPresenceRestore((event) => {
+                if (event.status === 'ended') {
+                    ended.push(event.roomRef.groupId);
+                }
+            }));
             room.dropSocket();
             room.fail('a', 404);
             room.reopenSocket();
-            await vi.waitFor(() => expect(ended).toHaveBeenCalledWith('a'), 8_000);
+            await vi.waitFor(() => expect(ended).toEqual(['a']), 8_000);
         }],
         [
             'it is removed from its selected room',
@@ -356,6 +360,49 @@ describe('the rooms a page returns to when its socket is replaced', { timeout: 2
         await settle();
         expect(told.at(-1)).toBe('b');
         expect(page.rooms.current()?.group.groupId).toBe('b');
+    });
+
+    describe('while its stored session cannot be read', () => {
+        let document: EventTarget & { visibilityState: string; };
+        let page: RallarFacade;
+
+        beforeEach(async () => {
+            document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+            vi.stubGlobal('document', document);
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            page = await openPage(server);
+            await page.rooms.join('a', { scope });
+            runtime.readSession.mockImplementation(() => {
+                throw new DOMException('The storage is blocked.', 'SecurityError');
+            });
+        });
+
+        it('disconnects when asked', async () => {
+            await page.disconnect().catch(() => {});
+            expect(page.isConnected()).toBe(false);
+        });
+
+        it('is out of its rooms once it is hidden', async () => {
+            document.visibilityState = 'hidden';
+            document.dispatchEvent(new Event('visibilitychange'));
+            runtime.readSession.mockReturnValue(runtime.session);
+            await expectRestored(server, page, []);
+        });
+    });
+
+    it('does not read a session when it is hidden without having entered a room', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const document = Object.assign(new EventTarget(), { visibilityState: 'hidden' });
+        vi.stubGlobal('document', document);
+        const page = createRallarFacade();
+        onTestFinished(async () => await page.disconnect());
+        const reads: string[] = [];
+        runtime.readSession.mockImplementation(() => {
+            reads.push('session');
+            return runtime.session;
+        });
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(reads).toEqual([]);
     });
 
     it('rejects, and does not throw, for a room target that is missing', async () => {

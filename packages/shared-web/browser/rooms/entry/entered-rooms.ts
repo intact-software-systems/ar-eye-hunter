@@ -34,13 +34,14 @@ export class EnteredRooms {
         };
     }
 
-    leave(room: GroupRef): void {
-        if (this.entries) {
-            this.entries = {
-                ...this.entries,
-                rooms: this.entries.rooms.filter((entered) => !isSameGroupRef(entered, room))
-            };
+    /** False when the page was not in the room. The session is not read: a page that has none can leave. */
+    leave(room: GroupRef): boolean {
+        const rooms = this.entries?.rooms.filter((entered) => !isSameGroupRef(entered, room));
+        if (!this.entries || !rooms || rooms.length === this.entries.rooms.length) {
+            return false;
         }
+        this.entries = { ...this.entries, rooms };
+        return true;
     }
 
     /** Also when the session cannot be read just now: its rooms must not reappear once it can. */

@@ -14,7 +14,7 @@ import {
 } from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
 import * as clientCoMemberViewsRepository from '@shared-web/browser/state-cache/client-co-member-views-repository.ts';
 import type { AuthSession, ClientInfo } from '@shared/api/api-config.ts';
-import { isSameGroupRef, isSameGroupScope } from '@shared/api/api-type-utils.ts';
+import { isSameGroupScope } from '@shared/api/api-type-utils.ts';
 import { toClientCoMemberView, type ClientCoMemberView, type ClientSnapshot } from '@shared/api/client-types.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
@@ -58,8 +58,6 @@ export interface RallarStatePort {
     detachCache(): void;
     acceptSnapshots(input: RallarStateSnapshotAcceptanceInput): Promise<void>;
     emit(): void;
-    /** Publishes once more when the page leaving rooms made another room current, or none: no snapshot changed then. */
-    departRooms(depart: () => void): void;
     /** Same-turn derived observation after room and people delivery; superseded publications stop. */
     onAfterEmit(listener: () => void): RallarUnsubscribe;
     peopleState(): RallarPeopleState;
@@ -165,19 +163,6 @@ export class RallarStateStore implements RallarStatePort {
             return;
         }
         this.afterEmitNotifications.publishLatest();
-    }
-
-    departRooms(depart: () => void): void {
-        const before = this.readCurrentRoomRef();
-        depart();
-        const after = this.readCurrentRoomRef();
-        if (before && after ? !isSameGroupRef(before, after) : before !== after) {
-            this.emit();
-        }
-    }
-
-    private readCurrentRoomRef(): GroupRef | undefined {
-        return readConfiguredValue(() => this.input.roomStateStore.resolveCurrentRoomRef());
     }
 
     /**

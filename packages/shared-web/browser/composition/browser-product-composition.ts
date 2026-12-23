@@ -77,6 +77,19 @@ export interface CreateBrowserDirectorCompositionInput {
     readonly session: RallarSessionController;
 }
 
+/** The room is left already, so a state that cannot be read or told, as with blocked storage, does not undo that. */
+function publishDeparture(state: Pick<BrowserStateComposition, 'stateStore'>, selectedRoomLeft: boolean): void {
+    if (!selectedRoomLeft) {
+        return;
+    }
+    try {
+        state.stateStore.emit();
+    }
+    catch (error) {
+        console.error('Error publishing the Rallar state after a room departure', error);
+    }
+}
+
 export function createBrowserRoomsComposition(
     input: CreateBrowserRoomsCompositionInput
 ): BrowserRoomsComposition {
@@ -88,8 +101,8 @@ export function createBrowserRoomsComposition(
                 readConfiguredValue(() => input.state.roomStateStore.departureRoom())
             ].filter((room) => room !== undefined),
         entered: () => input.state.roomStateStore.enteredRooms(),
-        depart: (room) => input.state.stateStore.departRooms(() => input.state.roomStateStore.departRoom(room)),
-        departEveryRoom: () => input.state.stateStore.departRooms(() => input.state.roomStateStore.departEveryRoom()),
+        depart: (room) => publishDeparture(input.state, input.state.roomStateStore.departRoom(room)),
+        departEveryRoom: () => publishDeparture(input.state, input.state.roomStateStore.departEveryRoom()),
         findSnapshot: (room) => input.state.roomStateStore.findGroupSnapshot(room),
         timers: createDefaultTimers(),
         newPresenceGenerationId: () => crypto.randomUUID(),
