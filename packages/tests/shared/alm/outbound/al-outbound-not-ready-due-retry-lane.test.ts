@@ -31,9 +31,9 @@ interface NotReadyLaneRun {
 }
 
 /**
- * `sustained`: each slow send that starts admits one more slow send, so every later batch is as loaded as the first,
- * the way a busy sender's are. Otherwise the 13 slow sends are the only load, and the batches behind the first are
- * empty but for the not-ready row.
+ * `sustained`: each slow send that starts admits one more slow send, the way a busy sender's are, so a not-ready row
+ * that waits for its batch's end meets a batch as loaded behind it. Otherwise the 13 slow sends are the only load. A
+ * row run again inside its batch has its three attempts in the first one, whichever the load.
  */
 interface NotReadyLaneInput {
     readonly sustained: boolean;

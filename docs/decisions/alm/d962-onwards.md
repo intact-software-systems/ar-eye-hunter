@@ -8097,7 +8097,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   - `ALWorkClaimLeases.disown` takes back the release the claim owed (D1138). Without it a renewal at
     the hold ceiling wrote the stale `not-ready` release while the second run was in flight, and
     another owner claimed the row. It refuses while a renewal runs, which may be writing that release,
-    and once a renewal of the claim is due or would let it lapse, which may be the one to write it.
+    and once a renewal of any held claim is due, which renews them all, or would let this claim lapse:
+    that renewal may be the one to write the release.
 - Third question, 2026-12-22, about 20:31 UTC, once the final build was measured against #1227, word
   for word: "Do you keep your choice for #1237, now that two of the figures you decided on turned out
   wrong? You chose that an item that is not ready is handed back at once, so it no longer waits for the

@@ -51,6 +51,8 @@ export interface LapseReleaseHarnessInput {
     readonly grouped: boolean;
     /** The row the first batch's exhaustion sweep reserves for finalization. */
     readonly finalized: string | undefined;
+    /** What each selection takes on the work clock: its claims are held this long after that sweep's. */
+    readonly selectionMs: number;
 }
 
 /**
@@ -331,10 +333,12 @@ function createLapseReleaseLoop(
         pageSize: 16,
         readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
         readNextReadyAtMs: () => readTestALWorkReadyAtMs(state.queue, AL_TEST_TYPES, readNowMs(state)),
-        selectReady: async (claimable, size) =>
-            toTestALWorkReadySelection(
+        selectReady: async (claimable, size) => {
+            state.skipped.ms += input.selectionMs;
+            return toTestALWorkReadySelection(
                 await claimable.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })
-            ),
+            );
+        },
         claimSuccessor: undefined,
         runClaimGroup: input.grouped ? (claims) => new Map(claims.map((claim) => [claim, answerClaim(claim)])) : undefined,
         runClaim: answerClaim,

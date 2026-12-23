@@ -584,6 +584,26 @@ describe('the live claims of a work loop', () => {
         expect({ disowned, releases: run.releases }).toEqual({ disowned: false, releases: [{ atMs: 55_000, rows: 'a' }] });
     });
 
+    it('takes no release back while a renewal of its claim is unanswered, though no claim still held is due', async () => {
+        const renewalAnswer = Promise.withResolvers<void>();
+        const run = startClaimLeases({ answers: ['renew'], renewalAnswer: renewalAnswer.promise });
+        const older = toTestClaim('z', LEASE_MS);
+        const claim = toTestClaim('a', LEASE_MS + 1_000);
+        run.hold([older]);
+        await run.timers.advance(1_000);
+        run.hold([claim]);
+        run.claims.owe({ claim, outcome: { status: 'retry' } });
+        const renewing = run.timers.advanceTo(HALF_LEASE_MS);
+        await expect.poll(() => run.renewals).toEqual([{ atMs: HALF_LEASE_MS, rows: 'z,a' }]);
+        run.claims.drop(older);
+
+        const whileRenewing = run.claims.disown(claim);
+        renewalAnswer.resolve();
+        await renewing;
+
+        expect({ whileRenewing, answered: run.claims.disown(claim) }).toEqual({ whileRenewing: false, answered: true });
+    });
+
     it.each([
         { reserved: 'as pending work', recovered: false, taken: { owed: 0, lost: 0, released: 1 }, lost: 0, aborted: false },
         { reserved: 'from a lease that ran out', recovered: true, taken: { owed: 0, lost: 1, released: 0 }, lost: 1, aborted: true }
@@ -758,6 +778,8 @@ interface ClaimLeasesInput {
      * timer running on the way; by default at once.
      */
     readonly answerDelayMs?: number;
+    /** Each renewal answers once the store renewed and this settled; by default at once. */
+    readonly renewalAnswer?: Promise<void>;
     /** States a failed renewal; by default it collects it in `failures`. */
     readonly reportFailure?: (error: Error) => void;
     /** How many of the releases the leases write themselves the store rejects, the first ones; by default none. */
@@ -785,6 +807,7 @@ function startClaimLeases(input: ClaimLeasesInput): ClaimLeasesRun {
                 }
                 const storeNowMs = clock.nowMs() + (input.storeClockOffsetMs ?? 0);
                 answerDelaysMs += input.answerDelayMs ?? 0;
+                await input.renewalAnswer;
                 // Past its scripted answers, the store answers nothing: every lease is lost and renewal stops.
                 return answer === undefined ? new Map() : toRenewedLeases(leases, storeNowMs);
             },

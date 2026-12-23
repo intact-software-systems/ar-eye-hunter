@@ -24,7 +24,8 @@ async function startNotReadyBesideHeld(a: LapseReleaseRow): Promise<LapseRelease
         storage: 'memory',
         rows: { a, b: HELD_ROW, c: FINISHED_ROW },
         grouped: false,
-        finalized: undefined
+        finalized: undefined,
+        selectionMs: 0
     });
 }
 
@@ -75,6 +76,34 @@ describe('a not-ready row at the renewal that would carry its claim past its hol
         expect(await harness.readStatus('a')).toBe('RETRY');
         // `b` and `c` were running or unrun at the ceiling, and lapsed.
         expect(ended).toMatchObject({ claimedCount: 3, completedCount: 0, rescheduledCount: 1, lostClaimCount: 2 });
+    });
+});
+
+describe('a due not-ready row beside a claim held before its own', () => {
+    it('is released for its retry when the renewal due for the older claim is the one the store refuses for its row\'s end', async () => {
+        // The sweep's claim of `z` is held at 0 s and the selection's claims at 1 s, so `z` is due its renewal at 5 s.
+        const harness = await startLapseReleaseHarness({
+            storage: 'memory',
+            rows: { a: { held: false, answer: 'not-ready-once', expiresAfterMs: 20_000 }, b: HELD_ROW, c: FINISHED_ROW },
+            grouped: false,
+            finalized: 'z',
+            selectionMs: 1_000
+        });
+        const batch = harness.runBatch();
+        await harness.running('b');
+
+        // The gap behind `b` comes at 5.5 s, before the renewal timer has run and before `a` itself is due.
+        harness.skip(4_500);
+        await harness.finish('b');
+        const ended = await batch;
+
+        expect({
+            runs: harness.runs.filter((row) => row === 'a'),
+            writes: harness.releaseWrites,
+            a: await harness.readStatus('a'),
+            lost: ended.lostClaimCount,
+            rescheduled: ended.rescheduledCount
+        }).toEqual({ runs: ['a'], writes: ['5.5:a', '5.5:z,b,c'], a: 'RETRY', lost: 0, rescheduled: 1 });
     });
 });
 

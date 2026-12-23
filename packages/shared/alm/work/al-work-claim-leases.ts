@@ -184,14 +184,14 @@ export class ALWorkClaimLeases {
     /**
      * Takes back the release a held claim's work owed, as that work runs again: a renewal that would let the claim
      * lapse then loses it, as any claim at work. Answers false, with nothing taken back, for a claim not held, while a
-     * renewal runs, which may be writing that release, and once a renewal of the claim is due or would let it lapse,
-     * since that renewal may be the one to write it.
+     * renewal runs, which may be writing that release, and once a renewal is due or would let the claim lapse, since
+     * that renewal may be the one to write it: the renewal any held claim is due renews them all.
      */
     disown(claim: ALWorkClaim): boolean {
         const live = this.getLive(claim);
         const nowMs = this.dependencies.clock.nowMs();
         if (
-            live === undefined || this.renewing !== undefined || nowMs >= live.renewAtMs ||
+            live === undefined || this.renewing !== undefined || nowMs >= this.getEarliestRenewAtMs() ||
             isALWorkClaimPastCeiling(live, nowMs)
         ) {
             return false;
@@ -501,7 +501,11 @@ export class ALWorkClaimLeases {
 
     /** The earliest renewal a live claim is due, or the retry of a failed renewal if later; never (Infinity) with none held. */
     private getDueAtMs(): number {
-        return Math.max(Math.min(...[...this.live.values()].map((live) => live.renewAtMs)), this.retryAtMs);
+        return Math.max(this.getEarliestRenewAtMs(), this.retryAtMs);
+    }
+
+    private getEarliestRenewAtMs(): number {
+        return Math.min(...[...this.live.values()].map((live) => live.renewAtMs));
     }
 
     /**
