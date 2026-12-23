@@ -32,6 +32,10 @@ import type {
     ApiV1GrantedWsTopicConfiguration,
     ApiV1RoomScopedWsTopicConfiguration
 } from '../configuration/api-v1-configuration.ts';
+import {
+    createApiCrdtDocumentReadAuthorizer,
+    createApiCrdtLiveReadAuthorizer
+} from '../crdt/create-api-crdt-document-read-authorizer.ts';
 import { toAuthorisedWsClientDisconnectInput, toGroupPresenceSessionCleanupInput } from '../routes/ws-routes.ts';
 import {
     createCurrentAuthorisedWsConnectionReader,
@@ -81,11 +85,6 @@ function installApiV1SystemTopics(
     runtime: ApiV1Runtime,
     ws: RallarServerWsRouter
 ): void {
-    const appCrdtInboxService = runtime.appCrdtInboxService;
-    if (!appCrdtInboxService) {
-        throw new Error('CRDT websocket topics require AppInbox mutation ingress');
-    }
-
     installTopologyAppOutbox(createTopologyAppOutboxOptions(input, runtime));
     installRtcSignalingWsTopic({
         service: runtime.wsQBoxServerService,
@@ -98,13 +97,7 @@ function installApiV1SystemTopics(
     installRtcRttSystemTopic(runtime.wsQBoxServerService, {
         enqueueMutation: (enqueue) => runtime.rtcRttInboxService.enqueue(enqueue)
     });
-    installRallarCrdtWsTopics(ws, {
-        logRepository: input.crdtLogRepository,
-        mutationIngress: createCrdtWsMutationIngress(appCrdtInboxService),
-        allowPrincipalDocuments: true,
-        allowAppDocuments: true,
-        policies: input.crdtPolicies
-    });
+    installApiV1CrdtTopics(input, runtime, ws);
     for (const topic of input.grantedWsTopics) {
         ws.defineTopic({ ...topic, scope: 'room', participation: 'granted' });
     }
@@ -112,6 +105,36 @@ function installApiV1SystemTopics(
         ws.defineTopic({ ...topic, scope: 'room', participation: 'members' });
     }
     ws.install();
+}
+
+function installApiV1CrdtTopics(
+    input: CreateApiV1SystemInstallersInput,
+    runtime: ApiV1Runtime,
+    ws: RallarServerWsRouter
+): void {
+    const appCrdtInboxService = runtime.appCrdtInboxService;
+    if (!appCrdtInboxService) {
+        throw new Error('CRDT websocket topics require AppInbox mutation ingress');
+    }
+
+    installRallarCrdtWsTopics(ws, {
+        logRepository: input.crdtLogRepository,
+        mutationIngress: createCrdtWsMutationIngress(appCrdtInboxService),
+        allowPrincipalDocuments: true,
+        allowAppDocuments: true,
+        policies: input.crdtPolicies,
+        readSenderPrincipalId: async ({ sessionId }) =>
+            (await runtime.authSessionRepository.findBySessionId(sessionId))?.clientId,
+        authorizeDocument: createApiCrdtLiveReadAuthorizer({
+            readSession: (sessionId) => runtime.authSessionRepository.findBySessionId(sessionId),
+            authorizeRead: createApiCrdtDocumentReadAuthorizer({
+                readGroupSnapshot: (ref) => runtime.groupsRepository.readSnapshot(ref),
+                readClientSnapshot: (ref) => runtime.clientsRepository.readSnapshot(ref),
+                nowEpochMs: input.nowEpochMs
+            }),
+            nowEpochMs: input.nowEpochMs
+        })
+    });
 }
 
 function createTopologyAppOutboxOptions(
