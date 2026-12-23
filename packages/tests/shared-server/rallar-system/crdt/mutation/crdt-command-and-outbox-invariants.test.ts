@@ -76,7 +76,7 @@ describe('CRDT command and outbox invariants', () => {
         });
     });
 
-    it('answers an edit its sender may not make, to the sending session only and without the document', async () => {
+    it('answers an edit its sender may not make, to the sending session only, naming no connection and without the document', async () => {
         const command = await appendCommand(update('update-1'));
         const document = metadata({ updateCount: 7, lastAppendSequence: 7 });
         const refuse = (existing: RallarCrdtDocumentMetadata | null) =>
@@ -87,7 +87,10 @@ describe('CRDT command and outbox invariants', () => {
 
         const refused = refuse(document);
 
-        expect(refused.outboxWrites).toHaveLength(1);
+        expect(refused.outboxWrites.map(({ provenance }) => {
+            const proof = decodeWsOutboxProvenance(JSON.parse(provenance!.value));
+            return [proof.target.kind, proof.admittedConnections];
+        })).toEqual([['scoped-unicast', undefined]]);
         expect(outboxMessage(refused, 'reply').targets).toEqual({ mode: 'unicast', toPeerId: 'session-1' });
         expect(outboxPayload(refused, 'reply').results).toEqual([{
             status: 'rejected',
@@ -213,20 +216,6 @@ describe('CRDT command and outbox invariants', () => {
             ['scoped-unicast', { 'session-1': admittedConnections['session-1'] }],
             ['scoped-principal-broadcast', admittedConnections]
         ]));
-    });
-
-    it('names no connection in the answer to a refused edit, whose read holds no authority', async () => {
-        const command = await appendCommand(update('update-1'));
-
-        const refused = compute(
-            command,
-            read({ authorized: false, authorizationCode: 'authorization-scope-denied', publicationAuthority: null })
-        );
-
-        expect(refused.outboxWrites.map(({ provenance }) => {
-            const proof = decodeWsOutboxProvenance(JSON.parse(provenance!.value));
-            return [proof.target.kind, proof.admittedConnections];
-        })).toEqual([['scoped-unicast', undefined]]);
     });
 
     it('rejects unknown fields in incoming update and generated WS payloads', async () => {
