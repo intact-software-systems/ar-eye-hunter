@@ -12,7 +12,6 @@ import { createBrowserFacadeAssembly } from './browser-facade-assembly.ts';
 import {
     registerBrowserDeliveryLifecycle,
     registerBrowserMediaLifecycle,
-    registerBrowserRoomsLifecycle,
     registerBrowserStateLifecycle,
     registerBrowserTransportLifecycle
 } from './browser-lifecycle-composition.ts';
@@ -63,7 +62,7 @@ export function createRallarFacade(): RallarFacade {
         delivery: browserDeliveryComposition,
         ...createDefaultBrowserSessionQosInputs()
     });
-    const compositions = createBrowserFacadeCompositions(core);
+    const compositions = createBrowserFacadeCompositions(foundation, core);
     registerBrowserFacadeLifecycle(foundation, core.state, compositions);
     return createBrowserFacadeAssembly({
         session: compositions.session,
@@ -80,11 +79,16 @@ export function createRallarFacade(): RallarFacade {
     });
 }
 
-function createBrowserFacadeCompositions(core: BrowserParticipantCore): BrowserFacadeCompositions {
+function createBrowserFacadeCompositions(
+    foundation: BrowserRuntimeFoundation,
+    core: BrowserParticipantCore
+): BrowserFacadeCompositions {
     const { state, session, stateEvents, messaging, realtime } = core;
     const sessionPort = session.session;
     const media = createBrowserMediaComposition({ session: sessionPort });
     const rooms = createBrowserRoomsComposition({
+        lifecycle: foundation.lifecycle,
+        page: readBrowserPageLifecycle(),
         state,
         stateEvents,
         messaging,
@@ -146,11 +150,6 @@ function registerBrowserFacadeLifecycle(
         lifecycle: foundation.lifecycle,
         deliveries: browserDeliveryComposition.deliveries,
         resumedSends: compositions.messaging.messagesController
-    });
-    registerBrowserRoomsLifecycle({
-        lifecycle: foundation.lifecycle,
-        page: readBrowserPageLifecycle(),
-        enteredRoomRecovery: compositions.rooms.enteredRoomRecovery
     });
     registerBrowserMediaLifecycle({
         lifecycle: foundation.lifecycle,

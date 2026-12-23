@@ -1,4 +1,5 @@
 import { resolveBrowserRtcOverlayALOutboundRuntimeStores } from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
+import { readBrowserPageLifecycle } from '@shared-web/browser/al-runtime/browser-page-lifecycle-flush.ts';
 import {
     type BrowserMessagingComposition,
     type BrowserRealtimeCoreComposition
@@ -250,6 +251,8 @@ export function createBlackBoxBrowserRallarRuntimeDependency(
         readOrderedTrackRateLimits: input.readOrderedTrackRateLimits
     });
     const rooms = createBrowserRoomsComposition({
+        lifecycle: foundation.lifecycle,
+        page: readBrowserPageLifecycle(),
         state,
         stateEvents,
         messaging,

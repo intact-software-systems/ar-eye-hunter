@@ -4,6 +4,7 @@ import { createBlackBoxBrowserRallarRuntimeDependency } from '@shared-test/black
 import { BlackBoxRallarOrderedTrackRate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-ordered-track-rate.ts';
 import { BlackBoxRallarPublicationLimits } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-publication-limits.ts';
 import { BlackBoxRallarVolatileLimits } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-volatile-limits.ts';
+import { RoomStateStore } from '@shared-web/browser/rooms/room-state-store.ts';
 import type { RallarLifecycleParticipant } from '@shared-web/browser/session/rallar-lifecycle-coordinator.ts';
 
 import { createDefaultApiMiddlewareTestDouble } from '../../shared-web/api-middleware-test-double.ts';
@@ -30,12 +31,17 @@ vi.mock('@shared-web/browser/session/rallar-lifecycle-coordinator.ts', async (im
 
 installFakeBroadcastChannelPerTest();
 
-it('watches the resumed sends of each connect a lane page attaches, as an app page does', async () => {
+function createLanePage(): void {
+    registered.participants.clear();
     createBlackBoxBrowserRallarRuntimeDependency({
         readVolatileSessionLimits: new BlackBoxRallarVolatileLimits().get,
         readPublicationStageLimits: new BlackBoxRallarPublicationLimits().get,
         readOrderedTrackRateLimits: new BlackBoxRallarOrderedTrackRate().get
     });
+}
+
+it('watches the resumed sends of each connect a lane page attaches, as an app page does', async () => {
+    createLanePage();
     const listings: string[] = [];
     const context = createDefaultApiMiddlewareTestDouble({
         middleware: {
@@ -52,4 +58,13 @@ it('watches the resumed sends of each connect a lane page attaches, as an app pa
 
     await vi.waitFor(() => expect(listings).toEqual(['listed']));
     expect(registered.participants.has('replaced-connection-deliveries')).toBe(true);
+});
+
+it('tells the rooms of a lane page that it disconnected, so its next join leaves no room it is out of', () => {
+    const departEveryRoom = vi.spyOn(RoomStateStore.prototype, 'departEveryRoom');
+    createLanePage();
+
+    registered.participants.forEach((participant) => participant.disconnectRequested?.());
+
+    expect(departEveryRoom).toHaveBeenCalledOnce();
 });

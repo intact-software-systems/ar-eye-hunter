@@ -23,11 +23,14 @@ import type {
     BrowserMessagingComposition,
     BrowserRealtimeCoreComposition
 } from './browser-communication-composition.ts';
+import {
+    registerBrowserRoomsLifecycle,
+    type RegisterBrowserRoomsLifecycleInput
+} from './browser-lifecycle-composition.ts';
 import type { BrowserStateComposition, BrowserStateEventComposition } from './browser-runtime-composition.ts';
 
 export interface BrowserRoomsComposition {
     readonly rooms: BrowserRallarRooms;
-    readonly enteredRoomRecovery: EnteredRoomRecovery;
 }
 
 export interface BrowserPeopleStatsComposition {
@@ -45,7 +48,8 @@ export interface BrowserDirectorComposition {
     readonly director: RallarDirectorFacade;
 }
 
-export interface CreateBrowserRoomsCompositionInput {
+export interface CreateBrowserRoomsCompositionInput
+    extends Pick<RegisterBrowserRoomsLifecycleInput, 'lifecycle' | 'page'> {
     readonly state: BrowserStateComposition;
     readonly stateEvents: BrowserStateEventComposition;
     readonly messaging: BrowserMessagingComposition;
@@ -97,6 +101,7 @@ export function createBrowserRoomsComposition(
             await input.state.stateStore.acceptSnapshots(restored);
         }
     });
+    registerBrowserRoomsLifecycle({ lifecycle: input.lifecycle, page: input.page, enteredRoomRecovery: recovery });
     input.realtime.wsController.facade.onLifecycle((event) => recovery.onSocket(event.kind), { emitCurrent: false });
     input.state.stateStore.onAfterEmit(() => {
         const context = input.session.readMiddleware();
@@ -130,7 +135,7 @@ export function createBrowserRoomsComposition(
         runAuthAwareOperation: input.session.runAuthAwareOperation,
         acceptSnapshots: async (snapshotInput) => await input.state.stateStore.acceptSnapshots(snapshotInput)
     });
-    return { rooms, enteredRoomRecovery: recovery };
+    return { rooms };
 }
 
 export function createBrowserPeopleStatsComposition(
