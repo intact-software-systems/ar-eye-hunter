@@ -46,7 +46,7 @@ describe('a page\'s report of its own dead link', () => {
     it('is kept for 150 seconds from the server\'s acceptance', async () => {
         const room = await createRoomHarness([STAR]);
 
-        await room.report({ layoutVersion: 7 });
+        await room.report({});
 
         const acceptedAtEpochMs = room.clock.nowEpochMs;
         expect(await room.readReports()).toEqual([{
@@ -54,7 +54,7 @@ describe('a page\'s report of its own dead link', () => {
             reporterPrincipalId: 'alice',
             reporterSessionId: 'alice-session',
             reportedSessionId: 'bob-session',
-            layoutVersion: 7,
+            reportNumber: 1,
             acceptedAtEpochMs,
             endsAtEpochMs: acceptedAtEpochMs + 150_000
         }]);
@@ -65,16 +65,48 @@ describe('a page\'s report of its own dead link', () => {
 
     it('does not start again when a copy arrives, not even after its end', async () => {
         const room = await createRoomHarness([STAR]);
-        await room.report({ layoutVersion: 7 });
+        await room.report({});
         const [accepted] = await room.readReports();
 
         room.clock.nowEpochMs += 100_000;
-        await room.report({ layoutVersion: 7 });
+        await room.report({});
         room.clock.nowEpochMs += 100_000;
-        await room.report({ layoutVersion: 7 });
+        await room.report({});
 
         expect(await room.readReports()).toEqual([accepted]);
         expect(room.readResults()).toHaveLength(1);
+    });
+
+    it('is accepted under the next number once a place is free, after it was refused for lack of one', async () => {
+        const room = await createRoomHarness([STAR]);
+        for (const reportNumber of [1, 2, 3]) {
+            await room.report({ reporterSessionId: 'alice-second-session', reportNumber });
+        }
+        await room.report({ reportNumber: 1 });
+        expect(room.readResults().at(-1)).toMatchObject({ status: 'refused', reason: 'no-free-place' });
+
+        room.clock.nowEpochMs += 150_000;
+        await room.report({ reportNumber: 1 });
+        expect(room.readResults()).toHaveLength(4);
+        await room.report({ reportNumber: 2 });
+
+        expect(room.readResults().at(-1)).toMatchObject({ status: 'accepted' });
+        expect((await room.readReports())[0]).toMatchObject({ reporterSessionId: 'alice-session', reportNumber: 2 });
+    });
+
+    it('is accepted again under the next number when the link is still dead at its end, and a late copy of the first changes nothing', async () => {
+        const room = await createRoomHarness([STAR]);
+        await room.report({ reportNumber: 1 });
+
+        room.clock.nowEpochMs += 150_000;
+        await room.report({ reportNumber: 2 });
+        const second = await room.readReports();
+        room.clock.nowEpochMs += 1_000;
+        await room.report({ reportNumber: 1 });
+
+        expect(second).toMatchObject([{ place: 1, reportNumber: 2, endsAtEpochMs: room.clock.nowEpochMs - 1_000 + 150_000 }]);
+        expect(await room.readReports()).toEqual(second);
+        expect(room.readResults()).toHaveLength(2);
     });
 
     it('may be repeated after the session was renewed', async () => {
@@ -128,7 +160,7 @@ describe('a page\'s report of its own dead link', () => {
     it('is accepted when only the layout just before the stored one makes the two neighbours', async () => {
         const room = await createRoomHarness([STAR, withoutLinkOfAlice(8)]);
 
-        await room.report({ layoutVersion: 7 });
+        await room.report({});
 
         expect(await room.readReports()).toHaveLength(1);
     });
@@ -136,7 +168,7 @@ describe('a page\'s report of its own dead link', () => {
     it('is refused when only an older layout makes the two neighbours', async () => {
         const room = await createRoomHarness([STAR, withoutLinkOfAlice(8), withoutLinkOfAlice(9)]);
 
-        await room.report({ layoutVersion: 7 });
+        await room.report({});
 
         expect(await room.readReports()).toEqual([]);
         expect(room.readResults()).toMatchObject([{ status: 'refused', reason: 'not-neighbours' }]);
@@ -146,12 +178,12 @@ describe('a page\'s report of its own dead link', () => {
 describe('the three places a user has in a room', () => {
     it('are shared by all sessions of the user, and a fourth report replaces none', async () => {
         const room = await createRoomHarness([STAR]);
-        await room.report({ layoutVersion: 5 });
-        await room.report({ layoutVersion: 6 });
+        await room.report({ reportNumber: 1 });
+        await room.report({ reportNumber: 2 });
         await room.report({ reporterSessionId: 'alice-second-session' });
         const taken = await room.readReports();
 
-        await room.report({ reporterSessionId: 'alice-second-session', layoutVersion: 8 });
+        await room.report({ reporterSessionId: 'alice-second-session', reportNumber: 2 });
 
         expect(taken.map((report) => report.place)).toEqual([1, 2, 3]);
         expect(await room.readReports()).toEqual(taken);
@@ -160,8 +192,8 @@ describe('the three places a user has in a room', () => {
 
     it('are not another user\'s', async () => {
         const room = await createRoomHarness([STAR]);
-        for (const layoutVersion of [5, 6, 7]) {
-            await room.report({ layoutVersion });
+        for (const reportNumber of [1, 2, 3]) {
+            await room.report({ reportNumber });
         }
 
         await room.report({ reporterSessionId: 'carol-session' });
@@ -172,36 +204,36 @@ describe('the three places a user has in a room', () => {
 
     it('stay taken when the reporting session leaves, and are free again when its reports end', async () => {
         const room = await createRoomHarness([STAR]);
-        for (const layoutVersion of [5, 6, 7]) {
-            await room.report({ layoutVersion });
+        for (const reportNumber of [1, 2, 3]) {
+            await room.report({ reportNumber });
         }
         await room.harness.repository.removePresenceSession({ ...ROOM, sessionId: 'alice-session' });
 
         room.clock.nowEpochMs += 149_999;
-        await room.report({ reporterSessionId: 'alice-second-session', layoutVersion: 8 });
+        await room.report({ reporterSessionId: 'alice-second-session', reportNumber: 1 });
         expect(room.readResults().at(-1)).toMatchObject({ status: 'refused', reason: 'no-free-place' });
 
         room.clock.nowEpochMs += 1;
-        await room.report({ reporterSessionId: 'alice-second-session', layoutVersion: 9 });
+        await room.report({ reporterSessionId: 'alice-second-session', reportNumber: 2 });
         expect(room.readResults().at(-1)).toMatchObject({ status: 'accepted' });
         expect((await room.readReports())[0]).toMatchObject({
             place: 1,
             reporterSessionId: 'alice-second-session',
-            layoutVersion: 9
+            reportNumber: 2
         });
     });
 
-    it('take a second report of the same link at another layout version, which leaves the first one\'s end as it was', async () => {
+    it('take a second report of the same link under another number, which leaves the first one\'s end as it was', async () => {
         const room = await createRoomHarness([STAR]);
-        await room.report({ layoutVersion: 6 });
+        await room.report({ reportNumber: 1 });
         const [first] = await room.readReports();
 
         room.clock.nowEpochMs += 60_000;
-        await room.report({ layoutVersion: 7 });
+        await room.report({ reportNumber: 2 });
 
         expect(await room.readReports()).toEqual([
             first,
-            { ...first, place: 2, layoutVersion: 7, acceptedAtEpochMs: first.acceptedAtEpochMs + 60_000, endsAtEpochMs: first.endsAtEpochMs + 60_000 }
+            { ...first, place: 2, reportNumber: 2, acceptedAtEpochMs: first.acceptedAtEpochMs + 60_000, endsAtEpochMs: first.endsAtEpochMs + 60_000 }
         ]);
     });
 });
@@ -214,7 +246,7 @@ interface RoomHarness {
     readonly harness: AuthorityHarness;
     readonly clock: { nowEpochMs: number; };
     issueSession(principalId: string, session: Readonly<{ sessionId: string; accessToken: string; }>): Promise<void>;
-    /** Alice's first session reports Bob at the stored layout, but for what the case changes. */
+    /** Alice's first session reports Bob for the first time, but for what the case changes. */
     report(overrides: ReportOverrides): Promise<void>;
     readReports(): Promise<readonly StoredRtcDeadLinkReport[]>;
     readResults(): readonly RtcDeadLinkReportResult[];
@@ -243,7 +275,7 @@ async function createRoomHarness(layouts: readonly RallarOverlayTopologySnapshot
                 groupRef: ROOM,
                 reporterSessionId: 'alice-session',
                 reportedSessionId: 'bob-session',
-                layoutVersion: 7,
+                reportNumber: 1,
                 ...overrides
             };
             await service.enqueue({ request, alSenderId: alSenderId ?? request.reporterSessionId, traceId: 'trace-dead-link' });

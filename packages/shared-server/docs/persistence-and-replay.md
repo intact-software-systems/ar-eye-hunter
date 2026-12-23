@@ -34,14 +34,14 @@ application-data table. Application data enters through
 
 - **Key:** the room, then `principal=<user>:place=<n>`, with `n` from 1 to 3. The row is the place: a user has three
   in a room, over all sessions.
-- **Value:** reporter session, reported session, layout version, and when the report was accepted and ends.
+- **Value:** reporter session, reported session, report number, and when the report was accepted and ends.
 - **Write:** one conditional insert, only in the AppInbox transaction of the `RTC_DEAD_LINK_REPORT` command. Two
   reports that both read a place as free insert into the same key, so one of them is a conflict and is tried again
   with a fresh read. A row is never updated while its report counts.
 - **Lifetime:** 150 seconds. After that the row reads as absent, the next report can take its place, and the
   runtime-state expiry worker deletes it.
-- **Copies:** the AppInbox result of the command answers them. It is kept for the finished retention, at least one hour
-  and 24 hours by default, so a copy cannot start the time again.
+- **Copies:** they carry the same report number, and the AppInbox result of the command answers them. It is kept
+  for the finished retention, at least one hour and 24 hours by default, so a copy cannot start the time again.
 
 ### WebSocket connection holders
 

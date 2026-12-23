@@ -1,5 +1,6 @@
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 import type { RuntimeStateConditionalWrite } from '../../../runtime-state/compute-runtime-state-conditional-write.ts';
 import {
@@ -11,7 +12,7 @@ import {
 import { validateComputedProjection } from '../../computed-data-validation.ts';
 import { isLivePairInActiveGroupAt } from '../../rtc-rtt/policy/rtc-rtt-measurement-policy.ts';
 import { toRtcDeadLinkReportQueueIdentity, type RtcDeadLinkReportCommand } from './rtc-dead-link-report-command.ts';
-import type { RtcDeadLinkReportRead } from './rtc-dead-link-report-repository.ts';
+import type { RtcDeadLinkReportRead, RtcDeadLinkReportRoomRead } from './rtc-dead-link-report-repository.ts';
 import { computeRtcDeadLinkReportWrite, RTC_DEAD_LINK_REPORT_PLACES } from './stored-rtc-dead-link-report.ts';
 
 /** Longer than another server takes to close a page that vanished with its own server (about 126 s). */
@@ -23,6 +24,12 @@ export type RtcDeadLinkReportRefusal = 'not-live-in-room' | 'not-neighbours' | '
 export type RtcDeadLinkReportResult =
     | Readonly<{ status: 'accepted'; requestId: string; endsAtEpochMs: number; }>
     | Readonly<{ status: 'refused'; requestId: string; reason: RtcDeadLinkReportRefusal; }>;
+
+export interface RtcDeadLinkReportPlaceInput {
+    readonly command: RtcDeadLinkReportCommand;
+    readonly read: RtcDeadLinkReportRoomRead;
+    readonly atEpochMs: number;
+}
 
 export interface RtcDeadLinkReportInput {
     readonly command: RtcDeadLinkReportCommand;
@@ -40,31 +47,25 @@ export function computeRtcDeadLinkReport(input: RtcDeadLinkReportInput): RtcDead
     const { command, completionFacts } = input;
     const requestId = toRtcDeadLinkReportQueueIdentity(command).resourceId;
     const acceptedAtEpochMs = completionFacts.completedAtEpochMs;
-    const refusal = resolveRefusal(input);
-    const place = refusal === null ? resolveFreePlace(input) : undefined;
-    if (place === undefined) {
-        return {
-            reportWrite: null,
-            completion: computeCompletion(completionFacts, {
-                status: 'refused',
-                requestId,
-                reason: refusal ?? 'no-free-place'
-            })
-        };
-    }
     const endsAtEpochMs = acceptedAtEpochMs + RTC_DEAD_LINK_REPORT_DURATION_MS;
-    return {
-        reportWrite: computeRtcDeadLinkReportWrite(command.groupRef, {
-            place,
-            reporterPrincipalId: command.reporterPrincipalId,
-            reporterSessionId: command.reporterSessionId,
-            reportedSessionId: command.reportedSessionId,
-            layoutVersion: command.layoutVersion,
-            acceptedAtEpochMs,
-            endsAtEpochMs
+    return resolveAcceptedPlace(input).fold<RtcDeadLinkReportComputed>(
+        (reason) => ({
+            reportWrite: null,
+            completion: computeCompletion(completionFacts, { status: 'refused', requestId, reason })
         }),
-        completion: computeCompletion(completionFacts, { status: 'accepted', requestId, endsAtEpochMs })
-    };
+        (place) => ({
+            reportWrite: computeRtcDeadLinkReportWrite(command.groupRef, {
+                place,
+                reporterPrincipalId: command.reporterPrincipalId,
+                reporterSessionId: command.reporterSessionId,
+                reportedSessionId: command.reportedSessionId,
+                reportNumber: command.reportNumber,
+                acceptedAtEpochMs,
+                endsAtEpochMs
+            }),
+            completion: computeCompletion(completionFacts, { status: 'accepted', requestId, endsAtEpochMs })
+        })
+    );
 }
 
 export function validateRtcDeadLinkReport(
@@ -77,32 +78,39 @@ export function validateRtcDeadLinkReport(
         : validateComputedProjection(computeRtcDeadLinkReport(input), computed, 'computed');
 }
 
-export function isDeadLinkInLayout(layout: RallarOverlayTopologySnapshot, command: RtcDeadLinkReportCommand): boolean {
-    return layout.nextHopsBySessionId[command.reporterSessionId]?.includes(command.reportedSessionId) === true;
-}
-
-function resolveRefusal({ command, read, completionFacts }: RtcDeadLinkReportInput): RtcDeadLinkReportRefusal | null {
+/**
+ * The place a report would take, judged without a layout, so that none is read for a report that is refused anyway.
+ * Every report that still counts keeps its place, also after its session left and for a link reported before.
+ */
+export function resolveRtcDeadLinkReportPlace(
+    { command, read, atEpochMs }: RtcDeadLinkReportPlaceInput
+): Either<RtcDeadLinkReportRefusal, number> {
     if (
         read.group === null || !isLivePairInActiveGroupAt({
             group: read.group,
             sessionIdFrom: command.reporterSessionId,
             sessionIdTo: command.reportedSessionId,
-            requestedAtEpochMs: completionFacts.completedAtEpochMs
+            requestedAtEpochMs: atEpochMs
         })
     ) {
-        return 'not-live-in-room';
+        return Either.ofLeft('not-live-in-room');
     }
-    return read.layouts.some((layout) => isDeadLinkInLayout(layout, command)) ? null : 'not-neighbours';
+    const taken = new Set(
+        read.reportsOfUser.filter((report) => report.endsAtEpochMs > atEpochMs).map((report) => report.place)
+    );
+    return Either.either(() => 'no-free-place', () => RTC_DEAD_LINK_REPORT_PLACES.find((place) => !taken.has(place)));
 }
 
-/** Every report that still counts keeps its place, also after its session left and for a link reported before. */
-function resolveFreePlace({ read, completionFacts }: RtcDeadLinkReportInput): number | undefined {
-    const taken = new Set(
-        read.reportsOfUser
-            .filter((report) => report.endsAtEpochMs > completionFacts.completedAtEpochMs)
-            .map((report) => report.place)
-    );
-    return RTC_DEAD_LINK_REPORT_PLACES.find((place) => !taken.has(place));
+export function isDeadLinkInLayout(layout: RallarOverlayTopologySnapshot, command: RtcDeadLinkReportCommand): boolean {
+    return layout.nextHopsBySessionId[command.reporterSessionId]?.includes(command.reportedSessionId) === true;
+}
+
+function resolveAcceptedPlace(input: RtcDeadLinkReportInput): Either<RtcDeadLinkReportRefusal, number> {
+    const { command, read, completionFacts } = input;
+    const place = resolveRtcDeadLinkReportPlace({ command, read, atEpochMs: completionFacts.completedAtEpochMs });
+    return place.right === undefined || read.layouts.some((layout) => isDeadLinkInLayout(layout, command))
+        ? place
+        : Either.ofLeft('not-neighbours');
 }
 
 function computeCompletion(

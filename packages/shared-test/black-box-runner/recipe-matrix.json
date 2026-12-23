@@ -1443,7 +1443,7 @@
           }
         ]
       },
-      "description": "A page's report that its own link is dead: accepted once, unchanged by a copy, refused for a session that is no neighbour and for a user's fourth report, and ignored when another session sends it."
+      "description": "A page's report that its own link is dead: accepted once, unchanged by a copy, refused with the matching reason for a session that is no neighbour and for a user's fourth report, and ignored when another session sends it."
     },
     {
       "id": "api-v1-commanded-replanning",

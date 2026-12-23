@@ -5,6 +5,7 @@ import {
     requireString
 } from '../api/exact-object-decoding.ts';
 import type { GroupRef } from '../api/group-types.ts';
+import { RALLAR_ROUTE_ID_MAX_LENGTH } from '../api/rallar-validation.ts';
 import { decodeExactGroupRef } from '../encoding/decode-exact-group-ref.ts';
 
 /** What a page sends on `AppTopics.rtcDeadLink`: its own link to one neighbour in one room is dead. */
@@ -13,28 +14,38 @@ export interface RtcDeadLinkReportRequest {
     /** The sending session: nobody reports for another. */
     readonly reporterSessionId: string;
     readonly reportedSessionId: string;
-    /** The version of the layout in which the page saw the dead link. */
-    readonly layoutVersion: number;
+    /**
+     * Which report of this link by this session it is, counted from one. A repeated message keeps its number and is a
+     * copy; a new number is a new report, which needs a free place of its own.
+     */
+    readonly reportNumber: number;
 }
 
 const RTC_DEAD_LINK_REPORT_REQUEST_KEYS = [
     'groupRef',
     'reporterSessionId',
     'reportedSessionId',
-    'layoutVersion'
+    'reportNumber'
 ] as const satisfies readonly (keyof RtcDeadLinkReportRequest)[];
 
 /** Throws a TypeError unless the value holds exactly the fields of a report. */
 export function decodeRtcDeadLinkReportRequest(value: unknown): RtcDeadLinkReportRequest {
     const request = requireRecord(value, 'RTC dead-link report');
     requireExactKeys(request, RTC_DEAD_LINK_REPORT_REQUEST_KEYS, 'RTC dead-link report');
-    requireString(request.reporterSessionId, 'RTC dead-link reporterSessionId');
-    requireString(request.reportedSessionId, 'RTC dead-link reportedSessionId');
-    requirePositiveInteger(request.layoutVersion, 'RTC dead-link layoutVersion');
+    requireSessionId(request.reporterSessionId, 'RTC dead-link reporterSessionId');
+    requireSessionId(request.reportedSessionId, 'RTC dead-link reportedSessionId');
+    requirePositiveInteger(request.reportNumber, 'RTC dead-link reportNumber');
     return {
         groupRef: decodeExactGroupRef(request.groupRef, 'RTC dead-link report'),
         reporterSessionId: request.reporterSessionId,
         reportedSessionId: request.reportedSessionId,
-        layoutVersion: request.layoutVersion
+        reportNumber: request.reportNumber
     };
+}
+
+function requireSessionId(value: unknown, label: string): asserts value is string {
+    requireString(value, label);
+    if (value.length > RALLAR_ROUTE_ID_MAX_LENGTH) {
+        throw new TypeError(`${label} must be at most ${RALLAR_ROUTE_ID_MAX_LENGTH} characters`);
+    }
 }

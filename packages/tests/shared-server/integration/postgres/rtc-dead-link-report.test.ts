@@ -49,14 +49,14 @@ describe('Postgres dead-link reports', () => {
     postgresIt('give the last place to one of two reports of one user that two servers judge at the same moment', async () => {
         await withRoom(Date.now(), async (room) => {
             const [first, second] = room.servers;
-            await first.report('phone', 5);
-            await first.report('phone', 6);
+            await first.report({ device: 'phone', reportNumber: 1 });
+            await first.report({ device: 'phone', reportNumber: 2 });
 
             const firstHold = first.holdAfterNextRead();
-            const firstReport = first.report('phone', 7);
+            const firstReport = first.report({ device: 'phone', reportNumber: 3 });
             await firstHold.reached;
             const secondHold = second.holdAfterNextRead();
-            const secondReport = second.report('laptop', 7);
+            const secondReport = second.report({ device: 'laptop', reportNumber: 1 });
             await secondHold.reached;
             firstHold.release();
             secondHold.release();
@@ -73,7 +73,7 @@ describe('Postgres dead-link reports', () => {
             const [server] = room.servers;
             room.log.statements.length = 0;
 
-            await server.report('phone', 7);
+            await server.report({ device: 'phone', reportNumber: 1 });
 
             const { statements } = room.log;
             const lastWrite = statements.findIndex((statement) => statement.text.startsWith('insert into resource_inbox_results'));
@@ -95,24 +95,43 @@ describe('Postgres dead-link reports', () => {
         await withRoom(Date.now(), async (room) => {
             await room.storeNextLayout([['bob', 'laptop'], ['laptop', 'phone']]);
 
-            expect(await room.servers[0].report('phone', 7)).toMatchObject({ status: 'accepted' });
+            expect(await room.servers[0].report({ device: 'phone', reportNumber: 1 })).toMatchObject({ status: 'accepted' });
+        });
+    }, 60_000);
+
+    postgresIt('are refused without a read of any layout when the session or a place alone decides', async () => {
+        await withRoom(Date.now(), async (room) => {
+            const [server] = room.servers;
+            const isLayoutRead = (statement: RecordedPostgresStatement) => /rtc-topology:(?:snapshots|publications)/u.test(JSON.stringify(statement.values));
+
+            room.log.statements.length = 0;
+            expect(await server.report({ device: 'phone', reportNumber: 1, reportedSessionId: 'nobody' }))
+                .toMatchObject({ reason: 'not-live-in-room' });
+            expect(room.log.statements.filter(isLayoutRead)).toEqual([]);
+
+            for (const reportNumber of [2, 3, 4]) {
+                expect(await server.report({ device: 'phone', reportNumber })).toMatchObject({ status: 'accepted' });
+            }
+            room.log.statements.length = 0;
+            expect(await server.report({ device: 'phone', reportNumber: 5 })).toMatchObject({ reason: 'no-free-place' });
+            expect(room.log.statements.filter(isLayoutRead)).toEqual([]);
         });
     }, 60_000);
 
     postgresIt('free their place at their end and are deleted by the sweep of expired runtime state', async () => {
         await withRoom(Date.now() - 151_000, async (room) => {
             const [server] = room.servers;
-            for (const layoutVersion of [5, 6, 7]) {
-                await server.report('phone', layoutVersion);
+            for (const reportNumber of [1, 2, 3]) {
+                await server.report({ device: 'phone', reportNumber });
             }
             expect(await room.readReports()).toHaveLength(3);
 
             room.clock.nowEpochMs = Date.now();
-            expect(await server.report('laptop', 8)).toMatchObject({ status: 'accepted' });
-            expect((await room.readReports()).map((report) => report.layoutVersion)).toEqual([8, 6, 7]);
+            expect(await server.report({ device: 'laptop', reportNumber: 4 })).toMatchObject({ status: 'accepted' });
+            expect((await room.readReports()).map((report) => report.reportNumber)).toEqual([4, 2, 3]);
 
             await evictExpiredRuntimeStateRows({ repository: new PSqlRuntimeStateRepository(room.sql) });
-            expect((await room.readReports()).map((report) => report.layoutVersion)).toEqual([8]);
+            expect((await room.readReports()).map((report) => report.reportNumber)).toEqual([4]);
         });
     }, 60_000);
 });
@@ -125,7 +144,12 @@ function toWrittenTable(statement: RecordedPostgresStatement): string | undefine
     return /(?:insert into|update) (\w+)/u.exec(statement.text)?.[1];
 }
 
-type AliceDevice = 'phone' | 'laptop';
+interface AliceReport {
+    readonly device: 'phone' | 'laptop';
+    readonly reportNumber: number;
+    /** Bob when absent. */
+    readonly reportedSessionId?: string;
+}
 
 interface Hold {
     /** Settles when the next report was read and is about to be judged. */
@@ -134,7 +158,7 @@ interface Hold {
 }
 
 interface ReportServer {
-    report(device: AliceDevice, layoutVersion: number): Promise<RtcDeadLinkReportResult>;
+    report(input: AliceReport): Promise<RtcDeadLinkReportResult>;
     holdAfterNextRead(): Hold;
 }
 
@@ -235,8 +259,8 @@ function createReportServer({ sql, groupRef, runId, clock }: CreateReportServerI
             readIssuedAuthSession: async (sessionId) => await sessions.findBySessionId(sessionId)
         },
         reports: {
-            readReport: async (command) => {
-                const read = await reports.readReport(command);
+            readReport: async (command, atEpochMs) => {
+                const read = await reports.readReport(command, atEpochMs);
                 const held = hold;
                 hold = undefined;
                 held?.reached();
@@ -254,10 +278,10 @@ function createReportServer({ sql, groupRef, runId, clock }: CreateReportServerI
         wakeOwningQueue: () => undefined
     });
     return {
-        report: async (device, layoutVersion) => {
+        report: async ({ device, reportNumber, reportedSessionId = `bob-${runId}` }) => {
             const reporterSessionId = `${device}-${runId}`;
             const { key } = await service.enqueue({
-                request: { groupRef, reporterSessionId, reportedSessionId: `bob-${runId}`, layoutVersion },
+                request: { groupRef, reporterSessionId, reportedSessionId, reportNumber },
                 alSenderId: reporterSessionId,
                 traceId: `${runId}-trace`
             });

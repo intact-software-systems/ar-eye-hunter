@@ -122,7 +122,8 @@ export class RtcDeadLinkReportInboxService {
         const session = await this.readSession(command.reporterSessionId);
         await verifyRtcDeadLinkReportAuthority(session, command, context.enqueue.authority);
         const completionFacts = this.transactionWriter.readCompletionFacts(context);
-        const input = { command, read: await this.dependencies.reports.readReport(command), completionFacts };
+        const read = await this.dependencies.reports.readReport(command, completionFacts.completedAtEpochMs);
+        const input = { command, read, completionFacts };
         const computed = computeRtcDeadLinkReport(input);
         const validationIssue = validateRtcDeadLinkReport(input, computed)[0];
         if (validationIssue !== undefined) {

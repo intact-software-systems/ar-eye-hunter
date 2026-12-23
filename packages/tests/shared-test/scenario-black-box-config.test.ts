@@ -851,6 +851,7 @@ describe('scenario-black-box CLI', () => {
                                 { path: 'body.firstSessionId' }
                             ]
                         },
+                        nameByteLength: { utf8ByteLength: 'Zoë' },
                         queueKey: {
                             appQueueKey: {
                                 topicId: 'app-inbox.group-state',
@@ -947,6 +948,7 @@ describe('scenario-black-box CLI', () => {
             fallbackValue: 'fallback-value',
             firstSessionReports: true,
             secondSessionReports: false,
+            nameByteLength: 4,
             queueKey: toAppQueueKey({
                 topicId: 'app-inbox.group-state',
                 resourceId: 'session-a',

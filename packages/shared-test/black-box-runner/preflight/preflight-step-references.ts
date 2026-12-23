@@ -58,6 +58,7 @@ const TRANSFORM_OPERATOR_KEYS = [
     'jsonStringify',
     'jsonParse',
     'urlEncode',
+    'utf8ByteLength',
     'number',
     'string',
     'boolean',

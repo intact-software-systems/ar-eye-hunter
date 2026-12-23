@@ -13,7 +13,7 @@ const REPORT = {
     reporterPrincipalId: 'alice:one',
     reporterSessionId: 'alice-session',
     reportedSessionId: 'bob-session',
-    layoutVersion: 7,
+    reportNumber: 7,
     acceptedAtEpochMs: 1_000,
     endsAtEpochMs: 151_000
 };
@@ -36,7 +36,7 @@ describe('a stored dead-link report', () => {
     it.each([
         ['an unknown field', { extra: true }],
         ['no end', { endsAtEpochMs: undefined }],
-        ['a layout version that is no version', { layoutVersion: 0 }]
+        ['a number that no page counts', { reportNumber: 0 }]
     ])('is reported as corrupt with %s', (_name, change) => {
         const { key, value } = computeRtcDeadLinkReportWrite(ROOM, REPORT);
 

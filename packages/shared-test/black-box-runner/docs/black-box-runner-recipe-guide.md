@@ -636,6 +636,7 @@ Stable operators:
   where a part that is too long is replaced by its hash
 - `jsonStringify` and `jsonParse`
 - `urlEncode`
+- `utf8ByteLength`: count the bytes of a string in UTF-8
 - `number`, `string`, and `boolean`
 - `uuid`
 - `timestamp`, returning epoch milliseconds by default or ISO text with `"format": "iso"`

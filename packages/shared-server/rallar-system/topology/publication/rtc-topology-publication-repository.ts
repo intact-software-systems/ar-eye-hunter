@@ -7,6 +7,7 @@ import type {
     RuntimeStateEntryPageOptions,
     RuntimeStateRepositoryLike
 } from '../../../runtime-state/runtime-state-repository.ts';
+import { toRtcTopologyPublicationIdVersionSuffix } from '../persistence/rtc-topology-identifiers.ts';
 import { rtcTopologySemanticEqual } from '../persistence/rtc-topology-semantic-equal.ts';
 import { decodeRtcTopologyPublication } from './decode-rtc-topology-publication.ts';
 import {
@@ -134,10 +135,10 @@ export class RtcTopologyPublicationRepository extends RuntimeStateJsonStore {
     ): Promise<RtcTopologyPublication | undefined> {
         const [selection] = await this.runtimeRepository.readRuntimeStateBatch([{
             selectorId: 'publications-of-version',
-            kind: 'prefix-containing',
+            kind: 'prefix-suffix',
             namespace: RTC_TOPOLOGY_PUBLICATIONS_NAMESPACE,
             keyPrefix: childKeyPrefix(groupRef, 'publication'),
-            storedValueContains: { overlayVersion }
+            keySuffix: encodeURIComponent(toRtcTopologyPublicationIdVersionSuffix(overlayVersion))
         }]);
         const reads = await Promise.all(selection.entries.map((entry) => this.toLivePublicationEntry(entry, groupRef)));
         return reads

@@ -1,4 +1,5 @@
 import { newALMulticastMessage } from '@shared/al-contracts/al-contract.ts';
+import { AppTopics } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
@@ -30,6 +31,21 @@ test('a guest socket confines send and receive to the admitted room and rejects 
             false
         );
     }
+});
+
+test('a guest cannot report a dead link, not even its own', () => {
+    const guest = { roomRef: { ...TEST_GROUP_SCOPE, groupId: 'market' }, clientId: 'guest', sessionId: 'guest-session' };
+    const snapshot = createGroupStateRouteSnapshotWithMember('market', 'guest', 'active');
+    // A frame to the guest's own room passes on any other topic, so only the topic can refuse this one.
+    const report = newALMulticastMessage({
+        createdAtEpochMs: 100,
+        senderId: guest.sessionId,
+        groupRef: guest.roomRef,
+        route: { topicId: AppTopics.rtcDeadLink, resourceId: 'report-1', contextId: 'market' },
+        typeId: AppTopics.rtcDeadLink,
+        resource: { groupRef: guest.roomRef, reporterSessionId: guest.sessionId, reportedSessionId: 'member-session', reportNumber: 1 }
+    });
+    assert.equal(allowsGuestRoomFrame(report, { direction: 'inbound', guest, snapshot, now: 100 }), false);
 });
 
 test('movement bursts use the live room authorization and refresh once it ages out', async () => {

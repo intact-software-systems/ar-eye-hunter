@@ -21,7 +21,7 @@ const REPORT: RtcDeadLinkReportRequest = {
     groupRef: { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' },
     reporterSessionId: 'session-a',
     reportedSessionId: 'session-b',
-    layoutVersion: 7
+    reportNumber: 1
 };
 
 describe('the dead-link topic of a page\'s WebSocket', () => {
@@ -37,10 +37,11 @@ describe('the dead-link topic of a page\'s WebSocket', () => {
 
     it.each([
         ['an unknown field', { ...REPORT, atEpochMs: 1 }],
-        ['no layout version', { ...REPORT, layoutVersion: undefined }],
-        ['layout version zero', { ...REPORT, layoutVersion: 0 }],
+        ['no number', { ...REPORT, reportNumber: undefined }],
+        ['number zero', { ...REPORT, reportNumber: 0 }],
         ['a room without its application', { ...REPORT, groupRef: { groupId: 'room-1' } }],
-        ['no reported session', { ...REPORT, reportedSessionId: '' }]
+        ['no reported session', { ...REPORT, reportedSessionId: '' }],
+        ['a reported session longer than any session id', { ...REPORT, reportedSessionId: 's'.repeat(129) }]
     ])('queues nothing for a report with %s', async (_name, resource) => {
         const topic = await openTopic();
 

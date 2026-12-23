@@ -1,3 +1,4 @@
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import { toAppQueueKey } from '@shared/queuebox/AppQueueIdentity.ts';
 import type { Key } from '@shared/queuebox/ResourceEntry.ts';
 
@@ -29,6 +30,7 @@ const DIRECT_TRANSFORM_KEYS = [
     'jsonStringify',
     'jsonParse',
     'urlEncode',
+    'utf8ByteLength',
     'number',
     'string',
     'boolean',
@@ -122,6 +124,7 @@ export function evaluateSafeOutputTransform(
         case 'jsonParse':
             return evaluateJsonTransform({ spec, input, details });
         case 'urlEncode':
+        case 'utf8ByteLength':
         case 'number':
         case 'string':
         case 'boolean':
@@ -359,10 +362,13 @@ function evaluateJsonTransform(evaluation: TransformOperatorEvaluation): any {
 
 function evaluateScalarTransform(evaluation: TransformOperatorEvaluation): any {
     const { spec, input, details } = evaluation;
-    const operator = details.operator as 'urlEncode' | 'number' | 'string' | 'boolean';
+    const operator = details.operator as 'urlEncode' | 'utf8ByteLength' | 'number' | 'string' | 'boolean';
     const value = evaluateTransformValue(spec[operator] ?? transformOperand(spec, input), input);
     if (operator === 'urlEncode') {
         return encodeURIComponent(stringifySafeOutputTransformValue(value));
+    }
+    if (operator === 'utf8ByteLength') {
+        return computeUtf8ByteLength(stringifySafeOutputTransformValue(value));
     }
     if (operator === 'number') {
         return toTransformNumber(value, details);

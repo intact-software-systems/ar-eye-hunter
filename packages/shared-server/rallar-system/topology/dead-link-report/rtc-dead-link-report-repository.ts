@@ -9,7 +9,7 @@ import type { RuntimeStateRepositoryLike } from '../../../runtime-state/runtime-
 import type { GroupStateRepository } from '../../group-state/persistence/group-state-repository.ts';
 import type { RtcTopologySnapshotRepository } from '../persistence/rtc-topology-snapshot-repository.ts';
 import type { RtcTopologyPublicationRepository } from '../publication/rtc-topology-publication-repository.ts';
-import { isDeadLinkInLayout } from './compute-rtc-dead-link-report.ts';
+import { isDeadLinkInLayout, resolveRtcDeadLinkReportPlace } from './compute-rtc-dead-link-report.ts';
 import type { RtcDeadLinkReportCommand } from './rtc-dead-link-report-command.ts';
 import {
     decodeStoredRtcDeadLinkReport,
@@ -18,13 +18,19 @@ import {
     type StoredRtcDeadLinkReport
 } from './stored-rtc-dead-link-report.ts';
 
-/** Everything the admission of one report is judged by, read before the transaction. */
-export interface RtcDeadLinkReportRead {
+export interface RtcDeadLinkReportRoomRead {
     readonly group: GroupSnapshot | null;
-    /** The stored layout, and the one just before it when the stored one does not name the pair as neighbours. */
-    readonly layouts: readonly RallarOverlayTopologySnapshot[];
     /** The rows of the user's places in the room, ended ones included. */
     readonly reportsOfUser: readonly StoredRtcDeadLinkReport[];
+}
+
+/** Everything the admission of one report is judged by, read before the transaction. */
+export interface RtcDeadLinkReportRead extends RtcDeadLinkReportRoomRead {
+    /**
+     * The stored layout, and the one just before it when the stored one does not name the pair as neighbours. Empty
+     * for a report that is refused without a layout.
+     */
+    readonly layouts: readonly RallarOverlayTopologySnapshot[];
 }
 
 export namespace RtcDeadLinkReportRepository {
@@ -46,13 +52,15 @@ export class RtcDeadLinkReportRepository {
         this.dependencies = dependencies;
     }
 
-    async readReport(command: RtcDeadLinkReportCommand): Promise<RtcDeadLinkReportRead> {
-        const [group, layouts, reportsOfUser] = await Promise.all([
+    /** `atEpochMs` is the time the report is judged at, here and in its computation. */
+    async readReport(command: RtcDeadLinkReportCommand, atEpochMs: number): Promise<RtcDeadLinkReportRead> {
+        const [group, reportsOfUser] = await Promise.all([
             this.dependencies.groupStateRepository.readSnapshot(command.groupRef),
-            this.readLayouts(command),
             this.readReportsOfUser(command.groupRef, command.reporterPrincipalId)
         ]);
-        return { group: group ?? null, layouts, reportsOfUser };
+        const read: RtcDeadLinkReportRoomRead = { group: group ?? null, reportsOfUser };
+        const place = resolveRtcDeadLinkReportPlace({ command, read, atEpochMs });
+        return { ...read, layouts: place.right === undefined ? [] : await this.readLayouts(command) };
     }
 
     async writeReport(transaction: PSqlSql, write: RuntimeStateConditionalWrite): Promise<void> {

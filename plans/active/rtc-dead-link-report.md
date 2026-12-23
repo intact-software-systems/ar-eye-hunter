@@ -46,8 +46,15 @@ report.
 This is a new kind of row. The maintainer approved it on 2026-12-23 (D1227): "Yes, own rows (Recommended)". The
 conditions are in slices 3 and 7.
 
-The command's identity is the room, the reporter, the reported player and the layout version the page saw. Its receipt
-outlives the report, so a late copy of the same command cannot start the time again.
+The page numbers its reports of one player: 1, 2, 3. The command's identity is the room, the reporter, the reported
+player and this number. A repeated copy has the same number, and its receipt answers it. The receipt outlives the
+report, so a late copy cannot start the time again. A new number is a new report, and it needs a free place. So the
+places, not the identity, limit a liar.
+
+The layout version was part of the identity at first, and that lost true reports: a refusal stayed for a day although
+a place was free after 150 s, and a link that was still dead at the end of its report could not be reported again
+while the layout stayed the same. The report no longer carries a layout version, because nothing else needs it: the
+server checks its own two last layouts.
 
 ### One report is enough, and each user has three places
 
@@ -89,6 +96,25 @@ With two needed, one liar could do nothing, but two together still could.
 The server accepts a report when the sender is the reporter, both sessions are live in the room, and the stored layout
 or the one just before it names them as neighbours. The one before it is needed because both ends of a cut link report,
 and the first report can already have changed the layout.
+
+### What a page does while the link stays dead
+
+The page gets no answer, so it cannot tell a refusal from an acceptance. One rule covers both:
+
+- **As long as the link is dead and the page's layout still names the player as its neighbour, the page reports it again
+  under the next number, at the earliest 150 s after its last report of this player**, plus a margin for the way to the
+  server. An accepted report has then ended, so one link never holds two places. A place that was taken when the report
+  was refused is free again by then too, unless another report of the same user took it.
+- **A message that the page only sends again**, because it may not have arrived, keeps its number.
+
+The price: a true report that was refused waits up to 150 s for its next chance. An answer to the page would shorten
+that, for one more message with every report.
+
+### Guests
+
+A guest, who signed in for one room only, cannot send a report, as a guest cannot send an RTT measurement
+(`room-guest-frame-policy.ts`). **A dead link between two guests is not reported**, and the players behind it wait as
+long as today. A member's page reports its link to a guest, and the server handles the guest like any reported player.
 
 ### What the server does with it
 
@@ -182,7 +208,8 @@ The cost: a player who left during the stop stays in the room list for about two
 | Is in several rooms                      | Three in each room                                                                                                                                  |
 | Is itself the broken end                 | The same. Its neighbours report it too, and it loses the role                                                                                       |
 | Sends the same report again              | Nothing: the receipt answers it                                                                                                                     |
-| Reports someone who is not its neighbour | No layout change. It still costs an inbox entry, as every refused command does                                                                      |
+| Counts on and on                         | The same three. Each refused report costs an inbox entry, as every refused command does, and no layout is read for it                               |
+| Reports someone who is not its neighbour | No layout change. It costs an inbox entry and the read of two layouts                                                                               |
 | Several users together                   | Three players each. They can take the role from all but those who hold the rest, and nobody is left out                                             |
 
 **What the design does not prevent:** a reported player receives through one player. If that player withholds the
@@ -213,23 +240,51 @@ accepted or refused with a reason, stays in AppInbox.
 
 The first row is the only new kind. It needs no table and no migration. Nothing is written outside AppInbox.
 
-**One accepted report is 10 statements**, counted on PostgreSQL: one read and one insert to queue it, one update to
-claim it, four reads (session, room, the user's places, layout), and three writes in one transaction. It is 11 when the
-pair is not in the stored layout and the one before it is read. The queue reader's empty rounds are not counted.
+**Statements of one report**, counted on PostgreSQL. The queue reader's empty rounds are not counted.
+
+| Statement                                                              | Accepted | Not live, or no free place | Not a neighbour |
+| ---------------------------------------------------------------------- | -------- | -------------------------- | --------------- |
+| Queue it: read the session, insert the command                         | 2        | 2                          | 2               |
+| Claim it: one update                                                   | 1        | 1                          | 1               |
+| Read the session, the room and the user's places                       | 3        | 3                          | 3               |
+| Read the stored layout                                                 | 1        | -                          | 1               |
+| Read the layout before it, when the stored one does not name the pair  | 0 or 1   | -                          | 1               |
+| One transaction: the row if accepted, the finished command, the result | 3        | 2                          | 2               |
+| **Together**                                                           | 10 or 11 | 8                          | 10              |
+
+**When two servers take the last place at once**, the loser's insert changes nothing and its transaction ends. One update
+puts the command back into the queue, one claims it again, and the reads and the last transaction are repeated: 15
+statements when it is then refused, 17 or 18 when another place is free.
+
+**Time of the reads**, one machine, median of 40, room of 15 players, before and after the search by key:
+
+| Report                                                           | Before | After  |
+| ---------------------------------------------------------------- | ------ | ------ |
+| Not a neighbour, 5,000 layouts published in the room in 24 hours | 75 ms  | 3.4 ms |
+| Sender not in that room                                          | 74 ms  | 1.3 ms |
+| Not a neighbour, 20 layouts in the room, 2,000 such rooms        | 1.9 ms | 4.3 ms |
+| The same with 20,000 such rooms                                  | -      | 14 ms  |
+
+The search used to parse every layout of the room. Now it finds the version at the end of the key, in the index over
+the reversed keys. That index is over all rooms, so the search grows slowly with the number of rooms that reached the
+same version within 24 hours, and no longer with what one user can do in his own room.
 
 Settled while building it:
 
+- **The session and the places are judged first.** A layout is read only for a report that would be accepted if the two
+  are neighbours.
 - **The layout just before the stored one** is not kept as such: the stored row is replaced. It is read from the
-  publication of that version, which is kept for 24 hours. That read goes through the room's publications of the last
-  24 hours, and only when the stored layout does not name the pair. A layout that was stored without being published is not
-  found, and then the report is refused.
+  publication of that version, which is kept for 24 hours, and only when the stored layout does not name the pair. A
+  layout that was stored without being published is not found, and then the report is refused.
 - **The receipt** is the result AppInbox keeps: at least one hour, 24 hours by default.
-- **A second report of the same link at another layout version** takes a place of its own, with its own 150 s. The first
-  one keeps its end. So a link can count for longer than 150 s, but each time at the price of a place.
+- **A second report of the same link under a new number, while the first still counts**, takes a place of its own, with
+  its own 150 s. The first one keeps its end. So a page that repeats too early only uses up its user's places.
 - **The three places are three keys per user and room.** Two servers that both see the last place free insert the same
   key. One is a conflict, reads again and is refused.
-- **A refusal is kept as long as an acceptance.** The page cannot repeat a refused report of the same layout version;
-  slice 5 has to report each dead link once per version, and only when the server can see both sessions.
+- **Clocks:** as for the RTT rows, the server's clock sets and judges the end of a report and the database's clock frees
+  its row, so a server that is ahead tries a report for a place that has just ended again until the database agrees, and
+  between servers a report lasts longer or shorter by the difference of their clocks.
+- **Session ids** in a report have at most 128 characters, as other identifiers do.
 
 ## Slices
 
@@ -245,7 +300,12 @@ Each starts with a failing test, and each is reviewed before the next.
    - The fingerprint covers every field of a report. Without reports it omits the key, so stored digests stay valid.
    - The plan record gets a cause and a change kind for a report. Today it would call a report's start an `attach`
      without a cause.
-5. **The page:** the two cases it reports. Two questions must be settled here:
+5. **The page:** the two cases it reports, and the repeated report ("What a page does while the link stays dead"). Three
+   questions must be settled here:
+   - **The count must outlive a reload.** The page keeps its session over a reload, and tabs of one browser can share it.
+     A page that starts at 1 again gets the old receipts for its first reports, and true reports are lost for a day.
+     Either the count is stored with the session, or the number becomes an id drawn at random for each report, which
+     needs no storage and is limited by the places in the same way.
    - A player who vanished can be hung on someone who did not report it. That lane never opens, so this player reports it
      too, and it moves on: one report place and one new layout each time, until its session is closed.
    - A relay that loses only its connection to the server, and is back within seconds, has just had its old lanes closed

@@ -21,14 +21,14 @@ export interface RtcDeadLinkReportQueueIdentity {
     readonly contextId: string;
 }
 
-/** Room, reporter, reported session and layout version: a second report with the same four is a copy of the first. */
+/** Room, reporter, reported session and report number: a second report with the same four is a copy of the first. */
 export function toRtcDeadLinkReportQueueIdentity(request: RtcDeadLinkReportRequest): RtcDeadLinkReportQueueIdentity {
     return {
         resourceId: [
             'dead-link',
             groupStateChildStorageKeySuffix('reporter', request.reporterSessionId),
             groupStateChildStorageKeySuffix('reported', request.reportedSessionId),
-            groupStateChildStorageKeySuffix('layout', String(request.layoutVersion))
+            groupStateChildStorageKeySuffix('number', String(request.reportNumber))
         ].join(''),
         contextId: groupStateGroupStorageKey(request.groupRef)
     };

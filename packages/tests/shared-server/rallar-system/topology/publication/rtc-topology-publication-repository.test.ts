@@ -304,7 +304,8 @@ describe('RTC topology publication repository', () => {
                 { workId: 'older', version: 2, createdAtEpochMs: 100, expireAtTimestamp: live },
                 { workId: 'newer', version: 2, createdAtEpochMs: 200, expireAtTimestamp: live },
                 { workId: 'expired', version: 2, createdAtEpochMs: 300, expireAtTimestamp: Date.now() - 1 },
-                { workId: 'other-version', version: 3, createdAtEpochMs: 400, expireAtTimestamp: live }
+                { workId: 'other-version', version: 3, createdAtEpochMs: 400, expireAtTimestamp: live },
+                { workId: 'same-last-digit', version: 12, createdAtEpochMs: 500, expireAtTimestamp: live }
             ]
         ) {
             const publication = { ...createPublication(createTopologySnapshot(groupRef, version), workId), createdAtEpochMs };
