@@ -6,7 +6,6 @@ import {
 } from 'react';
 
 import {
-    toRelicRoundTrackKey,
     type RelicActionInput,
     type RelicActionKind,
     type RelicEvent,
@@ -20,7 +19,7 @@ import {
 } from './game-view-model.ts';
 import { isRelicInputTarget } from './is-relic-input-target.ts';
 import type { RelicHuntersRuntime } from './relic-hunters-runtime.ts';
-import { readRelicRoundClock, type RelicRoundClock } from './runtime/read-relic-round-clock.ts';
+import { readRelicRoundClock, toRelicRoundKey, type RelicRoundClock } from './runtime/read-relic-round-clock.ts';
 import { deriveSceneObjective, type SceneObjective } from './scene/objectives.ts';
 import { playActionSound, playUiSound } from './sound.ts';
 import type { RelicPreferences } from './use-relic-preferences.ts';
@@ -49,7 +48,7 @@ export interface RelicTurn {
     readonly sceneObjective: SceneObjective;
     readonly actions: RelicTurnActions;
     readonly timeRemainingMs: number | null;
-    /** The server is certain to accept that the round's time is over. */
+    /** The round's time is certainly over on the server. */
     readonly isRoundOver: boolean;
     readonly planning: boolean;
     readonly reviewing: boolean;
@@ -228,24 +227,32 @@ function useRelicReviewContinuation(game: RelicHuntersRuntime.Connection, isAdmi
 }
 
 function useRelicRoundClock(
-    { snapshot, serverClock }: Pick<RelicHuntersRuntime.Connection, 'snapshot' | 'serverClock'>,
+    { snapshot, roundCountdown, confirmRound }: Pick<
+        RelicHuntersRuntime.Connection,
+        'snapshot' | 'roundCountdown' | 'confirmRound'
+    >,
     canSubmit: boolean,
     submit: () => Promise<void>
 ): RelicRoundClock {
     const [remainingMs, setRemainingMs] = useState<number | null>(null);
     const [isOver, setIsOver] = useState(false);
     const submitted = useRef<string | undefined>(undefined);
+    const submitConfirmed = useEffectEvent(() => {
+        if (canSubmit) {
+            void submit();
+        }
+    });
     const tick = useEffectEvent(() => {
-        const clock = readRelicRoundClock(snapshot, serverClock);
+        const clock = readRelicRoundClock(snapshot, roundCountdown);
         setRemainingMs(clock.remainingMs);
         setIsOver(clock.isOver);
         if (!snapshot || !clock.isOver) {
             return;
         }
-        const key = `${toRelicRoundTrackKey(snapshot)}:${snapshot.round}`;
+        const key = toRelicRoundKey(snapshot);
         if (submitted.current !== key && canSubmit) {
             submitted.current = key;
-            void submit();
+            void confirmRound(snapshot).then((isCurrent) => isCurrent && submitConfirmed());
         }
     });
     useEffect(() => {

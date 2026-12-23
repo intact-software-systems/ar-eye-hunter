@@ -28,6 +28,7 @@ import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-roo
 import type { RallarRoomMove } from '@shared-web/browser/rooms/move/rallar-room-move.ts';
 import type { RallarRecentRooms } from '@shared-web/browser/rooms/recent-rooms/rallar-recent-rooms.ts';
 import { startScheduledGameplay } from '@shared-web/browser/rooms/sessions/start-scheduled-gameplay.ts';
+import { RallarGameDeadlineCountdown } from '@shared-web/game/match/rallar-game-deadline-countdown.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupDirectoryListing } from '@shared/api/group-directory/group-directory-listing.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
@@ -54,7 +55,7 @@ import {
 } from './relic-snapshot-ordering.ts';
 import { createRelicRoomName } from './runtime/create-relic-room-name.ts';
 import { deliverRelicCommand } from './runtime/deliver-relic-command.ts';
-import type { RelicServerClock } from './runtime/read-relic-round-clock.ts';
+import { toRelicRoundKey, type RelicServerClock } from './runtime/read-relic-round-clock.ts';
 import {
     createRelicRematchDraft,
     type RelicCommandDraft,
@@ -96,6 +97,8 @@ export namespace RelicHuntersRuntime {
         readonly directory: RallarRoomDirectory;
         readonly timers: Timers;
         readonly serverClock: RelicServerClock;
+        /** Elapsed device time, as `performance.now` reads it. */
+        nowMonotonicMs(): number;
         restoreSession(): AuthSession | undefined;
         start(options: RallarStartOptions): Promise<Pick<RallarStartResult, 'session' | 'connected' | 'roomState'>>;
         subscriptions(): RallarSubscriptionScope;
@@ -132,6 +135,7 @@ export namespace RelicHuntersRuntime {
         readonly roomEntry: RallarRoomEntry;
         readonly recentRooms: RallarRecentRooms;
         readonly serverClock: RelicServerClock;
+        readonly roundCountdown: RallarGameDeadlineCountdown;
         readonly participation: 'player' | 'spectator' | undefined;
         readonly onlinePlayerCount: number;
         readonly session: AuthSession | undefined;
@@ -168,6 +172,8 @@ export namespace RelicHuntersRuntime {
         startRematch(): Promise<void>;
         setRematchRoundLimit(timeLimitMs: number): Promise<void>;
         submitAction(action: RelicActionInput): Promise<void>;
+        /** Reads the game again, and says whether the server is still in the given planned round. */
+        confirmRound(round: RelicPublicSnapshot): Promise<boolean>;
         forceResolveRound(): Promise<void>;
         pickupRelic(relicId: string): Promise<void>;
         continueReview(): Promise<void>;
@@ -220,6 +226,7 @@ export class RelicHuntersRuntime {
             roomEntry: deps.roomEntry,
             recentRooms: deps.recentRooms,
             serverClock: deps.serverClock,
+            roundCountdown: new RallarGameDeadlineCountdown(deps),
             session,
             playerId: session?.sessionId,
             connectionState: session ? 'connecting' : 'signed-out',
@@ -311,6 +318,7 @@ export class RelicHuntersRuntime {
             setRematchRoundLimit: (timeLimitMs) =>
                 this.sendRematchCommand({ kind: 'set-rematch-round-limit', timeLimitMs }),
             submitAction: (action) => this.sendCommand({ kind: 'submit-action', action }),
+            confirmRound: (round) => this.confirmRound(round),
             forceResolveRound: () => this.sendCommand({ kind: 'force-resolve-round' }),
             pickupRelic: (relicId) => this.sendCommand({ kind: 'pickup-relic', relicId }),
             continueReview: async () => {
@@ -821,6 +829,28 @@ export class RelicHuntersRuntime {
             else {
                 this.diagnose({ lastError: message });
             }
+        }
+    }
+
+    /** A plan names no round, so a page that may have missed the round's end asks before it sends one by itself. */
+    private async confirmRound(round: RelicPublicSnapshot): Promise<boolean> {
+        const attempt = this.attempt();
+        if (!attempt?.roomId) {
+            return false;
+        }
+        try {
+            const snapshot = await this.deps.fetchSnapshot(attempt.roomId);
+            if (!snapshot || !this.current(attempt, true)) {
+                return false;
+            }
+            this.acceptSnapshot(snapshot, 'timeout-repair', attempt.roomId);
+            return snapshot.phase === 'planning' && toRelicRoundKey(snapshot) === toRelicRoundKey(round);
+        }
+        catch (error) {
+            if (this.current(attempt, true)) {
+                this.diagnose({ lastError: toError(error).message });
+            }
+            return false;
         }
     }
 

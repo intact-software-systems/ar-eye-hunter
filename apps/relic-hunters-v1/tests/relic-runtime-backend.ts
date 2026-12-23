@@ -79,6 +79,7 @@ export class RelicRuntimeBackend implements RelicHuntersRuntime.Dependencies {
         deadlineAfter: (durationMs) => this.timers.nowMs() + durationMs,
         compareDeadline: compareTestDeadline(() => this.timers.nowMs())
     };
+    public readonly nowMonotonicMs = () => this.timers.nowMs();
     public session: AuthSession | undefined = {
         clientId: 'client-1',
         accessToken: 'token-1',
