@@ -102,11 +102,13 @@ export async function createAndSwitchRoom(input: CreateAndSwitchRoomInput): Prom
 
 async function createAndSwitchAuthenticatedRoom(input: CreateAndSwitchRoomInput): Promise<GroupSnapshot> {
     const createInput = typeof input.room === 'string' ? { displayName: input.room } : input.room;
-    const previousRoomRef = input.stateStore.resolveCurrentRoomRef();
+    const previousRoomRef = input.stateStore.departureRoom();
     const leaveOptions = toRallarOperationOptions(input.resolveOperationOptions(createInput));
     const sessionFence = captureRoomSession(input.requireSession, leaveOptions.signal);
     const snapshot = await createAndJoinRoom({ ...input, sessionFence });
     if (previousRoomRef && !isSameGroupRef(previousRoomRef, snapshot.group)) {
+        // Even when the leave then fails, a replaced socket must not bring the page back to the room it switched from.
+        input.stateStore.departRoom(previousRoomRef);
         await leaveSwitchedFromRoom({
             operation: 'create-and-switch',
             joinedRoom: snapshot,

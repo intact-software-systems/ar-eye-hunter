@@ -5,6 +5,7 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
 import type {
     ArenaEvent,
+    ArenaRecentTotals,
     ArenaSnapshot,
     PickupIntent,
     PlayerArenaState,
@@ -53,7 +54,10 @@ export interface BabylonArenaProps {
     readonly remoteEvents: readonly ArenaEvent[];
     /** The arena accepted now, which can be ahead of the last React render; a frame publishes against it. */
     readonly getArenaSnapshot: () => ArenaSnapshot | undefined;
-    readonly onLocalPose: (pose: Omit<PlayerPose, 'sessionId' | 'username' | 'color'>) => void;
+    readonly onLocalPose: (
+        pose: Omit<PlayerPose, 'sessionId' | 'username' | 'color'>,
+        recentTotals?: readonly ArenaRecentTotals[]
+    ) => void;
     readonly onLocalShot: (
         shot: Omit<ShotIntent, 'sessionId' | 'username' | 'color'>,
         accepted: ShotAccepted

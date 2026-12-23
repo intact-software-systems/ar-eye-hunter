@@ -461,7 +461,7 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; receipted sends.
   - Removed by: Nothing planned.
   - Source: [Receipt record README, "No first-hop wait"](../packages/shared/alm/receipt-record/README.md#stated-limits).
-- **Stated limit for 1.0.** The server can lose a receipt count or a terminal receipt (a count whose commit rolls back, a head that expires open, a terminal receipt no outbox row stores). The recipient is then missing from the tally, or the sender reads no terminal receipt. An `end` whose write fails is counted too (`failedEnds`, D1147); a later ACK or copy, a repair window or the deadline then ends the receipt, late and not wrong. Each loss is counted in the process's memory and read as `almReceipts.losses` in the admin realtime read.
+- **Stated limit for 1.0.** The server can lose a receipt count or a terminal receipt (a count whose commit rolls back, a head that expires open, a terminal receipt no outbox row stores). The recipient is then missing from the tally, or the sender reads no terminal receipt. An `end` whose write fails is counted too (`failedEnds`, D1147); a later ACK or copy, a repair window or the deadline then ends the receipt, late and not wrong. An `open` or a count whose write fails is counted as well (`failedOpens`, `failedCounts`, D1214): the sender's next copy usually opens the receipt, but one that names no deadline, or a deadline before the first resend or beyond 30 minutes, is not repaired, and a server lost before the `open` counts nothing. Each loss is counted in the process's memory and read as `almReceipts.losses` in the admin realtime read.
   - Applies to: `ws`; receipted sends.
   - Removed by: Nothing planned.
   - Source: [WS server README, "Receipt losses"](../packages/shared/services/ws-queue-box-server/README.md#receipt-losses); [receipt record README](../packages/shared/alm/receipt-record/README.md#the-terminal-receipt-two-steps); [runbook](rallar-alm-operations-runbook.md#receipt-losses). Ruled 2026-11-28: "State it as a limit, always count it (Recommended)".
@@ -568,10 +568,10 @@ peers over RTC. The
 with its proof. Ruled 2026-11-27: the by-design differences are confirmed as written, and a unit
 test or a documented limit may prove a cell the lane cannot stage.
 
-- **Stated limit for 1.0.** A page that is hidden, frozen or left is disconnected at once, a background browser tab included, and leaves its room's live presence. It receives nothing, and nothing it starts while hidden can connect. The `disconnected` event's reason starts with `server-clock-ended:`. When the page is visible again Rallar does not reconnect it: call `rallar.connect()` and enter the room again before you send. `startRejoinAfterSuspension` is the standard way to do that ([API reference, "Returning After Suspension"](rallar-api-reference.md#returning-after-suspension)). A room send made first connects the page but is not delivered, because the page is not in its room, and ends `expired` or `rejected`.
+- **Stated limit for 1.0.** A page that is hidden, frozen or left is disconnected at once, a background browser tab included, and leaves its room's live presence. It receives nothing, and nothing it starts while hidden can connect. The `disconnected` event's reason starts with `server-clock-ended:`. When the page is visible again Rallar does not reconnect it: call `rallar.connect()` and enter the room again before you send. `startRejoinAfterSuspension` is the standard way to do that ([API reference, "Returning After Suspension"](rallar-api-reference.md#returning-after-suspension)). A room send made first connects the page but is not delivered, because the page is not in its room, and ends `expired` or `rejected`. A page that stayed visible and lost its connection to a network outage is different: its next connection restores every room it was in ([D1177](decisions/alm/d962-onwards.md#d1177)).
   - Applies to: Every carrier; browser sessions.
   - Removed by: Nothing planned.
-  - Source: `#listenForSuspension` in [`browser-server-clock-session.ts`](../packages/shared-web/browser/connection/server-clock/browser-server-clock-session.ts); [API reference](rallar-api-reference.md), `ws.onLifecycle`. Run in Chromium with tabs that really hide on 2026-12-22, on the in-memory API with sends that lived 10 s, not kept: disconnected 15 to 80 ms after hiding in 13 of 13 runs, no reconnect in the 6 s after returning, the next operation connected in 0.2 to 0.9 s, the first room send was lost in 5 of 5 (3 of 3 with no second login), and `rooms.join` worked in 5 of 5. Ruled 2026-12-22 ([D1165](decisions/alm/d962-onwards.md#d1165)): "State it, offer the part (Recommended)".
+  - Source: [`listen-for-page-suspension.ts`](../packages/shared-web/browser/connection/server-clock/listen-for-page-suspension.ts); [API reference](rallar-api-reference.md), `ws.onLifecycle`. Run in Chromium with tabs that really hide on 2026-12-22, on the in-memory API with sends that lived 10 s, not kept: disconnected 15 to 80 ms after hiding in 13 of 13 runs, no reconnect in the 6 s after returning, the next operation connected in 0.2 to 0.9 s, the first room send was lost in 5 of 5 (3 of 3 with no second login), and `rooms.join` worked in 5 of 5. Ruled 2026-12-22 ([D1165](decisions/alm/d962-onwards.md#d1165)): "State it, offer the part (Recommended)".
 - **Stated limit for 1.0.** An exclusive claim (`ownership: 'exclusive'`) is decided by the WS server alone, and RTC refuses it. Its lease is the message's lifetime, at most 5 minutes for a volatile send (a longer `ttlMs` is refused `capacity`/`age`); there is no renewal or release call. A holder renews by sending again. A receiver that refuses the claiming message, or a holder that leaves, frees nothing until the lease ends, so name the lifetime the decision needs.
   - Applies to: `ws`, `rtc-with-ws-fallback`; sends with `ownership: 'exclusive'`.
   - Removed by: Nothing planned.
@@ -812,7 +812,8 @@ is quiet until a later server build or a new tab.
 These ship labelled preview: granted topics and subscriptions, signed receipts through relays,
 ordered subscription entry, and `hop` and `subtree` receipts (ruled 2026-11-27), and the `world`
 broadcast (ruled 2026-11-29, "Preview, both (Recommended)"; the exclusive claim asked with it was
-made a 1.0 mode the same day, "1.0 mode (Recommended)"). Ruled
+made a 1.0 mode the same day, "1.0 mode (Recommended)"), and the durability tiers `local-outbox` and
+`local-inbox` (ruled 2026-12-22, D1169 and D1170). Ruled
 2026-11-27: each is promoted one by one, when it has a consumer, hosted evidence and its open items
 closed. What preview means for
 an application is in the [developer guide](rallar-alm-guide.md#preview-capabilities).
@@ -849,6 +850,10 @@ an application is in the [developer guide](rallar-alm-guide.md#preview-capabilit
   - Applies to: `ws`, `rtc-with-ws-fallback`.
   - Removed by: Promotion: a consumer, hosted evidence, its open items closed.
   - Source: [Carrier matrix](../packages/shared-test/rallar-bb-test/docs/alm-carrier-matrix.md), row `world-broadcast`. Ruled 2026-11-29: "Preview, both (Recommended)".
+- **Preview.** The durability tiers `local-outbox` and `local-inbox` have no consumer in a game. Admitting such a send waits for a chain of IndexedDB results that the page receives only between its frames, so a page with long frames admits it late and its deadline can pass first: measured in Relic Hunters without a GPU, at about 0.4 s a frame, 6 to 12 s, against 9 to 136 ms with the scene not drawing. Not measured with a GPU. Use `local-checkpoint`, whose admission opens no IndexedDB transaction.
+  - Applies to: Every carrier; browser senders. Measured on `ws`.
+  - Removed by: Promotion: a game that needs it, the time measured with a GPU, and the reason found why most of the expired commands were never sent.
+  - Source: [D1169](decisions/alm/d962-onwards.md#d1169), [D1170](decisions/alm/d962-onwards.md#d1170). Ruled 2026-12-22: "Preview, find the cause (Recommended)", "Preview too (Recommended)".
 
 ## Closed
 

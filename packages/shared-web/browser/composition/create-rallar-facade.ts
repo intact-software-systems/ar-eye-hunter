@@ -1,3 +1,4 @@
+import { readBrowserPageLifecycle } from '@shared-web/browser/al-runtime/browser-page-lifecycle-flush.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
 import { browserDeliveryComposition } from './browser-delivery-composition.ts';
 
@@ -61,7 +62,7 @@ export function createRallarFacade(): RallarFacade {
         delivery: browserDeliveryComposition,
         ...createDefaultBrowserSessionQosInputs()
     });
-    const compositions = createBrowserFacadeCompositions(core);
+    const compositions = createBrowserFacadeCompositions(foundation, core);
     registerBrowserFacadeLifecycle(foundation, core.state, compositions);
     return createBrowserFacadeAssembly({
         session: compositions.session,
@@ -78,16 +79,27 @@ export function createRallarFacade(): RallarFacade {
     });
 }
 
-function createBrowserFacadeCompositions(core: BrowserParticipantCore): BrowserFacadeCompositions {
+function createBrowserFacadeCompositions(
+    foundation: BrowserRuntimeFoundation,
+    core: BrowserParticipantCore
+): BrowserFacadeCompositions {
     const { state, session, stateEvents, messaging, realtime } = core;
     const sessionPort = session.session;
     const media = createBrowserMediaComposition({ session: sessionPort });
+    const director = createBrowserDirectorComposition({
+        state,
+        messaging,
+        session: sessionPort
+    });
     const rooms = createBrowserRoomsComposition({
+        lifecycle: foundation.lifecycle,
+        page: readBrowserPageLifecycle(),
         state,
         stateEvents,
         messaging,
         realtime,
-        session: sessionPort
+        session: sessionPort,
+        directorRelays: director.directorRelays
     });
     const peopleStats = createBrowserPeopleStatsComposition({
         state,
@@ -99,11 +111,6 @@ function createBrowserFacadeCompositions(core: BrowserParticipantCore): BrowserF
         messaging,
         realtime,
         media,
-        session: sessionPort
-    });
-    const director = createBrowserDirectorComposition({
-        state,
-        messaging,
         session: sessionPort
     });
     return {
@@ -128,7 +135,6 @@ function registerBrowserFacadeLifecycle(
 ): void {
     registerBrowserStateLifecycle({
         lifecycle: foundation.lifecycle,
-        directorRelays: compositions.director.directorRelays,
         stateStore: state.stateStore
     });
     registerBrowserTransportLifecycle({

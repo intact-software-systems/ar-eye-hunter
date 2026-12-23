@@ -120,8 +120,9 @@ export interface AdminOperationsAlmReceiptDiagnostics {
 }
 
 /**
- * The receipts the WS server's receipt aggregation lost in this process since it started. None is retried by the path
- * that counted it; only a `failedEnds` receipt can still end, by a later `end`.
+ * The receipts the WS server's receipt aggregation lost in this process since it started. The aggregation retries none
+ * of them. A failed `end`, `open` or count can still be made good later: by a later `end`, by a copy its sender sends
+ * again, or by the retry of the row that asked for the count.
  */
 export interface AdminOperationsAlmReceiptLosses {
     /**
@@ -151,6 +152,20 @@ export interface AdminOperationsAlmReceiptLosses {
      * work row started, which that row's retry may repeat, so one receipt can be counted more than once.
      */
     readonly failedEnds: number;
+    /**
+     * `open` calls of the receipt record that the aggregation made and that rejected, one per call, from every caller in
+     * this process; `conflict` and a refused opening are answers and are not counted. The failure still reaches the
+     * caller. A copy the sender sends again opens the receipt when it can; until then no terminal receipt can be made.
+     * It can over-count: an `open` that fails after its commit is counted.
+     */
+    readonly failedOpens: number;
+    /**
+     * Confirmation counts that rejected, one per attempt, from every caller in this process; an attempt that answered
+     * `conflict` is in `droppedCounts` instead. The failure still reaches the caller, and unless a later attempt writes
+     * that recipient the receipt can end `timed-out` without it. It can over-count: a count that fails after its commit
+     * is counted, and one recipient can be counted more than once.
+     */
+    readonly failedCounts: number;
 }
 
 /** What the WS server's inbound runtime lost in this process since it started. */

@@ -68,7 +68,9 @@ describe('ReadAdminOverview', () => {
                             unstoredTerminalReceipts: 0,
                             absentEndedHeads: 0,
                             abandonedEndedReceipts: 0,
-                            failedEnds: 0
+                            failedEnds: 0,
+                            failedOpens: 0,
+                            failedCounts: 0
                         },
                         processLocal: true
                     },
