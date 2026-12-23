@@ -260,20 +260,22 @@ and it has no status list.
   the 60 s sweep below adds to it.
 - A resend that reaches a relay after the volatile lane's 60 s sweep released
   the message's envelope is passed to no session a newer layout placed below the
-  relay (#1245, D1161; found, not ruled).
+  relay (#1245, D1161; a stated limit, D1218).
 - A member that lost its own first copy and moves below a former sibling gets
   no resend: the relay's stored first copy names it visited (#1245, D1161;
-  found, not ruled).
+  a stated limit, D1218).
 - A relay without a row opens none on the copy of a new parent that is neither
-  the origin nor the peer it first admitted the message from (#1245, D1161).
+  the origin nor the peer it first admitted the message from (#1245, D1161;
+  a stated limit, D1218).
 - A relay that passes the origin's resend of a message its own receipt already
   ended on to a session a newer layout placed below it sends the copy only: it
   opens no receipt of its own, so it never retries toward that session itself;
-  only the origin's next resend serves it again (#1210, D1126; limits page).
+  only the origin's next resend serves it again (#1210, D1126; a stated
+  limit, D1218).
 - After a relay's own receipt ended with a child unconfirmed, the origin's
   resend that goes to that child and to a session a newer layout placed below
   the relay is refused whole, so the new session misses that resend (#1210,
-  D1126; limits page). Serving only the new session needs one of three
+  D1126; a stated limit, D1218). Serving only the new session needs one of three
   contract changes: a hop per prepared copy in `ALOutboundDispatchPlan`, the
   ended record's hops passed to the relay's planner, or one retransmission per
   hop with its own attempt identity.

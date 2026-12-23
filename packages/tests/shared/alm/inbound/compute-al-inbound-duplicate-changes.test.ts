@@ -1589,7 +1589,7 @@ describe('a receiver relay row complete before a newer layout placed a frozen re
         );
     }
 
-    // Known miss, not ruled (D1161): the volatile lane's 60 s sweep releases an envelope no row owes, and a resend after it has no copy to pass down.
+    // Stated limit (D1218): the volatile lane's 60 s sweep releases an envelope no row owes, and a resend after it has no copy to pass down.
     it.each([
         { relay: 'a relay that kept no row', firstPeer: createRelayPeer([]), childPeerIds: [] },
         { relay: 'a relay whose row is complete', firstPeer: RELAY_PEER, childPeerIds: DOWNSTREAM_PEER_IDS }

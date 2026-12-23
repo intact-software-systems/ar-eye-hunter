@@ -5901,7 +5901,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1161
 
 - Date: 2026-12-22
-- Status: In force; confirmed by D1175
+- Status: In force; confirmed by D1175, D1218
 - Other entries: amends D1126 (its limits 1 and 2).
 - Question: "When someone joins a room, messages sent in the next second or so can be lost for that
   person. Should this be fixed for ALM 1.0?", with the figures of #1245.
@@ -6007,10 +6007,10 @@ option texts were the drafted options with their costs. The shortened wording sh
   stated limit for 1.0.
 - Reason, as the chosen option gives it: "The loss is small, the sender knows about it, and the
   fallback delivers."
-- Not covered by the answer: D1126's limits 3 and 4; an origin's resend after a
-  relay's 60 s sweep released its copy; and the two rarer placements on the limits page (a member that
-  lost its first copy and moves below a former sibling, and a relay without a row under another new
-  parent).
+- Not covered by the answer: D1126's limits 3 and 4; an origin's resend after a relay's 60 s sweep
+  released its copy; and the two rarer placements on the limits page (a member that lost its first
+  copy and moves below a former sibling, and a relay without a row under another new parent). D1218
+  rules on them.
 - What was measured, for whoever takes it up again: 24 browser runs of 90 s, 8 for each arm, 7
   pages, a join or leave about every 6.5 s, in-memory API, nothing injected. Counts are
   message-and-recipient pairs. Plain `rtc`, two-step misses: 10 of 5,879 today, 3 of 5,861 with A, 3
@@ -6030,6 +6030,44 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/shared/multicast/rtc-relay-late-placed-child-receiver-repair.test.ts`.
 - Source: the maintainer in person, 2026-12-23, by a question card of the coordinating session, relayed
   by it; #1267, whose description holds the full figures.
+
+### D1218
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: confirms D1126 (its limits 3 and 4) and D1161 (what it found and left). D686 stays
+  unchanged. Puts again, for D1126's limits 3 and 4, the question D1160 left until they had been run.
+- Question: "Four more rare ways to miss a message passed on by other players remain. Over plain rtc the
+  sender is told after about 8 seconds; the WebSocket fallback delivers about 8 seconds late. Only one
+  was seen without faults added on purpose: 7 of 5,879 messages (0.12%), when the relay had already
+  cleared its copy after 60 seconds. Two others showed up only in tests that break something on purpose
+  (5 of 5 each), and the fourth never in a browser. Not measured: larger rooms, phones and real networks.
+  What should happen for 1.0?"
+- Options:
+  - "State all four as limits (Recommended)": "Nothing is built. The same reasoning as for the relay gap
+    you just accepted, and the rate is lower."
+  - "Fix the cleared copy only": "Relays keep a copy until the sender's last resend can have arrived. Only
+    in browser memory. Measured before and after first; effect and memory use aren't known yet. The other
+    three become limits."
+  - "Fix one more as well": "In addition, a resend that goes to an old and a new neighbour together is no
+    longer refused as a whole. Looks small in the code, but isn't built, and no natural case has been
+    seen."
+- Decision: "State all four as limits (Recommended)". No product code. The four entries on the limits page
+  are stated limits for 1.0:
+  1. An origin's resend after a relay's 60 s sweep released its copy.
+  2. D1126's limit 3: a relay past its own receipt's end sends one copy and never retries it.
+  3. D1126's limit 4: a resend to an already served child and a newly placed session together is refused
+     whole.
+  4. The two rarer placements, one entry: a member that lost its first copy and moves below a former
+     sibling, and a relay without a row under another new parent.
+- Reason, as the chosen option gives it: "The same reasoning as for the relay gap you just accepted, and the
+  rate is lower." That gap is D1215's.
+- What was measured: the 7 of 5,879 are message-and-recipient pairs of D1215's runs, 1 of them also a
+  two-step miss. Limits 3 and 4 missed 5 of 5 over plain `rtc` with frames dropped or delayed on purpose
+  (#1245). The fourth is pinned by a mesh test and a unit test.
+- Code and tests: none of its own; the entries on the limits page name the tests that pin each case.
+- Source: the maintainer in person, 2026-12-23, by a question card of the coordinating session, relayed by
+  it; #1267.
 
 ### D1119
 
@@ -6843,7 +6881,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1126
 
 - Date: 2026-12-19
-- Status: In force; amended by D1161
+- Status: In force; amended by D1161; confirmed by D1218
 - Other entries: amends D25, D686, D1118; confirms D706.
 - Question: three questions from #1210, the faults #1207 (D1118) left behind relays. First, put to
   the maintainer: under a `hop` or `subtree` receipt, a recipient behind a relay gets no gap
