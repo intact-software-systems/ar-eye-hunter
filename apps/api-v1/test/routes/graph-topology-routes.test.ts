@@ -721,6 +721,7 @@ const readDefaultPlanningAuthority: graphTopologyRoutes.GraphTopologyRoutePlanni
     rttReportingDegreeLimit: 5,
     rttMeasurements: [],
     deadLinkReports: [],
+    deadLinkEndSessionIds: [],
     rttReplanMinimumLayoutAgeMs: 15_000,
     replanning: 'auto',
     reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),
@@ -1014,6 +1015,7 @@ function planningAuthorityWith(
                 rttReportingDegreeLimit: 5,
                 rttMeasurements,
                 deadLinkReports: [],
+                deadLinkEndSessionIds: [],
                 rttReplanMinimumLayoutAgeMs: 15_000,
                 replanning: 'auto' as const,
                 reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),
@@ -1059,7 +1061,8 @@ function authorityFingerprintFor(group: GroupSnapshot): string {
         effectiveConfig: createTopologyConfigView().effective,
         kindHysteresisWidths: { meshExitWidth: 0, treeExitWidth: 0 },
         rttReportingDegreeLimit: 5,
-        deadLinkReports: []
+        deadLinkReports: [],
+        deadLinkEndSessionIds: []
     });
 }
 
@@ -1378,6 +1381,7 @@ test('formation view states the causal revision of the planning snapshot, not th
                     rttReportingDegreeLimit: 5,
                     rttMeasurements: [],
                     deadLinkReports: [],
+                    deadLinkEndSessionIds: [],
                     rttReplanMinimumLayoutAgeMs: 15_000,
                     replanning: 'auto' as const,
                     reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),
@@ -1548,6 +1552,7 @@ test('formation view opens the gate by the bounds the planning authority read', 
                     rttReportingDegreeLimit: 5,
                     rttMeasurements: [],
                     deadLinkReports: [],
+                    deadLinkEndSessionIds: [],
                     rttReplanMinimumLayoutAgeMs: 15_000,
                     replanning: 'auto' as const,
                     reshapeBounds: { minIntervalMs: 20_000, maxIntervalMs: 40_000 },

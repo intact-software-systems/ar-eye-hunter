@@ -43,6 +43,33 @@ describe('Postgres dead-link reports', () => {
         });
     }, 60_000);
 
+    postgresIt('give the place of an ended report to one of two reports of one user that two servers judge at the same moment', async () => {
+        await withDeadLinkPostgresRoom(Date.now(), async (room) => {
+            const [first, second] = room.servers;
+            await room.storeNextLayout(ALICE_BESIDE_EVERYONE);
+            for (const [index, name] of (['bob', 'carol', 'laptop'] as const).entries()) {
+                await first.report({ device: 'phone', reportId: toReportId(index + 1), reportedSessionId: room.session(name) });
+                room.clock.nowEpochMs += 10_000;
+            }
+            room.clock.nowEpochMs += 120_000;
+
+            const firstHold = first.holdAfterNextRead();
+            const firstReport = first.report({ device: 'phone', reportId: toReportId(4) });
+            await firstHold.reached;
+            const secondHold = second.holdAfterNextRead();
+            const secondReport = second.report({ device: 'laptop', reportId: toReportId(5) });
+            await secondHold.reached;
+            firstHold.release();
+            secondHold.release();
+            const results = await Promise.all([firstReport, secondReport]);
+
+            expect(results.map((result) => result.status).toSorted()).toEqual(['accepted', 'refused']);
+            expect((await room.readReports()).map((report) => report.reportedSessionId))
+                .toEqual(['bob', 'carol', 'laptop'].map((name) => room.session(name as 'bob' | 'carol' | 'laptop')));
+            expect((await room.readReports())[0].replaced?.reportedSessionId).toBe(room.session('bob'));
+        });
+    }, 60_000);
+
     postgresIt('write their row, the two works of the room, the finished command and its result in one transaction, after five reads', async () => {
         await withDeadLinkPostgresRoom(Date.now(), async (room) => {
             const [server] = room.servers;
@@ -98,7 +125,7 @@ describe('Postgres dead-link reports', () => {
     }, 60_000);
 
     postgresIt('free their place at their end and are deleted by the sweep of expired runtime state', async () => {
-        await withDeadLinkPostgresRoom(Date.now() - 151_000, async (room) => {
+        await withDeadLinkPostgresRoom(Date.now() - 751_000, async (room) => {
             const [server] = room.servers;
             await room.storeNextLayout(ALICE_BESIDE_EVERYONE);
             for (const [index, name] of (['bob', 'carol', 'laptop'] as const).entries()) {

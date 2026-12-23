@@ -27,6 +27,8 @@ export interface GroupTopologyPlanningAuthority {
     readonly rttMeasurements: readonly RttMeasurementInfo[];
     /** The reports that count at `nowEpochMs`, or at the stored layout's own time when that is later, in any order. */
     readonly deadLinkReports: readonly RtcDeadLinkReport[];
+    /** The players about whom a report has ended that the stored layout may have been planned with. */
+    readonly deadLinkEndSessionIds: readonly string[];
     /** How long a stored layout stands before a replan caused only by RTT measurements may replace it. */
     readonly rttReplanMinimumLayoutAgeMs: number;
     /**

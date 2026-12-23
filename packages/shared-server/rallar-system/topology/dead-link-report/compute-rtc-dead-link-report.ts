@@ -23,7 +23,8 @@ import type { RtcDeadLinkReportRead, RtcDeadLinkReportRoomRead } from './rtc-dea
 import {
     computeRtcDeadLinkReportWrite,
     RTC_DEAD_LINK_REPORT_PLACES,
-    type StoredRtcDeadLinkReport
+    type StoredRtcDeadLinkReport,
+    type StoredRtcDeadLinkReportRow
 } from './stored-rtc-dead-link-report.ts';
 
 /** Longer than another server takes to close a page that vanished with its own server (about 126 s). */
@@ -51,6 +52,12 @@ export interface RtcDeadLinkReportPlaceInput {
     readonly command: RtcDeadLinkReportCommand;
     readonly read: RtcDeadLinkReportRoomRead;
     readonly atEpochMs: number;
+}
+
+/** A free place of the reporting user, and the ended report whose row still fills it. */
+export interface FreeRtcDeadLinkReportPlace {
+    readonly place: number;
+    readonly ended: StoredRtcDeadLinkReportRow | null;
 }
 
 export interface RtcDeadLinkReportInput {
@@ -83,8 +90,8 @@ export function computeRtcDeadLinkReport(input: RtcDeadLinkReportInput): RtcDead
             acceptance: null,
             completion: computeCompletion(completionFacts, { status: 'refused', requestId, reason })
         }),
-        (place) => ({
-            acceptance: computeAcceptance(input, { place, acceptedAtEpochMs, endsAtEpochMs }),
+        (freePlace) => ({
+            acceptance: computeAcceptance(input, freePlace, { acceptedAtEpochMs, endsAtEpochMs }),
             completion: computeCompletion(completionFacts, { status: 'accepted', requestId, endsAtEpochMs })
         })
     );
@@ -106,7 +113,7 @@ export function validateRtcDeadLinkReport(
  */
 export function resolveRtcDeadLinkReportPlace(
     { command, read, atEpochMs }: RtcDeadLinkReportPlaceInput
-): Either<RtcDeadLinkReportRefusal, number> {
+): Either<RtcDeadLinkReportRefusal, FreeRtcDeadLinkReportPlace> {
     if (
         read.group === null || !isLivePairInActiveGroupAt({
             group: read.group,
@@ -126,21 +133,24 @@ export function resolveRtcDeadLinkReportPlace(
     if (usersReportingPlayer.size >= MAX_USERS_REPORTING_ONE_PLAYER) {
         return Either.ofLeft('already-reported-by-two-users');
     }
-    const taken = new Set(
+    const placeRows = new Map(
         reports
-            .filter((report) =>
-                report.reporterPrincipalId === command.reporterPrincipalId && report.endsAtEpochMs > atEpochMs
-            )
-            .map((report) => report.place)
+            .filter((report) => report.reporterPrincipalId === command.reporterPrincipalId)
+            .map((report) => [report.place, report])
     );
-    return Either.either(() => 'no-free-place', () => RTC_DEAD_LINK_REPORT_PLACES.find((place) => !taken.has(place)));
+    const freePlace = RTC_DEAD_LINK_REPORT_PLACES
+        .map((place) => ({ place, ended: placeRows.get(place) ?? null }))
+        .find(({ ended }) => ended === null || ended.endsAtEpochMs <= atEpochMs);
+    return Either.either(() => 'no-free-place', () => freePlace);
 }
 
 export function isDeadLinkInLayout(layout: RallarOverlayTopologySnapshot, command: RtcDeadLinkReportCommand): boolean {
     return layout.nextHopsBySessionId[command.reporterSessionId]?.includes(command.reportedSessionId) === true;
 }
 
-function resolveAcceptedPlace(input: RtcDeadLinkReportInput): Either<RtcDeadLinkReportRefusal, number> {
+function resolveAcceptedPlace(
+    input: RtcDeadLinkReportInput
+): Either<RtcDeadLinkReportRefusal, FreeRtcDeadLinkReportPlace> {
     const { command, read, completionFacts } = input;
     const place = resolveRtcDeadLinkReportPlace({ command, read, atEpochMs: completionFacts.completedAtEpochMs });
     return place.right === undefined || read.layouts.some((layout) => isDeadLinkInLayout(layout, command))
@@ -150,21 +160,25 @@ function resolveAcceptedPlace(input: RtcDeadLinkReportInput): Either<RtcDeadLink
 
 function computeAcceptance(
     { command, read, completionFacts, traceId }: RtcDeadLinkReportInput,
-    accepted: Pick<StoredRtcDeadLinkReport, 'place' | 'acceptedAtEpochMs' | 'endsAtEpochMs'>
+    { place, ended }: FreeRtcDeadLinkReportPlace,
+    accepted: Pick<StoredRtcDeadLinkReport, 'acceptedAtEpochMs' | 'endsAtEpochMs'>
 ): RtcDeadLinkReportAcceptance {
     const { groupRef, reporterPrincipalId, reporterSessionId, reportedSessionId, reportId } = command;
     return {
         reportWrite: computeRtcDeadLinkReportWrite(groupRef, {
             ...accepted,
+            place,
             reporterPrincipalId,
             reporterSessionId,
             reportedSessionId,
             reportId,
             reporterPresence: toPlayerPresence(read.group, reporterSessionId),
-            reportedPresence: toPlayerPresence(read.group, reportedSessionId)
-        }),
+            reportedPresence: toPlayerPresence(read.group, reportedSessionId),
+            replaced: ended && { reportedSessionId: ended.reportedSessionId, endsAtEpochMs: ended.endsAtEpochMs }
+        }, ended?.revision ?? null),
         planWorkWrites: computeRtcTopologyDeadLinkReportEntries({
             ...accepted,
+            place,
             groupRef,
             reporterSessionId,
             finishedRetentionMs: completionFacts.finishedRetentionMs,

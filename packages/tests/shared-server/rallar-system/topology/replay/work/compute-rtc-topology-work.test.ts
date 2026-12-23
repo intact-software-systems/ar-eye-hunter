@@ -113,7 +113,7 @@ describe('RTC topology group-revision work', () => {
         const candidate = decision.mutationInput.candidate;
         expect(candidate.activeSessionIds).toEqual(['peer-1', 'peer-3', 'peer-4']);
         expect(Object.values(candidate.nextHopsBySessionId).flat()).not.toContain('peer-2');
-        expect(decision.planInputs.fingerprint).not.toBe(accepted.inputFingerprint);
+        expect(decision.inputFingerprint).not.toBe(accepted.inputFingerprint);
     });
 });
 
@@ -896,7 +896,7 @@ describe('RTC topology RTT-refresh work', () => {
         });
         const computed = computeRtcTopologyWork({
             ...workInput,
-            read: { ...workInput.read, mutation: { ...workInput.read.mutation, snapshot: null }, storedPlanInputs: null }
+            read: { ...workInput.read, mutation: { ...workInput.read.mutation, snapshot: null }, storedInputFingerprint: null }
         });
 
         const promoted = computed.right?.accepted;
@@ -940,7 +940,7 @@ describe('RTC topology RTT-refresh work', () => {
             serviceId: workInput.serviceId,
             publisherStreamId: workInput.publisherStreamId,
             storedReshapeGateRevision: null,
-            storedPlanInputs: null
+            storedInputFingerprint: null
         }));
     });
 
@@ -996,8 +996,7 @@ function acceptPathLayout(memberSessionIds: readonly string[]): AcceptedLayout {
     const planned = computeGroupTopologyFromAuthority(authority, undefined, {
         intent: 'full-rebuild',
         origin: 'automatic',
-        reshape: { reshape: 'allowed', wantedReasons: [] },
-        returningSessionIds: []
+        reshape: { reshape: 'allowed', wantedReasons: [] }
     });
     if (planned.action !== 'planned') {
         throw new Error('The accepted layout fixture must plan');
@@ -1014,8 +1013,7 @@ function acceptPlannedLayout(group: GroupSnapshot): AcceptedLayout {
     const planned = computeGroupTopologyFromAuthority(authority, undefined, {
         intent: 'full-rebuild',
         origin: 'automatic',
-        reshape: { reshape: 'allowed', wantedReasons: [] },
-        returningSessionIds: []
+        reshape: { reshape: 'allowed', wantedReasons: [] }
     });
     if (planned.action !== 'planned') {
         throw new Error('The accepted layout fixture must plan');
@@ -1169,7 +1167,7 @@ function toWorkInput(input: ToWorkInput): ComputeRtcTopologyWorkInput {
             },
             authority,
             promotion: { group: authority.group.group, policy: { status: 'absent' } },
-            storedPlanInputs: stored === null ? null : { fingerprint: stored.inputFingerprint, deadLinkReports: [], revision: 0 },
+            storedInputFingerprint: stored === null ? null : { fingerprint: stored.inputFingerprint, revision: 0 },
             reshapeGate: null
         },
         publicationExpireAtTimestamp: null,
@@ -1263,6 +1261,7 @@ function createPlanningAuthority(group: GroupSnapshot, nowEpochMs: number): Grou
         rttReportingDegreeLimit: 5,
         rttMeasurements: [],
         deadLinkReports: [],
+        deadLinkEndSessionIds: [],
         rttReplanMinimumLayoutAgeMs: MINIMUM_LAYOUT_AGE_MS,
         replanning: 'auto',
         reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),

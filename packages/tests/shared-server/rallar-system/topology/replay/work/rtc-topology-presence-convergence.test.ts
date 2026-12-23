@@ -47,7 +47,7 @@ describe('automatic topology presence convergence', () => {
         expect(initial.sourceGroupStateCausalRevision.presenceRevision).toBe(3);
         expect(initial.version).toBe(2);
         expect((await fixture.accepted.findSnapshot(REF))?.sourceGroupStateCausalRevision.presenceRevision).toBe(3);
-        const fingerprintBefore = (await fixture.executions.readTopologyPlanInputs(REF))?.fingerprint;
+        const fingerprintBefore = (await fixture.executions.readTopologyInputFingerprint(REF))?.fingerprint;
         const publishedBefore = fixture.database.outboxEntries.size;
 
         const returned = await fixture.departAndReturn();
@@ -90,7 +90,7 @@ describe('automatic topology presence convergence', () => {
         }));
         expect.soft(fixture.database.outboxEntries.size).toBeGreaterThan(publishedBefore);
         expect.soft(computeRoomState(current, accepted!)).toBe('open');
-        const fingerprintAfter = (await fixture.executions.readTopologyPlanInputs(REF))?.fingerprint;
+        const fingerprintAfter = (await fixture.executions.readTopologyInputFingerprint(REF))?.fingerprint;
         expect(fingerprintAfter === fingerprintBefore).toBe(!changeConfig);
     });
 

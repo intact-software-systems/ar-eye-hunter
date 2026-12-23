@@ -231,6 +231,7 @@ function createRead(actorIsPlatformAdmin = false) {
             rttReportingDegreeLimit: 5,
             rttMeasurements: [],
             deadLinkReports: [],
+            deadLinkEndSessionIds: [],
             rttReplanMinimumLayoutAgeMs: 15_000,
             replanning: 'auto' as const,
             reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),

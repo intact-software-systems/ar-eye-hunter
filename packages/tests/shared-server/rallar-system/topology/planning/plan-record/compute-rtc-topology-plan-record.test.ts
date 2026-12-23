@@ -9,6 +9,8 @@ import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology
 import { EMPTY_TOPOLOGY_LAYOUT_DELTA } from '../../../../../shared/api/topology-plan/empty-topology-layout-delta.ts';
 import { createGroupRef, createTopologySnapshot } from '../../rtc-topology-repository-test-fixtures.ts';
 
+import { createDeadLinkFixtureReport } from '../dead-link/dead-link-planning-fixtures.ts';
+
 const NOW_EPOCH_MS = 10_000;
 
 /** A path over the given members, listed from both ends as the planner publishes next hops. */
@@ -44,8 +46,7 @@ function createInput(
         changeGated: true,
         derivation: { method: 'incremental' },
         heldReshapeReasons: [],
-        deadLinks: { started: false, ended: false, endedSessionIds: [] },
-        nowEpochMs: NOW_EPOCH_MS,
+        authority: { deadLinkReports: [], deadLinkEndSessionIds: [], nowEpochMs: NOW_EPOCH_MS },
         ...overrides
     };
 }
@@ -130,7 +131,9 @@ describe('computeRtcTopologyPlanRecord', () => {
         const stored = createLayout(3, ['a', 'b', 'c']);
         const planned = createLayout(4, ['a', 'c', 'b']);
 
-        const record = computeRtcTopologyPlanRecord(createInput(stored, planned, { deadLinks: { started: true, ended: false, endedSessionIds: [] } }));
+        const record = computeRtcTopologyPlanRecord(createInput(stored, planned, {
+            authority: { deadLinkReports: [createDeadLinkFixtureReport('a', 'b')], deadLinkEndSessionIds: [], nowEpochMs: NOW_EPOCH_MS }
+        }));
 
         expect(record.causes).toEqual(['dead-link']);
         expect(record.change).toEqual({ kind: 'repair' });
@@ -140,7 +143,9 @@ describe('computeRtcTopologyPlanRecord', () => {
         const stored = createLayout(3, ['a', 'c', 'b']);
         const planned = createLayout(4, ['a', 'b', 'c']);
 
-        const record = computeRtcTopologyPlanRecord(createInput(stored, planned, { deadLinks: { started: false, ended: true, endedSessionIds: ['b'] } }));
+        const record = computeRtcTopologyPlanRecord(createInput(stored, planned, {
+            authority: { deadLinkReports: [], deadLinkEndSessionIds: ['b'], nowEpochMs: NOW_EPOCH_MS }
+        }));
 
         expect(record.causes).toEqual(['dead-link-end']);
         expect(record.change).toEqual({ kind: 'attach' });

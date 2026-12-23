@@ -1,5 +1,7 @@
+import { readGroupMemberSessionIds } from '@shared/api/group-client-views.ts';
 import type { GroupPresenceSession, GroupSnapshot } from '@shared/api/group-types.ts';
 
+import { compareRtcTopologyIdentifiers } from '../../persistence/rtc-topology-identifiers.ts';
 import { toTopologyPlanningGroup } from '../canonical-topology-planning-input.ts';
 import { holdsLayoutAgainstAutomaticWork, type GroupTopologyReplanningRead } from '../resolve-topology-plan-action.ts';
 import type { RtcDeadLinkReport } from './rtc-dead-link-report.ts';
@@ -10,18 +12,30 @@ export interface DeadLinkPlayerPresence {
     readonly generationVersion: number;
 }
 
+/** What a plan still needs of a report that has ended. */
+export interface EndedRtcDeadLinkReport {
+    readonly reportedSessionId: string;
+    readonly endsAtEpochMs: number;
+}
+
 /** A report as its room's rows hold it. */
 export interface TimedRtcDeadLinkReport extends RtcDeadLinkReport {
     readonly endsAtEpochMs: number;
     /** The stays that the report was accepted in. */
     readonly reporterPresence: DeadLinkPlayerPresence;
     readonly reportedPresence: DeadLinkPlayerPresence;
+    /** The ended report that had this one's place, in case no plan has followed its end yet. */
+    readonly replaced: EndedRtcDeadLinkReport | null;
 }
 
 export interface ResolveCountingDeadLinkReportsInput {
     readonly reports: readonly TimedRtcDeadLinkReport[];
     readonly group: GroupSnapshot;
     readonly atEpochMs: number;
+}
+
+export interface ResolveDeadLinkEndSessionIdsInput extends ResolveCountingDeadLinkReportsInput {
+    readonly layoutUpdatedAtEpochMs: number;
 }
 
 export interface ResolveDeadLinkReportsInForceInput extends ResolveCountingDeadLinkReportsInput {
@@ -42,6 +56,30 @@ export function resolveDeadLinkReportsInForce(
             reportedSessionId,
             acceptedAtEpochMs
         }));
+}
+
+/**
+ * The players in the room about whom a report no longer counts that the stored layout may have been planned with. A plan
+ * follows a report only before its end and stamps the layout with the same clock, so a layout from after the end was
+ * planned without it, whatever the clock of the server that accepted it. One from before the end may never have followed
+ * the report. Then the player keeps its links, or is given those of a player that joins.
+ */
+export function resolveDeadLinkEndSessionIds(
+    { layoutUpdatedAtEpochMs, ...input }: ResolveDeadLinkEndSessionIdsInput
+): readonly string[] {
+    const counting = new Set(resolveCountingDeadLinkReports(input));
+    const ended = input.reports.flatMap((report): readonly EndedRtcDeadLinkReport[] => [
+        ...(counting.has(report) ? [] : [report]),
+        ...(report.replaced === null ? [] : [report.replaced])
+    ]);
+    const endedSessionIds = new Set(
+        ended.filter((report) => report.endsAtEpochMs > layoutUpdatedAtEpochMs).map((report) =>
+            report.reportedSessionId
+        )
+    );
+    return readGroupMemberSessionIds(toTopologyPlanningGroup(input.group))
+        .filter((sessionId) => endedSessionIds.has(sessionId))
+        .sort(compareRtcTopologyIdentifiers);
 }
 
 /**

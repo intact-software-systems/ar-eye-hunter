@@ -47,7 +47,9 @@ describe('a page\'s report of its own dead link', () => {
             acceptedAtEpochMs,
             endsAtEpochMs: acceptedAtEpochMs + 150_000,
             reporterPresence: { generationId: 'alice-session-generation', generationVersion: acceptedAtEpochMs - 1 },
-            reportedPresence: { generationId: 'bob-session-generation', generationVersion: acceptedAtEpochMs - 1 }
+            reportedPresence: { generationId: 'bob-session-generation', generationVersion: acceptedAtEpochMs - 1 },
+            replaced: null,
+            revision: 0
         }]);
         expect(room.readResults()).toEqual([
             { status: 'accepted', requestId: expect.any(String), endsAtEpochMs: acceptedAtEpochMs + 150_000 }
@@ -190,6 +192,7 @@ describe('the three places a user has in a room', () => {
     it('stay taken when the reporting session leaves, and are free again when its reports end', async () => {
         const room = await createDeadLinkRoomHarness([MESH]);
         await takeEveryPlaceOfAlice(room);
+        const taken = await room.readReports();
         await room.harness.repository.removePresenceSession({ ...ROOM, sessionId: 'alice-session' });
 
         room.clock.nowEpochMs += 149_999;
@@ -202,7 +205,9 @@ describe('the three places a user has in a room', () => {
         expect((await room.readReports())[0]).toMatchObject({
             place: 1,
             reporterSessionId: 'alice-second-session',
-            reportId: toReportId(5)
+            reportId: toReportId(5),
+            replaced: { reportedSessionId: taken[0].reportedSessionId, endsAtEpochMs: taken[0].endsAtEpochMs },
+            revision: 1
         });
     });
 

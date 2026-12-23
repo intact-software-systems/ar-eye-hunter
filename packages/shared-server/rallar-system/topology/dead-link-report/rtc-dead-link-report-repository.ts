@@ -19,13 +19,13 @@ import {
     decodeStoredRtcDeadLinkReport,
     RTC_DEAD_LINK_REPORTS_NAMESPACE,
     toRtcDeadLinkReportsKeyPrefix,
-    type StoredRtcDeadLinkReport
+    type StoredRtcDeadLinkReportRow
 } from './stored-rtc-dead-link-report.ts';
 
 export interface RtcDeadLinkReportRoomRead {
     readonly group: GroupSnapshot | null;
     /** The rows of every user's places in the room, ended ones included. */
-    readonly reports: readonly StoredRtcDeadLinkReport[];
+    readonly reports: readonly StoredRtcDeadLinkReportRow[];
 }
 
 /** Everything the admission of one report is judged by, read before the transaction. */
@@ -97,7 +97,7 @@ export class RtcDeadLinkReportRepository {
 export async function readRtcDeadLinkReportsOfRoom(
     runtimeStateRepository: RuntimeStateRepositoryLike,
     groupRef: GroupRef
-): Promise<readonly StoredRtcDeadLinkReport[]> {
+): Promise<readonly StoredRtcDeadLinkReportRow[]> {
     const [selection] = await runtimeStateRepository.readRuntimeStateBatch([{
         selectorId: 'dead-link-reports',
         kind: 'prefix',

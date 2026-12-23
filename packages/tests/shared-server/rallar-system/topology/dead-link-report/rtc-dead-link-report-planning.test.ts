@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { RTC_DEAD_LINK_REPORTS_NAMESPACE } from '@shared-server/rallar-system/topology/dead-link-report/stored-rtc-dead-link-report.ts';
 import { NotReadyException } from '@shared/queuebox/resource-inbox/not-ready-exception.ts';
 
 import { createDeadLinkRoomHarness, createDeadLinkRoomPlanning, DEAD_LINK_ROOM } from './dead-link-room-harness.ts';
@@ -170,6 +171,81 @@ describe('the layout of a room with a dead-link report', () => {
 
         expect((await room.readLayout()).nextHopsBySessionId['bob-session'].length).toBeGreaterThan(1);
         expect((await room.readPlanRecords()).at(-1)).toMatchObject({ causes: ['dead-link'] });
+    });
+
+    it('leaves the row of the input fingerprint with the exact fields that a process from before reports accepts', async () => {
+        const room = await createDeadLinkRoomHarness([STAR]);
+        await room.report({});
+        await room.runPlanWork();
+
+        expect(JSON.parse((await room.readFingerprintRow())!)).toEqual({
+            groupRef: DEAD_LINK_ROOM,
+            fingerprint: expect.stringMatching(/^sha256:[0-9a-f]{64}$/u)
+        });
+    });
+
+    describe('in a mesh, where the reported player had one link', () => {
+        it.each([0, 1, 10_000])(
+            'gives the links back also when the server that planned with the report was %i ms behind the one that accepted it',
+            async (behindMs) => {
+                const room = await createDeadLinkRoomHarness([STAR]);
+                await room.useMesh();
+                await room.report({});
+                const behind = createDeadLinkRoomPlanning(room.harness, { nowEpochMs: room.clock.nowEpochMs - behindMs });
+                await behind.runPlanWorkEntry(room.readPlanWork()[0]);
+                expect((await room.readLayout()).nextHopsBySessionId['bob-session']).toHaveLength(1);
+
+                room.clock.nowEpochMs += 150_000;
+                await room.runPlanWorkEntry(room.readPlanWork()[1]);
+
+                expect((await room.readLayout()).nextHopsBySessionId['bob-session'].length).toBeGreaterThan(1);
+                expect((await room.readPlanRecords()).at(-1)).toMatchObject({ causes: ['dead-link-end'] });
+            }
+        );
+
+        it('gives the links back when the work for the end runs minutes late', async () => {
+            const room = await createDeadLinkRoomHarness([STAR]);
+            await room.useMesh();
+            await room.report({});
+            await room.runPlanWork();
+
+            room.clock.nowEpochMs += 150_000 + 5 * 60_000;
+            await room.harness.runtimeRepository.deleteExpired(RTC_DEAD_LINK_REPORTS_NAMESPACE);
+            await room.runPlanWork();
+
+            expect((await room.readLayout()).nextHopsBySessionId['bob-session'].length).toBeGreaterThan(1);
+        });
+
+        it('gives the links back when a new report took the place before the work for the end ran', async () => {
+            const room = await createDeadLinkRoomHarness([STAR]);
+            await room.useMesh();
+            await room.report({});
+            await room.runPlanWork();
+            const { nextHopsBySessionId } = await room.readLayout();
+            await room.takePlaceOfAlice(2, 'alice-session');
+            await room.takePlaceOfAlice(3, 'alice-session');
+
+            room.clock.nowEpochMs += 150_000;
+            const reportedSessionId = nextHopsBySessionId['alice-second-session'][0];
+            await room.report({ reporterSessionId: 'alice-second-session', reportedSessionId, reportId: toReportId(2) });
+            expect((await room.readReports()).map((report) => report.reportedSessionId)).not.toContain('bob-session');
+            await room.runPlanWork();
+
+            expect((await room.readLayout()).nextHopsBySessionId['bob-session'].length).toBeGreaterThan(1);
+        });
+
+        it.each(['alice-session', 'bob-session'])('gives the links back when %s left and is back before the end', async (sessionId) => {
+            const room = await createDeadLinkRoomHarness([STAR]);
+            await room.useMesh();
+            await room.report({});
+            await room.runPlanWork();
+
+            await room.rejoin(sessionId, room.clock.nowEpochMs + 1);
+            room.clock.nowEpochMs += 150_000;
+            await room.runPlanWork();
+
+            expect((await room.readLayout()).nextHopsBySessionId['bob-session'].length).toBeGreaterThan(1);
+        });
     });
 
     describe.each([{ player: 'reporter', sessionId: 'alice-session' }, { player: 'reported player', sessionId: 'bob-session' }])(

@@ -17,8 +17,8 @@ export interface ComputeTopologyPlanWithDeadLinksInput {
     readonly serviceOptions: RallarRtcTopologyServiceOptions;
     readonly plan: RtcTopologyPlanner.PlanInput;
     readonly deadLinkReports: readonly RtcDeadLinkReport[];
-    /** The players about whom the last report has ended since the previous layout. */
-    readonly returningSessionIds: readonly string[];
+    /** The players about whom a report has ended that the previous layout may have been planned with. */
+    readonly deadLinkEndSessionIds: readonly string[];
 }
 
 type ReportsBySessionId = ReadonlyMap<string, readonly RtcDeadLinkReport[]>;
@@ -55,7 +55,10 @@ export function computeTopologyPlanWithDeadLinks(
 
 /** Only a mesh gives a player that joins more than the one link a reported player has. */
 function computeRejoiningSessions(input: ComputeTopologyPlanWithDeadLinksInput): readonly string[] {
-    return input.plan.previous?.topology === 'mesh' ? input.returningSessionIds : [];
+    const reportedSessionIds = new Set(input.deadLinkReports.map((report) => report.reportedSessionId));
+    return input.plan.previous?.topology === 'mesh'
+        ? input.deadLinkEndSessionIds.filter((sessionId) => !reportedSessionIds.has(sessionId))
+        : [];
 }
 
 /** The reported players of the plan with their reports, in the order they get their role back. */

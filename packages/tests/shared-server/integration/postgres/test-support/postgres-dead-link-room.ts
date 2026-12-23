@@ -262,7 +262,7 @@ function createPlanServer(
     const hold = createHoldPoint();
     const readHold = createHoldPoint();
     const executions = new RtcTopologyExecutionRepository(runtimeState, undefined, now);
-    const readPlanInputs = executions.readTopologyPlanInputs.bind(executions);
+    const readPlanInputs = executions.readTopologyInputFingerprint.bind(executions);
     const { planning } = createGroupTopologyRuntimeOwners({
         findGroupSnapshotByRef: async (ref) => await groups.readSnapshot(ref),
         readCurrentGroupSnapshot: async (ref) => await groups.readSnapshot(ref),
@@ -292,7 +292,7 @@ function createPlanServer(
             database,
             topologyPlanning: planning,
             executionRepository: Object.assign(executions, {
-                readTopologyPlanInputs: async (ref: GroupRef) => {
+                readTopologyInputFingerprint: async (ref: GroupRef) => {
                     const planInputs = await readPlanInputs(ref);
                     await readHold.pass();
                     return planInputs;

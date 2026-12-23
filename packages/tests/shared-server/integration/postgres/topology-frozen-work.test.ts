@@ -64,9 +64,9 @@ describe('Postgres topology frozen work', () => {
                 await runTopologyWork({ harness: harness, groupSnapshot: dialing, name: 'first', atEpochMs: atEpochMs });
                 const planned = await harness.snapshots.findSnapshot(groupRef);
                 expect(planned?.state).toBe('active');
-                const storedPlanInputs = await harness.executionRepository
-                    .readTopologyPlanInputs(groupRef);
-                expect(storedPlanInputs).not.toBeNull();
+                const storedInputFingerprint = await harness.executionRepository
+                    .readTopologyInputFingerprint(groupRef);
+                expect(storedInputFingerprint).not.toBeNull();
 
                 // Cycle 2: a later membership revision while still dialing —
                 // the replacement freezes, the entry completes, and neither
@@ -79,8 +79,8 @@ describe('Postgres topology frozen work', () => {
                 const afterFreeze = await harness.snapshots.findSnapshot(groupRef);
                 expect(afterFreeze).toEqual(planned);
                 await expect(
-                    harness.executionRepository.readTopologyPlanInputs(groupRef)
-                ).resolves.toEqual(storedPlanInputs);
+                    harness.executionRepository.readTopologyInputFingerprint(groupRef)
+                ).resolves.toEqual(storedInputFingerprint);
                 expect(harness.topologyService.readMetrics().topologyPlanFrozenCount).toBe(1);
             }
             finally {

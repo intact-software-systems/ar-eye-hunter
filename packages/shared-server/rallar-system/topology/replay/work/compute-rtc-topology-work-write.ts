@@ -40,8 +40,7 @@ import {
 import { computePublicationConnectTriggerRequests } from './group-connect-trigger-requests.ts';
 import {
     computeRtcTopologyInputFingerprintWrite,
-    type RtcTopologyPlanInputs,
-    type StoredRtcTopologyPlanInputs
+    type StoredRtcTopologyInputFingerprintRow
 } from './rtc-topology-input-fingerprint.ts';
 import type { PersistedRtcTopologyWork } from './rtc-topology-work-codec.ts';
 import { computeTopologyPromotionRequest } from './topology-promotion-request.ts';
@@ -70,7 +69,7 @@ export type AcceptedRtcTopologyWork =
         computed: AcceptedRtcTopologyMutation;
         mutationInput: RtcTopologyMutationInput;
         publication: RtcTopologyPublication | null;
-        planInputs: RtcTopologyPlanInputs;
+        inputFingerprint: string;
         promotionRead: TopologyPromotionRead | null;
         criterionPetition: CommittedCriterionPetition | null;
         planningObservation: RtcTopologyPlanningObservation | null;
@@ -90,7 +89,7 @@ export type AcceptedRtcTopologyWork =
         decision: 'skipped-unchanged';
         work: PersistedRtcTopologyWork;
         group: GroupSnapshot;
-        planInputs: RtcTopologyPlanInputs;
+        inputFingerprint: string;
         promotionRead: TopologyPromotionRead | null;
         criterionPetition: CommittedCriterionPetition | null;
         planningObservation: RtcTopologyPlanningObservation | null;
@@ -167,7 +166,7 @@ export interface ComputeRtcTopologyWorkWriteInput {
     /** The revision of the reshape gate row the work read; null when the room holds none. */
     readonly storedReshapeGateRevision: number | null;
     /** What the stored layout was planned from, as the work read it; null when the room holds no row. */
-    readonly storedPlanInputs: StoredRtcTopologyPlanInputs | null;
+    readonly storedInputFingerprint: StoredRtcTopologyInputFingerprintRow | null;
 }
 
 type TransactedRtcTopologyWork = Exclude<
@@ -217,7 +216,7 @@ function computeTopologyWorkTransaction(
             expireAtEpochMs: input.derivedExpireAtEpochMs,
             traceId: input.traceId
         }).map(computeAppOutboxInsert),
-        fingerprint: computeFingerprintWrite(accepted, input.storedPlanInputs),
+        fingerprint: computeFingerprintWrite(accepted, input.storedInputFingerprint),
         reshapeGate: computeReshapeGateWrite(accepted, input.storedReshapeGateRevision),
         reshapeDueWrite: computeReshapeDueWrite(accepted, input),
         delivery: accepted.decision === 'accepted' && accepted.publication
@@ -375,19 +374,19 @@ function toReplayMutationInput(read: RtcTopologyMutationInput['read']): RtcTopol
  */
 function computeFingerprintWrite(
     accepted: TransactedRtcTopologyWork,
-    stored: StoredRtcTopologyPlanInputs | null
+    stored: StoredRtcTopologyInputFingerprintRow | null
 ): RuntimeStateConditionalWrite | null {
     if (
         accepted.decision === 'skipped-frozen' ||
         accepted.decision === 'held-young-layout' ||
         (accepted.decision === 'accepted' && accepted.computed.outcome !== 'write') ||
-        (accepted.decision === 'skipped-unchanged' && accepted.planInputs.fingerprint === stored?.fingerprint)
+        (accepted.decision === 'skipped-unchanged' && accepted.inputFingerprint === stored?.fingerprint)
     ) {
         return null;
     }
     return computeRtcTopologyInputFingerprintWrite(
         accepted.group.group,
-        accepted.planInputs,
+        accepted.inputFingerprint,
         stored?.revision ?? null
     );
 }

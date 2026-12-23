@@ -498,6 +498,7 @@ function reconfigureRead(): GroupTopologyReconfigureRead {
             rttReportingDegreeLimit: effective.degreeLimit,
             rttMeasurements: [],
             deadLinkReports: [],
+            deadLinkEndSessionIds: [],
             rttReplanMinimumLayoutAgeMs: 15_000,
             replanning: 'auto',
             reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),

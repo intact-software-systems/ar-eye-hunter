@@ -320,8 +320,7 @@ async function planTopologyWorkPublication(
         computeGroupTopologyFromAuthority(authority, undefined, {
             intent: 'full-rebuild',
             origin: 'automatic',
-            reshape: { reshape: 'allowed', wantedReasons: [] },
-            returningSessionIds: []
+            reshape: { reshape: 'allowed', wantedReasons: [] }
         })
     ).snapshot;
     const expiresAtEpochMs = executionRepository.publicationExpireAtTimestamp();
