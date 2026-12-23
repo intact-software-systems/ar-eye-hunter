@@ -38,7 +38,7 @@ export namespace RelicTabReturn {
     /** The page's connection, which its runtime owns. */
     export interface Page {
         connection(): RelicHuntersRuntime.Connection;
-        isLeavingRoom(): boolean;
+        leavingRoomId(): string | undefined;
         /** Also ends everything that still runs on the connection. */
         showDisconnected(disconnection: Disconnection): void;
         open(session: AuthSession): RelicHuntersRuntime.Attempt;
@@ -47,11 +47,11 @@ export namespace RelicTabReturn {
         startSession(attempt: RelicHuntersRuntime.Attempt): Promise<RelicHuntersRuntime.SessionStart | undefined>;
         showConnection(
             attempt: RelicHuntersRuntime.Attempt,
-            started: RelicHuntersRuntime.SessionStart
+            started: RelicHuntersRuntime.SessionStart,
+            error: string | undefined
         ): Promise<void>;
         /** An unfinished expedition keeps its player from the room the entry names. */
         blocksEntry(entry: RallarRoomEntry.State): boolean;
-        fail(error: Error): void;
     }
 }
 
@@ -106,22 +106,23 @@ export class RelicTabReturn {
      */
     private disconnected(phase: RelicDisconnectedPhase, error: string | undefined): void {
         const { roomId, connectionState } = this.page.connection();
-        const leftRoom = this.page.isLeavingRoom();
+        const leavingRoomId = this.page.leavingRoomId();
+        const leftRoom = leavingRoomId !== undefined && (!roomId || roomId === leavingRoomId);
         if (!isRelicDisconnected(connectionState)) {
             this.refusal = connectionState === 'joining-room' ? INTERRUPTED_ROOM_CHANGE : undefined;
         }
         this.page.showDisconnected({ phase, error, leftRoom });
         this.deps.roomEntry.stop();
-        if (leftRoom) {
-            this.forgetLeftRoom(roomId);
+        if (leavingRoomId !== undefined) {
+            this.forgetLeftRoom(leavingRoomId);
         }
-        else if (!this.savesRoomToEnter()) {
+        if (!leftRoom && !this.savesRoomToEnter()) {
             this.saveRoomToEnter(roomId);
         }
     }
 
     /** An invitation opened during the leave outlives it. */
-    private forgetLeftRoom(roomId: string | undefined): void {
+    private forgetLeftRoom(roomId: string): void {
         const { status, destination } = this.deps.roomEntry.getState();
         if (status !== 'pending' && destination?.roomRef.groupId === roomId) {
             this.deps.roomEntry.cancel();
@@ -184,11 +185,7 @@ export class RelicTabReturn {
             throw new Error(entry.failure.message, { cause: entry.failure.cause });
         }
         // Room entry itself tells why the room refused its player.
-        const refusal = entry.failure ? undefined : this.refusal;
-        await this.page.showConnection(attempt, started);
-        if (refusal && this.page.isCurrent(attempt)) {
-            this.page.fail(new Error(refusal));
-        }
+        await this.page.showConnection(attempt, started, entry.failure ? undefined : this.refusal);
     }
 
     private keepOwnRoom(chosen: RallarRoomEntry.State): void {

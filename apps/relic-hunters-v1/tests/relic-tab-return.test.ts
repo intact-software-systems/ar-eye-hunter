@@ -11,6 +11,7 @@ import {
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { BrowserActivity } from '@shared-web/browser/browser-activity.ts';
 
+import type { GroupDirectoryPage } from '@shared/api/group-directory/group-directory-types.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { requireRelicCommandApplied } from '../../../packages/tests/relic-hunters/require-relic-command-applied.ts';
 import type { RelicHuntersRuntime } from '../src/game/relic-hunters-runtime.ts';
@@ -381,6 +382,71 @@ describe('a Relic Hunters tab the platform disconnected', () => {
         await waitUntilBack(runtime);
     });
 
+    it('says that a room change was interrupted before its player can choose the room again', async () => {
+        const runtime = await startInExpedition();
+        const join = backend.joinRoom.bind(backend);
+        backend.joinRoom = () => new Promise<void>(() => undefined);
+        void runtime.getState().joinRoom('room-2');
+        await vi.waitFor(() => expect(runtime.getState().connectionState).toBe('joining-room'));
+        const directory = Promise.withResolvers<GroupDirectoryPage>();
+        backend.listDirectory = () => directory.promise;
+        hidePage();
+        setVisibility('visible');
+        await vi.waitFor(() => expect(runtime.getState()).toMatchObject({ roomId: 'room-1', connectionState: 'ready' }));
+        expect(runtime.getState().error).toBe(INTERRUPTED_ROOM_CHANGE);
+        backend.joinRoom = join;
+        await runtime.getState().joinRoom('room-2');
+        directory.resolve({ entries: [], nextCursor: null });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(runtime.getState()).toMatchObject({ roomId: 'room-2', connectionState: 'ready', error: undefined });
+    });
+
+    it('still says so when the page is hidden again before it is back', async () => {
+        const runtime = await startInExpedition();
+        backend.joinRoom = () => new Promise<void>(() => undefined);
+        void runtime.getState().joinRoom('room-2');
+        await vi.waitFor(() => expect(runtime.getState().connectionState).toBe('joining-room'));
+        hidePage();
+        hidePage();
+        setVisibility('visible');
+        await vi.waitFor(() => expect(runtime.getState().error).toBe(INTERRUPTED_ROOM_CHANGE));
+    });
+
+    it('returns to the room it entered while the leave of another was unanswered', async () => {
+        const runtime = await startInExpedition();
+        const leaving = Promise.withResolvers<void>();
+        backend.leaveRoom = () => {
+            leaving.resolve();
+            return new Promise<void>(() => undefined);
+        };
+        void runtime.getState().leaveRoom();
+        await leaving.promise;
+        backend.setRooms({ rooms: [], members: [] });
+        // Its expedition is read once the leave has ended.
+        void runtime.getState().joinRoom('room-2');
+        await vi.waitFor(() => expect(runtime.getState().roomId).toBe('room-2'));
+        hidePage();
+        setVisibility('visible');
+        await vi.waitFor(() => expect(runtime.getState()).toMatchObject({ connectionState: 'connected', roomId: 'room-2' }));
+    });
+
+    it('does not return to the room it was leaving once the platform reported it as left', async () => {
+        const runtime = await startInExpedition();
+        const leaving = Promise.withResolvers<void>();
+        backend.leaveRoom = () => {
+            leaving.resolve();
+            return new Promise<void>(() => undefined);
+        };
+        void runtime.getState().leaveRoom();
+        await leaving.promise;
+        backend.setRooms({ rooms: [], members: [] });
+        hidePage();
+        setVisibility('visible');
+        await vi.waitFor(() => expect(runtime.getState().diagnostics.middlewareConnected).toBe(true));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(runtime.getState().roomId).toBeUndefined();
+    });
+
     it('stays out of a room it was leaving when the join before that leave ends meanwhile', async () => {
         const runtime = await startInExpedition();
         const hydration = Promise.withResolvers<RelicPublicSnapshot>();
@@ -459,14 +525,23 @@ describe('a Relic Hunters tab the platform disconnected', () => {
         await waitUntilBack(runtime);
     });
 
-    it('tries again when an attempt never answers', async () => {
+    it.each(['connection', 'room entry'])('tries again when its %s never answers', async (stalled) => {
         const runtime = await startInExpedition();
         vi.useFakeTimers({ shouldAdvanceTime: true });
         const start = backend.start.bind(backend);
-        backend.start = () => {
-            backend.start = start;
-            return new Promise(() => undefined);
-        };
+        const enter = backend.enterRoom;
+        if (stalled === 'connection') {
+            backend.start = () => {
+                backend.start = start;
+                return new Promise(() => undefined);
+            };
+        }
+        else {
+            backend.enterRoom = () => {
+                backend.enterRoom = enter;
+                return new Promise(() => undefined);
+            };
+        }
         hidePage();
         setVisibility('visible');
         await vi.advanceTimersByTimeAsync(29_000);

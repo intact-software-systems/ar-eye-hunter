@@ -213,7 +213,7 @@ export class RelicHuntersRuntime {
     private bootstrap: AbortController | undefined;
     private lifecycle: RallarSubscriptionScope | undefined;
     private readonly tabReturn: RelicTabReturn;
-    private leavingRoom = false;
+    private leavingRoomId: string | undefined;
     private transport: RallarSubscriptionScope | undefined;
     private roomListeners: RallarSubscriptionScope | undefined;
     private snapshotRequest = 0;
@@ -435,7 +435,7 @@ export class RelicHuntersRuntime {
 
     private invalidateConnection(): void {
         this.generation++;
-        this.leavingRoom = false;
+        this.leavingRoomId = undefined;
         this.snapshotRequest++;
         this.roomRefreshRequest++;
         this.bootstrap?.abort();
@@ -583,7 +583,7 @@ export class RelicHuntersRuntime {
     private returnPage(): RelicTabReturn.Page {
         return {
             connection: () => this.connection,
-            isLeavingRoom: () => this.leavingRoom,
+            leavingRoomId: () => this.leavingRoomId,
             showDisconnected: (disconnection) => this.showDisconnected(disconnection),
             open: (session) => {
                 this.publish({ session });
@@ -591,12 +591,12 @@ export class RelicHuntersRuntime {
             },
             isCurrent: (attempt) => this.current(attempt),
             startSession: (attempt) => this.startSession(attempt),
-            showConnection: async (attempt, started) => {
+            showConnection: async (attempt, started, error) => {
+                this.publish({ error });
                 this.installTransport(attempt);
                 await this.showConnection(attempt, started);
             },
-            blocksEntry: (state) => this.blocksEntry(state),
-            fail: (error) => this.operationFailed(error)
+            blocksEntry: (state) => this.blocksEntry(state)
         };
     }
 
@@ -956,12 +956,12 @@ export class RelicHuntersRuntime {
         joinMode: GroupJoinMode,
         directoryListing: GroupDirectoryListing | undefined
     ): Promise<GroupSnapshot | undefined> {
-        if (this.blocksRoomChange()) {
-            this.operationFailed(new Error('Use Leave expedition before creating another room.'));
+        const attempt = this.connectedAttempt();
+        if (!attempt || !this.connection.diagnostics.middlewareConnected) {
             return undefined;
         }
-        const attempt = this.attempt();
-        if (!attempt || !this.connection.diagnostics.middlewareConnected) {
+        if (this.blocksRoomChange()) {
+            this.operationFailed(new Error('Use Leave expedition before creating another room.'));
             return undefined;
         }
         if (!this.startRoomChange(attempt)) {
@@ -1060,7 +1060,7 @@ export class RelicHuntersRuntime {
             this.operationFailed(new Error('Wait for the current expedition command before leaving.'));
             return;
         }
-        this.leavingRoom = leaveRoom;
+        this.leavingRoomId = leaveRoom ? attempt.roomId : undefined;
         this.diagnose({ commandInFlight: LEAVE_IN_FLIGHT });
         try {
             await this.deps.withParticipationLock(attempt.roomId ?? '', attempt.session.sessionId, async () => {
@@ -1086,7 +1086,7 @@ export class RelicHuntersRuntime {
                 this.diagnose({ commandInFlight: undefined });
             }
             if (this.current(attempt)) {
-                this.leavingRoom = false;
+                this.leavingRoomId = undefined;
                 this.entryChanged(this.deps.roomEntry.getState());
             }
         }
