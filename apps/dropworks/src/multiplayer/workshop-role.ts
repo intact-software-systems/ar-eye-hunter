@@ -15,7 +15,7 @@ export namespace WorkshopRole {
         readonly strokes: readonly DrawingStroke[];
     }
 
-    /** Runs one operation after every operation queued before it; a thrown failure is reported, not rethrown to the queue. */
+    /** Runs one operation after every operation queued before it; a failure rejects its own promise and leaves the queue running. */
     export type Enqueue = <T>(operation: () => Promise<T>) => Promise<T>;
 
     /** The drawing a reconnect restored for this appointment and the join that reconnect announced. */
@@ -33,6 +33,8 @@ export namespace WorkshopRole {
         readonly session: { snapshot(): GroupSnapshot | undefined; };
         readonly transport: Pick<WorkshopTransport, 'sendControl' | 'sendLive'>;
         readonly enqueue: Enqueue;
+        /** Queues what this seat's own player asked for; whoever asked tells the player of its failure. */
+        readonly enqueueAction: Enqueue;
         /** The clock the seat's heartbeat runs on. */
         readonly clock: Pick<Timers, 'nowMs'>;
         readonly signal: AbortSignal;
