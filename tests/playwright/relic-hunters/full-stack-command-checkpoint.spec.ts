@@ -101,6 +101,10 @@ async function readCheckpointedReceipt(page: Page, { id }: ALMessage): Promise<C
         })
     };
     return await page.evaluate(async ({ database: name, store, key }) => {
+        // Opening a database that is not there yet would create it, empty.
+        if (!(await indexedDB.databases()).some((database) => database.name === name)) {
+            return undefined;
+        }
         const toResult = <T>(request: IDBRequest<T>): Promise<T> =>
             new Promise((resolve, reject) => {
                 request.onsuccess = () => resolve(request.result);
