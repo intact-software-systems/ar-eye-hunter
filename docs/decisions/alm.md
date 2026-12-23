@@ -525,7 +525,7 @@ sentence, or the question); its status.
 - [D467](alm/d1-d476.md#d467): The live send: A live send names `resourceId`: it is the application stream key, and a live send without one … Status: In force.
 - [D468](alm/d1-d476.md#d468): The `staged` state. Status: In force.
 - [D469](alm/d1-d476.md#d469): Opportunities, retention, selection. Status: In force; amended by D1248.
-- [D470](alm/d1-d476.md#d470): R5, scheduling and clock. Status: In force.
+- [D470](alm/d1-d476.md#d470): R5, scheduling and clock. Status: In force; amended by D1248.
 - [D471](alm/d1-d476.md#d471): The browser wiring. Status: In force.
 - [D472](alm/d1-d476.md#d472): The harness: `messages.send` gains `purpose` (`command`, `notification`, `live`; absent keeps the `toPeer` … Status: In force.
 - [D473](alm/d1-d476.md#d473): R3 and R4, proof and split. Status: In force.
