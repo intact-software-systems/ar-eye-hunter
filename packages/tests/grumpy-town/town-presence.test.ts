@@ -51,8 +51,9 @@ function readHostWaitReason(room: GroupSnapshot, seat: RoomDirectorSuccessionSea
         isConnected: () => true,
         session: () => ({ clientId: seat.principalId, sessionId: seat.sessionId }),
         rooms: { current: () => room, state: () => ({ members: [] }) },
-        director: { status: () => ({}), createRelay: () => ({ stop() {} }) }
-    } as unknown as TownMatchRoom.Dependencies['browser'];
+        director: { status: () => ({}), createRelay: () => ({ stop() {} }) },
+        rtc: { disconnectPeer() {} }
+    } as TownMatchRoom.Dependencies['browser'];
     return new TownMatchRoom({ browser, timers: createDefaultTimers() }, room.group).getView().appointmentEligibility.reason;
 }
 
