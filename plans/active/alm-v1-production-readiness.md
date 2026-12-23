@@ -2534,6 +2534,8 @@ Notes on the rows that need them:
   47322087958). As the maintainer ruled on 2026-12-05, the browser now records each failed renewal
   (`rallar.browser.server_clock.renewal_failed`: code, round trip when measured, remaining age)
   and renews at half the 30 s maximum age, so the retries have 15 s, not 10 s; the entry stays open.
+  D1199 (#1268) replaces both bounds: a good reading now lasts about 8 minutes of failed renewals. The entry stays open
+  until slow runs read it green.
   The same cell failed once more at a normal pace (#1028's observation run 47003281564, 1.82 ms/op),
   with another cause: Chromium refused the receiver's own offer to the sibling at
   `setLocalDescription` ("Fingerprint provided but no identity available"), the peer stayed
@@ -7003,6 +7005,7 @@ every option, the one taken, and what it costs if it is wrong.
   only; widen the 500 ms round-trip bound. Taken: the first. Cost if wrong: a page on a slow device
   sends a few more clock requests before it ends its connection, and if the round trip was not the
   failure the cell stays intermittent and the ledger says so.
+  Reopened by D1199 (#1268): the bounds change after all, to one limit of 1 s on the total uncertainty; to be confirmed.
 - **`checkpoint-recovery`'s reload red (G2, #1028).** Fix the two product causes here, or record
   them? Options: record the cause in the ledger and design both fixes in a slice of their own
   (Recommended); fix the receipt budget's held check here and record the RTC part; fix both here.

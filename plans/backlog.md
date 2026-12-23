@@ -1578,3 +1578,11 @@ and it has no status list.
   expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
   was not traced. A repair keeps the row's existing end on a rewrite, and starts
   with a red test.
+- Grumpy Town says nothing about a lost connection in its lobby and on the guest
+  page; in a round it does. Read in code on 2026-12-23 (D1199, #1268).
+- Dropworks shows "Waiting for the host to reconnect…" also when the player's own
+  connection is the lost one. It should name the player's own connection. Seen in
+  slow-network browser runs on 2026-12-23 (D1199, #1268).
+- A player whose network is too slow to connect reads "Remote clock request
+  exceeds the allowed round-trip time." in Dropworks. It should say that the
+  connection is too slow, in the player's words (D1199, #1268).

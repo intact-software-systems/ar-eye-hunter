@@ -5612,6 +5612,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   fast device the read released admissions that were still held). A replaced layout is dated no
   earlier than the one recorded before it, since the earliest server time can step back with a less
   precise sample; the older layout so keeps its open overlap.
+- Since D1199 a device clock that jumps ahead by the server clock's limit (1 s) or more ends the connection, because it
+  cannot be told from a device that slept; the page then rejoins.
 - Not corrected here: a player whose device is ahead by more than what is left of the presence lease
   (120 s by default) can still go silent in a game match, because the match judges the lease by the
   device's clock. That gets its own pull request. The other comparisons the search found, in the
@@ -6354,7 +6356,7 @@ option texts were the drafted options with their costs. The shortened wording sh
   longer than before. "a 429 or 503 there must still slow the pages down." While its ticket requests get
   no answer, a page now tries again after 0.5, 1 and 2 s and then every 2.5 s, each wait changed at random by up to half.
   After a try that the server answered, or that hung, the waits double up to 20 s as before. The page stops after 55
-  tries or 250 s. A page whose tries fail at once therefore goes on for up to 250 s, where it stopped after 132 s. Its
+  tries or 250 s; since D1199 its connection then ends as `reconnect-exhausted`. A page whose tries fail at once therefore goes on for up to 250 s, where it stopped after 132 s. Its
   ticket circuit breaker no longer counts a request that found no server, except the one that probes after a pause.
 - Reason, as the measurements give it: the breaker opened on the third request that got no answer and refused the next two
   tries inside the page. With 100 pages and the API process away for 5 s, in one run each, the
@@ -9073,3 +9075,46 @@ Card G, a dead tab's message, asked on its own after the six:
   so. That entry counts four runs on `main` since #885; the question counts nine, and the list of the nine was not read here.
 - Code and tests: none changed. The limits entry marked R18 in `docs/rallar-alm-limits.md`.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session, relayed by it; #1243.
+
+### D1199
+
+- Date: 2026-12-23
+- Status: Taken on the maintainer's behalf; #1268 is not merged before the maintainer has confirmed it
+- Other entries: reopens the choice taken under the overnight instruction of 2026-12-02 for G2 (#1028), "bounds
+  unchanged", which `plans/active/alm-v1-production-readiness.md` lists as to be confirmed. Adds to D1186 and D1166.
+  Leaves D1168 unchanged.
+- Question: a page refused a server time reading whose round trip was over 500 ms, let the last good one expire after
+  30 s, and then ended its own connection. A server that answered slowly, a page busy drawing and a network cut each cut a
+  player off after about 17 s in a browser. What should decide that the server's time is no longer known?
+- Options measured in trial builds: accept readings of up to 2 s, still for 30 s; keep a good reading for 5 minutes, still
+  under 500 ms; both; one limit on the total uncertainty.
+- Decision: the coordinating session on the maintainer's behalf: one limit on the total uncertainty, with the lifetime of a
+  message counted from the latest possible server time. It also ruled that the fix "may not make an outage look better to
+  the code and worse to the player".
+- As built:
+  - A reading's uncertainty is its round trip, the drift since (2 ms a second) and any time the device slept unmeasured.
+    The page uses what its two tightest readings both allow. Its clock ends when that is wider than 1 s. After a 40 ms
+    reading that takes about 8 minutes of answers that are all too slow.
+  - A message is dated at the earliest possible server time and its lifetime starts at the latest possible one. No check
+    of a deadline changed. A deadline can lie later than before, by the sender's uncertainty.
+  - The old 30 s also ended pages whose connection was gone, and three things took that over. A page that gives up
+    reconnecting ends its connection as `reconnect-exhausted`. A socket that is open but dead is closed 11.5 to 26.5 s
+    after its path died, once four clock requests in a row met silence. AR Eye Hunter and Relic Hunters show their
+    reconnecting text once the socket has been closed for 7 s.
+- Why 1 s and not 2 s: a receiver judges a deadline at its latest possible server time, so a page less certain than a
+  message's lifetime drops it. In Dropworks, whose control messages live 1 s (D1168), a player at a round trip of 1000 or
+  1500 ms stayed connected under 2 s, dropped every such message, and the game never started. Under 1 s that player is
+  refused at the start with an error, and 600 and 900 ms play a whole drop. One run each.
+- Costs: a page whose round trip is always about 1 s or more cannot connect. A device clock set back by the limit or more
+  and then corrected ends the connection once. A server outage of 2 to 4 minutes ends a match that still runs over RTC,
+  where it ended after about 30 s before.
+- Not detected: a path on which the server's frames still arrive and the page's own do not get out.
+- Code and tests: `packages/shared-web/browser/connection/server-clock/`,
+  `packages/shared-web/browser/session/is-lost-connection-end.ts`,
+  `packages/shared-web/browser/session/session-connection-lifecycle.ts`,
+  `packages/shared/websocket/json-web-socket-client.ts`, `packages/shared-react/disconnection/use-long-reconnect.ts`;
+  `packages/tests/shared-web/connection/slow-clock-answers.test.ts`,
+  `packages/tests/shared-web/connection/silent-socket.test.ts`,
+  `packages/tests/shared-web/messages/browser-message-wide-clock-deadline.test.ts`,
+  `packages/tests/shared-react/disconnection/use-long-reconnect.test.ts`.
+- Source: the coordinating session, 2026-12-22 and 2026-12-23; #1268.
