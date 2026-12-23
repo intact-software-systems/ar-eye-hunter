@@ -31,7 +31,7 @@ export class TownMatchRecoveryWindow {
     status(observation: TownMatchRecoveryWindow.Observation) {
         const { match, available, authorityAligned, recoveryRequired, now } = observation;
         const interruption = match && this.interruptedMatch?.matchId === match.matchId
-            ? 'Round interrupted: recovery could not be confirmed. Your last confirmed points are preserved.'
+            ? 'Round interrupted: recovery could not be confirmed. Points count up to the last moment every player confirmed.'
             : undefined;
         const stalled = this.lastActiveCommit !== undefined && this.lastActiveCommit.matchId === match?.matchId &&
             now - this.lastActiveCommit.at >= TOWN_MATCH_CHECKPOINT_LEAD_MS;

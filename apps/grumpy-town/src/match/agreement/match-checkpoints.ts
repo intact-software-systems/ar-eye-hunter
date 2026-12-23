@@ -142,6 +142,9 @@ export class TownMatchCheckpoints {
         if (authority.epoch === this.authority.epoch && sameRoster(authority.members, this.authority.members)) {
             return Either.ofRight(false);
         }
+        // Only a host the others could not reach is replaced, whatever it still confirmed to itself meanwhile.
+        this.resynchronizing ||= this.authority.sessionId === this.localSessionId &&
+            authority.sessionId !== this.localSessionId;
         this.authority = authority;
         this.retainPendingProposal();
         this.recoverySessions.clear();
