@@ -3,6 +3,7 @@ import { useEffect, useState, type SubmitEvent } from 'react';
 import { isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import { ActiveLobby } from './active-lobby.tsx';
 import {
     enterGameNight,
     gameNightFailure,
@@ -12,7 +13,6 @@ import {
     type GameNightEntry
 } from './event.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
-import { OrganizerControls } from './organizer-controls.tsx';
 import './lobby.css';
 
 export function Lobby({ link }: { readonly link: string; }) {
@@ -115,49 +115,5 @@ function Welcome({ entry, signal, entered }: WelcomeProps) {
             {error && <p role="alert">{error}</p>}
             <button className="primary" disabled={busy}>{entry.kind === 'host' ? 'Create' : 'Join'}</button>
         </form>
-    );
-}
-
-function ActiveLobby({ event, visit }: Extract<GameNightEntry, { kind: 'active'; }>) {
-    const [state, setState] = useState(event.getState());
-    useEffect(() => event.onChange(setState), [event]);
-    const { view, error, busy, retryPending } = state;
-    const open = !!view && !view.closed;
-
-    return (
-        <>
-            <h1>Game Night lobby</h1>
-            {view?.closed ? <p role="status">Game Night is closed.</p> : view && (
-                <>
-                    <p>
-                        Welcome, <bdi>{visit.displayName}</bdi>.{' '}
-                        {view.isOrganizer ? 'You are hosting.' : 'You joined as a guest.'}
-                    </p>
-                    {view.courts.map((court, index) => (
-                        <div key={court.groupId} className="night-table">
-                            <span>Table {index + 1} · Checkers</span>
-                            <span>{court.capacity - court.availableSeats} of {court.capacity} seats taken</span>
-                        </div>
-                    ))}
-                </>
-            )}
-            <OrganizerControls
-                event={event}
-                visit={visit}
-                busy={busy}
-                retryPending={retryPending}
-                visible={open && view.isOrganizer}
-            />
-            {open && (
-                <p>Your place stays reserved while you’re away. Return from the library or reopen your invitation.</p>
-            )}
-            {!view && (
-                <p role="alert">
-                    Game Night is closed or your access has ended. Check your connection and reopen your invitation.
-                </p>
-            )}
-            {view && error && <p role="alert">Could not complete the action. Check your connection.</p>}
-            <button onClick={() => gameNightNavigation.returnToLibrary(open)}>Back to library</button>
-        </>
     );
 }

@@ -5,10 +5,25 @@ import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api
 import { createDefaultBackgroundTimers } from '../../../packages/shared/resilience/timers.ts';
 import { startRepeating } from '../../../packages/shared/resilience/timing/start-repeating.ts';
 
+import { EventCourts } from './event-courts.ts';
 import { GameNight } from './game-night.ts';
 import { Offers } from './offers.ts';
 import { Room } from './room.ts';
 import { verifyPlayer } from './verify-player.ts';
+
+interface RoomConnection {
+    readonly target: string;
+    readonly ws: WebSocket;
+    readonly rooms: Map<string, Room>;
+    readonly credentials: ApiJsonValue;
+}
+
+interface TableServices {
+    readonly target: string;
+    readonly rooms: Map<string, Room>;
+    readonly offers: Offers;
+    readonly courts: EventCourts;
+}
 
 export function attachTables(server: HttpServer | null, target: string) {
     if (!server) {
@@ -17,14 +32,22 @@ export function attachTables(server: HttpServer | null, target: string) {
     const sockets = new WebSocketServer({ noServer: true, maxPayload: 16384 });
     const rooms = new Map<string, Room>();
     const offers = new Offers();
+    const courts = new EventCourts({
+        target,
+        timers: createDefaultBackgroundTimers(),
+        newMatchId: () => crypto.randomUUID()
+    });
+    const services = { target, rooms, offers, courts };
     server.on('close', () => {
         for (const room of rooms.values()) {
             room.end();
         }
+        courts.end();
         sockets.close();
     });
     server.on('upgrade', (request, socket, head) => {
-        if (request.url !== '/table-play' && request.url !== '/table-offers') {
+        const path = request.url;
+        if (path !== '/table-play' && path !== '/table-offers' && path !== '/table-round') {
             return;
         }
         const origin = URL.parse(request.headers.origin ?? '');
@@ -32,46 +55,60 @@ export function attachTables(server: HttpServer | null, target: string) {
             return socket.destroy();
         }
         sockets.handleUpgrade(request, socket, head, (ws) => {
-            ws.on('error', () => ws.terminate());
-            const timeout = setTimeout(() => ws.terminate(), 10000);
-            ws.once('close', () => clearTimeout(timeout));
-            ws.once('message', async (frame) => {
-                try {
-                    if (request.url === '/table-offers') {
-                        const response = await offers.respond(target, frame.toString());
-                        if (ws.readyState === WebSocket.OPEN) {
-                            ws.send(JSON.stringify(response));
-                            ws.close();
-                        }
-                        return;
-                    }
-                    const credentials: ApiJsonValue = JSON.parse(frame.toString());
-                    const player = await verifyPlayer(target, credentials);
-                    if (ws.readyState !== WebSocket.OPEN) {
-                        return;
-                    }
-                    if (!player) {
-                        return ws.close(4001);
-                    }
-                    let room = rooms.get(player.groupId);
-                    if (!room) {
-                        if (isApiJsonObject(credentials) && credentials.reconnect === true) {
-                            return ws.close(4004);
-                        }
-                        const night = new GameNight(player);
-                        room = new Room({ night, target, player, remove: () => rooms.delete(player.groupId) });
-                        rooms.set(player.groupId, room);
-                    }
-                    startHeartbeat(ws);
-                    room.connect({ socket: ws, player, credentials });
-                    clearTimeout(timeout);
-                }
-                catch (error) {
-                    ws.close(error instanceof RangeError ? 4003 : 4002);
-                }
-            });
+            openTableSocket(ws, path, services);
         });
     });
+}
+
+function openTableSocket(ws: WebSocket, path: string, { target, rooms, offers, courts }: TableServices) {
+    ws.on('error', () => ws.terminate());
+    const timeout = setTimeout(() => ws.terminate(), 10000);
+    ws.once('close', () => clearTimeout(timeout));
+    ws.once('message', async (frame) => {
+        try {
+            if (path === '/table-offers') {
+                const response = await offers.respond(target, frame.toString());
+                if (ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify(response));
+                    ws.close();
+                }
+                return;
+            }
+            const credentials: ApiJsonValue = JSON.parse(frame.toString());
+            if (path === '/table-round') {
+                startHeartbeat(ws);
+                await courts.connect(ws, credentials);
+            }
+            else {
+                await connectRoom({ target, ws, rooms, credentials });
+            }
+            clearTimeout(timeout);
+        }
+        catch (error) {
+            ws.close(error instanceof RangeError ? 4003 : 4002);
+        }
+    });
+}
+
+async function connectRoom({ target, ws, rooms, credentials }: RoomConnection) {
+    const player = await verifyPlayer(target, credentials);
+    if (ws.readyState !== WebSocket.OPEN) {
+        return;
+    }
+    if (!player) {
+        return ws.close(4001);
+    }
+    let room = rooms.get(player.groupId);
+    if (!room) {
+        if (isApiJsonObject(credentials) && credentials.reconnect === true) {
+            return ws.close(4004);
+        }
+        const night = new GameNight(player);
+        room = new Room({ night, target, player, remove: () => rooms.delete(player.groupId) });
+        rooms.set(player.groupId, room);
+    }
+    startHeartbeat(ws);
+    room.connect({ socket: ws, player, credentials });
 }
 
 function startHeartbeat(socket: WebSocket) {

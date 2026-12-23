@@ -1,6 +1,9 @@
-import { Either } from '@shared/resilience/Either.ts';
+import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
+import { checkersGame } from '../games.ts';
+import type { TableRules } from '../table-match.ts';
 import { boardAfterPath, capturePaths, destinations, files, isKing, rank, sideOf } from './movement.ts';
+
 export type Piece = 'red' | 'redKing' | 'ivory' | 'ivoryKing';
 export type Side = 0 | 1;
 export type Board = Readonly<Record<string, Piece | undefined>>;
@@ -11,6 +14,13 @@ export interface Position {
     readonly occurrences: Readonly<Record<string, number>>;
     readonly result?: { readonly winner: Side | 'draw'; readonly reason: string; };
 }
+
+export const checkers: TableRules<Position, readonly string[]> = {
+    ...checkersGame,
+    initial: () => createPosition(),
+    apply: applyTurn,
+    describe: (path) => path.join('–')
+};
 
 export function createPosition(board: Board = initialBoard(), side: Side = 0): Position {
     const position: Position = { board: { ...board }, side, quiet: 0, occurrences: { [positionKey(board, side)]: 1 } };

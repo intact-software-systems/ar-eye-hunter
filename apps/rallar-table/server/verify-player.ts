@@ -15,21 +15,23 @@ export interface VerifiedPlayer {
     readonly count: number;
 }
 
-class StateReadThrottled extends Error {}
-
-// A burst of moves can exhaust the State API read budget without revoking the player.
-// Retry the pair together so a delayed group read never reuses an earlier session check.
-const verification = TryWithPolicy.defaults()
-    .maxAttempts(4)
-    .retryIntervalMsecs(500)
-    .maxElapsedMsecs(5000)
-    .retryIf((cause) => cause instanceof StateReadThrottled);
-
 export interface TableCredentials {
     readonly principalId: string;
     readonly sessionId: string;
     readonly request: RequestInit;
 }
+
+export const workspace = `/apps/${scope.applicationId}/workspaces/${scope.workspaceId}`;
+
+class StateReadThrottled extends Error {}
+
+// A burst of moves can exhaust the State API read budget without revoking the player.
+// Retry the pair together so a delayed group read never reuses an earlier session check.
+export const verification = TryWithPolicy.defaults()
+    .maxAttempts(4)
+    .retryIntervalMsecs(500)
+    .maxElapsedMsecs(5000)
+    .retryIf((cause) => cause instanceof StateReadThrottled);
 
 export function readCredentials(input: ApiJsonValue): TableCredentials | undefined {
     if (!isApiJsonObject(input)) {
@@ -50,8 +52,6 @@ export function readCredentials(input: ApiJsonValue): TableCredentials | undefin
     };
     return { principalId, sessionId, request };
 }
-
-const workspace = `/apps/${scope.applicationId}/workspaces/${scope.workspaceId}`;
 
 // The party reader authenticates the bearer even before a guest has a room.
 export async function verifyAccount(target: string, principalId: string, request: RequestInit) {
@@ -77,25 +77,19 @@ export async function verifySeat(target: string, groupId: string, credentials: T
     if (!validateRallarRouteId(groupId).ok) {
         return;
     }
-    const { principalId, sessionId, request } = credentials;
+    const { principalId } = credentials;
     const path = target + '/api/state' + workspace + '/groups/' + encodeURIComponent(groupId);
     try {
-        const snapshot = await verification.run(() => readSeatSnapshot(path, request, sessionId));
+        const snapshot = await verification.run(() => readSeatSnapshot(path, groupId, credentials));
         if (!snapshot) {
             return;
         }
         const { group } = snapshot;
         const { gameId, rulesVersion, playerCount } = group.metadata;
-        const now = Date.now();
         if (
-            group.groupId !== groupId || group.expiresAtEpochMs !== null && group.expiresAtEpochMs <= now ||
             typeof gameId !== 'string' || typeof rulesVersion !== 'number' || typeof playerCount !== 'number' ||
             group.maxMembers !== playerCount || group.maxSessionsPerMember !== 1
         ) {
-            return;
-        }
-        const participants = readTableParticipants(snapshot, now);
-        if (!participants.some((player) => player.principalId === principalId && player.sessionId === sessionId)) {
             return;
         }
         const player: VerifiedPlayer = {
@@ -114,13 +108,19 @@ export async function verifySeat(target: string, groupId: string, credentials: T
     }
 }
 
-async function readSeatSnapshot(path: string, request: RequestInit, sessionId: string) {
+async function readSeatSnapshot(path: string, groupId: string, credentials: TableCredentials) {
+    const { request, sessionId } = credentials;
     // Unlike the group read, this route always requires the issued session, including in development.
     const identity = await readState(path + '/sessions/' + encodeURIComponent(sessionId) + '/subscriptions', request);
     await identity.body?.cancel();
     if (identity.status !== 200) {
         return;
     }
+    return readActivePlayer(path, groupId, credentials);
+}
+
+export async function readActivePlayer(path: string, groupId: string, credentials: TableCredentials) {
+    const { request, principalId, sessionId } = credentials;
     const response = await readState(path, request);
     if (response.status !== 200 || response.headers.get('Rallar-State-Source') !== 'durable') {
         await response.body?.cancel();
@@ -134,10 +134,19 @@ async function readSeatSnapshot(path: string, request: RequestInit, sessionId: s
     ) {
         return;
     }
+    const { group } = snapshot;
+    const now = Date.now();
+    if (group.groupId !== groupId || group.expiresAtEpochMs !== null && group.expiresAtEpochMs <= now) {
+        return;
+    }
+    const participants = readTableParticipants(snapshot, now);
+    if (!participants.some((player) => player.principalId === principalId && player.sessionId === sessionId)) {
+        return;
+    }
     return snapshot;
 }
 
-async function readState(path: string, request: RequestInit) {
+export async function readState(path: string, request: RequestInit) {
     const response = await fetch(path, request);
     if (response.status === 429) {
         await response.body?.cancel();

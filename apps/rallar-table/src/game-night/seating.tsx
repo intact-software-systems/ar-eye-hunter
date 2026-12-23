@@ -1,0 +1,140 @@
+import { useEffect, useState } from 'react';
+
+import { rallar } from '@shared-web/browser/rallar.ts';
+import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
+import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
+
+export interface EventActions {
+    readonly disabled: boolean;
+    act(label: string, command: RallarRoomEvent.Action): void;
+}
+
+interface SeatingProps extends EventActions {
+    readonly view: RoomEvent.View;
+    readonly event: RallarRoomEvent;
+    readonly playing: boolean;
+    takeSeat(): void;
+}
+
+export function Seating(props: SeatingProps) {
+    const { view, disabled, act, takeSeat, playing } = props;
+    if (view.offer) {
+        if (view.offer.deadline === null) {
+            return playing
+                ? null
+                : <button className="primary" disabled={disabled} onClick={takeSeat}>Resume seat</button>;
+        }
+        return <SeatOffer {...props} offer={view.offer} deadline={view.offer.deadline} />;
+    }
+    if (view.queue) {
+        return (
+            <div className="night-actions">
+                <span role="status">Waiting for a seat</span>
+                <button disabled={disabled} onClick={() => act('leaving the queue', { action: 'leave-queue' })}>
+                    Leave queue
+                </button>
+            </div>
+        );
+    }
+    return (
+        <div className="night-actions">
+            {view.lastExpiredOffer && <span role="status">Your offer expired. You can queue again.</span>}
+            <button
+                className="primary"
+                disabled={disabled}
+                onClick={() =>
+                    act('joining the queue', {
+                        action: 'propose',
+                        partyId: crypto.randomUUID(),
+                        players: [view.principalId]
+                    })}
+            >
+                Play next
+            </button>
+        </div>
+    );
+}
+
+interface SeatOfferProps extends SeatingProps {
+    readonly offer: RoomEvent.Offer;
+    readonly deadline: number;
+}
+
+function SeatOffer({ view, offer, deadline, event, takeSeat, act, disabled }: SeatOfferProps) {
+    const [now, setNow] = useState(() => rallar.deadlineAfter(0));
+    useEffect(() => {
+        const stop = startRepeating({
+            timers: createDefaultTimers(),
+            firstRun: 'after-interval',
+            intervalMs: 1000,
+            run() {
+                const time = rallar.deadlineAfter(0);
+                setNow(time);
+                if (time !== undefined && time >= deadline) {
+                    stop();
+                    void event.refresh();
+                }
+            }
+        });
+        return stop;
+    }, [deadline, event]);
+    const { groupId, occurrence, partyId, offerRevision } = offer;
+    const table = view.courts.findIndex((c) => c.groupId === groupId) + 1;
+    return (
+        <div className="night-offer">
+            <span role="status">Your seat is ready at Table {table}</span>
+            <span role="timer">
+                {now === undefined
+                    ? 'Waiting for server time'
+                    : Math.max(0, Math.ceil((deadline - now) / 1000)) + 's remaining'}
+            </span>
+            <div className="night-actions">
+                <button className="primary" disabled={disabled} onClick={takeSeat}>Take seat</button>
+                <button
+                    disabled={disabled}
+                    onClick={() =>
+                        act('declining the seat', {
+                            action: 'decline-offer',
+                            groupId,
+                            occurrence,
+                            partyId,
+                            offerRevision
+                        })}
+                >
+                    Decline
+                </button>
+            </div>
+        </div>
+    );
+}
+
+interface ReleaseProps extends EventActions {
+    readonly court: RoomEvent.View['courts'][number];
+}
+
+export function ReleaseTable({ court, disabled, act }: ReleaseProps) {
+    const [confirm, ask] = useState(false);
+    if (!confirm) {
+        return <button disabled={disabled} onClick={() => ask(true)}>Release table</button>;
+    }
+    function release() {
+        ask(false);
+        act('releasing the table', {
+            action: 'release',
+            groupId: court.groupId,
+            occurrence: court.occurrence,
+            requeue: false
+        });
+    }
+    return (
+        <div>
+            <p>Give the table to the next pair? This ends any unfinished round without a winner.</p>
+            <div className="night-actions">
+                <button disabled={disabled} onClick={release}>Confirm release</button>
+                <button onClick={() => ask(false)}>Cancel</button>
+            </div>
+        </div>
+    );
+}

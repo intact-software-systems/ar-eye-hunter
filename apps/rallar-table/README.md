@@ -53,6 +53,15 @@ and tap **Join**. The link admits anyone who has it, so share it privately. Keep
 hosting browser available. **Back to library** reserves your place and lets you resume
 in that tab. The host can remove a participant or close the evening.
 
+Choose **Play next**, then **Take seat** before the offer expires. **Watch** leaves
+your place in the queue intact. Use **Resume seat** after a reload. **Leave round**
+interrupts play without a winner. The host can release even a partially filled table.
+Each release starts a fresh round for the next pair.
+
+Route WebSocket upgrades for `/table-round` to the same Table instance throughout the
+evening. The referee keeps positions in memory. If it restarts, release affected tables
+before resuming play. A new browser connection cannot recover a lost position.
+
 The development API allows six people and up to two tables. Set `TABLE_GAME_NIGHT_API=false`
 when launching that API to exercise disabled hosting. Other deployments must explicitly include
 `"rallar-table":{"workspaceId":"default","defaultCapacity":6,"maximumCapacity":6,"maximumCourts":2}` in their

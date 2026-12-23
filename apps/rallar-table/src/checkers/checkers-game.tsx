@@ -1,15 +1,9 @@
 import { GameSetup, type SetupProps } from '../game-setup.tsx';
-import { checkersGame } from '../games.ts';
-import type { TableRules } from '../table-match.ts';
 import { CheckersBoard } from './checkers-board.tsx';
-import { applyTurn, createPosition, type Position } from './checkers.ts';
-export const checkers: TableRules<Position, readonly string[]> = {
-    ...checkersGame,
-    initial: () => createPosition(),
-    apply: applyTurn,
-    describe: (path) => path.join('–')
-};
+import { checkers } from './checkers.ts';
+
 export const colours = ['Red', 'Ivory'] as const;
+
 function createWorker() {
     return new Worker(new URL('./computer.worker.ts', import.meta.url), { type: 'module' });
 }

@@ -6,6 +6,8 @@ import {
 
 import { checkersTitle, register } from '../players.ts';
 
+import { copyInvitation, createGameNight, expectVisitor, join, openInvitation } from './guest-lobby.ts';
+
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 
 if (process.env.TABLE_GAME_NIGHT_API === 'false') {
@@ -301,45 +303,6 @@ test('a malformed Game Night invitation never opens friend sign-in', async ({ pa
     await returnToLibrary(page);
 });
 
-async function createGameNight(page: Page) {
-    await page.goto('/');
-    const host = page.getByRole('button', { name: 'Host Game Night' });
-    await expect(host).toBeVisible();
-    await host.click();
-    await page.getByLabel('Display name').fill('Alex');
-    await page.getByRole('button', { name: /^Create/ }).click();
-}
-
-async function copyInvitation(page: Page) {
-    await page.evaluate(() => {
-        let copied = '';
-        Object.defineProperty(navigator, 'clipboard', {
-            value: {
-                writeText: async (text: string) => {
-                    copied = text;
-                },
-                readText: async () => copied
-            }
-        });
-    });
-    await page.getByRole('button', { name: 'Copy link' }).click();
-    const link = await page.evaluate(() => navigator.clipboard.readText());
-    const url = new URL(link);
-    expect(url.origin === new URL(page.url()).origin && url.pathname === '/' && url.search === '').toBe(true);
-    expect(url.hash.startsWith('#rallar-event?')).toBe(true);
-    const fields = new URLSearchParams(url.hash.split('?')[1]);
-    expect(fields.size === 4 && ['applicationId', 'groupId', 'invite', 'workspaceId'].every((key) => fields.has(key)))
-        .toBe(true);
-    return link;
-}
-
-async function openInvitation(page: Page, link: string) {
-    await page.goto('about:blank');
-    await page.evaluate((invitation) => location.replace(invitation), link);
-    await expect(page.getByRole('main')).toBeVisible();
-    expect(new URL(page.url()).hash === '').toBe(true);
-}
-
 async function scanInvitation(page: Page, qr: Buffer) {
     await page.goto('/');
     await page.evaluate(async (src) => {
@@ -364,20 +327,6 @@ async function scanInvitation(page: Page, qr: Buffer) {
         Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: camera });
     }, 'data:image/png;base64,' + qr.toString('base64'));
     await page.getByRole('button', { name: 'Scan QR code' }).click();
-}
-
-async function join(page: Page, name: string) {
-    await page.getByLabel('Display name').fill(name);
-    await expect(page.getByLabel('Password')).toBeHidden();
-    await page.getByRole('button', { name: 'Join', exact: true }).click();
-}
-
-async function expectVisitor(page: Page) {
-    await expect(page.getByRole('heading', { name: 'Game Night lobby' })).toBeVisible();
-    await expect(page.getByText(/Table 1.*Checkers/)).toBeVisible();
-    await expect(page.getByRole('list', { name: 'Participants' })).toBeHidden();
-    await expect(page.getByRole('button', { name: /Close Game Night|Release|Transfer host|Remove / })).toBeHidden();
-    await expect(page.getByRole('button', { name: 'Back to library' })).toBeVisible();
 }
 
 async function expectPrivateInvitation(page: Page, link: string) {

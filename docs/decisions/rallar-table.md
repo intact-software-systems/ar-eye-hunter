@@ -317,3 +317,19 @@
 - Code and tests: `apps/rallar-table/local-api.ts`, `apps/api-v1/src/configuration/read-api-v1-configuration-environment.ts`,
   `apps/api-v1/test/configuration/guest-event-environment.test.ts`
 - Source: [Game Night](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
+
+### RT20
+
+- Date: 2026-12-23
+- Status: In force
+- Question: Who runs a guest round while the organizer watches and waits in the queue?
+- Options: Appoint a seated browser, require account play or run the existing rules in the Table server.
+- Decision: Rallar owns the event, offers and court occupancy. A single Table instance runs each round in memory.
+  Verify current event access for public projections and require a claimed offer and active court membership for moves.
+  Scope rounds to the lobby, court and occurrence. Check match identity and revision for actions.
+- Reason: The private court refused a queued watcher. The private event read worked for both lobby and seated guests.
+  This leaves account verification intact for friend games. A disconnected player can resume while the referee lives.
+  Release an interrupted table without awarding a winner. A process restart loses the position.
+- Code and tests: `apps/rallar-table/server/verify-round.ts`, `apps/rallar-table/server/table-round.ts`,
+  `apps/rallar-table/tests/game-night-round.test.ts`, `apps/rallar-table/browser/game-night/rotation.spec.ts`
+- Source: [Game Night](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)

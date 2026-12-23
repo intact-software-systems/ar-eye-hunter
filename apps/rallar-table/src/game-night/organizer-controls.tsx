@@ -6,39 +6,30 @@ import { toGameNightLink } from '../read-invitation.ts';
 import { GameNightShare } from '../table-invitation.tsx';
 import { followMembers, type GameNightVisit } from './event.ts';
 
-interface OrganizerControlsProps {
+import type { EventActions } from './seating.tsx';
+interface OrganizerControlsProps extends EventActions {
     readonly event: RallarRoomEvent;
     readonly visit: GameNightVisit;
-    readonly busy: boolean;
-    readonly retryPending: boolean;
     readonly visible: boolean;
 }
 
-export function OrganizerControls({ event, visit, busy, retryPending, visible }: OrganizerControlsProps) {
-    // A failed refresh hides host controls without clearing the event's pending operation.
-    const [pending, setPending] = useState('');
+export function OrganizerControls({ event, visit, act, disabled, visible }: OrganizerControlsProps) {
     if (!visible) {
         return null;
     }
     function remove(principalId: string, displayName: string) {
-        setPending('removing ' + displayName);
-        void event.act({ action: 'remove', targetId: principalId });
     }
 
     function close() {
-        setPending('closing Game Night');
-        void event.act({ action: 'close' });
     }
 
     return (
         <>
-            <fieldset disabled={busy || retryPending}>
+            <fieldset disabled={disabled}>
                 <Participants event={event} visit={visit} remove={remove} />
                 <GameNightShare link={toGameNightLink(visit)} />
                 <CloseGameNight close={close} />
             </fieldset>
-            {busy && <p role="status">Pending: {pending}</p>}
-            {retryPending && <button disabled={busy} onClick={() => event.retry()}>Retry {pending}</button>}
         </>
     );
 }

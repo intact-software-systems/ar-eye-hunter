@@ -59,7 +59,7 @@ export function GameTable(props: GameTableProps) {
     );
 }
 
-function History({ match }: Pick<GameTableProps, 'match'>) {
+export function History({ match }: Pick<GameTableProps, 'match'>) {
     const moves = useRef<HTMLOListElement>(null);
     useLayoutEffect(() => {
         const list = moves.current;
@@ -73,7 +73,7 @@ function History({ match }: Pick<GameTableProps, 'match'>) {
             <h2>Moves</h2>
             {match.history.length
                 ? (
-                    <ol ref={moves}>
+                    <ol ref={moves} aria-label="Moves">
                         {match.history.map((move, index) => <li key={index}>{move}</li>)}
                     </ol>
                 )

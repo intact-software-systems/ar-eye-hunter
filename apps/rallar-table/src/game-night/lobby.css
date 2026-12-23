@@ -44,3 +44,25 @@
 .night > p {
     margin-block:10px;
 }
+.night-actions, .round-status, .night-offer {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    margin-block: 12px;
+}
+.night-actions .primary { margin: 0; }
+.night-offer {
+    padding: 16px;
+    border: 1px solid var(--accent);
+    background: #fff7dd;
+    border-radius: 12px;
+}
+.night-offer .night-actions { width: 100%; margin: 0; }
+.night-round .play { margin: 16px 0 25px; }
+.night-round .history { margin: 18px 0; }
+.night-round .history li { display: list-item; min-height: 0; }
+.night-round button + button:not(.squares button) { margin-left: 6px; }
+.round-status { font-weight: 600; }
+.round-status strong { font-size: 1rem; }
