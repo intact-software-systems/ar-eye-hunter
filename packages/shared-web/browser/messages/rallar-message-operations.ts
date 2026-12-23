@@ -89,8 +89,10 @@ export interface RallarMessagesOperations {
      * backpressure are kept per carrier. No sample is an absent estimate (`undefined` for a WS mode, the WS first
      * answer and a share, no entry over RTC), never a figure, and a latency or a share with no sample for 60 s is
      * absent again while the counts stay. A resend ends a message's sampling, so a latency above the receipt timeout
-     * in force is never sampled: read an estimate's `lastSampleAgeMs` with the retransmitted share. No policy reads
-     * the estimates, nothing of them is in `readUsage()`, and the page sends none to the server.
+     * in force is never sampled: read an estimate's `lastSampleAgeMs` with the retransmitted share. That share is
+     * over messages, at most one sample each: a 1 when a receipt wait first resends the message, or a 0 when its
+     * receipt completes with no resend before it. No policy reads the estimates, nothing of them is in
+     * `readUsage()`, and the page sends none to the server.
      */
     readLinkEstimateDiagnostics(): ALOutboundLinkEstimates.Figures;
 }

@@ -1733,7 +1733,9 @@ still counted in loss and backpressure. Over WS a dispatch is one copy, and a `n
 same identity is timed from the `sent` that follows. These are not samples: an acknowledgement that confirms nobody
 new (a WS `admitted` or `timed-out` receipt, a completion after a re-plan), one for a message this connect did not see
 dispatched, and an attempt that awaits no receipt at all (a best-effort send, a control). A sample that would be
-negative or not finite is counted in `unrecordedSamples` and never estimated.
+negative or not finite is counted in `unrecordedSamples` and never estimated. The count is of refused samples and not
+of acknowledgements: one WS acknowledgement can refuse two, its mode's sample and the first answer, and one RTC
+acknowledgement refuses one for each peer it newly confirms.
 
 Over WS there is one more latency, `ws.firstAnswerLatency`: the time from a message's first `sent` to the first
 `acknowledgement` of it, whatever that confirms, before any resend. For a `receiver` or `leader` send it is the
@@ -1752,16 +1754,26 @@ The two instants of a sample are read from the page's monotonic clock, which the
 the settlements' `atMs`. `atMs` is the estimate of the server's clock: it carries the round trip of the clock sample it
 was calibrated from and steps at each renewal, so a difference of two of them is not an elapsed time. No figure
 depends on a clock the estimator reads: its owner passes the instant of each observation and of each read, so the same
-observations give the same figures.
+observations give the same figures. The browser sink passes finite instants alone. A settlement its clock stamps with
+no finite instant is handed on and not recorded, since a record opened at such an instant would never age; a read
+its clock gives no finite instant for is taken at the last finite instant the clock stated, 0 before any. An age is
+never negative: an estimate read at an instant before its last sample reads `lastSampleAgeMs` 0. A measurement that
+fails is dropped and the event still handed on; the sink reports the first such failure of a connect to
+`console.error` and no later one.
 
 Loss and backpressure are per carrier, since a resend names no mode and no peer. `loss` counts messages:
-`firstAttemptReceipts`, those whose first newly confirming acknowledgement came before any resend;
-`retransmittedMessages`, those a receipt wait resent when its window ended (the ACK timeout's repair hint or the
-first-hop wait's resend), each counted once; and `receiptExhaustedMessages`, those whose receipt ended
-`receipt-exhausted` with cause `budget` (`hop-refused` is a refusal and is not counted). A repair a peer asked for, a
-`not-yet-in-sync` retry and a queue row claimed again end the message's latency samples and are not loss. An attempt
-with no receipt is never loss. `retransmittedShare` is the smoothed mean of 1 for each retransmitted message and 0 for
-each first-attempt receipt; a message that got part of its receipt before its resend gives both. `backpressure` counts
+`firstAttemptCompletions`, those whose receipt completed (an acknowledgement with `complete: true`) with no resend of
+any kind before it, counted at that completion; `retransmittedMessages`, those a receipt wait resent when its window
+ended (the ACK timeout's repair hint or the first-hop wait's resend), each counted once, at its first such resend; and
+`receiptExhaustedMessages`, those whose receipt ended `receipt-exhausted` with cause `budget` (`hop-refused` is a
+refusal and is not counted). A repair a peer asked for, a `not-yet-in-sync` retry and a queue row claimed again end
+the message's latency samples and are not loss; a receipt that completes after one of them is not a first-attempt
+completion either. An attempt with no receipt is never loss. `retransmittedShare` is over messages, and each message
+gives it at most one sample: a 1 at the resend that counts it in `retransmittedMessages`, or a 0 at the completion
+that counts it in `firstAttemptCompletions`. A message that got part of its receipt before a receipt wait resent it
+gives the 1 alone. A message that is neither gives no sample: one a receipt wait never resent whose receipt never
+completes. That is a WS `receiver` or `leader` send whose receipt the server ends `timed-out`, which the runtime
+states as an `acknowledgement` with `complete: false`, and a message let go by age or by the cap. `backpressure` counts
 `firstSends`, the messages whose first dispatch settled `sent`, and `deferredFirstSends`, those of them the carrier
 deferred at least once before that (a `congestion` diagnostic with action `defer`); `deferredShare` is the smoothed
 mean of 1 for each deferred first send and 0 for each other. How long a deferral lasted is the congestion episodes'
@@ -1782,13 +1794,16 @@ until a settlement its runtime states ends it there: a complete acknowledgement,
 runtime states only `attempt-started` and `attempt-settled` for it, on the immediate and on the dequeue path; the
 receipt a carrier tracks is in its enqueue result, and the browser states the `admission` that carries it behind the
 estimator's sinks. The strategy's `carrier-fallback` and `attempts-exhausted` are stated there too, and a hand-over
-states no settlement at all. So a record is also let go by age: one opened more than
+states no settlement at all. A WS receipt the server ends `timed-out` does not end the record either: the runtime
+states it as an `acknowledgement` with `complete: false`, which the estimator cannot tell from a receipt that still
+waits. So a record is also let go by age: one opened more than
 `AL_LINK_ESTIMATE_OPEN_MESSAGE_MAX_AGE_MS` (60 s) ago is released, uncounted, and what its message does after that is
 not seen. Sixty seconds is twice the 30 s a `command` or `notification` channel's message lives by default and the
 default freshness bound of a `fresh-until` message; a message with a longer deadline gives no sample, and no resend
-or exhaustion count, after its first 60 s. That is what ends the record of a best-effort send and of an RTC leg handed
-over to WS for another reason than a spent receipt. The records are capped at `AL_LINK_ESTIMATE_MAX_OPEN_MESSAGES`
-(1 024): when a message opens with that many held, the oldest opened is let go and counted in `evictedOpenMessages`.
+or exhaustion count, after its first 60 s. That is what ends the record of a best-effort send, of an RTC leg handed
+over to WS for another reason than a spent receipt, and of a WS send whose receipt ended `timed-out`. The records
+are capped at `AL_LINK_ESTIMATE_MAX_OPEN_MESSAGES` (1 024): when a message opens with that many held, the oldest
+opened is let go and counted in `evictedOpenMessages`.
 A receipted message therefore keeps its record until its end only if fewer than 1 024 other messages, receipted or
 not, are dispatched after it while it is open; a best-effort record cannot be told from a receipted one, so it takes a
 place for its 60 s. While `evictedOpenMessages` is 0 nothing was lost to the cap; above 0, a receipt, a resend or an
@@ -1803,11 +1818,15 @@ Its limits follow from where it listens.
   sampled. On a path that slows past it the latency estimate does not rise: it goes stale and then idle while the
   retransmitted share rises. Read `lastSampleAgeMs` and `retransmittedShare` together.
 - **What loss counts.** A resend is the sender's reaction to a receipt that was late, which a late receipt causes as
-  well as a lost frame, so the counts state resends and not lost frames. Over RTC they are ACK-timeout resends. Over
-  WS a client runs an ACK-timeout schedule only for a send whose receipt expects the server itself (a `hop` or
-  `subtree` send, a unicast to the server); for a `receiver` or `leader` send it resends only on its first-hop wait,
-  and from the server's first answer on the server owns the schedule. WS loss for those modes is first-hop loss and
-  says nothing of the path beyond the server.
+  well as a lost frame, so the counts state resends and not lost frames. Over RTC they are ACK-timeout resends, a
+  relaying session's resends of other origins' forwards among them. Over WS a client that knows its server's id
+  starts an ACK-timeout schedule only at a dispatch whose receipt expects somebody, and its plan expects the server
+  alone (a `hop` or `subtree` send, a unicast to the server) or nobody (`toWsQueueBoxClientAckTrackingPlan`,
+  `isALOutboundAckTrackingWritable`). A `receiver` or `leader` send to anyone else expects nobody at dispatch, so the
+  client resends it only on its first-hop wait (`toWsQueueBoxClientFirstHopTrackingPlan`), and the receipt row the
+  server's first answer creates gets no ACK-timeout work (`compute-al-outbound-receipt-admission.ts`): from then on
+  the server owns the schedule. WS loss for those modes is first-hop loss and says nothing of the path beyond the
+  server.
 - **No peer in loss or backpressure.** A resend and a deferral name no peer, so RTC loss and backpressure are for the
   carrier and cannot be attributed to a path.
 - **Where a sample ends.** A sample ends when the acknowledgement settlement is stated, which is after the sender's
@@ -1826,7 +1845,10 @@ A room that sends only best-effort messages gives no latency sample. Two signals
 stand in, and neither is built into the estimate. The server clock's round trip
 (`packages/shared-web/browser/connection/server-clock/`) is the hop from the browser to the server and back on the
 same socket, answered before ALM dispatches anything; a sample whose round trip exceeds 500 ms is refused, so it is
-censored on a slow link, and the clock keeps only its latest sample and states a round trip only when a renewal fails.
+censored on a slow link. The clock holds one observation, the last it adopted, and states no round trip for it: a
+round trip is stated only on the failure of a sample that answered and was then refused
+(`BrowserServerClock.Failure.roundTripMs`), which the clock session passes to its renewal diagnostics when a renewal
+fails.
 The RTC heartbeat's round trip (`WebRtcHeartbeatService`) is the hop to one peer and back on that peer's data channel;
 only the lower session id of a pair measures it, for at most `DEFAULT_RTT_REPORTING_DEGREE_LIMIT` (5) peers a room by
 default, and the browser forwards it to the server and keeps none. Each could stand in for a `hop` receipt of its path

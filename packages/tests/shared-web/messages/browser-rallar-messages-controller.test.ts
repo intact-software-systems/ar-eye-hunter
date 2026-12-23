@@ -418,7 +418,7 @@ describe('rallar.messages.readLinkEstimateDiagnostics', () => {
         expect(figures.rtc.receiptLatency).toEqual([
             { mode: 'receiver', peerId: 'peer-a', meanMs: 40, variationMs: 20, sampleCount: 1, lastSampleAgeMs: 60 }
         ]);
-        expect(figures.ws.loss).toMatchObject({ firstAttemptReceipts: 1, retransmittedMessages: 0 });
+        expect(figures.ws.loss).toMatchObject({ firstAttemptCompletions: 1, retransmittedMessages: 0 });
         expect(figures.rtc.backpressure).toEqual({
             firstSends: 1,
             deferredFirstSends: 0,

@@ -21,13 +21,21 @@ export interface ALOutboundLinkAgedEstimateConfig {
     readonly gains: SmoothedEstimateGains;
 }
 
+/** How long ago the estimate's last sample was. An instant before that sample reads 0: an age is never negative. */
+export function computeALOutboundLinkAgedEstimateAgeMs(
+    aged: ALOutboundLinkAgedEstimate,
+    atMonotonicMs: number
+): number {
+    return Math.max(0, atMonotonicMs - aged.lastSampleAtMonotonicMs);
+}
+
 /** An estimate whose last sample is older than the idle bound states nothing of what it measures as it is now. */
 export function isALOutboundLinkAgedEstimateIdle(
     aged: ALOutboundLinkAgedEstimate,
     atMonotonicMs: number,
     idleAfterMs: number
 ): boolean {
-    return atMonotonicMs - aged.lastSampleAtMonotonicMs > idleAfterMs;
+    return computeALOutboundLinkAgedEstimateAgeMs(aged, atMonotonicMs) > idleAfterMs;
 }
 
 /** The estimate after one more sample: an idle one starts again from this sample, as one with none does. */

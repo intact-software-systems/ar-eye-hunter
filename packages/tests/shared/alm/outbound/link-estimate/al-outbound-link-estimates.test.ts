@@ -216,7 +216,7 @@ describe('ALOutboundLinkEstimates', () => {
 
         const carrier = {
             loss: {
-                firstAttemptReceipts: 0,
+                firstAttemptCompletions: 0,
                 retransmittedMessages: 0,
                 receiptExhaustedMessages: 0,
                 retransmittedShare: undefined
@@ -286,7 +286,7 @@ describe('ALOutboundLinkEstimates', () => {
         const { rtc: figures, unrecordedSamples } = estimates.readFigures(3_050);
         expect(figures.receiptLatency).toEqual([]);
         expect(figures.loss).toEqual({
-            firstAttemptReceipts: 0,
+            firstAttemptCompletions: 0,
             retransmittedMessages: 1,
             receiptExhaustedMessages: 0,
             retransmittedShare: { mean: 1, sampleCount: 1, lastSampleAgeMs: 50 }
@@ -328,8 +328,8 @@ describe('ALOutboundLinkEstimates', () => {
         const figures = estimates.readFigures(2_600);
         expect(figures.rtc.receiptLatency).toEqual([]);
         expect(figures.ws.receiptLatency.receiver).toBeUndefined();
-        expect(figures.rtc.loss).toMatchObject({ firstAttemptReceipts: 0, retransmittedMessages: 0 });
-        expect(figures.ws.loss).toMatchObject({ firstAttemptReceipts: 0, retransmittedMessages: 0 });
+        expect(figures.rtc.loss).toMatchObject({ firstAttemptCompletions: 0, retransmittedMessages: 0 });
+        expect(figures.ws.loss).toMatchObject({ firstAttemptCompletions: 0, retransmittedMessages: 0 });
     });
 
     it('takes no sample when a first send failed after its submission began, since a copy may have left', () => {
@@ -343,7 +343,7 @@ describe('ALOutboundLinkEstimates', () => {
 
         const figures = estimates.readFigures(1_450);
         expect(figures.rtc.receiptLatency).toEqual([]);
-        expect(figures.rtc.loss).toMatchObject({ firstAttemptReceipts: 0, retransmittedMessages: 0 });
+        expect(figures.rtc.loss).toMatchObject({ firstAttemptCompletions: 0, retransmittedMessages: 0 });
     });
 
     it('times a WS send that follows a failure before submission, under the same attempt', () => {
@@ -371,7 +371,7 @@ describe('ALOutboundLinkEstimates', () => {
         expect(figures.ws.backpressure).toEqual(IDLE_FIGURES.ws.backpressure);
         expect(figures.ws.receiptLatency.hop).toBeUndefined();
         expect(figures.ws.firstAnswerLatency).toBeUndefined();
-        expect(figures.ws.loss).toMatchObject({ firstAttemptReceipts: 0, retransmittedMessages: 1 });
+        expect(figures.ws.loss).toMatchObject({ firstAttemptCompletions: 0, retransmittedMessages: 1 });
     });
 
     it('keeps the `hop`, `subtree` and `receiver` receipts of one peer in separate estimates', () => {
@@ -429,8 +429,57 @@ describe('ALOutboundLinkEstimates', () => {
             { peerId: 'peer-b', meanMs: 300, sampleCount: 1 },
             { peerId: 'peer-c', meanMs: 700, sampleCount: 1 }
         ]);
-        expect(figures.rtc.loss.firstAttemptReceipts).toBe(1);
+        expect(figures.rtc.loss.firstAttemptCompletions).toBe(1);
         expect(figures.openMessages).toBe(0);
+    });
+
+    it('takes one share sample, a 0, when a receipt completes on its first attempt after a partial acknowledgement', () => {
+        const estimates = new ALOutboundLinkEstimates(CONFIG);
+
+        estimates.recordSettlement(started(rtc('m1')), 1_000);
+        estimates.recordSettlement(settled(rtc('m1'), 'sent'), 1_000);
+        estimates.recordSettlement(partlyAcknowledged(rtc('m1'), 'receiver', ['peer-a']), 1_100);
+
+        expect(estimates.readFigures(1_100).rtc.loss).toEqual(IDLE_FIGURES.rtc.loss);
+
+        estimates.recordSettlement(acknowledged(rtc('m1'), 'receiver', ['peer-a', 'peer-b']), 1_400);
+
+        expect(estimates.readFigures(1_500).rtc.loss).toEqual({
+            firstAttemptCompletions: 1,
+            retransmittedMessages: 0,
+            receiptExhaustedMessages: 0,
+            retransmittedShare: { mean: 0, sampleCount: 1, lastSampleAgeMs: 100 }
+        });
+    });
+
+    it('takes one share sample, a 1, from a message a receipt wait resent after part of its receipt', () => {
+        const estimates = new ALOutboundLinkEstimates(CONFIG);
+
+        estimates.recordSettlement(started(rtc('m1')), 0);
+        estimates.recordSettlement(settled(rtc('m1'), 'sent'), 0);
+        estimates.recordSettlement(partlyAcknowledged(rtc('m1'), 'receiver', ['peer-a']), 100);
+        estimates.recordSettlement(started(rtc('m1'), ACK_TIMEOUT_RESEND('m1')), 2_000);
+        estimates.recordSettlement(acknowledged(rtc('m1'), 'receiver', ['peer-a', 'peer-b']), 2_500);
+
+        expect(estimates.readFigures(2_500).rtc.loss).toEqual({
+            firstAttemptCompletions: 0,
+            retransmittedMessages: 1,
+            receiptExhaustedMessages: 0,
+            retransmittedShare: { mean: 1, sampleCount: 1, lastSampleAgeMs: 500 }
+        });
+    });
+
+    it('takes no share sample from a WS receipt that ends incomplete, as a `timed-out` one is stated', () => {
+        const estimates = new ALOutboundLinkEstimates(CONFIG);
+
+        estimates.recordSettlement(started(ws('m1')), 1_000);
+        estimates.recordSettlement(settled(ws('m1'), 'sent'), 1_000);
+        estimates.recordSettlement(partlyAcknowledged(ws('m1'), 'receiver', []), 1_030);
+        estimates.recordSettlement(partlyAcknowledged(ws('m1'), 'receiver', ['peer-a']), 9_000);
+
+        const figures = estimates.readFigures(9_000);
+        expect(figures.ws.loss).toEqual(IDLE_FIGURES.ws.loss);
+        expect(figures.openMessages).toBe(1);
     });
 
     it('samples the WS connection once per acknowledgement that confirms someone new', () => {
@@ -462,7 +511,7 @@ describe('ALOutboundLinkEstimates', () => {
 
         const figures = estimates.readFigures(1_040);
         expect(figures.ws.receiptLatency.receiver).toBeUndefined();
-        expect(figures.ws.loss.firstAttemptReceipts).toBe(0);
+        expect(figures.ws.loss.firstAttemptCompletions).toBe(0);
         expect(figures.openMessages).toBe(1);
     });
 
@@ -503,7 +552,7 @@ describe('ALOutboundLinkEstimates', () => {
 
         const figures = estimates.readFigures(6_000);
         expect(figures.rtc.loss).toMatchObject({
-            firstAttemptReceipts: received,
+            firstAttemptCompletions: received,
             retransmittedMessages: 600 - received,
             receiptExhaustedMessages: givenUp
         });
@@ -595,7 +644,7 @@ describe('ALOutboundLinkEstimates', () => {
 
         const figures = estimates.readFigures(1_030);
         expect(figures.rtc.backpressure.firstSends).toBe(1);
-        expect(figures.rtc.loss).toMatchObject({ firstAttemptReceipts: 1, retransmittedMessages: 0 });
+        expect(figures.rtc.loss).toMatchObject({ firstAttemptCompletions: 1, retransmittedMessages: 0 });
         expect(figures.rtc.receiptLatency).toMatchObject([
             { peerId: 'peer-a', meanMs: 30 },
             { peerId: 'peer-b', meanMs: 30 }
@@ -612,7 +661,13 @@ describe('ALOutboundLinkEstimates', () => {
                 replacementMsgId: 'm2',
                 detail: 'replaced'
             })],
-            ['receipt-exhausted', (leg: Leg) => receiptExhausted(leg, 'budget')]
+            ['receipt-exhausted', (leg: Leg) => receiptExhausted(leg, 'budget')],
+            ['relay-rejected', (leg: Leg): ALDeliverySettlement => ({
+                kind: 'relay-rejected',
+                ...stamp(leg),
+                relayRejection: { relay: 'peer', peerId: 'peer-a', reason: 'membership-fenced' },
+                detail: 'refused'
+            })]
         ] as const
     )('lets a message go at its `%s` settlement, so a later receipt of it is no sample', (_, toEnd) => {
         const estimates = new ALOutboundLinkEstimates(CONFIG);
@@ -685,6 +740,20 @@ describe('ALOutboundLinkEstimates', () => {
         expect(figures.ws.receiptLatency.hop).toMatchObject({ meanMs: 400, variationMs: 200, sampleCount: 1 });
     });
 
+    it('reads an age of 0, never a negative one, at an instant before the last sample', () => {
+        const estimates = new ALOutboundLinkEstimates(CONFIG);
+
+        recordFirstAttemptReceipt(estimates, rtc('m1'), { mode: 'hop', peerId: 'peer-a', sentAtMs: 1_000, latencyMs: 90 });
+        recordFirstAttemptReceipt(estimates, ws('m2'), { mode: 'hop', peerId: 'peer-a', sentAtMs: 1_000, latencyMs: 90 });
+
+        const figures = estimates.readFigures(1_000);
+        expect(figures.rtc.receiptLatency).toMatchObject([{ meanMs: 90, lastSampleAgeMs: 0 }]);
+        expect(figures.rtc.loss.retransmittedShare).toMatchObject({ mean: 0, lastSampleAgeMs: 0 });
+        expect(figures.rtc.backpressure.deferredShare).toMatchObject({ mean: 0, lastSampleAgeMs: 0 });
+        expect(figures.ws.receiptLatency.hop).toMatchObject({ meanMs: 90, lastSampleAgeMs: 0 });
+        expect(figures.ws.firstAnswerLatency).toMatchObject({ meanMs: 90, lastSampleAgeMs: 0 });
+    });
+
     it('lets a message go once it is older than the age bound, uncounted, and sees nothing of it after', () => {
         const estimates = new ALOutboundLinkEstimates({ ...CONFIG, openMessageMaxAgeMs: 5_000 });
 
@@ -703,7 +772,7 @@ describe('ALOutboundLinkEstimates', () => {
         const figures = estimates.readFigures(6_004);
         expect(figures.rtc.receiptLatency).toMatchObject([{ peerId: 'peer-b', meanMs: 4_004 }]);
         expect(figures.rtc.loss).toMatchObject({
-            firstAttemptReceipts: 1,
+            firstAttemptCompletions: 1,
             retransmittedMessages: 0,
             receiptExhaustedMessages: 0
         });

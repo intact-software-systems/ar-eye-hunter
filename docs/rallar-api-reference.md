@@ -1814,7 +1814,15 @@ the session is not connected.
   and `lastSampleAgeMs`.
 - **Shares.** `loss.retransmittedShare` and `backpressure.deferredShare` are
   smoothed shares of messages; each states `mean` (0 to 1), `sampleCount` and
-  `lastSampleAgeMs`. The counts beside them are cumulative over the connect.
+  `lastSampleAgeMs`, and each message gives a share at most one sample. A
+  message gives `retransmittedShare` a 1 when a receipt wait first resends it
+  (`loss.retransmittedMessages`), or a 0 when its receipt completes with no
+  resend before it (`loss.firstAttemptCompletions`); one that got part of its
+  receipt and was then resent gives the 1 alone, and one whose receipt never
+  completes and is never resent, as a WS `receiver` send the server ends
+  `timed-out`, gives none. `loss.receiptExhaustedMessages` counts the
+  messages whose receipt budget was spent. The counts are cumulative over the
+  connect.
 - **No sample.** An absent estimate, never a figure: `undefined` for a WS
   mode, for `ws.firstAnswerLatency` and for a share, no entry for an RTC mode
   and peer. A best-effort send asks no receipt and gives none, a new connect
@@ -1826,12 +1834,18 @@ the session is not connected.
   so read `lastSampleAgeMs` and the share together. The loss counts state
   resends, which a late receipt causes as well as a lost frame; over WS a
   `receiver` or `leader` send is resent only until the server first answers.
+  A session that relays over RTC resends the copies it forwarded for other
+  origins through the same carrier, so its `rtc.loss` includes their forwards
+  and not its own sends alone.
   A sample ends after the sender's own store committed the receipt, so it
   includes local store time. The figures are this tab's: a durable send
   another tab dispatched gives no sample here. `openMessages` counts the
   dispatched messages no settlement has ended within 60 s; when
   `evictedOpenMessages` is above 0 the estimator let messages go at its cap of
-  1 024, and the loss counts are a lower bound.
+  1 024, and the loss counts are a lower bound. `unrecordedSamples` counts
+  latency samples refused as negative or not finite, not acknowledgements:
+  one WS acknowledgement can refuse two (its mode's and the first answer),
+  one RTC acknowledgement one per newly confirmed peer.
   `packages/shared/alm/outbound/README.md` states each rule.
 
 `durability: 'local-checkpoint'` sits between `volatile` and `local-outbox`. The

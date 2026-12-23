@@ -30,6 +30,7 @@ import {
 import { TestWebSocket } from '../../../websocket/test-web-socket.ts';
 import {
     createDefaultOutboundTestRuntime,
+    createDefaultOutboundTestStores,
     createOutboundMessage,
     createVolatileOutboundTestStores,
     enqueueOutboundOrThrow,
@@ -38,6 +39,11 @@ import {
     trackOutboundTestAcks
 } from '../../outbound-runtime-test-fixture.ts';
 import type { OutboundTestPayload } from '../../outbound-test-payload.ts';
+import {
+    advanceOutboundClockTo,
+    toOutboundTimelineReceiptTracking,
+    toOutboundTimelineRepairPlan
+} from '../outbound-timeline-test-fixture.ts';
 
 import { toTestALAckPayload } from '../../../../al-control-test-payloads.ts';
 
@@ -50,6 +56,9 @@ const CONFIG: ALOutboundLinkEstimates.Config = {
 };
 const DEQUEUE_TYPE = 'WS_OUTBOX';
 const SENT = { status: 'sent', submissionAttempted: true } as const;
+const TIMELINE_START_MS = Date.UTC(2026, 11, 23, 12);
+/** A `receiver` receipt on two peers with a two-second window, as an RTC fan-out to two recipients tracks it. */
+const TWO_PEER_RECEIPT = toOutboundTimelineReceiptTracking(['peer-1', 'peer-2']);
 const NOT_READY = { status: 'not-ready', submissionAttempted: false, reason: 'no lane yet', retryAfterMs: 1 } as const;
 
 /**
@@ -133,6 +142,7 @@ function createDequeueSource() {
 }
 
 afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     TestWebSocket.instances.length = 0;
@@ -167,9 +177,47 @@ describe('ALOutboundLinkEstimates in front of a real outbound runtime\'s sinks',
         expect(new Set(readAttemptIdentities(sinks, message.id.msgId))).toEqual(new Set([toALOutboundAttemptIdentity({})]));
         const figures = sinks.readFigures();
         expect(figures.rtc.receiptLatency).toEqual([]);
-        expect(figures.rtc.loss).toMatchObject({ firstAttemptReceipts: 1, retransmittedMessages: 0 });
+        expect(figures.rtc.loss).toMatchObject({ firstAttemptCompletions: 1, retransmittedMessages: 0 });
         expect(figures.rtc.backpressure.firstSends).toBe(1);
         expect(figures.openMessages).toBe(0);
+    });
+
+    it('takes one share sample, a 1, from a message part of whose receipt came before its ACK-timeout resend', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(TIMELINE_START_MS);
+        const sinks = createMeasuredSinks();
+        const stores = createDefaultOutboundTestStores();
+        const runtime = createDefaultOutboundTestRuntime({
+            stores,
+            carrier: 'rtc',
+            settlements: (settlement) => {
+                sinks.setMonotonicMs(Date.now() - TIMELINE_START_MS);
+                sinks.settlements(settlement);
+            },
+            diagnostics: sinks.diagnostics,
+            planOutgoingMessage: (msg) => ({ ...planCopiesTo(['peer-1', 'peer-2'])(msg), ackTracking: TWO_PEER_RECEIPT }),
+            planRepairMessage: async (msg, request) => toOutboundTimelineRepairPlan({ msg, request, tracking: TWO_PEER_RECEIPT, copy: { peer: 'peer-2' } }),
+            sendPreparedMessage: async () => SENT
+        });
+        const message = createOutboundMessage('partly-confirmed-then-resent', { ttlMs: 60_000 });
+        const page = { runtime, stores };
+
+        // peer-1 answers at 100 ms, the window ends at 2,000 ms and resends, and peer-2 completes it at 2,500 ms.
+        await enqueueOutboundOrThrow(runtime, message);
+        await advanceOutboundClockTo(page, TIMELINE_START_MS + 100);
+        await runtime.acceptControlMessage(toOutboundTestAck(message, 'peer-1'), 'peer');
+        await advanceOutboundClockTo(page, TIMELINE_START_MS + 2_500);
+        await runtime.acceptControlMessage(toOutboundTestAck(message, 'peer-2'), 'peer');
+
+        expect(readAttemptIdentities(sinks, message.id.msgId).filter((identity) => identity !== toALOutboundAttemptIdentity({})))
+            .toHaveLength(1);
+        expect(sinks.stated.at(-1)).toMatchObject({ kind: 'acknowledgement', complete: true });
+        expect(sinks.readFigures().rtc.loss).toEqual({
+            firstAttemptCompletions: 0,
+            retransmittedMessages: 1,
+            receiptExhaustedMessages: 0,
+            retransmittedShare: { mean: 1, sampleCount: 1, lastSampleAgeMs: 500 }
+        });
     });
 
     it('times a WS message from the send that follows a `not-ready` attempt of its one copy', async () => {
@@ -225,7 +273,7 @@ describe('ALOutboundLinkEstimates in front of a real outbound runtime\'s sinks',
         expect(attemptIdentity?.startsWith(toALOutboundQueueClaimIdentity(2, '').slice(0, -3))).toBe(true);
         const figures = sinks.readFigures();
         expect(figures.ws.receiptLatency.hop).toMatchObject({ meanMs: 40, sampleCount: 1 });
-        expect(figures.ws.loss).toMatchObject({ firstAttemptReceipts: 1, retransmittedMessages: 0 });
+        expect(figures.ws.loss).toMatchObject({ firstAttemptCompletions: 1, retransmittedMessages: 0 });
         expect(figures.ws.backpressure.firstSends).toBe(1);
     });
 
@@ -299,7 +347,7 @@ describe('ALOutboundLinkEstimates in front of a real outbound runtime\'s sinks',
         const figures = sinks.readFigures();
         expect(figures).toMatchObject({ openMessages: 4, evictedOpenMessages: 1 });
         expect(figures.rtc.receiptLatency).toEqual([]);
-        expect(figures.rtc.loss.firstAttemptReceipts).toBe(0);
+        expect(figures.rtc.loss.firstAttemptCompletions).toBe(0);
     });
 
     it('samples a relay forward\'s acknowledgement on its child\'s path, as the relay\'s own send would be', async () => {
@@ -335,7 +383,7 @@ describe('ALOutboundLinkEstimates in front of a real outbound runtime\'s sinks',
         expect(sinks.readFigures().rtc.receiptLatency).toMatchObject([
             { mode: 'hop', peerId: 'd', meanMs: 25, sampleCount: 1 }
         ]);
-        expect(sinks.readFigures().rtc.loss.firstAttemptReceipts).toBe(1);
+        expect(sinks.readFigures().rtc.loss.firstAttemptCompletions).toBe(1);
     });
 
     it('samples a WS `hop` receipt, which the server itself confirms, as the hop\'s receipt and the first answer', async () => {

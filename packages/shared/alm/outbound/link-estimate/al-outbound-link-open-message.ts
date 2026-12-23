@@ -15,12 +15,14 @@ export interface ALOutboundLinkOpenMessage {
     /** A resend ran, or a first send failed after its submission began: a receipt no longer times the first send. */
     readonly resent: boolean;
     /**
-     * An RTC attempt of the first dispatch settled without sending, so its copy leaves at a later run. A settlement
-     * does not say which copy went to which peer, so no peer's receipt of the message can be timed.
+     * No receipt of the message times a path any more, although it still counts in loss. That is the RTC rule: a
+     * dispatch plans one copy per next hop under one identity, and a settlement does not say which copy went to
+     * which peer, so once one of them settled without sending and leaves at a later run, no peer's receipt can be
+     * timed. Over WS a dispatch is one copy, timed from the `sent` that follows, and this stays false.
      */
-    readonly copyLeftLate: boolean;
+    readonly receiptTimingLost: boolean;
+    /** A receipt wait has resent it, which is counted once however many windows resend it. */
     readonly retransmissionCounted: boolean;
-    readonly firstAttemptReceiptCounted: boolean;
     /** An acknowledgement of it has been stated, whatever it confirmed: a later one is not its first answer. */
     readonly answered: boolean;
     /** The peers a receipt of it has confirmed so far, each sampled once. */
@@ -43,9 +45,8 @@ export function createALOutboundLinkOpenMessage(
         firstSentAtMonotonicMs: undefined,
         deferredBeforeFirstSend: false,
         resent: false,
-        copyLeftLate: false,
+        receiptTimingLost: false,
         retransmissionCounted: false,
-        firstAttemptReceiptCounted: false,
         answered: false,
         confirmedPeerIds: []
     };
@@ -54,7 +55,8 @@ export function createALOutboundLinkOpenMessage(
 /**
  * The message after an attempt of its first dispatch settled `not-ready` or `failed`, which its owner runs again
  * under the same identity. A failure after submission began may have let a copy leave, so a later receipt could
- * answer it and not the send that follows. Over RTC the copy that did not leave now leaves later than the others.
+ * answer it and not the send that follows. Over RTC, and only there, the copy that did not leave now leaves later
+ * than the others, which ends the timing of the message's receipts.
  */
 export function computeALOutboundLinkOpenMessageAfterUnsentAttempt(
     open: ALOutboundLinkOpenMessage,
@@ -63,7 +65,7 @@ export function computeALOutboundLinkOpenMessageAfterUnsentAttempt(
     return {
         ...open,
         resent: open.resent || (settlement.outcome === 'failed' && settlement.submissionAttempted),
-        copyLeftLate: open.copyLeftLate || settlement.carrier === 'rtc'
+        receiptTimingLost: open.receiptTimingLost || settlement.carrier === 'rtc'
     };
 }
 

@@ -126,7 +126,7 @@ describe('BrowserOutboundLinkEstimatesSink', () => {
                     receiver: { meanMs: 120, variationMs: 60, sampleCount: 1, lastSampleAgeMs: 60 },
                     hop: undefined
                 },
-                loss: { firstAttemptReceipts: 1, retransmittedMessages: 0 },
+                loss: { firstAttemptCompletions: 1, retransmittedMessages: 0 },
                 firstAnswerLatency: { meanMs: 120, sampleCount: 1 },
                 backpressure: {
                     firstSends: 1,
@@ -154,6 +154,58 @@ describe('BrowserOutboundLinkEstimatesSink', () => {
 
         expect(events).toEqual([['ws', STARTED], ['diagnostics', DEFERRED]]);
         expect(reported).toEqual(['AL outbound link estimate failed to record an observation']);
+    });
+
+    it('reports the first recording failure of its connect alone, and hands every event on', () => {
+        const reported: string[] = [];
+        vi.spyOn(console, 'error').mockImplementation((message: string) => {
+            reported.push(message);
+        });
+        const { events, sink } = createRecordingSink(() => {
+            throw new Error('clock failed');
+        });
+
+        sink.settlements.ws(STARTED);
+        sink.settlements.ws(SENT);
+        sink.settlements.ws(ACKNOWLEDGED);
+
+        expect(events).toEqual([['ws', STARTED], ['ws', SENT], ['ws', ACKNOWLEDGED]]);
+        expect(reported).toEqual(['AL outbound link estimate failed to record an observation']);
+    });
+
+    it.each([Number.NaN, Number.POSITIVE_INFINITY])(
+        'records nothing of a settlement its clock stamps %s, reports it once and hands every one on unchanged',
+        (unusableInstant) => {
+            const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+            let monotonicMs = unusableInstant;
+            const { events, sink } = createRecordingSink(() => monotonicMs);
+
+            sink.settlements.ws(STARTED);
+            sink.settlements.ws(SENT);
+            monotonicMs = 100;
+
+            expect(events).toEqual([['ws', STARTED], ['ws', SENT]]);
+            expect(events[0][1]).toBe(STARTED);
+            expect(report).toHaveBeenCalledTimes(1);
+            // A record stamped with no instant would never age: the message was not opened at all.
+            expect(sink.readReport()).toEqual(createRecordingSink(() => 0).sink.readReport());
+        }
+    );
+
+    it('reads at the last finite instant its clock stated when the clock states none at the read', () => {
+        let monotonicMs = 50;
+        const { sink } = createRecordingSink(() => monotonicMs);
+
+        sink.settlements.ws(STARTED);
+        sink.settlements.ws(SENT);
+        monotonicMs = 170;
+        sink.settlements.ws(ACKNOWLEDGED);
+        monotonicMs = 250;
+        const atLastFiniteInstant = sink.readReport();
+        monotonicMs = Number.NaN;
+
+        expect(atLastFiniteInstant.ws.receiptLatency.receiver).toMatchObject({ meanMs: 120, lastSampleAgeMs: 80 });
+        expect(sink.readReport()).toEqual(atLastFiniteInstant);
     });
 
     it.each([
