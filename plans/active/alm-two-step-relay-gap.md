@@ -97,8 +97,8 @@ below it got nothing. It was reproduced on `main` (`c5968f0bb`) by slowing one r
 | 8x, 40 s         | 1,619                   | After 24.0 s | Nothing                           | First message after 1.0 s            | 109 of 365                              |
 
 - The page is told: `disconnected`, with the reason `server-clock-ended: Remote clock observation has expired.` It
-  connects again by itself about 1 s later, but outside its room. That is the stated rule of
-  [D1165](../../docs/decisions/alm/d962-onwards.md#d1165), and `startRejoinAfterSuspension` is the way back.
+  connects again by itself about 1 s later, but outside its room, and gets nothing until it joins again. Whether a
+  visible but busy page should be disconnected at all is open as D1199, which another session owns.
 - From 26 s on, the other members missed nothing: 0 of 3,980 pairs over both strategies.
 - So a starved relay can cost the members below it messages for up to about 24 s. Then the room heals, and the page has
   to enter it again.
