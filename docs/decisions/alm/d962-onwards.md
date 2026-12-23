@@ -7544,6 +7544,19 @@ option texts were the drafted options with their costs. The shortened wording sh
   ([`docs/rallar-alm-limits.md`](../../rallar-alm-limits.md)).
 - Not shown: why pull requests got slow runners more often (36 of 66 runs, `main` 6 of 26); that speed is the cause and
   not only a match.
+- Widened 2026-12-23, by the coordinating session under the same delegation: no pull request is held for
+  `granted-rtc-ordered-relay` on a slow runner either. Counted over 98 runs of the same job from 2026-12-20 to
+  2026-12-23, split at the same 540 s:
+
+  | Cell                        | `main`, under 540 s | `main`, 540 s or more | Pull requests, under 540 s | Pull requests, 540 s or more |
+  | --------------------------- | ------------------- | --------------------- | -------------------------- | ---------------------------- |
+  | `granted-rtc-ordered-relay` | 0 of 21 failed      | 0 of 7                | 0 of 32                    | 8 of 38                      |
+  | `relayed-gap-renewal`       | 0 of 21             | 6 of 7                | 0 of 32                    | 27 of 38                     |
+
+  In 6 of the 8 both cells failed. On `main` `granted-rtc-ordered-relay` failed twice in the separate job
+  `ALM re-plan exposure (rtc, three-agent)`: 31e0b0c at 680 s and 4fb0362 at 645 s. That job runs with another re-plan
+  age and is not in the table; in it `relayed-gap-renewal` also failed once under 540 s (de8be02, 516 s). The cause is
+  not traced. `edge-order-late-join` is not covered: speed does not separate its failures (`plans/backlog.md`).
 - Code and tests: `tests/playwright/rallar-black-box/announce-alm-lane-runner-speed.ts`;
   `packages/tests/rallar-black-box/announce-alm-lane-runner-speed.test.ts`.
 - Source: the coordinating session, 2026-12-23, on job logs of the ALM Conformance Observation workflow; #1233.
