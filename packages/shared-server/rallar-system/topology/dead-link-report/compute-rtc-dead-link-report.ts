@@ -31,13 +31,14 @@ export const RTC_DEAD_LINK_REPORT_DURATION_MS = 150_000;
 
 /**
  * A reported player already passes nothing on. A player who vanished is hung on one page after another, and without a
- * limit its reports take the places that those pages need for another link.
+ * limit its reports take the places that those pages need for another link. Users are counted, not reports, so that one
+ * liar cannot keep everyone else from reporting a player.
  */
-const MAX_REPORTS_OF_ONE_PLAYER = 2;
+const MAX_USERS_REPORTING_ONE_PLAYER = 2;
 
 export type RtcDeadLinkReportRefusal =
     | 'not-live-in-room'
-    | 'already-reported-twice'
+    | 'already-reported-by-two-users'
     | 'no-free-place'
     | 'not-neighbours';
 
@@ -117,10 +118,13 @@ export function resolveRtcDeadLinkReportPlace(
         return Either.ofLeft('not-live-in-room');
     }
     const { group, reports } = read;
-    const reportsOfPlayer = resolveCountingDeadLinkReports({ reports, group, atEpochMs })
-        .filter((report) => report.reportedSessionId === command.reportedSessionId);
-    if (reportsOfPlayer.length >= MAX_REPORTS_OF_ONE_PLAYER) {
-        return Either.ofLeft('already-reported-twice');
+    const usersReportingPlayer = new Set(
+        resolveCountingDeadLinkReports({ reports, group, atEpochMs })
+            .filter((report) => report.reportedSessionId === command.reportedSessionId)
+            .map((report) => report.reporterPrincipalId)
+    );
+    if (usersReportingPlayer.size >= MAX_USERS_REPORTING_ONE_PLAYER) {
+        return Either.ofLeft('already-reported-by-two-users');
     }
     const taken = new Set(
         reports

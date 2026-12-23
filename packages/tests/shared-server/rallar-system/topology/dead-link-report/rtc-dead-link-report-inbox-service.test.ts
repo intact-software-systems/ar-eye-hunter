@@ -221,27 +221,38 @@ describe('the three places a user has in a room', () => {
     });
 });
 
-describe('a player that two reports name', () => {
-    it('is not reported a third time while both count, whoever sent them, and the refused report takes no place', async () => {
+describe('a player that two users have reported', () => {
+    it('is not reported again while a report of each counts, whoever sends it, and the refused report takes no place', async () => {
         const room = await createDeadLinkRoomHarness([STAR]);
         await room.report({});
-        await room.report({ reporterSessionId: 'alice-second-session', reportId: toReportId(2) });
-
         await room.report({ reporterSessionId: 'carol-session' });
 
-        expect(room.readResults().at(-1)).toMatchObject({ status: 'refused', reason: 'already-reported-twice' });
-        expect((await room.readReports()).map((report) => report.reporterPrincipalId)).toEqual(['alice', 'alice']);
+        await room.report({ reporterSessionId: 'alice-second-session' });
+
+        expect(room.readResults().at(-1)).toMatchObject({ status: 'refused', reason: 'already-reported-by-two-users' });
+        expect((await room.readReports()).map((report) => report.reporterPrincipalId)).toEqual(['alice', 'carol']);
         expect(room.readPlanWork()).toHaveLength(4);
     });
 
-    it('may be reported again when one of the two has ended', async () => {
+    it('may be reported by another user however often one user has reported it', async () => {
+        const room = await createDeadLinkRoomHarness([STAR]);
+        await room.report({});
+        await room.report({ reporterSessionId: 'alice-second-session', reportId: toReportId(2) });
+        await room.report({ reportId: toReportId(3) });
+
+        await room.report({ reporterSessionId: 'carol-session' });
+
+        expect(room.readResults().map((result) => result.status)).toEqual(Array(4).fill('accepted'));
+    });
+
+    it('may be reported again when the report of one of them has ended', async () => {
         const room = await createDeadLinkRoomHarness([STAR]);
         await room.report({});
         room.clock.nowEpochMs += 100_000;
-        await room.report({ reporterSessionId: 'alice-second-session', reportId: toReportId(2) });
+        await room.report({ reporterSessionId: 'carol-session' });
 
         room.clock.nowEpochMs += 50_000;
-        await room.report({ reporterSessionId: 'carol-session' });
+        await room.report({ reporterSessionId: 'alice-second-session' });
 
         expect(room.readResults().at(-1)).toMatchObject({ status: 'accepted' });
     });
@@ -249,10 +260,10 @@ describe('a player that two reports name', () => {
     it('may be reported again after it left and came back', async () => {
         const room = await createDeadLinkRoomHarness([STAR]);
         await room.report({});
-        await room.report({ reporterSessionId: 'alice-second-session', reportId: toReportId(2) });
+        await room.report({ reporterSessionId: 'carol-session' });
 
         await room.rejoin('bob-session', room.clock.nowEpochMs);
-        await room.report({ reporterSessionId: 'carol-session' });
+        await room.report({ reporterSessionId: 'alice-second-session' });
 
         expect(room.readResults().at(-1)).toMatchObject({ status: 'accepted' });
     });
@@ -260,13 +271,13 @@ describe('a player that two reports name', () => {
     it('can still report the dead link it hangs on itself, and is given another', async () => {
         const room = await createDeadLinkRoomHarness([STAR]);
         await room.report({});
-        await room.report({ reportId: toReportId(2) });
+        await room.report({ reporterSessionId: 'carol-session' });
         await room.runPlanWork();
         const [dead, ...others] = (await room.readLayout()).nextHopsBySessionId['bob-session'];
         expect(others).toEqual([]);
 
         await room.report({ reporterSessionId: dead, reportedSessionId: 'bob-session', reportId: toReportId(3) });
-        expect(room.readResults().at(-1)).toMatchObject({ status: 'refused', reason: 'already-reported-twice' });
+        expect(room.readResults().at(-1)).toMatchObject({ status: 'refused', reason: 'already-reported-by-two-users' });
         await room.report({ reporterSessionId: 'bob-session', reportedSessionId: dead });
         await room.runPlanWork();
 

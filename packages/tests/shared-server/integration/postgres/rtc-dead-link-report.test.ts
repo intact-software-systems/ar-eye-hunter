@@ -76,7 +76,7 @@ describe('Postgres dead-link reports', () => {
         });
     }, 60_000);
 
-    postgresIt('are refused without a read of any layout when the session, the reports about the player or a place alone decide', async () => {
+    postgresIt('are refused without a read of any layout when the session or a place alone decides', async () => {
         await withDeadLinkPostgresRoom(Date.now(), async (room) => {
             const [server] = room.servers;
             await room.storeNextLayout(ALICE_BESIDE_EVERYONE);
@@ -92,9 +92,7 @@ describe('Postgres dead-link reports', () => {
                     .toMatchObject({ status: 'accepted' });
             }
             room.log.statements.length = 0;
-            expect(await server.report({ device: 'laptop', reportId: toReportId(5) })).toMatchObject({ reason: 'already-reported-twice' });
-            expect(await server.report({ device: 'laptop', reportId: toReportId(6), reportedSessionId: room.session('carol') }))
-                .toMatchObject({ reason: 'no-free-place' });
+            expect(await server.report({ device: 'laptop', reportId: toReportId(5) })).toMatchObject({ reason: 'no-free-place' });
             expect(room.log.statements.filter(isLayoutRead)).toEqual([]);
         });
     }, 60_000);
