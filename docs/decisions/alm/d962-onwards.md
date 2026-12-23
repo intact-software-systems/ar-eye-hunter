@@ -9636,6 +9636,10 @@ Card G, a dead tab's message, asked on its own after the six:
     reading that takes about 8 minutes of answers that are all too slow.
   - A message is dated at the earliest possible server time and its lifetime starts at the latest possible one. No check
     of a deadline changed. A deadline can lie later than before, by the sender's uncertainty.
+  - An open socket whose clock requests keep failing ends the connection 60 s after the first failure since its last good
+    answer (provisional; recordings of quiet pages set the final value). A steadily slow page therefore ends up to about
+    81 s after its last good answer. Not counted from the good answer, because a page that stood still, behind a dialog
+    for example, would then lose a healthy connection on one late answer.
   - The old 30 s also ended pages whose connection was gone, and three things took that over. A page that gives up
     reconnecting ends its connection as `reconnect-exhausted`. A socket that is open but dead is closed 11.5 to 26.5 s
     after its path died, once four clock requests in a row met silence. AR Eye Hunter and Relic Hunters show their
@@ -9644,14 +9648,14 @@ Card G, a dead tab's message, asked on its own after the six:
   message's lifetime drops it. In Dropworks, whose control messages live 1 s (D1168), a player at a round trip of 1000 or
   1500 ms stayed connected under 2 s, dropped every such message, and the game never started. Under 1 s that player is
   refused at the start with an error, and 600 and 900 ms play a whole drop. One run each.
+- Why an open socket has its own limit: the clock alone would hold for about 8 minutes. In Dropworks, a host that turned
+  to a 2500 ms round trip lost every 1 s message, hosting moved away after 81 s, and its page said "You host" until the
+  run ended at 161 s. `main` cut that host off after 21 s. One run each.
 - Costs: a page whose round trip is always about 1 s or more cannot connect. A page that turns slow after a good reading
-  stays connected for up to about 8 minutes, where it was cut off after 17 to 31 s, and may lose messages that live 1 s
-  meanwhile: by calculation from a 40 ms reading, a receiver at an even 1200 ms loses them after 400 s, at 1500 ms after
-  250 s and at 2000 ms at once; a sender at 1500 ms loses none, and at 2500 ms the first 251 s. A device clock set back by the limit or
-  more
-  and then corrected ends the connection once. A server outage of 2 to 4 minutes ends a match that still runs over RTC,
-  where it ended after about 30 s before.
-- Not detected: a path on which the server's frames still arrive and the page's own do not get out.
+  stays connected for up to about 81 s, where it was cut off after 17 to 31 s, and may lose messages that live 1 s
+  meanwhile. One good answer within the limit keeps it connected, even if most are bad. A device clock set back by the
+  limit on the uncertainty or more and then corrected ends the connection once. A server outage of 2 to 4 minutes ends a
+  match that still runs over RTC, where it ended after about 30 s before.
 - Code and tests: `packages/shared-web/browser/connection/server-clock/`,
   `packages/shared-web/browser/session/is-lost-connection-end.ts`,
   `packages/shared-web/browser/session/session-connection-lifecycle.ts`,
