@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import { MarkedPageFrames, type MarkedPageFrame } from '../marked-page-frames.ts';
-import type { FrameCarrier } from '../observe-rtc-channels.ts';
+import type { FrameCarrier } from '../page-frame.ts';
 import { findInFrame, isJsonObject, type JsonObject } from './director-frame-capture.ts';
 
 /** A shot the director put out, as the frame that brought it to the page states it. */

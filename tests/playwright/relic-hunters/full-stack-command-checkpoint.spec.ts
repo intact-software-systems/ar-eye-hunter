@@ -1,6 +1,18 @@
 import { expect, type Page } from '@playwright/test';
 
+import { toBrowserWsClientALCheckpointRuntimeStoreId } from '@shared-web/browser/al-runtime/browser-al-checkpoint-store-ids.ts';
+import {
+    BROWSER_AL_RUNTIME_ENTRY_KEY_PREFIX,
+    BROWSER_AL_RUNTIME_STORE_NAME,
+    toBrowserALRuntimeDbName
+} from '@shared-web/browser/al-runtime/browser-al-runtime-identity.ts';
+import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import {
+    toALOutboundAdmissionNamespace,
+    toALOutboundOriginMessageKey
+} from '@shared/alm/outbound/admission/al-outbound-admission-keys.ts';
+import type { AuthSession } from '@shared/api/api-config.ts';
 import { RELIC_TYPES } from '../../../packages/relic-hunters/mod.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
 import { joinExpedition, registerRelicHunter, waitForExpeditionScene } from './relic-browser-room-workflow.ts';
@@ -29,9 +41,9 @@ roomBrowserTest(
         await joinExpedition(hunter);
         await hunter.locator('.lobby-begin-btn').click();
         await expect.poll(() => commands.withheld.length).toBeGreaterThan(0);
-        const { msgId } = commands.withheld[0]!.id;
+        const command = commands.withheld[0]!;
         const { serverPeerId } = await (await hunter.request.get('/api/config')).json();
-        await expect.poll(() => readCheckpointedReceipt(hunter, msgId))
+        await expect.poll(() => readCheckpointedReceipt(hunter, command))
             .toEqual({ expectedPeerIds: [serverPeerId], ackedPeerIds: [] });
         await expect(hunter.locator('.lobby-begin-btn')).toBeVisible();
 
@@ -39,10 +51,10 @@ roomBrowserTest(
         await hunter.reload();
 
         await expect(hunter.getByRole('button', { name: 'Submit Plan' })).toBeVisible();
-        await expect.poll(() => readCheckpointedReceipt(hunter, msgId))
+        await expect.poll(() => readCheckpointedReceipt(hunter, command))
             .toEqual({ expectedPeerIds: [serverPeerId], ackedPeerIds: [serverPeerId] });
         // The reloaded page sent the stored message itself, and no other command.
-        expect([...new Set(commands.handed.map((command) => command.id.msgId))]).toEqual([msgId]);
+        expect([...new Set(commands.handed.map(({ id }) => id.msgId))]).toEqual([command.id.msgId]);
     }
 );
 
@@ -72,29 +84,31 @@ async function withholdRelicCommands(page: Page): Promise<RelicCommandFrames> {
     };
 }
 
-/** What the browser's checkpoint holds of the message's receipt, for a page to come; undefined while it holds none. */
-async function readCheckpointedReceipt(page: Page, msgId: string): Promise<CheckpointedReceipt | undefined> {
-    return await page.evaluate(async (msgId) => {
+/** What the browser's checkpoint holds of the command's receipt, for a page to come; undefined while it holds none. */
+async function readCheckpointedReceipt(page: Page, { id }: ALMessage): Promise<CheckpointedReceipt | undefined> {
+    const { sessionId }: AuthSession = JSON.parse(
+        await page.evaluate(() => localStorage.getItem('auth.session') ?? '{}')
+    );
+    const checkpoint = toBrowserWsClientALCheckpointRuntimeStoreId(sessionId);
+    const row = {
+        database: toBrowserALRuntimeDbName(defaultStateScope()),
+        store: BROWSER_AL_RUNTIME_STORE_NAME,
+        key: toALOutboundOriginMessageKey({
+            namespace: toALOutboundAdmissionNamespace(`${BROWSER_AL_RUNTIME_ENTRY_KEY_PREFIX}${checkpoint}`),
+            row: 'pending-ack',
+            originPeerId: id.senderId,
+            msgId: id.msgId
+        })
+    };
+    return await page.evaluate(async ({ database: name, store, key }) => {
         const toResult = <T>(request: IDBRequest<T>): Promise<T> =>
             new Promise((resolve, reject) => {
                 request.onsuccess = () => resolve(request.result);
                 request.onerror = () => reject(request.error);
             });
-        for (const { name } of await indexedDB.databases()) {
-            const database = await toResult(indexedDB.open(name!));
-            for (const store of database.objectStoreNames) {
-                const rows = database.transaction(store).objectStore(store);
-                const key = (await toResult(rows.getAllKeys())).find((candidate) =>
-                    ['-checkpoint:', ':pending-ack:', msgId].every((part) => String(candidate).includes(part))
-                );
-                if (key !== undefined) {
-                    const { value } = await toResult(database.transaction(store).objectStore(store).get(key));
-                    database.close();
-                    return { expectedPeerIds: value.expectedPeerIds, ackedPeerIds: value.ackedPeerIds };
-                }
-            }
-            database.close();
-        }
-        return undefined;
-    }, msgId);
+        const database = await toResult(indexedDB.open(name));
+        const stored = await toResult(database.transaction(store).objectStore(store).get(key));
+        database.close();
+        return stored && { expectedPeerIds: stored.value.expectedPeerIds, ackedPeerIds: stored.value.ackedPeerIds };
+    }, row);
 }

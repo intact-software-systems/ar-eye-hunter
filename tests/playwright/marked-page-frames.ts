@@ -1,12 +1,12 @@
 import type { Page } from '@playwright/test';
 
+import { observeRtcChannels } from './observe-rtc-channels.ts';
 import {
-    observeRtcChannels,
-    toRtcFrameText,
+    toFrameText,
     type FrameCarrier,
     type FrameDirection,
-    type RtcFramePayload
-} from './observe-rtc-channels.ts';
+    type FramePayload
+} from './page-frame.ts';
 
 /** A text frame that holds one of the observed marks, as the page sent it or was handed it. */
 export interface MarkedPageFrame {
@@ -36,11 +36,11 @@ interface PageFrameLog {
 type PageFrameLogWindow = Window & typeof globalThis & { __markedPageFrames: PageFrameLog; };
 
 // The two functions below run in the page: the init script carries their source beside `observeRtcChannels` and
-// `toRtcFrameText`.
+// `toFrameText`.
 
 /** As `observeRtcChannels`, for every WebSocket the page opens. */
 function observeWebSockets(
-    record: (socket: WebSocket, direction: FrameDirection, payload: RtcFramePayload) => 'withhold' | void
+    record: (socket: WebSocket, direction: FrameDirection, payload: FramePayload) => 'withhold' | void
 ): void {
     const NativeWebSocket = window.WebSocket;
     window.WebSocket = class extends NativeWebSocket {
@@ -67,9 +67,9 @@ function installPageFrameLog({ marks, withheldMarks }: MarkedPageFramesInput): v
     (
         transport: EventTarget,
         direction: FrameDirection,
-        payload: RtcFramePayload
+        payload: FramePayload
     ): 'withhold' | void => {
-        const text = toRtcFrameText(payload);
+        const text = toFrameText(payload);
         if (text === undefined) {
             return;
         }
@@ -104,7 +104,7 @@ export class MarkedPageFrames {
     public static async observe(page: Page, input: MarkedPageFramesInput): Promise<MarkedPageFrames> {
         await page.addInitScript({
             content: [
-                toRtcFrameText.toString(),
+                toFrameText.toString(),
                 observeRtcChannels.toString(),
                 observeWebSockets.toString(),
                 `(${installPageFrameLog.toString()})(${JSON.stringify(input)});`

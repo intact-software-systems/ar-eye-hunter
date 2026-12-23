@@ -1,12 +1,12 @@
 import type { Page, WebSocket } from '@playwright/test';
 
+import { observeRtcChannels } from '../observe-rtc-channels.ts';
 import {
-    observeRtcChannels,
-    toRtcFrameText,
+    toFrameText,
     type FrameCarrier,
     type FrameDirection,
-    type RtcFramePayload
-} from '../observe-rtc-channels.ts';
+    type FramePayload
+} from '../page-frame.ts';
 import type {
     DirectorFrameRecord,
     DirectorMessageKind,
@@ -167,9 +167,10 @@ interface RtcLaneFrame {
     bytes: number;
 }
 
-// The three functions below run in the page, as those of `observe-rtc-channels.ts` do.
+// The three functions below run in the page, beside `observeRtcChannels` and `toFrameText`: the init script carries their
+// source, so each may use only its own arguments, the page's globals, and the other functions the script defines.
 
-function toRtcFrameBytes(payload: RtcFramePayload): number {
+function toRtcFrameBytes(payload: FramePayload): number {
     if (typeof payload === 'string') {
         return new TextEncoder().encode(payload).length;
     }
@@ -210,7 +211,7 @@ function installRtcFrameCapture(config: { topicId: string; samplesPerLane: numbe
     const countLaneFrame = createLaneFrameCounter(records);
     observeRtcChannels((channel, direction, payload) => {
         const frame: RtcLaneFrame = { channel, direction, atEpochMs: Date.now(), bytes: toRtcFrameBytes(payload) };
-        const text = toRtcFrameText(payload);
+        const text = toFrameText(payload);
         countLaneFrame(frame, channel.label);
         if (text === undefined) {
             return;
@@ -252,7 +253,7 @@ export function startPageFrameCapture(
             isJsonObject.toString(),
             findAlmMessages.toString(),
             findDirectorMessages.toString(),
-            toRtcFrameText.toString(),
+            toFrameText.toString(),
             toRtcFrameBytes.toString(),
             createLaneFrameCounter.toString(),
             observeRtcChannels.toString(),

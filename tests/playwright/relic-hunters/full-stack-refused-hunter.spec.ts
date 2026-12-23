@@ -47,16 +47,17 @@ roomBrowserTest(
             principalRef: {
                 applicationId: groupRef.applicationId,
                 workspaceId: groupRef.workspaceId,
-                principalId: await readPrincipalId(hunter)
+                principalId: (await readAuthSession(hunter)).clientId
             }
         });
 
         // The server publishes the owner's return after the refusal, so a refusal to the owner had its time to come.
         await joinExpedition(owner);
+        const { sessionId: ownerSessionId } = await readAuthSession(owner);
         await expect.poll(async () =>
             (await ownerHanded.read()).filter(({ text }) => text.includes(RELIC_TYPES.snapshot))
                 .map(toRelicEvent).at(-1)
-        ).toMatchObject({ snapshot: { players: [expect.anything()] } });
+        ).toMatchObject({ snapshot: { players: [{ playerId: ownerSessionId }] } });
         expect((await ownerHanded.read()).filter(isRefusal)).toEqual([]);
     }
 );
@@ -71,7 +72,6 @@ function toRelicEvent({ text }: MarkedPageFrame): RelicHunterEvent | RelicServer
     return JSON.parse(message.payload.resource);
 }
 
-async function readPrincipalId(page: Page): Promise<string> {
-    const session: AuthSession = JSON.parse(await page.evaluate(() => localStorage.getItem('auth.session') ?? '{}'));
-    return session.clientId;
+async function readAuthSession(page: Page): Promise<AuthSession> {
+    return JSON.parse(await page.evaluate(() => localStorage.getItem('auth.session') ?? '{}'));
 }

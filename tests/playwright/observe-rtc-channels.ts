@@ -1,23 +1,12 @@
-export type FrameCarrier = 'ws' | 'rtc';
-export type FrameDirection = 'sent' | 'received';
-export type RtcFramePayload = string | Blob | ArrayBuffer | ArrayBufferView;
-
-// Both functions run in the page: an init script carries their source, so each may use only its own arguments, the
-// page's globals, and the other functions the init script defines beside it.
-
-export function toRtcFrameText(payload: RtcFramePayload): string | undefined {
-    if (typeof payload === 'string') {
-        return payload;
-    }
-    return payload instanceof Blob ? undefined : new TextDecoder().decode(payload);
-}
+import type { FrameDirection, FramePayload } from './page-frame.ts';
 
 /**
  * Calls `record` for every frame of every data channel the page opens or is offered. A received frame `record`
- * answers `withhold` to goes no further: the page's own handlers never see it.
+ * answers `withhold` to goes no further: the page's own handlers never see it. It runs in the page: an init script
+ * carries its source, so it may use only its own argument and the page's globals.
  */
 export function observeRtcChannels(
-    record: (channel: RTCDataChannel, direction: 'sent' | 'received', payload: RtcFramePayload) => 'withhold' | void
+    record: (channel: RTCDataChannel, direction: FrameDirection, payload: FramePayload) => 'withhold' | void
 ): void {
     const observed = new WeakSet<RTCDataChannel>();
     const observe = (channel: RTCDataChannel): void => {

@@ -1,4 +1,4 @@
-import type { FrameCarrier, FrameDirection } from '../observe-rtc-channels.ts';
+import type { FrameCarrier, FrameDirection } from '../page-frame.ts';
 
 /**
  * Figures for the AR Eye director's send rates, from what a run saw at each page's sockets.

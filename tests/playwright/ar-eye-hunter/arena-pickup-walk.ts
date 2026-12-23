@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 
-import { observeRtcChannels, toRtcFrameText, type RtcFramePayload } from '../observe-rtc-channels.ts';
+import { observeRtcChannels } from '../observe-rtc-channels.ts';
+import { toFrameText, type FramePayload } from '../page-frame.ts';
 import {
     findInFrame,
     isJsonObject,
@@ -62,12 +63,12 @@ function readSnapshot(candidate: JsonObject): ObservedSnapshot | undefined {
     return isObservedSnapshot(candidate) ? candidate : undefined;
 }
 
-// Runs in the page: the init script carries its source beside `observeRtcChannels` and `toRtcFrameText`.
+// Runs in the page: the init script carries its source beside `observeRtcChannels` and `toFrameText`.
 function installArenaRtcFrameTexts(marks: { pose: string; snapshot: string; }): void {
     const texts: ArenaRtcFrameTexts = { pose: undefined, snapshot: undefined };
     Object.assign(window, { __arenaFrameTexts: texts });
-    observeRtcChannels((_channel: RTCDataChannel, direction: 'sent' | 'received', payload: RtcFramePayload) => {
-        const text = toRtcFrameText(payload);
+    observeRtcChannels((_channel: RTCDataChannel, direction: 'sent' | 'received', payload: FramePayload) => {
+        const text = toFrameText(payload);
         if (direction === 'sent' && text?.includes(marks.pose)) {
             texts.pose = text;
         }
@@ -129,7 +130,7 @@ export class ArenaPickupWalk {
     public static async observe(page: Page): Promise<ArenaPickupWalk> {
         await page.addInitScript({
             content: [
-                toRtcFrameText.toString(),
+                toFrameText.toString(),
                 observeRtcChannels.toString(),
                 `(${installArenaRtcFrameTexts.toString()})(${
                     JSON.stringify({ pose: POSE_MARK, snapshot: SNAPSHOT_MARK })
