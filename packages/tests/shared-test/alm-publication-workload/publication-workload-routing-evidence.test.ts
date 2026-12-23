@@ -55,17 +55,40 @@ describe('publication workload routing evidence', () => {
     });
 
     it('keeps every admission of a message, its page\'s clock put on the point\'s', () => {
-        const { admissionLoggingAgentIds, admissionsByMsgId } = decodePublicationWorkloadRoutingEvidence([
+        const { admissionsByMsgId } = decodePublicationWorkloadRoutingEvidence([
             toRow('agent-1', 'alm.inbound_diagnostics', toAdmissionDetail('committed', 'admitted')),
             toRow('agent-2', 'alm.inbound_diagnostics', { ...toAdmissionDetail('not-handled', 'duplicate'), carrier: 'ws' }),
             toRow('agent-2', 'alm.inbound_diagnostics', { ...toAdmissionDetail('committed', 'admitted'), kind: 'dispatch-decision' }),
             toRow('agent-of-another-room', 'alm.inbound_diagnostics', toAdmissionDetail('committed', 'admitted'))
         ], OFFSETS_MS);
-        expect([...admissionLoggingAgentIds]).toEqual(['agent-1', 'agent-2']);
         expect(admissionsByMsgId.get('older')).toEqual([
             { agentId: 'agent-1', carrier: 'rtc', atEpochMs: 10_400, outcome: 'committed', supersededByMsgId: undefined },
             { agentId: 'agent-2', carrier: 'ws', atEpochMs: 8_800, outcome: 'not-handled', supersededByMsgId: undefined }
         ]);
+    });
+
+    it.each([
+        ['every ALM diagnostic', [true], ['agent-1']],
+        ['its admissions alone', ['admissions'], ['agent-1']],
+        ['its admissions, and every diagnostic after it reconnected', ['admissions', true], ['agent-1']],
+        ['no ALM diagnostic', [false], []],
+        ['none after it reconnected', [true, false], []],
+        ['ALM diagnostics no page knows', ['some'], []],
+        ['no setting', [null], []],
+        ['nothing of a connection', [], []]
+    ])('takes an admission a page did not log for one it did not make only where the page says it logs them: %s', (_, settings, loggingAgentIds) => {
+        const { admissionLoggingAgentIds } = decodePublicationWorkloadRoutingEvidence([
+            ...settings.map((almDiagnostics) => toRow('agent-1', 'connect_completed', { sessionId: 'first', almDiagnostics })),
+            toRow('agent-1', 'alm.inbound_diagnostics', toAdmissionDetail('committed', 'admitted'))
+        ], OFFSETS_MS);
+        expect([...admissionLoggingAgentIds]).toEqual(loggingAgentIds);
+    });
+
+    it('takes a page that says it logs its admissions and logged none for one that logs none', () => {
+        const { admissionLoggingAgentIds } = decodePublicationWorkloadRoutingEvidence([
+            toRow('agent-1', 'connect_completed', { sessionId: 'first', almDiagnostics: 'admissions' })
+        ], OFFSETS_MS);
+        expect(admissionLoggingAgentIds.size).toBe(0);
     });
 
     it('joins the edges of an agent with two sessions in one layout, and puts its acceptance on the point\'s clock', () => {

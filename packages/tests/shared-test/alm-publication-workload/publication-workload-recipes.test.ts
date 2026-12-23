@@ -6,6 +6,7 @@ import {
     type PublicationWorkloadRoleRecipe,
     type PublicationWorkloadRoomRecipes
 } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-recipes.ts';
+import type { PublicationWorkloadParameters } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/validate-publication-workload-parameters.ts';
 import { resolveLoopPlan } from '@shared-test/rallar-bb-test/loop/resolve-loop-plan.ts';
 import {
     RALLAR_BLACK_BOX_TEST_COMPOSITE_LIMITS,
@@ -117,6 +118,26 @@ describe('the recipes of one point of the publication workload family', () => {
             });
             expect(Object.keys(connects[0]?.rallar ?? {})).not.toContain('messageSelector');
             expect(Object.keys(connects[0]?.rallar ?? {})).not.toContain('messageTypeIds');
+        }
+    );
+
+    it.each([true, 'admissions'] as const)(
+        'has every subscriber\'s page, a churner\'s on each rejoin too, record the ALM diagnostics the point states: %s',
+        (subscriberAlmDiagnostics) => {
+            const toRecorded = (point: PublicationWorkloadParameters) =>
+                Object.fromEntries(
+                    createRoles(point).map(({ role, recipe }) => [
+                        role,
+                        toNestedCommands(recipe.commands).flatMap((command) => command.kind === 'rtc.connect' ? [command.rallar?.almDiagnostics] : [])
+                    ])
+                );
+
+            expect(toRecorded({ ...CHURN_POINT, subscriberAlmDiagnostics })).toEqual({
+                publisher: [false],
+                subscriber: [subscriberAlmDiagnostics],
+                'churning-subscriber': [subscriberAlmDiagnostics, subscriberAlmDiagnostics, subscriberAlmDiagnostics]
+            });
+            createRoles({ ...CHURN_POINT, subscriberAlmDiagnostics }).forEach(({ recipe }) => expectAdmittedRecipe(recipe));
         }
     );
 

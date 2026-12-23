@@ -188,7 +188,8 @@ late and 13 agents' recipe results lost. The congestion, hand-off refusal and
 ordering-track counters the assertions and samplers read are counted before the
 flag, so they hold with the stream off. The 6- and 11-browser diagnostic
 checkpoints keep it on, for the per-message inbound and ACK evidence a diagnosis
-needs.
+needs. The flag also takes `"admissions"`, which records a page's inbound admission
+rows and no other ALM row; no checked-in manifest states it.
 
 Regenerate or verify the checked-in JSON from the TypeScript catalog:
 
@@ -504,7 +505,8 @@ A manifest of the publication workload family (25 to 31) is judged once more, by
 `Judge publication workload run` step. Its recipes pass a subscriber that got 95 % of the
 frames; the step fails the job unless every admitted frame reached every subscriber
 exactly once or is proven overtaken by a newer one, and also when the artifacts are
-missing or cut. A run that itself failed is judged failed, with what its logs lack so far
+missing or cut. The proof needs subscribers that connect with `almDiagnostics` `true` or
+`"admissions"`; these manifests state `false`, so every missing frame fails them. A run that itself failed is judged failed, with what its logs lack so far
 and who was not compared. A run that has not ended is unusable evidence.
 With no verdict written, the step exits 2 and the reason is in its log. Read
 `analysis/publication-workload-verdict.md`, which is in the step summary too. "The verdict" in

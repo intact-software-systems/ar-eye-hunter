@@ -36,6 +36,7 @@ export const POINT: PublicationWorkloadParameters = {
     loss: { kind: 'none' },
     churn: { kind: 'none' },
     topic: { kind: 'room' },
+    subscriberAlmDiagnostics: false,
     lateness: { kind: 'not-measured' },
     topology: { kind: 'not-checked' },
     clock: { kind: 'own' }

@@ -1,3 +1,4 @@
+import type { RallarBlackBoxAlmDiagnostics } from '@shared-test/rallar-bb-test/alm/rallar-black-box-alm-diagnostics.ts';
 import { isRoutineBrowserDiagnostic } from '@shared-test/rallar-bb-test/browser/diagnostic-recording/is-routine-browser-diagnostic.ts';
 import {
     toRallarDiagnosticsPorts,
@@ -8,7 +9,10 @@ import type {
     RallarPageReloadSignal
 } from '@shared-web/browser/page-reload/rallar-page-reload-facade.ts';
 import type { BrowserStateReadDiagnosticsSink } from '@shared-web/browser/state-read/diagnostics.ts';
-import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import type {
+    ALInboundRuntimeDiagnosticsEvent,
+    ALInboundRuntimeDiagnosticsSink
+} from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { ALInboundAcknowledgementEvidence } from '@shared/alm/inbound/control/al-inbound-acknowledgement-evidence.ts';
 import type { ALOutboundRuntimeDiagnosticsEvent } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
@@ -179,7 +183,7 @@ export class BlackBoxRallarRuntimeDiagnostics {
 export function createBlackBoxRallarDiagnosticsPorts(
     diagnostics: BlackBoxRallarRuntimeDiagnostics,
     effects: BlackBoxBrowserDiagnosticsDependency,
-    almDiagnostics = true
+    almDiagnostics: RallarBlackBoxAlmDiagnostics = true
 ): RallarDiagnosticsPorts {
     return toRallarDiagnosticsPorts({
         transportFaultPort: effects.faults,
@@ -192,7 +196,7 @@ export function createBlackBoxRallarDiagnosticsPorts(
         },
         outboundDiagnostics: (event) => {
             effects.congestion.observe(event);
-            if (almDiagnostics) {
+            if (almDiagnostics === true) {
                 diagnostics.emit({
                     kind: 'diagnostic',
                     topic: 'rallar.browser.alm.outbound_diagnostics',
@@ -201,19 +205,7 @@ export function createBlackBoxRallarDiagnosticsPorts(
                 });
             }
         },
-        inboundDiagnostics: almDiagnostics
-            ? Object.assign((event: ALInboundRuntimeDiagnosticsEvent) =>
-                diagnostics.emit({
-                    kind: 'diagnostic',
-                    topic: 'rallar.browser.alm.inbound_diagnostics',
-                    data: { ...event }
-                }), {
-                acknowledgementCapture: {
-                    evidence: ALInboundAcknowledgementEvidence,
-                    batchObservations: ALWorkBatchObservations
-                }
-            })
-            : undefined,
+        inboundDiagnostics: createInboundDiagnosticsSink(diagnostics, almDiagnostics),
         signalingDiagnostics: (event) => publishBlackBoxRallarSignalingDiagnostic(diagnostics, event),
         groupStateDiagnostics: (change) => {
             const revision = toGroupStateAppliedRevision(change);
@@ -234,11 +226,39 @@ export function createBlackBoxRallarDiagnosticsPorts(
             }),
         storage: (event) => {
             effects.inboundStoreCounts.observe(event);
-            if (almDiagnostics) {
+            if (almDiagnostics === true) {
                 publishBlackBoxRallarStorageDiagnostic(diagnostics, event);
             }
         }
     });
+}
+
+/** The acknowledgement capture adds diagnostics that only a page recording every one records. */
+function createInboundDiagnosticsSink(
+    diagnostics: BlackBoxRallarRuntimeDiagnostics,
+    almDiagnostics: RallarBlackBoxAlmDiagnostics
+): ALInboundRuntimeDiagnosticsSink | undefined {
+    const record = (event: ALInboundRuntimeDiagnosticsEvent): void =>
+        diagnostics.emit({
+            kind: 'diagnostic',
+            topic: 'rallar.browser.alm.inbound_diagnostics',
+            data: { ...event }
+        });
+    if (almDiagnostics === 'admissions') {
+        return (event) => {
+            if (event.kind === 'admission-outcome') {
+                record(event);
+            }
+        };
+    }
+    return almDiagnostics
+        ? Object.assign(record, {
+            acknowledgementCapture: {
+                evidence: ALInboundAcknowledgementEvidence,
+                batchObservations: ALWorkBatchObservations
+            }
+        })
+        : undefined;
 }
 
 /** The page's state-read sink is process-wide: one installer sets it, and close clears it. */

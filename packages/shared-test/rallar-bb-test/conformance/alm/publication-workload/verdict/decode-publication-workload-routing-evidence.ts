@@ -1,5 +1,6 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
+import { decodeRallarBlackBoxAlmDiagnostics } from '../../../../alm/rallar-black-box-alm-diagnostics.ts';
 import type { RallarBlackBoxTestRecord } from '../../../../rallar-black-box-test-contracts.ts';
 import {
     decodeFiniteNumber,
@@ -28,7 +29,10 @@ const SUPERSEDED_REASON_PREFIX = 'Message superseded by ';
 
 /** What the pages logged of how a room's frames were routed and refused, on the point's clock. */
 export interface PublicationWorkloadRoutingEvidence {
-    /** The agents whose page logged its admissions at all: only one connected with `almDiagnostics` does. */
+    /**
+     * The agents whose page logged an admission, and stated at each of its connections that it records them all. Of any
+     * other page a copy with no admission proves nothing.
+     */
     readonly admissionLoggingAgentIds: ReadonlySet<string>;
     /**
      * What each page's admission said of a message, by the message's id: every copy has a row on a page that logs them, and
@@ -74,7 +78,7 @@ export function decodePublicationWorkloadRoutingEvidence(
     const layoutEvents = decodePublicationWorkloadLayoutEvents(inPageOrder, offsetsMs)
         .filter(({ kind }) => kind !== 'layoutPlanned');
     return {
-        admissionLoggingAgentIds: new Set(admissions.map(({ agentId }) => agentId)),
+        admissionLoggingAgentIds: decodeAdmissionLoggingAgentIds(rows, admissions),
         admissionsByMsgId: decodeAdmissionsByMsgId(admissions),
         acceptedLayouts: new Map([...offsetsMs.keys()].map((roomAgentId) => [
             roomAgentId,
@@ -174,6 +178,22 @@ function decodeRoomRows(
             }]
             : [];
     });
+}
+
+/** A page keeps the setting of its connection until it reconnects, and states it as it completes the connection. */
+function decodeAdmissionLoggingAgentIds(
+    rows: readonly RoomRow[],
+    admissions: readonly RoomRow[]
+): ReadonlySet<string> {
+    const settings = Map.groupBy(rows.filter(({ topic }) => topic === CONNECTED_TOPIC), ({ agentId }) => agentId);
+    return new Set(
+        admissions.map(({ agentId }) => agentId).filter((agentId) =>
+            settings.get(agentId)?.every(({ detail }) => {
+                const almDiagnostics = decodeRallarBlackBoxAlmDiagnostics(detail.almDiagnostics);
+                return almDiagnostics === true || almDiagnostics === 'admissions';
+            }) === true
+        )
+    );
 }
 
 function decodeAdmissionsByMsgId(

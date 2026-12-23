@@ -77,6 +77,7 @@ const ONE_ROOM_PARAMETERS: PublicationWorkloadParameters = {
     loss: { kind: 'none' },
     churn: { kind: 'none' },
     topic: { kind: 'room' },
+    subscriberAlmDiagnostics: false,
     lateness: { kind: 'not-measured' },
     topology: { kind: 'not-checked' },
     clock: { kind: 'own' }
@@ -138,6 +139,7 @@ const LOCAL_POINTS: readonly PublicationWorkloadPoint[] = [
             loss: { kind: 'none' },
             churn: { kind: 'none' },
             topic: { kind: 'room' },
+            subscriberAlmDiagnostics: false,
             lateness: { kind: 'not-measured' },
             topology: { kind: 'not-checked' },
             clock: { kind: 'own' }
@@ -164,6 +166,7 @@ const LOCAL_POINTS: readonly PublicationWorkloadPoint[] = [
             loss: { kind: 'seeded', ratio: 0.25, seed: 7 },
             churn: { kind: 'none' },
             topic: { kind: 'room' },
+            subscriberAlmDiagnostics: false,
             lateness: { kind: 'not-measured' },
             topology: { kind: 'not-checked' },
             clock: { kind: 'own' }
@@ -191,6 +194,7 @@ const LOCAL_POINTS: readonly PublicationWorkloadPoint[] = [
             loss: { kind: 'seeded', ratio: 0.25, seed: 7 },
             churn: { kind: 'none' },
             topic: { kind: 'room' },
+            subscriberAlmDiagnostics: false,
             lateness: { kind: 'not-measured' },
             topology: { kind: 'not-checked' },
             clock: { kind: 'own' }
@@ -222,6 +226,7 @@ const LOCAL_POINTS: readonly PublicationWorkloadPoint[] = [
                 absentMs: 3_000
             },
             topic: { kind: 'room' },
+            subscriberAlmDiagnostics: false,
             lateness: { kind: 'not-measured' },
             topology: { kind: 'not-checked' },
             clock: { kind: 'own' }
@@ -253,6 +258,7 @@ const LOCAL_POINTS: readonly PublicationWorkloadPoint[] = [
                 absentMs: 3_000
             },
             topic: { kind: 'room' },
+            subscriberAlmDiagnostics: false,
             lateness: { kind: 'not-measured' },
             topology: { kind: 'not-checked' },
             clock: { kind: 'own' }

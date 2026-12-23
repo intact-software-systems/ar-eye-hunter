@@ -36,6 +36,7 @@ const POINT: PublicationWorkloadParameters = {
     loss: { kind: 'none' },
     churn: { kind: 'none' },
     topic: { kind: 'room' },
+    subscriberAlmDiagnostics: false,
     lateness: { kind: 'not-measured' },
     topology: { kind: 'not-checked' },
     clock: { kind: 'own' }
@@ -46,6 +47,7 @@ const UNKNOWN_LOSS_KIND: string = 'scripted';
 const UNKNOWN_CHURN_KIND: string = 'flapping';
 const UNKNOWN_TOPIC_KIND: string = 'world';
 const UNKNOWN_CHURN_OF: string = 'presence';
+const UNKNOWN_ALM_DIAGNOSTICS: string = 'admission';
 
 /** Two subscribers of each room leave after 6 s and rejoin 3 s later, twice: 2 x 9,000 ms, inside every window here. */
 const TWO_CYCLES = { kind: 'cycles', of: 'membership', churnersPerRoom: 2, cycleCount: 2, presentMs: 6_000, absentMs: 3_000 } as const;
@@ -264,6 +266,11 @@ const BROKEN_BOUNDS: readonly BrokenBound[] = [
         bound: 'a window that is no multiple of the interval, which the loss is then not held to',
         change: { windowMs: 3_250, loss: LATE_FIRST_DROP_LOSS },
         issue: { path: '$.windowMs', code: 'window-not-multiple-of-publish-interval' }
+    },
+    {
+        bound: 'an ALM recording no page knows',
+        change: { subscriberAlmDiagnostics: UNKNOWN_ALM_DIAGNOSTICS as PublicationWorkloadParameters['subscriberAlmDiagnostics'] },
+        issue: { path: '$.subscriberAlmDiagnostics', code: 'invalid-subscriber-alm-diagnostics' }
     },
     {
         bound: 'a topic of neither kind',

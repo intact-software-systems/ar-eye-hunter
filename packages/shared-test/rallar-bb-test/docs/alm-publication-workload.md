@@ -16,26 +16,27 @@ path. A field reports the first bound it breaks; each group, under `$.groups[n]`
 only when that field holds its own bound; a group with an issue of its own is held to no rule among
 the groups.
 
-| Field                 | Bound                                                                                                                                                                          |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `groups`              | One or more valid group references, no two alike, all in one application and workspace: the rooms of the point.                                                                |
-| `participantCount`    | A whole number from 2 to 50: the agents of each room.                                                                                                                          |
-| `publisherCount`      | A whole number of at least 1 and at most `participantCount - 1`: the agents of each room that publish. Every other agent subscribes.                                           |
-| `carrier`             | `ws`, `rtc` or `rtc-with-ws-fallback`.                                                                                                                                         |
-| `publishIntervalMs`   | A positive whole number of milliseconds. Not longer than `publication.cadenceMs` only under the rules of a point at or above the cadence (below).                              |
-| `windowMs`            | A positive multiple of `publishIntervalMs`; the frame count `windowMs / publishIntervalMs` is at most 2,000.                                                                   |
-| `publication`         | An `ALPublicationPolicy` that `validateALPublicationPolicy` passes.                                                                                                            |
-| `payloadBytes`        | A whole number of UTF-8 bytes: at least the payload with no filler, at most 65,536 and at most `publication.drain.bytes`.                                                      |
-| `ttlMs`               | A positive whole number of milliseconds.                                                                                                                                       |
-| `minReceiveRatio`     | A share above 0 and at most 1.                                                                                                                                                 |
-| `minSendSuccessRatio` | A share above 0 and at most 1: the share of its frames each publisher's publication stage must hand to a carrier.                                                              |
-| `readyTimeoutMs`      | A positive whole number of milliseconds: the setup's allowance.                                                                                                                |
-| `loss`                | `{ kind: 'none' }`, or `{ kind: 'seeded', ratio, seed }`: a ratio and a seed the platform's seeded loss accepts, the ratio below 1.                                            |
-| `churn`               | `{ kind: 'none' }`, or `{ kind: 'cycles', of, churnersPerRoom, cycleCount, presentMs, absentMs }`: the subscribers that leave and return, `of` `membership` or `subscription`. |
-| `topic`               | `{ kind: 'room' }`, or `{ kind: 'granted', unsubscribedHolderCount, nonHolderCount }`: the topic the publishers send on.                                                       |
-| `lateness`            | `{ kind: 'not-measured' }`, or `{ kind: 'measured' }`: whether each publisher's page records the ALM diagnostics the record reads its boundaries from.                         |
-| `topology`            | `{ kind: 'not-checked' }`, or `{ kind: 'stated', effective, layout }`: the room's effective topology config and its accepted layout's kind (`star`, `tree`, `mesh`).           |
-| `clock`               | `{ kind: 'own' }`, or `{ kind: 'api-time' }`: the clock the frames' stamps and their ages are read on, each agent's own or the API's.                                          |
+| Field                      | Bound                                                                                                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `groups`                   | One or more valid group references, no two alike, all in one application and workspace: the rooms of the point.                                                                |
+| `participantCount`         | A whole number from 2 to 50: the agents of each room.                                                                                                                          |
+| `publisherCount`           | A whole number of at least 1 and at most `participantCount - 1`: the agents of each room that publish. Every other agent subscribes.                                           |
+| `carrier`                  | `ws`, `rtc` or `rtc-with-ws-fallback`.                                                                                                                                         |
+| `publishIntervalMs`        | A positive whole number of milliseconds. Not longer than `publication.cadenceMs` only under the rules of a point at or above the cadence (below).                              |
+| `windowMs`                 | A positive multiple of `publishIntervalMs`; the frame count `windowMs / publishIntervalMs` is at most 2,000.                                                                   |
+| `publication`              | An `ALPublicationPolicy` that `validateALPublicationPolicy` passes.                                                                                                            |
+| `payloadBytes`             | A whole number of UTF-8 bytes: at least the payload with no filler, at most 65,536 and at most `publication.drain.bytes`.                                                      |
+| `ttlMs`                    | A positive whole number of milliseconds.                                                                                                                                       |
+| `minReceiveRatio`          | A share above 0 and at most 1.                                                                                                                                                 |
+| `minSendSuccessRatio`      | A share above 0 and at most 1: the share of its frames each publisher's publication stage must hand to a carrier.                                                              |
+| `readyTimeoutMs`           | A positive whole number of milliseconds: the setup's allowance.                                                                                                                |
+| `loss`                     | `{ kind: 'none' }`, or `{ kind: 'seeded', ratio, seed }`: a ratio and a seed the platform's seeded loss accepts, the ratio below 1.                                            |
+| `churn`                    | `{ kind: 'none' }`, or `{ kind: 'cycles', of, churnersPerRoom, cycleCount, presentMs, absentMs }`: the subscribers that leave and return, `of` `membership` or `subscription`. |
+| `topic`                    | `{ kind: 'room' }`, or `{ kind: 'granted', unsubscribedHolderCount, nonHolderCount }`: the topic the publishers send on.                                                       |
+| `lateness`                 | `{ kind: 'not-measured' }`, or `{ kind: 'measured' }`: whether each publisher's page records the ALM diagnostics the record reads its boundaries from.                         |
+| `subscriberAlmDiagnostics` | `false`, `'admissions'` or `true`: what a subscriber's page, a churner's too, logs of its ALM work.                                                                            |
+| `topology`                 | `{ kind: 'not-checked' }`, or `{ kind: 'stated', effective, layout }`: the room's effective topology config and its accepted layout's kind (`star`, `tree`, `mesh`).           |
+| `clock`                    | `{ kind: 'own' }`, or `{ kind: 'api-time' }`: the clock the frames' stamps and their ages are read on, each agent's own or the API's.                                          |
 
 Every room has the same shape, so a point has `groups.length x participantCount` agents, and at
 most 50: more is `agent-count-above-limit` at `$.groups`, checked when `participantCount` holds its
@@ -102,6 +103,11 @@ the room topic counts every other member. Its issues:
 | `invalid-non-holder-count`            | `$.topic.nonHolderCount`          | Not a whole number of at least 0.                                                                                                                                                                 |
 | `topic-leaves-no-subscriber`          | `$.topic`                         | The two counts together are not below `participantCount - publisherCount`, so no member of a room subscribes and the delivery gates hold no one. Needs both counts and the room's.                |
 | `granted-topic-with-membership-churn` | `$.topic`                         | The point also churns membership. A churner's election ends with the connection it leaves, so its rejoin would need an election of its own; churn of the election itself is `of: 'subscription'`. |
+
+`subscriberAlmDiagnostics` is what the subscribers' connects state as `almDiagnostics`. `'admissions'` logs every
+inbound admission row and no other ALM row, which is all the verdict needs to prove a frame overtaken ("The
+verdict"). It is also load on the pages whose ages the point measures. Any other value is
+`invalid-subscriber-alm-diagnostics` at `$.subscriberAlmDiagnostics`.
 
 A point states its lateness the same way: `{ kind: 'not-measured' }`, never an absent field, and a
 point with it builds byte for byte the commands it built before the field existed.
@@ -252,7 +258,8 @@ role runs a stretch of its own:
    `publication-workload-excluded-diagnostics-on`, a wait on its connect's `rallar-connect` phase
    stating `almDiagnostics: true`: its gates read those diagnostics, and a page without them would
    pass the gates having recorded nothing. The subscribers' pages, whose ages the point measures,
-   keep them off, and so do the publishers' unless the point measures its lateness.
+   record what `subscriberAlmDiagnostics` states, and the publishers' keep them off unless the
+   point measures its lateness.
 
 The owner of a point that states its topology, the publisher that writes the group, reads it twice
 with its own session, each read one `http.request` with `assert`s on the answer's body:
@@ -446,8 +453,7 @@ RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=one-room-snapshot-frames npm run tes
 
 `tests/playwright/rallar-black-box/full-stack-publication-workload.spec.ts` holds fifteen points, one
 test each, and a sixteenth test that fails the run when `RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT`
-names none of them. No generated local point can prove a frame overtaken: their stable subscribers do not log
-admissions, so any missing frame fails the test ("The verdict"). A run of the script runs the point the variable names, `one-room` where it is
+names none of them. No generated local point can prove a frame overtaken: each states `subscriberAlmDiagnostics: false`, so any missing frame fails the test ("The verdict"). A run of the script runs the point the variable names, `one-room` where it is
 unset, and skips the other points' tests. A point is a distributed run on headless agents against
 the in-memory API. Every point's frames have a 5 s lifetime, and but for two lateness points and the three game-frame points every point sends 256-byte payloads 500 ms apart. The two
 loss points are `one-room` under the conformance lane's seeded loss, a quarter from seed 7, whose
@@ -1242,7 +1248,12 @@ the run: nothing was measured.
   records the API's own value. For a refusing page it takes the accepted layout alone, since the old one's edge proves
   nothing. A holder's removed layout counts like a replaced one. An accepted edge counts as in force although its lane
   may still be opening, so a frame missed for that reason is a loss.
-- **Overtaken needs `almDiagnostics: true`.** A page logs its admissions only when it connected with it. The
+- **Overtaken needs `almDiagnostics` `true` or `'admissions'`.** The verdict reads the setting each page applied from
+  its `rallar.browser.connect_completed` rows. A page counts as logging its admissions only if every one of those
+  states one of the two and the page logged at least one admission, so a missing row proves nothing about any other
+  page. `'admissions'` keeps every outcome of every copy, not the refusals alone: a `committed` row shows that the
+  page had a frame it never handed on, an earlier refusal for another reason shows that the frame was lost there, and
+  a row over `ws` ends the path argument. Without those rows a loss would pass as overtaken. The
   publishers and subscribers of manifests 25 to 31 state `false`, so in a run of them no missing frame can be proven
   overtaken and each one fails the run; the summary says that no subscriber's page logged its admissions. The layouts and their edges are logged either way.
 - **What is reported for the clocks:** each agent's offset, and the drift between its two readings beside

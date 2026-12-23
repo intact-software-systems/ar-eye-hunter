@@ -16,6 +16,7 @@ import { toArrivalRow } from './publication-workload-arrival-rows.ts';
 import {
     ALL_SEQS,
     EXACT_RUN,
+    OVERTAKEN_RUN,
     toAdmissionRow,
     toSentAtApiEpochMs,
     toVerdictInput,
@@ -89,21 +90,8 @@ describe('publication workload verdict', () => {
     });
 
     describe('with a frame a subscriber refused for a newer one', () => {
-        /** agent-1 publishes to agent-2, which relays to agent-3. */
-        const overtakenRun: Partial<RunEvidenceInput> = {
-            layoutEvents: ['agent-1', 'agent-2', 'agent-3'].map((agentId) => ({
-                agentId,
-                kind: 'layoutAccepted',
-                version: 4,
-                atEpochMs: toSentAtApiEpochMs(0) - 10_000
-            })),
-            nextHops: { 'agent-1': ['agent-2'], 'agent-2': ['agent-1', 'agent-3'], 'agent-3': ['agent-2'] },
-            refusedSeqs: { 'agent-2': [31] },
-            arrivedSeqs: { 'agent-2': without(31), 'agent-3': without(31) }
-        };
-
         it('passes, and counts it apart from the arrived and the lost at that subscriber and below it', () => {
-            const verdict = judged(overtakenRun);
+            const verdict = judged(OVERTAKEN_RUN);
             expect(verdict).toMatchObject({ outcome: 'passed', failures: [] });
             expect(verdict.rooms[0].admissionLoggingSubscriberCount).toBe(2);
             expect(verdict.rooms[0].deliveries).toMatchObject(['agent-2', 'agent-3'].map((subscriberAgentId) => ({
@@ -120,17 +108,17 @@ describe('publication workload verdict', () => {
         });
 
         it('fails when the same run also lost a frame no page refused', () => {
-            const verdict = judged({ ...overtakenRun, arrivedSeqs: { 'agent-2': without(31), 'agent-3': without(31, 40) } });
+            const verdict = judged({ ...OVERTAKEN_RUN, arrivedSeqs: { 'agent-2': without(31), 'agent-3': without(31, 40) } });
             expect(verdict.failures).toEqual(['agent-3 lost 1 of the 60 frames of agent-1 it was owed: 40']);
         });
 
         it('fails the agent below when no page logged the layout\'s edges', () => {
-            expect(judged({ ...overtakenRun, nextHops: undefined }).failures)
+            expect(judged({ ...OVERTAKEN_RUN, nextHops: undefined }).failures)
                 .toEqual(['agent-3 lost 1 of the 60 frames of agent-1 it was owed: 31']);
         });
 
         it('fails both when no page logged its admissions, as in the hosted manifests, and says so', () => {
-            const verdict = judged({ ...overtakenRun, refusedSeqs: undefined });
+            const verdict = judged({ ...OVERTAKEN_RUN, refusedSeqs: undefined });
             expect(verdict.failures).toHaveLength(2);
             expect(toPublicationWorkloadVerdictMarkdown(verdict)).toContain('No subscriber\'s page logged its admissions');
         });

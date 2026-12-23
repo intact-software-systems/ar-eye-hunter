@@ -1,3 +1,7 @@
+import {
+    decodeRallarBlackBoxAlmDiagnostics,
+    type RallarBlackBoxAlmDiagnostics
+} from '@shared-test/rallar-bb-test/alm/rallar-black-box-alm-diagnostics.ts';
 import { toRallarRtcCaptureContext } from '@shared-web/browser/rallar-operation-options.ts';
 import { decodeALPublicationStageLimits } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import { decodeALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/decode-al-ordered-track-rate-limits.ts';
@@ -42,7 +46,7 @@ export function decodeBlackBoxRallarConfigFields(value: unknown): Partial<BlackB
     const rtc = record.rtc === undefined ? undefined : configRecord(record.rtc);
     const scope = record.scope === undefined ? undefined : configRecord(record.scope);
     return {
-        almDiagnostics: optionalBoolean(record.almDiagnostics),
+        almDiagnostics: optionalAlmDiagnostics(record.almDiagnostics),
         rtcCaptureMode: captureMode,
         rtc: rtc === undefined ? undefined : { captureMode: decodeRtcCaptureMode(rtc.captureMode) },
         rtcCaptureContext: record.rtcCaptureContext === undefined
@@ -138,6 +142,14 @@ function optionalBoolean(value: unknown): boolean | undefined {
         return value;
     }
     throw new TypeError('Rallar connection option must be boolean.');
+}
+
+function optionalAlmDiagnostics(value: unknown): RallarBlackBoxAlmDiagnostics | undefined {
+    const almDiagnostics = decodeRallarBlackBoxAlmDiagnostics(value);
+    if (value !== undefined && almDiagnostics === undefined) {
+        throw new TypeError('Rallar connection almDiagnostics must be boolean or admissions.');
+    }
+    return almDiagnostics;
 }
 
 function optionalChoice<T extends string>(value: unknown, choices: readonly T[]): T | undefined {

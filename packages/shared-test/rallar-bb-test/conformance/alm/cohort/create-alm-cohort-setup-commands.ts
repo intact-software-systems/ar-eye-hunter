@@ -1,3 +1,4 @@
+import type { RallarBlackBoxAlmDiagnostics } from '../../../alm/rallar-black-box-alm-diagnostics.ts';
 import type { RallarBlackBoxDistributedGroupRef } from '../../../distributed-run.ts';
 import {
     createStableRtcLayoutWait,
@@ -44,7 +45,7 @@ export interface AlmCohortSetupInput {
      * states 0.
      */
     readonly groupCreatedExtraWaitMs: number;
-    readonly almDiagnostics: boolean;
+    readonly almDiagnostics: RallarBlackBoxAlmDiagnostics;
     /** The cohort's name: it names the barriers, and with a role's name that role's commands and connection. */
     readonly scope: string;
     readonly roleNames: Readonly<Record<AlmCohortRole, string>>;

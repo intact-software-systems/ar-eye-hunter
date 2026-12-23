@@ -1,3 +1,4 @@
+import type { RallarBlackBoxAlmDiagnostics } from '@shared-test/rallar-bb-test/alm/rallar-black-box-alm-diagnostics.ts';
 import {
     resolveRequiredRtcCaptureFailure,
     toBrowserRtcCaptureIntent
@@ -54,7 +55,7 @@ interface ConnectionAttempt {
     readonly context: BlackBoxRallarLifecycleOperationContext;
     readonly requestedConfiguration: RtcSignalingDiagnostics.CaptureConfiguration | undefined;
     completion: BlackBoxBrowserRallarRuntimeDependency.ConnectCompletion | undefined;
-    almDiagnostics: boolean | undefined;
+    almDiagnostics: RallarBlackBoxAlmDiagnostics | undefined;
     phase: string;
     lifecycleSubscriptions: LifecycleSubscriptions | undefined;
     unsubscribeConsoleDiagnostics: (() => void) | undefined;

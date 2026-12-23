@@ -1,4 +1,5 @@
 import type { AlmFaultRewrite } from '@shared-test/rallar-bb-test/alm/decode-alm-fault-rewrite.ts';
+import type { RallarBlackBoxAlmDiagnostics } from '@shared-test/rallar-bb-test/alm/rallar-black-box-alm-diagnostics.ts';
 import type {
     RallarMessagePayload,
     RallarMessageReplyOutcome,
@@ -148,8 +149,8 @@ export interface BlackBoxRallarConfig extends Pick<RallarOperationOptions, 'rtcC
     readonly almPublicationLimits?: ALPublicationStageLimits;
     /** Harness-only: raises or lowers the ordered track rate of the session this connect initialises. */
     readonly almOrderedTrackRate?: ALOrderedTrackRateLimits;
-    /** Harness recording only; omission records ALM events. */
-    readonly almDiagnostics?: boolean;
+    /** Harness recording only; omission records every ALM event. */
+    readonly almDiagnostics?: RallarBlackBoxAlmDiagnostics;
     /**
      * Harness-only: `record` declares a recovery owner on the typed channel this connect subscribes, one that
      * records each invocation as a diagnostic. Absent, the channel declares none, as a product channel by default.
@@ -246,7 +247,7 @@ export interface BlackBoxRallarDocumentFacts {
 
 export interface BlackBoxRallarConnectDiagnostics {
     /** Absent when this acquisition installed no harness diagnostics ports. */
-    readonly almDiagnostics?: boolean;
+    readonly almDiagnostics?: RallarBlackBoxAlmDiagnostics;
     readonly rtcCapture: RtcSignalingDiagnostics.Readout<RtcSignalingDiagnostics.CaptureReceipt>;
     readonly document: BlackBoxRallarDocumentFacts;
     readonly status: 'connected';

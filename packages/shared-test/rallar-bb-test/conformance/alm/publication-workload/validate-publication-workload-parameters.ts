@@ -9,6 +9,10 @@ import {
     type RallarValidationIssue
 } from '@shared/api/rallar-validation.ts';
 
+import {
+    decodeRallarBlackBoxAlmDiagnostics,
+    type RallarBlackBoxAlmDiagnostics
+} from '../../../alm/rallar-black-box-alm-diagnostics.ts';
 import type { RallarBlackBoxDistributedGroupRef } from '../../../distributed-run.ts';
 import { RALLAR_BLACK_BOX_TEST_COMPOSITE_LIMITS } from '../../../rallar-black-box-test-contracts.ts';
 import { decodePositiveInteger } from '../../../runtime/decode-runtime-result-values.ts';
@@ -76,6 +80,11 @@ export interface PublicationWorkloadParameters {
     readonly loss: PublicationWorkloadLoss;
     readonly churn: PublicationWorkloadChurn;
     readonly topic: PublicationWorkloadTopic;
+    /**
+     * What each subscriber's page records of ALM. A missing frame is proven overtaken from the pages' admissions, so with
+     * `false` every overtaken frame fails the run.
+     */
+    readonly subscriberAlmDiagnostics: RallarBlackBoxAlmDiagnostics;
     readonly lateness: PublicationWorkloadLateness;
     readonly topology: PublicationWorkloadTopology;
     readonly clock: PublicationWorkloadClock;
@@ -143,6 +152,7 @@ export function validatePublicationWorkloadParameters(
             nonPublisherCount,
             churnOf: parameters.churn.kind === 'cycles' ? parameters.churn.of : undefined
         }),
+        validateSubscriberAlmDiagnostics(parameters),
         ...validatePublicationWorkloadLateness(parameters, {
             offer: resolveOffer(parameters, publicationIssues),
             retainNewest: hasNoIssueAt(publicationIssues, '$.publication.retainNewest')
@@ -269,6 +279,18 @@ function validateCarrier(carrier: AlmConformanceCarrier): RallarValidationIssue 
             'invalid-carrier',
             `Expected one of ${ALM_CONFORMANCE_CARRIERS.join(', ')}.`
         );
+}
+
+function validateSubscriberAlmDiagnostics(
+    { subscriberAlmDiagnostics }: PublicationWorkloadParameters
+): RallarValidationIssue | undefined {
+    return decodeRallarBlackBoxAlmDiagnostics(subscriberAlmDiagnostics) === undefined
+        ? toPublicationWorkloadIssue(
+            '$.subscriberAlmDiagnostics',
+            'invalid-subscriber-alm-diagnostics',
+            'Expected true, false or admissions.'
+        )
+        : undefined;
 }
 
 /** The point's offer, where its interval and its cadence hold their own bounds. */

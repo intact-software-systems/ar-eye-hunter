@@ -50,7 +50,7 @@ export interface RunEvidenceInput {
     readonly nextHops: Readonly<Record<string, readonly string[]>> | undefined;
     /**
      * The frames each subscriber's page refused as superseded by the next, by sequence number: each page then logs the
-     * admission of every copy it got too. `undefined` for subscribers whose pages log no admission.
+     * admission of every copy it got too. `undefined` for a run whose pages connected without ALM diagnostics.
      */
     readonly refusedSeqs: Readonly<Record<string, readonly number[]>> | undefined;
     /** What a page logged beside all that. */
@@ -84,6 +84,20 @@ export function toExactRun(parameters: PublicationWorkloadParameters): RunEviden
 
 export const EXACT_RUN: RunEvidenceInput = toExactRun(VERDICT_POINT);
 export const ALL_SEQS: readonly number[] = toSeqs(VERDICT_POINT);
+
+/** agent-1 publishes to agent-2, which refused frame 31 for the next one, and so did not relay it to agent-3. */
+export const OVERTAKEN_RUN: RunEvidenceInput = {
+    ...EXACT_RUN,
+    layoutEvents: ['agent-1', 'agent-2', 'agent-3'].map((agentId) => ({
+        agentId,
+        kind: 'layoutAccepted',
+        version: 4,
+        atEpochMs: toSentAtApiEpochMs(0) - 10_000
+    })),
+    nextHops: { 'agent-1': ['agent-2'], 'agent-2': ['agent-1', 'agent-3'], 'agent-3': ['agent-2'] },
+    refusedSeqs: { 'agent-2': [31] },
+    arrivedSeqs: { 'agent-2': without(31), 'agent-3': without(31) }
+};
 
 export function without(...seqs: readonly number[]): readonly number[] {
     return ALL_SEQS.filter((seq) => !seqs.includes(seq));
@@ -197,7 +211,7 @@ function toStatsResult(agentId: string, prefix: string, input: RunEvidenceInput)
 /** The agent's own log in order, each row under its place in it. */
 function toAgentEventRows(agentId: string, input: RunEvidenceInput): readonly ApiJsonValue[] {
     const rows: readonly ApiJsonObject[] = [
-        toDiagnosticRow(agentId, 1, 'connect_completed', { sessionId: toSessionId(agentId) }),
+        toDiagnosticRow(agentId, 1, 'connect_completed', { sessionId: toSessionId(agentId), almDiagnostics: input.refusedSeqs !== undefined }),
         ...toRoutingRows(agentId, input),
         ...input.layoutEvents.filter((event) => event.agentId === agentId).map(toLayoutRow),
         ...(input.arrivedSeqs[agentId] ?? []).map((seq) =>

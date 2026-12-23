@@ -59,9 +59,10 @@ const eventHistorySchema: JsonSchema = {
         }
     ]
 };
+const almDiagnosticsSchema: JsonSchema = { oneOf: [booleanSchema, { type: 'string', enum: ['admissions'] }] };
 const rallarConnectionSchema: JsonSchema = {
     type: 'object',
-    properties: { rtcCaptureMode: rtcCaptureModeSchema, almDiagnostics: booleanSchema },
+    properties: { rtcCaptureMode: rtcCaptureModeSchema, almDiagnostics: almDiagnosticsSchema },
     additionalProperties: true
 };
 const stringRecordSchema: JsonSchema = { type: 'object', additionalProperties: stringSchema };

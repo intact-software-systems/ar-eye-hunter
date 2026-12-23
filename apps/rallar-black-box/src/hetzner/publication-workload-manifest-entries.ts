@@ -69,6 +69,7 @@ export const PUBLICATION_WORKLOAD_GRANTED_ONE_ROOM_POINT: PublicationWorkloadPoi
         loss: { kind: 'none' },
         churn: { kind: 'none' },
         topic: { kind: 'granted', unsubscribedHolderCount: 1, nonHolderCount: 1 },
+        subscriberAlmDiagnostics: false,
         lateness: { kind: 'not-measured' },
         topology: { kind: 'not-checked' },
         clock: { kind: 'api-time' }
@@ -109,6 +110,7 @@ const FIRST_RUNG_PARAMETERS: Omit<PublicationWorkloadParameters, 'carrier' | 'lo
     readyTimeoutMs: 45_000,
     churn: { kind: 'none' },
     topic: { kind: 'room' },
+    subscriberAlmDiagnostics: false,
     lateness: { kind: 'not-measured' },
     topology: { kind: 'stated', effective: PUBLICATION_WORKLOAD_API_DEFAULT_TOPOLOGY_CONFIG, layout: 'tree' },
     clock: { kind: 'api-time' }

@@ -505,10 +505,10 @@ function createSetupCommands(
 
 /**
  * The room's cohort, its member named by the kind whose commands and connection it runs. On a granted topic every
- * connect hears the topic as granted. A page's ALM diagnostics put an event per send and per arrival on the page, so
- * only a page whose diagnostics are read records them: an excluded member's, which its gates read, and a publisher's
- * of a point that measures its lateness, which the record reads. Every other page, whose ages the point measures,
- * connects without them.
+ * connect hears the topic as granted. A page's ALM diagnostics put several events per send and per arrival on the page,
+ * so only a page whose diagnostics are read records them: an excluded member's, which its gates read, a publisher's of a
+ * point that measures its lateness, which the record reads, and a subscriber's as the point states, which the verdict
+ * reads.
  */
 function toCohortInput(room: PublicationWorkloadRoom, memberKind: PublicationWorkloadRoleKind): AlmCohortSetupInput {
     const topicId = toPublicationWorkloadTopicId(room.parameters.topic);
@@ -518,8 +518,9 @@ function toCohortInput(room: PublicationWorkloadRoom, memberKind: PublicationWor
         readyTimeoutMs: room.parameters.readyTimeoutMs,
         groupCreatedExtraWaitMs: room.topologyCommands.readTimeoutMs +
             toClockCommands(room.parameters, memberKind).measureTimeoutMs,
-        almDiagnostics: memberKind === 'excluded' ||
-            (memberKind === 'publisher' && room.parameters.lateness.kind === 'measured'),
+        almDiagnostics: memberKind === 'subscriber'
+            ? room.parameters.subscriberAlmDiagnostics
+            : memberKind === 'excluded' || room.parameters.lateness.kind === 'measured',
         scope: SCOPE,
         roleNames: { owner: 'publisher', member: memberKind },
         channel: room.parameters.topic.kind === 'granted'
