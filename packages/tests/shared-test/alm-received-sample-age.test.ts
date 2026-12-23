@@ -21,7 +21,8 @@ describe('the sample age of the copies a messages.received count matched', () =>
     it('records one age per copy, the arrival less the payload stamp, on the publication age bounds', () => {
         const sampleAge = computeAlmReceivedSampleAge(
             [0, 1, 3, 150, 60_001].map(toStampedArrival),
-            'sentAtEpochMs'
+            'sentAtEpochMs',
+            undefined
         );
 
         expect(sampleAge).toEqual({
@@ -55,7 +56,8 @@ describe('the sample age of the copies a messages.received count matched', () =>
                 { atEpochMs: SENT_AT_EPOCH_MS + 20, copy: { typeId: 'chat', payload } },
                 toStampedArrival(20)
             ],
-            'sentAtEpochMs'
+            'sentAtEpochMs',
+            undefined
         );
 
         expect(sampleAge.unrecordedSamples).toBe(1);
@@ -69,7 +71,7 @@ describe('the sample age of the copies a messages.received count matched', () =>
     });
 
     it('reads an empty histogram and no unrecorded sample when no copy arrived', () => {
-        expect(computeAlmReceivedSampleAge([], 'sentAtEpochMs')).toEqual({
+        expect(computeAlmReceivedSampleAge([], 'sentAtEpochMs', undefined)).toEqual({
             from: 'sentAtEpochMs',
             ageMs: {
                 upperBounds: AGE_BOUNDS_MS,

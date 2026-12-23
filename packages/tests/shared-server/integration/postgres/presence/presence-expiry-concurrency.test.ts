@@ -327,6 +327,8 @@ describe('Postgres presence expiry concurrency', () => {
 
             try {
                 await seedConnectedClientSession({ sql: setupSql, scope, sessionRef, atEpochMs });
+                const repository = createClientStateRepository(setupSql);
+                const replaced = await repository.findSession(sessionRef);
                 handles.push(...inputs.map((input) => spawnWorker(databaseUrl, input)));
                 await waitForPostgresAppInboxWorkerParticipants(
                     inputs[0]!.barrier.readyDirectoryPath,
@@ -347,13 +349,13 @@ describe('Postgres presence expiry concurrency', () => {
                 const traces = await Promise.all(inputs.map((input) => readTrace(input.traceFilePath)));
                 await assertOneWorkerRebased({ sql: setupSql, scope, outputs, traces });
 
-                const repository = createClientStateRepository(setupSql);
-                expect(await repository.findSession(sessionRef)).toMatchObject({
+                const reconnected = await repository.findSession(sessionRef);
+                expect(reconnected).toMatchObject({
                     status: 'active',
                     generationId: 'generation-2',
-                    generationVersion: 2,
                     connectionId: 'connection-2'
                 });
+                expect(reconnected!.generationVersion).toBeGreaterThan(replaced!.generationVersion);
                 await expectPendingWorkerOutboxes({
                     sql: setupSql,
                     outputs: outputs.filter((output) => output.domainStatus === 'applied'),
@@ -1121,6 +1123,7 @@ describe('Postgres presence expiry concurrency', () => {
                     sessionRef: reconnectRef,
                     atEpochMs
                 });
+                const replaced = await repository.findSession(reconnectRef);
                 const reconnectBarrier = new PrincipalReadBarrier(2);
                 const reconnectExpiry = createPostgresClientService({
                     sql: leftSql,
@@ -1179,12 +1182,13 @@ describe('Postgres presence expiry concurrency', () => {
                     attempts.push(reconnectRetry);
                     await reconnectRetry;
                 }
-                expect(await repository.findSession(reconnectRef)).toMatchObject({
+                const reconnected = await repository.findSession(reconnectRef);
+                expect(reconnected).toMatchObject({
                     status: 'active',
                     generationId: 'generation-2',
-                    generationVersion: 2,
                     connectionId: 'connection-2'
                 });
+                expect(reconnected!.generationVersion).toBeGreaterThan(replaced!.generationVersion);
                 expect(await repository.findSessionEntry(foreignSessionRef)).toEqual(foreignEntry);
                 expect(await repository.listEvents(foreignSessionRef)).toEqual(foreignEvents);
             }

@@ -89,12 +89,14 @@ function toCrdtOutboxProvenanceTarget(
         };
     }
     if (command.document.scope === 'principal' && command.document.principalId) {
-        if (targets?.mode !== 'unicast' || targets.toPeerId !== command.document.principalId) {
+        if (
+            targets?.mode !== 'broadcast' || targets.scope !== 'principal' ||
+            targets.principalRef?.principalId !== command.document.principalId
+        ) {
             throw new TypeError('CRDT principal fanout differs from the authorized principal');
         }
         return {
-            kind: 'scoped-principal-unicast',
-            peerId: command.document.principalId,
+            kind: 'scoped-principal-broadcast',
             principalRef: { ...authority.recipientScope, principalId: command.document.principalId },
             admittedAudience: authority.admittedAudience
         };

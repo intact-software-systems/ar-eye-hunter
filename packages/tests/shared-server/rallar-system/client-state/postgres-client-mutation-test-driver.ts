@@ -47,6 +47,8 @@ export interface PostgresClientPhaseDriverOptions {
     readonly serviceId: string;
     readonly clientStateEventStore?: ClientStateEventStore;
     readonly writeComputed?: (computed: ClientMutationComputedWrite) => Promise<void>;
+    /** The number the inbox would give a command's row; by default the next value of the inbox's own sequence. */
+    readonly readInboxRowNumber?: () => Promise<number>;
 }
 
 type PostgresClientMutationExecutor = (
@@ -97,10 +99,14 @@ function createPostgresClientMutationExecutor(
     service: ClientStateService
 ): PostgresClientMutationExecutor {
     const attemptsByCommandId = new Map<string, number>();
+    const rowNumbersByCommandId = new Map<string, number>();
     return async (commandInput, authority) => {
         const attempt = (attemptsByCommandId.get(commandInput.commandId) ?? 0) + 1;
         attemptsByCommandId.set(commandInput.commandId, attempt);
         try {
+            const inboxRowNumber = rowNumbersByCommandId.get(commandInput.commandId) ??
+                await (options.readInboxRowNumber ?? (() => readNextInboxRowNumber(options.sql)))();
+            rowNumbersByCommandId.set(commandInput.commandId, inboxRowNumber);
             const command = toClientMutationCommand(
                 commandInput,
                 {
@@ -110,6 +116,7 @@ function createPostgresClientMutationExecutor(
                     wsOutboundAdmissionNamespace: TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
                     eventId: `postgres-client-event:${commandInput.commandId}`,
                     attemptCount: attempt,
+                    inboxRowNumber,
                     expireAtEpochMs: options.atEpochMs + 24 * 60 * 60 * 1_000,
                     disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
                 },
@@ -194,4 +201,9 @@ async function connectPostgresClientSession(
 
 function missingPostgresClientAuthority(): never {
     throw new Error('Issued client authority is required');
+}
+
+async function readNextInboxRowNumber(sql: PSqlSql): Promise<number> {
+    const [row] = await sql<{ row_number: string; }[]>`select nextval('trans_inbox_seq')::text as row_number`;
+    return Number(row!.row_number);
 }

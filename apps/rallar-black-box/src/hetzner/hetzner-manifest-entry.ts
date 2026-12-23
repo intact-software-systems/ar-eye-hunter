@@ -57,7 +57,13 @@ export const HETZNER_DISTRIBUTED_MANIFEST_EXTENDED_ORDER = [
     'apps/rallar-black-box/manifests/hetzner/22-alm-conformance-3-agent.json',
     'apps/rallar-black-box/manifests/hetzner/23-rtc-messages-principal-15-agent-78m-2hz-tree.json',
     'apps/rallar-black-box/manifests/hetzner/24-view-push-2-agent.json',
-    'apps/rallar-black-box/manifests/hetzner/25-publication-workload-granted-5-agent-30s.json'
+    'apps/rallar-black-box/manifests/hetzner/25-publication-workload-granted-5-agent-30s.json',
+    'apps/rallar-black-box/manifests/hetzner/26-publication-workload-rtc-15-agent-5m-2hz.json',
+    'apps/rallar-black-box/manifests/hetzner/27-publication-workload-ws-15-agent-5m-2hz.json',
+    'apps/rallar-black-box/manifests/hetzner/28-publication-workload-rtc-with-ws-fallback-15-agent-5m-2hz.json',
+    'apps/rallar-black-box/manifests/hetzner/29-publication-workload-rtc-loss-15-agent-5m-2hz.json',
+    'apps/rallar-black-box/manifests/hetzner/30-publication-workload-ws-loss-15-agent-5m-2hz.json',
+    'apps/rallar-black-box/manifests/hetzner/31-publication-workload-rtc-with-ws-fallback-loss-15-agent-5m-2hz.json'
 ] as const;
 
 export interface HetznerDistributedManifestEntry {

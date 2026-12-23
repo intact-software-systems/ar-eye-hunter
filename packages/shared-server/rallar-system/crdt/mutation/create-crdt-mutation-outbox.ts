@@ -2,6 +2,7 @@ import { Temporal } from '@js-temporal/polyfill';
 
 import { AL_MESSAGE_ENVELOPE_VERSION, type ALTargets } from '@shared/al-contracts/al-contract.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
+import { DEFAULT_STATE_WORKSPACE_ID } from '@shared/api/state-types.ts';
 import {
     RALLAR_CRDT_APPEND_RESPONSE_TYPE_ID,
     RALLAR_CRDT_PROTOCOL_VERSION,
@@ -166,10 +167,19 @@ function toWsOutbox(input: WsOutboxInput): ResourceEntry {
 }
 
 function toTargets(command: CrdtAppendCommand, effect: 'reply' | 'fanout'): ALTargets {
-    if (effect === 'reply' || command.responseAudience.kind === 'principal') {
+    if (effect === 'reply') {
+        return { mode: 'unicast' as const, toPeerId: command.responseAudience.senderSessionId };
+    }
+    if (command.responseAudience.kind === 'principal') {
         return {
-            mode: 'unicast' as const,
-            toPeerId: effect === 'reply' ? command.responseAudience.senderSessionId : command.responseAudience.contextId
+            mode: 'broadcast' as const,
+            scope: 'principal' as const,
+            principalRef: {
+                applicationId: command.document.applicationId,
+                workspaceId: command.document.workspaceId ?? DEFAULT_STATE_WORKSPACE_ID,
+                principalId: command.responseAudience.contextId
+            },
+            exceptPeerIds: [command.responseAudience.senderSessionId]
         };
     }
     if (command.responseAudience.kind === 'room' && command.document.roomRef) {

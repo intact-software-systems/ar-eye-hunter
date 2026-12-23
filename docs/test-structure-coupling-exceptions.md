@@ -5142,8 +5142,8 @@ moved or changed test.
         "interactionKind": "absence",
         "ownedPort": "the local RallarAI provider generateJson",
         "observableEffect": "A cancelled ask makes no local generation request.",
-        "requiredConstraint": "An aborted ask neither falls back to the local companion nor publishes a proposal.",
-        "failureRationale": "A local fallback that ran would only surface as a proposal sent after the cancel; the absent local call is the direct witness that the abort is not treated as a fallback reason."
+        "requiredConstraint": "An aborted ask does not fall back to the local companion.",
+        "failureRationale": "A local fallback that ran after the unmount would surface nowhere; the absent local call is the direct witness that the abort is not treated as a fallback reason."
       }
     },
     {

@@ -27,6 +27,11 @@ class FrameDriver {
     }
 }
 
+/** These cases expect every frame to draw. */
+function rethrow(error: Error): never {
+    throw error;
+}
+
 describe('capped frame lifecycle', () => {
     it('preserves an invalidation delivered during a ready render without recursive rendering', () => {
         const driver = new FrameDriver();
@@ -35,6 +40,7 @@ describe('capped frame lifecycle', () => {
         const loop = new CappedFrameLoop({
             driver,
             nowMs: () => driver.nowMs,
+            reportError: rethrow,
             renderFrame: () => {
                 frames += 1;
                 for (const event of renderEvents) {
@@ -64,6 +70,7 @@ describe('capped frame lifecycle', () => {
         const loop = new CappedFrameLoop({
             driver,
             nowMs: () => driver.nowMs,
+            reportError: rethrow,
             renderFrame: () => {
                 frames.push(driver.nowMs);
                 return ready ? 'ready' : 'pending';
@@ -90,6 +97,7 @@ describe('capped frame lifecycle', () => {
         const loop = new CappedFrameLoop({
             driver,
             nowMs: () => driver.nowMs,
+            reportError: rethrow,
             renderFrame: () => {
                 frames.push(driver.nowMs);
                 return 'ready';
@@ -117,6 +125,7 @@ describe('capped frame lifecycle', () => {
         const loop = new CappedFrameLoop({
             driver,
             nowMs: () => driver.nowMs,
+            reportError: rethrow,
             renderFrame: () => {
                 frames += 1;
                 return 'pending';
@@ -134,20 +143,119 @@ describe('capped frame lifecycle', () => {
         expect(driver.scheduled).toBeUndefined();
     });
 
-    it('releases scheduling if a renderer fails after startup', () => {
-        const driver = new FrameDriver();
-        const loop = new CappedFrameLoop({
-            driver,
-            nowMs: () => driver.nowMs,
-            renderFrame: () => {
-                if (driver.nowMs > 0) {
-                    throw new Error('graphics failure');
-                }
-                return 'ready';
-            }
-        }, { frameIntervalMs: 40 });
+    it('loses only the failed frame, reports it once and draws the next', () => {
+        const { driver, loop, renderer } = createFailingLoop();
         loop.start();
-        expect(() => driver.advance(40)).toThrow('graphics failure');
+        renderer.failing = true;
+        driver.advance(40);
+        renderer.failing = false;
+        driver.advance(80);
+        driver.advance(120);
+        expect(renderer.drawnAtMs).toEqual([0, 80, 120]);
+        expect(renderer.reported).toEqual([renderer.failure]);
+    });
+
+    it('draws a requested image again after its frame failed', () => {
+        const { driver, loop, renderer } = createFailingLoop();
+        loop.start();
+        loop.pauseWhenReady();
+        driver.advance(40);
+        expect(driver.scheduled).toBeUndefined();
+        driver.nowMs = 80;
+        renderer.failing = true;
+        loop.invalidate();
+        renderer.failing = false;
+        driver.advance(120);
+        expect(renderer.drawnAtMs).toEqual([0, 40, 120]);
         expect(driver.scheduled).toBeUndefined();
     });
+
+    it('reports each series of failures once and counts a drawn frame as its end', () => {
+        const { driver, loop, renderer } = createFailingLoop();
+        loop.start();
+        for (let series = 0; series < 2; series += 1) {
+            renderer.failing = true;
+            advanceFor(driver, 4_000, 40);
+            renderer.failing = false;
+            driver.advance(driver.nowMs + 40);
+        }
+        expect(renderer.drawnAtMs).toEqual([0, 4_040, 8_080]);
+        expect(renderer.reported).toEqual([renderer.failure, renderer.failure]);
+        expect(driver.scheduled).toBeDefined();
+    });
+
+    it.each([
+        { screen: 'a 144 Hz screen', frameMs: 7, endsAfterMs: 5_005 },
+        { screen: 'a 60 Hz screen', frameMs: 17, endsAfterMs: 5_015 },
+        { screen: 'a page at 1 frame a second', frameMs: 1_000, endsAfterMs: 9_000 }
+    ])('releases scheduling and throws when frames keep failing on $screen', ({ frameMs, endsAfterMs }) => {
+        const { driver, loop, renderer } = createFailingLoop(1);
+        loop.start();
+        renderer.failing = true;
+        driver.advance(frameMs);
+        advanceFor(driver, endsAfterMs - frameMs, frameMs);
+        expect(driver.scheduled).toBeDefined();
+        expect(() => driver.advance(driver.nowMs + frameMs)).toThrow(renderer.failure);
+        expect(driver.nowMs).toBe(frameMs + endsAfterMs);
+        expect(driver.scheduled).toBeUndefined();
+        renderer.failing = false;
+        loop.invalidate();
+        loop.resume();
+        expect(renderer.drawnAtMs).toEqual([0]);
+        expect(renderer.reported).toEqual([renderer.failure]);
+    });
+
+    it('keeps drawing when the page was hidden for a minute between two failed frames', () => {
+        const { driver, loop, renderer } = createFailingLoop();
+        loop.start();
+        renderer.failing = true;
+        driver.advance(40);
+        driver.advance(60_040);
+        renderer.failing = false;
+        driver.advance(60_080);
+        expect(renderer.drawnAtMs).toEqual([0, 60_080]);
+    });
+
+    it.each(['direct', 'scheduled'] as const)('stops at once if the first image fails on a %s start', (start) => {
+        const { driver, loop, renderer } = createFailingLoop();
+        renderer.failing = true;
+        if (start === 'direct') {
+            expect(() => loop.start()).toThrow(renderer.failure);
+        }
+        else {
+            loop.pauseWhenReady();
+            expect(() => driver.advance(40)).toThrow(renderer.failure);
+        }
+        expect(driver.scheduled).toBeUndefined();
+        expect(renderer.reported).toEqual([]);
+    });
 });
+
+function advanceFor(driver: FrameDriver, durationMs: number, frameMs: number): void {
+    for (let elapsedMs = 0; elapsedMs < durationMs; elapsedMs += frameMs) {
+        driver.advance(driver.nowMs + frameMs);
+    }
+}
+
+function createFailingLoop(frameIntervalMs = 40) {
+    const driver = new FrameDriver();
+    const renderer = {
+        failing: false,
+        failure: new Error('graphics failure'),
+        drawnAtMs: new Array<number>(),
+        reported: new Array<Error>()
+    };
+    const loop = new CappedFrameLoop({
+        driver,
+        nowMs: () => driver.nowMs,
+        reportError: (error) => renderer.reported.push(error),
+        renderFrame: () => {
+            if (renderer.failing) {
+                throw renderer.failure;
+            }
+            renderer.drawnAtMs.push(driver.nowMs);
+            return 'ready';
+        }
+    }, { frameIntervalMs });
+    return { driver, loop, renderer };
+}

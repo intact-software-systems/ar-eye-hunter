@@ -107,6 +107,7 @@ describe('client mutation command and request projection', () => {
             wsOutboundAdmissionNamespace: TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
             eventId: 'event-1',
             attemptCount: 1,
+            inboxRowNumber: 1,
             expireAtEpochMs: 10_000,
             disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
         };

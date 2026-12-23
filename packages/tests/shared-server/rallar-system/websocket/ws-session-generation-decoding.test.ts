@@ -6,11 +6,10 @@ import { describe, expect, it } from 'vitest';
 
 const IDENTITY: WsSessionHighWaterIdentity = {
     scope: {
-        kind: 'client',
+        kind: 'group',
         applicationId: 'app-1',
         workspaceId: 'workspace-1',
-        principalId: 'principal-1',
-        clientInstanceId: 'instance-1'
+        principalId: 'principal-1'
     },
     sessionId: 'session-1'
 };

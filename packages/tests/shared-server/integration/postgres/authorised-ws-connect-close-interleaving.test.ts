@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import type { ClientAuthorisedWsSessionConnectAppInboxPayload } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
+
 import { toOwnedAppInboxResourceIds } from '../../rallar-system/app-inbox/postgres/read-owned-app-inbox-resource-ids.ts';
 import { findSingleRetriedAppInboxAttemptSequence } from './test-support/postgres-app-inbox-attempt-observation.ts';
 import { racePastHeldCommit } from './test-support/race-past-held-commit.ts';
@@ -12,6 +14,7 @@ import {
     withWsCloseInterleavingRun,
     writeWsCloseInterleavingClientClose,
     writeWsCloseInterleavingConnect,
+    writeWsCloseInterleavingConnectAbandon,
     type WsCloseInterleavingRun
 } from './test-support/ws-close-interleaving-run.ts';
 
@@ -19,10 +22,10 @@ const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.ski
 
 describe('Postgres authorised WebSocket connect and close interleaving', () => {
     postgresIt(
-        'rolls back a connect whose close commits between its read and its commit, answers it inactive, and leaves no row under the dead generation',
+        'rolls back a connect whose abandon commits between its read and its commit, answers its ticket rejected, and leaves no row under the dead generation',
         async () => {
             await withWsCloseInterleavingRun(async (run) => {
-                expect(await connectPastClose(run, `${run.runId}-dead`)).toBe('inactive');
+                expect(await connectPastAbandon(run, `${run.runId}-dead`)).toBe('ticket-rejected');
 
                 expect(await readActiveClientSessionGenerations(run)).toEqual([]);
                 expect(await readPostgresHeldGenerations(run.setupSql, run.runId)).toEqual([]);
@@ -32,7 +35,7 @@ describe('Postgres authorised WebSocket connect and close interleaving', () => {
     );
 
     postgresIt(
-        'rolls back a reconnect whose close commits between its read and its commit, and leaves the earlier generation active',
+        'rolls back a reconnect whose abandon commits between its read and its commit, and leaves the earlier generation active',
         async () => {
             await withWsCloseInterleavingRun(async (run) => {
                 const earlierGenerationId = `${run.runId}-earlier`;
@@ -42,7 +45,7 @@ describe('Postgres authorised WebSocket connect and close interleaving', () => {
                     toWsCloseInterleavingConnection(run, earlierGenerationId, Date.now() - 500)
                 );
 
-                expect(await connectPastClose(run, `${run.runId}-dead`)).toBe('inactive');
+                expect(await connectPastAbandon(run, `${run.runId}-dead`)).toBe('ticket-rejected');
 
                 expect(await readActiveClientSessionGenerations(run)).toEqual([earlierGenerationId]);
                 expect(await readPostgresHeldGenerations(run.setupSql, run.runId)).toEqual([earlierGenerationId]);
@@ -50,16 +53,50 @@ describe('Postgres authorised WebSocket connect and close interleaving', () => {
         },
         60_000
     );
+
+    postgresIt(
+        'retries a reconnect past the disconnect of the socket that connected before it, and ends only that socket',
+        async () => {
+            await withWsCloseInterleavingRun(async (run) => {
+                const earlier = toWsCloseInterleavingConnection(run, `${run.runId}-earlier`, Date.now() - 500);
+                await connectWsCloseInterleavingSocket(run, earlier);
+
+                const reconnected = await connectPastEnd(
+                    run,
+                    `${run.runId}-later`,
+                    async () => await writeWsCloseInterleavingClientClose(run, earlier, Date.now())
+                );
+
+                expect(reconnected).toBe('ok');
+                expect(await readActiveClientSessionGenerations(run)).toEqual([`${run.runId}-later`]);
+                expect(await readPostgresHeldGenerations(run.setupSql, run.runId)).toEqual([`${run.runId}-later`]);
+            });
+        },
+        60_000
+    );
 });
 
-/** The connect reads, its socket's close commits on the other worker, then the connect's transaction runs. */
-async function connectPastClose(run: WsCloseInterleavingRun, generationId: string): Promise<string | undefined> {
+/** The connect reads, its route's abandon commits on the other worker, then the connect's transaction runs. */
+async function connectPastAbandon(run: WsCloseInterleavingRun, generationId: string): Promise<string | undefined> {
+    return await connectPastEnd(
+        run,
+        generationId,
+        async (connection) => await writeWsCloseInterleavingConnectAbandon(run, connection)
+    );
+}
+
+/** The connect reads, an end of a generation commits on the other worker, then the connect's transaction runs. */
+async function connectPastEnd(
+    run: WsCloseInterleavingRun,
+    generationId: string,
+    writeEnd: (connection: ClientAuthorisedWsSessionConnectAppInboxPayload) => Promise<void>
+): Promise<string | undefined> {
     const connection = toWsCloseInterleavingConnection(run, generationId, Date.now());
     run.connecting.armBarrier();
     const race = await racePastHeldCommit({
         hold: run.hold,
         startHeld: async () => await run.connecting.runUntilCompletion(async () => await writeWsCloseInterleavingConnect(run.connecting, run, connection)),
-        startRaced: async () => await writeWsCloseInterleavingClientClose(run, connection, Date.now()),
+        startRaced: async () => await writeEnd(connection),
         blockedAfterMs: CLOSE_BLOCKED_AFTER_MS
     });
     expect(race.raced).toBe('finished');

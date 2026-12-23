@@ -406,7 +406,6 @@ function createLifecycleServiceFixture(input: CreateDecisionDependenciesInput): 
             input.phases.push('lifecycle-read');
             return lifecycleRead;
         },
-        isGenerationClosed: () => false,
         isGenerationRecordedClosed: (generationId, receivedRead) => {
             expect(receivedRead).toBe(lifecycleRead);
             input.phases.push('lifecycle-recorded-close-check');

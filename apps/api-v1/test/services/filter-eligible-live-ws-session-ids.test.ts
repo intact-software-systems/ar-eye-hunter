@@ -84,7 +84,7 @@ function addConnection(
         capabilities: [],
         expiresAtEpochMs: 1_800_000_000_000
     };
-    rememberAuthorisedWsConnection(sessionId, registeredGenerationId, facts);
+    rememberAuthorisedWsConnection(sessionId, registeredGenerationId, { connection: facts, generationVersion: 1 });
 }
 
 test('frozen room delivery keeps only currently open authenticated sockets in the scoped audience', () => {

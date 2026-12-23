@@ -135,14 +135,9 @@ function validateWsQueueBoxServerScopedRowAuthority(
             ? []
             : ['Direct world broadcast has no scoped subscriber-local authority'];
     }
-    if (scope.principalTargetId === undefined) {
-        return [];
-    }
-    return message.targets?.mode === 'unicast' &&
-            message.targets.toPeerId === scope.principalTargetId &&
-            message.route.contextId === scope.principalTargetId && admittedAudience !== undefined
+    return scope.principalTargetId === undefined
         ? []
-        : ['Principal target differs from captured scoped audience'];
+        : ['Only a direct principal broadcast or an account view names a principal target'];
 }
 
 function validateWsQueueBoxServerDirectPrincipalBroadcastAuthority(
@@ -154,11 +149,11 @@ function validateWsQueueBoxServerDirectPrincipalBroadcastAuthority(
     const principalRef = targets?.mode === 'broadcast' && targets.scope === 'principal'
         ? targets.principalRef
         : undefined;
-    if (
-        admittedAudience === undefined || scope.principalTargetId !== undefined ||
-        principalRef === undefined
-    ) {
+    if (admittedAudience === undefined || principalRef === undefined) {
         return ['Direct broadcast row has no frozen scoped audience'];
+    }
+    if (scope.principalTargetId !== undefined && scope.principalTargetId !== principalRef.principalId) {
+        return ['Direct broadcast row principal differs from captured authority'];
     }
     return principalRef.applicationId === scope.recipientScope.applicationId &&
             principalRef.workspaceId === scope.recipientScope.workspaceId

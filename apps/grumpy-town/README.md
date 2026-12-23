@@ -300,6 +300,11 @@ pinch zoom, desktop movement, responsive layouts, pause/reset and keyboard butto
 activation, stall damage/cleanup, powder pickup, fountain/cart interactions and
 a full bonus/ten-police/freeze/recovery/return cycle, plus bomb warning/reset, fire dispatch/return and the finite café spectacle. It uses an isolated Chromium context and port 5182.
 
+The suite plays its own build, `vite build --mode coarse-picture`, which draws an eighth of the
+resolution so that a machine without a graphics card keeps up. Game rules, network and time limits are the
+deployed build's; the speed of the full-quality picture is not tested there. That build goes to
+`dist-coarse-picture`, and deployment publishes `dist`.
+
 See [gameplay trial results and limits](../../projects/grumpy-town/babylon-local-trial.md).
 Physical iPhone/iPad comfort, Safari behavior and sustained frame pacing still
 need testing on devices. The solo scene remains a visual/feel trial; the optional

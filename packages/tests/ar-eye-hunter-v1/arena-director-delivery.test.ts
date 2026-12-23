@@ -752,6 +752,7 @@ describe('arena director pose frames', () => {
 
         expect(mockMatch.publishEvent.mock.calls).toEqual([[{ protocol: 'ar-eye-hunter.v1', kind: 'director-shot-event', shot }]]);
         expect(mockMatch.publishLive).not.toHaveBeenCalled();
+        expect(arena.current?.remoteShots.map((remote) => remote.shot)).toEqual([shot]);
     });
 
     it('moves a remote player when its director\'s live frame arrives', async () => {
