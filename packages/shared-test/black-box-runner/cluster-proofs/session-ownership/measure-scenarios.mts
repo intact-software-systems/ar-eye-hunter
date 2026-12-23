@@ -495,12 +495,15 @@ async function sendWhileUnheard(session: UnheardSession, newSocket: SessionOwner
                 session.afterClose[process].push(sendBatch(sender, senderSession, parties.recipient));
             }
         }
-        await waitForOutcome(() => isWhole(session.afterClose.A) && isWhole(session.afterClose.B), UNHEARD_BATCH_MS);
-        for (const process of ['A', 'B'] as const) {
-            if (session.wholeAfterCloseAtEpochMs[process] === null && isWhole(session.afterClose[process])) {
-                session.wholeAfterCloseAtEpochMs[process] = Date.now();
+        // Each sender's first whole batch is dated when it is seen, not when both senders have one.
+        await waitForOutcome(() => {
+            for (const process of ['A', 'B'] as const) {
+                if (session.wholeAfterCloseAtEpochMs[process] === null && isWhole(session.afterClose[process])) {
+                    session.wholeAfterCloseAtEpochMs[process] = Date.now();
+                }
             }
-        }
+            return session.wholeAfterCloseAtEpochMs.A !== null && session.wholeAfterCloseAtEpochMs.B !== null;
+        }, UNHEARD_BATCH_MS);
         if (session.wholeAfterCloseAtEpochMs.A !== null && session.wholeAfterCloseAtEpochMs.B !== null) {
             return;
         }
