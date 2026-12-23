@@ -15,11 +15,16 @@ import {
 } from './seating.tsx';
 import type { RoundSelection } from './use-round.ts';
 
+interface PendingAction {
+    readonly description: string;
+    readonly action: RallarRoomEvent.Action['action'] | 'claim';
+}
+
 function useCourts(event: RallarRoomEvent) {
     const [state, setState] = useState(event.getState());
     const [selection, select] = useState<RoundSelection>();
     const [failure, report] = useState('');
-    const [pending, label] = useState('');
+    const [pending, setPending] = useState<PendingAction>();
     useEffect(() => event.onChange(setState), [event]);
     const { view, busy, retryPending } = state;
     const offer = view?.offer;
@@ -38,7 +43,7 @@ function useCourts(event: RallarRoomEvent) {
         disabled: busy || retryPending || !!returning,
         act(description, command) {
             report('');
-            label(description);
+            setPending({ description, action: command.action });
             void event.act(command);
         }
     };
@@ -48,7 +53,7 @@ function useCourts(event: RallarRoomEvent) {
             return;
         }
         report('');
-        label('taking your seat');
+        setPending({ description: 'taking your seat', action: 'claim' });
         try {
             await event.enterCourt();
             select({ groupId: offer.groupId, occurrence: offer.occurrence, watch: false });
@@ -106,8 +111,10 @@ export function ActiveLobby({ event, visit }: Extract<GameNightEntry, { kind: 'a
             )}
             {view && error && <p role="alert">Could not complete the action. Check your connection.</p>}
             {open && failure && <p role="alert">{failure}</p>}
-            {busy && pending && <p role="status">Pending {pending}…</p>}
-            {retryPending && pending && <button disabled={busy} onClick={() => event.retry()}>Retry {pending}</button>}
+            {busy && pending && <p role="status">Pending {pending.description}…</p>}
+            {retryPending && pending && (pending.action === 'remove'
+                ? <button disabled={busy} onClick={() => location.reload()}>Reopen lobby to check participants</button>
+                : <button disabled={busy} onClick={() => event.retry()}>Retry {pending.description}</button>)}
             <OrganizerControls event={event} visit={visit} {...actions} visible={open && view.isOrganizer} />
             {open && (
                 <p>Your place stays reserved while you’re away. Return from the library or reopen your invitation.</p>
