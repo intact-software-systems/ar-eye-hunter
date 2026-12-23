@@ -56,8 +56,8 @@ export interface LapseReleaseHarnessInput {
 }
 
 /**
- * One real work loop over a real queue and the real work-queue port, on a clock moved by hand. Every selected claim
- * is reserved at 0 s on a 10 s lease: its renewals come every 5 s, the last at 50 s, and the renewal at 55 s is the
+ * One real work loop over a real queue and the real work-queue port, on a clock moved by hand. With `selectionMs` 0,
+ * every selected claim is reserved at 0 s on a 10 s lease: its renewals come every 5 s, the last at 50 s, and the renewal at 55 s is the
  * one that would let it lapse at its hold ceiling, with its last lease ending at 60 s.
  */
 export interface LapseReleaseHarness {

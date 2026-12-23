@@ -8120,6 +8120,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   50691621379) turns took 3.6 s of a 6.2 s batch, and that time is not removed. A batch can hold
   about twice its runs, so one of slow claims reaches the hold ceiling sooner. Under load a carrier's
   short unreadiness now reaches three attempts, and so the hand-over, as soon as it does when idle.
+  While the store fails the loop's renewals no row runs again in its batch; it waits for the batch's
+  end, as before.
 - Reason: a release alone does not fix it, since the loop selects again only at its batch's end (both
   release-only builds stayed 1,250 ms late), and re-claiming after an earlier release costs what
   options 2 and 3 state. Running every due row in each gap was tried and dropped: 16 rows all
