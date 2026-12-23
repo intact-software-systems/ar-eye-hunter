@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 
+import { TabDisconnectionNotice } from '@shared-react/disconnection/tab-disconnection-notice.tsx';
 import { usePageReloadAtSafePoint } from '@shared-react/page-reload/use-page-reload-at-safe-point.ts';
 import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 
@@ -37,7 +38,7 @@ export default function App({ pageReload }: AppProps) {
             scene={<RelicGameScene game={game} turn={turn} playback={playback} />}
             top={
                 <RelicStatus
-                    phaseText={phaseLabel(game.snapshot?.phase ?? game.connectionState, preferences.lang)}
+                    phaseText={phaseLabel(toRelicStatusPhase(game), preferences.lang)}
                     snapshot={game.snapshot}
                     onToggleHelp={() => preferences.setHelpVisible(!preferences.helpVisible)}
                 />
@@ -53,7 +54,32 @@ export default function App({ pageReload }: AppProps) {
                 />
             }
             floating={<RelicFloatingHud game={game} turn={turn} preferences={preferences} playback={playback} />}
-            overlays={<RelicOverlays game={game} turn={turn} preferences={preferences} playback={playback} />}
+            overlays={
+                <>
+                    <RelicOverlays game={game} turn={turn} preferences={preferences} playback={playback} />
+                    <RelicDisconnectionNotice game={game} />
+                </>
+            }
+        />
+    );
+}
+
+function toRelicStatusPhase({ connectionState, snapshot }: RelicHuntersRuntime.Connection): string {
+    return connectionState === 'rejoining' ? connectionState : snapshot?.phase ?? connectionState;
+}
+
+/** A page that returns by itself shows none. */
+function RelicDisconnectionNotice({ game }: { readonly game: RelicHuntersRuntime.Connection; }) {
+    if (game.connectionState !== 'replaced' && game.connectionState !== 'rejoin-failed') {
+        return null;
+    }
+    return (
+        <TabDisconnectionNotice
+            takenOver={game.connectionState === 'replaced'}
+            gameName="Relic Hunters"
+            roomNoun="expedition"
+            error={game.error}
+            onReconnect={game.reconnect}
         />
     );
 }

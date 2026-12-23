@@ -7777,7 +7777,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: `packages/shared-web/browser/connection/server-clock/rejoin-after-suspension.ts`,
   `packages/tests/shared-web/connection/rejoin-after-suspension.test.ts`,
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-connection-session-lifecycle.ts`,
-  `apps/ar-eye-hunter-v1/src/arena-ui/arena-disconnection-notice.tsx`,
+  `packages/shared-react/disconnection/tab-disconnection-notice.tsx`,
   `packages/tests/ar-eye-hunter-v1/arena-disconnection.test.ts`,
   `tests/playwright/ar-eye-hunter/disconnected-tab.spec.ts`.
 - Source: the maintainer's answers of 2026-12-22 to two question cards of the coordinating session,

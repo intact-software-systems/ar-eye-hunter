@@ -9,8 +9,14 @@ import {
     type RelicPublicSnapshot,
     type RelicServerEvent
 } from '@relic-hunters/mod.ts';
+import {
+    startRejoinAfterSuspension,
+    type RejoinAfterSuspension,
+    type RejoinAfterSuspensionInput
+} from '@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts';
 import { waitForSettledRead } from '@shared-web/browser/connection/wait-for-settled-read.ts';
 import { createRallarDataFacade, type RallarDataFacade } from '@shared-web/browser/rallar-data.ts';
+import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
 import type {
     RallarAuthChangeListener,
     RallarAuthState,
@@ -87,7 +93,14 @@ export class RelicRuntimeBackend implements RelicHuntersRuntime.Dependencies {
     public wsDelivery: RelicWsCommandDelivery | undefined;
     public rejectPreviousLeave = false;
     private state = stateFor('room-1');
-    private readonly activity = { isActive: () => true, onChange: () => () => undefined };
+    public readonly roomScope = { applicationId: 'rallar-server', workspaceId: 'default' };
+    public activity: RelicHuntersRuntime.Dependencies['activity'] = {
+        isActive: () => true,
+        onChange: () => () => undefined
+    };
+    /** The room operation of the page's room entry; the lobby's own actions do not use it. */
+    public enterRoom = async (roomId: string): Promise<GroupSnapshot> => this.admit(roomId);
+    private readonly socketListeners = new SynchronousNotifications<RallarWsLifecycleEvent>(reportListenerFailure);
     private readonly authListeners = new SynchronousNotifications<RallarAuthState>(reportListenerFailure);
     private readonly roomListeners = new SynchronousNotifications<RallarRoomState>(reportListenerFailure);
     private readonly hunterListeners = new SynchronousNotifications<RelicHunterEvent>(reportListenerFailure);
@@ -133,7 +146,7 @@ export class RelicRuntimeBackend implements RelicHuntersRuntime.Dependencies {
             auth: { session: () => this.session, onChange: (listener) => this.onAuthChange(listener) },
             rooms: {
                 onChange: (listener) => this.onRoomsChange(listener),
-                join: async (ref) => this.admit(ref.groupId)
+                join: (ref) => this.enterRoom(ref.groupId)
             },
             storage: {
                 getItem: (key) => storage.get(key) ?? null,
@@ -155,6 +168,35 @@ export class RelicRuntimeBackend implements RelicHuntersRuntime.Dependencies {
             data: { open: (input, options) => data.open(input, { ...options, dbName, sync: false }) },
             now: () => this.timers.nowMs()
         }, { scope: { applicationId: 'rallar-server', workspaceId: 'default' } });
+    }
+
+    public onSocketLifecycle(listener: (event: RallarWsLifecycleEvent) => void) {
+        return this.socketListeners.subscribe(listener).unsubscribe;
+    }
+    public startRejoining(input: Omit<RejoinAfterSuspensionInput, 'ws'>): RejoinAfterSuspension {
+        return startRejoinAfterSuspension({
+            ...input,
+            ws: { onLifecycle: (listener) => this.onSocketLifecycle((event) => void listener(event)) }
+        });
+    }
+    /** The platform's end of the page's connection: the event, then a room state without the room. */
+    public disconnect(reason: string): void {
+        this.socketListeners.publishLatest({
+            kind: 'disconnected',
+            atEpochMs: 1_000,
+            reason,
+            status: {
+                connectState: 'idle',
+                readyState: 'closed',
+                isOpen: false,
+                reconnecting: false,
+                reconnectEnabled: false,
+                reconnectAttempts: 0,
+                maxReconnectAttempts: 0,
+                reconnectExhausted: false
+            }
+        });
+        this.setRooms({ rooms: [], members: [] });
     }
 
     public get authSubscriptionCount(): number {
@@ -315,7 +357,7 @@ export class RelicRuntimeBackend implements RelicHuntersRuntime.Dependencies {
         this.authListeners.publishLatest({ authenticated: true, reason: 'login', session });
     }
 
-    private admit(roomId: string, joinMode: GroupJoinMode = 'open', displayName = roomId): GroupSnapshot {
+    public admit(roomId: string, joinMode: GroupJoinMode = 'open', displayName = roomId): GroupSnapshot {
         const room = stateFor(roomId).currentRoom;
         if (!room) {
             throw new Error('The test room must contain a snapshot');
