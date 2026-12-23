@@ -36,9 +36,12 @@ export function requireBrowserCommandRuntime(
     return environment.rallarRuntime;
 }
 
-export function requireBrowserCommandFetch(environment: BrowserCommandEnvironment): typeof fetch {
+export function requireBrowserCommandFetch(
+    environment: BrowserCommandEnvironment,
+    commandKind: 'http.request' | 'clock.offset' | 'ws.open'
+): typeof fetch {
     if (!environment.fetch) {
-        throw new Error('fetch is not available for http.request.');
+        throw new Error(`fetch is not available for ${commandKind}.`);
     }
     return environment.fetch;
 }

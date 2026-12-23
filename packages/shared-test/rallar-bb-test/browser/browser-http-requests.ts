@@ -66,7 +66,8 @@ export async function requestWebSocketTicket(
     }
 
     const ticketPath = `/api/auth/ws-ticket/requests/${encodeURIComponent(environment.requestId())}`;
-    const response = await requireBrowserCommandFetch(environment)(new URL(ticketPath, `${apiBaseUrl}/`).toString(), {
+    const ticketUrl = new URL(ticketPath, `${apiBaseUrl}/`).toString();
+    const response = await requireBrowserCommandFetch(environment, 'ws.open')(ticketUrl, {
         method: 'POST',
         headers: withRallarAuthHeaders(undefined, session)
     });
@@ -98,7 +99,7 @@ export class BrowserHttpRequests {
         const abort = createBrowserCommandAbortScope(command, context, this.environment.now);
         let phase: HttpRequestFailure['phase'] = 'fetch';
         try {
-            const response = await requireBrowserCommandFetch(this.environment)(prepared.url, {
+            const response = await requireBrowserCommandFetch(this.environment, 'http.request')(prepared.url, {
                 method: prepared.resolvedRequest.method,
                 headers: prepared.headers,
                 body: prepared.body,

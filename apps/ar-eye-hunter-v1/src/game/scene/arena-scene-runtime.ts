@@ -163,6 +163,7 @@ export class ArenaSceneRuntime {
                 }
             },
             nowMs: this.clock.nowMonotonicMs,
+            reportError: (error) => globalThis.reportError(error),
             renderFrame: this.render
         }, { frameIntervalMs: 0 });
         syncLocalPlayerFromSnapshot(

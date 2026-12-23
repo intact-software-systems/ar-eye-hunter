@@ -34,6 +34,7 @@ export function startCappedRenderLoop(input: StartCappedRenderLoopInput): Capped
     const loop = new CappedFrameLoop({
         driver,
         nowMs: () => performance.now(),
+        reportError: (error) => globalThis.reportError(error),
         renderFrame: () => driver.drawFrame(input.renderFrame)
     }, { frameIntervalMs: input.frameIntervalMs });
     loop.start();

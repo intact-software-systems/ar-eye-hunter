@@ -823,6 +823,7 @@ function toClientUpsertTestCommand(
             wsOutboundAdmissionNamespace: API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
             eventId: `${commandId}-event`,
             attemptCount: 1,
+            inboxRowNumber: 1,
             expireAtEpochMs: FUTURE_MS,
             disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
         },

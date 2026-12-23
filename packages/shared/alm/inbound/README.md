@@ -124,7 +124,9 @@ WS server and Node keep the always-owned default.
   that same turn can also release a canonical envelope whose direct work has completed
   ([`evictTerminalVolatileInboundMessages`](./admission/evict-terminal-volatile-inbound-messages.ts)) and
   which no buffered slot or owed child-forwarding receipt still needs, and the owner row of an
-  unreceipted message that no control fact names. Its dedup and control facts keep their
+  unreceipted message that no control fact names. A resend after that
+  release has no copy to pass on, so the relay row gains no owed hop from it: a member a newer layout places late is then
+  not served (D1161). Its dedup and control facts keep their
   original retention, and so does its live-id marker (below). A pending or queued admission write prevents
   this early release; the durable and checkpoint pairs keep their existing policy.
 - **The age limit bounds counted admissions, not tracks.** Every pair keeps an ordering
@@ -660,7 +662,9 @@ message is answered from it
   reachable), the relay writes that sender as the parent of its row and
   answers it as it would its recorded parent: every forwarded control again,
   the copy onward to the child hops it still waits on, and its terminal ACK only
-  once its subtree completed (R-S2c-ii-12). The origin is nobody's child, so
+  once its subtree completed (R-S2c-ii-12). Under a `receiver`
+  or `leader` receipt the row is widened to the late-placed next hops first, as
+  for the recorded parent's copy (D1161). The origin is nobody's child, so
   its copy never comes from a sibling; a retried copy is forwarded as planned
   against the peer that sent it, not the first arrival. A former parent that
   is still present gets the sibling answer at once: it no longer waits on this
@@ -672,9 +676,10 @@ message is answered from it
   (R-S2c-ii-8c). The real terminal still reaches the recorded parent;
 - a peer with no relay row sends its own ACK again, unless its track still holds the copy's sequence buffered
   behind a gap: it has delivered nothing yet, so it answers nothing, and its `delivered` goes out on the release, as
-  for the first copy. Under a `receiver` or `leader` receipt, a peer the receipt does not count opens a row on the copy
-  of the peer it first admitted the message from when its current layout names next hops for it, ending with the
-  status of its own ACK, which it still sends again (D1126,
+  for the first copy. Under a `receiver` or `leader` receipt, it opens a row on the copy of the peer it first admitted
+  the message from, or of the origin, when its current layout names next hops for it, whether or not the receipt counts
+  it. A recipient the receipt counts that delivered the message then repeats `accepted` while the row waits, so its parent keeps waiting on the
+  hop; any other peer sends its own ACK again, and the row ends with that status (D1126, D1161,
   [`toALInboundOpenedHopsRow`](./control/to-al-inbound-widened-hops-row.ts)). A relay row's answer needs its own
   readiness already.
 
@@ -1124,7 +1129,8 @@ message completes before its sender's next one arrives. When one does not, in th
 completed, but while its sender kept its rate its lag climbed (the worst of each loaded run 1.3, 5.1 and 7.7 s, before
 the batch-age bound; 13.1, 3.1 and 3.4 s with it, three runs each, not told apart), falling once the sends ended.
 
-A claim's work row stays reserved until its batch ends, so a batch that runs longer than its 10 s lease lets another
+A claim's work row stays reserved until its batch ends, or until the renewal that would let the finished claim lapse
+releases it (D1138), so a batch that runs longer than its 10 s lease lets another
 instance claim the rows it completed early: an ordered one reads `completed` and is not dispatched again, an unordered
 one is handed to the application a second time. Before the batch-age bound, at +10 ms a statement 21 of the 33 inbound
 drains of two runs held 16 claims and the five longest of each run took 7.3 to 8.0 s. With it, in three runs, no batch

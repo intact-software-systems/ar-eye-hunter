@@ -157,6 +157,60 @@ Restart them:
 ./06-restart-controller.sh
 ```
 
+Hold one API replica down for a fault leg (api role), then start it and wait
+for that replica's own `GET /api/config` on its loopback port:
+
+```sh
+./18-fault-api-replica.sh --unit rallar-api-v1-2.service --hold-seconds 30 \
+  --record /var/lib/rallar-controller/api-replica-fault.json
+```
+
+The record is written as root, so name a path in a directory only root can
+write, such as `/var/lib/rallar-controller`, the controller lock's directory.
+
+The stop is `systemctl stop`, the unit's graceful shutdown, not a crash. The
+hold is 1 to 300 s. `--health-attempts` (1 to 60, default 30) bounds the health
+wait: one attempt is a request given up after 2 s, then a 1 s pause, so the
+wait is at most 3 s per attempt.
+
+Before any `systemctl` call, and without writing a record, the script exits 2
+for a caller that is not root, an invalid argument, an invalid
+`RALLAR_CONTROLLER_ROLE`, a unit the role does not list, a role or an
+environment that lists anything but API replica units
+(`rallar-api-v1.service`, `rallar-api-v1-<n>.service`), a replica with no port,
+a missing `systemctl`, `curl`, `jq` or `flock`, a `--record` path that is a
+symbolic link or an existing file that is not a regular file (it is left
+untouched; the directories above it are not checked), or a record file it
+cannot write. These refusals exit 2 with their output closed as well. A record
+path that passes is emptied at that point, so a run that is killed leaves an
+empty record, not an earlier run's.
+
+It then takes the controller lock that `02-deploy-controller.sh` and
+`08-rollout-controller.sh` take, without waiting, and holds it until it exits;
+and it asks `systemctl is-active` of every API replica unit. From here every
+exit writes the record: `unit`, `port`, `holdSeconds`, `stopMode`
+(`"graceful"`), the epoch milliseconds `stopRequestedAtEpochMs`,
+`stoppedAtEpochMs`, `startedAtEpochMs` and `healthyAtEpochMs` (`null` for a
+step it did not reach), and `outcome`:
+
+| `outcome`     | Exit          | Meaning                                                                                                                             |
+| ------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `refused`     | 3             | The controller lock was held, or an API replica unit was not active. Nothing was stopped.                                           |
+| `recovered`   | 0             | The replica was stopped, held, started, and answered.                                                                               |
+| `unhealthy`   | 1             | The replica was started and did not answer within the health wait.                                                                  |
+| `interrupted` | 129, 130, 143 | A `HUP`, `INT` or `TERM` signal ended the run; later ones are ignored while the replicas start.                                     |
+| `failed`      | non-zero      | A stop or a start failed, the record could not be written, or another signal that ends the script (`USR1`, `USR2`, `ALRM`) arrived. |
+
+Once the script has asked for the stop, every one of these exits starts every
+API replica unit first, with or without its output still open. Before that it
+starts nothing. A `KILL` signal, an out-of-memory kill or a host reboot runs
+none of this: the record stays empty, and after a kill the replica stays down
+until something starts it, for example `05-start-controller.sh`. A killed
+script holds neither the controller lock nor its caller's output: the hold's
+`sleep`, which outlives it, has no copy of either. No workflow
+runs this script yet; the `always()` step that starts the replicas after such
+an end belongs to the later slice that adds the workflow.
+
 Show the role's service status, memory, and recent logs:
 
 ```sh
@@ -1065,7 +1119,11 @@ It copies a checked-in distributed manifest to the VM, optionally runs
 `09-start-headless-workers.sh`, runs `14-run-distributed-recipe.sh`, copies
 artifacts back to GitHub, runs
 `apps/rallar-black-box/scripts/write-distributed-run-artifact-analysis.ts`, and
-uploads both raw artifacts and analysis.
+uploads both raw artifacts and analysis. For a manifest of the publication workload
+family it also runs
+`apps/rallar-black-box/scripts/publication-workload-verdict/write-publication-workload-verdict.ts` on those
+artifacts, uploads the verdict with the analysis, and fails the job unless every
+admitted frame reached every subscriber exactly once or is proven overtaken.
 
 Use `manifest_path` for the repo-relative distributed manifest file. Leave
 `run_id` blank to derive a unique control run id from the GitHub run. The
@@ -1117,8 +1175,9 @@ run phase began on the controller, each file capped at its last 50 000 lines. Th
 its start and exports both through `17-export-run-journals.sh` when it exits,
 whatever the recipe's outcome. The agents disconnect after the recipe reports
 its terminal state, so the export re-reads the API journal every 5 s until every
-WS connect it logged since the run start has its disconnect, for at most 120 s,
-and reports the balance it exported with. Connects and disconnects count by
+WS connect it logged since the run start has its end, a disconnect or the abandon
+of a connect whose outcome the API never saw, for at most 120 s,
+and reports the balance it exported with. Connects and ends count by
 distinct request id, since a retried or rejected item logs once per attempt. An acceptance run leaves the API
 uninstrumented: the rollout writes `RALLAR_TIMING_LOGS=0` and `RALLAR_APP_INBOX_PHASE_TIMING=false`, since the
 timing lines default on in the API. Such a journal has no handler lines, so the export reports "API

@@ -227,7 +227,7 @@ if (rallar.pageReload.state().stale) {
 }
 ```
 
-The platform's own apps use it with one safe-point check each (D1116 Q6); a room's director reloads too between matches (D1116 Q7), and a match's result stays on screen until its player leaves it (D1116 Q8): AR Eye Hunter while no match is active and no match result or cancelled tournament match is shown, which ends when its player returns to the tournament bracket or leaves the arena (`isArenaReloadSafePoint`), and at its player's "Play again", before the confirmation is sent, since the next match starts from the result with no break, where the room's director first hands the room by director succession to a player page that answers that it holds the finished match, offering again each second until a player answers, and reloads only once that player directs it, or confirms on its build when it keeps the room, its hand-over fails or another session has taken the room (D1116 Q9, Q10; `handOverArenaDirector`); a page that becomes an AR Eye room's director by any path asks its players for the room's arena before it publishes one, takes the one at the highest arena revision when it is ahead of its own, publishes after at most 5 s, and judges the rematch commands, hits, pickups and match starts that reached it meanwhile against that arena only then (`ArenaDirectorStateRecovery`), and other pages replace a director that left the room's presence or whose heartbeat stayed stale one heartbeat TTL more while their own socket is open, backing off attempts that fail; Relic Hunters outside an expedition, in its lobby, or once this hunter's plan for the round is submitted, a rematch's first round included (`isRelicReloadSafePoint`); Grumpy Town outside a room, or in a settled lobby, the one a rematch opens included, where its director waits while a write of the guest round clock is in flight or the clock names the lobby's own match (`isTownMatchReloadSafePoint`); Dropworks at the first showing of the attempt its host opens after a finished round, since a workshop has no lobby, or when the seat cannot join the room's workshop version and asks its player to reload; the black-box operator page while no sign-in, sign-out, bootstrap or recipe is in flight, no command's Rallar connection is held, no finished run or command is shown, and the page never joined a run (`isOperatorReloadSafePoint`). A moment that a check does not hold, such as AR Eye's "Play again" or Dropworks' next attempt, reloads a signalled page with `reloadIfSignalled()`, which answers whether it did; `isSignalled()` answers whether the page holds a signal it has not reloaded on, for a moment that does work before it reloads. A React app states its check with `usePageReloadAtSafePoint(pageReload, safe)` from `@shared-react/page-reload/use-page-reload-at-safe-point.ts`. Black-box agent pages and headless agents never reload by themselves: they hold their run's progress in memory, so each records the signal in the run's evidence as the diagnostic `rallar.browser.page_reload.signal`, a page already stale when its agent runtime starts once from `state()`, and stays on its build until the run ends.
+The platform's own apps use it with one safe-point check each (D1116 Q6); a room's director reloads too between matches (D1116 Q7), and a match's result stays on screen until its player leaves it (D1116 Q8): AR Eye Hunter while no match is active and no match result or cancelled tournament match is shown, which ends when its player returns to the tournament bracket or leaves the arena (`isArenaReloadSafePoint`), and at its player's "Play again", before the confirmation is sent, since the next match starts from the result with no break, where the room's director first hands the room by director succession to a player page that answers that it holds the finished match, offering again each second until a player answers, and reloads only once that player directs it, or confirms on its build when it keeps the room, its hand-over fails or another session has taken the room (D1116 Q9, Q10; `handOverArenaDirector`); a page that becomes an AR Eye room's director by any path asks its players for the room's arena before it publishes one, takes the one at the highest arena revision when it is ahead of its own, publishes after at most 5 s, and judges the rematch commands, hits, pickups and match starts that reached it meanwhile against that arena only then (`ArenaDirectorStateRecovery`), and other pages replace a director that left the room's presence or whose heartbeat stayed stale one heartbeat TTL more while their own socket is open, backing off attempts that fail; Relic Hunters outside an expedition, in its lobby, or once this hunter's plan for the round is submitted, a rematch's first round included (`isRelicReloadSafePoint`); neither of these two while its page is disconnected or returning, since a reload takes the connection from another tab; Grumpy Town outside a room, or in a settled lobby, the one a rematch opens included, where its director waits while a write of the guest round clock is in flight or the clock names the lobby's own match (`isTownMatchReloadSafePoint`); Dropworks at the first showing of the attempt its host opens after a finished round, since a workshop has no lobby, or when the seat cannot join the room's workshop version and asks its player to reload; the black-box operator page while no sign-in, sign-out, bootstrap or recipe is in flight, no command's Rallar connection is held, no finished run or command is shown, and the page never joined a run (`isOperatorReloadSafePoint`). A moment that a check does not hold, such as AR Eye's "Play again" or Dropworks' next attempt, reloads a signalled page with `reloadIfSignalled()`, which answers whether it did; `isSignalled()` answers whether the page holds a signal it has not reloaded on, for a moment that does work before it reloads. A React app states its check with `usePageReloadAtSafePoint(pageReload, safe)` from `@shared-react/page-reload/use-page-reload-at-safe-point.ts`. Black-box agent pages and headless agents never reload by themselves: they hold their run's progress in memory, so each records the signal in the run's evidence as the diagnostic `rallar.browser.page_reload.signal`, a page already stale when its agent runtime starts once from `state()`, and stays on its build until the run ends.
 
 ### Returning After Suspension
 
@@ -1798,8 +1798,12 @@ durable-owner lock sends the session's durable messages, and when its connect
 ends the next tab takes over and sends what it left; a message the earlier tab
 was still sending is retried once its lease ends, at most 16.6 s after.
 The server keeps one WebSocket per session, so only one tab of a session is
-connected at a time. When a second tab connects, the server closes the first
-tab's socket with code 1000 and reason `connection-replaced`, and that close
+connected at a time: the tab whose WebSocket ticket was issued last. When two
+tabs connect at the same moment, the older ticket's connect is refused and that
+tab is told only a failed socket; see
+[the limits page](rallar-alm-limits.md#delivery-and-repeats). Otherwise, when a
+second tab connects, the server closes the first tab's socket with code 1000 and
+reason `connection-replaced`, and that close
 ends the first tab's connect: `rallar.ws.onLifecycle` delivers the `close` and
 then `disconnected` with reason `connection-replaced` (only the `disconnected`
 when the socket was replaced before the connect completed, which then
@@ -3465,6 +3469,8 @@ shared service exposes `WebRtcConnectionService.PeerLaneOpenStatus: 'exhausted'`
 
 `ws.onLifecycle(listener, options?)` subscribes to events such as `open`, `close`, `error`, `connected`, and `disconnected`. A `disconnected` event's `reason` names why the connection ended: `rallar-disconnect` for the session's own disconnect, or `server-clock-ended: <cause>` when its server clock's lifetime ended it outside any command (the page was hidden, frozen or left, or the clock could no longer be calibrated). The clock renews at half its 30 s maximum age; each failed renewal attempt reaches the `serverClockDiagnostics` diagnostics port (`RallarDiagnosticsPortsInput.serverClockDiagnostics`) with its failure `code`, the measured `roundTripMs` when a sample answered, and the `remainingAgeMs` the observation had left.
 
+After a dropped connection the page reconnects by itself. It tries at once. While its ticket requests get no answer, it tries again after about 0.5, 1 and 2 s and then about every 2.5 s, each wait changed at random by up to half so that pages that lost the same server do not return together (D1186). After a try that the server answered, or that hung until its 10 s timeout, the waits double from 0.5 s up to 20 s. The page stops after 55 tries, which is about two minutes without any answer, or after about four minutes, and `ws.status()` then reads `reconnectExhausted`; its server clock usually ends the connection first. A ticket request the server refuses with 429 holds the next one until its `retry-after`, and three answers of 500 or above within 10 s hold them for 10 s.
+
 `ws.waitForOpen(options?)` waits until the websocket is open or returns a non-open status.
 
 ```ts
@@ -3566,6 +3572,27 @@ Room realtime send statuses are `sent`, `partial`, `halted`, `not-ready`,
 `sent` means every desired peer's lane accepted the payload (data-channel
 result `sent`, `queued` or `replaced`); it is not a delivery receipt. Surface
 every other status as degraded.
+
+A realtime send waits for its lane to open, for at most `openTimeoutMs`. A room
+send without a ready peer first waits for the room's peers, for at most
+`waitTimeoutMs`, unless `waitForReady` is false. When its wait ends, a value
+follows the lane's own rules, for each peer:
+
+- On a lane whose `overflow` is `replace-by-key`, a value gives way to a newer
+  one of its `key` that was sent, or still waits, and resolves with the
+  data-channel result `dropped`. Every value with another `key`, without a
+  `key`, or on a lane with another `overflow` is handed to the lane.
+- `maxAgeMs` counts from the call. A value older than that is not sent and
+  resolves `expired`; a value the open lane then queues has only what is left of
+  its age.
+
+Neither result counts as accepted, so a room send that ends this way for every
+ready peer is `failed`, and for some of them `partial`.
+
+A room send that waits is sent when the wait for all of the room's peers ends,
+so one slow peer can make it follow a later send, or expire. Use one kind of
+send per `key`: a direct send gives way to a newer room send of its `key` even
+if that one then expires.
 
 `sendRoomRealtimeWithWsTopUp(channels, input)` from `browser/rallar-realtime.ts`
 gets a short-lived payload to the named room sessions (`recipientPeerIds`). It

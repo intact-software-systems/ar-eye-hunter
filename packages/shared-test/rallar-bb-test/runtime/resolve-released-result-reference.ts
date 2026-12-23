@@ -157,6 +157,9 @@ function toReferenceTexts(command: RallarBlackBoxTestCommand): readonly string[]
             return (command.carrier === 'ws' || command.carrier === 'rtc') && command.match?.msgId !== undefined
                 ? [command.match.msgId]
                 : [];
+        case 'loop':
+        case 'messages.received':
+            return command.clockFrom === undefined ? [] : [`{resultCache.${command.clockFrom}.value}`];
         case 'http.request':
             return command.request.body === undefined ? [] : [JSON.stringify(command.request.body)];
         default:

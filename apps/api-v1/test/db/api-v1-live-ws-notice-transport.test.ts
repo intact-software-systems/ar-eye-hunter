@@ -132,23 +132,26 @@ test('a separate local receiver sends only to its currently authenticated addres
         })
     );
     rememberAuthorisedWsConnection('remote-session', 'generation', {
-        authSession: {
-            clientId: 'client',
-            username: 'user',
-            sessionId: 'remote-session',
-            issuedAtEpochMs: 1,
+        connection: {
+            authSession: {
+                clientId: 'client',
+                username: 'user',
+                sessionId: 'remote-session',
+                issuedAtEpochMs: 1,
+                expiresAtEpochMs: 1_800_000_000_000
+            },
+            generationId: 'generation',
+            generationStartedAtEpochMs: 100,
+            scope: notice.scope,
+            principalId: 'principal',
+            clientInstanceId: 'instance',
+            displayName: 'User',
+            userAgent: null,
+            platform: 'web',
+            capabilities: [],
             expiresAtEpochMs: 1_800_000_000_000
         },
-        generationId: 'generation',
-        generationStartedAtEpochMs: 100,
-        scope: notice.scope,
-        principalId: 'principal',
-        clientInstanceId: 'instance',
-        displayName: 'User',
-        userAgent: null,
-        platform: 'web',
-        capabilities: [],
-        expiresAtEpochMs: 1_800_000_000_000
+        generationVersion: 1
     });
     const sent: string[] = [];
     await installLiveWsNoticeSubscriber({

@@ -33,12 +33,6 @@ import {
     computeAudiencePrincipalIds,
     type PrincipalAudienceSessions
 } from '../../state-sync/state-sync-principal-audience.ts';
-import {
-    toWsSessionLifecycleKey,
-    WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE,
-    type WsSessionHighWaterIdentity
-} from '../../websocket/ws-session-generation-computation.ts';
-import { toWsSessionGenerationLifecycleRead } from '../../websocket/ws-session-generation-lifecycle.ts';
 import { timeClientStateReadPhase, type ClientStateMutationTiming } from '../client-state-service-timing.ts';
 import {
     decodeWsConnectionHolderRecordEntry,
@@ -118,11 +112,11 @@ export async function readClientMutation(
     return await readClientMutationAudience(input, state, social);
 }
 
-/** The connect's ticket, its session, close high-water and holder record join the mutation's own point statement. */
+/** The connect's ticket, its session and holder record join the mutation's own point statement. */
 export async function readAuthorisedWsConnectMutation(
     input: ReadAuthorisedWsConnectMutationInput
 ): Promise<ClientAuthorisedWsConnectRead> {
-    const { ticketClaim, lifecycle, holder } = input;
+    const { ticketClaim, holder } = input;
     const { state, authSessions, companions, social } = await timeClientStateReadPhase(
         { timing: input.timing, command: input.command, operation: 'mutation.read-state' },
         () =>
@@ -130,25 +124,21 @@ export async function readAuthorisedWsConnectMutation(
                 authSessionIds: [ticketClaim.sessionId],
                 selectors: [
                     toWsTicketSelector(ticketClaim),
-                    toWsSessionHighWaterSelector(lifecycle),
                     toWsConnectionHolderSelector(holder)
                 ]
             })
     );
-    const [ticket, highWater, holderRecord] = companions;
+    const [ticket, holderRecord] = companions;
     const [storedTicket] = ticket.entries;
     const [storedHolder] = holderRecord.entries;
+    const liveTicket = storedTicket
+        ? decodeWebSocketTicketByDigestEntry(ticketClaim.ticketDigest, storedTicket)
+        : null;
+    const mutation = await readClientMutationAudience(input, state, social);
     return {
-        ticket: {
-            ticket: storedTicket ? decodeWebSocketTicketByDigestEntry(ticketClaim.ticketDigest, storedTicket) : null,
-            session: authSessions.get(ticketClaim.sessionId) ?? null
-        },
-        lifecycle: toWsSessionGenerationLifecycleRead(
-            lifecycle,
-            highWater.entries[0]?.entry ?? highWater.expiredEntries[0]
-        ),
+        ticket: { ticket: liveTicket, session: authSessions.get(ticketClaim.sessionId) ?? null },
         holder: storedHolder ? decodeWsConnectionHolderRecordEntry(storedHolder.entry) : null,
-        mutation: await readClientMutationAudience(input, state, social)
+        mutation
     };
 }
 
@@ -294,15 +284,6 @@ function toWsTicketSelector(claim: AuthWsTicketConsumptionClaim): RuntimeStateRe
         kind: 'key',
         namespace: WS_AUTH_TICKETS_NAMESPACE,
         key: authTicketDigestKey(claim.ticketDigest)
-    };
-}
-
-function toWsSessionHighWaterSelector(identity: WsSessionHighWaterIdentity): RuntimeStateReadBatchSelector {
-    return {
-        selectorId: 'ws-session-high-water',
-        kind: 'key',
-        namespace: WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE,
-        key: toWsSessionLifecycleKey(identity)
     };
 }
 

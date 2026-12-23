@@ -6,8 +6,7 @@ import {
     type PublicationWorkloadRoleRecipe,
     type PublicationWorkloadRoomRecipes
 } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-recipes.ts';
-import { validateRallarBlackBoxTestCommand } from '@shared-test/rallar-bb-test/control/validate-rallar-black-box-test-command.ts';
-import { distributedRecipePreflight } from '@shared-test/rallar-bb-test/distributed-recipe-preflight/distributed-recipe-preflight.ts';
+import type { PublicationWorkloadParameters } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/validate-publication-workload-parameters.ts';
 import { resolveLoopPlan } from '@shared-test/rallar-bb-test/loop/resolve-loop-plan.ts';
 import {
     RALLAR_BLACK_BOX_TEST_COMPOSITE_LIMITS,
@@ -15,8 +14,6 @@ import {
     type RallarBlackBoxTestLoopCommand,
     type RallarBlackBoxTestRecipe
 } from '@shared-test/rallar-bb-test/mod.ts';
-import { RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA } from '@shared-test/rallar-bb-test/schema.ts';
-import { validateJsonSchema } from '@shared-test/rallar-bb-test/schema/json-schema-validation.ts';
 
 import { toNestedCommands } from '../to-nested-commands.ts';
 import {
@@ -25,6 +22,7 @@ import {
     createRecipes,
     createRoles,
     createRooms,
+    expectAdmittedRecipe,
     FILLER,
     FRAME_TYPE_ID,
     GROUP,
@@ -64,14 +62,6 @@ function toBarrierIds(recipe: RallarBlackBoxTestRecipe): readonly string[] {
 /** The requests of a recipe that write: only the agent that creates the room's group has any. */
 function toWriteRequests(recipe: RallarBlackBoxTestRecipe): readonly RallarBlackBoxTestCommand[] {
     return recipe.commands.filter((command) => command.kind === 'http.request' && command.request.method !== 'GET');
-}
-
-/** What an agent's recipe passes before it runs: the recipe schema, the control validation and the preflight. */
-function expectRecipeAdmitted(recipe: RallarBlackBoxTestRecipe): void {
-    expect(validateJsonSchema(RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA, recipe)).toEqual({ ok: true, errors: [] });
-    expect(toNestedCommands(recipe.commands).map((command) => validateRallarBlackBoxTestCommand(command)))
-        .toEqual(toNestedCommands(recipe.commands).map(() => ({ ok: true })));
-    expect(distributedRecipePreflight(recipe).errors).toEqual([]);
 }
 
 describe('the recipes of one point of the publication workload family', () => {
@@ -131,6 +121,26 @@ describe('the recipes of one point of the publication workload family', () => {
         }
     );
 
+    it.each([true, 'admissions'] as const)(
+        'has every subscriber\'s page, a churner\'s on each rejoin too, record the ALM diagnostics the point states: %s',
+        (subscriberAlmDiagnostics) => {
+            const toRecorded = (point: PublicationWorkloadParameters) =>
+                Object.fromEntries(
+                    createRoles(point).map(({ role, recipe }) => [
+                        role,
+                        toNestedCommands(recipe.commands).flatMap((command) => command.kind === 'rtc.connect' ? [command.rallar?.almDiagnostics] : [])
+                    ])
+                );
+
+            expect(toRecorded({ ...CHURN_POINT, subscriberAlmDiagnostics })).toEqual({
+                publisher: [false],
+                subscriber: [subscriberAlmDiagnostics],
+                'churning-subscriber': [subscriberAlmDiagnostics, subscriberAlmDiagnostics, subscriberAlmDiagnostics]
+            });
+            createRoles({ ...CHURN_POINT, subscriberAlmDiagnostics }).forEach(({ recipe }) => expectAdmittedRecipe(recipe));
+        }
+    );
+
     it('returns the issues of a point that breaks its bounds and builds no recipe, though sizing its payload would throw', () => {
         const created = createPublicationWorkloadRecipes({ ...POINT, participantCount: 1, payloadBytes: 10 });
 
@@ -147,8 +157,8 @@ describe('the recipes of one point of the publication workload family', () => {
             for (const loss of [{ kind: 'none' } as const, QUARTER_LOSS]) {
                 const { publisher, subscriber } = createRecipes({ ...POINT, carrier, loss });
 
-                expectRecipeAdmitted(publisher.recipe);
-                expectRecipeAdmitted(subscriber.recipe);
+                expectAdmittedRecipe(publisher.recipe);
+                expectAdmittedRecipe(subscriber.recipe);
                 expect(
                     toNestedCommands(publisher.recipe.commands).flatMap((command) =>
                         command.kind === 'messages.send' && 'carrier' in command ? [command.carrier] : []
@@ -165,7 +175,7 @@ describe('the recipes of one point of the publication workload family', () => {
                 const roles = createRoles({ ...POINT, publisherCount: 2, carrier, loss });
 
                 expect(roles).toHaveLength(3);
-                roles.forEach(({ recipe }) => expectRecipeAdmitted(recipe));
+                roles.forEach(({ recipe }) => expectAdmittedRecipe(recipe));
             }
         }
     );
@@ -358,7 +368,7 @@ describe('the recipes of one point of the publication workload family', () => {
 
         expect(roles.map((role) => role.agentCount)).toEqual([1, 9, 1, 9, 1, 9, 1, 9, 1, 9]);
         expect(new Set(roles.map((role) => role.recipe.recipeId)).size).toBe(10);
-        roles.forEach(({ recipe }) => expectRecipeAdmitted(recipe));
+        roles.forEach(({ recipe }) => expectAdmittedRecipe(recipe));
     });
 
     it('meets both roles at the same four barriers, in order, under command ids of their own', () => {
@@ -624,6 +634,6 @@ describe('the recipes of a point whose subscribers churn', () => {
         const roles = createRoles(parameters);
 
         expect(roles.map(({ role }) => role)).toEqual(['publisher', 'subscriber', 'churning-subscriber']);
-        roles.forEach(({ recipe }) => expectRecipeAdmitted(recipe));
+        roles.forEach(({ recipe }) => expectAdmittedRecipe(recipe));
     });
 });

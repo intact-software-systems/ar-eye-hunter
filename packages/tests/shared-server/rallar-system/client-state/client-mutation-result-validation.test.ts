@@ -240,7 +240,7 @@ describe('client mutation operation validation', () => {
             command,
             read,
             completionFacts: { entry: createAttemptMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
-            lifecycle: undefined
+            holderRead: null
         };
         const computed = computeClientMutationOperation(input);
         if (computed.outcome !== 'completed' || computed.mutation.outcome !== 'write') {
@@ -275,7 +275,7 @@ describe('client mutation operation validation', () => {
             command,
             read: emptyRead(command),
             completionFacts: { entry: createAttemptMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
-            lifecycle: undefined
+            holderRead: null
         };
         const computed = computeClientMutationOperation(input);
         if (computed.outcome !== 'completed') {
@@ -317,7 +317,7 @@ describe('client mutation operation validation', () => {
             command,
             read: { ...readAfterWrite(command, connected), idempotency: entryValue(connected.idempotency, 0) },
             completionFacts: { entry: createAttemptMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
-            lifecycle: undefined
+            holderRead: null
         };
         const computed = computeClientMutationOperation(input);
         assertClientMutationOperation({ ...input, computed });
@@ -330,7 +330,7 @@ describe('client mutation operation validation', () => {
             command,
             read: emptyRead(command),
             completionFacts: { entry: createAttemptMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
-            lifecycle: undefined
+            holderRead: null
         };
         const computed = computeClientMutationOperation(input);
         if (computed.outcome !== 'completed' || computed.mutation.outcome !== 'write') {
@@ -354,7 +354,7 @@ describe('client mutation operation validation', () => {
             command,
             read: emptyRead(command),
             completionFacts: { entry: createAttemptMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
-            lifecycle: undefined
+            holderRead: null
         };
         const computed = computeClientMutationOperation(input);
         if (computed.outcome !== 'completed') {
@@ -377,7 +377,7 @@ describe('client mutation operation validation', () => {
             command,
             read: emptyRead(command),
             completionFacts: { entry: createAttemptMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
-            lifecycle: undefined
+            holderRead: null
         };
         const computed = computeClientMutationOperation(input);
         let accessorRead = false;

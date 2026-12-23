@@ -1,10 +1,15 @@
 import type { Page, WebSocket } from '@playwright/test';
 
+import { observeRtcChannels } from '../observe-rtc-channels.ts';
+import {
+    toFrameText,
+    type FrameCarrier,
+    type FrameDirection,
+    type FramePayload
+} from '../page-frame.ts';
 import type {
     DirectorFrameRecord,
     DirectorMessageKind,
-    FrameCarrier,
-    FrameDirection,
     LaneSecondCount,
     OverloadedNackRecord
 } from './compute-director-send-rates.ts';
@@ -111,6 +116,34 @@ function parseJsonValue(text: string): JsonValue | undefined {
     }
 }
 
+/** Finds the first object at any depth, through JSON carried as a string, that `read` accepts. */
+export function findInFrame<T>(
+    value: JsonValue | undefined,
+    read: (candidate: JsonObject) => T | undefined,
+    depth = 0
+): T | undefined {
+    if (depth > 12) {
+        return undefined;
+    }
+    if (typeof value === 'string') {
+        return value.startsWith('{') ? findInFrame(parseJsonValue(value), read, depth + 1) : undefined;
+    }
+    if (typeof value !== 'object' || value === null) {
+        return undefined;
+    }
+    const found = isJsonObject(value) ? read(value) : undefined;
+    if (found !== undefined) {
+        return found;
+    }
+    for (const child of Object.values(value)) {
+        const nested = findInFrame(child, read, depth + 1);
+        if (nested !== undefined) {
+            return nested;
+        }
+    }
+    return undefined;
+}
+
 /** The ids of the messages the frame's NACK controls refuse with reason `overloaded`. */
 export function findOverloadedNackMsgIds(text: string): string[] {
     if (!text.includes('al.control.nack') || !text.includes('overloaded')) {
@@ -127,8 +160,6 @@ export function findOverloadedNackMsgIds(text: string): string[] {
     });
 }
 
-type RtcFramePayload = string | Blob | ArrayBuffer | ArrayBufferView;
-
 interface RtcLaneFrame {
     channel: RTCDataChannel;
     direction: 'sent' | 'received';
@@ -136,17 +167,10 @@ interface RtcLaneFrame {
     bytes: number;
 }
 
-// The four functions below run in the page: the init script carries their source, so each may use only its own
-// arguments, the page's globals, and the other functions the init script defines beside it.
+// The three functions below run in the page, beside `observeRtcChannels` and `toFrameText`: the init script carries their
+// source, so each may use only its own arguments, the page's globals, and the other functions the script defines.
 
-function toRtcFrameText(payload: RtcFramePayload): string | undefined {
-    if (typeof payload === 'string') {
-        return payload;
-    }
-    return payload instanceof Blob ? undefined : new TextDecoder().decode(payload);
-}
-
-function toRtcFrameBytes(payload: RtcFramePayload): number {
+function toRtcFrameBytes(payload: FramePayload): number {
     if (typeof payload === 'string') {
         return new TextEncoder().encode(payload).length;
     }
@@ -176,41 +200,6 @@ function createLaneFrameCounter(records: PageCaptureRecords): (frame: RtcLaneFra
     };
 }
 
-/** Calls `record` for every frame of every data channel the page opens or is offered. */
-function observeRtcChannels(
-    record: (channel: RTCDataChannel, direction: 'sent' | 'received', payload: RtcFramePayload) => void
-): void {
-    const observed = new WeakSet<RTCDataChannel>();
-    const observe = (channel: RTCDataChannel): void => {
-        if (observed.has(channel)) {
-            return;
-        }
-        observed.add(channel);
-        channel.addEventListener('message', (event) => record(channel, 'received', event.data));
-    };
-    const send = RTCDataChannel.prototype.send;
-    RTCDataChannel.prototype.send = function (this: RTCDataChannel, payload: never) {
-        record(this, 'sent', payload);
-        return send.call(this, payload);
-    } as RTCDataChannel['send'];
-    const createDataChannel = RTCPeerConnection.prototype.createDataChannel;
-    RTCPeerConnection.prototype.createDataChannel = function (
-        this: RTCPeerConnection,
-        ...args: Parameters<RTCPeerConnection['createDataChannel']>
-    ) {
-        const channel = createDataChannel.apply(this, args);
-        observe(channel);
-        return channel;
-    };
-    const NativePeerConnection = window.RTCPeerConnection;
-    window.RTCPeerConnection = class extends NativePeerConnection {
-        constructor(...args: ConstructorParameters<typeof RTCPeerConnection>) {
-            super(...args);
-            this.addEventListener('datachannel', (event) => observe(event.channel));
-        }
-    };
-}
-
 /**
  * Records every RTC data channel frame the page sends or receives: lane counts for all, a record per director
  * message, and the first frames of each lane as samples. Game lane frames are also counted by their envelope's kind;
@@ -222,7 +211,7 @@ function installRtcFrameCapture(config: { topicId: string; samplesPerLane: numbe
     const countLaneFrame = createLaneFrameCounter(records);
     observeRtcChannels((channel, direction, payload) => {
         const frame: RtcLaneFrame = { channel, direction, atEpochMs: Date.now(), bytes: toRtcFrameBytes(payload) };
-        const text = toRtcFrameText(payload);
+        const text = toFrameText(payload);
         countLaneFrame(frame, channel.label);
         if (text === undefined) {
             return;
@@ -264,7 +253,7 @@ export function startPageFrameCapture(
             isJsonObject.toString(),
             findAlmMessages.toString(),
             findDirectorMessages.toString(),
-            toRtcFrameText.toString(),
+            toFrameText.toString(),
             toRtcFrameBytes.toString(),
             createLaneFrameCounter.toString(),
             observeRtcChannels.toString(),

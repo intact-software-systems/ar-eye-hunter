@@ -25,7 +25,7 @@ import type {
     ALInboundPlanner
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import { toALInboundMessageKey, toALInboundMessageReference } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
-import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import type { ALInboundMessageRuntime, ALVolatileInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundOrderedDelivery } from '@shared/alm/inbound/al-inbound-ordered-delivery.ts';
 import type { ALInboundBufferedCopyCarrier } from '@shared/alm/inbound/al-inbound-ordering-validation.ts';
 import {
@@ -43,6 +43,7 @@ import {
 import { readALInboundEffectFacts } from '@shared/alm/inbound/prepare-al-inbound-commit-bundle.ts';
 import { toRtcPublicationHandlingPlan, toRtcRoomSnapshotHandlingPlan } from '@shared/multicast/room-authority/rtc-room-snapshot-admission.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
+import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import {
     afterEach,
@@ -1575,6 +1576,65 @@ describe('a receiver relay row complete before a newer layout placed a frozen re
         expect(toRepeatedAcks(retried).map((ack) => [ack.toPeerId, ack.status])).toEqual([[INBOUND_TEST_SENDER_PEER_ID, 'delivered']]);
     });
 
+    /** Every work row of `stores` completed, as the lane leaves them once the first copy was delivered and answered. */
+    async function completeAllWork(stores: ALVolatileInboundRuntimeStores): Promise<void> {
+        const entries = await Promise.all((await stores.workQueue.getAllKeys()).map((key) => stores.workQueue.getItem(key)));
+        const reserved = await stores.workQueue.reserveEntries({
+            typeIds: new Set(entries.map((entry) => entry!.typeId)),
+            statusIds: new Set([EntityStatus.NEW]),
+            reservationInput: entries.length
+        });
+        await stores.workQueue.releaseEntries(
+            [...reserved.values()].map((entry) => ({ entry, disposition: { status: EntityStatus.COMPLETED, delayMs: null } }))
+        );
+    }
+
+    // Stated limit (D1218): the volatile lane's 60 s sweep releases an envelope no row owes, and a resend after it has no copy to pass down.
+    it.each([
+        { relay: 'a relay that kept no row', firstPeer: createRelayPeer([]), childPeerIds: [] },
+        { relay: 'a relay whose row is complete', firstPeer: RELAY_PEER, childPeerIds: DOWNSTREAM_PEER_IDS }
+    ])('pin: $relay adds no owed hop once the volatile sweep released the envelope, and the next sweep does not throw', async ({ firstPeer, childPeerIds }) => {
+        const stores = createVolatileALInboundRuntimeStores({ namespace: 'late-placed-swept' }, undefined);
+        const store = stores.admissionStore;
+        expect(await store.commitBundle(await computeArrival(store, msg, { peer: firstPeer, carrier: 'rtc' }))).toBe('committed');
+        for (const childPeerId of childPeerIds) {
+            await commitChildControl(store, toChildAck(childPeerId, 'rtc'));
+        }
+        await completeAllWork(stores);
+        stores.evictExpired();
+
+        const retried = await computeArrival(store, toRetriedHopCopy(msg), { peer: PLACED_RELAY_PEER, carrier: 'rtc' });
+        expect(await store.commitBundle(retried)).toBe('committed');
+
+        expect(() => stores.evictExpired()).not.toThrow();
+        expect(toOpenedRows(retried)).toEqual([]);
+        expect(toForwardedRetryPeerIds(retried)).toEqual([]);
+        expect(toRepeatedAcks(retried).at(-1)?.toPeerId).toBe(INBOUND_TEST_SENDER_PEER_ID);
+    });
+
+    it('keeps a row opened for a message with no deadline no longer than its envelope, so the sweep between them does not throw', async () => {
+        vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+        try {
+            const { expiresAtMs: _deadline, ...constraints } = msg.constraints!;
+            const unbounded: ALMessage = { ...msg, id: { ...msg.id, msgId: 'late-placed-no-deadline' }, constraints };
+            const stores = createVolatileALInboundRuntimeStores({ namespace: 'late-placed-no-deadline' }, undefined);
+            const store = stores.admissionStore;
+            const first = await computeArrival(store, unbounded, { peer: createRelayPeer([]), carrier: 'rtc' });
+            expect(await store.commitBundle(first)).toBe('committed');
+            vi.setSystemTime(Date.now() + 8_000);
+            const retried = await computeArrival(store, toRetriedHopCopy(unbounded), { peer: PLACED_RELAY_PEER, carrier: 'rtc' });
+            expect(await store.commitBundle(retried)).toBe('committed');
+            expect(toOpenedRows(retried)).toHaveLength(1);
+            await completeAllWork(stores);
+
+            vi.setSystemTime(Date.now() - 8_000 + normalizeALRuntimeStoreRetention(undefined).controlPendingTtlMs + 1_000);
+            expect(() => stores.evictExpired()).not.toThrow();
+        }
+        finally {
+            vi.useRealTimers();
+        }
+    });
+
     function toForwardedRetryPeerIds(bundle: ALInboundCommitBundle): readonly (readonly string[])[] {
         return bundle.durableEffects.flatMap((effect) =>
             effect.payload.kind === 'forward-message' && effect.payload.retryPeerIds !== undefined ? [effect.payload.retryPeerIds] : []
@@ -1611,31 +1671,54 @@ describe('a receiver relay row complete before a newer layout placed a frozen re
         expect(toRepeatedAcks(sibling).map((ack) => [ack.toPeerId, ack.status])).toEqual([['sibling', 'subtree-complete']]);
     });
 
-    // Stated limit 2 (D1126): the copy of a new parent after the recorded parent left does not widen the row.
-    it('pin: the origin\'s copy that reparents the row keeps its child hops and forwards nothing to the late-placed hop', async () => {
+    it('widens the row to the late-placed hop on the origin\'s copy that also makes the origin its parent', async () => {
         const store = await createCompleteRelayRow('rtc', { source: toRtcPeerSource('former-parent') });
 
         const reparented = await computeArrival(store, toRetriedHopCopy(msg), { peer: PLACED_RELAY_PEER, carrier: 'rtc' });
 
         expect(toOpenedRows(reparented).map((row) => [row.toPeerId, row.expectedFromPeerIds])).toEqual([
-            [INBOUND_TEST_SENDER_PEER_ID, DOWNSTREAM_PEER_IDS]
+            [INBOUND_TEST_SENDER_PEER_ID, [...DOWNSTREAM_PEER_IDS, LATE_PLACED_PEER_ID]]
         ]);
-        expect(toForwardedRetryPeerIds(reparented)).toEqual([]);
+        expect(toForwardedRetryPeerIds(reparented)).toEqual([[LATE_PLACED_PEER_ID]]);
+        expect(toRepeatedAcks(reparented).filter((ack) => ack.toPeerId === 'former-parent').map((ack) => ack.status)).toEqual(['subtree-complete']);
+        expect(await store.commitBundle(reparented)).toBe('committed');
+        const answered = await commitChildControl(store, toChildAck(LATE_PLACED_PEER_ID, 'rtc'));
+        expect(toRepeatedAcks(answered).map((ack) => [ack.toPeerId, ack.status])).toEqual([
+            [INBOUND_TEST_SENDER_PEER_ID, 'delivered'],
+            [INBOUND_TEST_SENDER_PEER_ID, 'subtree-complete']
+        ]);
     });
 
-    // Stated limit 1 (D1126): a counted recipient that keeps no row answers with its own ACK only.
-    it('pin: a rowless relay its receipt counts opens no row and repeats its own ACK only', async () => {
+    it('opens a row for a rowless relay its receipt counts, and confirms the relay again on every resend while the row waits', async () => {
         const counted: ALMessage = {
             ...msg,
             targets: { mode: 'multicast', groupRef: ROOM, recipientPeerIds: [INBOUND_TEST_SELF_PEER_ID, LATE_PLACED_PEER_ID], snapshotVersion: 1 }
         };
         const store = await createRowlessRelayStore(counted);
 
-        const retried = await computeArrival(store, toRetriedHopCopy(counted), { peer: PLACED_RELAY_PEER, carrier: 'rtc' });
+        const first = await computeArrival(store, toRetriedHopCopy(counted), { peer: PLACED_RELAY_PEER, carrier: 'rtc' });
+        expect(await store.commitBundle(first)).toBe('committed');
+        const second = await computeArrival(store, toRetriedHopCopy(counted), { peer: PLACED_RELAY_PEER, carrier: 'rtc' });
 
-        expect(toOpenedRows(retried)).toEqual([]);
-        expect(toForwardedRetryPeerIds(retried)).toEqual([]);
-        expect(toRepeatedAcks(retried).map((ack) => [ack.toPeerId, ack.status])).toEqual([[INBOUND_TEST_SENDER_PEER_ID, 'delivered']]);
+        expect(toOpenedRows(first).map((row) => row.expectedFromPeerIds)).toEqual([[...DOWNSTREAM_PEER_IDS, LATE_PLACED_PEER_ID]]);
+        for (const resend of [first, second]) {
+            expect(toForwardedRetryPeerIds(resend)).toEqual([[...DOWNSTREAM_PEER_IDS, LATE_PLACED_PEER_ID]]);
+            // `accepted` confirms the relay itself without ending the hop its parent waits on, whose subtree still waits.
+            expect(toRepeatedAcks(resend).map((ack) => [ack.toPeerId, ack.status])).toEqual([[INBOUND_TEST_SENDER_PEER_ID, 'accepted']]);
+        }
+    });
+
+    it('opens a row on the origin\'s copy that gives a rowless relay a new parent, never waiting on the former parent', async () => {
+        const { admissionStore: store } = createDefaultInMemoryALInboundRuntimeStores();
+        const formerParent = DOWNSTREAM_PEER_IDS[0];
+        const first = await computeArrival(store, msg, { peer: createRelayPeer([]), carrier: 'rtc', source: toRtcPeerSource(formerParent) });
+        expect(await store.commitBundle(first)).toBe('committed');
+
+        const reparented = await computeArrival(store, toRetriedHopCopy(msg), { peer: PLACED_RELAY_PEER, carrier: 'rtc' });
+
+        expect(toOpenedRows(reparented).map((row) => [row.toPeerId, row.expectedFromPeerIds])).toEqual([
+            [INBOUND_TEST_SENDER_PEER_ID, [DOWNSTREAM_PEER_IDS[1], LATE_PLACED_PEER_ID]]
+        ]);
     });
 
     it('pin: a rowless relay opens no row for a copy from a peer other than the one it first admitted the message from', async () => {

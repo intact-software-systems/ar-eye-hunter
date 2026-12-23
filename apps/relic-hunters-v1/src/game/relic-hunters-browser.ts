@@ -6,6 +6,8 @@ import {
 } from '@relic-hunters/mod.ts';
 import { relicPlayerId } from '@relic-hunters/src/relic-tournament-participation.ts';
 import { subscribeViewRecovery } from '@shared-web/browser/api/subscribe-view-recovery.ts';
+import { BrowserActivity } from '@shared-web/browser/browser-activity.ts';
+import { startRejoinAfterSuspension } from '@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts';
 import {
     rallar,
     type RallarJoinRoomOptions,
@@ -66,6 +68,10 @@ export function browserRelicRuntimeDeps(): RelicHuntersRuntime.Dependencies {
         register: (username, password, displayName) =>
             rallar.auth.registerAndLogin({ username, password, displayName: displayName || username }),
         logout: () => rallar.auth.logout(),
+        activity: new BrowserActivity(),
+        onSocketLifecycle: (listener) => rallar.ws.onLifecycle(listener, { emitCurrent: false }),
+        startRejoining: (input) => startRejoinAfterSuspension({ ...input, ws: rallar.ws }),
+        roomScope: RELIC_ROOM_SCOPE,
         onAuthChange: (listener) => rallar.auth.onChange(listener, { emitCurrent: true }),
         start: (options) => rallar.start(options),
         subscriptions: () => rallar.subscriptions(),
