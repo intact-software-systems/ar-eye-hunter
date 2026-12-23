@@ -48,7 +48,11 @@ export async function acceptArenaMatchInput(
     const previous = input.arenaSnapshotRef.current;
     if (previous) {
         const next = toArenaSnapshot(
-            upsertPlayerPose(hydrateArenaSnapshot(previous), pose, nowEpochMs),
+            upsertPlayerPose(
+                hydrateArenaSnapshot(previous),
+                { ...pose, recentTotals: message.recentTotals },
+                nowEpochMs
+            ),
             previous.roomId ?? input.roomIdRef.current,
             nowEpochMs
         );
