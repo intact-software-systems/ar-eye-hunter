@@ -12,6 +12,7 @@ import type {
     Vec3Tuple,
     WeaponKind
 } from '@ar-eye-hunter/arena-contracts.ts';
+import { isAwaitedBaseline } from '@ar-eye-hunter/arena-match.ts';
 import {
     clamp,
     forwardFromAngles,
@@ -83,6 +84,7 @@ export function runFrame(input: ArenaSceneStepInput): void {
         runtime.camera.setTarget(Vector3.Zero());
         return;
     }
+    runtime.recentTotals.record(runtime.localPlayer, now);
     advancePlayerPrediction(input, dtMs, now);
     syncScenePresentation(input, now);
     maybeFireHeldShot(input, now);
@@ -321,6 +323,8 @@ function presentLocalShot(runtime: ArenaSceneRuntime, presentation: ArenaShotPre
         ...runtime.localPlayer,
         combat: resolution.combat
     };
+    // Before a pause no later frame would record the points at their own time.
+    runtime.recentTotals.record(runtime.localPlayer, now);
     runtime.recoil = Math.min(1, runtime.recoil + (resolution.accepted.hit ? 0.38 : 0.22));
     runtime.hitStopUntilEpochMs = resolution.accepted.hit ? now + 38 : runtime.hitStopUntilEpochMs;
     triggerHaptic(runtime, resolution.accepted.hit ? 24 : 9);
@@ -418,7 +422,13 @@ function publishLocalPose(input: ArenaSceneStepInput, nowEpochMs: number): void 
         loadout: player.loadout,
         seq: poseSeqRef.current,
         sentAtEpochMs: now
-    });
+    }, isAwaitingLocalTotals(input) ? input.runtime.recentTotals.toRecentTotals(now) : undefined);
+}
+
+function isAwaitingLocalTotals(input: ArenaSceneStepInput): boolean {
+    const match = input.getArenaSnapshot()?.match;
+    const baseline = match?.baseline[input.localSessionId ?? 'local'];
+    return match?.status === 'active' && baseline !== undefined && isAwaitedBaseline(baseline);
 }
 
 function syncCamera(runtime: ArenaSceneRuntime, nowEpochMs: number): void {
