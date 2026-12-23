@@ -23,6 +23,9 @@ export function createPSqlRenewalQueue(sql: PSqlSql): RenewalQueue {
             `;
             return Temporal.Instant.from(row.now);
         },
-        passTime: async (milliseconds) => await new Promise((resolve) => setTimeout(resolve, milliseconds + 1))
+        passTime: async (milliseconds) => await new Promise((resolve) => setTimeout(resolve, milliseconds + 1)),
+        ageReservations: async (milliseconds) => {
+            await sql`update resource_inbox set start_ts = start_ts - (${milliseconds} * interval '1 millisecond')`;
+        }
     };
 }

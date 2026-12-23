@@ -37,7 +37,8 @@ function toRenewalQueue(
         return {
             queue: createQueue(clock.now),
             readClock: async () => clock.now(),
-            passTime: async (milliseconds) => clock.passTime(milliseconds)
+            passTime: async (milliseconds) => clock.passTime(milliseconds),
+            ageReservations: async (milliseconds) => clock.passTime(milliseconds)
         };
     };
 }
