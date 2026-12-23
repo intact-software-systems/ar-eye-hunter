@@ -536,8 +536,8 @@ it.each([
 });
 
 it('loses only the frame that failed, reports it and draws the next', () => {
-    const reportError = vi.fn<(error: Error) => void>();
-    vi.stubGlobal('reportError', reportError);
+    const reported = new Array<Error>();
+    vi.stubGlobal('reportError', (error: Error) => reported.push(error));
     const fixture = new PreviewFixture();
     try {
         fixture.props.current = { ...fixture.props.current, roomId: 'room', roomReady: true };
@@ -550,7 +550,7 @@ it('loses only the frame that failed, reports it and draws the next', () => {
         });
         fixture.frames(4);
         expect(fixture.runtime.scene.getFrameId()).toBe(drawn + 3);
-        expect(reportError.mock.calls).toEqual([[failure]]);
+        expect(reported).toEqual([failure]);
     }
     finally {
         fixture.dispose();
