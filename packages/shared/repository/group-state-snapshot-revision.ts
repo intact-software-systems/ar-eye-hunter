@@ -86,6 +86,30 @@ export function isGroupSnapshotSessionLeaseAdvance(current: GroupSnapshot, acqui
 }
 
 /**
+ * The held snapshot with every later session lease the answer carries; the held one itself when it carries none. Leases
+ * advance without a causal revision, so an answer older than the held snapshot can still hold the newest lease. A
+ * session whose content differs, such as after a reconnect or a drain, keeps what is held.
+ */
+export function toGroupSnapshotWithLaterLeases(held: GroupSnapshot, answer: GroupSnapshot): GroupSnapshot {
+    const answered = new Map(answer.activeSessions.map((session) => [session.sessionId, session]));
+    let advanced = false;
+    const activeSessions = held.activeSessions.map((session) => {
+        const next = answered.get(session.sessionId);
+        if (
+            next === undefined ||
+            next.lastHeartbeatAtEpochMs <= session.lastHeartbeatAtEpochMs ||
+            next.expiresAtEpochMs <= session.expiresAtEpochMs ||
+            !jsonEquals(toLeaseInsensitiveSession(session), toLeaseInsensitiveSession(next))
+        ) {
+            return session;
+        }
+        advanced = true;
+        return next;
+    });
+    return advanced ? { ...held, activeSessions } : held;
+}
+
+/**
  * Session lease fields are the liveness plane, not snapshot content: two
  * assemblies at one causal tuple may legitimately differ only in
  * lastHeartbeatAtEpochMs/expiresAtEpochMs (and in read-time expiry filtering,

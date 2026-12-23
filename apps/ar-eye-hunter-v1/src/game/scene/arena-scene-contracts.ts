@@ -16,6 +16,8 @@ import type {
     ShotIntent,
     Vec3Tuple
 } from '@ar-eye-hunter/arena-contracts.ts';
+import type { RallarFacade } from '@shared-web/browser/rallar.ts';
+
 import type { ArenaTournamentSnapshot } from '@ar-eye-hunter/arena-tournament-snapshot.ts';
 import type { AdaptiveModel } from '../../../../../packages/game-assets/adaptive-models.ts';
 import type { ModelQuality } from '../../../../../packages/game-assets/model-quality.ts';
@@ -117,6 +119,8 @@ export interface TransientEffect {
 export interface ArenaSceneClock {
     readonly nowEpochMs: () => number;
     readonly nowMonotonicMs: () => number;
+    /** Judges a server deadline, such as the director's heartbeat; the frame clock is the device's own. */
+    readonly compareDeadline: RallarFacade['compareDeadline'];
 }
 
 export interface MutableInputState {

@@ -5614,7 +5614,7 @@ option texts were the drafted options with their costs. The shortened wording sh
   precise sample; the older layout so keeps its open overlap.
 - Not corrected here: a player whose device is ahead by more than what is left of the presence lease
   (120 s by default) can still go silent in a game match, because the match judges the lease by the
-  device's clock. That gets its own pull request. The other comparisons the search found, in the
+  device's clock. That is corrected by D1206. The other comparisons the search found, in the
   games and on the server, are listed in the pull request.
 - Unchanged: the page's cached room snapshots live 60 s of elapsed device time, so a device clock
   that jumps ahead by more than 60 s expires them at once.
@@ -7454,6 +7454,101 @@ option texts were the drafted options with their costs. The shortened wording sh
   `docs/rallar-alm-limits.md`
 - Source: #1210.
 
+### D1206
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: completes D1166, whose "not corrected here" names this fault.
+- Question: Relic Hunters and AR Eye Hunter judged server times (presence leases, the end of a
+  round, the director's heartbeat) by the device's own clock, so a player with a wrong clock was
+  taken for absent, or their plan was sent early or late. What decides, and what does a page do
+  while it does not know the server's time?
+- Options: none were put to the maintainer; the coordinating session decided it on their behalf.
+- Decision: presence in a match has three answers, `present`, `absent` and `unknown`. A lease is
+  judged by the latest possible server time. `unknown` decides nothing: nobody is removed, no role
+  changes and no hand-over starts.
+- As built, one owner answers it for the games on the shared match code:
+  `readRallarGameSessionParticipation` (`packages/shared-web/game/match/rallar-game-participation.ts`).
+  The server clock is a required input and no game keeps an offset of its own. Grumpy Town judges its
+  own leases, by server time already.
+- Not corrected here, for D1207 in AR Eye Hunter, measured in a browser with one clock wrong: a hit is
+  refused when two players' clocks differ by more than 1.5 s (10 of 10 hits counted at 1.0 s, none at
+  1.7 s, and the shooter is not told). The match time and the pickups' end come from the host's clock:
+  a page 10 s ahead shows 0:00 for the last 10 s, skips its own time out after a kill and collected no
+  pickup. The tournament page is off in the same way. The election of a director
+  (`packages/shared-web/game/director/election.ts`) compares reports stamped by two devices: with one
+  clock 20 s off both pages elect themselves, and the server refuses the second. The heartbeat's age in
+  the diagnostics drawer uses the device's clock. The match start is not affected.
+- Also not corrected: a page whose clock runs fast cannot schedule a session that starts soon
+  (`packages/shared-react/scheduled-sessions-panel.tsx`).
+- Source: the coordinating session, 2026-12-23, under the maintainer's delegation; #1264.
+
+### D1209
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: follows from D1206 and D1171.
+- Question: what should a Relic Hunters round do when the page loses the server's time in the middle
+  of it? A hidden tab ends its connection, and its server clock with it.
+- Options: count on by elapsed device time; send nothing until the server's time is back; let the
+  server end the round. They were put to the coordinating session, not to the maintainer.
+- Decision: the live server time alone decides. Without it the page shows no countdown, sends no plan
+  by itself and does not offer "Resolve Timed-Out Round". The plan of a hidden tab goes out just after
+  the player returns, once, for its own round. Until then the round waits for it, unless a player
+  resolves it by hand; that plan then does not count, and the text at the button says so.
+- First decided and built the other way: the page counted on by elapsed time and sent the plan while
+  hidden, 60.4 s into a 60 s round. With #1265 (D1171) a disconnected page sends no command, and the
+  clock's end ends the connection in the same step, so the count could decide nothing any more. It was
+  removed before the merge.
+- Measured, one run each with a really hidden tab, in seconds from the start of planning: on `main`
+  (`6618b58f`) the tab was shown again at 104.3 and round 2 began at 117.1; on this change, 99.8 and
+  107.4. The wait for a hidden player came with #1265; D1171 did not rule on it.
+- As built, the countdown, the automatic plan, the round's repair and the button share one reading,
+  `readRelicRoundClock` (`apps/relic-hunters-v1/src/game/runtime/read-relic-round-clock.ts`).
+- A round that the server ends by itself would also cover a hidden or closed tab. It is in the backlog.
+- Source: the coordinating session, 2026-12-23, under the maintainer's delegation; #1264.
+
+### D1212
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: follows from D1209.
+- Question: a Relic Hunters plan did not say which round it was for, so one that reached the server
+  after its round had ended counted in the next round. How should it be kept out? And how should the
+  change go live, since page and server must match?
+- Options for the first: "the plan names its round", or the page asks the server for the round before
+  it sends. They were put to the coordinating session, not to the maintainer.
+- Decision, the first: the plan names its round. `submit-action` carries a required `round`, taken
+  from the snapshot the plan was made on and kept when the plan is sent again. The server's rules
+  refuse a plan for any other round as an ordinary refusal, on the same AppInbox path and with no new
+  database write.
+- Added later the same day by the coordinating session: the plan also names its game, `plannedGameId`,
+  because a late plan for round 1 was applied to round 1 of the next game after a reset or a rematch.
+  It goes in here since page and server change together anyway.
+- Decision, the second: ruled by the maintainer, 2026-12-23, word for word: "#1264 (Relic Hunters)
+  makes every plan name its round. Without it, a plan that arrives late can count in the next round; a
+  test proved this on the old code. The page and the game server must match, and you update the game
+  server by hand. While they differ, no plan is accepted: the player gets an error after about 32
+  seconds and can submit again. Pages that are already open work again after a reload once both sides
+  are new. How should it go live?" Options: "In one step (Recommended)": "I merge only when you're
+  ready. As soon as the new page is live, you update the game server with the script at a quiet time.
+  In between, nobody can plan. How long the script takes hasn't been measured. No old form stays in
+  the code."; "In two steps": "First a server that also accepts plans without a round, then the page,
+  then a small pull request that makes the round required. Nobody is interrupted, but it needs two
+  server updates and keeps the old form for a while, which you normally don't want." Answer: "In one
+  step (Recommended)".
+- As built, a refusal by the rules ends the automatic repeats of a plan; any other failure is tried
+  again. Over the live connection a refusal for membership or for a closed room comes after the receipt
+  and is not published, so the page takes that plan as accepted.
+- As built, a plan still waiting in the server's inbox when the server is updated ends as a malformed
+  command after one attempt, with the game unchanged. That hunter loses one plan and is not told.
+- As built, over the live connection the page cannot tell this refusal from a server that does not
+  answer, because the router answers a payload its topic's check refuses with `no-route`, which means
+  "try again". So the page names an update only as a possibility. Over HTTP it can tell, and says so.
+- Source: the coordinating session, 2026-12-23, under the maintainer's delegation, for the first; the
+  maintainer in person, 2026-12-23, by a question card of the coordinating session, relayed by it, for
+  the second; #1264.
+
 ### D1129
 
 - Date: 2026-12-20
@@ -7811,6 +7906,47 @@ option texts were the drafted options with their costs. The shortened wording sh
   `browser-session-heartbeat-recovery.test.ts` ("stores the renewal of a room beside one that …") and
   `refresh-state-heartbeat-http.test.ts`.
 - Source: the coordinating session, 2026-12-23, which gave the id; #1263.
+
+### D1231
+
+- Date: 2026-12-23
+- Status: In force. Decided by the coordinating session under delegation, not by the maintainer.
+- Question: on a slow connection a player's round in Grumpy Town pauses with "Connection paused" although
+  nobody left. A page renews its presence in a room, but drops the answer when another member's change
+  arrives first. What should it keep from an overtaken answer?
+- Cause: a renewal that changes nothing but the lease raises no revision and sends no delta, so the renewed
+  lease reaches the page only in the answer to its own request. A room director's renewal does raise the
+  group revision, and its delta carries only the director's session. When that delta arrives first, the
+  answer is older than the held snapshot and was dropped whole. After several such answers in a row the
+  page's own lease ends in its cache while the server still has it. Grumpy Town's director renews about
+  once a second and its lease is 11 s.
+- Decision: an overtaken answer still gives its later session leases to the held snapshot, each only when
+  the session is in the held snapshot with the same content otherwise. Everything else in the held snapshot
+  stays: a member that left, was removed, reconnected or started to drain after the answer does not come
+  back. No server change and no change to what is sent.
+- Not taken: every active session's lease in each delta. It would make every director renewal carry every
+  member, for a fact the page is already told.
+- Measured in Grumpy Town, two players, one minute of play a run, all traffic over WS, the delay on the
+  guest only:
+
+  | Code                | Round trip | Runs with a pause, without / with | Runs in which the guest's lease ended, without / with |
+  | ------------------- | ---------- | --------------------------------- | ----------------------------------------------------- |
+  | `main` at a5148bdd0 | 400 ms     | 4 of 10 / 0 of 10                 | 4 of 10 / 0 of 10                                     |
+  | #1268 at 7a7c8f019  | 600 ms     | 11 of 12 / 1 of 12                | 11 of 12 / 0 of 12                                    |
+
+  `main` refuses a clock answer slower than 500 ms, so a 600 ms player cannot sign in there. The one pause
+  left lasted 1 s and has another cause: agreement messages of the host that never reached the guest.
+- Who it can reach: a room whose members' renewals raise its revision more often than an answer takes, with
+  a short `groupPresence` lease. Grumpy Town and Dropworks (lease 15 s, renewal every 2.5 s) set such a
+  policy; Dropworks was not measured. AR Eye Hunter has a director too and the default lease of 120 s,
+  which leaves far more room.
+- Limit, as before this entry: a full room snapshot at a later revision still replaces the held one with its
+  own, possibly older, leases. The next heartbeat answer brings the later lease back.
+- Code and tests: `adoptGroupSnapshotsFromHeartbeat` in
+  `packages/shared-web/browser/state-cache/group-heartbeat-snapshot-adoption.ts`,
+  `toGroupSnapshotWithLaterLeases` in `packages/shared/repository/group-state-snapshot-revision.ts`;
+  `packages/tests/shared-web/state-cache/browser-group-authority-retention.test.ts`.
+- Source: the coordinating session, 2026-12-23, which gave the id; first seen by the session of #1268.
 
 ### D1131
 
@@ -8889,6 +9025,32 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: `compute-crdt-mutation.ts`; `crdt-command-and-outbox-invariants.test.ts`; recipe
   `api-v1-crdt-room-self-registered`.
 - Source: a message of the coordinating session, 2026-12-22.
+
+### D1246
+
+- Date: 2026-12-23
+- Status: In force
+- Question: does the page really drop a pending shared-document edit when the server answers
+  `rate-limited` or `storage-failed`, and what is lost? (A summary, not a card's own words.)
+- Options: not recorded.
+- Decision: the coordinating session, 2026-12-23: "If it is real: red test, smallest fix (keep and
+  retry as you did for the refusal)".
+- Reason: not recorded.
+- Evidence, one API process on PostgreSQL and two browsers in one room, with a limit of 5 edits a
+  minute and 8 edits at once: 5 were stored and 3 refused. The author kept seeing all 8, with nothing
+  pending, and a sync a minute later sent nothing. A later edit was stored, but the other page never
+  showed it, because it depends on the refused ones; the author's own new device did not show it
+  either. With the change, the sync sent the 3, and every page showed all 9 edits (2 of 2 runs).
+- How likely: no rate limit is set by default, and then no edit was refused (200 at once, 2 runs). At a
+  limit of 60 a minute, 100 edits at 4 a second lost 40; at 600, none. No path was found that answers
+  an edit `storage-failed`; the page treats it the same because the server's contract marks both
+  retryable.
+- Limits: the page resends when the application calls `sync()`, not by itself, and a backlog larger
+  than the limit takes several, a minute apart. An edit refused for
+  good, for example over a size limit, still keeps the page's later edits from other pages (2 of 2
+  runs); that is not changed here.
+- Code and tests: `browser-crdt-durable-catch-up.ts`; `rallar-crdt.test.ts`.
+- Source: a message of the coordinating session, 2026-12-23.
 
 ### D1143
 
