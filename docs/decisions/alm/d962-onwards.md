@@ -8032,9 +8032,37 @@ option texts were the drafted options with their costs. The shortened wording sh
   development build only, where the 540 s was measured. #1266 moves the lane to the production build. There the
   limit must be measured again before anyone uses it; until then a red cell on the production build is read as a red
   cell. The streak of ten that D702 asks for starts at the first `main` run on the production build.
+- Measured 2026-12-23 by the session of #1273, not by this one: the whole three-agent `rtc` family (`full` scope) on
+  one machine, 2 cores, API in memory, `main` at c5968f0bb, two runs a side, the second pair in reverse order. On the
+  development page both runs failed, `relayed-gap-renewal` and `granted-rtc-ordered-relay` in each, and reached
+  `receipted-relay-path` after 1,035 and 928 s. On the production page both passed, after 495 and 501 s. So the page
+  build alone moved one machine across the 540 s limit. Not shown: that no machine is slow enough to fail the
+  production page. Since #1266 (770d2f61d) the lane runs the production page, and a red of these cells there is not
+  excused.
 - Code and tests: `tests/playwright/rallar-black-box/announce-alm-lane-runner-speed.ts`;
   `packages/tests/rallar-black-box/announce-alm-lane-runner-speed.test.ts`.
 - Source: the coordinating session, 2026-12-23, on job logs of the ALM Conformance Observation workflow; #1233.
+
+### D1221
+
+- Date: 2026-12-23
+- Status: In force
+- Question: "If a player's connection to the server drops for a few seconds, messages sent to the room in the meantime
+  never reach them. The sender still sees 'acknowledged', because everyone who was in the room confirmed. The
+  returning player's app isn't told that it missed anything; it only sees that it was disconnected and is back. In two
+  checked runs, that was the case for all five returning players. What should happen for 1.0?"
+- Options: as shown, in the order shown.
+  1. "State it as a limit (Recommended)": "No code. The guide tells apps to read the current state again after every
+     reconnect. The app can already see its own disconnect and return."
+  2. "Tell the returning app": "A notice that messages were missed, without resending them. Needs its own design and
+     pull request; size not measured. It must tell missed messages apart from ones that were never meant for that
+     player."
+- Decision: the maintainer, 2026-12-23, by their own pick on the card: "State it as a limit (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: none changed. The [limits page](../../rallar-alm-limits.md#carriers) states it, and the
+  [guide](../../rallar-alm-guide.md#receipts) tells an application to read its state again. The two events the guide
+  names were read from a run: a page whose API process stopped got `close`, then `open` about 0.5 s later.
+- Source: the maintainer, 2026-12-23, by a question card of the coordinating session, relayed by it; #1233.
 
 ### D1178
 
