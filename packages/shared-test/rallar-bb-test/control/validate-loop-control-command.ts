@@ -1,3 +1,4 @@
+import { validateClockFromField } from '../clock/validate-clock-from-field.ts';
 import {
     RALLAR_BLACK_BOX_TEST_COMPOSITE_LIMITS,
     type RallarBlackBoxTestRecord
@@ -31,7 +32,8 @@ export function validateLoopControlCommand(command: RallarBlackBoxTestRecord): r
             allowed: RALLAR_BLACK_BOX_COMMAND_FIELD_VALUES.loopUntil
         }),
         ...validateLoopUntilPolicy(command),
-        ...validateLoopThresholds(command)
+        ...validateLoopThresholds(command),
+        ...validateClockFromField(command, 'loop')
     ];
 }
 

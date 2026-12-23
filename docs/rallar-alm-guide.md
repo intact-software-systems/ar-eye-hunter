@@ -275,6 +275,12 @@ What the sender reads, on the handle's `lifecycle()`
 - **`rejected`.** A carrier, the server or a peer refused the send; `evidence.failure` or
   `evidence.relayRejection` names who and why.
 
+`acknowledged` speaks for the members that were in the room when the message was admitted. A member
+whose connection to the API was down then never gets the message, and nothing tells its application
+so ([Carriers](./rallar-alm-limits.md#carriers), D1221). Read the current state again after every
+reconnect: `rallar.ws.onLifecycle` delivers `close` when the connection drops and `open` when it is
+back.
+
 `timed-out` does not prove the recipient lacks the message. A recipient whose ACK was lost still
 has it, and a message whose publishing server stopped is not sent again and reads `timed-out` at
 its deadline (WS server README, stated limits 2 and 7).

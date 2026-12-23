@@ -18,6 +18,7 @@ import type {
 } from '@shared-web/browser/rallar-rtc-facade.ts';
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
 import { isAcceptedRealtimeSendResult } from '@shared-web/browser/realtime/browser-realtime-send-runtime.ts';
+import type { BrowserRealtimeWaitingSends } from '@shared-web/browser/realtime/browser-realtime-waiting-sends.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 
 export namespace BrowserRoomRealtimeRuntime {
@@ -28,7 +29,11 @@ export namespace BrowserRoomRealtimeRuntime {
         resolveRoomRef(room: string | GroupRef): GroupRef | undefined;
         resolveLaneId(laneId?: string): string;
         readonly rtc: RallarRtcFacade;
-        sendJson<T>(input: RallarRealtimeJsonSendInput<T>): Promise<readonly RallarRealtimeSendResult[]>;
+        readonly waitingSends: BrowserRealtimeWaitingSends;
+        sendRequestedJson<T>(
+            request: BrowserRealtimeWaitingSends.Request,
+            input: RallarRealtimeJsonSendInput<T>
+        ): Promise<readonly RallarRealtimeSendResult[]>;
         onJson<T>(laneId: string, listener: RallarRealtimeListener<T>): RallarUnsubscribe;
     }
 
@@ -87,6 +92,8 @@ export class BrowserRoomRealtimeRuntime {
         data: T,
         sendOptions: RallarRoomRealtimeJsonSendOptions<T>
     ): Promise<RallarRoomRealtimeSendResult> {
+        const realtimeOptions = toRealtimeSendOptions(defaults, sendOptions);
+        const request = this.input.waitingSends.createRequest(realtimeOptions);
         const laneId = this.input.resolveLaneId(sendOptions.laneId ?? defaults.laneId);
         const room = this.resolveRoom(defaults, sendOptions);
         if (!room) {
@@ -96,17 +103,39 @@ export class BrowserRoomRealtimeRuntime {
         if (!roomRef) {
             return { ...noRoomResult(laneId), reason: 'Cannot resolve room realtime identity.' };
         }
-        const target = await this.readTarget({ roomRef, laneId, defaults, sendOptions });
+        await this.input.connect();
+        const { key } = realtimeOptions;
+        const sendToRoom = async () =>
+            await this.sendToRoom(request, { ...realtimeOptions, data }, { roomRef, laneId, defaults, sendOptions });
+        if (!key) {
+            return await sendToRoom();
+        }
+        const { rtc } = this.input.rtc.roomStatus(roomRef, { laneId });
+        return rtc.readyPeerIds.length > 0
+            ? await sendToRoom()
+            : await this.input.waitingSends.waitDuring(
+                request,
+                rtc.desiredPeerIds.map((peerId) => ({ peerId, laneId, key })),
+                sendToRoom
+            );
+    }
+
+    private async sendToRoom<T>(
+        request: BrowserRealtimeWaitingSends.Request,
+        input: RallarRealtimeJsonSendInput<T>,
+        targetInput: BrowserRoomRealtimeRuntime.TargetInput<T>
+    ): Promise<RallarRoomRealtimeSendResult> {
+        const { roomRef, laneId } = targetInput;
+        const target = await this.readTarget(targetInput);
         const unavailable = toUnavailableRoomResult(target);
         if (unavailable) {
             return unavailable;
         }
-        const results = await this.input.sendJson<T>({
-            ...toRealtimeSendOptions(defaults, sendOptions),
+        const results = await this.input.sendRequestedJson<T>(request, {
+            ...input,
             laneId,
             roomRef,
-            peerIds: target.readyPeerIds,
-            data
+            peerIds: target.readyPeerIds
         });
         const transportStatus = this.input.rtc.roomStatus(roomRef, { laneId });
         const status = toRoomSendStatus(target.desiredPeerIds, target.readyPeerIds, results);
@@ -127,7 +156,6 @@ export class BrowserRoomRealtimeRuntime {
     private async readTarget<T>(
         input: BrowserRoomRealtimeRuntime.TargetInput<T>
     ): Promise<BrowserRoomRealtimeRuntime.Target> {
-        await this.input.connect();
         let transportStatus = this.input.rtc.roomStatus(input.roomRef, {
             laneId: input.laneId,
             minReadyPeers: input.sendOptions.minReadyPeers ?? input.defaults.minReadyPeers

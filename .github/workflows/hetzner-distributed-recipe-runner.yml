@@ -326,6 +326,9 @@ jobs:
             --rtc-capture-mode "${INPUT_RTC_CAPTURE_MODE:-}" 2>&1 | tee -a "${operation_log}"
           printf 'manifest_path=%s\n' "${manifest_path}" >> "${GITHUB_OUTPUT}"
           printf 'record_path=%s\n' "${record_path}" >> "${GITHUB_OUTPUT}"
+          # Assigned first: a jq that fails inside another command's arguments does not stop the step.
+          manifest_family="$(jq -r '.metadata.family // empty' "${manifest_path}")"
+          printf 'manifest_family=%s\n' "${manifest_family}" >> "${GITHUB_OUTPUT}"
           printf 'application_id=%s\n' \
             "$(jq -r '.effectiveGroupRef.applicationId' "${record_path}")" >> "${GITHUB_OUTPUT}"
           printf 'workspace_id=%s\n' \
@@ -861,6 +864,41 @@ jobs:
             printf '\n' >> "${GITHUB_STEP_SUMMARY}"
             cat "${artifact_dir}/analysis/performance.md" >> "${GITHUB_STEP_SUMMARY}"
           fi
+
+      # Runs without artifacts too: a rung run that left none is not a pass.
+      - name: Judge publication workload run
+        if: always() && inputs.operator_phase != 'prepare' && steps.manifest_materialization.outputs.manifest_family == 'publication-workload'
+        shell: bash
+        env:
+          DISTRIBUTED_RUN_ID: ${{ steps.ids.outputs.distributed_run_id }}
+          MANIFEST_PATH: ${{ steps.manifest_materialization.outputs.manifest_path }}
+        run: |
+          set -euo pipefail
+          artifact_dir=".artifacts/hetzner-distributed/${DISTRIBUTED_RUN_ID}"
+          # A verdict already there is of another command: publishing it would answer for this run.
+          rm -f "${artifact_dir}/analysis/publication-workload-verdict.md" \
+            "${artifact_dir}/analysis/publication-workload-verdict.json" \
+            "${artifact_dir}/analysis/publication-workload-figures.json"
+          verdict_exit_code=0
+          npx tsx apps/rallar-black-box/scripts/publication-workload-verdict/write-publication-workload-verdict.ts \
+            --artifact-dir "${artifact_dir}" \
+            --manifest "${MANIFEST_PATH}" \
+            --out-dir "${artifact_dir}/analysis" || verdict_exit_code="$?"
+          summary="${artifact_dir}/analysis/publication-workload-verdict.md"
+          if [[ -s "${summary}" ]]; then
+            cat "${summary}" >> "${GITHUB_STEP_SUMMARY}"
+            detail="see publication-workload-verdict.json"
+          else
+            # No verdict was reached, whatever the command exited with: neither a pass nor a lost frame.
+            verdict_exit_code=2
+            detail="no verdict was written, see this step's log"
+          fi
+          case "${verdict_exit_code}" in
+            0) ;;
+            1) echo "::error title=Publication workload failed::A frame was lost or doubled, or the run did not pass; ${detail}." ;;
+            *) echo "::error title=Publication workload evidence unusable::The run's artifacts cannot show an exact run; ${detail}." ;;
+          esac
+          exit "${verdict_exit_code}"
 
       - name: Upload distributed analysis
         if: always() && inputs.operator_phase != 'prepare'

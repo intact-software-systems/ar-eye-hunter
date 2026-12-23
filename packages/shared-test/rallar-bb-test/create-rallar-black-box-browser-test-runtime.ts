@@ -36,6 +36,7 @@ import { BrowserRtcStream } from './browser/browser-rtc-stream.ts';
 import { BrowserWebSocketCommands } from './browser/browser-web-socket-commands.ts';
 import { isRoutineBrowserDiagnostic } from './browser/diagnostic-recording/is-routine-browser-diagnostic.ts';
 import { toRallarBrowserEventInput } from './browser/to-rallar-browser-event-input.ts';
+import { measureBrowserClockOffset, type BrowserClockEnvironment } from './clock/measure-browser-clock-offset.ts';
 import { computeRallarBlackBoxDiagnosticSeverity } from './diagnostics.ts';
 import { decodeRtcCaptureSupport } from './distributed/rtc-capture-support.ts';
 import type {
@@ -51,10 +52,9 @@ import { createRallarBlackBoxTestRuntime } from './runtime/create-rallar-black-b
 import type { RallarBlackBoxEventHistoryPolicy } from './runtime/event-history.ts';
 import { sleepWithAbort } from './runtime/sleep-with-abort.ts';
 
-export interface CreateRallarBlackBoxBrowserTestRuntimeInput extends BrowserCommandEnvironment {
+export interface CreateRallarBlackBoxBrowserTestRuntimeInput extends BrowserClockEnvironment {
     readonly eventHistory: RallarBlackBoxEventHistoryPolicy;
     readonly routineBrowserDiagnostics: RallarBlackBoxRoutineBrowserDiagnostics;
-    readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
     readonly idFactory: (prefix: string) => string;
 }
 
@@ -147,6 +147,8 @@ class BrowserCommandAdapter {
                 return this.sockets.closeWebSocket(command);
             case 'http.request':
                 return await this.http.httpRequest(command, context);
+            case 'clock.offset':
+                return await measureBrowserClockOffset(command, context, this.environment);
             case 'messages.send':
             case 'messages.observe':
             case 'messages.cancel':
@@ -283,6 +285,7 @@ export function createDefaultRallarBlackBoxBrowserTestRuntime(
         defaultWsOpenTimeoutMs: options.defaultWsOpenTimeoutMs ?? DEFAULT_WS_OPEN_TIMEOUT_MS,
         defaultHttpBodyLimit: options.defaultHttpBodyLimit ?? DEFAULT_HTTP_BODY_LIMIT,
         now: options.now ?? Date.now,
+        nowMonotonicMs: options.nowMonotonicMs ?? (() => performance.now()),
         readSession: options.readSession ?? readOptionalBrowserSession,
         requestId: options.requestId ?? (() => crypto.randomUUID()),
         sleep: options.sleep ?? sleepWithAbort,

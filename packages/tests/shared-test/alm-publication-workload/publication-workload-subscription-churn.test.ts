@@ -7,14 +7,11 @@ import {
     type PublicationWorkloadRoleRecipe
 } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-recipes.ts';
 import type { PublicationWorkloadParameters } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/validate-publication-workload-parameters.ts';
-import { validateRallarBlackBoxTestCommand } from '@shared-test/rallar-bb-test/control/validate-rallar-black-box-test-command.ts';
-import { distributedRecipePreflight } from '@shared-test/rallar-bb-test/distributed-recipe-preflight/distributed-recipe-preflight.ts';
 import type { RallarBlackBoxTestRecipe } from '@shared-test/rallar-bb-test/mod.ts';
-import { RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA } from '@shared-test/rallar-bb-test/schema.ts';
-import { validateJsonSchema } from '@shared-test/rallar-bb-test/schema/json-schema-validation.ts';
 
 import { toNestedCommands } from '../to-nested-commands.ts';
 import {
+    expectAdmittedRecipe,
     GRANTED_POINT,
     GRANTED_ROOM_PRINCIPAL_IDS,
     QUARTER_LOSS,
@@ -42,13 +39,6 @@ function toRecipe(parameters: PublicationWorkloadParameters, role: string): Rall
         throw new Error(`The room holds no ${role}.`);
     }
     return found.recipe;
-}
-
-function expectRecipeAdmitted(recipe: RallarBlackBoxTestRecipe): void {
-    expect(validateJsonSchema(RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA, recipe)).toEqual({ ok: true, errors: [] });
-    expect(toNestedCommands(recipe.commands).map((command) => validateRallarBlackBoxTestCommand(command)))
-        .toEqual(toNestedCommands(recipe.commands).map(() => ({ ok: true })));
-    expect(distributedRecipePreflight(recipe).errors).toEqual([]);
 }
 
 function toCycleCommandIds(cycle: number): readonly string[] {
@@ -158,7 +148,7 @@ describe('the recipes of a point whose subscribers churn their election', () => 
                 const roles = createRolesOf({ ...SUBSCRIPTION_CHURN_POINT, carrier, loss });
 
                 expect(roles).toHaveLength(5);
-                roles.forEach(({ recipe }) => expectRecipeAdmitted(recipe));
+                roles.forEach(({ recipe }) => expectAdmittedRecipe(recipe));
             }
         }
     );

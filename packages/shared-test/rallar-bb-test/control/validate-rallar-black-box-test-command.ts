@@ -203,6 +203,7 @@ function validateCommandKindFields(
         case 'close':
             return validateStringField(command, 'targetCommandId', kind);
         case 'rooms.leave':
+        case 'clock.offset':
         case 'stats':
         case 'reset':
             return [];
