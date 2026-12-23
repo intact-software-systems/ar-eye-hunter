@@ -682,7 +682,7 @@ remains of ordered sends under load, which decision 18 reduced to a stated ceili
 refusal; then the queue as it stands. Section 8's eighteen decisions are all ruled. One answer is
 still to come: the campaign's go-ahead (decision 13), asked again when the workload family runs
 hosted. The receipt record's `end` (decision 2) was ruled on 2026-12-22 (D1147). The record's `open`
-follows the ruling on the older stores unless the maintainer rules otherwise (A10).
+was ruled on 2026-12-23: a written exception (D1214, in #1275; A10).
 
 ## 2. What was read
 
@@ -735,17 +735,17 @@ are open: #1002, #1003, #1005, #1006, #1018, #1019 and #1022. The same day a tri
 checked each one against the code at `d573ea3fc`, and the maintainer ruled the ones that needed a
 ruling; its checks and outcomes are recorded in 5.9 and its rulings in section 8.
 
-| Document                                              | Role                                                       | State                                                                                                                      |
-| ----------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `playground/alm/alm-improvement-plan.md`              | Delivery roadmap, decision record D1 to D789               | Current in its rows; header, release map and matrix read again at `e30b2c9` (#950)                                         |
-| `playground/alm/alm-complete-product-description.md`  | Product contract and completion criteria                   | Current in its blocks; each criterion marked (#950)                                                                        |
-| `playground/alm/alm-publication-qos-addendum.md`      | Publication QoS and pub/sub, Slices 1 to 9, later outcomes | Complete for its advertised modes; adoption owed                                                                           |
-| `playground/alm/alm-qos-product-plan.md`              | Durability tiers and storage budgets                       | Delivered (P1, I2a, I2b); four later outcomes open                                                                         |
-| `playground/alm/alm-first-hosted-campaign-targets.md` | Targets of the first hosted campaign (D643)                | Ruled; not started                                                                                                         |
-| `plans/backlog.md`                                    | Future outcomes, 237 lines, most of them ALM               | Current                                                                                                                    |
-| `plans/active/app-inbox-direct-writes-review.md`      | The writes outside AppInbox and the questions (#954)       | Its status: all ten questions answered; the receipt's `end` measured (section 12) and ruled (D1147); its `open` open (A10) |
-| `docs/app-inbox-direct-write-registry.md`             | The direct-write registry and its exceptions (#959, #971)  | Admission stores `approved` (#986); all four exceptions `approved` (#988, D1147, A10)                                      |
-| The edge-order plan, deleted by #972                  | Another author's plan for edge order (#914, #925)          | Finished: slices 1 to 7 and the follow-up on `main`, rulings 1 to 16 made                                                  |
+| Document                                              | Role                                                       | State                                                                                                                                             |
+| ----------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `playground/alm/alm-improvement-plan.md`              | Delivery roadmap, decision record D1 to D789               | Current in its rows; header, release map and matrix read again at `e30b2c9` (#950)                                                                |
+| `playground/alm/alm-complete-product-description.md`  | Product contract and completion criteria                   | Current in its blocks; each criterion marked (#950)                                                                                               |
+| `playground/alm/alm-publication-qos-addendum.md`      | Publication QoS and pub/sub, Slices 1 to 9, later outcomes | Complete for its advertised modes; adoption owed                                                                                                  |
+| `playground/alm/alm-qos-product-plan.md`              | Durability tiers and storage budgets                       | Delivered (P1, I2a, I2b); four later outcomes open                                                                                                |
+| `playground/alm/alm-first-hosted-campaign-targets.md` | Targets of the first hosted campaign (D643)                | Ruled; not started                                                                                                                                |
+| `plans/backlog.md`                                    | Future outcomes, 237 lines, most of them ALM               | Current                                                                                                                                           |
+| `plans/active/app-inbox-direct-writes-review.md`      | The writes outside AppInbox and the questions (#954)       | Its status: all ten questions answered; the receipt's `end` measured (section 12) and ruled (D1147); its `open` ruled too (D1214, in #1275) (A10) |
+| `docs/app-inbox-direct-write-registry.md`             | The direct-write registry and its exceptions (#959, #971)  | Admission stores `approved` (#986); all four exceptions `approved` (#988, D1147, A10)                                                             |
+| The edge-order plan, deleted by #972                  | Another author's plan for edge order (#914, #925)          | Finished: slices 1 to 7 and the follow-up on `main`, rulings 1 to 16 made                                                                         |
 
 The pull requests this plan followed while they were open up to #989 are all merged; section 4
 lists them, and the pull requests open on 2026-12-02.
@@ -3612,7 +3612,7 @@ criterion is changed on `main`. Criteria 1, 4 and 6 are met, and criteria 2, 3,
 8. _It is adopted._ Open. Of A3's list, D784 and D783 are now the maintainer's own rulings. On 2026-12-02 the
    maintainer confirmed nine groups of rows made while building, Slice 8's receipt statements among them, and
    changed D403 (section 8); what remained of A3 was queue item 35, ruled on 2026-12-09: D1066 confirmed 76 rows and
-   D1067 retired 14, so of A3 only D770 is unconfirmed: its `end` is ruled (D1147), its `open` is not. A1's scope,
+   D1067 retired 14, so of A3 only D770 is unconfirmed: its `end` (D1147) and its `open` (D1214, in #1275) are ruled. A1's scope,
    default and cutover, its trust contract and its evidence matrix were ruled on 2026-12-09 and are documented; its
    measured capacity waits for item 7. The completion criteria are marked (#950): three met and seven partial on
    2026-12-22, criteria 4, 5 and 10 (A2); criterion 1's mark still names 3 `unproven` proofs, where the matrix holds
@@ -4964,7 +4964,7 @@ reference set is not rerun on #885's later heads or on `main` as merged (R1).
    registry, checked (Recommended)"; and, after those, the parked control's two gaps, "Fix both in
    their own slice (Recommended)". The list below quotes each with its options. The record's `open`
    follows question 1's answer unless the maintainer rules otherwise; no ruling on the `open` itself
-   was made. The record's `end` was ruled on 2026-12-22, after its measurement: "Written exception,
+   was made then; it was on 2026-12-23 (D1214, in #1275). The record's `end` was ruled on 2026-12-22, after its measurement: "Written exception,
    all seven (Recommended)" (D1147). The work the rulings create is queued (section 7, items 13 to
    20).
 
