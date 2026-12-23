@@ -45,10 +45,17 @@ export interface RefreshStateHeartbeatOptions {
     readonly policies?: CommandsOrchestratorPolicies<StateHeartbeatWorkflowValue>;
 }
 
+export interface RoomHeartbeatFailure {
+    readonly groupId: string;
+    readonly error: Error;
+}
+
 export interface RefreshStateHeartbeatResult {
     readonly client: ClientSnapshot;
-    /** The renewed rooms only; one the server refused is left to the page's next room list. */
+    /** The renewed rooms only. */
     readonly groups: GroupSnapshot[];
+    /** The rooms the server will not renew, which are left to the page's next room list. */
+    readonly refusals: readonly RoomHeartbeatFailure[];
     /** The first room failure that another attempt may cure. */
     readonly retryableFailure: Error | undefined;
     readonly heartbeatAtEpochMs: number;
@@ -91,10 +98,12 @@ export async function refreshStateHeartbeat(
         })
     ));
     validateAuthoritativeClientSnapshot(client, scope);
+    const failures = renewals.flatMap((renewal) => renewal.left ?? []);
     return {
         client,
         groups: renewals.flatMap((renewal) => renewal.right ?? []),
-        retryableFailure: renewals.find((renewal) => renewal.left && !isRoomHeartbeatRefusal(renewal.left))?.left,
+        refusals: failures.filter(isRoomHeartbeatRefusal),
+        retryableFailure: failures.find((failure) => !isRoomHeartbeatRefusal(failure))?.error,
         heartbeatAtEpochMs,
         expiresAtEpochMs
     };
@@ -153,7 +162,7 @@ interface RenewGroupInput {
  * Each room settles on its own, so one that fails costs no other its renewal. A 401 is the session's and a
  * cancellation is the caller's, so both reject.
  */
-async function renewGroup(input: RenewGroupInput): Promise<Either<Error, GroupSnapshot>> {
+async function renewGroup(input: RenewGroupInput): Promise<Either<RoomHeartbeatFailure, GroupSnapshot>> {
     const groupId = input.snapshot.group.groupId;
     const requestId = toApiMutationWorkflowRequestId();
     const generationId = input.snapshot.activeSessions.find(
@@ -186,8 +195,7 @@ async function renewGroup(input: RenewGroupInput): Promise<Either<Error, GroupSn
         if ((error instanceof ApiHttpError && error.status === 401) || error instanceof CommandCancelledError) {
             throw error;
         }
-        console.warn(`State heartbeat failed for group ${groupId}:`, error);
-        return Either.ofLeft(toError(error));
+        return Either.ofLeft({ groupId, error: toError(error) });
     }
 }
 
@@ -222,6 +230,6 @@ function toHeartbeatCommandOptions(policy: HeartbeatCommandPolicy): HeartbeatCom
 }
 
 /** The server will not renew this room. An exhausted server attempt only ends its request; a new round may succeed. */
-function isRoomHeartbeatRefusal(error: Error): boolean {
+function isRoomHeartbeatRefusal({ error }: RoomHeartbeatFailure): boolean {
     return error instanceof ApiHttpError && error.status < 500 && isDefinitiveApiMutationFailure(error);
 }

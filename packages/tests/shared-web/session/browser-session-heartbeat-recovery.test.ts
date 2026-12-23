@@ -628,6 +628,31 @@ describe('heartbeat group recovery', () => {
         expect(server.groupHeartbeats).toHaveLength(renewals);
     });
 
+    it.each([
+        ['names a refused room once a round', 403, 'group-archived', false, 1],
+        ['reports a round to retry once', 503, 'unavailable', false, 1],
+        ['says nothing of a room answered after the stop', 403, 'group-archived', true, 0]
+    ])('%s', async (_case, status, code, stops, warned) => {
+        const warnings: string[] = [];
+        vi.spyOn(console, 'warn').mockImplementation((message: string) => void warnings.push(message));
+        const server = new HeartbeatServer();
+        server.groups = [createJoinedRoomFixture('other-room')];
+        server.otherRoomAnswer = { status, code };
+        server.install();
+        const respond = globalThis.fetch;
+        vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+            if (stops && String(input).includes('/groups/other-room/')) {
+                stopHeartbeat();
+            }
+            return await respond(input, init);
+        });
+        groupSnapshots.setGroupStateSnapshots(server.groups);
+        await initHeartbeat(client, { ...serverTime, publicationKey: null, authSession: session, scope });
+        await vi.advanceTimersByTimeAsync(51_000);
+        expect(warnings).toHaveLength(warned);
+        expect(warnings.join().includes('other-room')).toBe(status === 403 && !stops);
+    });
+
     it('retries a room failure at the retry interval although the client session was just renewed', async () => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         const server = new HeartbeatServer();

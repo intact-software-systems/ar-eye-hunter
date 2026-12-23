@@ -266,6 +266,9 @@ class BrowserStateHeartbeatRuntime {
                 this.readGroupCacheDeadline()
             );
         }
+        for (const { groupId, error } of refreshed.refusals) {
+            console.warn(`State heartbeat refused for group ${groupId}:`, error);
+        }
         this.#roomRetryDue = refreshed.retryableFailure !== undefined;
         if (refreshed.retryableFailure) {
             throw refreshed.retryableFailure;

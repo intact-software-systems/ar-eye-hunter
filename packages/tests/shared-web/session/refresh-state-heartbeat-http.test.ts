@@ -106,8 +106,6 @@ describe('state heartbeat HTTP workflow', () => {
         ['the server\'s own answer for a missing room session', 400, 'group-mutation-rejected'],
         ['a not-found answer', 404, 'not-found']
     ])('renews the other room on %s', async (_case, status, code) => {
-        const warnings: string[] = [];
-        vi.spyOn(console, 'warn').mockImplementation((message: string) => void warnings.push(message));
         const calls: FetchCall[] = [];
         stubFetch(calls, ({ url }) => {
             if (url.includes('/clients/principal-1/')) {
@@ -128,7 +126,7 @@ describe('state heartbeat HTTP workflow', () => {
 
         expect(refreshed.groups.map((snapshot) => snapshot.group.groupId)).toEqual(['group-1']);
         expect(calls.filter((call) => call.url.includes('/groups/group-1/'))).toHaveLength(1);
-        expect(warnings.join()).toContain('group-2');
+        expect(refreshed.refusals).toEqual([{ groupId: 'group-2', error: expect.objectContaining({ status }) }]);
         expect(refreshed.retryableFailure).toBeUndefined();
     });
 

@@ -7187,9 +7187,12 @@ option texts were the drafted options with their costs. The shortened wording sh
   accepted as they are built:
   - A refused room is asked again at the normal interval until the next room list drops it. It is not
     left out until then.
-  - A failure of another room that a new attempt may cure (408, 429, a server error, no network)
-    repeats the whole round at the retry pace, and the refused room is asked again with it.
-- Limit, as before this entry: a room whose heartbeat gets no answer at all holds the round. With a
+  - A failure of another room that a new attempt may cure (408, 429, a server error, no network, an
+    answer that cannot be read) repeats the whole round at the retry pace, and the refused room is
+    asked again with it.
+- Exceptions, as before this entry: a 401 on any room is the session's and ends its heartbeat. A guest
+  has no room list; the page keeps asking for its one room instead.
+- Limit, as before this entry: a room whose heartbeat gets no answer in time holds the round. With a
   `groupPresence` policy the round ends at `requestTimeoutMs`, and the page stores no renewal of that
   round, although the server has renewed the rooms that answered. Without one the round waits for the
   request to end.
