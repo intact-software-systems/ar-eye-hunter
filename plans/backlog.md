@@ -1466,6 +1466,12 @@ and it has no status list.
   names the stored generation, and room presence has to follow. An HTTP connect
   in flight during the logout needs its own test. The three "active" rows of
   D1193's table are the red tests. Size not measured.
+- A test wait bounded by a number of polls, not by time. `waitForPGliteQueueRow`
+  in `apps/api-v1/test/db/pglite-app-inbox-test-runtime.ts` gives up after 100
+  polls. In `pglite-auth-failure-atomicity.test.ts` the row waits for a password
+  hash, which takes 44 to 51 of them on an idle machine (6 runs, 2026-12-23), so
+  a slower hash fails it: seen on `main` and on #1224 in one container. The fix:
+  bound the wait by time.
 - A browser cleanup sweep that observes another context's reset of an ALM
   database leaves the next connect's stores reporting `restored`, not
   `storage-reset`. The sweep's open reports the reset under the database name
