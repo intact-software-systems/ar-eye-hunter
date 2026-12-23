@@ -23,6 +23,7 @@ import {
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import type { RallarServerWsRoomAuthorizer } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
+import type { DecideSessionRouteDelivery } from '@shared-server/rallar-system/websocket/session-route/session-route-delivery.ts';
 import { createWsServerTargetResolver } from '@shared-server/rallar-system/websocket/targets/create-ws-server-target-resolver.ts';
 import { writeViewResync } from '@shared-server/rallar-system/websocket/write-view-resync.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
@@ -236,6 +237,9 @@ function createRoomSendStores(sql: PSqlSql, runId: string): RoomSendStores {
     };
 }
 
+/** The workload moves no session between its instances: an open socket is its session's connection. */
+const deliverToOpenSocket: DecideSessionRouteDelivery = (connection) => connection?.isOpen ? 'write' : 'not-here';
+
 /** The API's two channel names, each with the run's id after it. */
 function toRoomSendNoticeChannels(runId: string): RoomSendNoticeChannels {
     return {
@@ -284,7 +288,8 @@ function installRoomSendRouter(input: RoomSendRouterInput): void {
         livePublication: {
             transport: createPostgresLiveWsNoticeTransport(server.notification, server.nowEpochMs),
             channel: input.channels.liveNotices,
-            publisherId: server.publisherId
+            publisherId: server.publisherId,
+            decideDelivery: deliverToOpenSocket
         },
         wakeOutbox: () => queueEngine.wake()
     }).install();
@@ -311,7 +316,13 @@ function installRoomSendSubscribers(input: RoomSendSubscribersInput): Promise<vo
         publisherId: server.publisherId,
         nowMs: server.nowEpochMs,
         filterEligibleRecipientSessionIds: (candidateSessionIds, notice) =>
-            filterEligibleLiveWsSessionIds({ socketServer, candidateSessionIds, notice, nowMs: server.nowEpochMs() }),
+            filterEligibleLiveWsSessionIds({
+                socketServer,
+                candidateSessionIds,
+                notice,
+                nowMs: server.nowEpochMs(),
+                decideDelivery: deliverToOpenSocket
+            }),
         onSubscribed: writeResync,
         inboundStores: [input.stores.inbound.admissionStore],
         resolveBroadRecipientSessionIds: (message) =>

@@ -1,15 +1,11 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
+import type { DecideSessionRouteDelivery } from '@shared-server/rallar-system/websocket/session-route/session-route-delivery.ts';
 import type { ClientSession } from '@shared/api/client-types.ts';
-import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
-import { TestWebSocket } from '../../../../packages/tests/shared/websocket/test-web-socket.ts';
+import { deliverToOpenSocket } from '../../../../packages/tests/shared-server/rallar-system/websocket/session-route/deliver-to-open-socket.ts';
 import { createApiV1WsLivePublication } from '../../src/composition/create-api-v1-ws-live-publication.ts';
-import {
-    releaseAuthorisedWsCloseFacts,
-    rememberAuthorisedWsConnection
-} from '../../src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
 import { createClientSnapshot, TEST_SCOPE } from '../client-state/client-state-route-test-runtime.ts';
 
 test('Postgres publisher uses the shared notice channel and freezes only live principal sessions', async () => {
@@ -44,6 +40,7 @@ test('Postgres publisher uses the shared notice channel and freezes only live pr
         },
         nowEpochMs: () => 100,
         deliveryDiagnostics,
+        decideDelivery: deliverToOpenSocket,
         clientStates: {
             readCurrentSnapshot: async () => ({
                 ...snapshot,
@@ -81,6 +78,7 @@ test('local and disabled API modes do not claim a cluster publisher', () => {
                 notification: null,
                 nowEpochMs: () => 100,
                 deliveryDiagnostics: () => {},
+                decideDelivery: deliverToOpenSocket,
                 clientStates: { readCurrentSnapshot: async () => undefined }
             }),
             undefined
@@ -88,79 +86,17 @@ test('local and disabled API modes do not claim a cluster publisher', () => {
     }
 });
 
-test('Postgres publisher reads a socket as current only while the uncached client snapshot names its generation', async () => {
-    const socket = new TestWebSocket('ws://currentness');
-    socket.open();
-    const connection = new ConnectionContext({ id: 'session-1', socket, generationId: 'generation-old', generationStartedAtEpochMs: 100 });
-    rememberAuthorisedWsConnection('session-1', 'generation-old', {
-        connection: {
-            authSession: { clientId: 'client', username: 'alice', sessionId: 'session-1', issuedAtEpochMs: 1, expiresAtEpochMs: 1_800_000_000_000 },
-            generationId: 'generation-old',
-            generationStartedAtEpochMs: 100,
-            scope: TEST_SCOPE,
-            principalId: 'alice',
-            clientInstanceId: 'instance-1',
-            displayName: 'Alice',
-            userAgent: null,
-            platform: 'web',
-            capabilities: [],
-            expiresAtEpochMs: 1_800_000_000_000
-        },
-        generationVersion: 1
-    });
-    let namedGenerationId = 'generation-old';
-    // The cached read keeps naming the old generation, as a cache entry from before the reconnect does.
-    const clientStates = {
-        readSnapshot: async () => ({
-            ...createClientSnapshot('alice'),
-            activeSessions: [{ ...createClientSession('session-1'), generationId: 'generation-old' }]
-        }),
-        readCurrentSnapshot: async () => ({
-            ...createClientSnapshot('alice'),
-            activeSessions: [{ ...createClientSession('session-1'), generationId: namedGenerationId }]
-        })
-    };
+test('Postgres publisher asks the session route for a unicast and reads no client snapshot for it', () => {
+    const decideDelivery: DecideSessionRouteDelivery = () => 'write';
     const publication = createApiV1WsLivePublication({
         mode: 'postgres',
         notification: { notify: async () => {}, listen: async () => {} },
         nowEpochMs: () => 100,
         deliveryDiagnostics: () => {},
-        clientStates
+        decideDelivery,
+        clientStates: { readCurrentSnapshot: () => assert.fail('a unicast\'s route is decided without a database read') }
     });
-    try {
-        assert.equal(await publication?.readConnectionCurrentness?.(connection), true);
-        // The session reconnected elsewhere: its snapshot names the newer generation.
-        namedGenerationId = 'generation-new';
-        assert.equal(await publication?.readConnectionCurrentness?.(connection), false);
-    }
-    finally {
-        releaseAuthorisedWsCloseFacts({
-            sessionId: 'session-1',
-            generationId: 'generation-old',
-            generationStartedAtEpochMs: 100,
-            disconnectedAtEpochMs: 200,
-            reason: 'test'
-        });
-    }
-});
 
-function createClientSession(sessionId: string): ClientSession {
-    return {
-        ...TEST_SCOPE,
-        principalId: 'alice',
-        clientInstanceId: 'instance-1',
-        sessionId,
-        generationId: 'generation-1',
-        generationVersion: 1,
-        presenceState: 'online',
-        transport: 'ws',
-        connectionId: null,
-        authenticatedAtEpochMs: 1,
-        connectedAtEpochMs: 1,
-        lastHeartbeatAtEpochMs: 1,
-        expiresAtEpochMs: 1_800_000_000_000,
-        status: 'active',
-        disconnectReason: null,
-        disconnectedAtEpochMs: null
-    };
-}
+    assert.equal(publication?.decideDelivery, decideDelivery);
+    assert.equal(publication?.decideDelivery(undefined), 'write');
+});

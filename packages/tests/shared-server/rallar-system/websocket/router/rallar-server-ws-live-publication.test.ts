@@ -1,4 +1,5 @@
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
+import type { DecideSessionRouteDelivery } from '@shared-server/rallar-system/websocket/session-route/session-route-delivery.ts';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { installLiveWsNoticeSubscriber } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice-subscriber.ts';
@@ -17,6 +18,7 @@ import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-w
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
 import { createGroupSnapshot } from '../../group-state/snapshot/group-state-snapshot-test-fixtures.ts';
+import { deliverToOpenSocket } from '../session-route/deliver-to-open-socket.ts';
 
 const SCOPE = { applicationId: 'app-1', workspaceId: 'workspace-1' };
 
@@ -57,7 +59,7 @@ describe('Rallar server WS live cluster publication', () => {
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
             nowEpochMs: () => 100,
-            livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a' }
+            livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a', decideDelivery: deliverToOpenSocket }
         });
         const message = newALBroadcastMessage(
             {
@@ -108,7 +110,8 @@ describe('Rallar server WS live cluster publication', () => {
                         subscribe: async () => {}
                     },
                     channel: 'ws-channel',
-                    publisherId: 'server-a'
+                    publisherId: 'server-a',
+                    decideDelivery: deliverToOpenSocket
                 }
             });
             const message = newALBroadcastMessage(
@@ -154,7 +157,7 @@ describe('Rallar server WS live cluster publication', () => {
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
             nowEpochMs: () => 100,
-            livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a' }
+            livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a', decideDelivery: deliverToOpenSocket }
         });
         const base = newALBroadcastMessage(
             {
@@ -198,7 +201,7 @@ describe('Rallar server WS live cluster publication', () => {
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
             nowEpochMs: () => 100,
-            livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a' }
+            livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a', decideDelivery: deliverToOpenSocket }
         });
         const message = newALBroadcastMessage(
             {
@@ -240,7 +243,8 @@ describe('Rallar server WS live cluster publication', () => {
                     subscribe: async () => {}
                 },
                 channel: 'ws-channel',
-                publisherId: 'server-a'
+                publisherId: 'server-a',
+                decideDelivery: deliverToOpenSocket
             }
         });
         const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -287,7 +291,8 @@ describe('Rallar server WS live cluster publication', () => {
                     subscribe: async () => {}
                 },
                 channel: 'ws-channel',
-                publisherId: 'server-a'
+                publisherId: 'server-a',
+                decideDelivery: deliverToOpenSocket
             }
         });
         router.proxy({
@@ -343,7 +348,7 @@ describe('Rallar server WS live cluster publication', () => {
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
             nowEpochMs: () => 100,
-            livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a' }
+            livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a', decideDelivery: deliverToOpenSocket }
         });
         const message = newALBroadcastMessage(
             {
@@ -402,7 +407,8 @@ describe('Rallar server WS live cluster publication', () => {
                     subscribe: async () => {}
                 },
                 channel: 'ws-channel',
-                publisherId: 'server-a'
+                publisherId: 'server-a',
+                decideDelivery: deliverToOpenSocket
             }
         });
         const message = newALBroadcastMessage(
@@ -444,7 +450,7 @@ describe('Rallar server WS live cluster publication', () => {
         const router = new RallarServerWsRouter(service, {
             grantedTopics: new WsGrantedTopicSet(),
             nowEpochMs: () => 100,
-            livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a' }
+            livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a', decideDelivery: deliverToOpenSocket }
         });
         const base = newALBroadcastMessage(
             {
@@ -505,7 +511,8 @@ describe('Rallar server WS live cluster publication', () => {
                     subscribe: async () => {}
                 },
                 channel: 'ws-channel',
-                publisherId: 'server-a'
+                publisherId: 'server-a',
+                decideDelivery: deliverToOpenSocket
             }
         });
         const message = newALBroadcastMessage(
@@ -562,7 +569,7 @@ describe('Rallar server WS live cluster publication', () => {
             grantedTopics: new WsGrantedTopicSet(),
             nowEpochMs: () => 100,
             defaultFanout: 'none',
-            livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a' }
+            livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a', decideDelivery: deliverToOpenSocket }
         });
         let finalHandlerRuns = 0;
         router.on({ topicId: 'app.final' }, () => {
@@ -618,6 +625,7 @@ describe('Rallar server WS live cluster publication', () => {
                 transport,
                 channel: 'ws-channel',
                 publisherId: 'server-a',
+                decideDelivery: deliverToOpenSocket,
                 readPrincipalSessionIds: async () => ['remote-session']
             }
         });
@@ -663,87 +671,63 @@ describe('Rallar server WS live cluster publication', () => {
 
     const UNICAST_SIZES = [{ size: 'small', text: 'hello' }, { size: 'large', text: 'x'.repeat(9_000) }] as const;
 
-    it.each(UNICAST_SIZES)('writes a $size server unicast to its addressee\'s current connection here and publishes no notice', async ({ text }) => {
+    it.each(UNICAST_SIZES)('writes a $size server unicast to its addressee\'s connection here and publishes no notice', async ({ text }) => {
         const notices: LiveWsNotice[] = [];
-        const fixture = createScopedSocketsFixture(notices, undefined, async () => true);
+        const asked: (string | undefined)[] = [];
+        const fixture = createScopedSocketsFixture(notices, undefined, (connection) => {
+            asked.push(connection?.id);
+            return 'write';
+        });
         const message = createServerUnicast('in-scope', text);
 
         const result = await fixture.router.publish({ message, fanout: 'live-only', scope: SCOPE });
 
         expect(result).toMatchObject({ status: 'sent-live', sentCount: 1 });
+        expect(asked).toEqual(['in-scope']);
         expect(notices).toEqual([]);
         expect(fixture.sockets.get('in-scope')!.sent).toHaveLength(1);
         expect(fixture.sockets.get('foreign')!.sent).toEqual([]);
     });
 
     it.each(UNICAST_SIZES)(
-        'publishes one notice for a $size server unicast written to a socket here that is not its session\'s current connection',
+        'publishes one notice for a $size server unicast whose socket here is not its session\'s connection, and writes that socket nothing',
         async ({ text }) => {
             const notices: LiveWsNotice[] = [];
-            const read: string[] = [];
-            const fixture = createScopedSocketsFixture(notices, undefined, async (connection) => {
-                read.push(connection.id);
-                return false;
-            });
+            const fixture = createScopedSocketsFixture(notices, undefined, () => 'not-here');
             const message = createServerUnicast('in-scope', text);
 
             const result = await fixture.router.publish({ message, fanout: 'live-only', scope: SCOPE });
 
             expect(result.status).toBe('cluster-published');
             expect(result.reason).toBeUndefined();
-            expect(read).toEqual(['in-scope']);
             expect(notices).toMatchObject([{ delivery: 'inline', scope: SCOPE, audience: { mode: 'peer', recipientSessionIds: ['in-scope'] } }]);
-            expect(fixture.sockets.get('in-scope')!.sent).toHaveLength(1);
+            expect(fixture.sockets.get('in-scope')!.sent).toEqual([]);
         }
     );
 
-    it('publishes one notice for a server unicast written here when its currentness read throws', async () => {
-        vi.spyOn(console, 'error').mockImplementation(() => {});
-        const notices: LiveWsNotice[] = [];
-        const fixture = createScopedSocketsFixture(notices, undefined, async () => {
-            throw new Error('client snapshot read failed');
-        });
+    it.each(UNICAST_SIZES)(
+        'neither writes nor publishes a $size server unicast for a connection here while this process\'s lease is not valid',
+        async ({ text }) => {
+            const notices: LiveWsNotice[] = [];
+            const fixture = createScopedSocketsFixture(notices, undefined, () => 'refuse');
 
-        const result = await fixture.router.publish({ message: createServerUnicast('in-scope', 'hello'), fanout: 'live-only', scope: SCOPE });
+            const result = await fixture.router.publish({ message: createServerUnicast('in-scope', text), fanout: 'live-only', scope: SCOPE });
 
-        expect(result.status).toBe('cluster-published');
-        expect(notices).toMatchObject([{ delivery: 'inline', audience: { mode: 'peer', recipientSessionIds: ['in-scope'] } }]);
-        expect(fixture.sockets.get('in-scope')!.sent).toHaveLength(1);
-    });
-
-    it.each(UNICAST_SIZES)('publishes a $size server unicast first and then writes it here when no currentness reader is composed', async ({ text }) => {
-        const notices: LiveWsNotice[] = [];
-        const fixture = createScopedSocketsFixture(notices, undefined, undefined);
-        const socket = fixture.sockets.get('in-scope')!;
-        const send = socket.send.bind(socket);
-        const noticesAtWrite: number[] = [];
-        socket.send = (frame) => {
-            noticesAtWrite.push(notices.length);
-            return send(frame);
-        };
-
-        const result = await fixture.router.publish({ message: createServerUnicast('in-scope', text), fanout: 'live-only', scope: SCOPE });
-
-        expect(result.status).toBe('cluster-published');
-        expect(result.reason).toBeUndefined();
-        expect(notices).toMatchObject([{ audience: { mode: 'peer', recipientSessionIds: ['in-scope'] } }]);
-        expect(noticesAtWrite).toEqual([1]);
-    });
+            expect(result).toMatchObject({ status: 'no-recipients', entries: [] });
+            expect(notices).toEqual([]);
+            expect(fixture.sockets.get('in-scope')!.sent).toEqual([]);
+        }
+    );
 
     it.each(UNICAST_SIZES)('publishes one notice for a $size server unicast whose addressee is not connected here', async ({ text }) => {
         const notices: LiveWsNotice[] = [];
-        const read: string[] = [];
-        const fixture = createScopedSocketsFixture(notices, undefined, async (connection) => {
-            read.push(connection.id);
-            return true;
-        });
+        const fixture = createScopedSocketsFixture(notices);
         const message = createServerUnicast('remote-session', text);
 
         const result = await fixture.router.publish({ message, fanout: 'live-only', scope: SCOPE });
 
         expect(result.status).toBe('cluster-published');
         expect(result.reason).toBeUndefined();
-        expect(read).toEqual([]);
         expect(notices).toMatchObject([{ delivery: 'inline', scope: SCOPE, audience: { mode: 'peer', recipientSessionIds: ['remote-session'] } }]);
         expect(fixture.sockets.get('in-scope')!.sent).toEqual([]);
         expect(fixture.sockets.get('foreign')!.sent).toEqual([]);
@@ -751,7 +735,7 @@ describe('Rallar server WS live cluster publication', () => {
 
     it.each(UNICAST_SIZES)('publishes one notice for a $size server unicast whose socket here is not authorized for the scope', async ({ text }) => {
         const notices: LiveWsNotice[] = [];
-        const fixture = createScopedSocketsFixture(notices, undefined, async () => true);
+        const fixture = createScopedSocketsFixture(notices);
         const message = createServerUnicast('foreign', text);
 
         const result = await fixture.router.publish({ message, fanout: 'live-only', scope: SCOPE });
@@ -767,7 +751,7 @@ describe('Rallar server WS live cluster publication', () => {
             const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
             onTestFinished(() => errors.mockRestore());
             const notices: LiveWsNotice[] = [];
-            const fixture = createScopedSocketsFixture(notices, undefined, async () => true);
+            const fixture = createScopedSocketsFixture(notices);
 
             const result = await fixture.router.publish({
                 message: createServerUnicast('in-scope', 'x'.repeat(characters)),
@@ -778,6 +762,37 @@ describe('Rallar server WS live cluster publication', () => {
             expect(result.status).toBe('failed');
             expect(notices).toEqual([]);
             expect(fixture.sockets.get('in-scope')!.sent).toEqual([]);
+        }
+    );
+
+    it.each(
+        [
+            { delivery: 'write', route: 'holds its connection', noticeCount: 1, noticesAtWrite: [1] },
+            { delivery: 'not-here', route: 'holds a socket that is not its connection', noticeCount: 1, noticesAtWrite: [] },
+            { delivery: 'refuse', route: 'has no valid lease', noticeCount: 0, noticesAtWrite: [] }
+        ] as const
+    )(
+        'for a client\'s unicast whose addressee\'s process $route, publishes $noticeCount notice and writes here after it: $noticesAtWrite',
+        async ({ delivery, noticeCount, noticesAtWrite }) => {
+            const notices: LiveWsNotice[] = [];
+            const fixture = createScopedSocketsFixture(notices, undefined, () => delivery);
+            const socket = fixture.sockets.get('in-scope')!;
+            const send = socket.send.bind(socket);
+            const written: number[] = [];
+            socket.send = (frame) => {
+                written.push(notices.length);
+                return send(frame);
+            };
+            const base = createServerUnicast('in-scope', 'hello');
+            const message = { ...base, id: { ...base.id, senderId: 'sender' } };
+
+            await fixture.router.route(message, { kind: 'ws-client', peerId: 'sender', authenticatedScope: SCOPE });
+
+            expect(notices).toHaveLength(noticeCount);
+            expect(notices.map((notice) => notice.delivery === 'inline' && notice.audience)).toEqual(
+                Array.from({ length: noticeCount }, () => ({ mode: 'peer', recipientSessionIds: ['in-scope'] }))
+            );
+            expect(written).toEqual(noticesAtWrite);
         }
     );
 
@@ -811,11 +826,7 @@ describe('Rallar server WS live cluster publication', () => {
         const dateNow = vi.spyOn(Date, 'now').mockImplementation(() => 201);
         onTestFinished(() => dateNow.mockRestore());
         const notices: LiveWsNotice[] = [];
-        const read: string[] = [];
-        const fixture = createScopedSocketsFixture(notices, undefined, async (connection) => {
-            read.push(connection.id);
-            return true;
-        });
+        const fixture = createScopedSocketsFixture(notices);
         const base = createServerUnicast('in-scope', 'hello');
 
         const result = await fixture.router.publish({
@@ -825,7 +836,6 @@ describe('Rallar server WS live cluster publication', () => {
         });
 
         expect(result.status).toBe('expired');
-        expect(read).toEqual([]);
         expect(notices).toEqual([]);
         expect(fixture.sockets.get('in-scope')!.sent).toEqual([]);
     });
@@ -854,6 +864,7 @@ describe('Rallar server WS live cluster publication', () => {
                 },
                 channel: 'ws-channel',
                 publisherId: 'server-a',
+                decideDelivery: deliverToOpenSocket,
                 readPrincipalSessionIds: async () => Array.from({ length: 15_000 }, (_, index) => `session-${String(index).padStart(6, '0')}`)
             }
         });
@@ -1054,7 +1065,8 @@ describe('Rallar server WS live cluster publication', () => {
             livePublication: {
                 transport,
                 channel: 'ws-channel',
-                publisherId: 'server-a'
+                publisherId: 'server-a',
+                decideDelivery: deliverToOpenSocket
             }
         });
         const message = newALBroadcastMessage(
@@ -1184,7 +1196,8 @@ describe('Rallar server WS live cluster publication', () => {
                     subscribe: async () => {}
                 },
                 channel: 'ws-channel',
-                publisherId: 'server-a'
+                publisherId: 'server-a',
+                decideDelivery: deliverToOpenSocket
             }
         });
         const message = newALBroadcastMessage(
@@ -1243,7 +1256,8 @@ describe('Rallar server WS live cluster publication', () => {
                     subscribe: async () => {}
                 },
                 channel: 'ws-channel',
-                publisherId: 'server-a'
+                publisherId: 'server-a',
+                decideDelivery: deliverToOpenSocket
             }
         });
         const message = newALBroadcastMessage(
@@ -1322,7 +1336,8 @@ describe('Rallar server WS live cluster publication', () => {
             livePublication: {
                 transport: { publish: async () => {}, subscribe: async () => {} },
                 channel: 'ws-channel',
-                publisherId: 'server-a'
+                publisherId: 'server-a',
+                decideDelivery: deliverToOpenSocket
             }
         });
         const base = newALBroadcastMessage(
@@ -1365,7 +1380,8 @@ describe('Rallar server WS live cluster publication', () => {
             livePublication: {
                 transport: { publish: async () => {}, subscribe: async () => {} },
                 channel: 'ws-channel',
-                publisherId: 'server-a'
+                publisherId: 'server-a',
+                decideDelivery: deliverToOpenSocket
             }
         });
         const message = newALBroadcastMessage(
@@ -1421,7 +1437,8 @@ describe('Rallar server WS live cluster publication', () => {
             livePublication: {
                 transport,
                 channel: 'ws-channel',
-                publisherId: 'server-a'
+                publisherId: 'server-a',
+                decideDelivery: deliverToOpenSocket
             }
         });
         const message = newALBroadcastMessage(
@@ -1465,7 +1482,8 @@ describe('Rallar server WS live cluster publication', () => {
             livePublication: {
                 transport: { publish: async () => {}, subscribe: async () => {} },
                 channel: 'ws-channel',
-                publisherId: 'server-a'
+                publisherId: 'server-a',
+                decideDelivery: deliverToOpenSocket
             }
         });
         const base = newALBroadcastMessage(
@@ -1519,7 +1537,7 @@ describe('Rallar server WS live cluster publication', () => {
                 authorized: true,
                 audience: { targets: message.targets!, sessions: snapshot.activeSessions, snapshotVersion: 2, recipientConnectionGenerationIds: {} }
             }),
-            livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a' }
+            livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a', decideDelivery: deliverToOpenSocket }
         });
         const base = newALBroadcastMessage(
             {
@@ -1573,12 +1591,12 @@ function createServerUnicast(toPeerId: string, text: string): ALMessage {
 
 /**
  * A router over two authenticated sockets, `in-scope` in app-1/workspace-1 and `foreign` in another application, with
- * the connection currentness reader its live publication composes, if any.
+ * the session route decision its live publication asks for a unicast.
  */
 function createScopedSocketsFixture(
     notices: LiveWsNotice[],
     authorizeRoomMessage?: RallarServerWsRoomAuthorizer,
-    readConnectionCurrentness?: (connection: ConnectionContext) => Promise<boolean>
+    decideDelivery: DecideSessionRouteDelivery = deliverToOpenSocket
 ): ScopedSocketsFixture {
     const socket = new JsonWebSocketServer();
     const sockets = new Map<string, TestWebSocket>();
@@ -1616,7 +1634,7 @@ function createScopedSocketsFixture(
             },
             channel: 'ws-channel',
             publisherId: 'server-a',
-            ...(readConnectionCurrentness === undefined ? {} : { readConnectionCurrentness })
+            decideDelivery
         }
     });
     return { router, sockets };
@@ -1650,7 +1668,7 @@ function createFailingLocalWriteRouter(publish: (notice: LiveWsNotice) => Promis
             transport: { publish, subscribe: async () => {} },
             channel: 'ws-channel',
             publisherId: 'server-a',
-            readConnectionCurrentness: async () => true
+            decideDelivery: deliverToOpenSocket
         }
     });
 }
@@ -1752,7 +1770,7 @@ async function createRoomClusterFixture(): Promise<RoomClusterFixture> {
             nowEpochMs: () => 100
         }),
         nowEpochMs: () => 100,
-        livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a' }
+        livePublication: { transport, channel: 'ws-channel', publisherId: 'server-a', decideDelivery: deliverToOpenSocket }
     });
     return { router, groupRef, sockets, notices, canonical, remoteSent };
 }

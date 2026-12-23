@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import type { ClientAuthorisedWsSessionConnectAppInboxPayload } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
 import type { LiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
+import type { SessionRouteDelivery } from '@shared-server/rallar-system/websocket/session-route/session-route-delivery.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
@@ -112,6 +113,7 @@ test('frozen room delivery keeps only currently open authenticated sockets in th
 
     assert.deepEqual(
         filterEligibleLiveWsSessionIds({
+            decideDelivery: routeNotAsked,
             socketServer: server,
             candidateSessionIds: ['eligible', 'wrong-app', 'wrong-workspace', 'stale-generation', 'unregistered'],
             notice: room,
@@ -126,6 +128,7 @@ test('frozen room delivery keeps only currently open authenticated sockets in th
     });
     assert.deepEqual(
         filterEligibleLiveWsSessionIds({
+            decideDelivery: routeNotAsked,
             socketServer: server,
             candidateSessionIds: ['eligible'],
             notice: room,
@@ -134,6 +137,58 @@ test('frozen room delivery keeps only currently open authenticated sockets in th
         []
     );
 });
+
+test('a unicast notice is written only to the socket the session route lets this process write (D1254)', () => {
+    const server = new JsonWebSocketServer();
+    for (const sessionId of ['held', 'lease-lapsed', 'left']) {
+        addConnection(server, sessionId, { scope });
+    }
+    const deliveries = new Map<string | undefined, SessionRouteDelivery>([
+        ['held', 'write'],
+        ['lease-lapsed', 'refuse'],
+        ['left', 'not-here']
+    ]);
+    const asked: (string | undefined)[] = [];
+    const candidateSessionIds = ['held', 'lease-lapsed', 'left', 'absent'];
+    const peer = notice({ mode: 'peer', recipientSessionIds: candidateSessionIds });
+
+    assert.deepEqual(
+        filterEligibleLiveWsSessionIds({
+            decideDelivery: (connection) => {
+                asked.push(connection?.id);
+                return deliveries.get(connection?.id) ?? 'not-here';
+            },
+            socketServer: server,
+            candidateSessionIds,
+            notice: peer,
+            nowMs: 1
+        }),
+        ['held']
+    );
+    // A session with no open, authorised socket here is refused before the route is asked.
+    assert.deepEqual(asked, ['held', 'lease-lapsed', 'left']);
+});
+
+test('a room notice does not ask the session route: the ruling covers a unicast alone', () => {
+    const server = new JsonWebSocketServer();
+    addConnection(server, 'member', { scope });
+
+    assert.deepEqual(
+        filterEligibleLiveWsSessionIds({
+            decideDelivery: routeNotAsked,
+            socketServer: server,
+            candidateSessionIds: ['member'],
+            notice: notice({ mode: 'room', groupRef, recipientSessionIds: ['member'] }),
+            nowMs: 1
+        }),
+        ['member']
+    );
+});
+
+/** For a notice that is no unicast. */
+function routeNotAsked(): never {
+    return assert.fail('only a unicast notice asks the session route');
+}
 
 test('durable unicast requires valid captured scope and current authenticated generation', () => {
     const server = new JsonWebSocketServer();
@@ -242,6 +297,7 @@ test('principal and broad notices use current authenticated eligibility', () => 
     });
     assert.deepEqual(
         filterEligibleLiveWsSessionIds({
+            decideDelivery: routeNotAsked,
             socketServer: server,
             candidateSessionIds: ['principal-a', 'principal-b'],
             notice: principal,
@@ -258,6 +314,7 @@ test('principal and broad notices use current authenticated eligibility', () => 
     });
     assert.deepEqual(
         filterEligibleLiveWsSessionIds({
+            decideDelivery: routeNotAsked,
             socketServer: server,
             candidateSessionIds: ['just-opened', 'not-open'],
             notice: broad,
@@ -277,6 +334,7 @@ test('a world notice keeps the authenticated sockets of the scope it names alone
     assert.deepEqual(world.scope, scope);
     assert.deepEqual(
         filterEligibleLiveWsSessionIds({
+            decideDelivery: routeNotAsked,
             socketServer: server,
             candidateSessionIds: ['in-scope', 'other-app', 'other-workspace'],
             notice: world,

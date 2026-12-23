@@ -1,5 +1,6 @@
 import type { LiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
 import type { RallarServerWsRouterOptions } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
+import { deliverToOpenSocket } from '../session-route/deliver-to-open-socket.ts';
 
 export interface RecordingLiveWsPublication {
     readonly livePublication: NonNullable<RallarServerWsRouterOptions['livePublication']>;
@@ -18,7 +19,8 @@ export function createRecordingLiveWsPublication(): RecordingLiveWsPublication {
                 subscribe: async () => {}
             },
             channel: 'ws-channel',
-            publisherId: 'server-a'
+            publisherId: 'server-a',
+            decideDelivery: deliverToOpenSocket
         }
     };
 }

@@ -26,6 +26,7 @@ import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-w
 
 import { SimulatedWebSocket } from '../../../shared/native-websocket-fixture.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
+import { deliverToOpenSocket } from '../websocket/session-route/deliver-to-open-socket.ts';
 import { createRallarMiddlewareTestRuntime } from './rallar-middleware-test-runtime.ts';
 
 const invalidIngressCases = [
@@ -85,7 +86,7 @@ describe('middleware pre-admission', () => {
             installRtcSignalingWsTopic({
                 service: runtime.wsQBoxServerService,
                 publication: undefined,
-                readConnectionCurrentness: async () => true,
+                decideDelivery: deliverToOpenSocket,
                 nowEpochMs: Date.now,
                 timing: undefined
             });

@@ -215,6 +215,7 @@ interface CreateSharedMiddlewareInput {
     readonly appInboxCompletionNotices: AppInboxCompletionNoticeChannel | undefined;
     readonly rtcTopology: ApiRtcTopologyRuntime;
     readonly topology: ApiV1TopologyServices;
+    readonly sessionRoutes: SessionRouteHandover;
     readonly wsRuntimeName: string;
     readonly queuePubSubChannel: string;
     readonly queuePubSubPublisherId: string;
@@ -310,6 +311,7 @@ function toSharedMiddlewareInput(parts: ApiV1RuntimeParts): CreateSharedMiddlewa
         appInboxCompletionNotices: parts.appInboxCompletionNotices,
         rtcTopology: parts.rtcTopology,
         topology: parts.topology,
+        sessionRoutes: parts.sessionRoutes,
         wsRuntimeName: input.wsRuntimeName,
         queuePubSubChannel: input.queuePubSubChannel,
         queuePubSubPublisherId: input.queuePubSubPublisherId,
@@ -863,7 +865,8 @@ function createApiV1LiveWsNoticeSubscriber(
                 socketServer: input.mutation.webSocketServer,
                 candidateSessionIds,
                 notice,
-                nowMs: input.nowEpochMs()
+                nowMs: input.nowEpochMs(),
+                decideDelivery: input.sessionRoutes.decideDelivery
             })
     };
 }

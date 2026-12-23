@@ -25,6 +25,7 @@ import {
 import { createSqlServerAppInbox } from '../../../packages/tests/shared-server/rallar-server/create-test-server-app-inbox.ts';
 import { createAppInboxTestResilience } from '../../../packages/tests/shared-server/rallar-system/app-inbox/test-support/app-inbox-resource-fixtures.ts';
 import { createGroupSnapshot } from '../../../packages/tests/shared-server/rallar-system/group-state/snapshot/group-state-snapshot-test-fixtures.ts';
+import { deliverToOpenSocket } from '../../../packages/tests/shared-server/rallar-system/websocket/session-route/deliver-to-open-socket.ts';
 import { ArenaTournamentClusterNode } from './arena-tournament-cluster-node.ts';
 
 const scope = { applicationId: 'ar-eye-hunter', workspaceId: 'default' };
@@ -89,7 +90,7 @@ function clusterPublisher(node: ArenaTournamentClusterNode): RallarServerWsRoute
     };
     return new RallarServerWsRouter(node.service, {
         grantedTopics: new WsGrantedTopicSet(),
-        livePublication: { transport: node.transport, channel: node.channel, publisherId: node.id },
+        livePublication: { transport: node.transport, channel: node.channel, publisherId: node.id, decideDelivery: deliverToOpenSocket },
         readServerPublishAudience: createServerPublishRoomAudienceReader({
             nowEpochMs: Date.now,
             readGroupSnapshot: async () => snapshot,

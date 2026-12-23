@@ -120,7 +120,7 @@ export class TestCluster {
 export class TestProcess {
     readonly cluster: TestCluster;
     readonly holderId: string;
-    readonly socketServer = new JsonWebSocketServer();
+    readonly socketServer: JsonWebSocketServer;
     readonly view: SessionRouteView;
     readonly handover: SessionRouteHandover;
     readonly failures: Error[] = [];
@@ -129,9 +129,11 @@ export class TestProcess {
     isOwnLeaseValid = true;
     receive: ((notice: SessionRouteWireNotice) => void) | undefined;
 
-    constructor(cluster: TestCluster, holderId: string) {
+    /** `socketServer`: the server of a test that also delivers on these sockets; otherwise the process's own. */
+    constructor(cluster: TestCluster, holderId: string, socketServer = new JsonWebSocketServer()) {
         this.cluster = cluster;
         this.holderId = holderId;
+        this.socketServer = socketServer;
         const nowMs = () => cluster.timers.nowMs();
         this.view = new SessionRouteView({ holderId, nowMs, isOwnLeaseValid: () => this.isOwnLeaseValid });
         this.handover = new SessionRouteHandover({
