@@ -85,6 +85,35 @@ class PreviewFixture {
     }
 }
 
+it('draws no arena its page is disconnected from, and plays on once back in it', () => {
+    const fixture = new PreviewFixture();
+    try {
+        fixture.props.current = { ...fixture.props.current, roomId: 'room', roomReady: true };
+        fixture.runtime.refreshPresentation();
+        const playing = fixture.runtime.scene.getFrameId();
+        fixture.frames(3);
+        expect(fixture.runtime.scene.getFrameId()).toBe(playing + 3);
+
+        fixture.props.current = { ...fixture.props.current, roomReady: false, rejoining: true };
+        fixture.runtime.refreshPresentation();
+        fixture.frames(1);
+        const disconnected = fixture.runtime.scene.getFrameId();
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+        fixture.frames(500);
+        expect(fixture.runtime.scene.getFrameId()).toBe(disconnected);
+
+        const position = fixture.runtime.localPlayer.position;
+        fixture.props.current = { ...fixture.props.current, roomReady: true, rejoining: false };
+        fixture.runtime.refreshPresentation();
+        fixture.frames(3);
+        expect(fixture.runtime.scene.getFrameId()).toBeGreaterThan(disconnected);
+        expect(fixture.runtime.localPlayer.position).toEqual(position);
+    }
+    finally {
+        fixture.dispose();
+    }
+});
+
 it('aims a native touch shot from the latest accepted targets before another frame renders', () => {
     const fixture = new PreviewFixture();
     const controls: ArenaTournamentClient.Controls[] = [];
@@ -324,6 +353,7 @@ function previewProps(): BabylonArenaProps {
         localColor: '#00ff88',
         roomId: undefined,
         roomReady: false,
+        rejoining: false,
         networkEnabled: false,
         spectating: false,
         authority: { roomId: undefined, sessionId: undefined, epoch: undefined, local: false, fresh: false, freshUntilEpochMs: 0 },

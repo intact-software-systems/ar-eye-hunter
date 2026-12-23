@@ -41,6 +41,8 @@ export interface BabylonArenaProps {
     readonly localColor: string;
     readonly roomId?: string;
     readonly roomReady: boolean;
+    /** The page is disconnected from the arena on screen and connecting to it again. */
+    readonly rejoining: boolean;
     readonly networkEnabled: boolean;
     readonly spectating: boolean;
     readonly authority: ArenaSceneState.Authority;
