@@ -7459,6 +7459,32 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it.
 
+### D1182
+
+- Date: 2026-12-22
+- Status: In force
+- Question: "When the server refuses a shared-document edit because the player isn't allowed to
+  make it, should the page be told? Today the server stays silent on purpose for this kind of
+  refusal, while other refusals are answered. The edit then stays "pending" in the page with no
+  error (5 of 5 runs). Our own guide says the opposite: "Rejected updates are acknowledged as
+  rejected". That silence is part of why the lost edits went unnoticed. I found no recorded reason
+  for it, and I haven't checked whether an answer could reveal something to an outsider."
+- Options, word for word, in the order shown:
+  - "Design an answer first (Recommended)": "Find out why it is silent and who could receive an
+    answer, and check it reveals nothing to outsiders. Then I ask you again with a tested
+    proposal, in its own pull request. The guide is corrected now."
+  - "Keep it silent": "Only the guide is corrected. An app can't tell a refused edit from a slow
+    one."
+  - "Answer it now": "The page is told "rejected" for every refusal, as the guide says. Built
+    without checking first what it may reveal."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Design an answer
+  first (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `docs/rallar-crdt-guide.md` now says which refusals are answered. The behaviour
+  is unchanged: `compute-crdt-mutation-outcome.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it.
+
 ### D1145
 
 - Date: 2026-12-22
@@ -7980,29 +8006,3 @@ Card G, a dead tab's message, asked on its own after the six:
   written. The run's scripts are not kept.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
-
-### D1182
-
-- Date: 2026-12-22
-- Status: In force
-- Question: "When the server refuses a shared-document edit because the player isn't allowed to
-  make it, should the page be told? Today the server stays silent on purpose for this kind of
-  refusal, while other refusals are answered. The edit then stays "pending" in the page with no
-  error (5 of 5 runs). Our own guide says the opposite: "Rejected updates are acknowledged as
-  rejected". That silence is part of why the lost edits went unnoticed. I found no recorded reason
-  for it, and I haven't checked whether an answer could reveal something to an outsider."
-- Options, word for word, in the order shown:
-  - "Design an answer first (Recommended)": "Find out why it is silent and who could receive an
-    answer, and check it reveals nothing to outsiders. Then I ask you again with a tested
-    proposal, in its own pull request. The guide is corrected now."
-  - "Keep it silent": "Only the guide is corrected. An app can't tell a refused edit from a slow
-    one."
-  - "Answer it now": "The page is told "rejected" for every refusal, as the guide says. Built
-    without checking first what it may reveal."
-- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Design an answer
-  first (Recommended)".
-- Reason, as the chosen option gives it: the option's own text above.
-- Code and tests: `docs/rallar-crdt-guide.md` now says which refusals are answered. The behaviour
-  is unchanged: `compute-crdt-mutation-outcome.ts`.
-- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
-  relayed by it.
