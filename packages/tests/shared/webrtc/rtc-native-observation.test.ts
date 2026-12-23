@@ -1077,6 +1077,7 @@ describe('original native owner evidence', () => {
             timers: { ...createDefaultTimers(), nowMs: () => 1 },
             createOfferId: () => 'offer',
             faultPort: createPassThroughTransportFaultPort(),
+            readServerExpiryEpochMs: () => Date.now(),
             writeRetainedSignalsDueNow: async () => [],
             peerAdmission: UNGATED_TEST_PEER_ADMISSION
         });
@@ -1176,6 +1177,7 @@ function createService(events: RtcSignalingDiagnostics.Event[], diagnostics?: Rt
         nowEpochMs: () => 1,
         timers: { ...createDefaultTimers(), nowMs: () => 1 },
         signalingDiagnostics: diagnostics ?? capture?.diagnostics,
+        readServerExpiryEpochMs: () => Date.now(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });
