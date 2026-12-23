@@ -20,6 +20,7 @@ import {
     newALUnicastMessage,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
+import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type {
@@ -82,9 +83,6 @@ const APPLICATION_EVENT_TRANSACTIONS_TODAY = [
 
 /** The same cost as `statements()` counts it, with each transaction's BEGIN and COMMIT: 23 + 2 x 5. */
 const APPLICATION_EVENT_STATEMENTS_WITH_BEGIN_AND_COMMIT_TODAY = 33;
-
-/** How long the waiting event is watched behind the handler: 20 s of the 30 s it lives. */
-const APPLICATION_EVENT_WAIT_OBSERVED_MS = 20_000;
 
 /** Longer than the engine's longest idle delay of 3 s: every round an event starts, and one idle round, has run. */
 const EVENT_SETTLED_MS = 5_000;
@@ -190,7 +188,24 @@ describe('the WS server relay lane', () => {
             .toBeUndefined();
     });
 
-    it('baseline of the worker path, beside other instances: an application event waits behind a topic handler that has not returned', async () => {
+    it.each([
+        {
+            outcome: 'is written once the handler returns within its lifetime',
+            waitMs: 20_000,
+            storedWhileWaiting: true,
+            handedInAll: ['held', 'waiting', 'later'],
+            writtenInAll: ['held', 'waiting', 'later']
+        },
+        {
+            outcome: 'is never written when the handler returns after its lifetime, nor is the event the handler held',
+            waitMs: 35_000,
+            storedWhileWaiting: false,
+            handedInAll: ['held', 'later'],
+            writtenInAll: ['later']
+        }
+    ])('baseline of the worker path, beside other instances: an application event behind a topic handler that has not returned $outcome', async (
+        { waitMs, storedWhileWaiting, handedInAll, writtenInAll }
+    ) => {
         vi.useFakeTimers();
         onTestFinished(() => {
             vi.useRealTimers();
@@ -203,12 +218,15 @@ describe('the WS server relay lane', () => {
             livePublication: createRecordingLiveWsPublication().livePublication,
             authorizeRoomMessage: (authorization) => room.authorize(authorization)
         }).install();
+        // Each event lives 30 s from its creation.
         const held = applicationEvent('held');
         const waiting = applicationEvent('waiting');
+        const names = new Map([[held.id.msgId, 'held'], [waiting.id.msgId, 'waiting']]);
+        const readWritten = () => server.receiver.sent.map((frame) => names.get(decodePersistedALMessage(frame).id.msgId));
         const returned = Promise.withResolvers<void>();
-        const handed: string[] = [];
+        const handed: (string | undefined)[] = [];
         router.on({ topicId: APPLICATION_TOPIC_ID }, async (message) => {
-            handed.push(message.raw.id.msgId);
+            handed.push(names.get(message.raw.id.msgId));
             if (message.raw.id.msgId === held.id.msgId) {
                 await returned.promise;
             }
@@ -216,19 +234,25 @@ describe('the WS server relay lane', () => {
         await server.sender.receive(JSON.stringify(held));
         await vi.advanceTimersByTimeAsync(EVENT_SETTLED_MS);
         // The router hands an event to its topic's handlers before it writes the recipient's socket.
-        expect(handed).toEqual([held.id.msgId]);
-        expect(server.receiver.sent).toEqual([]);
+        expect(handed).toEqual(['held']);
+        expect(readWritten()).toEqual([]);
 
         await server.sender.receive(JSON.stringify(waiting));
-        await vi.advanceTimersByTimeAsync(APPLICATION_EVENT_WAIT_OBSERVED_MS);
+        await vi.advanceTimersByTimeAsync(waitMs);
 
-        expect(await server.durable.admissionStore.readDeliverySurface(toReference(waiting), Date.now()))
-            .toMatchObject({ msg: { id: { msgId: waiting.id.msgId } } });
-        expect(handed).toEqual([held.id.msgId]);
-        expect(server.receiver.sent).toEqual([]);
+        expect(await server.durable.admissionStore.readDeliverySurface(toReference(waiting), Date.now()) !== undefined)
+            .toBe(storedWhileWaiting);
+        expect(handed).toEqual(['held']);
+        expect(readWritten()).toEqual([]);
         returned.resolve();
         await vi.advanceTimersByTimeAsync(EVENT_SETTLED_MS);
-        expect(server.receiver.sent).toEqual([JSON.stringify(held), JSON.stringify(waiting)]);
+        // The worker is free again: an event received now is written, so one still unwritten was dropped, not held.
+        const later = applicationEvent('later');
+        names.set(later.id.msgId, 'later');
+        await server.sender.receive(JSON.stringify(later));
+        await vi.advanceTimersByTimeAsync(EVENT_SETTLED_MS);
+        expect(handed).toEqual(handedInAll);
+        expect(readWritten()).toEqual(writtenInAll);
     });
 
     it('baseline of the worker path, beside other instances: writes an ICE candidate after its ingress has returned, before any timer', async () => {
