@@ -444,7 +444,8 @@ Any real API deploy serves, an automatic one after a merge included. It takes ab
 What the page must be doing was run on 2026-12-23, with two local production builds of `be993c781`, in Chromium on PostgreSQL. A page that
 is only signed in reads no server clock and never reloads (0 of 3 runs). A connected page in a visible tab reloads once (3 of 3,
 after 9.3 s to 9.4 s; up to about 15 s by reading, since the clock renews every 15 s), and does not when the
-new server states the same build (1 run). A hidden tab ends its connection and hears nothing (0 of 6). After an outage of 20 s the page still
+new server states the same build (1 run). A hidden tab ends its connection and hears nothing (0 of 6). After an outage of 10 s and of 13 s the page reloaded
+by itself 0.8 s and 1.9 s after the API answered (3 of 3 each), after 20 s it still
 reloaded (1 run), after 60 s it had given up (0 of 3). The three hosted deploys read that day kept the API away for about 10 s to 13 s.
 
 **Before**
@@ -482,7 +483,7 @@ return: "Connected true" disappears, and the page is still signed in.
    write down which of the two happened.
 
 A release that does not change `AL_ADMISSION_SCHEMA_ID` shows the signal and the reload only, not the reclaim.
-Not run: a hosted page, an outage of exactly 10 s, other browsers than Chromium, a page that holds a recipe's connection.
+Not run: a hosted page, an outage between 20 s and 60 s, other browsers than Chromium, a page that holds a recipe's connection.
 
 | Date       | Previous build                    | New build                                                                      | What was checked                                                                                                              | Result                                                                                                                 | Link                                                                        |
 | ---------- | --------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
