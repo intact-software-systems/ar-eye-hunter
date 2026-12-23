@@ -3,7 +3,11 @@ import { act, createElement, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createRelicGame, toPublicRelicSnapshot, type RelicPublicSnapshot } from '@relic-hunters/mod.ts';
+import {
+    createRelicGame,
+    toPublicRelicSnapshot,
+    type RelicPublicSnapshot
+} from '@relic-hunters/mod.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { RelicLobby } from '../../../apps/relic-hunters-v1/src/game/hud/relic-lobby.tsx';
 import { RelicRematchControls } from '../../../apps/relic-hunters-v1/src/game/hud/relic-rematch-controls.tsx';
@@ -69,6 +73,18 @@ describe('Relic controls judged by server time', () => {
         expect(container.textContent).toContain('Bob: away');
     });
 
+    it('does not carry the present hunters of one room into another', async () => {
+        const first = createConnection('finished', serverTime(0));
+        await render(createElement(RelicRematchControls, { game: first }));
+        expect(container.textContent).toContain('Bob: waiting');
+
+        const otherRoom = { ...first.rooms[0]!, roomId: 'room-2', snapshot: createRoom('room-2') };
+        const moved = { ...first, serverClock: NO_SERVER_TIME, roomId: 'room-2', rooms: [...first.rooms, otherRoom] };
+        await render(createElement(RelicRematchControls, { game: moved }));
+        await act(async () => vi.advanceTimersByTime(1_000));
+        expect(container.textContent).not.toContain('Bob: waiting');
+    });
+
     it('drafts a rematch consent from the server-judged lease, and none while the page holds no server time', () => {
         const input = {
             snapshot: createSnapshot('finished'),
@@ -102,11 +118,11 @@ function serverTime(serverEpochMs: number): RelicHuntersRuntime.Connection['serv
 }
 
 /** Both hunters' leases end at 60 s of server time. */
-function createRoom(): GroupSnapshot {
+function createRoom(groupId = 'room-1'): GroupSnapshot {
     return createGroupSnapshotFixture({
         applicationId: 'rallar-server',
         workspaceId: 'default',
-        groupId: 'room-1',
+        groupId,
         sessionIds: ['alice', 'bob']
     });
 }
