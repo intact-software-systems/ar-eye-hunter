@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { RELIC_TYPES, toRelicRoomGroupRef } from '../../../packages/relic-hunters/mod.ts';
-import { MarkedPageFrames } from '../ar-eye-hunter/marked-page-frames.ts';
+import { MarkedPageFrames } from '../marked-page-frames.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
 import { enterUnlistedRoomTogether, RELIC_SNAPSHOT_REPAIR_TYPE } from './relic-browser-room-workflow.ts';
 

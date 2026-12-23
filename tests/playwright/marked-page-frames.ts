@@ -1,7 +1,12 @@
 import type { Page } from '@playwright/test';
 
-import type { FrameCarrier, FrameDirection } from './compute-director-send-rates.ts';
-import { observeRtcChannels, toRtcFrameText, type RtcFramePayload } from './director-frame-capture.ts';
+import {
+    observeRtcChannels,
+    toRtcFrameText,
+    type FrameCarrier,
+    type FrameDirection,
+    type RtcFramePayload
+} from './observe-rtc-channels.ts';
 
 /** A text frame that holds one of the observed marks, as the page sent it or was handed it. */
 export interface MarkedPageFrame {

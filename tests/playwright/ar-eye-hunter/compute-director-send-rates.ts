@@ -1,3 +1,5 @@
+import type { FrameCarrier, FrameDirection } from '../observe-rtc-channels.ts';
+
 /**
  * Figures for the AR Eye director's send rates, from what a run saw at each page's sockets.
  *
@@ -7,8 +9,6 @@
 
 export type DirectorMessageKind = 'event' | 'snapshot' | 'heartbeat' | 'intent' | 'live';
 export type DirectorFigureKind = Exclude<DirectorMessageKind, 'intent'>;
-export type FrameCarrier = 'ws' | 'rtc';
-export type FrameDirection = 'sent' | 'received';
 
 /** One ALM message of a director type in one frame. A message sent to two next hops is two records, one id. */
 export interface DirectorFrameRecord {

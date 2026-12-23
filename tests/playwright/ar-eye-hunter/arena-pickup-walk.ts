@@ -1,13 +1,11 @@
 import type { Page } from '@playwright/test';
 
+import { observeRtcChannels, toRtcFrameText, type RtcFramePayload } from '../observe-rtc-channels.ts';
 import {
     findInFrame,
     isJsonObject,
-    observeRtcChannels,
-    toRtcFrameText,
     type JsonObject,
-    type JsonValue,
-    type RtcFramePayload
+    type JsonValue
 } from './director-frame-capture.ts';
 
 type Vec3 = readonly [number, number, number];

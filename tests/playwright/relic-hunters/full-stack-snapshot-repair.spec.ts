@@ -3,7 +3,7 @@ import { expect } from '@playwright/test';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { RallarGameAuthorityEnvelope } from '@shared/rallar-game/mod.ts';
 import { RELIC_TYPES, type RelicPublicSnapshot } from '../../../packages/relic-hunters/mod.ts';
-import { MarkedPageFrames, type MarkedPageFrame } from '../ar-eye-hunter/marked-page-frames.ts';
+import { MarkedPageFrames, type MarkedPageFrame } from '../marked-page-frames.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
 import { enterUnlistedRoomTogether, RELIC_SNAPSHOT_REPAIR_TYPE } from './relic-browser-room-workflow.ts';
 

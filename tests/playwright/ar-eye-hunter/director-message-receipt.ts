@@ -1,5 +1,5 @@
+import type { MarkedPageFrame } from '../marked-page-frames.ts';
 import { findInFrame, type JsonObject } from './director-frame-capture.ts';
-import type { MarkedPageFrame } from './marked-page-frames.ts';
 
 /** What every ALM control frame holds: an ACK a peer sends, and the server's receipt over the WebSocket. */
 export const RECEIPT_FRAME_MARK = 'al.control.';

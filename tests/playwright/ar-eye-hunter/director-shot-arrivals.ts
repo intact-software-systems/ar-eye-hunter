@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test';
 
-import type { FrameCarrier } from './compute-director-send-rates.ts';
+import { MarkedPageFrames, type MarkedPageFrame } from '../marked-page-frames.ts';
+import type { FrameCarrier } from '../observe-rtc-channels.ts';
 import { findInFrame, isJsonObject, type JsonObject } from './director-frame-capture.ts';
-import { MarkedPageFrames, type MarkedPageFrame } from './marked-page-frames.ts';
 
 /** A shot the director put out, as the frame that brought it to the page states it. */
 export interface DirectorShotArrival {

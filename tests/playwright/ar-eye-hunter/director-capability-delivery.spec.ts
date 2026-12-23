@@ -3,6 +3,7 @@ import { expect, test, type TestInfo } from '@playwright/test';
 import { installAnimationFrameGate } from '../../../packages/shared-test/install-animation-frame-gate.ts';
 
 import { installLiveRtcFault } from '../dropworks/live-rtc-trial.ts';
+import { MarkedPageFrames } from '../marked-page-frames.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
 import {
     findConfirmingSessions,
@@ -16,7 +17,6 @@ import {
 } from './director-pose-frames.ts';
 import { enterDirectedArena } from './enter-directed-arena.ts';
 import { getArenaDiagnosticsValue } from './get-arena-diagnostics-value.ts';
-import { MarkedPageFrames } from './marked-page-frames.ts';
 
 /** A page drops a player 10 s after the last new pose, looking every 2 s; the rest is room for a stalled page. */
 const POSE_FORGOTTEN_MS = 14_000;
