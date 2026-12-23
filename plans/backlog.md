@@ -1606,3 +1606,6 @@ and it has no status list.
   expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
   was not traced. A repair keeps the row's existing end on a rewrite, and starts
   with a red test.
+- `connect()` and `start()` ignore, without a word, options that differ from
+  those of the connection they join (`session-connection-lifecycle.ts`): custom
+  `dataChannelLanes` are lost when another operation connected first (D1213).
