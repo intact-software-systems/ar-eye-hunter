@@ -82,6 +82,10 @@ import type {
     BlackBoxRallarDirectorOutputRecord
 } from './black-box-rallar-operation-contracts.ts';
 import {
+    installProductSocketReceiveFault,
+    type ProductSocketReceiveFault
+} from './connection/install-product-socket-receive-fault.ts';
+import {
     replayBlackBoxCapturedMessage,
     type BlackBoxCapturedMessageReplay
 } from './messaging/replay-black-box-captured-message.ts';
@@ -137,7 +141,7 @@ export interface BlackBoxBrowserRallarRuntimeDependency
  * The connected session's own product socket, which a harness fault drops and reopens as a network would. Each action
  * throws while the page holds no connected session.
  */
-export interface BlackBoxBrowserProductSocketDependency {
+export interface BlackBoxBrowserProductSocketDependency extends ProductSocketReceiveFault {
     /** Disables reconnect first, so the closed socket stays closed until `reopen`. */
     close(): void;
     /** A new authorised connect under a request id of its own, which the server stamps with a new connection generation. */
@@ -301,7 +305,11 @@ function createBlackBoxBrowserProductSocket(
         }
         return middleware.webSocketQueueBox;
     };
+    const receiveFault = installProductSocketReceiveFault((socket) =>
+        session.session.readMiddleware()?.middleware.webSocketQueueBox.socket.ws === socket
+    );
     return {
+        ...receiveFault,
         close: () => {
             const queueBox = requireQueueBox();
             queueBox.disableReconnect();

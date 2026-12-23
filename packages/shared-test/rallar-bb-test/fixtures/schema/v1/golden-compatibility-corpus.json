@@ -251,6 +251,13 @@
         },
         {
           "kind": "fault.inject",
+          "commandId": "fault-inject-product-socket-withhold-v1",
+          "faultId": "golden-product-socket-withhold",
+          "carrier": "product-socket",
+          "action": { "withholdReceived": "golden-message" }
+        },
+        {
+          "kind": "fault.inject",
           "commandId": "fault-inject-v1",
           "faultId": "golden-drop-one-nack",
           "carrier": "ws",

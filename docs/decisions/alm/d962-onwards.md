@@ -8333,11 +8333,14 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: no new code. The ordered send: the member who enters during a round, in
   `tests/playwright/relic-hunters/full-stack-propagation.spec.ts` (#1235, open). The repair: the ALM
   conformance lane's `ordering-gap-repair` cell.
-- What that cell covers, added in review after the decision: over `ws`, the lane's required carrier, it
-  shows the server asking the sending page. On the tracks that reach a game's page the page asks the
-  server. No lane cell read for this entry shows that direction. Unit tests cover its halves: the
-  receiver that asks, in `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.test.ts`,
-  and the server that answers, in
-  `packages/tests/shared/services/ws-queue-box-server-ordered-repair.test.ts`. The browser runs above
-  showed both together and are not in the repository.
+- What that cell covers, added in review after the decision: over `ws`, the lane's required carrier,
+  it shows the server asking the sending page. On the tracks that reach a game's page the page asks
+  the server. The lane's `server-ordered-gap-repair` cell, `ws` only and added after the decision,
+  shows that direction on the client state-sync track: a page that lost every copy of one event asks
+  the server for it, gets it once and hands the events on in order. The page asks in two ways at once,
+  a gap NACK and a `missing-seq` request; either may bring the event, and the cell does not tell them
+  apart. Unit tests cover its halves: the receiver that asks, in
+  `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.test.ts`, and the server that
+  answers, in `packages/tests/shared/services/ws-queue-box-server-ordered-repair.test.ts`. The browser
+  runs above are not in the repository.
 - Source: the coordinating session's message of 2026-12-23; #1252. The id was given by it.

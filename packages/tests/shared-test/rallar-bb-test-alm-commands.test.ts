@@ -896,18 +896,20 @@ describe('ALM recipe commands', () => {
         }
     });
 
-    it('fault.inject product-socket accepts close and reopen only', () => {
-        for (const action of ['close', 'reopen']) {
+    it('fault.inject product-socket accepts close, reopen, receive-all and a text to withhold only', () => {
+        for (const action of ['close', 'reopen', 'receive-all', { withholdReceived: 'lost-1' }]) {
             const command = { kind: 'fault.inject', faultId: 'drop-socket', carrier: 'product-socket', action };
             const schema = validateJsonSchema(RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA, toReplyRecipe(command));
-            expect(schema.ok, schema.ok ? action : formatJsonSchemaValidationErrors(schema.errors)).toBe(true);
-            expect(validateRallarBlackBoxTestCommand({ commandId: 'socket-fault', ...command }), action)
+            expect(schema.ok, schema.ok ? JSON.stringify(action) : formatJsonSchemaValidationErrors(schema.errors)).toBe(true);
+            expect(validateRallarBlackBoxTestCommand({ commandId: 'socket-fault', ...command }), JSON.stringify(action))
                 .toEqual({ ok: true });
         }
 
         const base = { kind: 'fault.inject', faultId: 'drop-socket', carrier: 'product-socket' };
         const refused = [
             { command: { ...base, action: 'drop' }, field: 'action' },
+            { command: { ...base, action: { withholdReceived: '' } }, field: 'action' },
+            { command: { ...base, action: { withholdReceived: 'lost-1', count: 1 } }, field: 'action' },
             { command: base, field: 'action' },
             { command: { ...base, action: 'close', match: {} }, field: 'match' },
             { command: { ...base, action: 'close', remaining: 1 }, field: 'remaining' }

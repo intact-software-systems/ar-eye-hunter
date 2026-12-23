@@ -1,4 +1,5 @@
 import type { AlmFaultRewrite } from '@shared-test/rallar-bb-test/alm/decode-alm-fault-rewrite.ts';
+import type { BlackBoxProductSocketAction } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import type {
     RallarMessagePayload,
     RallarMessageReplyOutcome,
@@ -583,7 +584,7 @@ export interface BlackBoxRallarRewriteFault {
 export interface BlackBoxRallarProductSocketFault {
     readonly faultId: string;
     readonly carrier: 'product-socket';
-    readonly action: 'close' | 'reopen';
+    readonly action: BlackBoxProductSocketAction;
 }
 
 export interface BlackBoxRallarCloseDiagnostics {

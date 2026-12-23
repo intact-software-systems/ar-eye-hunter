@@ -272,7 +272,8 @@ export const RALLAR_BLACK_BOX_ALM_COMMAND_CAPABILITIES: readonly Omit<
             'rewritten or held so far, so a release reads the totals. ' +
             'carrier product-socket names neither match nor remaining: action close closes the page\'s product socket ' +
             'with reconnect disabled, and reopen enables reconnect and opens a new authorised socket, whose connection ' +
-            'generation is new.',
+            'generation is new. action { withholdReceived: text } on it keeps every frame the socket receives ' +
+            'that contains the text from the page, and receive-all ends that.',
         supportedProviderModes: ['browser-rallar', 'rallar-browser', 'rallar-remote-browser'],
         runtimeSurfaces: ['spa-local', 'control-agent'],
         liveServiceRequirements: [],
