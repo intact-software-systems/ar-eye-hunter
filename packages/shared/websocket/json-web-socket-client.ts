@@ -32,9 +32,9 @@ export class JsonWebSocketClient {
     public url: string;
     public ws?: WebSocket = undefined;
     private connectPromise?: Promise<void> = undefined;
-    private closeGeneration = 0;
     private readonly urlProvider: WebSocketUrlProvider;
     private resolvedRequestId: string | undefined;
+    private closeGeneration = 0;
     private readonly faultPort: TransportFaultPort;
 
     private readonly webSocketClientCallbacks = new Map<string, WebSocketClientCallbacks>();

@@ -229,12 +229,15 @@ describe('JsonWebSocketClient', () => {
         const ticket = Promise.withResolvers<string>();
         const client = new JsonWebSocketClient(() => ticket.promise, createPassThroughTransportFaultPort());
 
-        const connecting = client.connect({ requestId: 'closed' });
+        const connecting = expect(client.connect({ requestId: 'closed' }))
+            .rejects.toThrow('WebSocket client was closed while connecting.');
         client.close(1000, 'connection-ended');
         ticket.resolve('ws://test?ticket=late');
+        await ticket.promise;
+        await Promise.resolve();
 
-        await expect(connecting).rejects.toThrow('WebSocket client was closed while connecting.');
         expect(TestWebSocket.instances).toHaveLength(0);
+        await connecting;
         expect(client.ws).toBeUndefined();
     });
 
@@ -260,8 +263,11 @@ describe('JsonWebSocketClient', () => {
             lateTicket.reject(new Error('ticket refused'));
         }
 
-        await closedOutcome;
+        await lateTicket.promise.catch(() => undefined);
+        await Promise.resolve();
+
         expect(TestWebSocket.instances.map((socket) => socket.url)).toEqual(['ws://test?ticket=current']);
+        await closedOutcome;
         expect(client.ws).toBe(TestWebSocket.instances[0]);
         expect(client.url).toBe('ws://test?ticket=current');
         expect(client.isUrlResolvedFor('current')).toBe(true);
