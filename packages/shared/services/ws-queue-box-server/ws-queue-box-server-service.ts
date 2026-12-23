@@ -1016,17 +1016,17 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
         }
         assertWsQueueBoxServerCapturedPolicyAuthorizesRow(message, entry, policy);
         const sentPositions = await this.trackOrder.readSentPositions(message);
-        this.holdForAwaitedRecipients({ message, entry, policy, sentPositions });
-    }
-
-    private holdForAwaitedRecipients(row: WsQueueBoxServerService.HeldRowSend): void {
-        const { message, entry, policy } = row;
         const awaited = this.heldSends.holdForAudience(this.socket.expectedConnections, policy.admittedAudience ?? [], {
             expiresAtEpochMs: entry.audit.expiryTs.epochMilliseconds,
             refusedIds: this.liveDelivery.resolveSupersededPeerIds(policy),
             isRefused: (sessionId) => this.liveDelivery.resolveSupersededPeerIds(policy).includes(sessionId),
             send: (sessionId) =>
-                this.sendHeldRow({ ...row, policy: toWsQueueBoxServerHeldSessionPolicy(policy, sessionId) })
+                this.sendHeldRow({
+                    message,
+                    entry,
+                    policy: toWsQueueBoxServerHeldSessionPolicy(policy, sessionId),
+                    sentPositions
+                })
         });
         if (awaited.evictedCount > 0) {
             console.warn('WS outbox hold evicted older rows for awaited sessions', {
@@ -1042,9 +1042,8 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
      * outside.
      */
     private async sendHeldRow(
-        row: WsQueueBoxServerService.HeldRowSend
+        { message, entry, policy, sentPositions }: WsQueueBoxServerService.HeldRowSend
     ): Promise<void> {
-        const { message, entry, policy, sentPositions } = row;
         const audience = await this.dequeueAuthority.readCurrentAudience(message, policy, 'local');
         await this.trackOrder.writeOutsideAudience(message, audience.dropped, 'open-here');
         const sent = this.liveDelivery.sendToTargetsWithResult(toWsQueueBoxServerCapturedSendInput({
