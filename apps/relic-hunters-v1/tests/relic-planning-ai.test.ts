@@ -90,13 +90,11 @@ describe('Relic planning browser AI', () => {
         const revision = relicPlanningAiBaseStateRevision({
             snapshot,
             localPlayerId: 'alice-session',
-            canCommand: true,
             draft
         });
         const dedupeKey = relicPlanningAiDedupeKey({
             snapshot,
             localPlayerId: 'alice-session',
-            canCommand: true,
             baseStateRevision: revision
         });
         const request = createRelicPlanningAiRequest({
@@ -116,7 +114,6 @@ describe('Relic planning browser AI', () => {
         const revision = relicPlanningAiBaseStateRevision({
             snapshot,
             localPlayerId: 'alice-session',
-            canCommand: true,
             draft: { kind: 'search' }
         });
         const provider = createRelicPlanningAiMockProvider();
@@ -140,7 +137,6 @@ describe('Relic planning browser AI', () => {
         const revision = relicPlanningAiBaseStateRevision({
             snapshot,
             localPlayerId: 'alice-session',
-            canCommand: true,
             draft: { kind: 'search' }
         });
         const result = transitionRallarAiResultLifecycle(
@@ -226,7 +222,6 @@ function contextFor(
     return buildRelicPlanningAiContext({
         snapshot,
         localPlayerId: 'alice-session',
-        canCommand: true,
         draft,
         lang: 'en',
         viewModel,

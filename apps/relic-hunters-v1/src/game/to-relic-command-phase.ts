@@ -14,6 +14,9 @@ export type RelicCommandOutcome =
         readonly snapshot: RelicPublicSnapshot | undefined;
     };
 
+/** What became of a command; an interrupted one was not sent, or the page lost its connection or room meanwhile. */
+export type RelicCommandResult = 'accepted' | 'failed' | 'interrupted';
+
 export interface RelicCommandPhase {
     readonly phase: RelicHuntersRuntimePhase;
     readonly patch: Partial<RelicRuntimeDiagnostics>;

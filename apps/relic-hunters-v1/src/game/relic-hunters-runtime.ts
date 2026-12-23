@@ -67,7 +67,7 @@ import { subscribeRelicRoom, type RelicRoomSubscription } from './runtime/subscr
 import { toCreatedRelicRoomSnapshot } from './runtime/to-created-relic-room-snapshot.ts';
 import { toRelicRoomConnection } from './runtime/to-relic-room-connection.ts';
 import type { RelicWsCommandDelivery } from './send-relic-ws-command.ts';
-import { toRelicCommandPhase } from './to-relic-command-phase.ts';
+import { toRelicCommandPhase, type RelicCommandResult } from './to-relic-command-phase.ts';
 
 const SNAPSHOT_REPAIR_INTERVAL_MS = 2_000;
 const LEAVE_IN_FLIGHT = 'leave-expedition';
@@ -149,7 +149,7 @@ export namespace RelicHuntersRuntime {
         readonly session: AuthSession | undefined;
         readonly playerId: string | undefined;
         readonly connectionState: RelicHuntersRuntimePhase;
-        /** A command sent now reaches the server; one at a time, and none while the page is disconnected. */
+        /** A command sent now is not dropped: none is pending, and the page has read the game since it connected. */
         readonly canCommand: boolean;
         readonly diagnostics: RelicRuntimeDiagnostics;
         readonly error: string | undefined;
@@ -177,18 +177,18 @@ export namespace RelicHuntersRuntime {
         joinAsPlayer(): Promise<void>;
         leaveRoom(): Promise<void>;
         leaveExpedition(): Promise<void>;
-        takeKeeper(): Promise<void>;
-        joinExpedition(characterId?: RelicCharacterId): Promise<void>;
-        startExpedition(): Promise<void>;
-        setRematchReady(ready: boolean, characterId: RelicCharacterId): Promise<void>;
-        startRematch(): Promise<void>;
-        setRematchRoundLimit(timeLimitMs: number): Promise<void>;
-        submitAction(action: RelicActionInput): Promise<void>;
-        forceResolveRound(): Promise<void>;
-        pickupRelic(relicId: string): Promise<void>;
-        continueReview(): Promise<void>;
-        setRoundLimit(timeLimitMs: number): Promise<void>;
-        resetExpedition(): Promise<void>;
+        takeKeeper(): Promise<RelicCommandResult>;
+        joinExpedition(characterId?: RelicCharacterId): Promise<RelicCommandResult>;
+        startExpedition(): Promise<RelicCommandResult>;
+        setRematchReady(ready: boolean, characterId: RelicCharacterId): Promise<RelicCommandResult>;
+        startRematch(): Promise<RelicCommandResult>;
+        setRematchRoundLimit(timeLimitMs: number): Promise<RelicCommandResult>;
+        submitAction(action: RelicActionInput): Promise<RelicCommandResult>;
+        forceResolveRound(): Promise<RelicCommandResult>;
+        pickupRelic(relicId: string): Promise<RelicCommandResult>;
+        continueReview(): Promise<RelicCommandResult>;
+        setRoundLimit(timeLimitMs: number): Promise<RelicCommandResult>;
+        resetExpedition(): Promise<RelicCommandResult>;
     }
 
     export interface Attempt {
@@ -326,11 +326,7 @@ export class RelicHuntersRuntime {
             submitAction: (action) => this.sendCommand({ kind: 'submit-action', action }),
             forceResolveRound: () => this.sendCommand({ kind: 'force-resolve-round' }),
             pickupRelic: (relicId) => this.sendCommand({ kind: 'pickup-relic', relicId }),
-            continueReview: async () => {
-                if (this.connection.snapshot?.phase === 'review') {
-                    await this.sendCommand({ kind: 'continue-review' });
-                }
-            },
+            continueReview: () => this.sendCommand({ kind: 'continue-review' }),
             setRoundLimit: (timeLimitMs) => this.sendCommand({ kind: 'set-round-limit', timeLimitMs }),
             resetExpedition: () => this.sendCommand({ kind: 'reset-expedition' })
         };
@@ -340,7 +336,7 @@ export class RelicHuntersRuntime {
         const next = { ...this.connection, ...patch };
         this.connection = {
             ...next,
-            canCommand: this.admission.canCommand(next),
+            canCommand: this.admission.accepts('submit-action', next),
             playerId: next.session ? relicPlayerId(next.snapshot?.tournament?.binding ?? null, next.session) : undefined
         };
         this.notifications.publishLatest(undefined);
@@ -1168,7 +1164,7 @@ export class RelicHuntersRuntime {
         this.phase('error', { lastError: error.message }, { error: error.message });
     }
 
-    private sendRematchCommand(input: RelicRematchDraft): Promise<void> {
+    private sendRematchCommand(input: RelicRematchDraft): Promise<RelicCommandResult> {
         const draft = createRelicRematchDraft({
             snapshot: this.connection.snapshot,
             room: this.deps.roomState().currentRoom,
@@ -1176,24 +1172,20 @@ export class RelicHuntersRuntime {
             now: this.deps.timers.nowMs(),
             request: input
         });
-        return draft ? this.sendCommand(draft) : Promise.resolve();
+        return draft ? this.sendCommand(draft) : Promise.resolve('interrupted');
     }
 
-    private async sendCommand(input: RelicCommandDraft): Promise<void> {
+    private async sendCommand(input: RelicCommandDraft): Promise<RelicCommandResult> {
         const attempt = this.connectedAttempt();
-        if (
-            !attempt?.roomId || this.connection.participation !== 'player' ||
-            this.connection.diagnostics.commandInFlight !== undefined ||
-            input.kind !== 'join-expedition' && this.admission.hasPending(attempt.roomId, attempt.session.sessionId)
-        ) {
-            return;
+        if (!attempt?.roomId || !this.admission.accepts(input.kind, this.connection)) {
+            return 'interrupted';
         }
         this.publish({
             error: undefined,
             diagnostics: { ...this.connection.diagnostics, commandInFlight: input.kind, lastError: undefined }
         });
         if (!this.current(attempt, true)) {
-            return;
+            return 'interrupted';
         }
         try {
             const outcome = await deliverRelicCommand({
@@ -1204,7 +1196,7 @@ export class RelicHuntersRuntime {
                 isCurrent: () => this.current(attempt, true)
             });
             if (outcome === undefined || !this.current(attempt, true)) {
-                return;
+                return 'interrupted';
             }
             if (outcome.transport === 'rest' && outcome.snapshot) {
                 this.acceptSnapshot(
@@ -1214,7 +1206,7 @@ export class RelicHuntersRuntime {
                 );
             }
             if (!this.current(attempt, true)) {
-                return;
+                return 'interrupted';
             }
             const result = toRelicCommandPhase(outcome, !!this.connection.snapshot);
             this.phase(
@@ -1222,9 +1214,10 @@ export class RelicHuntersRuntime {
                 { ...result.patch, lastHydratedAtEpochMs: this.deps.timers.nowMs() },
                 { error: result.error || this.connection.error }
             );
+            return result.error === undefined ? 'accepted' : 'failed';
         }
         catch (error) {
-            this.commandFailed(attempt, input, toError(error));
+            return this.commandFailed(attempt, input, toError(error));
         }
         finally {
             if (this.current(attempt, true) && this.connection.diagnostics.commandInFlight === input.kind) {
@@ -1233,18 +1226,23 @@ export class RelicHuntersRuntime {
         }
     }
 
-    private commandFailed(attempt: RelicHuntersRuntime.Attempt, input: RelicCommandDraft, error: Error): void {
+    private commandFailed(
+        attempt: RelicHuntersRuntime.Attempt,
+        input: RelicCommandDraft,
+        error: Error
+    ): RelicCommandResult {
         if (!this.current(attempt, true)) {
-            return;
+            return 'interrupted';
         }
         if (
             input.kind === 'continue-review' && error.message.includes('There is no review to continue') &&
             this.connection.snapshot?.phase !== 'review'
         ) {
             this.phase('ready', { snapshotReady: !!this.connection.snapshot, lastError: undefined });
-            return;
+            return 'accepted';
         }
         this.phase('degraded', { lastError: error.message }, { error: error.message });
+        return 'failed';
     }
 
     private finishHydration(refreshesConnection: boolean): void {

@@ -14,6 +14,7 @@ import {
 
 import { requireRelicCommandApplied } from '../../../packages/tests/relic-hunters/require-relic-command-applied.ts';
 import type { RelicHuntersRuntime } from '../src/game/relic-hunters-runtime.ts';
+import type { RelicWsCommandDelivery } from '../src/game/send-relic-ws-command.ts';
 import type { RelicPreferences } from '../src/game/use-relic-preferences.ts';
 import { useRelicTurn, type RelicTurn } from '../src/game/use-relic-turn.ts';
 import { createRuntime, RelicRuntimeBackend } from './relic-runtime-backend.ts';
@@ -21,6 +22,7 @@ import { createRuntime, RelicRuntimeBackend } from './relic-runtime-backend.ts';
 const START = 1_800_000_000_000;
 const PLAYER = 'alice-session';
 const ROUND_ENDED_MS = 400_000;
+const COMMANDS_BEFORE = { lobby: 0, joined: 1, planning: 2, review: 3 } as const;
 const preferences = {
     lang: 'en',
     enableAmbient: () => undefined,
@@ -70,6 +72,19 @@ describe('a hunter turn while an earlier command is pending', () => {
                 await new Promise((resolve) => setTimeout(resolve, 0));
             });
         };
+    }
+
+    function failNextRequest(): void {
+        const send = backend.sendRestCommand.bind(backend);
+        backend.sendRestCommand = async () => {
+            backend.sendRestCommand = send;
+            throw new Error('network');
+        };
+    }
+
+    /** Lets the page's own work that waits for no clock finish. */
+    async function settle(): Promise<void> {
+        await act(async () => await new Promise((resolve) => setTimeout(resolve, 50)));
     }
 
     async function pass(milliseconds: number): Promise<void> {
@@ -139,12 +154,68 @@ describe('a hunter turn while an earlier command is pending', () => {
         await act(async () => await turn?.actions.continueReview());
         expect(sentKinds()).toEqual(['continue-review']);
     });
+
+    it('submits a plan once when the round runs out before a snapshot shows the submission', async () => {
+        await play(expedition('planning'));
+        const acknowledged = Promise.withResolvers<RelicWsCommandDelivery>();
+        backend.sendWsCommand = async (roomId, command) => {
+            backend.commands.push({ transport: 'ws', roomId, command });
+            return await acknowledged.promise;
+        };
+        await act(async () => void turn?.actions.submit());
+        await pass(ROUND_ENDED_MS);
+        await act(async () => acknowledged.resolve({ state: 'acknowledged', reason: undefined }));
+        await pass(1_000);
+        expect(sentKinds()).toEqual(['submit-action']);
+    });
+
+    it('submits again after a disconnect cut off the submission of a round that ran out', async () => {
+        await play(expedition('planning'));
+        holdNextAnswer(expedition('planning'));
+        await pass(ROUND_ENDED_MS);
+        expect(turn?.viewModel.turnStatus.canSubmit).toBe(false);
+        await act(async () => backend.disconnect('server-clock-ended: The page was hidden.'));
+        await settle();
+        await pass(1_000);
+        expect(sentKinds()).toEqual(['submit-action']);
+    });
+
+    it('sends no plan of an earlier round before the page has read where the game is', async () => {
+        await play(expedition('planning'));
+        const read = Promise.withResolvers<RelicPublicSnapshot>();
+        backend.fetchSnapshot = async () => await read.promise;
+        await act(async () => backend.disconnect('server-clock-ended: The page was hidden.'));
+        await pass(ROUND_ENDED_MS);
+        await settle();
+        await pass(1_000);
+        expect(sentKinds()).toEqual([]);
+        expect(turn?.viewModel.turnStatus.canSubmit).toBe(false);
+    });
+
+    it('lets the hunter continue a review again after the request failed', async () => {
+        const runtime = await play(expedition('review'));
+        failNextRequest();
+        await act(async () => await turn?.actions.continueReview());
+        expect(runtime.getState()).toMatchObject({ canCommand: true, error: 'network' });
+        await act(async () => await turn?.actions.continueReview());
+        expect(sentKinds()).toEqual(['continue-review']);
+    });
+
+    it('offers commands again once a snapshot shows the hunter whose Join answer was lost', async () => {
+        const runtime = await play(expedition('lobby'));
+        failNextRequest();
+        await act(async () => void await runtime.getState().joinExpedition());
+        expect(runtime.getState().canCommand).toBe(false);
+        await act(async () => backend.deliverSnapshot(expedition('joined')));
+        await settle();
+        expect(runtime.getState().canCommand).toBe(true);
+    });
 });
 
-function expedition(phase: 'planning' | 'review'): RelicPublicSnapshot {
+function expedition(phase: keyof typeof COMMANDS_BEFORE): RelicPublicSnapshot {
     const kinds = ['join-expedition', 'start-expedition', 'submit-action'] as const;
     let state = createRelicGame('room-1', 'room-1', START);
-    for (const kind of kinds.slice(0, phase === 'planning' ? 2 : 3)) {
+    for (const kind of kinds.slice(0, COMMANDS_BEFORE[phase])) {
         const identity = { protocolVersion: RELIC_PROTOCOL_VERSION, gameId: 'room-1', username: 'Alice' } as const;
         const command: RelicCommand = kind === 'submit-action'
             ? { ...identity, kind, action: { kind: 'search' } }
@@ -153,6 +224,5 @@ function expedition(phase: 'planning' | 'review'): RelicPublicSnapshot {
             applyRelicCommand(state, command, { presentPlayerIds: [PLAYER], senderId: PLAYER, now: START })
         ).state;
     }
-    expect(state.phase).toBe(phase);
     return toPublicRelicSnapshot(state);
 }

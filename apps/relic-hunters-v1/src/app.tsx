@@ -113,8 +113,10 @@ function RelicGameScene({ game, turn, playback }: RelicGameSceneProps) {
     }
     const connected = !isRelicDisconnected(game.connectionState);
     const pickup = async (relicId: string) => {
-        playUiSound('select');
-        await game.pickupRelic(relicId);
+        if (game.canCommand) {
+            playUiSound('select');
+            await game.pickupRelic(relicId);
+        }
     };
     return (
         <RelicScene
@@ -130,6 +132,7 @@ function RelicGameScene({ game, turn, playback }: RelicGameSceneProps) {
             reviewDirector={turn.viewModel.isAdmin}
             onSelectRoom={turn.selection.setRoomId}
             onPrimeAction={turn.selection.prime}
+            pickupEnabled={game.canCommand}
             onPickupRelic={pickup}
             onReviewPlaybackComplete={turn.actions.continueReview}
         />

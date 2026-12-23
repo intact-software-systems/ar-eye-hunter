@@ -65,11 +65,16 @@ export class RelicExpeditionParticipation {
         return !!roomId && !!sessionId && this.pending.get(JSON.stringify([roomId, sessionId])) !== false;
     }
 
-    canCommand(
-        { roomId, session, participation, connectionState, diagnostics }: RelicHuntersRuntime.Connection
+    /** One command at a time. An unconfirmed Join holds back all but another Join until a snapshot shows the hunter. */
+    accepts(
+        kind: RelicCommand['kind'] | 'reset-expedition',
+        { roomId, session, playerId, participation, snapshot, connectionState, diagnostics }:
+            RelicHuntersRuntime.Connection
     ): boolean {
-        return !!roomId && participation === 'player' && !isRelicDisconnected(connectionState) &&
-            diagnostics.commandInFlight === undefined && !this.hasPending(roomId, session?.sessionId);
+        return !!roomId && participation === 'player' && diagnostics.commandInFlight === undefined &&
+            connectionState !== 'connected' && !isRelicDisconnected(connectionState) &&
+            (kind === 'join-expedition' || !this.hasPending(roomId, session?.sessionId) ||
+                !!snapshot?.players.some((player) => player.playerId === playerId));
     }
 
     blocksDeparture(
