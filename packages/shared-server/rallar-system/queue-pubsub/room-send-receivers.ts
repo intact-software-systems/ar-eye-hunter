@@ -23,10 +23,11 @@ export namespace RoomSendReceivers {
 }
 
 /**
- * A heartbeat renews a lease without a new room revision, so in a room that does not change the list this process
- * holds runs out (D1243). A room row is then sent to the receivers one read of the room names, and the held list stays
- * as it is. It reads only when a session the row was admitted for has its socket open here. Rows that arrive during a
- * read share it, so they keep their order. A read that fails or does not answer in time rejects, and the row retries.
+ * The room list this process holds can lack a session a room row was admitted for (D1243): nothing tells it of a join
+ * made on another process, and it runs out with the first lease a heartbeat renewed in the database only. When such a
+ * session has its socket open here, the row is sent to the receivers one read of the room names, and the held list stays
+ * as it is. Rows that arrive during a read share it, so they keep their order. A read that fails or does not answer in
+ * time rejects, and the row retries.
  */
 export class RoomSendReceivers {
     readonly #dependencies: RoomSendReceivers.Dependencies;
@@ -43,11 +44,12 @@ export class RoomSendReceivers {
     ): Promise<readonly string[] | undefined> {
         const { socket, findRoomList, resolveReceivers } = this.#dependencies;
         const ref = readALTargetGroupRef(message);
-        if (ref === undefined || !admittedAudience.some((sessionId) => socket.connections.get(sessionId)?.isOpen)) {
+        const connectedHere = admittedAudience.filter((sessionId) => socket.connections.get(sessionId)?.isOpen);
+        if (ref === undefined || connectedHere.length === 0) {
             return undefined;
         }
         const key = toGroupStateSnapshotRepositoryKey(ref);
-        if (!this.#reads.isInFlight(key) && findRoomList(ref, message) !== undefined) {
+        if (!this.#reads.isInFlight(key) && namesEverySession(findRoomList(ref, message), connectedHere)) {
             return undefined;
         }
         const room = await this.#reads.run(key, () => this.#readRoom(ref));
@@ -66,4 +68,9 @@ export class RoomSendReceivers {
         }
         return outcome.value;
     }
+}
+
+function namesEverySession(room: GroupSnapshot | undefined, sessionIds: readonly string[]): boolean {
+    const named = new Set(room?.activeSessions.map((session) => session.sessionId));
+    return sessionIds.every((sessionId) => named.has(sessionId));
 }

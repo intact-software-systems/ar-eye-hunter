@@ -68,6 +68,17 @@ describe('a room row that reaches a process whose room list has run out', () => 
         expect(alice.sent.length).toBe(1);
     });
 
+    it('is sent to a session that joined after the list was filled, though the list has not run out', async () => {
+        const cluster = await createQuietCluster({ receivingList: ['alice'], currentRoom: ['alice', 'bob'] });
+        const alice = cluster.connectReceiving('alice');
+        const bob = cluster.connectReceiving('bob');
+
+        await cluster.deliver(1);
+
+        expect({ alice: alice.sent.length, bob: bob.sent.length, reads: cluster.roomReads() })
+            .toEqual({ alice: 1, bob: 1, reads: 1 });
+    });
+
     it('is not sent to a session the room no longer names, though its socket is still open', async () => {
         const cluster = await createQuietCluster({ receivingList: undefined, currentRoom: ['alice'] });
         const removed = cluster.connectReceiving('bob');
