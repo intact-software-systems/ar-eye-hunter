@@ -147,6 +147,11 @@ export class WebRtcGroupManager {
         return this.ledger.has(group);
     }
 
+    /** Whether this room removed or banned the member behind the peer, whose connection another room can keep. */
+    isRevokedPeer(group: GroupRef, peerId: PeerId): boolean {
+        return this.ledger.isRevokedPeer(group, peerId);
+    }
+
     async delete(
         group: GroupRef,
         options: WebRtcGroupManagerDeleteOptions = {}
@@ -334,6 +339,9 @@ export class WebRtcGroupManager {
         const reconciledKnownPeerIds = new Set(this.rtcQBox.knownPeerIds());
         this.ledger.retainedPeers.removeUnknownRetainedPeers(reconciledKnownPeerIds);
         this.ledger.retainedPeers.retainUndesiredKnownPeers(desiredPeerIds, reconciledKnownPeerIds);
+        this.ledger.retainedPeers.expireRevokedPeers(
+            this.ledger.takeNewlyRevokedPeerIds(reconciledKnownPeerIds)
+        );
         this.ledger.retainedPeers.disconnectExpiredRetainedPeers(reconciledKnownPeerIds, this.rtcQBox);
         this.ledger.evictPeersOverCap(new Set(this.rtcQBox.knownPeerIds()), this.rtcQBox);
         this.startDeadlineWake();

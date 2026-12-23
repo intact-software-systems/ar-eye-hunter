@@ -29,6 +29,7 @@ interface WorkflowStep {
     readonly if?: string;
     readonly run?: string;
     readonly uses?: string;
+    readonly 'continue-on-error'?: boolean;
     readonly env?: Readonly<Record<string, string>>;
     readonly with?: Readonly<Record<string, string | number>>;
 }
@@ -68,7 +69,6 @@ interface WorkflowCallInput {
 
 interface WorkflowTriggers {
     readonly push?: WorkflowPushTrigger;
-    readonly pull_request?: Readonly<{ types: readonly string[]; }>;
     readonly workflow_call?: Readonly<{ inputs: Readonly<Record<string, WorkflowCallInput>>; }>;
 }
 
@@ -97,14 +97,6 @@ interface PackageManifest {
     readonly scripts: Readonly<Record<string, string>>;
 }
 
-interface AdmissionEvent {
-    readonly eventName: 'push' | 'workflow_dispatch' | 'pull_request';
-    /** The pull request's draft flag; `null` for an event without a pull request. */
-    readonly draft: boolean | null;
-    /** The detection job's output; empty when that job was skipped or failed. */
-    readonly runFullScope: string;
-}
-
 const repoRoot = path.resolve(__dirname, '../../..');
 const ALM_LANE_ACTION = './.github/actions/alm-conformance-lane';
 const ALM_LANE_RESULTS_ACTION = './.github/actions/alm-conformance-lane-results';
@@ -118,24 +110,10 @@ const resultsAction = readAction('.github/actions/alm-conformance-lane-results/a
 const resultSteps = resultsAction.runs.steps;
 const releaseGate = readWorkflow('.github/workflows/release-gate.yml');
 const observationLane = observation.jobs['alm-conformance-observation'];
-const requiredCarrierLane = observation.jobs['alm-required-carrier-observation'];
-/** Every leg of the full scope the observation workflow runs, across its two lane jobs. */
-const observationMatrix = [observationLane, requiredCarrierLane].flatMap((job) => job.strategy?.matrix.include ?? []);
 const gateLane = releaseGate.jobs['alm-full'];
-const WS_LEGS = [
-    { carrier: 'ws', families: 'two-agent,addressed,same-context' },
-    { carrier: 'ws', families: 'three-agent,same-principal,four-role' }
-] as const satisfies readonly AlmObservationMatrixEntry[];
-/** Every event the workflow starts on, whether its detection runs and whether its lane observes. */
-const ADMISSION_CASES = [
-    { event: { eventName: 'push', draft: null, runFullScope: '' }, detects: false, observes: true },
-    { event: { eventName: 'workflow_dispatch', draft: null, runFullScope: '' }, detects: false, observes: true },
-    { event: { eventName: 'pull_request', draft: true, runFullScope: '' }, detects: false, observes: false },
-    { event: { eventName: 'pull_request', draft: false, runFullScope: 'true' }, detects: true, observes: true },
-    { event: { eventName: 'pull_request', draft: false, runFullScope: 'false' }, detects: true, observes: false },
-    // A failed detection leaves the output empty, which runs the full scope.
-    { event: { eventName: 'pull_request', draft: false, runFullScope: '' }, detects: true, observes: true }
-] as const satisfies readonly { event: AdmissionEvent; detects: boolean; observes: boolean; }[];
+const gateLegs = gateLane.strategy?.matrix.include ?? [];
+/** The two family lists every carrier's full scope is split by, one runner each. */
+const FAMILY_SPLIT = ['two-agent,addressed,same-context', 'three-agent,same-principal,four-role'];
 
 describe('ALM conformance lane workflows', () => {
     it('runs the smoke scope as a required Release Gate lane within 20 minutes', () => {
@@ -165,39 +143,28 @@ describe('ALM conformance lane workflows', () => {
         ]);
     });
 
-    it('starts itself on main pushes, ready pull requests and dispatch, beside no other workflow', () => {
+    it('starts itself on main pushes and dispatch, never on a pull request, and cancels no run', () => {
         const deploy = readWorkflow('.github/workflows/deploy.yml');
 
         expect(observation.on.push?.branches).toEqual(['main']);
         expect(observation.on.push?.['paths-ignore']).toEqual(deploy.on.push?.['paths-ignore']);
-        expect(observation.on.pull_request?.types).toEqual(['opened', 'synchronize', 'reopened', 'ready_for_review']);
-        expect(Object.keys(observation.on).sort()).toEqual(['pull_request', 'push', 'workflow_dispatch']);
-        expect(observation.concurrency).toEqual({
-            group: 'alm-conformance-observation-${{ github.event.pull_request.number || github.run_id }}',
-            'cancel-in-progress': true
-        });
+        expect(Object.keys(observation.on).sort()).toEqual(['push', 'workflow_dispatch']);
+        // Runs of one concurrency group replace each other, so a group could leave a main push unobserved.
+        expect(observation.concurrency).toBeUndefined();
     });
 
-    it.each([
-        { jobId: 'alm-conformance-observation', needs: 'alm-changes' },
-        { jobId: 'alm-required-carrier-observation', needs: undefined }
-    ])('observes the full scope on PostgreSQL at the event\'s own commit: $jobId', ({ jobId, needs }) => {
-        const lane = observation.jobs[jobId];
-        const steps = lane.steps ?? [];
+    it('observes the full scope on PostgreSQL at the event\'s own commit, on every run the workflow starts', () => {
+        const steps = observationLane.steps ?? [];
         const migration = steps.findIndex((step) => step.run === 'npm run db:migrate');
         const laneStep = steps.findIndex((step) => step.uses === ALM_LANE_ACTION);
 
-        expect(Object.keys(observation.jobs).sort()).toEqual([
-            'alm-changes',
-            'alm-conformance-observation',
-            'alm-replan-exposure',
-            'alm-required-carrier-observation'
-        ]);
-        expect(lane['continue-on-error']).toBe(true);
-        expect(lane['timeout-minutes']).toBe(60);
-        expect(lane.needs).toBe(needs);
-        expect(lane.services?.postgres.image).toBe('postgres:16');
-        expect(readCheckout(lane).with).not.toHaveProperty('ref');
+        expect(Object.keys(observation.jobs).sort()).toEqual(['alm-conformance-observation', 'alm-replan-exposure']);
+        expect(observationLane['continue-on-error']).toBe(true);
+        expect(observationLane['timeout-minutes']).toBe(60);
+        expect(observationLane.needs).toBeUndefined();
+        expect(observationLane.if).toBeUndefined();
+        expect(observationLane.services?.postgres.image).toBe('postgres:16');
+        expect(readCheckout(observationLane).with).not.toHaveProperty('ref');
         expect(migration).toBeGreaterThan(-1);
         expect(laneStep).toBeGreaterThan(migration);
         expect(steps[laneStep].with).toEqual({
@@ -207,60 +174,18 @@ describe('ALM conformance lane workflows', () => {
         });
     });
 
-    it('observes rtc, which took over 30 minutes as one job, as two jobs by family and rtc-with-ws-fallback as one', () => {
-        expect(observationLane.strategy?.matrix).toEqual({
-            include: [
-                { carrier: 'rtc', families: 'two-agent,addressed,same-context' },
-                { carrier: 'rtc', families: 'three-agent,same-principal,four-role' },
-                { carrier: 'rtc-with-ws-fallback', families: '' }
-            ]
+    it('runs every carrier as two jobs by family in the Release Gate, and the same jobs in the observation', () => {
+        expect(gateLane.strategy?.matrix).toEqual({
+            include: ALM_CONFORMANCE_CARRIERS.flatMap((carrier) => FAMILY_SPLIT.map((families) => ({ carrier, families })))
         });
+        expect(observationLane.strategy?.matrix).toEqual(gateLane.strategy?.matrix);
     });
 
-    it('runs ws, the required carrier, as two jobs by family in the Release Gate and in its own observation job, and in no pull request\'s observation', () => {
-        const gateCarriers = new Set(gateLane.strategy?.matrix.include?.map((entry) => entry.carrier));
+    it.each(ALM_CONFORMANCE_CARRIERS)('runs every family over %s exactly once across the Release Gate\'s jobs', (carrier) => {
+        const families = gateLegs.filter((leg) => leg.carrier === carrier).flatMap((leg) => leg.families.split(','));
 
-        expect(gateLane.strategy?.matrix).toEqual({ include: WS_LEGS });
-        expect(requiredCarrierLane.strategy?.matrix).toEqual({ include: WS_LEGS });
-        expect(observationLane.strategy?.matrix.include?.filter((entry) => gateCarriers.has(entry.carrier))).toEqual([]);
+        expect(families.toSorted()).toEqual(ALM_CONFORMANCE_LANE_FAMILIES.toSorted());
     });
-
-    it.each(ALM_CONFORMANCE_CARRIERS)('runs every family over %s exactly once across its jobs', (carrier) => {
-        const familyLists = observationMatrix.filter((entry) => entry.carrier === carrier).map((entry) => entry.families);
-        const namedFamilies = familyLists.flatMap((families) => families === '' ? [] : families.split(','));
-
-        expect(familyLists.length).toBeGreaterThan(0);
-        // One job runs every family with an empty list; split jobs each name theirs.
-        expect(familyLists.includes('')).toBe(familyLists.length === 1);
-        expect([...namedFamilies].sort()).toEqual(familyLists.length === 1 ? [] : [...ALM_CONFORMANCE_LANE_FAMILIES].sort());
-    });
-
-    it('detects the pull request\'s ALM changes from its base and head with the selection command', () => {
-        const detection = observation.jobs['alm-changes'];
-        const checkout = readCheckout(detection);
-
-        expect(detection.name).toBe('Detect ALM lane changes');
-        expect(detection.outputs?.run_full_scope).toBe('${{ steps.detect.outputs.run_full_scope }}');
-        expect(checkout.with).not.toHaveProperty('ref');
-        expect(checkout.with?.['fetch-depth']).toBe(0);
-        expect(detection.steps?.find((step) => step.id === 'detect')?.run).toBe(
-            'node scripts/alm-lane-selection.mjs --base "${{ github.event.pull_request.base.sha }}"' +
-                ' --head "${{ github.event.pull_request.head.sha }}"'
-        );
-    });
-
-    it.each(ADMISSION_CASES)(
-        'admits the detection and the observation for %j',
-        ({ event, detects, observes }) => {
-            const lane = observation.jobs['alm-conformance-observation'];
-
-            expect(lane.if?.startsWith('${{ !cancelled() && ')).toBe(true);
-            expect(isAdmitted(observation.jobs['alm-changes'].if, event)).toBe(detects);
-            expect(isAdmitted(lane.if, event)).toBe(observes);
-            // On a pull request the Release Gate's alm-full lane runs the required carriers instead.
-            expect(isAdmitted(requiredCarrierLane.if, event)).toBe(event.eventName !== 'pull_request');
-        }
-    );
 
     it('observes the three-agent family over rtc once more at the server\'s default re-plan age, blocking nothing, on main pushes and on dispatch only', () => {
         const exposure = observation.jobs['alm-replan-exposure'];
@@ -270,22 +195,20 @@ describe('ALM conformance lane workflows', () => {
 
         expect(exposure['continue-on-error']).toBe(true);
         expect(exposure.needs).toBeUndefined();
+        expect(exposure.if).toBeUndefined();
         expect(exposure.services?.postgres.image).toBe('postgres:16');
         expect(exposure.env?.RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS)
             .toBe(String(apiDefaults.topology.planning.rttReplanMinimumLayoutAgeMs));
         expect(migration).toBeGreaterThan(-1);
         expect(laneStep).toBeGreaterThan(migration);
         expect(steps[laneStep].with).toEqual({ carrier: 'rtc', scope: 'full', families: 'three-agent' });
-        for (const { event, observes } of ADMISSION_CASES) {
-            expect(isAdmitted(exposure.if, event), JSON.stringify(event)).toBe(observes && event.eventName !== 'pull_request');
-        }
     });
 
     it('keeps the exposed leg out of the ledger', () => {
         const exposure = observation.jobs['alm-replan-exposure'];
         const uploads = (exposure.steps ?? []).filter((step) => step.uses === UPLOAD_ARTIFACT);
         const names = uploads.map((step) => toEvaluatedWorkflowText(String(step.with?.name), { 'github.sha': 'abc123' }));
-        const laneNames = observationMatrix.flatMap((entry) => toLaneUploadNames(entry, 'abc123'));
+        const laneNames = gateLegs.flatMap((entry) => toLaneUploadNames(entry, 'abc123'));
 
         expect(ALM_LANE_JOB_NAME_PATTERN.exec(exposure.name ?? '')).toBeNull();
         expect(uploads.map((step) => step.if)).toEqual(['${{ always() }}', '${{ always() }}']);
@@ -296,44 +219,47 @@ describe('ALM conformance lane workflows', () => {
         }
     });
 
-    it('runs the required carriers\' full scope as a blocking Release Gate lane on PostgreSQL, only when its caller asks', () => {
+    it('runs the full scope as a blocking Release Gate lane on PostgreSQL, only when its caller asks', () => {
         const steps = gateLane.steps ?? [];
         const migration = steps.findIndex((step) => step.run === 'npm run db:migrate');
         const laneStep = steps.findIndex((step) => step.uses === ALM_LANE_ACTION);
 
         expect(releaseGate.on.workflow_call?.inputs.alm_full_scope).toEqual({
-            description: 'Run the ALM conformance lane full scope over its required carriers',
+            description: 'Run the ALM conformance lane full scope over every carrier',
             required: false,
             default: false,
             type: 'boolean'
         });
         expect(gateLane.if).toBe('${{ inputs.alm_full_scope }}');
         expect(gateLane['continue-on-error']).toBeUndefined();
-        expect(gateLane['timeout-minutes']).toBe(requiredCarrierLane['timeout-minutes']);
+        expect([...steps, ...laneSteps].filter((step) => step['continue-on-error'] !== undefined)).toEqual([]);
+        expect(gateLane['timeout-minutes']).toBe(observationLane['timeout-minutes']);
         expect(gateLane.services?.postgres.image).toBe('postgres:16');
         expect(readCheckout(gateLane).with?.ref).toBe('${{ github.event_name == \'workflow_dispatch\' && github.sha || inputs.candidate_ref }}');
         expect(migration).toBeGreaterThan(-1);
         expect(laneStep).toBeGreaterThan(migration);
-        expect(steps[laneStep].with).toEqual(requiredCarrierLane.steps?.find((step) => step.uses === ALM_LANE_ACTION)?.with);
+        expect(steps[laneStep].with).toEqual(observationLane.steps?.find((step) => step.uses === ALM_LANE_ACTION)?.with);
     });
 
-    it('asks for the required carriers\' full scope from the Branch Release Gate\'s own detection, and never from the deploy', () => {
+    it('asks for the full scope from the Branch Release Gate\'s own detection, and never from the deploy', () => {
         const branchGate = readWorkflow('.github/workflows/branch-release-gate.yml');
         const deploy = readWorkflow('.github/workflows/deploy.yml');
         const detection = branchGate.jobs['alm-changes'];
         const release = branchGate.jobs['release-gate'];
-        const observationDetection = observation.jobs['alm-changes'];
 
         expect(Object.keys(branchGate.jobs).filter((jobId) => jobId.startsWith('alm-'))).toEqual(['alm-changes']);
-        expect(detection.name).toBe(observationDetection.name);
+        expect(detection.name).toBe('Detect ALM lane changes');
         expect(detection.if).toBe('${{ !cancelled() && github.event.pull_request.draft == false }}');
-        expect(detection.outputs).toEqual(observationDetection.outputs);
+        expect(detection.outputs).toEqual({ run_full_scope: '${{ steps.detect.outputs.run_full_scope }}' });
         expect(readCheckout(detection).with).toEqual({ ref: '${{ github.event.pull_request.head.sha }}', 'fetch-depth': 0 });
-        expect(detection.steps?.find((step) => step.id === 'detect')?.run)
-            .toBe(observationDetection.steps?.find((step) => step.id === 'detect')?.run);
+        expect(detection.steps?.find((step) => step.id === 'detect')?.run).toBe(
+            'node scripts/alm-lane-selection.mjs --base "${{ github.event.pull_request.base.sha }}"' +
+                ' --head "${{ github.event.pull_request.head.sha }}"'
+        );
         expect(toNeeds(release)).toContain('alm-changes');
-        for (const { event, observes } of ADMISSION_CASES.filter(({ event }) => event.draft === false)) {
-            expect(isAdmitted(release.with?.alm_full_scope, event), JSON.stringify(event)).toBe(observes);
+        // A failed detection leaves the output empty, which runs the full scope.
+        for (const [runFullScope, asked] of [['true', true], ['false', false], ['', true]] as const) {
+            expect(isFullScopeAsked(release.with?.alm_full_scope, runFullScope), runFullScope).toBe(asked);
         }
         expect(Object.keys(deploy.jobs).filter((jobId) => jobId.startsWith('alm-'))).toEqual([]);
         expect(deploy.jobs['release-gate'].with).not.toHaveProperty('alm_full_scope');
@@ -368,7 +294,7 @@ describe('ALM conformance lane action', () => {
         const smoke = laneSteps.find((step) => step.if === '${{ inputs.scope == \'smoke\' }}');
         const full = laneSteps.find((step) => step.if === '${{ inputs.scope == \'full\' }}');
         const smokeLimit = readWorkflow('.github/workflows/release-gate.yml').jobs['alm-smoke']['timeout-minutes'];
-        const fullLimits = [observationLane, requiredCarrierLane, gateLane].map((job) => job['timeout-minutes'] ?? 0);
+        const fullLimits = [observationLane, gateLane].map((job) => job['timeout-minutes'] ?? 0);
 
         expect(smoke?.run).toBe('npm run test:rallar:full-stack:memory:alm -- --global-timeout=840000');
         expect(full?.run).toBe('npm run test:rallar:full-stack:postgres:alm -- --global-timeout=3300000');
@@ -478,8 +404,7 @@ describe('ALM conformance lane results action', () => {
     it.each([
         { workflowPath: '.github/workflows/release-gate.yml', jobId: 'alm-smoke' },
         { workflowPath: '.github/workflows/release-gate.yml', jobId: 'alm-full' },
-        { workflowPath: '.github/workflows/alm-conformance-observation.yml', jobId: 'alm-conformance-observation' },
-        { workflowPath: '.github/workflows/alm-conformance-observation.yml', jobId: 'alm-required-carrier-observation' }
+        { workflowPath: '.github/workflows/alm-conformance-observation.yml', jobId: 'alm-conformance-observation' }
     ])('runs as the job step directly after the lane, even for a cancelled job: $jobId', ({ workflowPath, jobId }) => {
         const steps = readWorkflow(workflowPath).jobs[jobId].steps ?? [];
         const laneStep = steps.findIndex((step) => step.uses === ALM_LANE_ACTION);
@@ -520,21 +445,16 @@ describe('navigation report observation workflow', () => {
 });
 
 /**
- * Evaluates a job's `if` for one event. Every comparison these conditions make is between values of one type, where
- * the expression language and JavaScript agree; a reference to an absent pull request is never reached.
+ * Evaluates the caller's `alm_full_scope` for one detection output. It compares two strings, where the expression
+ * language and JavaScript agree.
  */
-function isAdmitted(condition: string | undefined, event: AdmissionEvent): boolean {
-    const expression = /^\$\{\{([\s\S]+)\}\}$/u.exec(condition ?? '')?.[1];
+function isFullScopeAsked(value: string | undefined, runFullScope: string): boolean {
+    const expression = /^\$\{\{([\s\S]+)\}\}$/u.exec(value ?? '')?.[1];
     if (expression === undefined) {
-        throw new Error(`Unsupported condition: ${condition}`);
+        throw new Error(`Unsupported expression: ${value}`);
     }
     return runInNewContext(expression.replace(/needs\.([\w-]+)/gu, 'needs["$1"]'), {
-        github: {
-            event_name: event.eventName,
-            event: event.draft === null ? {} : { pull_request: { draft: event.draft } }
-        },
-        needs: { 'alm-changes': { outputs: { run_full_scope: event.runFullScope } } },
-        cancelled: () => false
+        needs: { 'alm-changes': { outputs: { run_full_scope: runFullScope } } }
     }) === true;
 }
 

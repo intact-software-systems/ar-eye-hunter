@@ -41,9 +41,9 @@ again once AR Eye Hunter was found to send exclusive claims, made the exclusive 
 [`conformance/alm/scenarios/`](../packages/shared-test/rallar-bb-test/conformance/alm/scenarios/),
 and rows of the [carrier matrix](../packages/shared-test/rallar-bb-test/docs/alm-carrier-matrix.md).
 Each cell named here exists on `main` and runs in the lane's `full` scope over the carriers it
-names; a cell tagged `smoke` also runs in the release gate's `alm-smoke` lane. Over `ws` the `full`
-scope is the release gate's `alm-full` lane, which a pull request that can change ALM waits on; over
-`rtc` and `rtc-with-ws-fallback` it is an observation that no merge waits on yet.
+names; a cell tagged `smoke` also runs in the release gate's `alm-smoke` lane. The `full` scope
+over all three carriers is the release gate's `alm-full` lane, which a pull request that can change
+ALM waits on.
 
 | Mode                                                                  | What the application can rely on                                                                                                                                                                                                                                                                                                                                  | Where it is proven                                                                                                                                                                                                                                                | Limits                                                              |
 | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
@@ -77,9 +77,9 @@ The `ws-then-rtc` strategy is not a column of the carrier matrix. The limits pag
 1.0 is not yet called. Since the readiness plan's reading of 2026-11-29, #984 delivers a room
 unicast of 8,000 bytes or more, #997 gives a unicast that names no room a receipt of one, #1005
 signs every ordinary RTC room send, #1006, #1030, #1114, #1122, #1142 and #1204 build continuity
-across a fallback hand-over and close T1, and #1109 makes the `full` scope over `ws` a required
-gate. Still open: the limits page's Blocker for 1.0, the first hosted load rung; the `full` scope as a
-required gate over `rtc` and `rtc-with-ws-fallback`; the hosted row of the upgrade rule's
+across a fallback hand-over and close T1, and the `full` scope is a required gate over every carrier
+(#1109 for `ws`, [D1236](./decisions/alm/d962-onwards.md#d1236) for the other two). Still open: the
+limits page's Blocker for 1.0, the first hosted load rung; the hosted row of the upgrade rule's
 rehearsal, whose local script ran on 2026-12-21; and a game consumer for each mode.
 
 ## Delivery is at-least-once
@@ -286,8 +286,10 @@ What the sender reads, on the handle's `lifecycle()`
   `evidence.relayRejection` names who and why.
 
 `acknowledged` speaks for the members that were in the room when the message was admitted. A member
-whose connection to the API was down then never gets the message, and nothing tells its application
-so ([Carriers](./rallar-alm-limits.md#carriers), D1221). Read the current state again after every
+whose connection to the API was down then never gets the message, and the sender is not told. With nobody
+else in the room the handle still reads `acknowledged`. On a hop-ordered track over `ws` the returning
+application can be told `gave-up` for the range it missed; otherwise nothing tells it
+([Carriers](./rallar-alm-limits.md#carriers), D1221, D1242). Read the current state again after every
 reconnect: `rallar.ws.onLifecycle` delivers `close` when the connection drops and `open` when it is
 back.
 
@@ -377,6 +379,13 @@ The two orders are different promises
   app is not told. Edge order has no such hold; use it unless you need what only hop order gives. The
   maintainer ruled on 2026-12-22 "Keep the limit for 1.0 (Recommended)"
   ([D1173](decisions/alm/d962-onwards.md#d1173)).
+
+  **An app that states its own `seq` can stop its stream without any loss.** A send past the rate below
+  is refused at the call. If the app then sends its next `seq` over WebSocket instead of the refused one, the
+  server waits for the skipped one as for a lost message: without a receipt 2 of 40 sends arrived, although
+  17 or 18 were accepted, in 4 runs of 4. Send the refused message again with the same `seq` before any
+  higher one, or name only the `orderingKey` and let the page number the sends
+  ([D1241](decisions/alm/d962-onwards.md#d1241)).
 
   After a connection loss it can also lose almost everything the page sent meanwhile without a
   receipt, and what it sends afterwards, because the server admits only 2 such sends a second on a

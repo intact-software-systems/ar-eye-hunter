@@ -110,6 +110,8 @@ export interface AlmReceivedMessageIdentity {
     readonly traceId: string;
     readonly corrId: string;
     readonly transport: ALDeliveryCarrier;
+    /** The copy's sequence on its sender's track; absent for a message its sender did not order. */
+    readonly seq?: number;
 }
 
 export interface RallarBlackBoxTestMessagesReceivedResultValue {

@@ -324,6 +324,8 @@ function createBrowserRealtimeChannelComposition(
     });
     const realtimeRoom = new BrowserRoomRealtimeRuntime({
         ...ownerInput,
+        isRevokedRoomPeer: (roomRef, peerId) =>
+            input.session.readMiddleware()?.middleware.webRtcGroupManager.isRevokedPeer(roomRef, peerId) ?? false,
         sendRequestedJson: async (request, sendInput) => await realtimeSend.sendRequestedJson(request, sendInput),
         onJson: (laneId, listener) => realtimeReceive.onJson(laneId, listener)
     });

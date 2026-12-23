@@ -15,15 +15,27 @@ describe('selectGroupDialPeerIds', () => {
         expect(selectGroupDialPeerIds({
             lifecycleState: 'forming',
             localSessionId,
+            revokedPeerIds: new Set(),
             planned: createOverlay({ provenance: 'bootstrap', nextHopSessionIds: ['session-a', 'session-b'] }),
             accepted: undefined
         })).toEqual([]);
+    });
+
+    it('dials no peer whose member the room removed, although the accepted layout still names it', () => {
+        expect(selectGroupDialPeerIds({
+            lifecycleState: 'active',
+            localSessionId,
+            revokedPeerIds: new Set(['session-removed']),
+            planned: undefined,
+            accepted: createOverlay({ provenance: 'server', nextHopSessionIds: ['session-removed', 'session-a'] })
+        })).toEqual(['session-a']);
     });
 
     it('dials nothing in a forming lobby even when a server layout exists', () => {
         expect(selectGroupDialPeerIds({
             lifecycleState: 'forming',
             localSessionId,
+            revokedPeerIds: new Set(),
             planned: createOverlay({ provenance: 'server', nextHopSessionIds: ['session-a'] }),
             accepted: undefined
         })).toEqual([]);
@@ -35,6 +47,7 @@ describe('selectGroupDialPeerIds', () => {
         expect(selectGroupDialPeerIds({
             lifecycleState: 'connecting',
             localSessionId,
+            revokedPeerIds: new Set(),
             planned: createOverlay({ provenance: 'bootstrap', nextHopSessionIds: ['session-a', 'session-b'] }),
             accepted: undefined
         })).toEqual([]);
@@ -44,6 +57,7 @@ describe('selectGroupDialPeerIds', () => {
         expect(selectGroupDialPeerIds({
             lifecycleState: 'connecting',
             localSessionId,
+            revokedPeerIds: new Set(),
             planned: createOverlay({ provenance: 'server', nextHopSessionIds: ['session-a', localSessionId, 'session-b'] }),
             accepted: undefined
         })).toEqual(['session-a', 'session-b']);
@@ -53,6 +67,7 @@ describe('selectGroupDialPeerIds', () => {
         expect(selectGroupDialPeerIds({
             lifecycleState: 'active',
             localSessionId,
+            revokedPeerIds: new Set(),
             planned: createOverlay({ provenance: 'server', overlayVersion: 2, nextHopSessionIds: ['session-shared', 'session-planned'] }),
             accepted: createOverlay({ provenance: 'server', nextHopSessionIds: ['session-shared', 'session-accepted'] })
         })).toEqual(['session-shared', 'session-accepted', 'session-planned']);
@@ -62,6 +77,7 @@ describe('selectGroupDialPeerIds', () => {
         expect(selectGroupDialPeerIds({
             lifecycleState: 'reconfiguring',
             localSessionId,
+            revokedPeerIds: new Set(),
             planned: createOverlay({ provenance: 'server', nextHopSessionIds: ['session-planned'] }),
             accepted: createOverlay({ provenance: 'server', nextHopSessionIds: ['session-accepted'] })
         })).toEqual(['session-accepted']);
@@ -71,6 +87,7 @@ describe('selectGroupDialPeerIds', () => {
         expect(selectGroupDialPeerIds({
             lifecycleState: 'reconnecting',
             localSessionId,
+            revokedPeerIds: new Set(),
             planned: createOverlay({ provenance: 'server', overlayVersion: 2, nextHopSessionIds: ['session-shared', 'session-planned'] }),
             accepted: createOverlay({ provenance: 'server', nextHopSessionIds: ['session-shared', 'session-accepted'] })
         })).toEqual(['session-shared', 'session-accepted', 'session-planned']);
@@ -81,6 +98,7 @@ describe('selectGroupDialPeerIds', () => {
             expect(selectGroupDialPeerIds({
                 lifecycleState,
                 localSessionId,
+                revokedPeerIds: new Set(),
                 planned: createOverlay({ provenance: 'server', overlayVersion: 1, nextHopSessionIds: ['session-shared', 'session-planned'] }),
                 accepted: createOverlay({ provenance: 'server', overlayVersion: 2, nextHopSessionIds: ['session-shared', 'session-accepted'] })
             })).toEqual(['session-shared', 'session-accepted']);
@@ -91,6 +109,7 @@ describe('selectGroupDialPeerIds', () => {
         expect(selectGroupDialPeerIds({
             lifecycleState: 'connecting',
             localSessionId,
+            revokedPeerIds: new Set(),
             planned: createOverlay({ provenance: 'server', overlayVersion: 1, nextHopSessionIds: ['session-planned'] }),
             accepted: createOverlay({ provenance: 'server', overlayVersion: 2, nextHopSessionIds: ['session-accepted'] })
         })).toEqual(['session-planned']);
@@ -100,6 +119,7 @@ describe('selectGroupDialPeerIds', () => {
         expect(selectGroupDialPeerIds({
             lifecycleState: 'active',
             localSessionId,
+            revokedPeerIds: new Set(),
             planned: createOverlay({
                 provenance: 'server',
                 sourceGroupStateCausalRevision: { groupRevision: 5, presenceRevision: 1 },
@@ -114,6 +134,7 @@ describe('selectGroupDialPeerIds', () => {
         expect(selectGroupDialPeerIds({
             lifecycleState: 'active',
             localSessionId,
+            revokedPeerIds: new Set(),
             planned: undefined,
             accepted: createOverlay({ provenance: 'server', state: 'removed', nextHopSessionIds: ['session-a'] })
         })).toEqual([]);
@@ -123,6 +144,7 @@ describe('selectGroupDialPeerIds', () => {
         expect(selectGroupDialPeerIds({
             lifecycleState: 'active',
             localSessionId,
+            revokedPeerIds: new Set(),
             planned: undefined,
             accepted: undefined
         })).toEqual([]);
@@ -136,6 +158,7 @@ describe('selectEarlyOnlyDialPeerIds', () => {
         expect([...selectEarlyOnlyDialPeerIds([{
             lifecycleState: 'active',
             localSessionId,
+            revokedPeerIds: new Set(),
             planned: createOverlay({ provenance: 'server', overlayVersion: 3, nextHopSessionIds: ['session-accepted', 'session-planned'] }),
             accepted
         }])]).toEqual(['session-planned']);
@@ -145,6 +168,7 @@ describe('selectEarlyOnlyDialPeerIds', () => {
         expect([...selectEarlyOnlyDialPeerIds([{
             lifecycleState: 'active',
             localSessionId,
+            revokedPeerIds: new Set(),
             planned: createOverlay({ provenance: 'server', overlayVersion: 1, nextHopSessionIds: ['session-accepted', 'session-planned'] }),
             accepted
         }])]).toEqual([]);

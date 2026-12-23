@@ -30,6 +30,11 @@
     "fixedByPullRequest": 882
   },
   {
+    "key": "rtc-with-ws-fallback/two-agent/edge-order-reload",
+    "cause": "Seen on main at a5148bdd0, run 51336451332. A race in the lane's own wait, not in the product, read from the run's events: after its reload the sender waits for the room head it must have applied (sender-reload-head-applied, 30 s), and that wait reads only the events after the cell's first command on the page. The reloaded page applied exactly that head 2.5 s after the reload, 0.7 s before the wait began and before the page's first command of the cell, so the wait could not see it, and the room did not change again. The link was up 2.6 s after the reload. Sixteen such waits in four green runs all passed, one of them (run 51320663724, this cell) by two events. The wait read historyFrom 'cell' (toResettleHead in cell/to-alm-cell-resettled-rest.ts), on every carrier; on a page the cell reloaded it now reads the page's whole history. How often the race is lost is not measured.",
+    "fixedByPullRequest": 1302
+  },
+  {
     "key": "rtc/four-role/subscription-ordered-entry",
     "cause": "The shared publish loop re-sent an ordered publication after 3 s. Each retry minted a further sequence on the track and left the abandoned attempt to a timer's retransmission, which the no-repair wait counted as a repair; over rtc and the fallback carrier the loops also failed to converge, because acknowledgements were admitted after the 3 s observe and each retry added load to the slow lane. Ordered publications are now published once, the wait asserts that no receiver asked a producer for a repair, and only the unordered readiness probes still retry, each attempt observing for 15 s.",
     "fixedByPullRequest": 882
@@ -91,8 +96,8 @@
   },
   {
     "key": "rtc/two-agent/edge-order-late-join",
-    "cause": "Seen on pull request 1265's observation run 51260982843 (job `rtc, two-agent,addressed,same-context`), printed there as `RALLAR_BLACK_BOX_COMMAND_FAILED: no message`. Read from the run's events, the receiver's assert-cancelled-4 expected `cancelled` and read `failed`. The receiver sends message 4 under a hold just before the sender's page reloads and cancels it after the reload. On this run 10.2 s passed between the send and the cancel, and the message's receipt had already ended (`receipt-exhausted`, 3 of 3 retries): its ack timeouts came at 2.3, 4.5, 6.5 and 9.8 s after the send, so part of the budget was charged while the pair had no link. The link formed 1.5 s after the reloaded page began to connect, so this is not checkpoint-recovery's sequence. The cell passes only when the runner reaches the cancel before the receipt's budget ends. Recorded, not changed.",
-    "fixedByPullRequest": null
+    "cause": "Seen on pull request 1265's observation run 51260982843 (job `rtc, two-agent,addressed,same-context`), printed there as `RALLAR_BLACK_BOX_COMMAND_FAILED: no message`. Read from the run's events, the receiver's assert-cancelled-4 expected `cancelled` and read `failed`. The receiver sends message 4 under a hold just before the sender's page reloads and cancels it after the reload. On this run 10.2 s passed between the send and the cancel, and the message's receipt had already ended (`receipt-exhausted`, 3 of 3 retries): its ack timeouts came at 2.3, 4.5, 6.5 and 9.8 s after the send, so part of the budget was charged while the pair had no link. The link formed 1.5 s after the reloaded page began to connect, so this is not checkpoint-recovery's sequence. A deadline that passes while the peer is away is charged as a retry, so the cell read cancelled only where the runner was quick enough. Message 4 is now sent after the reload, still held and before 5, so no deadline of it passes while the peer is away. This is the cause of the one red whose events were read; the key's other reds are matched to it by name alone.",
+    "fixedByPullRequest": 1302
   },
   {
     "key": "ws/four-role/subscription-ordered-entry",

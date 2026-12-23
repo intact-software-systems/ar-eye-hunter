@@ -584,6 +584,23 @@ it('emits typed channel deliveries once per selector, with the roster a room sen
     expect(facade.records.typedUnsubscribeCount).toBe(2);
 });
 
+it('states an ordered delivery\'s sequence on its message event, before the trace pair', async () => {
+    const { runtime } = await loadConnectedMessageRuntime();
+    await sendTypedMessage(runtime, 'handle-1');
+    const wsListener = facade.records.typedWsListeners[0];
+    if (wsListener === undefined) {
+        throw new Error('The typed channel subscription was not recorded.');
+    }
+    const delivered = typedInboundMessage();
+    const ordered = { ...delivered, raw: { ...delivered.raw, ordering: { orderingKey: 'chat', seq: 2 } } };
+
+    await wsListener(ordered.payload, ordered);
+
+    const data = events.find((event) => event.topic === 'rallar.browser.ws.message')?.data;
+    expect(JSON.stringify(data)).toContain(`"seq":2,"traceId":"${delivered.traceId}","corrId":"ws-message-1"}`);
+    await runtime.close();
+});
+
 it.each(['messages.rtc', 'messages.ws'] as const)(
     'subscribes the typed inbound channel at connect over %s so a receiver never has to send',
     async (transport) => {
