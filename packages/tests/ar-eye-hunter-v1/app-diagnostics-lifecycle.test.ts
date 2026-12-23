@@ -334,6 +334,17 @@ describe('AR Eye Hunter page reload', () => {
         expect(app.reload).toHaveBeenCalledTimes(1);
     });
 
+    it.each(['replaced', 'rejoin-failed', 'rejoining'] as const)('does not reload a signalled tab that is %s', async (connectionState) => {
+        const app = openSignalledApp();
+        await app.render(createArenaConnection({ connectionState, roomId: undefined, networkEnabled: false }));
+
+        app.signal();
+        expect(app.reload).not.toHaveBeenCalled();
+
+        await app.render(createArenaConnection());
+        expect(app.reload).toHaveBeenCalledTimes(1);
+    });
+
     it('keeps a signalled page on its match result until its player returns to the tournament bracket', async () => {
         const app = openSignalledApp();
         await app.render(createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete'), tournament }));
@@ -543,6 +554,7 @@ const arenaConnectionDefaults: Omit<ArenaConnection, 'session' | 'rooms' | 'conn
     login: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),
+    reconnect: vi.fn(),
     refreshRooms: vi.fn(),
     changeDirectoryOrder: vi.fn(),
     createArenaRoom: vi.fn(),
@@ -564,6 +576,7 @@ const arenaConnectionDefaults: Omit<ArenaConnection, 'session' | 'rooms' | 'conn
     setRematchReady: vi.fn(),
     startRematch: vi.fn(),
     setRematchDuration: vi.fn(),
+    getArenaSnapshot: () => undefined,
     publishArenaSnapshot: vi.fn()
 };
 

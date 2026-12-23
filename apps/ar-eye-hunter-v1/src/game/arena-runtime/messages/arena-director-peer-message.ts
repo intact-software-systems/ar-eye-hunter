@@ -21,9 +21,9 @@ interface ArenaShotProjectionInput {
 }
 
 export interface ArenaDirectorPeerMessageInput extends ArenaShotProjectionInput {
-    readonly arenaSnapshotRef: RefObject<ArenaSnapshot | undefined>;
+    readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
     readonly roomIdRef: RefObject<string | undefined>;
-    readonly setArenaSnapshot: Dispatch<SetStateAction<ArenaSnapshot | undefined>>;
+    readonly setArenaSnapshot: (snapshot: ArenaSnapshot | undefined) => void;
     readonly setRemotePlayers: Dispatch<SetStateAction<ReadonlyMap<string, RemotePlayer>>>;
 }
 
@@ -103,22 +103,19 @@ function acceptArenaDirectorPoseFrame(
     input.setRemotePlayers((previous) =>
         isCurrent() ? toRemotePlayersWithNewerPoses(previous, poses, nowEpochMs) : previous
     );
-    input.setArenaSnapshot((previous) => {
-        if (!isCurrent() || !previous) {
-            return previous;
-        }
-        const newer = poses.filter((pose) =>
-            isNewerThanHeld(previous.players.find((player) => player.sessionId === pose.sessionId)?.seq, pose.seq)
-        );
-        if (newer.length === 0) {
-            return previous;
-        }
-        const next = toArenaSnapshot(
-            newer.reduce((state, pose) => upsertPlayerPose(state, pose, nowEpochMs), hydrateArenaSnapshot(previous)),
-            previous.roomId ?? input.roomIdRef.current,
-            nowEpochMs
-        );
-        input.arenaSnapshotRef.current = next;
-        return next;
-    });
+    const previous = input.arenaSnapshotRef.current;
+    if (!previous) {
+        return;
+    }
+    const newer = poses.filter((pose) =>
+        isNewerThanHeld(previous.players.find((player) => player.sessionId === pose.sessionId)?.seq, pose.seq)
+    );
+    if (newer.length === 0) {
+        return;
+    }
+    input.setArenaSnapshot(toArenaSnapshot(
+        newer.reduce((state, pose) => upsertPlayerPose(state, pose, nowEpochMs), hydrateArenaSnapshot(previous)),
+        previous.roomId ?? input.roomIdRef.current,
+        nowEpochMs
+    ));
 }
