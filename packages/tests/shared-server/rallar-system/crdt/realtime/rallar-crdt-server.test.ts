@@ -582,7 +582,7 @@ describe('installRallarCrdtWsTopics', () => {
             await router.route(createPeerFrame(typeId, principalDocumentRef), PEER_SOURCE);
             await router.route(createPeerFrame(typeId, appDocumentRef), PEER_SOURCE);
 
-            expect(recording.notices.map((notice) => notice.audience)).toEqual([
+            expect(recording.notices.map((notice) => 'audience' in notice && notice.audience)).toEqual([
                 {
                     mode: 'principal',
                     principalRef: { applicationId: 'rallar-test', workspaceId: 'main', principalId: 'principal-1' },
