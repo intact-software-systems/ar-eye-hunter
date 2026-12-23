@@ -82,6 +82,9 @@ const APPLICATION_EVENT_TRANSACTIONS_TODAY = [
 /** The same cost as `statements()` counts it, with each transaction's BEGIN and COMMIT: 23 + 2 x 5. */
 const APPLICATION_EVENT_STATEMENTS_WITH_BEGIN_AND_COMMIT_TODAY = 33;
 
+/** How long the waiting event is watched behind the handler: 20 s of the 30 s it lives. */
+const APPLICATION_EVENT_WAIT_OBSERVED_MS = 20_000;
+
 /** Longer than the engine's longest idle delay of 3 s: every round an event starts, and one idle round, has run. */
 const EVENT_SETTLED_MS = 5_000;
 
@@ -184,6 +187,47 @@ describe('the WS server relay lane', () => {
         expect(publication.notices.length - before.notices).toBe(1);
         expect(await server.volatile.admissionStore.readDeliverySurface(toReference(event), Date.now()))
             .toBeUndefined();
+    });
+
+    it('baseline of the worker path, beside other instances: an application event waits behind a topic handler that has not returned', async () => {
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const server = await createRelayServer(CLUSTER);
+        const room = new LiveRoom(['sender', 'receiver']);
+        const router = new RallarServerWsRouter(server.runtime.wsQBoxServerService, {
+            grantedTopics: new WsGrantedTopicSet(),
+            nowEpochMs: Date.now,
+            livePublication: createRecordingLiveWsPublication().livePublication,
+            authorizeRoomMessage: (authorization) => room.authorize(authorization)
+        }).install();
+        const held = applicationEvent('held');
+        const waiting = applicationEvent('waiting');
+        const returned = Promise.withResolvers<void>();
+        const handed: string[] = [];
+        router.on({ topicId: APPLICATION_TOPIC_ID }, async (message) => {
+            handed.push(message.raw.id.msgId);
+            if (message.raw.id.msgId === held.id.msgId) {
+                await returned.promise;
+            }
+        });
+        await server.sender.receive(JSON.stringify(held));
+        await vi.advanceTimersByTimeAsync(EVENT_SETTLED_MS);
+        // The router hands an event to its topic's handlers before it writes the recipient's socket.
+        expect(handed).toEqual([held.id.msgId]);
+        expect(server.receiver.sent).toEqual([]);
+
+        await server.sender.receive(JSON.stringify(waiting));
+        await vi.advanceTimersByTimeAsync(APPLICATION_EVENT_WAIT_OBSERVED_MS);
+
+        expect(await server.durable.admissionStore.readDeliverySurface(toReference(waiting), Date.now()))
+            .toMatchObject({ msg: { id: { msgId: waiting.id.msgId } } });
+        expect(handed).toEqual([held.id.msgId]);
+        expect(server.receiver.sent).toEqual([]);
+        returned.resolve();
+        await vi.advanceTimersByTimeAsync(EVENT_SETTLED_MS);
+        expect(server.receiver.sent).toEqual([JSON.stringify(held), JSON.stringify(waiting)]);
     });
 
     it('beside other instances, keeps a signal too large for an inline notice in the shared store', async () => {
