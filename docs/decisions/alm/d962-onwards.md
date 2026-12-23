@@ -9486,8 +9486,8 @@ option texts were the drafted options with their costs. The shortened wording sh
 
 - Date: 2026-12-23
 - Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026; the maintainer
-  can change it. The decision's own condition, a browser case red without the fix and green with it for both players, is
-  met on `main` at b60d54908, which holds #1248: see the last form of the case below.
+  can change it. The decision's own condition, a browser case red without the fix and green with it for both players, was
+  met on `main` at b60d54908. Later changes on `main` removed most of the fault; what is left is in its own point below.
 - Other entries: D1158 and D1165 (a page that returns by itself after its connection ends, #1246; both stand).
 - Question, as the implementing session put it to the orchestrator: a page that reconnects after its clock ends comes
   back without AR Eye's game lanes; which fix?
@@ -9567,6 +9567,26 @@ option texts were the drafted options with their costs. The shortened wording sh
     whose place the guest also learns from the director's own page. More than one place in either kind of frame: green for
     the director, red for the guest (one place; that run kept no record of its frames), green for both with #1248, red for
     both on `main`.
+- What later changes on `main` left of the fault, measured by this session on 2026-12-23 without the fix. #1263 keeps the
+  rooms of a page whose clock ended, so the room entry no longer connects first; since #1264 the game sends no position
+  once the server's time is unknown. Lost input, of all returns; every browser run in software-drawn Chromium:
+
+  | Return                                                         | Before #1263 (ce1a85923) | f8f60d4e3, with #1263         | 85f034545, with #1264 too      |
+  | -------------------------------------------------------------- | ------------------------ | ----------------------------- | ------------------------------ |
+  | The clock moved on by 10 minutes, page online                  | 4 of 4                   | 0 of 10                       | not run in this form           |
+  | Tab hidden, then shown                                         | 0 of 4                   | 0 of 6                        | not run                        |
+  | Network cut, for 40 s or until the page notices its end        | not run                  | 0 of 26                       | not run                        |
+  | Page reloaded                                                  | not run                  | 0 of 4                        | not run                        |
+  | Server gone about 20 s, and back as the page starts to connect | not run                  | guest 7 of 7, director 0 of 5 | guest 1 of 10, director 0 of 4 |
+
+  With the fix, on f8f60d4e3, the last row was 0 of 5 for the guest and 0 of 5 for the director; in 4 of those 10 an
+  operation connected first, with the six lanes. In every red run whose call path was recorded, 3 of them, the first
+  caller was the game's own position send. The one on 85f034545 passed the check of #1264 and found the clock ended just
+  after it, inside `connect()`. So the fault is rare on `main` now; it did not heal in the 90 s that were watched. The
+  probe that brings the server back at that moment stood in a scratch tree and is not in the repository.
+- What guards it: the unit test, in which a send connects before `start`; without the fix it fails on 85f034545, the
+  second connection having no lanes. The two browser cases no longer fail without the fix on `main` since #1263 (1 run
+  each). They stay as the only cases that show a returned player's input arrive.
 - Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-rallar-defaults.ts` (`ARENA_RALLAR_DEFAULTS`);
   `packages/tests/ar-eye-hunter-v1/arena-rallar-defaults.test.ts`,
   `tests/playwright/ar-eye-hunter/disconnected-tab.spec.ts`,
