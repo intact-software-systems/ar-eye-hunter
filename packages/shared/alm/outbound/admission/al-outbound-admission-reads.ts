@@ -134,15 +134,10 @@ import {
 import { readALOutboundStoredSends } from './sequencing/read-al-outbound-stored-sends.ts';
 import { isALOutboundSequencedRoomSend } from './sequencing/to-al-outbound-minting-plan.ts';
 import {
-    AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT,
     isALOutboundCarrierSendAwaited,
     isALOutboundSequenceSkippingHead,
-    resolveALOutboundCarrierPriorSeq,
     resolveALOutboundSentPriorSeqs,
-    toALOutboundCarrierSendState,
-    toALOutboundOriginOrdering,
-    type ALOutboundCarrierPriorWalk,
-    type ALOutboundCarrierSendState
+    toALOutboundOriginOrdering
 } from './sequencing/to-al-outbound-origin-ordering.ts';
 import {
     toALOutboundSentPositionPriors,
@@ -862,9 +857,9 @@ export class ALOutboundAdmissionReads<TPrepared> {
             this.listTrackSequences(session, namespace, trackKey)
         ]);
         const sentPriorSeqs = resolveALOutboundSentPriorSeqs(plan.msg, recordedPositions);
-        const [carrierOriginRecords, carrierPriorWalk] = await Promise.all([
+        const [carrierOriginRecords, carrierPriorSeq] = await Promise.all([
             this.readCarrierOriginRecords(session, carrierSequences, Object.values(sentPriorSeqs)),
-            this.readCarrierPriorWalk(session, carrierSequences.filter((indexed) => indexed.seq < seq))
+            this.readHighestAwaitedSeq(session, carrierSequences.filter((indexed) => indexed.seq < seq))
         ]);
         const ordering = toALOutboundOriginOrdering({
             msg: plan.msg,
@@ -873,40 +868,38 @@ export class ALOutboundAdmissionReads<TPrepared> {
             recordingSeqs: recordingSequences.map((indexed) => indexed.seq),
             carrierSeqs: carrierSequences.map((indexed) => indexed.seq),
             carrierOriginRecords,
-            carrierPriorWalk
+            carrierPriorSeq
         });
         return { ...plan, msg: { ...plan.msg, ordering } };
     }
 
     /**
-     * The state of this pair's listed sequences, read from the highest down to the first the server may still be
-     * waiting for and at most `AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT` of them; the sequences below are not read. A
-     * send's supersedence is read only when its sent row has not ended and names a key, and its receipt row only when
-     * it is servable and tracks a receipt, so an unreceipted send under no supersedence key costs its sent row alone.
+     * The highest of this pair's listed sequences the server may still be waiting for, `0` for none; the sequences below
+     * it are not read. A send's supersedence is read only when its sent row has not ended and names a key, and its
+     * receipt row only when it is servable and tracks a receipt. Once a send is read superseded, the key's latest value
+     * lies above it, so a lower send of that key is superseded too and costs its sent row alone.
      */
-    private async readCarrierPriorWalk(
+    private async readHighestAwaitedSeq(
         session: ALAdmissionReadSession,
         carrierSequences: readonly ALOrderingIndexedSequence[]
-    ): Promise<ALOutboundCarrierPriorWalk> {
-        const states: ALOutboundCarrierSendState[] = [];
-        const walked = carrierSequences.toReversed().slice(0, AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT);
-        for (const { seq, msgId } of walked) {
+    ): Promise<number> {
+        const supersededKeys = new Set<string>();
+        for (const { seq, msgId } of carrierSequences.toReversed()) {
             const stored = await this.readStoredMessage(session, msgId);
-            const superseded = await this.isCarrierSendSuperseded(session, msgId, stored);
+            const key = stored?.supersedenceKey;
+            const superseded = key !== undefined &&
+                (supersededKeys.has(key) || await this.isCarrierSendSuperseded(session, msgId, stored));
+            if (superseded) {
+                supersededKeys.add(key);
+            }
             const receipt = stored === undefined || stored.ended || superseded || stored.policy.ackTracking === null
                 ? undefined
                 : await this.readReceiptState(session, { originPeerId: stored.reference.senderId, msgId });
-            const state = toALOutboundCarrierSendState({ seq, stored, superseded, receipt });
-            states.push(state);
-            if (isALOutboundCarrierSendAwaited(state)) {
-                break;
+            if (isALOutboundCarrierSendAwaited({ stored, superseded, receipt })) {
+                return seq;
             }
         }
-        return {
-            sends: states,
-            capped: carrierSequences.length > AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT &&
-                !states.some(isALOutboundCarrierSendAwaited)
-        };
+        return 0;
     }
 
     /**
@@ -939,8 +932,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
             return stated;
         }
         const sequences = await this.listOrderingMessages(session, trackKey);
-        const walk = await this.readCarrierPriorWalk(session, sequences.filter((indexed) => indexed.seq <= stated));
-        return resolveALOutboundCarrierPriorSeq(walk);
+        return await this.readHighestAwaitedSeq(session, sequences.filter((indexed) => indexed.seq <= stated));
     }
 
     /** The origin record this pair's copy of each named sequence stated; a copy no longer held states none. */

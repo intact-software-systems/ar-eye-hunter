@@ -24,6 +24,7 @@ import type {
     DrawingSeat,
     DrawingState
 } from '../drawing/drawing-model.ts';
+import { requestWithAnswerLimit } from './request-with-answer-limit.ts';
 import type { WorkshopRound } from './workshop-round.ts';
 
 export namespace WorkshopDrawing {
@@ -78,7 +79,9 @@ export class WorkshopDrawing {
     /** Reads the room's checkpoint again; one this build cannot restore is answered and the drawing kept. */
     async refresh(): Promise<Either<DrawingCheckpointRejection, DrawingState>> {
         const { rooms, roomRef, signal } = this.dependencies;
-        return this.setCheckpoint(await rooms.readCheckpoint(roomRef, { signal }));
+        return this.setCheckpoint(
+            await requestWithAnswerLimit(signal, (limited) => rooms.readCheckpoint(roomRef, { signal: limited }))
+        );
     }
 
     /** Starts a round on a fresh drawing; the host advances its round only on a right. */
@@ -111,15 +114,15 @@ export class WorkshopDrawing {
     private async writeCheckpoint(next: DrawingState): Promise<Either<WorkshopDrawing.Rejection, DrawingState>> {
         const { rooms, roomRef, signal } = this.dependencies;
         const expectedRevision = this.revision;
+        const save = { expectedDirectorEpoch: this.director.epoch, expectedRevision, value: toDrawingCheckpoint(next) };
         let saved: RoomCheckpoint;
         try {
-            saved = await rooms.saveCheckpoint({
-                room: roomRef,
+            // A save is never retried: a lost reply is recovered by reading the checkpoint back.
+            const requestId = crypto.randomUUID();
+            saved = await requestWithAnswerLimit(
                 signal,
-                // A save is never retried: a lost reply is recovered by reading the checkpoint back.
-                requestId: crypto.randomUUID(),
-                save: { expectedDirectorEpoch: this.director.epoch, expectedRevision, value: toDrawingCheckpoint(next) }
-            });
+                (limited) => rooms.saveCheckpoint({ room: roomRef, signal: limited, requestId, save })
+            );
         }
         catch (error) {
             if (error instanceof ApiHttpError && error.mutationFailure?.code === 'room-director-changed') {
