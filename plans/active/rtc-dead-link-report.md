@@ -6,8 +6,7 @@ report a dead neighbour at once. The server then stops using the reported player
 stays in the room and keeps receiving.
 
 Ruled by the maintainer on 2026-12-23 (D1225): "Build it for 1.0 (Recommended)". Slices 1, this design, 2, the
-planning rule, 3, the report on the server, and 4, the report in the plan, are done. No page sends a report yet, so no
-room is planned differently.
+planning rule, 3, the report on the server, 4, the report in the plan, and 5, the page, are done.
 
 ## What was measured
 
@@ -92,26 +91,95 @@ With two needed, one liar could do nothing, but two together still could.
 ### Which links a page reports
 
 1. A lane to a neighbour that closed, or an open connection that was removed, and that stayed so for a second.
-2. A neighbour in the accepted layout whose lane has not opened within a set time. The last column shows why: after a
-   first new layout, a page can be next to another player who is gone, whose lane never opens and so never closes. The
-   time is chosen in slice 5 from measured opening times.
+2. A neighbour in the accepted layout whose lane has not opened 10 s after the layout named it. The last column shows
+   why: after a first new layout, a page can be next to another player who is gone, whose lane never opens and so never
+   closes. "How long a lane takes to open" gives the measurement.
+
+The page finds both by comparing its accepted layout with the lanes that are open, at every layout, every lane that
+opens or closes, every removed connection, and when a time is due. It does not depend on hearing the close, so a
+connection that the page drops first is reported too.
+
+It reports nothing for a neighbour the layout dropped, for a connection it closed itself, in a room without rtc, or as a
+guest. A page that ends stops its timer before it closes its connections.
 
 The server accepts a report when the sender is the reporter, both sessions are live in the room, and the stored layout
 or the one just before it names them as neighbours. The one before it is needed because both ends of a cut link report,
 and the first report can already have changed the layout.
+
+### How long a lane takes to open
+
+Local browsers, three API processes on PostgreSQL, rooms of 3, 8 and 15 players. In each of eight rounds a run, one page
+reloads, one player leaves and one joins. The time is from the layout that names the neighbour to the open lane, in ms;
+a lane that is open already counts as 0. The loaded machine ran 12 busy processes, and 30 in one more run with 15 players.
+
+| Case                  | Normal: lanes, median, p90, longest | Loaded: lanes, median, p90, longest |
+| --------------------- | ----------------------------------- | ----------------------------------- |
+| The player joined     | 100, 0, 83, 680                     | 145, 20, 125, 340                   |
+| The layout changed    | 87, 19, 680, 916                    | 166, 56, 282, 790                   |
+| The page was reloaded | 35, 0, 53, 84                       | 44, 26, 116, 278                    |
+
+The time is 10 s: about ten times the longest one here. The margin is for real networks and relay servers, which are not
+measured. A shorter time would report slow lanes; a longer one leaves a player behind a dead neighbour for longer.
+
+One case is slower. A player whose server connection had been down for 10 s came back, and a later layout gave it new
+neighbours: in one run without reports these lanes opened after 15.1 s, and everyone behind them missed updates until
+then. The page reports such a lane after 10 s, which ended the gap after 10.5 s in each of two runs. Why the lanes take
+that long is not known; it happens without the report too.
+
+### A page that loses its connection to the server
+
+While a page has no connection to the server, the others close their lanes to it for a good reason. So it watches nothing
+then, and when it is back every lane that is not open counts as just named: it has the 10 s to open. The price is that a
+link that is really dead is reported up to 10 s after the return instead of after 1 s.
+
+A report sent before the loss may not have arrived. If the link is still dead after the return, the page sends it again
+under the same id.
+
+In two real runs, relays with players behind them lost their server connection seven times, for 0.5 to 18 s. No page
+reported anything at the drop or at the return. The only reports, two in one run and four in the other, came 33 and 45 s
+after a return and were about the slow lanes above.
 
 ### What a page does while the link stays dead
 
 The page gets no answer, so it cannot tell a refusal from an acceptance. One rule covers both:
 
 - **As long as the link is dead and the page's layout still names the player as its neighbour, the page reports it again
-  under a new id, at the earliest 150 s after its last report of this player**, plus a margin for the way to the
-  server. An accepted report has then ended, so one link never holds two places. A place that was taken when the report
+  under a new id, at the earliest 150 s after its last report of this player**, plus 15 s for the way to the
+  server. The message expires after those 15 s, so the earlier report cannot arrive later than that. An accepted report has then ended, so one link never holds two places. A place that was taken when the report
   was refused is free again by then too, unless another report of the same user took it.
 - **A message that the page only sends again**, because it may not have arrived, keeps its id.
 
 The price: a true report that was refused waits up to 150 s for its next chance. An answer to the page would shorten
 that, for one more message with every report.
+
+### A player who vanished is reported by one page after another
+
+A vanished player is hung on someone who did not report it. That lane never opens, so this page reports it after 10 s,
+and the player moves on, until the server closes its session.
+
+One real run, 15 players, a relay with 13 players behind it vanished without a word: its two neighbours reported it after
+16.6 and 17.7 s, which ended the gap for everyone. Seven more players reported it, one every 10 s, until its session was
+closed after 92 s: nine places and nine layouts. Without the report the 13 players missed 90 s. Nobody sent more than one
+report, so every user kept two places.
+
+With five of 15 vanished at once: 29 reports and 22 layouts. Nobody who was still there missed an update after 18 s.
+Several users had all three places taken.
+
+A simulation of the planning step, 200 rooms a case, with a healthy link cut 60 s after the players vanished, shows how
+often neither end of that link had a free place:
+
+| Players, vanished | No rule: tree, mesh | The page keeps one place free: tree, mesh | The server refuses a third report of one player: tree, mesh |
+| ----------------- | ------------------- | ----------------------------------------- | ----------------------------------------------------------- |
+| 8, 15 or 30, one  | 0, 0 %              | not needed                                | not needed                                                  |
+| 8, three          | 92, 100 %           | 0, 0.5 %                                  | 0, 0.5 %                                                    |
+| 15, five          | 13.5, 15 %          | 0, 2 %                                    | 2.5, 2 %                                                    |
+| 30, ten           | 13, 8 %             | 1, 1 %                                    | 4, 2 %                                                      |
+
+So one vanished player exhausts nothing. A third of the room at once does. The simplest rule on the page would be: do not
+report a lane that never opened when two of the user's own reports still count. Its price is in trees: a player hung
+behind a vanished one can then not say so. The room was not whole again within 60 s in 1, 14 and 37 of 200 rooms, against
+0, 3 and 5 without the rule. The server rule costs less (0, 3 and 2 of 200). Neither is built: which one, or none, is
+open.
 
 ### Guests
 
@@ -262,7 +330,10 @@ reported all others, nobody else is left, and all of them hang on the liar itsel
   report are not measured. 30 players may be too many for one machine; then the page will say so.
 - The simulation covers the planning step only, not the time the reports take.
 - `leaseMs` can be configured above 150 s. Then a report can end before the vanished page does.
-- Hosted machines are not covered.
+- Hosted machines are not covered, and neither are opening times over a real network or a relay server.
+- Whether to limit the reports about vanished players ("A player who vanished is reported by one page after another").
+- Why lanes to a player who lost its server connection for 10 s take 15 s to open later.
+- How to end the 7.5 s gap of one of the two cut players (slice 5, 3 of 14 runs).
 
 ## What the server writes for a report
 
@@ -369,12 +440,12 @@ Each starts with a failing test, and each is reviewed before the next.
    reason, and the links that come back. Two servers at once are tested on PostgreSQL. The recipe shows the start from
    outside. The end is tested below the API, because 150 s are too long for a recipe; its new layout was seen once through the real
    server, in the run that was counted above.
-5. **The page:** the two cases it reports, and the repeated report ("What a page does while the link stays dead"). Two
-   questions must be settled here:
-   - A player who vanished can be hung on someone who did not report it. That lane never opens, so this player reports it
-     too, and it moves on: one report place and one new layout each time, until its session is closed.
-   - A relay that loses only its connection to the server, and is back within seconds, has just had its old lanes closed
-     for a good reason. They must not be reported as dead.
+5. **The page**, done: the two cases it reports, the repeated report, and both questions, answered above. One link cut
+   for 40 s with 15 players: without the report, two runs, the 5 and 8 players behind it missed 60 s. With it, 14 runs, both ends
+   reported after 1.0 s, the new layouts came after 1.3 to 1.9 s, and the last missed update was sent after 1.0 to 1.9 s.
+   In 3 of the 14 runs one of the two cut players, and nobody else, missed updates until 9 s. There the two reports gave two layouts 0.2 to 0.4 s apart, and that player never took the first. The trace of one run shows the rest: a neighbour that
+   it had only in the first layout still sends to it for the 7.5 s in which pages also forward by a replaced layout, and names it as
+   served. So its real neighbour skips it, while nothing arrives. The fault is in the forwarding, not in the report.
 6. **The stopping server.** After slice 5, because it relies on the reports.
 7. **The figures**, in the final form and before the merge (D1227), three runs each:
    - recovery times in rooms of 8, 15 and 30 players, tree, and mesh and star where they apply: a cut link, a clean stop,
