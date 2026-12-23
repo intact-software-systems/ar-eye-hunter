@@ -409,6 +409,10 @@ for (const restrictedBy of ['allowlist', 'rate'] as const) {
             const root = service.snapshotRun('run-1')?.results.find((result) => result.commandId === 'sender-root');
             expect(root?.error?.details).toMatchObject({
                 code: 'RALLAR_BLACK_BOX_RECIPE_FAILED',
+                details: {
+                    code: 'RALLAR_BLACK_BOX_RECIPE_FAILED',
+                    message: 'Recipe failed at command receiver-ready.'
+                },
                 cleanupFailure: restrictedBy === 'allowlist'
                     ? { code: 'command-kind-not-allowed', message: 'Command kind is not allowed: recipe.cancel.' }
                     : { code: 'command-rate-limited', message: 'Command rate limit exceeded.' }
