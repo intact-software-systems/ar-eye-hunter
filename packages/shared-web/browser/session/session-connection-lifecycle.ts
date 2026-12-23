@@ -115,6 +115,7 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
     }
 
     public disconnect(): Promise<void> {
+        this.input.lifecycle.disconnectRequested();
         if (this.disconnectPromise) {
             return this.disconnectPromise;
         }

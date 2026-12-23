@@ -93,6 +93,24 @@ and it has no status list.
   `api-v1-medium-scale-gate.yml`) wait 30 s for the managed API's startup
   marker (`packages/shared-test/black-box-runner/managed-api/api-v1-managed-api-readiness.mts`),
   which a cold Bun cache can outlast (#728).
+- "API v1 formation-large Postgres" fails now and then in
+  `api-v1-idempotency-contract.json`, step `assertDifferentAdminPruneEvidence`
+  (runs 50476989670, 51187495496, 51235025077 and 51242172584 of 19 to 23
+  December, three branches). Three API processes get different prune requests
+  under one request id; one wins, and the step checks that it ran once and left
+  one or two APP_OUTBOX rows. A prune writes one row for each page of expired
+  rows, so the count also depends on what the group-formation recipes before it
+  left behind. In the last two runs the extra pages were nearly all
+  `runtime-state`. Those runs had faster runners (`churn-large` in 140 and 144 s,
+  155 to 169 s in five runs whose formation recipes passed); that the speed
+  decides it is an inference. The step should check the winner without counting
+  pages of other recipes' rows.
+- "API v1 formation-large Postgres" failed once (run 51245534943, 23 December) in
+  `api-v1-group-formation-managed-burst-medium.json`. Step
+  `managerPlansPublication` takes the first layout whose state is `active`. In
+  that run it covered 19 of the 20 sessions, so the later RTT steps that look up
+  client 19 failed. The step should wait for a layout that covers every joined
+  session; the large recipe reads its layout the same way.
 - ALM persistence outcomes the QoS plan keeps outcome-shaped
   (`playground/alm/alm-qos-product-plan.md` §7.6): a durable owner hosted in a
   worker; a per-message persistence barrier; the Temporal polyfill leaving the
@@ -559,10 +577,7 @@ and it has no status list.
   and the `granted-rtc` cells (S2-ii, D505; S3, D521): the cells name each
   role's principal, which a static hosted manifest cannot, so today only the
   local lane runs them.
-- The reopened socket's presence limits (S4-ii, D531): the page restores
-  presence only in its current, explicitly selected room (#785's
-  `SelectedRoomRecovery`), so a retained room it has not selected keeps the
-  closed presence after a reconnect until the page enters it again; and the room
+- The reopened socket's presence limits (S4-ii, D531): the room
   presence connect (`connectPresence`) is refused once its socket's close is
   recorded (D793: a connect the generation policy admits that names the
   generation the session's group close high-water row records is `inactive`
@@ -1562,6 +1577,11 @@ and it has no status list.
   not on `main`: no reader in the repository, +0.7 KiB in each bundle. Their
   code and tests are on #1215 at `df1fa4f2ff` and `ba84154c61`. Reopens with
   D1129.
+- A Grumpy Town test waits at most one second:
+  `packages/tests/grumpy-town/open-guest-invitation-activation-failure.test.ts`
+  uses `vi.waitFor` with its default limit. It failed once in a whole unit run
+  while other suites used the machine, and passed 3 of 3 alone. Give it a limit
+  that a busy runner meets.
 - Rate limit answers outside room entry, left as they are by #1258. By reading,
   not measured, except the presence restore.
   - These 429 answers state the whole window in `Retry-After`, where a bucket
@@ -1609,3 +1629,13 @@ and it has no status list.
   expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
   was not traced. A repair keeps the row's existing end on a rewrite, and starts
   with a red test.
+- Grumpy Town pauses for the players who stayed when an absent one returns.
+  After the old host's outage ended, the other two pages showed "Connection
+  paused" for 6.2 to 7.8 s at the longest (4 of 4 runs on `main` 2eb95672d, 25 s
+  watched from the network's return, three software-rendered pages on one
+  machine, 2026-12-23). With #1263 it was 3.4 to 3.9 s in three runs and 7.4 s
+  in one. In some runs a page that stayed briefly read a roster without one
+  member just before it paused. The cause was not looked for. The browser case
+  `online-host-loss.spec.ts` also misses its 14.5 s limit for a new host on this
+  machine: 3 of 8 runs on `main`, 2 of 8 with #1263, mean 14.2 and 14.0 s. No CI
+  job runs it.
