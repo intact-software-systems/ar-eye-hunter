@@ -504,6 +504,10 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: Browser sessions; live publications on both carriers.
   - Removed by: Nothing planned for 1.0. A lane per room is decided with RallarActor, after 1.0.
   - Source: `toALPublicationLaneKey` in [`to-al-publication-stream-key.ts`](../packages/shared/al-contracts/publication/to-al-publication-stream-key.ts), which keys a lane by topic and message type. Ruled 2026-12-02: "Stated limit (Recommended)".
+- **Stated; not ruled.** On a page whose main thread is busy, the last value of a live stream can end `expired` and never be sent. A value staged before its channel's boundary, with none staged after it (a stream's last value, or one the drain budget deferred), waits for the session's queue-engine round, which also waits for the storage checks of other queues and can outlast the value's 1 s lifetime. A stream that keeps publishing more often than its values' lifetime is not affected. Do not carry a final state in a live value alone.
+  - Applies to: Browser sessions; live publications on every carrier.
+  - Removed by: Nothing planned.
+  - Source: `ALOutboundPublicationStage` in [`al-outbound-publication-stage.ts`](../packages/shared/alm/outbound/publication/al-outbound-publication-stage.ts); [D1248](decisions/alm/d962-onwards.md#d1248).
 - **Stated limit for 1.0.** The WS server's live resend holds at most 4,096 scheduled messages a process and 128 an origin session, and republishes at most 50 a second (up to 100 in the first second after idle). A send past either bound is not resent. The schedule holds about 5 to 7 MiB a process at most.
   - Applies to: `ws`; API-v1 in `postgres` pub/sub mode.
   - Removed by: Nothing planned.
