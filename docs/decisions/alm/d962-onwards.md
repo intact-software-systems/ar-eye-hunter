@@ -9381,6 +9381,56 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it.
 
+### D1195
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1159 and D1160, on the WS server's ordering and the limits page; neither rules this.
+- Question: "the server can admit message 2 before 1, asks for 1, and both arrive once and in order; the cell fails on the asking."
+- Options, word for word as put:
+  - (a) "Allow a request that names a message really sent, if it is answered and both arrive once and
+    in order (my recommendation: it tests what the user gets)."
+  - (b) "Send the messages one after the other's admission. Drawback: the cell sends them together on
+    purpose, so a slow machine cannot refill the bucket (2 a second) before the third, which must be
+    refused. Spacing them can make that refusal fail to come."
+  - (c) "Keep it strict: nothing changes and a rare red gate stays."
+- Decision: (a), by the orchestrating session under the maintainer's delegation of 22 December; the
+  maintainer can change it. It is for the conformance cell `ordered-track-rate`, on its three carriers.
+- Clarified by the same session, 2026-12-23: "a gap request is answered when a resend was committed, or
+  when the sender skipped it because the original had arrived (proved by the receiver's confirmation,
+  not by the sender's assumption). It must still fail when nothing was resent and nothing arrived, so
+  keep one test for that. The receiver's once-and-in-order check stays."
+- What the cell now claims: the sender admits no gap NACK about the track, or only ones that ask for
+  sequences 1 and 2, with one admitted `committed`, a repair of the cell's type dispatched, and both
+  sends that may be asked for ended `acknowledged` by the hop that asked; the receiver reads exactly
+  three copies, at sequences 1, 2 and 3 in arrival order, and omits nothing. A request for a message
+  never sent, a request with no repair, a skipped repair of a message nobody confirmed, a duplicate and
+  a wrong order each fail it. Until now the cell did not read the arrivals' order.
+- Why the repair's own commit is not claimed: when the original 1 arrives before the repair runs, its
+  ACK has ended the message and the commit is `not-attempted`. An expired message and one without a
+  route state the same, so the acknowledgement decides. It is asked after a committed resend too.
+- Not proved by the cell: which message a repair was for, or that the request rather than a timer raised
+  it. Over `ws` the acknowledgement is the WS server's, the hop that asked; that the receiving page got
+  the message is that page's own claim.
+- Reason, as the option gives it: it tests what the user gets.
+- Evidence: 40 local runs on `main` and 40 on #1245, over `ws` on PostgreSQL, held 0 requests. Hosted,
+  1 failure, at #1245's a0e7809b3, against 40 older jobs that passed, in an incomplete listing. That
+  job's own cause is inferred, not observed.
+- Evidence with the server made to hold message 1 until it had admitted 2, the real cell over `ws` in
+  browsers. With a long hold (the resend arrives first) the old rule failed 2 of 2 at the job's own
+  step, `sender-no-gap-nack`. With holds of 0, 20 and 60 ms (the original arrives first) a rule that
+  asks for a committed repair failed 5 of 6, and this rule passed 9 of 9.
+- Evidence with the receiving page made to hold message 1 the same way, over RTC, with holds of 0, 20
+  and 60 ms: the page asked for 1 in every run. This rule passed 9 of 9 over `rtc` and 9 of 9 over
+  `rtc-with-ws-fallback`; the old rule failed 3 of 3 on each, at `sender-no-gap-nack`. The hooks are
+  not kept.
+- Code and tests: `nackMissingFromSeq` and `nackMissingThroughSeq` on the `control-admission` event,
+  `seq` on a received copy, `toAnsweredGapRequestCommands`
+  (`conformance/alm/alm-conformance-repair-waits.ts`) and the cell;
+  `packages/tests/shared-test/alm-conformance-ordered-track-rate-gap-request.test.ts` runs the cell's
+  claims on each case.
+- Source: the orchestrating session's question and answer of 2026-12-23; #1233, #1245.
+
 ### D1165
 
 - Date: 2026-12-22

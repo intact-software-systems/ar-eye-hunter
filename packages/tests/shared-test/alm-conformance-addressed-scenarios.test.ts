@@ -394,13 +394,15 @@ describe('the addressed-send family (C11)', () => {
                 ...['messages.observe', 'assert', 'assert', 'assert', 'assert'],
                 'wait:diagnostic:absent',
                 ...['messages.send', 'messages.observe', 'assert'],
-                'wait:diagnostic:absent'
+                ...['wait:diagnostic:absent', 'wait:diagnostic:absent'],
+                ...['messages.observe', 'messages.observe', 'parallel', 'assert']
             ]);
             expect(assertionsOf(scenario.sender), carrier).toEqual([
                 ADMITTED,
                 ADMITTED,
                 ...REFUSED_AT_THE_BOUND('ordered-track-rate').slice(1),
-                ADMITTED
+                ADMITTED,
+                'failed equals 1'
             ]);
             // The burst: one parallel group per send, so no admission commit stands between the three charges.
             const burst = body[0];
@@ -413,15 +415,23 @@ describe('the addressed-send family (C11)', () => {
                 undefined,
                 { marker: 'ordered-track-rate', carrier, index }
             ]));
-            // One refill at the shipped figures, 500 ms, and a margin, before the fourth send; then no gap NACK.
+            // One refill at the shipped figures, 500 ms, and a margin, before the fourth send. What the sender then claims of
+            // a gap request, and the receiver of its arrivals' order, `alm-conformance-ordered-track-rate-gap-request.test.ts`
+            // executes.
             expect(body[10], carrier).toMatchObject({
                 commandId: `alm-${carrier}-ordered-track-rate-sender-ordered-track-refill-refused`,
                 timeoutMs: 600
             });
             expect(body[11], carrier).toMatchObject({ orderingKey: `alm-${carrier}-ordered-track-rate`, payload: { index: 4 } });
-            expect(body.at(-1), carrier).toMatchObject({ match: { contains: `"nackReason":"gap","nackOrderingKey":"alm-${carrier}-ordered-track-rate:` } });
-            expect(bodyOf(scenario.receiver).map(shapeOf), carrier).toEqual(['received:3', 'received:4:absent', 'wait:diagnostic:absent']);
-            // The two burst sends mint in commit order, so the receiver claims no order of their indexes.
+            expect(bodyOf(scenario.receiver).map(shapeOf), carrier).toEqual([
+                'received:3',
+                'received:4:absent',
+                'assert',
+                'assert',
+                'assert',
+                'wait:diagnostic:absent'
+            ]);
+            // The two burst sends mint in commit order, so the receiver claims the order of their sequences, not indexes.
             expect(bodyOf(scenario.receiver)[0], carrier).not.toHaveProperty('ascendingBy');
         }
     });

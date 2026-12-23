@@ -1,14 +1,20 @@
 import { AL_CONTROL_REPAIR_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 
-import type { RallarBlackBoxTestWaitCommand } from '../../rallar-black-box-test-contracts.ts';
+import type {
+    RallarBlackBoxTestCommand,
+    RallarBlackBoxTestWaitCommand,
+    RallarBlackBoxTestWaitMatch
+} from '../../rallar-black-box-test-contracts.ts';
 
 import {
     ALM_OUTBOUND_DIAGNOSTICS_TOPIC,
     toDiagnosticWait,
     toSentMsgIdReference
 } from './alm-conformance-diagnostic-waits.ts';
+import { toObserveCommand, toResultAssertion } from './alm-conformance-message-commands.ts';
 import type { AlmConformanceMessageStepInput, AlmConformanceStepInput } from './alm-conformance-scenario-definition.ts';
 import { toScenarioTypeId } from './alm-conformance-step-identities.ts';
+import { toOneOutcomeCommands } from './poll/to-one-outcome-commands.ts';
 
 interface AlmConformanceGapNackWaitInput {
     readonly step: AlmConformanceStepInput;
@@ -16,6 +22,16 @@ interface AlmConformanceGapNackWaitInput {
     /** The tracks' ordering key; a NACK names a track `<ordering key>:<sender peer id>`, unknown when authored. */
     readonly orderingKey: string;
     readonly absent: boolean;
+}
+
+interface AlmConformanceAnsweredGapRequestInput {
+    readonly step: AlmConformanceStepInput;
+    readonly orderingKey: string;
+    /**
+     * The sends a gap NACK may ask for, by index: every one that has another sent after it. They hold the track's first
+     * sequences, from 1 to their count, in either order.
+     */
+    readonly askableIndexes: readonly number[];
 }
 
 /**
@@ -75,6 +91,74 @@ export function toGapNackWait(
         contains: `"nackReason":"gap","nackOrderingKey":"${orderingKey}:`,
         absent
     });
+}
+
+/**
+ * A hop may admit a later sequence of the track before an earlier one that is still on its way, and ask for the
+ * earlier. The page passes in one of two ways. Either no gap NACK about the track reached it, or every one asked only
+ * for the sequences of `askableIndexes`, one was admitted `committed`, the origin dispatched a repair of the cell's
+ * type, and every send that may be asked for ended `acknowledged`: the hop that asked confirmed it.
+ *
+ * A NACK that asks for any other sequence fails whatever the origin made of it, so a request for a message never sent
+ * does. The first wait listens one window; the rest read the cell's history, that window included. The repair's own
+ * commit is not claimed: when the original arrives before the repair runs, its ACK has ended the message and the commit
+ * is `not-attempted`, which a message that expired or had no route states too; the acknowledgements tell them apart.
+ * The repair's event names neither its sequence nor what raised it: that the asked message arrived, once and in order,
+ * is the receiver's claim. The sends' ends are observed before the branches, which read what the observations returned.
+ */
+export function toAnsweredGapRequestCommands(
+    { step, orderingKey, askableIndexes }: AlmConformanceAnsweredGapRequestInput
+): readonly RallarBlackBoxTestCommand[] {
+    const toNoGapNackWait = (name: string) => toGapNackWait({ step, name, orderingKey, absent: true });
+    const answer = toDiagnosticWait({
+        step,
+        name: 'gap-request-repair-dispatch',
+        topic: ALM_OUTBOUND_DIAGNOSTICS_TOPIC,
+        historyFrom: 'cell',
+        contains: toRepairDispatchText(step),
+        payloadFields: { 'data.kind': 'commit-phases' }
+    });
+    const admitted = toGapNackWait({ step, name: 'gap-request-admitted', orderingKey, absent: false });
+    return [
+        toWaitMatching(toNoGapNackWait('no-gap-request-past-the-sent'), {
+            payloadMinimums: { 'data.nackMissingThroughSeq': askableIndexes.length + 1 }
+        }),
+        {
+            ...toWaitMatching(toNoGapNackWait('no-gap-request-below-the-first'), {
+                payloadFields: { 'data.nackMissingFromSeq': 0 }
+            }),
+            timeoutMs: 0
+        },
+        ...askableIndexes.map((index) => toObserveCommand({ ...step, index, state: 'acknowledged' })),
+        ...toOneOutcomeCommands(step, 'gap-request-outcome', [
+            { name: 'gap-request-none', commands: [{ ...toNoGapNackWait('no-gap-nack'), timeoutMs: 0 }] },
+            {
+                name: 'gap-request-answered',
+                commands: [
+                    { ...toWaitMatching(admitted, { payloadFields: { 'data.outcome': 'committed' } }), timeoutMs: 0 },
+                    { ...answer, timeoutMs: step.input.deadlineMs },
+                    ...askableIndexes.map((index) =>
+                        toResultAssertion({
+                            step,
+                            name: `assert-acknowledged-${index}`,
+                            resultName: `observe-acknowledged-${index}`,
+                            field: 'state',
+                            operator: 'equals',
+                            expected: 'acknowledged'
+                        })
+                    )
+                ]
+            }
+        ])
+    ];
+}
+
+/** The wait, for the events that also match `claim`. */
+function toWaitMatching(
+    wait: RallarBlackBoxTestWaitCommand,
+    claim: Pick<RallarBlackBoxTestWaitMatch, 'payloadFields' | 'payloadMinimums'>
+): RallarBlackBoxTestWaitCommand {
+    return { ...wait, match: { ...wait.match, ...claim } };
 }
 
 function toRepairDispatchText(step: AlmConformanceStepInput): string {

@@ -26,7 +26,6 @@ import {
     decodeAlmMessagesReplayResultValue,
     decodeAlmMessagesReplyResultValue,
     decodeAlmMessagesSendResultValue,
-    decodeAlmReceivedMessageIdentity,
     decodeAlmStorageCountersResultValue,
     requireAlmStringField,
     toAlmInvalidRuntimeResultError
@@ -36,6 +35,7 @@ import {
     decodeAlmTopicSubscriptionResultValue
 } from './decode-alm-topic-subscription-result.ts';
 import { computeAlmReceivedSampleAge } from './messages-received/compute-alm-received-sample-age.ts';
+import { decodeAlmReceivedMessageIdentity } from './messages-received/decode-alm-received-message-identity.ts';
 import { observeAlmMatchingMessages } from './messages-received/observe-alm-matching-messages.ts';
 import {
     computeAlmPayloadFieldAscends,

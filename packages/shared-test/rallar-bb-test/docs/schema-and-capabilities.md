@@ -514,7 +514,7 @@ same three agents, over `ws` and `rtc`, in the full scope. Every room send carri
 roster of its sender's cached room snapshot as `targets.rosterVersion`, beside
 `minSnapshotVersion`; a received message event's `data` states it as `rosterVersion`
 right after `typeId` (absent for a unicast, or for a room send whose sender cached no
-snapshot); `traceId` and `corrId` are its last two keys, after `payload`, so the serialized prefix a wait matches
+snapshot), and an ordered copy's `seq` after `payload`; `traceId` and `corrId` are its last two keys, so the serialized prefix a wait matches
 on is unchanged. The roster moves by the self-service membership route the ensure step
 already uses: `leave-roster` writes `{ status: 'left' }` for the page's own principal,
 which advances the group's roster and snapshot versions, and the next scenario's
@@ -1312,8 +1312,14 @@ closes and connects without `rallar.almOrderedTrackRate`. The sender offers thre
 in one `parallel` command, each without a `seq`: the third ends `rejected` with `failure: { kind: 'refused', reason:
 'capacity', limit: 'ordered-track-rate' }` and no carrier attempt. After a 600 ms pause, one refill at the shipped
 figures and a margin, a fourth send is admitted at the sequence the refused one would have taken. The receiver reads
-the three admitted sends in send order and never the refused one, the sender admits no gap NACK, and the receiver
-omits nothing.
+exactly three copies, at sequences 1, 2 and 3 in arrival order, and omits nothing; the two sends of the burst mint in
+commit order, so no fact orders them by their call. On every carrier the hop after the sender can admit sequence 2
+before 1 and ask for 1, so the sender allows a gap NACK that asks for sequences 1 and 2 alone, if it admits one as
+`committed`, dispatches a repair of the cell's type, and both sends end `acknowledged` (D1195). A gap NACK that asks for
+any other sequence, rejected or not, asks for a message never sent and fails the cell; so does a request with no repair,
+or with one for a message no hop confirmed. The repair's own commit is not claimed: when the original message arrives
+first, its ACK has ended the message and the commit is `not-attempted`. The repair's `commit-phases` names no sequence
+and not what raised it: that the message asked for arrived is the receiver's claim.
 
 Lane cells whose producers send past the shipped rate on one key by design (`buffered-track-drains`, the fault stream
 and range-repair cells, `granted-rtc-ordered-relay`, `relayed-gap-renewal` and the ordered topic-subscription cells)
@@ -1428,11 +1434,12 @@ window, so a scenario that legitimately produced the same message earlier needs
 a distinct `typeId` to say which occurrence it means. A presence claim settles
 as soon as `count` is reached; `absent: true` holds the full `windowMs` and then
 passes only when fewer than `max(count, 1)` messages arrived. Its result
-lists each matched copy's `msgId`, `traceId`, `corrId` and `transport` as
+lists each matched copy's `msgId`, `traceId`, `corrId`, `transport` and, for an
+ordered copy, `seq` (its sequence on its sender's track, absent otherwise) as
 `received`, in arrival order and uncapped; its `rallar.bb.messages.received`
 diagnostic carries only `typeId`, `msgId`, `count`, `observed` and `absent`,
 never the copies. A matched copy whose `traceId` is missing or outside the trace
-grammar fails the command as an invalid runtime result.
+grammar, or whose `seq` is no number, fails the command as an invalid runtime result.
 
 `ascendingBy` names a field of each copy's payload and claims an order: the
 field is a finite number in every matched copy and strictly ascends in arrival
