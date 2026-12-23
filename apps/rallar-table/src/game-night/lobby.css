@@ -63,7 +63,7 @@
 .night-round .play { margin: 16px 0 25px; }
 .night-round .history { margin: 18px 0; }
 .night-round .history li { display: list-item; min-height: 0; }
-.night-round button + button:not(.squares button) { margin-left: 6px; }
+.night-round > button + button { margin-left: 6px; }
 .round-status { font-weight: 600; }
 .round-status strong { font-size: 1rem; }
 
@@ -80,4 +80,32 @@
     flex-shrink: 0;
     margin: 0;
     accent-color: var(--ink);
+}
+
+.night form select {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid var(--ink);
+    background: #fffdf7;
+    color: inherit;
+    margin-top: 6px;
+    border-radius: 9px;
+    font: inherit;
+}
+.night-round[data-game="battleship"] .play {
+    background: var(--ink);
+    border-radius: 12px;
+    padding: 16px 8px;
+}
+@media (max-width: 480px) {
+    .night:has(.night-round) > h1 {
+        font-size: 2rem;
+    }
+    .night:has(.night-round) > .night-actions .primary {
+        margin-top: 0;
+    }
+    .night:has(.night-round) .night-table {
+        margin-top: 12px;
+        padding: 12px;
+    }
 }

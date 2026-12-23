@@ -5,6 +5,10 @@ import type { Action, View } from './battleship.ts';
 import { canPlace, coordinate, createFleet, shipCells, ships, waters } from './fleet.ts';
 import './battleship.css';
 
+function shotMarks(shots: View['shots']) {
+    return new Map(shots.map(({ cell, mark }) => [cell, mark]));
+}
+
 export function BattleshipBoard({ position, ended, disabled, onTurn }: BoardProps<View, Action, number>) {
     const [home, setHome] = useState(false);
     const { settingUp, fleet, shots, incoming } = position;
@@ -13,7 +17,7 @@ export function BattleshipBoard({ position, ended, disabled, onTurn }: BoardProp
     }
     const own = settingUp || home;
     const visibleShots = own ? incoming : shots;
-    const marks = new Map(visibleShots.map(({ cell, mark }) => [cell, mark]));
+    const marks = shotMarks(visibleShots);
     return (
         <div className="naval">
             {settingUp
@@ -24,23 +28,9 @@ export function BattleshipBoard({ position, ended, disabled, onTurn }: BoardProp
                         <button aria-pressed={home} onClick={() => setHome(true)}>Your fleet</button>
                     </div>
                 )}
-            {own ? <FleetGrid fleet={fleet} marks={marks} /> : (
-                <Chart name="Target waters">
-                    {waters.map((cell) => {
-                        const mark = marks.get(cell);
-                        return (
-                            <button
-                                key={cell}
-                                disabled={disabled || !!mark}
-                                aria-label={mark ? coordinate(cell) + ' ' + mark : 'Fire ' + coordinate(cell)}
-                                onClick={() => onTurn(cell)}
-                            >
-                                <Pin mark={mark} />
-                            </button>
-                        );
-                    })}
-                </Chart>
-            )}
+            {own
+                ? <FleetGrid fleet={fleet} marks={marks} />
+                : <ShotChart name="Target waters" marks={marks} disabled={disabled} onTurn={onTurn} />}
             <div className="naval-key">
                 <span>
                     <Pin mark="Miss" /> Miss
@@ -52,6 +42,51 @@ export function BattleshipBoard({ position, ended, disabled, onTurn }: BoardProp
                     <Pin mark="Sunk" /> {visibleShots.filter((shot) => shot.mark === 'Sunk').length}/{ships.length} sunk
                 </span>
             </div>
+        </div>
+    );
+}
+
+interface ShotChartProps {
+    readonly name: string;
+    readonly marks: ReadonlyMap<number, View['shots'][number]['mark']>;
+    readonly disabled: boolean;
+    readonly onTurn?: (cell: number) => void;
+}
+
+function ShotChart({ name, marks, disabled, onTurn }: ShotChartProps) {
+    return (
+        <Chart name={name}>
+            {waters.map((cell) => {
+                const mark = marks.get(cell);
+                return (
+                    <button
+                        key={cell}
+                        disabled={disabled || !!mark}
+                        aria-label={mark ? coordinate(cell) + ' ' + mark : (onTurn ? 'Fire ' : '') + coordinate(cell)}
+                        onClick={() => onTurn?.(cell)}
+                    >
+                        <Pin mark={mark} />
+                    </button>
+                );
+            })}
+        </Chart>
+    );
+}
+
+export function PublicWaters({ position }: { readonly position: Omit<View, 'fleet'>; }) {
+    const [gold, showGold] = useState(false);
+    if (position.settingUp) {
+        return <p role="status">Deploying fleets</p>;
+    }
+    const shots = gold ? position.incoming : position.shots;
+    const marks = shotMarks(shots);
+    return (
+        <div className="naval">
+            <div className="naval-switch">
+                <button aria-pressed={!gold} onClick={() => showGold(false)}>Navy shots</button>
+                <button aria-pressed={gold} onClick={() => showGold(true)}>Gold shots</button>
+            </div>
+            <ShotChart name={gold ? 'Gold shots' : 'Navy shots'} marks={marks} disabled />
         </div>
     );
 }

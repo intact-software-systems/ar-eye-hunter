@@ -6,12 +6,15 @@ import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 
+import { nightGames, type NightGame } from './round.ts';
+
 export interface EventActions {
     readonly disabled: boolean;
     act(label: string, command: RallarRoomEvent.Action): void;
 }
 
 interface SeatingProps extends EventActions {
+    readonly game: NightGame;
     readonly view: RoomEvent.View;
     readonly event: RallarRoomEvent;
     readonly playing: boolean;
@@ -62,7 +65,7 @@ interface SeatOfferProps extends SeatingProps {
     readonly deadline: number;
 }
 
-function SeatOffer({ view, offer, deadline, event, takeSeat, act, disabled }: SeatOfferProps) {
+function SeatOffer({ view, game, offer, deadline, event, takeSeat, act, disabled }: SeatOfferProps) {
     const [now, setNow] = useState(() => rallar.deadlineAfter(0));
     useEffect(() => {
         const stop = startRepeating({
@@ -84,7 +87,7 @@ function SeatOffer({ view, offer, deadline, event, takeSeat, act, disabled }: Se
     const table = view.courts.findIndex((c) => c.groupId === groupId) + 1;
     return (
         <div className="night-offer">
-            <span role="status">Your seat is ready at Table {table}</span>
+            <span role="status">Your seat is ready at Table {table} · {nightGames[game]}</span>
             <span role="timer">
                 {now === undefined
                     ? 'Waiting for server time'

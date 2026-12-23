@@ -4,7 +4,6 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
-import { CheckersTable, OtherTableStatus } from './checkers-table.tsx';
 import type { GameNightEntry } from './event.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import {
@@ -12,6 +11,8 @@ import {
     OrganizerControls,
     toParticipantCode
 } from './organizer-controls.tsx';
+import { OtherTableStatus, RoundTable } from './round-table.tsx';
+import { nightGames, type NightGame } from './round.ts';
 import {
     ReleaseTable,
     Seating,
@@ -95,7 +96,7 @@ function courtOrder(view: RoomEvent.View, selection?: RoundSelection) {
     return active ? [active, ...tables.filter((table) => table !== active)] : tables;
 }
 
-export function ActiveLobby({ event, visit }: Extract<GameNightEntry, { kind: 'active'; }>) {
+export function ActiveLobby({ event, visit, game }: Extract<GameNightEntry, { kind: 'active'; }>) {
     const courts = useCourts(event);
     const { state, actions, pending, failure, select, takeSeat } = courts;
     const { view, busy, error, retryPending } = state;
@@ -118,6 +119,7 @@ export function ActiveLobby({ event, visit }: Extract<GameNightEntry, { kind: 'a
                     </p>
                     {!view.isOrganizer && <HostingOffer view={view} {...actions} />}
                     <Seating
+                        game={game}
                         view={view}
                         event={event}
                         {...actions}
@@ -126,6 +128,7 @@ export function ActiveLobby({ event, visit }: Extract<GameNightEntry, { kind: 'a
                     />
                     {courtOrder(view, selection).map(({ court, index }) => (
                         <Court
+                            game={game}
                             key={court.groupId + ':' + court.occurrence}
                             view={view}
                             event={event}
@@ -169,6 +172,7 @@ function RetryAction({ event, pending, busy, view }: RetryActionProps) {
 }
 
 interface CourtProps extends EventActions {
+    readonly game: NightGame;
     readonly view: RoomEvent.View;
     readonly event: RallarRoomEvent;
     readonly index: number;
@@ -176,7 +180,7 @@ interface CourtProps extends EventActions {
     select(round?: RoundSelection): void;
 }
 
-function Court({ view, event, index, selection, select, ...actions }: CourtProps) {
+function Court({ view, game, event, index, selection, select, ...actions }: CourtProps) {
     const court = view.courts[index];
     const { groupId, occurrence, capacity, availableSeats } = court;
     const occupied = capacity - availableSeats;
@@ -185,14 +189,15 @@ function Court({ view, event, index, selection, select, ...actions }: CourtProps
     return (
         <section className="night-court" aria-label={'Table ' + (index + 1)}>
             <div className="night-table">
-                <span>Table {index + 1} · Checkers</span>
+                <span>Table {index + 1} · {nightGames[game]}</span>
                 <span>{occupied} of {capacity} seats taken</span>
             </div>
             {visible && (
-                <CheckersTable
+                <RoundTable
                     key={selection.watch ? 'watch' : 'play'}
                     {...selection}
                     event={event}
+                    game={game}
                     lobbyId={view.lobby.groupId}
                     onBack={() => select()}
                 />
@@ -200,6 +205,7 @@ function Court({ view, event, index, selection, select, ...actions }: CourtProps
             {occupied > 0 && view.isOrganizer && seated && view.offer.groupId !== groupId && (
                 <OtherTableStatus
                     event={event}
+                    game={game}
                     lobbyId={view.lobby.groupId}
                     groupId={groupId}
                     occurrence={occurrence}

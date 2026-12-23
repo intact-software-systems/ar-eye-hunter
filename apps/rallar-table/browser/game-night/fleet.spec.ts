@@ -1,0 +1,243 @@
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+import { isDeepStrictEqual } from 'node:util';
+
+import { isApiJsonObject, type ApiJsonObject } from '../../../../packages/shared/api/api-json-value.ts';
+
+import { coordinate } from '../../src/battleship/fleet.ts';
+import type { Seat } from '../../src/table-match.ts';
+import { deployFleet, type Deployment } from '../battleship/deploy-fleet.ts';
+import {
+    copyInvitation,
+    createGameNight,
+    expectVisitor,
+    join,
+    openInvitation,
+    releaseTable,
+    takeSeat
+} from './guest-lobby.ts';
+
+interface Battle {
+    readonly id: string;
+    readonly fleets: readonly [Deployment, Deployment];
+    readonly shots: readonly { readonly cell: number; readonly mark: 'Hit' | 'Miss' | 'Sunk'; }[];
+}
+
+test.use({ trace: 'off', video: 'off', screenshot: 'off' });
+test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
+
+test('Battleship shares only public shots with watchers and former players through reconnect and rotation', async ({ browser, page: host }) => {
+    test.setTimeout(150000);
+    const navy = await browser.newPage();
+    const gold = await browser.newPage();
+    const visitor = await browser.newPage({ viewport: { width: 375, height: 745 } });
+    const hostFrames = observeRound(host);
+    const navyFrames = observeRound(navy);
+    const goldFrames = observeRound(gold);
+    const visitorFrames = observeRound(visitor);
+
+    await createGameNight(host, 1, 'battleship');
+    const invitation = await copyInvitation(host);
+    for (const [index, guest] of [navy, gold, visitor].entries()) {
+        await openInvitation(guest, invitation);
+        await expect(guest.getByText(/Join the Battleship evening/)).toBeVisible();
+        await join(guest, ['Bea', 'Cam', 'Dani'][index]);
+        await expectVisitor(guest, 'Battleship');
+    }
+    await takeSeat(navy);
+    await expect(navy.getByText('Waiting for opponent')).toBeVisible();
+    await visitor.getByRole('button', { name: 'Play next' }).click();
+    await expect(visitor.getByRole('status').filter({ hasText: /Your seat.*Table 1.*Battleship/ })).toBeVisible();
+    await visitor.getByRole('button', { name: 'Decline' }).click();
+    await expect(visitor.getByRole('button', { name: 'Play next' })).toBeEnabled();
+    await takeSeat(gold);
+    await expect(navy.getByText('You · Navy')).toBeVisible();
+    await expect(gold.getByText('You · Gold')).toBeVisible();
+    for (const watcher of [host, visitor]) {
+        await watchDeployment(watcher);
+        await watcher.getByRole('button', { name: 'Play next' }).click();
+        await expect(watcher.getByRole('button', { name: 'Leave queue' })).toBeVisible();
+    }
+
+    const first = await playBattle(navy, gold, true);
+    await expect(navy.getByText('You won')).toBeVisible();
+    await expect(gold.getByText('You lost')).toBeVisible();
+    for (const watcher of [host, visitor]) {
+        await expect(watcher.getByText('Navy won')).toBeVisible();
+        await expectPublicShots(watcher, first);
+    }
+    expect(await visitor.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+    await visitor.getByRole('button', { name: 'Leave queue' }).click();
+    const playNext = visitor.getByRole('button', { name: 'Play next' });
+    await expect(playNext).toBeEnabled();
+    await visitor.evaluate(() => window.scrollTo(0, 0));
+    await expect(visitor.getByRole('group', { name: 'Gold shots' })).toBeInViewport({ ratio: 1 });
+    await playNext.click();
+    await expect(visitor.getByRole('button', { name: 'Leave queue' })).toBeVisible();
+    await releaseTable(host);
+    for (const former of [navy, gold]) {
+        await expect(former.getByRole('button', { name: 'Play next' })).toBeEnabled();
+    }
+    const firstNavy = navyFrames();
+    const battle = { ...first, id: readMatchId(firstNavy) };
+    expectPrivateFrames(firstNavy, battle, 0);
+    expectPrivateFrames(goldFrames(), battle, 1);
+    expectPrivateFrames(hostFrames(), battle, null);
+    expectPrivateFrames(visitorFrames(), battle, null);
+
+    for (const watcher of [host, visitor]) {
+        await watcher.getByRole('button', { name: 'Take seat' }).click();
+    }
+    for (const former of [navy, gold]) {
+        await watchDeployment(former);
+    }
+    const hostStarts = await host.getByText('You · Navy').isVisible();
+    const [nextNavy, nextGold] = hostStarts ? [host, visitor] : [visitor, host];
+    await expect(nextNavy.getByText('You · Navy')).toBeVisible();
+    await expect(nextGold.getByText('You · Gold')).toBeVisible();
+    const second = await playBattle(nextNavy, nextGold, false);
+    expect(await visitor.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+    for (const former of [navy, gold]) {
+        await expectPublicShots(former, second);
+    }
+    const nextHostFrames = hostFrames();
+    const replacement = { ...second, id: readMatchId(nextHostFrames) };
+    expect(replacement.id !== battle.id).toBe(true);
+    expectPrivateFrames(nextHostFrames, replacement, hostStarts ? 0 : 1);
+    expectPrivateFrames(visitorFrames(), replacement, hostStarts ? 1 : 0);
+    expectPrivateFrames(navyFrames(), replacement, null);
+    expectPrivateFrames(goldFrames(), replacement, null);
+    await Promise.all([navy.close(), gold.close(), visitor.close()]);
+});
+
+async function watchDeployment(page: Page) {
+    await page.getByRole('button', { name: 'Watch', exact: true }).click();
+    const round = page.getByRole('region', { name: 'Battleship round' });
+    await expect(round.getByText('Deploying fleets')).toBeVisible();
+    await expect(round.getByText('No moves yet')).toBeVisible();
+    await expect(round.getByRole('button', { name: /Deploy|Shuffle|Fire |Your fleet/ })).toHaveCount(0);
+}
+
+async function playBattle(navy: Page, gold: Page, finish: boolean): Promise<Omit<Battle, 'id'>> {
+    const home = await deployFleet(navy);
+    await expect(gold.getByRole('list', { name: 'Moves' }).getByRole('listitem')).toHaveText(['Navy deployed']);
+    const away = await deployFleet(gold);
+    await expect(navy.getByText('Your turn')).toBeVisible();
+    // Each ship's cells are in grid order. Gold fires in that same order starting at A1.
+    const shots: Battle['shots'][number][] = [];
+    for (const [index, target] of away.targets.entries()) {
+        await navy.getByRole('button', { name: 'Fire ' + coordinate(target.cell), exact: true }).click();
+        shots.push(target);
+        if (index === away.targets.length - 1) {
+            break;
+        }
+        if (index === 0 && finish) {
+            await expect(gold.getByText('Your turn')).toBeVisible();
+            await gold.reload();
+            await expect(navy.getByText(/Waiting for reconnect/)).toBeVisible();
+            await gold.getByRole('button', { name: 'Resume seat' }).click();
+            await expect(gold.getByText('Your turn')).toBeVisible();
+        }
+        await gold.getByRole('button', { name: 'Fire ' + coordinate(index), exact: true }).click();
+        shots.push(home.targets.find(({ cell }) => cell === index) ?? { cell: index, mark: 'Miss' });
+        if (!finish) {
+            await expect(navy.getByText('Your turn')).toBeVisible();
+            break;
+        }
+    }
+    return { fleets: [home, away], shots };
+}
+
+async function expectPublicShots(page: Page, { shots }: Omit<Battle, 'id'>) {
+    const round = page.getByRole('region', { name: 'Battleship round' });
+    await expect(round.getByRole('list', { name: 'Moves' }).getByRole('listitem')).toHaveCount(2 + shots.length);
+    await expect(round.getByRole('button', { name: /Deploy|Shuffle|Fire |Your fleet/ })).toHaveCount(0);
+    for (const [index, name] of ['Navy shots', 'Gold shots'].entries()) {
+        await round.getByRole('button', { name }).click();
+        const chart = round.getByRole('group', { name });
+        const { cell, mark } = shots[index];
+        await expect(chart.getByRole('button', { name: coordinate(cell) + ' ' + mark, exact: true })).toBeDisabled();
+        await expect(chart.getByRole('button', { disabled: false })).toHaveCount(0);
+    }
+}
+
+function observeRound(page: Page) {
+    const frames: ApiJsonObject[] = [];
+    page.on('websocket', (socket) => {
+        if (new URL(socket.url()).pathname === '/table-round') {
+            socket.on('framereceived', ({ payload }) => {
+                const frame = JSON.parse(payload.toString());
+                if (!isApiJsonObject(frame)) {
+                    throw new Error('Expected a Game Night response object');
+                }
+                frames.push(frame);
+            });
+        }
+    });
+    return function takeFrames () {
+        return frames.splice(0);
+    };
+}
+
+function readMatchId(frames: readonly ApiJsonObject[]) {
+    for (const { match } of frames) {
+        if (isApiJsonObject(match) && typeof match.id === 'string' && match.id.length > 0) {
+            return match.id;
+        }
+    }
+    throw new Error('Missing Battleship match');
+}
+
+function expectPrivateFrames(frames: readonly ApiJsonObject[], battle: Battle, seat: Seat | null) {
+    const revisions = new Set<number>();
+    const game = 'battleship';
+    for (const [index, frame] of frames.entries()) {
+        if (
+            isDeepStrictEqual(frame, { game }) ||
+            [0, 1].some((ready) =>
+                isDeepStrictEqual(frame, { game, seat: null, ready, paused: false, interrupted: false })
+            )
+        ) {
+            continue;
+        }
+        if (!isApiJsonObject(frame.match) || typeof frame.match.revision !== 'number') {
+            throw new Error('Unexpected Battleship response');
+        }
+        const revision = frame.match.revision;
+        const paused = frame.paused === true;
+        const expected = {
+            game,
+            seat,
+            ready: paused ? 1 : 2,
+            paused,
+            interrupted: false,
+            match: expectedMatch(battle, seat, revision)
+        };
+        // Keep private positions out of assertion diffs.
+        expect(isDeepStrictEqual(frame, expected), 'Unexpected projection in frame ' + index + ' for seat ' + seat)
+            .toBe(true);
+        revisions.add(revision);
+    }
+    expect([...revisions]).toEqual(Array.from({ length: battle.shots.length + 3 }, (_, i) => i));
+}
+
+function expectedMatch({ id, fleets, shots }: Battle, seat: Seat | null, revision: number) {
+    const fired = shots.slice(0, Math.max(0, revision - 2));
+    const history = ['Navy deployed', 'Gold deployed'].slice(0, revision);
+    for (const [index, { cell, mark }] of fired.entries()) {
+        history.push((index % 2 ? 'Gold ' : 'Navy ') + coordinate(cell) + ' · ' + mark);
+    }
+    const outcome = fired.length === 33 ? { result: { winner: 0, reason: 'Navy sank all five ships.' } } : {};
+    const position = {
+        side: revision % 2,
+        settingUp: revision < 2,
+        ...(seat === null ? {} : { fleet: revision > seat ? fleets[seat].fleet : [] }),
+        shots: fired.filter((_, index) => index % 2 === (seat ?? 0)),
+        incoming: fired.filter((_, index) => index % 2 !== (seat ?? 0)),
+        ...outcome
+    };
+    return { id, position, history, revision, ...outcome };
+}

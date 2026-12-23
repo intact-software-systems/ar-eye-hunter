@@ -13,6 +13,7 @@ import {
     type GameNightEntry
 } from './event.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
+import { isNightGame, nightGames, nightTitle } from './round.ts';
 import './lobby.css';
 
 export function Lobby({ link }: { readonly link: string; }) {
@@ -86,7 +87,8 @@ function RetryCreation({ entry, signal, entered }: WelcomeProps<'pending'>) {
         <>
             <h1>Host Game Night</h1>
             <p role="alert">
-                A Game Night is pending for <bdi>{entry.choices.displayName}</bdi> with{' '}
+                A {nightGames[entry.choices.game]} Game Night is pending for <bdi>{entry.choices.displayName}</bdi> with
+                {' '}
                 {entry.choices.twoTables ? 'two tables' : 'one table'}. Retry to recover it with these settings.
             </p>
             <button className="primary" disabled={busy} onClick={retry}>{busy ? 'Retrying…' : 'Retry'}</button>
@@ -108,9 +110,18 @@ function Welcome({ entry, signal, entered }: WelcomeProps<'host' | 'join'>) {
             setError('Enter a display name of up to 64 characters.');
             return;
         }
+        const game = entry.kind === 'host' ? form.get('game') : entry.game;
+        if (!isNightGame(game)) {
+            setError('Choose an available game.');
+            return;
+        }
+        if (entry.kind === 'host' && !isRoomGuestDisplayName(nightTitle(game, displayName))) {
+            setError('Please shorten your display name to fit the game title.');
+            return;
+        }
         setBusy(true);
         const admission = entry.kind === 'host'
-            ? hostGameNight({ displayName, twoTables: form.has('twoTables') }, signal)
+            ? hostGameNight({ game, displayName, twoTables: form.has('twoTables') }, signal)
             : enterGameNight({ ...entry.invitation, displayName }, signal);
         const next = await admission.catch((error) => gameNightFailure(toError(error)));
         if (signal.aborted) {
@@ -132,13 +143,20 @@ function Welcome({ entry, signal, entered }: WelcomeProps<'host' | 'join'>) {
             <h1>{entry.kind === 'host' ? 'Host Game Night' : 'Join Game Night'}</h1>
             <p>
                 {entry.kind === 'host'
-                    ? 'Invite up to five friends to a private Checkers lobby.'
+                    ? 'Invite up to five friends to a private lobby.'
                     : (
                         <>
-                            Join the Checkers evening started by <bdi>{entry.host}</bdi>.
+                            Join the {nightGames[entry.game]} evening started by <bdi>{entry.host}</bdi>.
                         </>
                     )}
             </p>
+            {entry.kind === 'host' && (
+                <label>
+                    Game<select name="game" disabled={busy}>
+                        {Object.entries(nightGames).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                    </select>
+                </label>
+            )}
             <label>
                 Display name<input name="name" required maxLength={64} autoComplete="nickname" disabled={busy} />
             </label>

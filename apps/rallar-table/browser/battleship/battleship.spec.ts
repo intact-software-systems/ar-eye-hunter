@@ -1,39 +1,28 @@
-import { expect, test, type Page } from '@playwright/test';
-import { type View } from '../src/battleship/battleship.ts';
-import { coordinate, shipCells } from '../src/battleship/fleet.ts';
-import { reconnect } from './players.ts';
-import { observeComputer, observeViews } from './private-views.ts';
-import { startParty } from './start-party.ts';
+import { expect, test } from '@playwright/test';
+import { isDeepStrictEqual } from 'node:util';
 
-async function deploy(page: Page) {
-    await page.getByRole('button', { name: 'Shuffle fleet' }).click();
-    const chart = page.getByRole('group', { name: 'Your fleet' });
-    const cells = await chart.getByRole('button').evaluateAll((buttons) =>
-        buttons.flatMap((button) => {
-            const [cell, ship] = button.getAttribute('aria-label')!.split(' ');
-            return ship === 'Water' ? [] : [cell];
-        })
-    );
-    expect(cells).toHaveLength(17);
-    await page.getByRole('button', { name: 'Deploy fleet' }).click();
-    return cells;
-}
+import { type View } from '../../src/battleship/battleship.ts';
+import { coordinate } from '../../src/battleship/fleet.ts';
+import { reconnect } from '../players.ts';
+import { observeComputer, observeViews } from '../private-views.ts';
+import { startParty } from '../start-party.ts';
+import { deployFleet } from './deploy-fleet.ts';
 
 test('Rallar keeps each fleet private through recovery and a complete battle', async ({ browser }) => {
     test.setTimeout(120000);
     const { updates, watch } = observeViews<View>();
     const pages = await startParty(browser, /Battleship/, { watch });
     const [host, guest] = pages;
-    const own = await deploy(host);
+    const own = await deployFleet(host);
     await expect(guest.getByRole('listitem')).toHaveText('Navy deployed');
-    expect(updates[1].at(-1)?.match?.position.fleet).toEqual([]);
-    const targets = await deploy(guest);
+    expect(updates[1].at(-1)?.match?.position.fleet.length).toBe(0);
+    const guestFleet = await deployFleet(guest);
     await expect(host.getByText('Your turn', { exact: true })).toBeVisible();
     await reconnect(guest);
     await expect(guest.getByText('Friend’s turn', { exact: true })).toBeVisible();
-    for (const [index, cell] of targets.entries()) {
-        await host.getByRole('button', { name: 'Fire ' + cell, exact: true }).click();
-        if (index < targets.length - 1) {
+    for (const [index, { cell }] of guestFleet.targets.entries()) {
+        await host.getByRole('button', { name: 'Fire ' + coordinate(cell), exact: true }).click();
+        if (index < guestFleet.targets.length - 1) {
             await guest.getByRole('button', { name: 'Fire ' + coordinate(index), exact: true }).click();
         }
     }
@@ -44,14 +33,14 @@ test('Rallar keeps each fleet private through recovery and a complete battle', a
     await expect(guest.getByText('5/5 sunk')).toBeVisible();
     await guest.getByRole('button', { name: 'Target waters' }).click();
     for (const [seat, page] of pages.entries()) {
-        const fleet = updates[seat].at(-1)!.match!.position.fleet;
-        expect(fleet.flatMap(shipCells).map(coordinate).sort()).toEqual((seat === 0 ? own : targets).sort());
+        const fleet = (seat === 0 ? own : guestFleet).fleet;
+        expect(isDeepStrictEqual(updates[seat].at(-1)?.match?.position.fleet, fleet)).toBe(true);
         for (const update of updates[seat]) {
             if (!update.match) {
                 continue;
             }
             const { position, history } = update.match;
-            expect(position.fleet).toEqual(history.length > seat ? fleet : []);
+            expect(isDeepStrictEqual(position.fleet, history.length > seat ? fleet : [])).toBe(true);
             expect(Object.keys(position).sort()).toEqual(
                 ['fleet', 'incoming', 'settingUp', 'shots', 'side', ...(position.result ? ['result'] : [])].sort()
             );
@@ -70,12 +59,14 @@ test('The Battleship worker deploys blind and plays to a result', async ({ page 
     await page.goto('/');
     await page.getByRole('button', { name: /Battleship/ }).click();
     await page.getByRole('button', { name: /Start game/ }).click();
-    await deploy(page);
+    await deployFleet(page);
     const done = page.getByRole('button', { name: 'Rematch' });
     const shot = page.getByRole('button', { name: /^Fire /, disabled: false }).first();
     await expect(shot).toBeVisible();
-    const request = JSON.parse((await page.locator('body').getAttribute('data-computer'))!);
-    expect(request.position).toEqual({ side: 1, fleet: [], settingUp: true, shots: [], incoming: [] });
+    const request = JSON.parse((await page.locator('body').getAttribute('data-computer')) ?? 'null');
+    expect(isDeepStrictEqual(request?.position, { side: 1, fleet: [], settingUp: true, shots: [], incoming: [] })).toBe(
+        true
+    );
     for (let ply = 0; ply < 100; ply++) {
         await expect(shot.or(done)).toBeVisible();
         if (await done.isVisible()) {

@@ -14,30 +14,33 @@ import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.t
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { isGuestInvitationVerifier, isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 
+import { requestTable } from '../party/request-table.ts';
 import { readGameNightInvitation, type GameNightInvitation } from '../read-invitation.ts';
 import { scope } from '../table-participants.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
+import { readCreationAttempt, type GameNightChoices, type PendingGameNight } from './pending-creation.ts';
+import { isNightGame, nightTitle, readNightTitle, type NightGame } from './round.ts';
 
 export type GameNightEntry =
     | { readonly kind: 'host'; }
-    | { readonly kind: 'pending'; readonly requestId: string; readonly choices: GameNightChoices; }
-    | { readonly kind: 'join'; readonly invitation: GameNightInvitation; readonly host: string; }
+    | PendingGameNight
+    | {
+        readonly kind: 'join';
+        readonly game: NightGame;
+        readonly invitation: GameNightInvitation;
+        readonly host: string;
+    }
     | { readonly kind: 'unavailable'; readonly message: string; }
     | { readonly kind: 'reconnect'; readonly message: string; }
-    | { readonly kind: 'active'; readonly event: RallarRoomEvent; readonly visit: GameNightVisit; };
+    | {
+        readonly kind: 'active';
+        readonly game: NightGame;
+        readonly event: RallarRoomEvent;
+        readonly visit: GameNightVisit;
+    };
 
 export interface GameNightVisit extends GameNightInvitation {
     readonly displayName: string;
-}
-
-interface GameNightChoices {
-    readonly displayName: string;
-    readonly twoTables: boolean;
-}
-
-interface SavedCreation {
-    readonly saved: string;
-    readonly entry: Extract<GameNightEntry, { kind: 'pending'; }>;
 }
 
 export async function openGameNight(link: string, signal: AbortSignal): Promise<GameNightEntry> {
@@ -86,9 +89,13 @@ export async function openGameNight(link: string, signal: AbortSignal): Promise<
 
 async function previewGameNight(invitation: GameNightInvitation, signal: AbortSignal): Promise<GameNightEntry> {
     const preview = await previewRoomGuestInvitation(invitation.lobby, invitation.invitationSecret, signal);
+    const title = readNightTitle(preview.displayName);
+    if (!title) {
+        return { kind: 'unavailable', message: 'This invitation is for an unsupported game.' };
+    }
     return preview.availableSeats === 0
         ? { kind: 'unavailable', message: 'This Game Night is full.' }
-        : { kind: 'join', invitation, host: preview.displayName };
+        : { kind: 'join', invitation, ...title };
 }
 
 export async function hostGameNight(
@@ -109,7 +116,8 @@ export async function hostGameNight(
             }
             recovery = attempt.entry;
             if (
-                recovery.choices.displayName !== choices.displayName || recovery.choices.twoTables !== choices.twoTables
+                recovery.choices.game !== choices.game || recovery.choices.displayName !== choices.displayName ||
+                recovery.choices.twoTables !== choices.twoTables
             ) {
                 throw new DOMException('Confirm the pending Game Night before replaying it.', 'AbortError');
             }
@@ -123,7 +131,7 @@ export async function hostGameNight(
     let created: TemporaryRoomCreation.Created;
     try {
         created = await creation.startEvent({
-            displayName: choices.displayName,
+            displayName: nightTitle(choices.game, choices.displayName),
             capacity: 6,
             courtCapacities: choices.twoTables ? [2, 2] : [2]
         }, signal);
@@ -138,41 +146,6 @@ export async function hostGameNight(
     await saveVisit(visit, signal);
     await creation.clear();
     return connectGameNight(visit, signal);
-}
-
-async function readCreationAttempt(
-    key: string,
-    candidate: string,
-    retryRequestId: string | undefined
-): Promise<SavedCreation | undefined> {
-    // Only Create can reserve a new request. Retry must leave a different tab's attempt untouched.
-    const saved = retryRequestId === undefined
-        ? await browserCredentialStore.readOrCreate(key, candidate)
-        : await browserCredentialStore.read(key);
-    if (!saved) {
-        return;
-    }
-    const entry = toPendingGameNight(JSON.parse(saved));
-    if (retryRequestId !== undefined && entry.requestId !== retryRequestId) {
-        return;
-    }
-    return { saved, entry };
-}
-
-function toPendingGameNight(saved: ApiJsonValue): Extract<GameNightEntry, { kind: 'pending'; }> {
-    if (
-        !isApiJsonObject(saved) || typeof saved.requestId !== 'string' || !saved.requestId ||
-        !isRoomGuestDisplayName(saved.displayName) ||
-        !Array.isArray(saved.courtCapacities) || ![1, 2].includes(saved.courtCapacities.length) ||
-        !saved.courtCapacities.every((capacity) => capacity === 2)
-    ) {
-        throw new TypeError('Invalid saved Game Night choices.');
-    }
-    return {
-        kind: 'pending',
-        requestId: saved.requestId,
-        choices: { displayName: saved.displayName, twoTables: saved.courtCapacities.length === 2 }
-    };
 }
 
 async function saveVisit({ lobby, displayName, invitationSecret }: GameNightVisit, signal: AbortSignal) {
@@ -210,6 +183,14 @@ async function connectGameNight(visit: GameNightVisit, signal: AbortSignal): Pro
     signal.throwIfAborted();
     await rallar.rooms.join(lobby, { signal, presenceOnly: true, preserveCurrentMembership: true });
     signal.throwIfAborted();
+    const selection = await requestTable<ApiJsonValue>(
+        '/table-round',
+        { kind: 'lobby', lobbyId: lobby.groupId },
+        signal
+    );
+    if (!isApiJsonObject(selection) || !isNightGame(selection.game)) {
+        return { kind: 'unavailable', message: 'Game Night is closed or unavailable.' };
+    }
     const event = new RallarRoomEvent(rallar, lobby);
     // Losing lobby access can close the socket before it delivers the event revision.
     const unsubscribe = rallar.ws.onLifecycle((change) => {
@@ -222,7 +203,7 @@ async function connectGameNight(visit: GameNightVisit, signal: AbortSignal): Pro
         event.stop();
     }, { once: true });
     await event.start();
-    return { kind: 'active', event, visit };
+    return { kind: 'active', game: selection.game, event, visit };
 }
 
 // The high-level transfer join omits displayName. Keep its proof and grant store for named admissions.

@@ -2,7 +2,13 @@ import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api
 import { isSameGroupRef } from '../../../packages/shared/api/api-type-utils.ts';
 import { validateRallarRouteId } from '../../../packages/shared/api/rallar-validation.ts';
 import { decodeRoomEventView } from '../../../packages/shared/api/room-events/decode-room-event-view.ts';
+import type { RoomEvent } from '../../../packages/shared/api/room-events/room-event.ts';
 
+import {
+    isNightGame,
+    readNightTitle,
+    type NightGame
+} from '../src/game-night/round.ts';
 import { scope } from '../src/table-participants.ts';
 import {
     readActivePlayer,
@@ -13,44 +19,62 @@ import {
     type TableCredentials
 } from './verify-player.ts';
 
-export interface RoundAccess {
-    readonly principalId: string;
+interface EventAccess {
     readonly lobbyId: string;
+    readonly game: NightGame;
+    readonly closesAt: number;
+}
+export interface LobbyAccess extends EventAccess {
+    readonly kind: 'lobby';
+    readonly courts: RoomEvent.View['courts'];
+}
+export interface RoundAccess extends EventAccess {
+    readonly kind: 'court';
+    readonly principalId: string;
     readonly groupId: string;
     readonly occurrence: number;
-    readonly closesAt: number;
     readonly offerRevision: number | null;
 }
 
-interface RoundRequest {
+interface EventRequest {
     readonly groups: string;
+    readonly credentials: TableCredentials;
     readonly lobbyId: string;
+}
+interface CourtRequest {
+    readonly game: NightGame;
     readonly groupId: string;
     readonly occurrence: number;
     readonly watch: boolean;
-    readonly credentials: TableCredentials;
 }
 
-export async function verifyRound(target: string, ticket: ApiJsonValue): Promise<RoundAccess | 1013 | 4001 | 4004> {
+export async function verifyRound(
+    target: string,
+    ticket: ApiJsonValue
+): Promise<LobbyAccess | RoundAccess | 1013 | 4001 | 4004> {
     const credentials = readCredentials(ticket);
     if (!credentials || !isApiJsonObject(ticket)) {
         return 4001;
     }
-    const { lobbyId, groupId, occurrence, watch } = ticket;
-    if (
-        typeof lobbyId !== 'string' || !validateRallarRouteId(lobbyId).ok ||
-        typeof groupId !== 'string' || !validateRallarRouteId(groupId).ok ||
-        typeof occurrence !== 'number' || !Number.isSafeInteger(occurrence) || occurrence < 1 ||
-        typeof watch !== 'boolean'
-    ) {
+    const { lobbyId, groupId, occurrence, watch, game } = ticket;
+    if (typeof lobbyId !== 'string' || !validateRallarRouteId(lobbyId).ok) {
         return 4001;
     }
 
     const groups = target + '/api/state' + workspace + '/groups/';
+    const request = { groups, lobbyId, credentials };
     try {
-        return await verification.run(() =>
-            readRoundAccess({ groups, lobbyId, groupId, occurrence, watch, credentials })
-        );
+        if (ticket.kind === 'lobby') {
+            return await verification.run(() => readRoundAccess(request));
+        }
+        if (
+            !isNightGame(game) || typeof groupId !== 'string' || !validateRallarRouteId(groupId).ok ||
+            typeof occurrence !== 'number' || !Number.isSafeInteger(occurrence) || occurrence < 1 ||
+            typeof watch !== 'boolean'
+        ) {
+            return 4001;
+        }
+        return await verification.run(() => readRoundAccess(request, { groupId, occurrence, watch, game }));
     }
     catch {
         return 1013;
@@ -58,9 +82,12 @@ export async function verifyRound(target: string, ticket: ApiJsonValue): Promise
 }
 
 async function readRoundAccess(
-    { groups, lobbyId, groupId, occurrence, watch, credentials }: RoundRequest
-): Promise<RoundAccess | 4001 | 4004> {
-    const response = await readState(groups + encodeURIComponent(lobbyId) + '/event', credentials.request);
+    request: EventRequest,
+    requested?: CourtRequest
+): Promise<LobbyAccess | RoundAccess | 4001 | 4004> {
+    const { groups, lobbyId, credentials } = request;
+    const path = groups + encodeURIComponent(lobbyId);
+    const response = await readState(path + '/event', credentials.request);
     if (response.status !== 200) {
         await response.body?.cancel();
         return 4001;
@@ -70,13 +97,38 @@ async function readRoundAccess(
     if (event.principalId !== principalId || !isSameGroupRef(event.lobby, { ...scope, groupId: lobbyId })) {
         return 4001;
     }
-    const court = event.courts.find((candidate) => candidate.groupId === groupId);
-    if (
-        event.closed || event.closesAt <= Date.now() || court?.occurrence !== occurrence || court.capacity !== 2
-    ) {
+    if (event.closed || event.closesAt <= Date.now()) {
         return 4004;
     }
-    const access = { lobbyId, groupId, occurrence, principalId, closesAt: event.closesAt };
+    if (!requested) {
+        const snapshot = await readActivePlayer(path, lobbyId, credentials);
+        const title = snapshot && readNightTitle(snapshot.group.displayName);
+        if (!title) {
+            return 4001;
+        }
+        return { kind: 'lobby', lobbyId, game: title.game, closesAt: event.closesAt, courts: event.courts };
+    }
+    return readCourtAccess(event, request, requested);
+}
+
+async function readCourtAccess(
+    event: RoomEvent.View,
+    { groups, lobbyId, credentials }: EventRequest,
+    { groupId, occurrence, watch, game }: CourtRequest
+): Promise<RoundAccess | 4001 | 4004> {
+    const court = event.courts.find((candidate) => candidate.groupId === groupId);
+    if (court?.occurrence !== occurrence || court.capacity !== 2) {
+        return 4004;
+    }
+    const access = {
+        kind: 'court' as const,
+        game,
+        lobbyId,
+        groupId,
+        occurrence,
+        principalId: credentials.principalId,
+        closesAt: event.closesAt
+    };
     if (watch) {
         return { ...access, offerRevision: null };
     }

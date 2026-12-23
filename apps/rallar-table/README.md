@@ -48,7 +48,10 @@ No ranked play, durable saves or mixed computer and human rooms are provided.
 
 Start the local API as above and launch the browser with
 `VITE_GAME_NIGHT=true npm --workspace rallar-table run dev`. Choose **Host Game Night**,
-enter a display name and optionally select **Two tables** for four simultaneous players.
+choose Checkers or Battleship, enter a name and optionally select **Two tables** for four
+simultaneous players. The game applies to both tables for the evening. A guest can check
+the game before joining, then accept or decline the seat separately. The short code by
+each guest's name helps the host distinguish guests who chose the same name.
 Share the participant QR or copied link. Visitors choose a name
 and tap **Join**. The link admits anyone who has it, so share it privately. **Back to library** reserves your place and lets you resume
 in that tab. The host can remove a participant after releasing any claimed seat, or close the evening.
@@ -61,11 +64,14 @@ when no successors have been nominated. The first claim the server accepts wins.
 Choose **Play next**, then **Take seat** before the offer expires. **Watch** leaves
 your place in the queue intact. Use **Resume seat** after a reload. **Leave round**
 interrupts play without a winner. The host can release even a partially filled table.
-Each release starts a fresh round for the next pair.
+Each release starts a fresh round for the next pair. In Battleship only the player can see
+their fleet. Watchers can switch between Navy and Gold shots. A seated host sees the other
+table's turn and result without leaving their own board.
 
 Route WebSocket upgrades for `/table-round` to the same Table instance throughout the
 evening. The referee keeps positions in memory. If it restarts, release affected tables
-before resuming play. A new browser connection cannot recover a lost position.
+before resuming play. Reopen the lobby after a restart. Already occupied tables are
+interrupted even if they were still waiting for the second player.
 
 The development API allows six people and up to two tables. Set `TABLE_GAME_NIGHT_API=false`
 when launching that API to exercise disabled hosting. Other deployments must explicitly include

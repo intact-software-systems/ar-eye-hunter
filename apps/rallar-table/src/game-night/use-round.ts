@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 
+import type { Action } from '../battleship/battleship.ts';
 import { credentials } from '../party/credentials.ts';
-import type { RoundView } from './round.ts';
+import type { NightGame, RoundView } from './round.ts';
 
 export interface RoundSelection {
     readonly groupId: string;
@@ -13,17 +14,18 @@ export interface RoundSelection {
 
 export interface RoundConnection extends RoundSelection {
     readonly lobbyId: string;
+    readonly game: NightGame;
     readonly event: RallarRoomEvent;
 }
 
-type RoundStatus = 'joining' | 'online' | 'pending' | 'offline' | 'gone' | 'storage';
+type RoundStatus = 'joining' | 'online' | 'pending' | 'offline' | 'denied' | 'gone';
 
 interface RoundDisplay {
     update(view: RoundView | undefined): void;
     setStatus(status: RoundStatus): void;
 }
 
-export function useRound({ lobbyId, groupId, occurrence, watch, event }: RoundConnection) {
+export function useRound({ game, lobbyId, groupId, occurrence, watch, event }: RoundConnection) {
     const [view, update] = useState<RoundView>();
     const [status, setStatus] = useState<RoundStatus>('joining');
     const [attempt, reconnect] = useState(0);
@@ -31,15 +33,15 @@ export function useRound({ lobbyId, groupId, occurrence, watch, event }: RoundCo
     useEffect(() => {
         const ws = new WebSocket('/table-round');
         socket.current = ws;
-        connectRound(ws, { lobbyId, groupId, occurrence, watch, event }, { update, setStatus });
+        connectRound(ws, { game, lobbyId, groupId, occurrence, watch, event }, { update, setStatus });
         return () => {
             socket.current = null;
             ws.onopen = ws.onmessage = ws.onclose = null;
             ws.close();
         };
-    }, [lobbyId, groupId, occurrence, watch, event, attempt]);
+    }, [game, lobbyId, groupId, occurrence, watch, event, attempt]);
 
-    function send(action?: readonly string[]) {
+    function send(action?: readonly string[] | Action) {
         const ws = socket.current;
         const match = view?.match;
         if (!match || ws?.readyState !== WebSocket.OPEN || status !== 'online') {
@@ -47,7 +49,12 @@ export function useRound({ lobbyId, groupId, occurrence, watch, event }: RoundCo
         }
         setStatus('pending');
         ws.send(
-            JSON.stringify({ kind: action ? 'turn' : 'interrupt', id: match.id, revision: match.revision, action })
+            JSON.stringify({
+                kind: action === undefined ? 'interrupt' : 'turn',
+                id: match.id,
+                revision: match.revision,
+                action
+            })
         );
     }
     function retry() {
@@ -59,43 +66,27 @@ export function useRound({ lobbyId, groupId, occurrence, watch, event }: RoundCo
 
 function connectRound(
     ws: WebSocket,
-    { lobbyId, groupId, occurrence, watch, event }: RoundConnection,
+    { game, lobbyId, groupId, occurrence, watch, event }: RoundConnection,
     { update, setStatus }: RoundDisplay
 ) {
-    const player = credentials();
-    const key = JSON.stringify(['table-round', lobbyId, groupId, player?.principalId]);
-    let started = false;
-    ws.onopen = () => {
-        try {
-            started = !watch && localStorage.getItem(key) === String(occurrence);
-        }
-        catch {
-            ws.close(4010);
-            return;
-        }
-        ws.send(JSON.stringify({ ...player, lobbyId, groupId, occurrence, watch, reconnect: started }));
-    };
+    ws.onopen = () => ws.send(JSON.stringify({ ...credentials(), game, lobbyId, groupId, occurrence, watch }));
     ws.onmessage = (message) => {
         const next: RoundView = JSON.parse(message.data);
-        if (!watch && !started && (next.match || next.interrupted)) {
-            try {
-                localStorage.setItem(key, String(occurrence));
-                started = true;
-            }
-            catch {
-                ws.close(4010);
-                return;
-            }
+        if (next.game !== game) {
+            ws.close(4004);
+            return;
         }
         update(next);
         setStatus('online');
     };
     ws.onclose = ({ code }) => {
-        const ended = code === 4004 || code === 4001;
-        if (ended) {
+        if (code === 4004 || code === 4001) {
             update(undefined);
+            setStatus(code === 4004 ? 'gone' : 'denied');
         }
-        setStatus(ended ? 'gone' : code === 4010 ? 'storage' : 'offline');
+        else {
+            setStatus('offline');
+        }
         void event.refresh();
     };
 }

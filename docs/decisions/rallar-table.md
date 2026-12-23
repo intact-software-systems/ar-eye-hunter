@@ -23,6 +23,7 @@
 | [RT19](#rt19) | Opt into guest event hosting per deployment                 | In force |
 | [RT20](#rt20) | Verify guest players and spectators for each round          | In force |
 | [RT21](#rt21) | Transfer the organizer role independently of play           | In force |
+| [RT22](#rt22) | Verify the evening game before switching court credentials  | In force |
 
 ### RT1
 
@@ -229,7 +230,7 @@
   public shots and outcomes. Keep the opposing layout private even after a win.
 - Reason: Concealing hulls in the interface would expose the fleet in browser memory.
   The worker and remote seat must have the same information.
-- Code and tests: `apps/rallar-table/src/battleship/`, `apps/rallar-table/browser/battleship.spec.ts`
+- Code and tests: `apps/rallar-table/src/battleship/`, `apps/rallar-table/browser/battleship/battleship.spec.ts`
 - Source: [Phase 2 Battleship](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
 
 ### RT14
@@ -350,4 +351,22 @@
   the new host disconnected. A name or local timer cannot prove that a player may take over.
 - Code and tests: `apps/rallar-table/src/game-night/organizer-controls.tsx`,
   `apps/rallar-table/browser/game-night/evening.spec.ts`
+- Source: [Game Night](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
+
+### RT22
+
+- Date: 2026-12-23
+- Status: In force
+- Question: How can visitors consent to a game and watch Battleship without seeing other players’ ships?
+- Options: Accept a game selected by the first socket, ask players to vote at every round or bind the lobby to one game.
+- Decision: Put the game and creator label in the Rallar event title. Verify the durable title and active lobby
+  session before court entry. Keep the selected game fixed until the event expires. A name grants no rights.
+  Use the existing seat projection for players and send watchers only shot results, public history and match status.
+  At first registration after a referee restart, mark occupied occurrences interrupted until release.
+- Reason: The guest event API lacks a game preference in its queue. A visitor could read the title with the lobby
+  grant and received 403 with the court grant. The title preserves the choice through recovery without exposing
+  the invitation to the referee. The referee cannot restore lost positions. Conservative interruption can cost
+  an unstarted pair its seats, but prevents silent resets even when both browsers lose their local state.
+- Code and tests: `apps/rallar-table/server/event-courts.ts`, `apps/rallar-table/server/table-round.ts`,
+  `apps/rallar-table/tests/game-night/battleship.test.ts`, `apps/rallar-table/browser/game-night/fleet.spec.ts`
 - Source: [Game Night](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)

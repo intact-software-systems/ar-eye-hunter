@@ -1,30 +1,8 @@
-import { once } from 'node:events';
-import { createServer } from 'node:http';
-import type { Socket } from 'node:net';
-import {
-    expect,
-    it,
-    onTestFinished,
-    vi
-} from 'vitest';
-import { WebSocket } from 'ws';
+import { expect, it, vi } from 'vitest';
 
 import { isApiJsonObject, type ApiJsonObject } from '@shared/api/api-json-value.ts';
-import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
-import { createGroupSnapshotFixture } from '../../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
 
-import { attachTables } from '../../server/attach-tables.ts';
-
-interface RoundClient {
-    readonly socket: WebSocket;
-    send(command: ApiJsonObject): void;
-    read(): Promise<ApiJsonObject>;
-}
-
-interface RoundTable {
-    readonly event: GuestEvent;
-    connect(principalId: string, watch: boolean, changes?: ApiJsonObject): Promise<RoundClient>;
-}
+import { startTable, type RoundClient, type RoundTable } from './round-table.ts';
 
 interface StartedMatch {
     readonly red: RoundClient;
@@ -32,9 +10,6 @@ interface StartedMatch {
     readonly match: ApiJsonObject;
     readonly opening: ApiJsonObject;
 }
-
-const groups = 'https://rallar.test/api/state/apps/rallar-table/workspaces/default/groups/';
-const lobby = { applicationId: 'rallar-table', workspaceId: 'default', groupId: 'night' };
 
 it('refuses an unverified watcher before disclosing any board', async () => {
     const table = await startTable();
@@ -61,7 +36,7 @@ it.each(['organizer', 'visitor', 'player-a'])(
         const { red, match, opening } = await startMatch(table);
         const watcher = await table.connect(principalId, true);
         const view = await watcher.read();
-        expect(view).toEqual({ seat: null, ready: 2, paused: false, interrupted: false, match });
+        expect(view).toEqual({ game: 'checkers', seat: null, ready: 2, paused: false, interrupted: false, match });
         expect(JSON.stringify(view)).not.toMatch(/session-|fixture-|party-|recovery-|organizer|player-/);
 
         watcher.send(opening);
@@ -100,32 +75,6 @@ it('requires both a confirmed offer and its active court session', async () => {
     expect(await cached.read()).toEqual({ closed: 4001 });
 });
 
-it('never starts a replacement match when asked to recover a lost position', async () => {
-    const table = await startTable();
-    const returning = await table.connect('player-a', false, { reconnect: true });
-
-    const interrupted = { interrupted: true, paused: false };
-    expect(await returning.read()).toMatchObject(interrupted);
-    const opposite = await table.connect('player-b', false);
-    expect(await opposite.read()).toMatchObject(interrupted);
-    const replacement = await table.connect('player-a', false, { reconnect: false });
-    const view = await replacement.read();
-    expect(view).toMatchObject(interrupted);
-    expect(view).not.toHaveProperty('match');
-    const watcher = await table.connect('organizer', true);
-    expect(await watcher.read()).toMatchObject(interrupted);
-
-    table.event.occurrence++;
-    await startMatch(table);
-});
-
-it('cannot interrupt a fresh round by reconnecting as a watcher', async () => {
-    const table = await startTable();
-    const watcher = await table.connect('visitor', true, { reconnect: true });
-    expect(await watcher.read()).toMatchObject({ ready: 0, interrupted: false });
-    await startMatch(table);
-});
-
 it.each(['event', 'court', 'timeout'])('keeps a seat recoverable on a temporary %s failure', async (failure) => {
     const table = await startTable();
     const { red, ivory, match, opening } = await startMatch(table);
@@ -146,7 +95,7 @@ it.each(['event', 'court', 'timeout'])('keeps a seat recoverable on a temporary 
     expect(await ivory.read()).toMatchObject({ match, paused: true });
 
     vi.stubGlobal('fetch', available);
-    const restored = await table.connect('player-a', false, { reconnect: true });
+    const restored = await table.connect('player-a', false);
     expect(await restored.read()).toMatchObject({ match, paused: false });
     restored.send(opening);
     expect(await restored.read()).toMatchObject({ match: { revision: 1 } });
@@ -195,7 +144,7 @@ it('discards a move still being verified when another socket recovers the same s
 
     red.send(opening);
     await checking.promise;
-    const replacement = await table.connect('player-a', false, { reconnect: true });
+    const replacement = await table.connect('player-a', false);
     expect(await red.read()).toEqual({ closed: 4003 });
     resume.resolve();
     expect(await replacement.read()).toMatchObject({ seat: 0, paused: false, match });
@@ -239,7 +188,7 @@ it('pauses after losing a player and resumes the same position until confirmed i
 
     ivory.send({ ...opening, revision: 1, action: ['b6', 'a5'] });
     expect(await ivory.read()).toMatchObject({ paused: true, match: moved.match });
-    const restored = await table.connect('player-a', false, { reconnect: true });
+    const restored = await table.connect('player-a', false);
     expect(await restored.read()).toMatchObject({ seat: 0, paused: false, match: moved.match });
     expect(await ivory.read()).toEqual(moved);
 
@@ -302,145 +251,4 @@ async function startMatch(table: RoundTable): Promise<StartedMatch> {
     expect(ivoryView).toMatchObject({ seat: 1, match, paused: false });
     const opening = { kind: 'turn', id: match.id, revision: 0, action: ['a3', 'b4'] };
     return { red, ivory, match, opening };
-}
-
-class GuestEvent {
-    readonly admitted = new Set(['organizer', 'visitor', 'player-a', 'player-b']);
-    readonly closesAt = Date.now() + 60000;
-    occurrence = 1;
-    players = ['player-a', 'player-b'];
-    deadline: number | null = null;
-    source = 'durable';
-    workspaceId = 'default';
-    returnedPrincipal?: string;
-
-    read(url: string, request: RequestInit) {
-        const headers = new Headers(request.headers);
-        const principalId = headers.get('x-client-id');
-        if (!principalId || !this.admitted.has(principalId) || headers.get('authorization') !== 'Bearer fixture-' + principalId) {
-            return new Response(null, { status: 403 });
-        }
-        if (url === groups + 'night/event') {
-            return Response.json(this.view(this.returnedPrincipal ?? principalId));
-        }
-        if (url === groups + 'court' && this.players.includes(principalId)) {
-            return this.court();
-        }
-        return new Response(null, { status: 403 });
-    }
-
-    view(principalId: string): RoomEvent.View {
-        const index = this.players.indexOf(principalId);
-        const { occurrence, deadline, closesAt } = this;
-        return {
-            principalId,
-            isOrganizer: principalId === 'organizer',
-            lobby: { ...lobby, workspaceId: this.workspaceId },
-            revision: 10 * occurrence,
-            closesAt,
-            closed: false,
-            courts: [{ groupId: 'court', capacity: 2, occurrence, availableSeats: 0 }],
-            queue: null,
-            proposals: [],
-            handover: null,
-            lastExpiredOffer: null,
-            offer: index < 0 ? null : {
-                groupId: 'court',
-                occurrence,
-                deadline,
-                partyId: 'party-' + principalId,
-                offerRevision: 10 * occurrence - 2 + index
-            }
-        };
-    }
-
-    court() {
-        const snapshot = createGroupSnapshotFixture({ ...lobby, groupId: 'court', sessionIds: ['admin', ...this.players] });
-        const activeSessions = snapshot.activeSessions.slice(1).map((session) => ({
-            ...session,
-            sessionId: 'session-' + session.principalId,
-            expiresAtEpochMs: this.closesAt
-        }));
-        return Response.json({ ...snapshot, activeSessions, onlineMemberCount: activeSessions.length }, {
-            headers: {
-                'Rallar-State-Source': this.source,
-                'Rallar-Group-Revision': '1',
-                'Rallar-Presence-Revision': String(snapshot.causalRevision.presenceRevision)
-            }
-        });
-    }
-}
-
-async function startTable(): Promise<RoundTable> {
-    const event = new GuestEvent();
-    vi.stubGlobal('fetch', event.read.bind(event));
-    const server = createServer();
-    const connections = new Set<Socket>();
-    server.on('connection', (connection) => connections.add(connection));
-    attachTables(server, 'https://rallar.test');
-    onTestFinished(async () => {
-        for (const connection of connections) {
-            connection.destroy();
-        }
-        server.close();
-        await once(server, 'close');
-        vi.unstubAllGlobals();
-    });
-    server.listen(0, '127.0.0.1');
-    await once(server, 'listening');
-    const address = server.address();
-    if (!address || typeof address === 'string') {
-        throw new Error('Missing test server');
-    }
-    const host = '127.0.0.1:' + address.port;
-    return {
-        event,
-        connect(principalId, watch, changes) {
-            const socket = new WebSocket('ws://' + host + '/table-round', { origin: 'http://' + host, handshakeTimeout: 1000 });
-            return openRound(socket, {
-                principalId,
-                sessionId: 'session-' + principalId,
-                authorization: 'Bearer fixture-' + principalId,
-                lobbyId: 'night',
-                groupId: 'court',
-                occurrence: event.occurrence,
-                watch,
-                ...changes
-            });
-        }
-    };
-}
-
-async function openRound(socket: WebSocket, credentials: ApiJsonObject): Promise<RoundClient> {
-    await once(socket, 'open');
-    const reader = new ReadableStream<string | number>({
-        start(controller) {
-            socket.on('message', (frame) => controller.enqueue(frame.toString()));
-            socket.once('close', (closed) => {
-                controller.enqueue(closed);
-                controller.close();
-            });
-        }
-    }).getReader();
-    socket.send(JSON.stringify(credentials));
-    return {
-        socket,
-        send(command: ApiJsonObject) {
-            socket.send(JSON.stringify(command));
-        },
-        async read() {
-            const { value } = await reader.read();
-            if (value === undefined) {
-                throw new Error('Round already closed');
-            }
-            if (typeof value === 'number') {
-                return { closed: value };
-            }
-            const view = JSON.parse(value);
-            if (!isApiJsonObject(view)) {
-                throw new Error('Expected a round view');
-            }
-            return view;
-        }
-    };
 }

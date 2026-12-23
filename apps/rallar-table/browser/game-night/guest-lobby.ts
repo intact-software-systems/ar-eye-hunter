@@ -1,11 +1,16 @@
 import { expect, type Page } from '@playwright/test';
 
-export async function createGameNight(page: Page, tables: 1 | 2 = 1) {
+export async function createGameNight(page: Page, tables: 1 | 2 = 1, game: 'checkers' | 'battleship' = 'checkers') {
     await page.goto('/');
     const host = page.getByRole('button', { name: 'Host Game Night' });
     await expect(host).toBeVisible();
     await host.click();
     await page.getByLabel('Display name').fill('Alex');
+    const selector = page.getByRole('combobox', { name: 'Game', exact: true });
+    await expect(selector).toHaveValue('checkers');
+    if (game === 'battleship') {
+        await selector.selectOption(game);
+    }
     if (tables === 2) {
         const choice = page.getByRole('checkbox', { name: 'Two tables' });
         await expect(choice).toBeVisible();
@@ -51,9 +56,9 @@ export async function join(page: Page, name: string) {
     await page.getByRole('button', { name: 'Join', exact: true }).click();
 }
 
-export async function expectVisitor(page: Page) {
+export async function expectVisitor(page: Page, game: 'Checkers' | 'Battleship' = 'Checkers') {
     await expect(page.getByRole('heading', { name: 'Game Night lobby' })).toBeVisible();
-    await expect(page.getByText(/Table 1.*Checkers/)).toBeVisible();
+    await expect(page.getByText('Table 1 · ' + game, { exact: true })).toBeVisible();
     await expect(page.getByRole('list', { name: 'Participants' })).toBeHidden();
     await expect(
         page.getByRole('button', { name: /Close Game Night|Copy link|Release|Transfer host|Offer hosting to|Remove / })
