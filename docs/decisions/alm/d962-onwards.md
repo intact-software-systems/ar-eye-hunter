@@ -11264,6 +11264,64 @@ Card G, a dead tab's message, asked on its own after the six:
 - Publication: the maintainer allowed the push and the draft pull request in the implementing session on
   2026-12-23. That was a permission to publish, not a ruling on this question.
 
+### D1235
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: amends D568
+- Question: "What should happen with room messages that are already on their way when a player is removed from a room?
+  They can still reach that player if the player is connected to another server. Measured with two servers and a real
+  database: this happened in 18 of 28 removals, typically within 0.3 seconds, at most 1.9 seconds. No message sent after
+  the server confirmed the removal got through. The simple repair is not possible: it would take messages from players
+  who are still in the room and have just reconnected. A more careful one was built and still has such a case, shown in a
+  test. A third form would close that case, but is not built."
+- Options, word for word, in the order shown:
+  1. "State it as a limit (Recommended)": "The text says: a message already on its way can reach a removed player for up
+     to about 2 seconds; nothing sent afterwards does. No code changes, no player who is in the room can lose a message,
+     and pull request #1293 is closed."
+  2. "Build the third form": "The notice between servers also says which version of the room's member list was used, so a
+     server with a newer list still sends. No extra database read or write. Expected to cut the late messages from 18 of
+     28 to about 4 of 27, those within 0.04 seconds. Cost: while an old and a new server run side by side during an
+     update, the old one ignores such notices and its players miss those live messages."
+- Decision: the maintainer, 2026-12-23: "State it as a limit (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Cause, from source: the dequeue judges a room row from durable presence (D568), and its drops reach every process's
+  send (D721). `readCapturedSendEligibility` leaves an ordinary client room row to resolve its targets before it applies
+  those drops, and the send picks the row's captured sessions from the room list the process holds in memory.
+- Figures, two API processes on PostgreSQL, a message every 50 ms, not kept as tests. 18 of 28 is this work's first two
+  runs, 60 to 305 ms after the removal; a third run read 14 of 15, up to 317 ms. The 1.9 s is the longest of 42 other
+  runs, of the session that found it (23 of 42, median 145 ms). That nothing sent after the confirmed removal arrived is
+  that session's reading.
+- Forms not taken, both built:
+  - Apply every drop. After a reconnect the socket opens before the page declares its room presence again, so the dequeue
+    drops a member who is still in the room. In 60 reconnects on unchanged code, 39 copies went to such a session.
+  - Apply a drop only while the open socket is the connection the room list names. It made all 155 such sends in 80
+    reconnects and withheld all 97 in 56 removals. It still loses a copy when the presence is declared again between the
+    dequeue and the send, because the list then names the new connection. A test showed it: `main` delivers, that form
+    does not. The code and test are in #1293 (`3be4ff16`, `273829ab`).
+- Way back: the third form. The notice carries the room revision the dequeue read, and a send applies a drop only when
+  its own list is older. It adds a key to the cluster notice, which
+  [the upgrade rule](../../rallar-alm-upgrade-rule.md) covers. A member who was out at the dequeue and came back on the
+  same socket, on a process that has seen neither change, would still be skipped.
+- Code and tests: none changed. The [limits page](../../rallar-alm-limits.md#carriers) states it.
+- Database writes outside AppInbox: none.
+- Source: the maintainer, 2026-12-23, by a question card of the coordinating session, relayed by it; #1293, closed
+  without merging.
+
+### D1238
+
+- Date: 2026-12-23
+- Status: In force; a finding, no ruling was needed
+- Other entries: led to D1243
+- Question: the work on D1235 lost room messages in its two-process runs. Does a normal game start lose any?
+- Answer: no loss was seen. Two API processes on PostgreSQL, 60 starts, each with the room read a page makes after it
+  declares its presence: 4,800 deliveries expected, 0 lost, the slowest 492 ms.
+- What the earlier loss was: the test driver skipped that read, so a process had no room list to pick receivers from. A
+  client that uses the API directly and never reads its room was not studied further.
+- Code and tests: none; the runs are not kept.
+- Database writes outside AppInbox: none.
+- Source: the implementing session's runs of 2026-12-23.
+
 ### D1239
 
 - Date: 2026-12-23
@@ -11330,3 +11388,70 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer of 2026-12-23 to the orchestrator's question, relayed by it word for word;
   #1295.
+
+### D1243
+
+- Date: 2026-12-23
+- Status: In force; the read at the send was decided by the orchestrator under the maintainer's delegation; the
+  maintainer can change it
+- Other entries: found by D1238; keeps D568 and D1235 as they are
+- Fault: a room message with `outbox` fanout did not reach members who were in the room and connected. The sender was
+  told `expired`, the listeners nothing. Two cases, both older than this work:
+  - On one process or several, from about two minutes after the room last changed: nobody.
+  - On one process or several, a member who joins after the process that holds their socket has filled its list: that
+    member, until the list is replaced or runs out.
+- Reach:
+  - Measured: a room topic declared with `fanout: "outbox"` in `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`. The setting is
+    empty by default and nothing in `scripts/hosted-rallar` sets it. The hosted server's own environment was not seen.
+  - Measured as not affected by the first case: a room topic nobody declared. Its audience is named from a current read.
+- Cause, from source: the send picks receivers from the room list its process holds in memory. That list is served while
+  every presence lease in it runs. A heartbeat moves the lease in the database without a new revision, so nothing renews
+  the list. A change replaces it only on the process whose worker runs the change; no other process is told. A join does
+  not put its session in the list even there: the room shows the session once a background job has summarized presence,
+  and that job does not touch the list.
+- Question: "may I add one database read at the moment a send finds the room list expired?"
+- Options:
+  - A: "Add the read (my recommendation). It meets your condition: one read, at the send."
+  - B: "Leave it out and state the case as a limit."
+- Decision, the orchestrator, 2026-12-23: "A, add the read (decided by me under the maintainer's delegation; it is a
+  read, not a write; changeable)." Later the same day, on when it reads: "agreed, take the changed condition if the runs
+  lose nothing."
+- Form: before a send, the process looks at the sessions the message was admitted for whose socket is open there. If its
+  list does not name one of them, it reads the room once and sends to the receivers that read names and to those the list
+  names. The list keeps its say because a member who has just reconnected can be in it before the database names them
+  again, the loss D1235 refused; so the read only adds receivers. The result serves that send only; the list and its rule
+  are as before. Messages that arrive during a read share it, so they keep their order. A read that fails or is too late
+  makes the row retry, as any failed send does: every receiver on that process then waits for the retry, and a session
+  that already had the message on another process can get a second copy.
+- Forms not taken, both built:
+  - Read only when the list has expired. It leaves the second case: a list from before the join has not expired.
+  - Let the list take the current reads a process already makes. It serves every room, needed a rule for which of two
+    reads is later, and three reviews in a row found a fault in that rule. It also changed ten existing assertions. This
+    form changes none.
+- Figures, PostgreSQL, a declared `outbox` topic, not kept as tests. Runs marked (a) are from before the read only added
+  receivers, when its answer replaced the list for that send:
+  - Chromium, one process: 122 of 360 lost per listener in 180 s on `main`; 0 of 480 in 240 s with this form (a).
+  - Chromium, three processes, this form: 0 of 360 per listener in 180 s.
+  - Chromium, three processes, one of them served no request and no queue, this form: 0 of 60 in 120 s, 60 reads.
+  - Socket clients, three processes, a member who joined after the list was filled, 10 rounds of about 50 messages: that
+    member got nothing in 6 rounds on `main`. With this form they got every message in all 10; in 8 the list lacked them.
+  - Socket clients, a member who joined after the list was filled, sends 0 to 400 ms after the join was answered: on
+    `main` that member got none of 192 messages with one process, and none of 192 with three. With this form they got
+    every message sent 200 and 400 ms after, 32 of 32 with one process and with three (D1287 covers the earlier ones).
+  - Socket clients, 32 members, 29 of them joining in under 6 s, 10 messages a second, two runs with this form: 0 lost of
+    9,919 copies sent at least 1 s after a join, in each.
+- Cost: at most one read per new message on each process with an admitted session's socket, 1 to 5 ms in the median and
+  26 ms at most. None while the list names everyone connected there. In a room that stays unchanged the list is not
+  renewed, so from about two minutes on every message costs that read; so does every message while a list lacks a member.
+- A removed or banned member whose socket stays open got no copy of a message sent after the answer, and one copy that was
+  already on its way. They cause no read for later messages, which are not admitted for them.
+- Messages held for a session whose socket is not open yet are sent one by one, each with its own read. A new message can
+  overtake them, on `main` as well.
+- Not part of this, as on `main`:
+  - A message sent within about 100 ms after a join was answered can miss that member, on every kind of topic (D1287).
+  - From reading, not run: a resend after a missing receipt still picks its receivers from the held list.
+- Code and tests: `room-send-receivers.ts`, `queue-box-pub-sub-bridge.ts`; `quiet-room-row-delivery.test.ts`.
+- Why no lane caught it: no lane sends on a declared `outbox` topic to a room that has not changed for two minutes, or
+  to a member who joined after the list was filled.
+- Database writes outside AppInbox: none.
+- Source: the implementing session's runs and the orchestrator's messages of 2026-12-23; #1296.
