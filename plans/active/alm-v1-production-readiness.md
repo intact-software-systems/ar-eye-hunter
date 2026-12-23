@@ -496,8 +496,10 @@ down. Minutes later run 51336451332 (`a5148bdd0`) was red over the fallback at `
 lane's own wait, not in the product: the reloaded page applied the room head before the page's first command of the cell, where
 that wait began to read. The wait now reads a reloaded page's whole history, in the same pull request; a page that kept its document
 reads as before. Of the 26 `main` runs on the production page finished by 14:50 UTC that day, `ws` was red in none and `rtc` and
-the fallback in one each. Row 6 stays paused (D1129): the relayed gap cells can still fail on a slow machine, and such a failure
-now stops a pull request.
+the fallback in one each. Row 6 stays paused (D1129): the relayed gap cells can still fail on a slow machine, and such a failure now stops a pull request. The six jobs were green on their first gate run, 51382558716 at
+69ac6a45d: `ws` 22.0 and 10.4 minutes, `rtc` 22.8 and 16.1, the fallback 22.4 and 13.8. So a selected pull request's gate
+takes 107 runner minutes for them where `ws` alone took 32; about as much no longer runs beside the gate, and the longest
+job takes 0.9 minutes more than the longest `ws` job.
 
 For the maintainer to see: D1129's sentence that the `ws` run of the cell
 is not affected does not hold as written. That is a correction to a sentence of D1129's text, stated here; D1129's
