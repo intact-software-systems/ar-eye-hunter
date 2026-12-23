@@ -14,16 +14,22 @@ import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.t
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { isGuestInvitationVerifier, isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 
-import { requestTable } from '../party/request-table.ts';
+import { requestTable, TableRequestClosed } from '../party/request-table.ts';
 import { readGameNightInvitation, type GameNightInvitation } from '../read-invitation.ts';
 import { scope } from '../table-participants.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
-import { readCreationAttempt, type GameNightChoices, type PendingGameNight } from './pending-creation.ts';
+import {
+    readCreationAttempt,
+    type GameNightChoices,
+    type InvalidCreation,
+    type PendingGameNight
+} from './pending-creation.ts';
 import { isNightGame, nightTitle, readNightTitle, type NightGame } from './round.ts';
 
 export type GameNightEntry =
     | { readonly kind: 'host'; }
     | PendingGameNight
+    | InvalidCreation
     | {
         readonly kind: 'join';
         readonly game: NightGame;
@@ -103,16 +109,13 @@ export async function hostGameNight(
     signal: AbortSignal,
     retryRequestId?: string
 ): Promise<GameNightEntry> {
-    let recovery: Extract<GameNightEntry, { kind: 'pending' | 'unavailable'; }> | undefined;
+    let recovery: Extract<GameNightEntry, { kind: 'pending' | 'invalid' | 'unavailable'; }> | undefined;
     const creation = new TemporaryRoomCreation(scope, {
         async readOrCreate(key, candidate) {
             const attempt = await readCreationAttempt(key, candidate, retryRequestId);
-            if (!attempt) {
-                recovery = {
-                    kind: 'unavailable',
-                    message: 'This Game Night request is no longer pending. Check your other tab.'
-                };
-                throw new DOMException(recovery.message, 'AbortError');
+            if (attempt.kind !== 'saved') {
+                recovery = attempt;
+                throw new DOMException('Cannot replay this Game Night.', 'AbortError');
             }
             recovery = attempt.entry;
             if (
@@ -234,6 +237,9 @@ export function stopGameNight() {
 }
 
 export function gameNightFailure(error: Error): Extract<GameNightEntry, { kind: 'unavailable' | 'reconnect'; }> {
+    if (error instanceof TableRequestClosed && error.code === 4004) {
+        return { kind: 'unavailable', message: 'Game Night is closed or unavailable.' };
+    }
     if (error instanceof ApiHttpError) {
         if (error.status === 403 && error.path.includes('/guest-events/')) {
             return { kind: 'unavailable', message: 'Game Night hosting is disabled on this server.' };

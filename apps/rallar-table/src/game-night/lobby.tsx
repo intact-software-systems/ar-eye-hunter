@@ -53,22 +53,72 @@ export function Lobby({ link }: { readonly link: string; }) {
                     Back to library
                 </button>
             )}
-            {!entry && <p role="status">Opening Game Night…</p>}
-            {(entry?.kind === 'unavailable' || entry?.kind === 'reconnect') && <p role="alert">{entry.message}</p>}
-            {entry?.kind === 'reconnect' && <button onClick={() => location.reload()}>Retry</button>}
-            {entry?.kind === 'pending' && <RetryCreation entry={entry} signal={signal} entered={setEntry} />}
-            {(entry?.kind === 'host' || entry?.kind === 'join') && (
-                <Welcome entry={entry} signal={signal} entered={setEntry} />
-            )}
-            {entry?.kind === 'active' && <ActiveLobby {...entry} />}
+            <LobbyContent entry={entry} signal={signal} entered={setEntry} />
         </main>
     );
 }
 
-interface WelcomeProps<Kind extends GameNightEntry['kind']> {
-    readonly entry: Extract<GameNightEntry, { kind: Kind; }>;
+interface LobbyContentProps {
+    readonly entry: GameNightEntry | undefined;
     readonly signal: AbortSignal;
     entered(value: GameNightEntry): void;
+}
+
+function LobbyContent({ entry, signal, entered }: LobbyContentProps) {
+    switch (entry?.kind) {
+        case undefined:
+            return <p role="status">Opening Game Night…</p>;
+        case 'active':
+            return <ActiveLobby {...entry} />;
+        case 'unavailable':
+            return <p role="alert">{entry.message}</p>;
+        case 'reconnect':
+            return (
+                <>
+                    <p role="alert">{entry.message}</p>
+                    <button onClick={() => location.reload()}>Retry</button>
+                </>
+            );
+        case 'invalid':
+            return <DiscardCreation entry={entry} signal={signal} entered={entered} />;
+        case 'pending':
+            return <RetryCreation entry={entry} signal={signal} entered={entered} />;
+        case 'host':
+        case 'join':
+            return <Welcome entry={entry} signal={signal} entered={entered} />;
+    }
+}
+
+interface WelcomeProps<Kind extends GameNightEntry['kind']> extends LobbyContentProps {
+    readonly entry: Extract<GameNightEntry, { kind: Kind; }>;
+}
+
+function DiscardCreation({ entry, signal, entered }: WelcomeProps<'invalid'>) {
+    const [busy, setBusy] = useState(false);
+    const [message, setMessage] = useState(
+        'This browser can’t recover the saved Game Night request. Discard it to start again. You may lose access to the original evening.'
+    );
+    async function discard() {
+        setBusy(true);
+        try {
+            await entry.discard();
+            if (!signal.aborted) {
+                entered({ kind: 'host' });
+            }
+        }
+        catch {
+            if (!signal.aborted) {
+                setBusy(false);
+                setMessage('Could not discard the request. Try again.');
+            }
+        }
+    }
+    return (
+        <>
+            <p role="alert">{message}</p>
+            <button className="primary" disabled={busy} onClick={discard}>Discard saved request</button>
+        </>
+    );
 }
 
 function RetryCreation({ entry, signal, entered }: WelcomeProps<'pending'>) {
@@ -96,7 +146,13 @@ function RetryCreation({ entry, signal, entered }: WelcomeProps<'pending'>) {
     );
 }
 
-function Welcome({ entry, signal, entered }: WelcomeProps<'host' | 'join'>) {
+interface AdmissionForm {
+    readonly busy: boolean;
+    readonly error: string;
+    submit(event: SubmitEvent<HTMLFormElement>): Promise<void>;
+}
+
+function useAdmission({ entry, signal, entered }: WelcomeProps<'host' | 'join'>): AdmissionForm {
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
     async function submit(event: SubmitEvent<HTMLFormElement>) {
@@ -138,6 +194,12 @@ function Welcome({ entry, signal, entered }: WelcomeProps<'host' | 'join'>) {
         entered(next);
     }
 
+    return { error, busy, submit };
+}
+
+function Welcome(props: WelcomeProps<'host' | 'join'>) {
+    const { entry } = props;
+    const { error, busy, submit } = useAdmission(props);
     return (
         <form onSubmit={submit}>
             <h1>{entry.kind === 'host' ? 'Host Game Night' : 'Join Game Night'}</h1>

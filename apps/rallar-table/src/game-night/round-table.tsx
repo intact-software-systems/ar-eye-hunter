@@ -134,7 +134,7 @@ function PlayingSurface({ round, ended }: { readonly round: ReturnType<typeof us
     }
     const { position } = view.match;
     if (seat === null || !('fleet' in position)) {
-        return <PublicWaters position={position} />;
+        return <PublicWaters position={position} ended={ended} />;
     }
     return <BattleshipBoard position={position} seat={seat} disabled={disabled} ended={ended} onTurn={send} />;
 }

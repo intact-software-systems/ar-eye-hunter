@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Request } from '@playwright/test';
 
 export async function createGameNight(page: Page, tables: 1 | 2 = 1, game: 'checkers' | 'battleship' = 'checkers') {
     await page.goto('/');
@@ -80,4 +80,25 @@ export async function takeSeat(page: Page) {
 export async function releaseTable(host: Page) {
     await host.getByRole('button', { name: 'Release table' }).click();
     await host.getByRole('button', { name: 'Confirm release' }).click();
+}
+
+// Replay in the same browser origin. Playwright's API client can print credentials on failure,
+// and HTTP/2 pseudo-headers are transport metadata, not application headers.
+export async function replayEventRequest(page: Page, request: Request, requestId?: string) {
+    const url = requestId === undefined ? request.url() : new URL(requestId, request.url()).href;
+    const headers = await request.allHeaders();
+    const applicationHeaders = Object.fromEntries(
+        Object.entries(headers).filter(([name]) =>
+            ['authorization', 'content-type', 'x-client-id', 'x-request-id'].includes(name)
+        )
+    );
+    return page.evaluate(async ({ url, method, headers, body }) => {
+        try {
+            const response = await fetch(url, { method, headers, body, mode: 'same-origin', redirect: 'error' });
+            return response.status;
+        }
+        catch {
+            throw new Error('Game Night replay failed');
+        }
+    }, { url, method: request.method(), headers: applicationHeaders, body: request.postData() });
 }

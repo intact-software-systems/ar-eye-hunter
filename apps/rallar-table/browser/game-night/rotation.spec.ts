@@ -10,6 +10,7 @@ import {
     copyInvitation,
     createGameNight,
     releaseTable,
+    replayEventRequest,
     takeSeat
 } from './guest-lobby.ts';
 
@@ -138,8 +139,8 @@ test('namesakes keep separate turns through duplicate claims, reload and a confi
     await first.getByRole('button', { name: 'Play next' }).click();
     await expect(first.getByRole('button', { name: 'Take seat' })).toBeEnabled();
     await first.route('**/event/requests/*', async (route) => {
-        const accepted = await route.fetch();
-        expect(accepted.ok()).toBe(true);
+        const accepted = await replayEventRequest(first, route.request());
+        expect(accepted >= 200 && accepted < 300).toBe(true);
         await route.continue();
     }, { times: 1 });
     await first.getByRole('button', { name: 'Take seat' }).click();
@@ -194,8 +195,7 @@ test('an expired claim cannot displace the next waiting player', async ({ browse
     await expect(accept).toBeEnabled({ timeout: 140000 });
     await accept.click();
     await expect(next.getByText('You · Ivory')).toBeVisible();
-    const stale = await late.request.fetch(claim);
-    expect(stale.status()).toBe(400);
+    expect(await replayEventRequest(late, claim)).toBe(400);
     await expect(late.getByText(/offer expired/i)).toBeVisible();
     await late.getByRole('button', { name: 'Play next' }).click();
     await expect(late.getByRole('button', { name: 'Leave queue' })).toBeVisible();

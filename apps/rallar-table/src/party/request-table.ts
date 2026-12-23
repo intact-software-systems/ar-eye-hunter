@@ -1,5 +1,14 @@
 import { credentials } from './credentials.ts';
 
+export class TableRequestClosed extends Error {
+    readonly code: number;
+
+    constructor(code: number) {
+        super('Table service unavailable.');
+        this.code = code;
+    }
+}
+
 export function requestTable<Response>(
     path: '/table-offers' | '/table-round',
     request: object,
@@ -27,7 +36,7 @@ export function requestTable<Response>(
                 reject(new Error('Invalid table response.'));
             }
         };
-        ws.onclose = () => reject(new Error('Table service unavailable.'));
+        ws.onclose = (event) => reject(new TableRequestClosed(event.code));
     }).finally(() => {
         lifetime.removeEventListener('abort', close);
         close();

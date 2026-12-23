@@ -73,10 +73,15 @@ function ShotChart({ name, marks, disabled, onTurn }: ShotChartProps) {
     );
 }
 
-export function PublicWaters({ position }: { readonly position: Omit<View, 'fleet'>; }) {
+interface PublicWatersProps {
+    readonly position: Omit<View, 'fleet'>;
+    readonly ended: boolean;
+}
+
+export function PublicWaters({ position, ended }: PublicWatersProps) {
     const [gold, showGold] = useState(false);
     if (position.settingUp) {
-        return <p role="status">Deploying fleets</p>;
+        return ended ? null : <p role="status">Deploying fleets</p>;
     }
     const shots = gold ? position.incoming : position.shots;
     const marks = shotMarks(shots);

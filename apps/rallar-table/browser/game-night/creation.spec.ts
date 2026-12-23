@@ -78,3 +78,61 @@ for (const state of ['cleared', 'replaced']) {
         }
     });
 }
+
+test('explicit discard unblocks unsupported saved creation without erasing a replacement from another tab', async ({ page, context }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Host Game Night' }).click();
+    await expect(page.getByLabel('Display name')).toBeVisible();
+    await page.route('**/guest-events/requests/*', (route) => route.abort(), { times: 1 });
+    const first = page.waitForRequest('**/guest-events/requests/*');
+    await page.evaluate(async (modulePath) => {
+        const { TemporaryRoomCreation } = await import(modulePath);
+        const creation = new TemporaryRoomCreation({ applicationId: 'rallar-table', workspaceId: 'default' });
+        await creation.startEvent({ displayName: 'Unrecognized', capacity: 6, courtCapacities: [2] }).catch(() =>
+            undefined
+        );
+    }, '/@id/@shared-web/browser/rooms/entry/temporary-room-creation.ts');
+    await first;
+
+    await createGameNight(page);
+    await expect(page.getByRole('alert')).toContainText(/discard/i);
+    const other = await context.newPage();
+    await createGameNight(other);
+    await other.getByRole('button', { name: /Discard/ }).click();
+    await other.route('**/guest-events/requests/*', (route) => route.abort(), { times: 1 });
+    await other.getByLabel('Display name').fill('Bea');
+    await other.getByRole('button', { name: 'Create' }).click();
+    await expect(other.getByRole('alert')).toContainText(/Bea/);
+
+    await page.getByRole('button', { name: /Discard/ }).click();
+    await expect(page.getByLabel('Display name')).toBeVisible();
+    await other.getByRole('button', { name: 'Retry' }).click();
+    await expect(other.getByRole('button', { name: 'Copy link' })).toBeVisible();
+});
+
+test('lobby closure during first handshake returns to the library without a retry loop', async ({ page }) => {
+    await page.routeWebSocket('**/table-round', (socket) => {
+        socket.onMessage(() => socket.close({ code: 4004 }));
+    });
+    await createGameNight(page);
+    await expect(page.getByRole('alert')).toContainText(/closed|unavailable/i);
+    await expect(page.getByRole('button', { name: 'Retry' })).toBeHidden();
+    await page.getByRole('button', { name: 'Back to library' }).click();
+    await expect(page.getByRole('button', { name: 'Host Game Night' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Resume Game Night' })).toBeHidden();
+});
+
+test('temporary failure during first handshake allows recovery', async ({ page }) => {
+    let deny = true;
+    await page.routeWebSocket('**/table-round', (socket) => {
+        if (deny) {
+            deny = false;
+            socket.onMessage(() => socket.close({ code: 1013 }));
+            return;
+        }
+        socket.connectToServer();
+    });
+    await createGameNight(page);
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.getByRole('button', { name: 'Copy link' })).toBeVisible();
+});

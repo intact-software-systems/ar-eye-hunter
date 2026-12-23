@@ -12,6 +12,7 @@ import {
     copyInvitation,
     createGameNight,
     expectVisitor,
+    replayEventRequest,
     takeSeat
 } from './guest-lobby.ts';
 
@@ -127,12 +128,9 @@ test('a seated successor rotates one table for queued watchers while the other g
     await expect(secondTable.getByRole('status')).toContainText('Ivory to move');
 
     // Replay the accepted request, then submit the same old occurrence under a fresh request ID.
-    expect((await bea.request.fetch(release)).ok()).toBe(true);
-    const stale = await bea.request.post(new URL(randomUUID(), release.url()).href, {
-        headers: await release.allHeaders(),
-        data: release.postDataBuffer()
-    });
-    expect(stale.status()).toBe(400);
+    const replay = await replayEventRequest(bea, release);
+    expect(replay >= 200 && replay < 300).toBe(true);
+    expect(await replayEventRequest(bea, release, randomUUID())).toBe(400);
     await play(ivory, ['b6', 'a5']);
     await play(bea, ['d4', 'f6']);
     for (const player of [bea, cam]) {

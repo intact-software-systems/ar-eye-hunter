@@ -29,6 +29,27 @@ interface Battle {
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
 
+test('watchers stop seeing deployment when a player confirms leaving during setup', async ({ browser, page: host }) => {
+    await createGameNight(host, 1, 'battleship');
+    const invitation = await copyInvitation(host);
+    const player = await browser.newPage();
+    const watcher = await browser.newPage();
+    await openInvitation(player, invitation);
+    await join(player, 'Bea');
+    await openInvitation(watcher, invitation);
+    await join(watcher, 'Cam');
+    await takeSeat(host);
+    await takeSeat(player);
+    await watchDeployment(watcher);
+
+    await player.getByRole('button', { name: 'Leave round' }).click();
+    await player.getByRole('button', { name: 'Confirm leave' }).click();
+    const round = watcher.getByRole('region', { name: 'Battleship round' });
+    await expect(round.getByText('Round interrupted · no winner')).toBeVisible();
+    await expect(round.getByText('Deploying fleets')).toBeHidden();
+    await Promise.all([player.close(), watcher.close()]);
+});
+
 test('Battleship shares only public shots with watchers and former players through reconnect and rotation', async ({ browser, page: host }) => {
     test.setTimeout(150000);
     const navy = await browser.newPage();

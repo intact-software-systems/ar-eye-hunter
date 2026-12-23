@@ -16,7 +16,20 @@ export interface GameNightChoices {
     readonly twoTables: boolean;
 }
 
+export interface InvalidCreation {
+    readonly kind: 'invalid';
+    discard(): Promise<void>;
+}
+
+interface UnavailableCreation {
+    readonly kind: 'unavailable';
+    readonly message: string;
+}
+
+type CreationAttempt = SavedCreation | InvalidCreation | UnavailableCreation;
+
 interface SavedCreation {
+    readonly kind: 'saved';
     readonly saved: string;
     readonly entry: PendingGameNight;
 }
@@ -25,33 +38,40 @@ export async function readCreationAttempt(
     key: string,
     candidate: string,
     retryRequestId: string | undefined
-): Promise<SavedCreation | undefined> {
+): Promise<CreationAttempt> {
     // Only Create can reserve a new request. Retry must leave a different tab's attempt untouched.
     const saved = retryRequestId === undefined
         ? await browserCredentialStore.readOrCreate(key, candidate)
         : await browserCredentialStore.read(key);
-    if (!saved) {
-        return;
+    const entry = saved === null ? undefined : toPendingGameNight(saved);
+    if (saved === null || (retryRequestId !== undefined && entry?.requestId !== retryRequestId)) {
+        return { kind: 'unavailable', message: 'This Game Night request is no longer pending. Check your other tab.' };
     }
-    const entry = toPendingGameNight(JSON.parse(saved));
-    if (retryRequestId !== undefined && entry.requestId !== retryRequestId) {
-        return;
+    if (!entry) {
+        return { kind: 'invalid', discard: () => browserCredentialStore.removeIfEqual(key, saved) };
     }
-    return { saved, entry };
+    return { kind: 'saved', saved, entry };
 }
 
-function toPendingGameNight(saved: ApiJsonValue): PendingGameNight {
+function toPendingGameNight(raw: string): PendingGameNight | undefined {
+    let saved: ApiJsonValue;
+    try {
+        saved = JSON.parse(raw);
+    }
+    catch {
+        return;
+    }
     if (
         !isApiJsonObject(saved) || typeof saved.requestId !== 'string' || !saved.requestId ||
         !isRoomGuestDisplayName(saved.displayName) ||
         !Array.isArray(saved.courtCapacities) || ![1, 2].includes(saved.courtCapacities.length) ||
         !saved.courtCapacities.every((capacity) => capacity === 2)
     ) {
-        throw new TypeError('Invalid saved Game Night choices.');
+        return;
     }
     const title = readNightTitle(saved.displayName);
     if (!title) {
-        throw new TypeError('Invalid saved game title.');
+        return;
     }
     return {
         kind: 'pending',
