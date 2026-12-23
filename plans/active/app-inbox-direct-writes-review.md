@@ -1565,9 +1565,7 @@ Back to back:
 
 Through AppInbox the `open` takes 2.2 to 5.1 times as long and saturates at 21 to 42 percent of the
 direct rate. That is about 10 ms more a message at +0 ms and 52 to 58 ms more at +5 ms. Both keep up
-at 2, 10 and 50 messages a second and neither at 200. The far ends of the ranges are the 64-caller
-cells; the paced ones up to 50 messages a second alone are 2.2 to 3.9 times for the `open` and 2.8 to
-5.0 for the count.
+at 2, 10 and 50 messages a second and neither at 200. The upper end is the 64-caller cell; paced at up to 50 messages a second it is 2.2 to 3.9 times.
 
 Beside eight callers of another AppInbox command:
 
@@ -1616,9 +1614,7 @@ Back to back:
 
 Through AppInbox the count takes 2.8 to 5.0 times as long and saturates at 21 to 35 percent of the
 direct rate: about 9 to 10 ms more a count at +0 ms and 55 to 56 ms more at +5 ms. Both keep up
-at 2, 10 and 50 messages a second and neither at 200. The far ends of the ranges are the 64-caller
-cells; the paced ones up to 50 messages a second alone are 2.2 to 3.9 times for the `open` and 2.8 to
-5.0 for the count.
+at 2, 10 and 50 messages a second and neither at 200. The upper end is both the 64-caller cell and the 50-a-second one at +0 ms.
 
 Beside eight callers of another AppInbox command:
 
@@ -1665,11 +1661,15 @@ Not incoming, started by a queue row, `[ran]`: a server publication at its deque
 `[read]` **What a failed `open` costs today.** The `open` is a transaction of its own, after the
 admission's. An `open` that rejects, or an instance lost between the two, leaves an admitted message
 with no head: no terminal receipt can be made, and nothing counts it (the rejection reaches the
-console). The sender gets no `admitted` answer, so its runtime sends the message again after 2
-seconds and up to three more times 2 seconds apart, and that copy is entry 2. It repairs the `open`
+console). The sender gets no `admitted` answer, so its runtime sends the message again up to three times, 2 seconds
+apart, the first after 2 seconds (the at-least-once defaults), and that copy is entry 2. It repairs the `open`
 only when the admission's row committed, the message names its own deadline within the window and it is
-younger than the window. For a message that names no deadline, a lost `open` is never repaired. How
-many consuming apps' sends name one was not read.
+younger than the window. The browser's message sender names one by
+default: 30 seconds for a lane send and for the channel purposes that ask for a receipt
+(`packages/shared-web/browser/messages/browser-rallar-message-sender.ts`,
+`DEFAULT_MESSAGE_TTL_MS`). So the usual lost `open` is repaired by the first resend. It is never repaired
+for a message with no deadline, with one that ends before the first resend or beyond the 30-minute
+window, or when every resend's `open` fails too.
 
 AppInbox would retry an `open` that fails after its enqueue, whatever the message names. It would not
 close the gap between the admission's commit and the enqueue unless the enqueue joined the
@@ -1693,8 +1693,7 @@ origin's `admitted` answer, which is written after the head, by the figures abov
 row; no test ran that branch from either entry. A count that rejects on a cluster notice reaches the
 bridge's failure path, which puts the `WS_OUTBOX` row back for a retry. On a socket opening a rejection is only logged (`packages/shared/websocket/held-send-chain.ts`)
 and nothing retries it. A count that answers `conflict` is counted as a dropped count, as on the
-approved paths, and is not retried; one that rejects is not counted on any path. A lost count means
-the receipt can end `timed-out` without that recipient. AppInbox would retry both after the enqueue.
+approved paths, and is not retried; one that rejects is not counted on any path. Unless a later count writes that recipient, the receipt can end `timed-out` without it. AppInbox would retry both after the enqueue.
 
 `[ran]` This is the row the approved exception `alm-receipt-record/confirmation-row` covers, written
 by the same function with the same guard and the same 5 round trips, which a PostgreSQL test pins.
@@ -1733,14 +1732,16 @@ owner to put.
 > locally, 52 to 58 ms at 5 ms a round trip), 21 to 42 % of the saturation rate, and two more rows
 > kept a day per message. Both keep up at 2, 10 and 50 messages a second, and with one caller other
 > AppInbox commands were not measurably slowed. What it would gain: a failed `open` is retried. Today
-> the sender's own resend repairs one, but only for a message that names its own deadline; for any
-> other the receipt is lost, and nothing counts it. Which do you choose?
+> the sender's own resend usually repairs one, since the browser's sends name a deadline by default (30
+> seconds). It does not for a message with no deadline, with one shorter than the 2-second wait before
+> the first resend or beyond 30 minutes, or if every resend fails too; then the receipt is lost, and
+> nothing counts it. Which do you choose?
 
 - "Written exception, both entries (Recommended)": "The direct `open` stays, as an exception under the
   under-review store that lists the two entries. Conditions, built test first after your answer: a
   failed `open` is counted like a failed `end`; a PostgreSQL test pins one transaction and 7 round
-  trips; it ends if the write widens. A lost `open` of a message without its own deadline stays
-  unrepaired, but is counted, except when the instance itself is lost."
+  trips; it ends if the write widens. An `open` no resend repairs stays lost, but
+  the failure is counted, except when the instance itself is lost."
 - "Move the open behind AppInbox": "The `open` on both incoming entries becomes an AppInbox command,
   at the cost measured above. A product change in a pull request of its own, built test first. It
   delays the sender's `admitted` answer, and it triggers the end of the exception you approved for the
@@ -1748,7 +1749,8 @@ owner to put.
   still loses the `open`."
 
 Why the exception is recommended: the `open` runs once for every message that asks for a receipt, so
-its cost falls on every one of them, and the gain is a retry of a failure whose rate nobody knows.
+its cost falls on every one of them, and the gain is a retry of a failure the sender's resend usually repairs
+already and whose rate nobody knows.
 Counting the failure makes that rate visible, and a rate that is not negligible is a reason to ask
 again.
 
@@ -1769,7 +1771,8 @@ again.
 > saturation rate, and two more rows kept a day per count. Both keep up at 2, 10 and 50 messages a
 > second, and with one caller other AppInbox commands were not measurably slowed. What it would gain:
 > a count that fails or loses its commit is retried. Today only a failed one on a cluster notice is,
-> with the notice's row; any other is lost, and the receipt can end timed out without that recipient.
+> with the notice's row. Any other is not retried, and unless a later count writes that recipient, the
+> receipt can end timed out without it.
 > Which do you choose?
 
 - "Add both entries to the written exception (Recommended)": "The approved exception for the
