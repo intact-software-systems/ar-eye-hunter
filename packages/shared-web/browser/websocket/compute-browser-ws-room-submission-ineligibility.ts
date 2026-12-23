@@ -20,6 +20,8 @@ export interface BrowserWsRoomSubmissionInput {
     readonly client: ClientInfo;
     readonly currentSession: AuthSession | undefined;
     readonly snapshot: GroupSnapshot | undefined;
+    /** The open socket's connection generation; undefined until a read on this socket established it. */
+    readonly connectionGenerationId: string | undefined;
     readonly nowMs: number;
 }
 
@@ -32,7 +34,7 @@ export function requiresBrowserWsRoomPresence(message: ALMessage): boolean {
 
 /** A local prerequisite for room data, never a replacement for server authorization. */
 export function computeBrowserWsRoomSubmissionIneligibility(input: BrowserWsRoomSubmissionInput): string | undefined {
-    const { message, client, currentSession, snapshot, nowMs } = input;
+    const { message, client, currentSession, snapshot, connectionGenerationId, nowMs } = input;
     if (
         currentSession?.sessionId !== client.sessionId || currentSession.clientId !== client.clientId ||
         message.id.senderId !== client.sessionId
@@ -52,7 +54,8 @@ export function computeBrowserWsRoomSubmissionIneligibility(input: BrowserWsRoom
     const session = snapshot.activeSessions.find((candidate) => candidate.sessionId === client.sessionId);
     if (
         !session || !isSameGroupRef(ref, session) || session.principalId !== client.clientId ||
-        session.status !== 'active' || session.disconnectedAtEpochMs !== null || session.expiresAtEpochMs <= nowMs
+        session.status !== 'active' || session.disconnectedAtEpochMs !== null || session.expiresAtEpochMs <= nowMs ||
+        session.connectionGenerationId !== connectionGenerationId
     ) {
         return 'Room submission is awaiting live sender presence';
     }

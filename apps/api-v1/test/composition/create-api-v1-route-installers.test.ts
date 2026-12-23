@@ -29,6 +29,7 @@ import {
 import { releaseAuthorisedWsCloseFacts } from '../../src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
 import { authenticationRequired } from '../../src/services/request-auth-service.ts';
 import { createActiveClientSession, createClientSnapshot } from '../client-state/client-state-route-test-runtime.ts';
+import { createTestSessionRouteHandover } from '../create-test-session-route-handover.ts';
 import { createGroupStateRouteSnapshotWithMember, TEST_GROUP_SCOPE } from '../group-state/group-state-route-test-runtime.ts';
 import { createTracedApiTestApp } from '../services/create-traced-api-test-app.ts';
 
@@ -420,8 +421,10 @@ function createAuthentication(): CreateApiV1RouteInstallersInput['authentication
 }
 
 function createRuntime(): ApiV1RouteInstallerRuntime {
+    const socketServer = new JsonWebSocketServer();
     return {
-        wsQBoxServerService: { socket: new JsonWebSocketServer(), sessionViewObservers: new SessionViewObservers() },
+        sessionRoutes: createTestSessionRouteHandover(socketServer, undefined).sessionRoutes,
+        wsQBoxServerService: { socket: socketServer, sessionViewObservers: new SessionViewObservers() },
         rtcTopologyDelivery: { publisherStreamId: TEST_WS_CONNECTION_HOLDER_ID },
         readiness: Promise.resolve(),
         viewWatches: { mutate: { submit: rejectUnusedOperation } },

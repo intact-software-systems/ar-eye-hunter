@@ -4091,7 +4091,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 ### D1137
 
 - Date: 2026-12-22 (the first answer 2026-12-21)
-- Status: In force
+- Status: In force; amended by D1149
 - Other entries: D1140 (its `generationVersion` is the number this entry orders by), D1136 (part
   (a)), D1132 (the live delivery slice that found the misorder).
 - Question, asked in eight parts: which of two connections of one session is the newer one? `main`
@@ -4198,10 +4198,12 @@ The question and its options, word for word as put to the maintainer on 2026-12-
     newer: the route answers `409` before the upgrade and enqueues the older generation's disconnect,
     and a socket that reaches registration anyway is closed as `connection-replaced`. The process
     compares only with a connection it has open, so if the newer one has already closed, the older
-    socket opens although the session row names the newer, disconnected one. On two processes nothing
+    socket opens although the session row names the newer, disconnected one. (Since then that connect
+    is refused with `409` too: D1149.) On two processes nothing
     closes the older socket: both stay open, and the session row names the later. The older socket
     still receives messages addressed to the principal, 2 of 2 runs (measured 2026-12-22 on two
-    instances with PostgreSQL, not published). `plans/backlog.md` holds the later fix. A tab whose
+    instances with PostgreSQL, not published). `plans/backlog.md` holds the later fix. (Since then the
+    process of the older socket closes it: D1149.) A tab whose
     first connect is refused stops there; a tab refused at a reconnect asks for a new ticket once and
     takes the connection. Neither goes on in a loop. Stated in `docs/rallar-alm-limits.md`, as is the
     reused request id.
@@ -4274,6 +4276,72 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   socket, and an open WebSocket was closed with 1000 `auth-logout`. A socket on a second API process
   was not tested.
 - Source: #1224.
+
+### D1200
+
+- Date: 2026-12-23
+- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
+  overturned by the maintainer.
+- Other entries: D1177 (the page restores every room it entered), whose room store this uses. D1202
+  covers a page that stays connected and learns late that it lost its room; this entry does not.
+- Question, as the working session put it to the coordinating session: after a reconnect
+  `rooms.onChange` reported no current room, and the same room again 1.6 to 3.4 s after the reconnect.
+  AR Eye Hunter clears its match on that: the guest's match started over in 17 of 25 runs.
+- Options, word for word, in the order shown:
+  - "The platform keeps naming the room while the page is on its way back to it (my recommendation)."
+    "Apps then see "no room" only when the page has really left or was removed. It fits after D1177,
+    whose room store already knows which room the page is returning to. It changes what every app
+    hears from `rooms.onChange`, so Dropworks, Relic Hunters and Grumpy Town need a check."
+  - "The game ignores a short "no room" after a reconnect." "Only AR Eye changes. But the game cannot
+    tell this gap from being removed from the room, so it needs a waiting time, and a removed player
+    would see the old match for that long."
+  - "State it as a limit." "No code. A guest who drops for about 10 s usually loses their local match
+    state, and on `main` 2 of 10 were stuck outside."
+- Decision: the coordinating session, 2026-12-23, "decided by the orchestrator under the maintainer's
+  delegation: option 1, the page keeps naming the room it is a member of while it returns to it;
+  removal, archive, delete, refusal and logout say "no room" at once; while the server keeps failing
+  the room stays named and `onPresenceRestore` says retrying".
+- The rule: the selected room is also current while the page has entered it and not left it, the room is
+  active, and the snapshot the page holds lists the player as an active member. Before, the snapshot had
+  to list the page's own session, which the server drops with the connection. The page still names no
+  other room in its place.
+- A refusal is a 403 or 404 to the read of the room (`ended`) or to the presence write (`failed`), such as at a session
+  limit. The page then stops naming the room at once, also when its snapshot still lists the presence it had before the
+  outage; a snapshot that lists a later presence names it again. After a refused write the room stays selected and entered,
+  so no other room takes its place, and it is named again once a later return succeeds or the player enters it again.
+  After `ended` another room the page is present in may be named. Any other `failed` return is no refusal, and the room
+  stays named.
+- A leave that fails can still have ended the page's presence: the server keeps its last owner a member, or the answer was
+  lost. No return is assumed then, as before this change: the page names the room only until a snapshot shows the presence
+  gone, whatever ended it, and names it again if its next socket or its presence policy brings it back. Without this rule
+  Relic Hunters entered the room again from its link in 0 of 3 runs of `full-stack-continuity.spec.ts`; with it 3 of 3, as
+  on `main`.
+- Limit: a page that hears nothing of the room for 60 s drops its snapshot, and then names no room
+  (`BROWSER_STATE_CACHE_TTL_MS`). `rooms.onChange` reports that only with the next change.
+- Result in AR Eye Hunter: the match started over in none of 7 runs where the socket came back into the
+  running match, against 5 of 5 without this change.
+- What it costs: while the server keeps failing, a page names a room it has no presence in.
+- Relic Hunters takes about a second longer after a long outage (25 s), and that is accepted (the
+  coordinating session under delegation, 2026-12-23): "Submit Plan" could be pressed 3.0 to 3.7 s after
+  the connection opened, against 2.2 to 2.5 s before, 3 runs each. The game checks its current expedition
+  before it enters a room (`change-relic-room.ts`); the moment without a room had skipped that check.
+- A return after a 10 s outage is also slower in Relic Hunters, by about half a second, and that is accepted (the
+  coordinating session under delegation, 2026-12-23): presence went out 1.4 to 1.8 s after the connection opened, against
+  0.8 to 1.5 s, 6 runs each. The time goes to drawing the scene, which now stays on screen: with drawing stopped it was
+  0.32 to 0.38 s against 0.30 to 0.36 s, 3 runs each. These runs drew without a graphics card; a player's device was not
+  measured.
+- The game must read itself again once it is back in its room. Relic Hunters did so only because its room had disappeared.
+  A round that ended between the return of the socket and that of the page was then missed: the guest saw the review in 0
+  of 3 runs, against 3 of 3 before this change. `subscribeViewRecovery` now also reads when `onPresenceRestore` reports
+  `restored`: 3 of 3. AR Eye Hunter's tournament view reads again then too, shown by a unit test, not in a browser.
+- AR Eye Hunter when the director drops (with #1286, 4 runs each): before, the arena was not ready for 1.1 to 1.7 s and the
+  match was gone for 0.4 to 5.3 s; with this change neither happened, and no extra director request was made.
+- Code and tests: `rooms/room-state-store.ts`, `rooms/entry/room-absences.ts`, `rooms/entry/entered-room-restore.ts` and `api/subscribe-view-recovery.ts`
+  in `packages/shared-web/browser`; `room-state-store-current-room.test.ts`, `entry/entered-rooms-restore.test.ts`,
+  `api/subscribe-view-recovery.test.ts`, `relic-hunters/use-relic-hunters-auth-lifecycle.test.ts` and
+  `ar-eye-hunter-v1/arena-tournament-client.test.ts`.
+- Source: the coordinating session's message of 2026-12-23 04:04 UTC. The browser figures are in the
+  pull request.
 
 ### D1102
 
@@ -5238,6 +5306,69 @@ The question and its options, word for word as put to the maintainer:
   and `apps/api-v1/test/db/api-v1-query-planning.test.ts`.
 - Source: [PostgreSQL reproduction and recovery in #1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194#issuecomment-7863702654)
   and the maintainer's decision on [PR #1201](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201).
+
+### D1149
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: amends D1137 (two of its stated consequences, the last addition below); D1132 (the
+  lease the handover relies on when no release arrives); D1153 (the general rule for a NOTIFY that
+  writes no row).
+- Question: as the coordinating session showed it on a question card: "#1229's ownership view needs a
+  notice between API processes when a session reconnects on another process. May it be a PostgreSQL
+  NOTIFY issued from the WebSocket connect path after the connect's AppInbox commit, and from the
+  predecessor when it has closed its socket? It writes no row: NOTIFY inserts, updates and deletes
+  nothing, and check:direct-writes does not see it. I still ask because it is a database statement on
+  an incoming path outside AppInbox and the rule says "database write on an incoming path". Measured
+  on PostgreSQL 16 with three API processes, 25 superseding reconnects per run. Two existing NOTIFYs
+  on incoming paths (the RTC signal relay and the live publication) are recorded nowhere; that they
+  exist is not offered as a reason."
+- Options, word for word, in the order shown:
+  - "NOTIFY only (Recommended)": "2 statements per superseding reconnect, no transaction, no row. Old
+    socket closed at median 2-3 ms, release received at median 3-4 ms (max 6-20). A lost notice is
+    covered by re-publishing the claim until answered and by the lease lapse; lost or reordered
+    notices not yet tested."
+  - "Outbox rows in AppInbox": "Claim row in the connect's AppInbox transaction, release row in the
+    disconnect mutation. 7-8 statements; closed at median 6-7 ms, release at median 45-47 ms (max
+    55-64). It still ends in a NOTIFY for the cross-process leg, as WS outbox rows do today."
+  - "Neither now": "Wait for the later slice that builds server-to-server links. The view, and the
+    stale-socket and simultaneous-reconnect proofs it turns green, wait with it."
+- Decision: the maintainer, 2026-12-22: "NOTIFY only (Recommended)". It covers the claim and release
+  notices only. Worded by the coordinating session, not said by the maintainer: lost and reordered
+  notices are tested before the view is called done.
+- Reason, as the chosen option gives it: the option's own text above.
+- Added by the implementing session, not said by the maintainer and not asked of him:
+  - The claim goes to every other process that holds a record of the session, not only to the direct
+    predecessor the question speaks of. A model of three processes showed two owners otherwise: the
+    direct predecessor can close, or never open its socket, while an older one is still open elsewhere.
+  - A claim says whether its own connection is open. An older socket is closed as `connection-replaced`,
+    after which a browser stays away, only for a newer one that is counted open; otherwise with `1012`
+    `replacement-not-open`, after which it reconnects. A claim counts its connection open while its socket
+    is. The session row counts one open from its commit, and one of a dead process until its lease lapses:
+    then both tabs of a session can end up disconnected, stated in `docs/rallar-alm-limits.md`.
+  - Where no notice arrives, reads end the handover and nothing is written: the claimant stops awaiting
+    a connection whose holder record is gone, and every 15 s each process closes a socket whose session
+    row names a newer WebSocket connection. The lease stays the bound for a killed or frozen process
+    (D1132).
+  - Two consequences stated in D1137 no longer hold. On two processes the older socket of a session is
+    closed, as above. And an older connect whose socket is late is refused with `409` wherever its
+    process knows of the newer connection, not only while that one is open there. A process knows of
+    one it stored itself, one whose claim it heard, and one it read at its comparison with the database
+    every 15 s. It remembers the newest number for 120 s after it stored it, last held or claimed for
+    it, or last heard or read of it, and refuses a connect that began longer ago. So where the newer connection has
+    already closed, the older socket no longer opens. A browser's first connect that is refused is not
+    retried, and the session then has no connected tab until an application connects again; a refused
+    reconnect asks for a new ticket and connects. Stated in `docs/rallar-alm-limits.md`.
+- Code and tests: `packages/shared-server/rallar-system/websocket/session-route/`,
+  `packages/shared-server/rallar-system/client-state/connection-holder/`,
+  `apps/api-v1/src/composition/create-api-v1-session-route-handover.ts`,
+  `apps/api-v1/src/db/create-postgres-session-route-notice-transport.ts`,
+  `apps/api-v1/src/routes/ws-routes.ts`;
+  `packages/tests/shared-server/rallar-system/websocket/session-route/`,
+  `packages/tests/shared-server/integration/postgres/ws-session-holder-records.test.ts`,
+  `packages/shared-test/black-box-runner/cluster-proofs/session-ownership/`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1229.
 
 ### D1116
 
@@ -7586,6 +7717,98 @@ option texts were the drafted options with their costs. The shortened wording sh
   maintainer in person, 2026-12-23, by a question card of the coordinating session, relayed by it, for
   the second; #1264.
 
+### D1229
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: follows from D1212, whose rules refuse the plan this entry is about.
+- Question, by the maintainer's question card, word for word: "Relic Hunters: what should the game do
+  for a hunter who chooses nothing in a round? Today the page sends the hunter's last plan again. If
+  that was a move, the room is now the one they stand in, so the move is refused every time (3 of 3
+  browser runs, 8,160 of 8,160 simulated rounds). Nobody is told: the page says "Waiting on your
+  plan", and the whole party waits until someone presses Resolve. The same happens on main today. An
+  untouched steal can also block the round when nobody is left in the room (158 of 494 simulated)."
+- Options: "Search instead (Recommended)": "Each new round starts from "search", which is always
+  allowed and already is the plan of a hunter who never touches anything. A choice made in the round
+  but not sent stays, and becomes "search" only if it is no longer possible. Page only, own small
+  pull request after #1264."; "Send nothing, tell them": "The hunter is told the choice is no longer
+  possible. The party still waits for them."; "Move to the first room": "The hunter walks to the
+  first possible room, which they did not choose."
+- Decision: "Search instead (Recommended)".
+- As built, `computeRelicGameViewModel` (`apps/relic-hunters-v1/src/game/game-view-model.ts`) names
+  one `selectedAction`: the draft while it is possible, otherwise a search. The page shows that action
+  as selected and sends that action, by hand or at the round's end. Its move and steal targets are the
+  ones the hunter is offered.
+- As built, a choice ends with the round its plan was sent for (`use-relic-turn.ts`), whatever the
+  answer: accepted, refused, failed or none. The ruling keeps only a choice that was not sent. The
+  answer cannot decide it: over the live connection a refusal comes later, as an event, and a refused
+  second copy says nothing about the first, which may have counted. Within the round the choice stays.
+- As built, a choice made after a plan that went out but is not locked is a new, unsent choice and
+  stays for the next round. A choice made while the plan is locked does not. A lock the page sees also
+  ends a choice when another tab on the same session sent the plan, or, in a tournament, another
+  session of the same hunter. Elsewhere another session is another hunter.
+- As built, pressing an action that is not possible here, such as "Escape" away from the exit, changes
+  nothing: the earlier choice stays selected, and the button says why it is not possible.
+- Kept: pressing "Move" selects the room picked on the map when it can be reached, otherwise the first
+  room; pressing "Steal" selects the first hunter. It is visible at once and open to change.
+- Measured by a script outside the repository: 500 seeded games of three hunters, played through the
+  real rules, with each hunter's plan sent by the page's own `useRelicTurn`. Hunters choosing in half
+  of the rounds: automatic plans refused 3,622 before and 0 after, plans that could not be sent 158
+  and 0, rounds left waiting 2,764 of 4,974 and 0 of 4,961. Choosing in the first round only: 4,538
+  and 0 refused, 3,032 of 4,970 and 0 of 4,970 rounds waiting.
+- Source: the maintainer in person, 2026-12-23, by a question card of the coordinating session,
+  relayed by it.
+
+### D1234
+
+- Date: 2026-12-23
+- Status: In force
+- Question: AR Eye Hunter refused a match start that was judged more than 5 s after the host's click,
+  and said nothing. How should a start that has to wait be judged, and what does the host see?
+- Facts, found by reading and by tests on `68127ebd`: a start can wait twice. A new director first asks
+  its players for the room's arena, up to 5 s (D1116 Q9): with one silent player and timers 100 ms late
+  the start was judged after 5,100 ms and refused. In a scheduled room the page then makes two server
+  calls, bounded by 10 s together: at 2.6 s each the start was refused, while the server had already
+  started the session and closed standby. A second click then started the match, with no second session
+  start.
+- Facts, what only the age stopped: a page that slept 180 s inside either wait woke as the director of the
+  same epoch and, without the age check, started the match. Leaving the room, becoming a spectator and a
+  new director epoch were stopped by the other fences. A player who left during the wait was stopped by
+  nothing before either; a match has no minimum number of players and stays open to later ones.
+- Facts, two quick clicks: they started one match but sent two session starts, and the server's refusal
+  of the second was shown as an error.
+- Decision: the age check goes, and the fences stay: the same room, the same connection, still the
+  director in the same epoch, no match in the arena. From the click until the match runs or the start is
+  refused the page shows "Starting…" with the start buttons off. A refusal shows a plain text, and the
+  buttons come back.
+- As built, a start older than 30 s is refused as "The match did not start in time. Start it again.": twice
+  the 15 s that the two waits can take on a page that is awake. The age is read from the device's clock, so
+  a clock put forward by 30 s reads as a page that slept, and the text is true for both. The age is read
+  before the server is asked, and again before the session start is sent, so a page that slept before the
+  session start was sent starts no session. The age stays on the device's wall clock: a clock on elapsed
+  time may stand still while a machine sleeps, and the match clock of D1207 must not take its place.
+- As built, there is no cancel button. An awake page waits 15 s at most: the wait for the players runs on
+  elapsed time, which a device clock set back does not lengthen, and the two server calls have 10 s
+  together. A guest host's reads of this browser's credential store are outside those 10 s. The length
+  cannot be changed meanwhile because the buttons are off.
+- As built, what ends a waiting start: a hidden tab, because the page's suspension ends its connection; and
+  New Arena, Quick Join and leaving the room. None of them takes back a session start already sent: the
+  server's session is started then, and the next click starts the match without a second one. After a
+  hidden tab the page connects again and the text says "Start it again." as soon as its buttons are on.
+- As built, the start buttons are off while the page is not connected.
+- As built, a final refusal of the session start by the server is shown in the server's words where it sends
+  them, otherwise as "the server refused it"; any other failure is "the server did not confirm it". Relic
+  Hunters shows what it showed before.
+- The schedule cannot change once the lobby is open, and a session start that names another revision than
+  the server's is refused.
+- As built, the host can start alone, as before, also when the other players left during the wait. The other
+  players see nothing until the match runs. The arena has no team setting that could change meanwhile.
+- As built, `useArenaMatchStartState` owns the state, and refusals are values with a reason. The scheduled
+  session's own refusal moved from the page's error line to the match panel. The status strip shows
+  "Starting…" too, and with the Ops drawer closed the refusal shows among the squad notices, where a click dismisses it. On a narrow or
+  touch screen the strip hides the match for players, as before, and "Starting…" is under Stats and in Ops.
+- Source: the coordinating session, 2026-12-23, under the maintainer's delegation.
+
 ### D1129
 
 - Date: 2026-12-20
@@ -8075,6 +8298,47 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: #1220; ALM Conformance Observation runs 50666729901 (artifacts 17384291063 and
   17383176993) and 50712297997.
 
+### D1176
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D145 and D146 (the WS server fences every missing live session), which stand unchanged; D1177 (a page
+  restores every room it was in after a reconnect).
+- Question: as the coordinating session relayed it from its question card: "Room messages that are waiting when the
+  connection drops are refused and lost, because the browser sends them before it is back in the room. Fix it in the
+  browser? This is on main today and even a momentary drop causes it. In real Chrome it happened in 8 of 8 runs in
+  memory and 6 of 8 on PostgreSQL. An app that asked for a receipt is told; otherwise nobody is. Shared documents
+  (CRDT) suffer most: after one refused edit, the other person sees no further edits until the page syncs by hand (2 of
+  2 runs). Relic Hunters lost nothing in 2 of 2 runs. AR Eye Hunter looks exposed from the code, but was not run. The
+  cause is known: the browser does wait for its place in the room, but it checks an old record that still names the
+  closed connection. The trial fix removed it: 0 refusals in 64 runs on PostgreSQL, against 754 in 64 runs without it.
+  No duplicates in 2,871 messages."
+- Options, word for word, in the order shown:
+  - "Fix it in the browser (Recommended)": "3 files, no server change, no database write. A player really removed from
+    the room still gets nothing through, but their app hears "expired" at the deadline instead of "rejected" at once. 1
+    of 64 trial runs never got back into the room; that must be explained before merging."
+  - "State it as a limit": "No code. Waiting messages stay lost at a drop, and shared documents stay blocked until
+    synced by hand."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Fix it in the browser (Recommended)". A
+  room send over the WS server waits until the page's own presence row in that room names the socket that is open now
+  (`connectionGenerationId`). While that socket's generation is not known, it waits too. The cached room snapshot is the
+  one owner of "the page is back in this room": the check reads it for each message's own room and keeps no state of its
+  own. A send to a room the page is not restored to waits and ends `expired`. It ends at
+  its own deadline, 30 s by default, with a reason, also when the presence never comes to name the open connection.
+- Limit: a page that finds itself listed in a room it did not enter does not learn its connection's generation until its
+  next heartbeat (50 s after the page opened, in the runs), so its sends there end `expired`. The real server did not
+  list such a page: with the old connection kept open and its close withheld, a new page of the same session that had no
+  saved room showed no room (1 run with this change, 1 without). A page with a saved room entered it again and sent.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `packages/shared-web/browser/websocket/compute-browser-ws-room-submission-ineligibility.ts`,
+  `packages/shared-web/browser/websocket/create-browser-web-socket-queue-box.ts`,
+  `packages/shared-web/browser/connection/initialise-browser-middleware.ts`;
+  `packages/tests/shared-web/websocket/ws-durable-owner-recovery.test.ts`,
+  `packages/tests/shared-web/websocket/ws-room-submission-readiness.test.ts`,
+  `packages/tests/shared-web/connection/initialise-browser-middleware.test.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session, relayed by it; #1255,
+  whose description holds the runs.
+
 ### D1132
 
 - Date: 2026-12-21
@@ -8093,6 +8357,10 @@ option texts were the drafted options with their costs. The shortened wording sh
     second job with no new row or column.
   - A healthy old server confirms at once, measured usable in 65 to 71 ms. If the old server froze or died, the only
     proof is its lease running out. How often a server freezes or dies is not measured.
+- Added on 2026-12-23 by the implementing session, not said by the maintainer: the second question did not state that
+  live messages reach the new connection without any wait today, and that it is holding them back that would make
+  them wait. What each costs is measured since (`plans/active/live-delivery.md`, slice 1, "What dropping while
+  uncertain would cost"). Dropping is not built until the maintainer has weighed that; the ruling stands as given.
 - Code and tests: none. `plans/active/live-delivery.md`.
 - Source: the maintainer in person, 2026-12-21, by question cards of the coordinating session, relayed by it; #1219.
 
@@ -8300,6 +8568,53 @@ option texts were the drafted options with their costs. The shortened wording sh
   `apps/grumpy-town/src/match/agreement/match-checkpoints.ts`,
   `apps/grumpy-town/src/match/agreement/town-match-recovery-window.ts`,
   `apps/grumpy-town/src/online/online-match.ts`,
+  `packages/tests/grumpy-town/returning-host-ending.test.ts`,
+  `tests/playwright/grumpy-town/online-match.spec.ts`.
+- Source: the coordinating session's messages of 2026-12-23 to the working session.
+
+### D1210
+
+- Date: 2026-12-23
+- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
+  overturned by the maintainer.
+- Question: a host loses its connection and another player takes over. When the first host comes back,
+  that player is already in a new lobby, or is back in the lobby because it never saw the round start
+  confirmed. What does the returning page do?
+- Options:
+  - "Join the new lobby": the returning page drops its old round and joins the newer host's lobby.
+  - "Show the ending first": the returning page ends the old round on screen and joins the lobby after
+    that. Not chosen.
+- Decision: the coordinating session, 2026-12-23, "Join the new lobby", with four conditions: only a
+  player whose own connection was interrupted; only a lobby; only from a host appointed later than the
+  one it knew; and an older or equal host's lobby must still be refused, also when messages arrive late.
+- Measured before the change, in a browser, on the head of #1281 (0b7891408), which has the faster
+  reconnect of #1262. Each run watched the page for 15 to 30 s after the connection was back:
+  - away about 20 s, new lobby open: 8 of 10 runs stayed on "Connection paused. Waiting for confirmed
+    match state…"; 2 joined by themselves within 5 s;
+  - the connection cut at the confirmation of the round start: 4 of 4 stayed there;
+  - the new round already being played: 2 of 2 joined as an observer within about 7 s. No change was
+    needed there.
+- Measured with the change: 10 of 10 joined the open lobby within about 5 s. The two browser cases go on
+  until both players play a new round; without the change they fail 4 of 4, with its final form they pass
+  24 of 24. In 1 of 73 runs of the second case, all series together, the returned host was in the lobby but
+  its press on "Ready" sent nothing. In the 52 runs that logged each press, every press arrived. The cause
+  is not known.
+- Who counts as away: a player whose own connection was interrupted, and a host that was replaced. This
+  is narrower than "has to catch up" (D1201), which also covers a player whose host went back to the last
+  confirmed moment. Such a player keeps a confirmed round start; with the wider rule it could lose it.
+- What "later than the one it knew" means in the code: later than the host whose checkpoint the page last
+  confirmed. A page that already follows the new host, but still holds a checkpoint of the old one, joins
+  the new host's lobby too.
+- Costs:
+  - The old round leaves the returning page without its own ending; the player who took over saw "Round
+    interrupted" for it.
+  - A round start that some players confirmed and the new host missed is lost if a player who was away
+    accepts the new host's lobby before its recovery report arrives. Before, that report could bring the
+    new host to the start. Everyone is then in the lobby and gets ready again; no played time is lost.
+    Shown on the checkpoint state machine, not measured in a browser.
+- Code and tests: `apps/grumpy-town/src/match/agreement/checkpoint-policy.ts`,
+  `apps/grumpy-town/src/match/agreement/match-checkpoints.ts`,
+  `apps/grumpy-town/src/match/realtime/resolve-town-frame-match-id.ts`,
   `packages/tests/grumpy-town/returning-host-ending.test.ts`,
   `tests/playwright/grumpy-town/online-match.spec.ts`.
 - Source: the coordinating session's messages of 2026-12-23 to the working session.
@@ -9705,8 +10020,9 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Limits of that table. The last row forces the worst moment; how often it happens in play was not measured since
   #1263. 43 more forced returns, in five other forms or on 60f75fa74 (#1263 itself), lost no input. Left out: a first
   batch of four and one later run, in which the probe did not reliably bring the server back in time. Three of the
-  five lost their input, and in two of those the page made no further attempt in 90 s. That was not explained; when
-  the first new socket was refused on purpose, the page tried again after about 0.6 s in 8 of 8 runs. An experimental
+  five lost their input. In two of those the page opened two sockets and lost both, most likely the separate fault of
+  D1283; their screens were not recorded. When the first new socket was refused on purpose, the page tried again after
+  about 0.6 s in 8 of 8 runs. An experimental
   form of the browser case, which ended the clock just after a drawn frame, was red without the fix in 1 of 4 runs on
   85f034545, for the director; it was not kept, because it did not fail each time.
 - What guards it: the unit test, in which a send connects before `start`; without the fix it fails on 85f034545, the
@@ -9913,6 +10229,37 @@ option texts were the drafted options with their costs. The shortened wording sh
   `tests/playwright/ar-eye-hunter/disconnected-tab.spec.ts`.
 - Source: the maintainer's answers of 2026-12-22 to two question cards of the coordinating session,
   relayed by it.
+
+### D1283
+
+- Date: 2026-12-23
+- Status: In force; decided by the orchestrating session under the maintainer's delegation; the maintainer can change it
+- Other entries: D1158 (the notice of a real second tab; stands), D1213 (two of its runs most likely met this fault).
+- Question, worded by the implementing session: a page whose connection drops asks for a ticket to connect again. If its
+  server clock ends meanwhile, the page closes that client and starts a new connection, which comes up. The old ticket
+  then arrives, and the closed client opened a socket with it. The server keeps one connection per session and closed
+  the good one as replaced, so the page said that the game was open in another tab, with one tab open, and by D1158 did
+  not try again. Where shall this end?
+- Decision: `close()` ends a connect that still waits for its ticket. The late ticket opens no socket, and does not touch
+  the URL or the request identity of a connect that followed.
+- Rejected: cancelling the ticket request. While the ticket circuit breaker is half-open it counts a cancelled request as
+  a failure, which would hold up the new connection's ticket. The request therefore still runs on, and one that hangs
+  until its timeout counts as a failure, as before.
+- Evidence, in Chromium with software rendering on a local machine. The old ticket was held back until after the new
+  socket had opened, and the clock was ended by a skip of the page's monotonic time:
+
+  | Game, base 2f1898ada                           | Without the change | With it                                   |
+  | ---------------------------------------------- | ------------------ | ----------------------------------------- |
+  | AR Eye, two runs each as director and as guest | 0 of 4 returned    | 4 of 4 returned, with six lanes and input |
+  | Relic, as Keeper and as hunter                 | 0 of 5 returned    | 4 of 4 returned and played the round      |
+
+  Every page that did not return showed the notice of another tab. The existing browser cases with a real second tab pass
+  in both games with the change. How often this happens in play was not measured. The scripts that force it stood in a
+  scratch tree and are not in the repository; the unit tests guard the rule.
+- Code and tests: `packages/shared/websocket/json-web-socket-client.ts`;
+  `packages/tests/shared/websocket/json-web-socket-client.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-client-reconnect.test.ts`.
+- Source: the orchestrating session's message of 2026-12-23, which also gave the id.
 
 ### D1171
 
@@ -10594,6 +10941,60 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1235.
 
+### D1248
+
+- Date: 2026-12-23
+- Status: In force. Decided by the coordinating session under delegation, not by the maintainer.
+- Other entries: amends D469 and D470, the wait of a value on a scheduled lane; D986 set the 100 ms.
+  D1169 found the same slow IndexedDB answers behind another wait.
+- Question: an AR Eye Hunter guest gets the host's position frame, which also carries the host's points, about every
+  6 s when the host's page is slow, where D986 sets 100 ms. What waits, and what should change?
+- Cause: a value on a paced (`live`) channel whose lane is already scheduled left only at a queue-engine round, and a
+  round ends once every task has answered whether it has work. The inbound lanes answer from IndexedDB with several
+  reads one after the other, and each result waits for a free moment on the page. With a main thread busy for about
+  250 ms at a time one answer took about 3 s, and a round usually asked twice. The game staged 7 to 8 values a second
+  meanwhile, and newer ones replaced the unsent. Handing a value to the carrier took 4 to 6 ms.
+- What it is not: a count of drawn frames, or the network. Two players on one machine, software drawing, 30 s a run,
+  the median time between the host's sends:
+
+  | Host page                                       | Turns a second | Time between sends |
+  | ----------------------------------------------- | -------------- | ------------------ |
+  | normal drawing, 3 runs                          | 3.8 to 4.0     | 5.7, 6.2, 6.4 s    |
+  | nothing drawn, 240 ms of other work each turn   | 4.0            | 6.2 s              |
+  | nothing drawn, 4 turns a second, otherwise idle | 3.9            | 0.13 s             |
+  | nothing drawn                                   | 59             | 0.101 s            |
+
+- Options:
+  - A: a value staged past its lane's boundary opens the send itself, as one on an idle lane does. 0.25 to 0.27 s in
+    three runs of a prototype.
+  - B: the stage keeps a timer of its own. 0.46 s in one run; it would also cover the last value of a stream.
+  - C: the inbound lanes remember an answer for 3 s. 3.0 s in one run, and the lane's code says no answer may stand.
+  - D: the inbound answer needs fewer reads. Not tried; larger, and only wanted if other messages wait for it too. They
+    did not in the three games measured: with the host and the guest kept busy for 240 ms a turn, the messages Grumpy Town, Dropworks and AR Eye send
+    outside the paced channel left a median 2 to 13 ms after the game asked, and an acknowledgement 6 to 15 ms after what
+    it answers. A lost AR Eye intent was sent again after a median 2.9 s, against 2.4 s on a page that was not kept busy.
+    Relic Hunters, which sends commands with `local-checkpoint`, was not measured.
+  - E: the engine runs a task that falls due while a round is open. Not tried; it would cover the last value too, but it
+    changes the scheduling of every queue in the browser and on the server.
+- Decision: A. The cadence still holds and one pass runs at a time; of the passes a staging opens, at most one waits
+  behind it.
+- As built, normal drawing, 2 runs: 0.29 and 0.28 s between sends, 0.31 and 0.30 s between arrivals at the guest, at
+  3.5 turns a second. With nothing drawn, 0.101 s as before.
+- As built, on top of #1288: the host's score goes from 191 to 200 about 1.1 s before the host reloads (the case of D1245, an entry
+  #1288 adds).
+  With the change the guest had 200 after 0.44, 0.48 and 0.59 s in three runs. With the old wait 200 never came in two of three
+  runs, so the match ended at 191, and took 1.39 s in the third.
+- Limit: a value with none staged after it past the boundary, a stream's last one or one the drain budget deferred, still
+  waits for the round. A live value lives 1 s by default, so on such a page it usually ends `expired` and is never sent.
+- Found beside it, not changed here: a round's second ask skips a task that ran in its first and has finished since,
+  because `runRound` in `packages/shared/resilience/ComputeAsyncTask.ts` checks a task's concurrency limit before it
+  drops the finished ones. So a due lane waits for two asks instead of one.
+- Limit: a page cannot send faster than it runs, about once a turn.
+- Who it reaches: every `live` channel. AR Eye's director frame is the only one in the games.
+- Code and tests: `packages/shared/alm/outbound/publication/al-outbound-publication-stage.ts`,
+  `packages/tests/shared/alm/outbound/publication/al-outbound-publication-stage.test.ts`.
+- Source: the coordinating session, 2026-12-23, which gave the id; first seen by the session of #1288.
+
 ### D1170
 
 - Date: 2026-12-22
@@ -10790,6 +11191,97 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; the amendments, that session's messages of 2026-12-22 and 2026-12-23.
 
+### D1208
+
+- Date: 2026-12-23
+- Status: In force
+- Question: found by the session of #1264 and passed on by the coordinating session: when AR Eye
+  Hunter's director reloads the page in the middle of a match, the match goes on, but their score is
+  0 (191 to 0, 108 to 0). Measured afterwards for a guest: 191 points, a reload, 40 more points. The
+  result was 40, 0 and 0 in three browser runs on `main`, and 40 in each of three with D1183 and
+  #1248.
+- Decision: the coordinating session, 2026-12-23, under the maintainer's delegation: a player who
+  returns to the same match keeps their score.
+- How: while a match runs, the page keeps its totals of the last 30 seconds (D1183) in the tab's
+  `sessionStorage`, with the match id, the room id and the player session id. A page reloaded in
+  that room counts on from the last score from its first frame, before it knows the match: in the
+  first version it waited for the match, stated 0 until then, and a match that ended in between
+  kept the 0 (one of 18 browser runs). From there it counts as a page that never reloaded, and the
+  next match measures it from its count at that start. The totals keep their times, so a match that
+  still awaits the player's start values gets the ones from its start. Kills and deaths come from
+  the director's arena, which can still hold the player from before the reload, so the higher count
+  holds and nothing is added. The entry is removed when the page sees its match end while the
+  player plays, not while they watch. A refused storage or an unreadable entry means that nothing
+  is kept.
+- Reason: a scene counts from zero, and only the page knows whether its count is new. The first
+  design kept the totals of a player who left in the arena, where the returning page cannot tell
+  whether the entry it reads already includes its own points, and a field there would reach the
+  tournament server's strict decoder. The coordinating session agreed to the change the same day.
+- Known limits: closing the tab loses the score, and so does a match in another room before the
+  player returns. Points scored on the new page before it learns of the match are lost if it
+  reloads again within those seconds. A kill or death that the director accepts between the reload
+  and the page's first statement of its totals is lost. A player whose page is still loading when
+  the match ends is not in the director's arena; D1245 keeps their score. A page that never saw its
+  match end keeps the entry, and the player counts on from it when they next enter that room in the
+  same session. That gives a wrong result in one case, found in review and not seen in a browser:
+  every page that held the arena is gone, a director without it starts a new match, and the player
+  comes back only after that start. The new match has no start values for them, so the old points
+  count in it. A rematch is safe, as it leaves out a player it did not measure. If a duplicated tab
+  earns points and the player goes back to the first tab, the first tab's total counts.
+- Code and tests: `ArenaMatchTotals` in
+  `apps/ar-eye-hunter-v1/src/game/scene/arena-match-totals.ts`, `ArenaRecentTotalsRecorder` in
+  `arena-recent-totals-recorder.ts` and `recordLocalTotals` in `arena-scene-step.ts` beside it;
+  `packages/tests/ar-eye-hunter-v1/arena-frame-publication.test.ts`.
+- Source: messages of the coordinating session of 2026-12-23.
+
+### D1245
+
+- Date: 2026-12-23
+- Status: In force
+- Question: put to the maintainer by the coordinating session: "AR Eye Hunter: what should happen
+  to the score of a player whose page is reloading when the match ends?" Options: "Keep it for 20 s
+  (Recommended): Every page remembers the score of a removed player for 20 s, and the standings use
+  it if the match ends in that time. No server or message change. It has its own pull request. It
+  also changes a rule: someone who leaves on purpose in the last 20 s keeps their score too, and
+  can win. Not built yet; a change of host is still to be tested."; "Keep it for the whole match:
+  The same, without the 20 s. Simpler, but anyone who leaves at any time in the match keeps their
+  score and can win."; "State it as a limit: Nothing is built. A player who reloads in about the
+  last 10 s of a match usually ends with 0, and the documents say so."
+- Decision: the maintainer, 2026-12-23: "Keep it for 20 s (Recommended)".
+- Measured before, in browser runs on one machine: a guest with 191 points who reloaded 2.5 to 7 s
+  before the end got 0 in 7 of 7 runs, about 10 s before it in 2 of 8, and 9 to 13 s before it
+  under load in 4 of 4. The director's arena held the player again 6.5 to 14.2 s after the reload.
+- How: the scene of every playing page remembers each player as the room's arena last held them.
+  The director's scene ends the match with the scores of those whose last pose came at most 20 s
+  before the end and who are not back. They count as players who are present do, so their start
+  values apply. They stay out of the arena. The other pages take the director's standings as
+  before.
+- Reason: every page sees a player leave, so the page that takes over from a director holds the
+  score too, and nothing is added to a message, the arena's shared data or the server. The time
+  counts from the player's last pose, not from when the page noticed the leave or last drew them: a
+  page that was paused notices late, and its first frame afterwards still shows the arena from
+  before.
+- Known limits: the arena cannot tell a reload from a player who left on purpose. A director whose
+  scene started after the player left does not know the score, and the player gets 0: its page
+  joined or loaded later, came back to the room, or was watching. The same holds for a director
+  that holds no pose of the player from the match's last 20 s: after a pause of its own page, or
+  when the player's connection was silent before the room removed them. A page that takes over
+  holds the score the last director's messages gave it. A pose time it took from a snapshot is by
+  the last director's clock, which makes the 20 s longer or shorter by the difference between the
+  two. A director that reloads or leaves just before the end keeps only the points another page had
+  received: its own points reach the players by its position frames and snapshots. In one browser
+  round of the first two after the merge with #1264, 9 points scored about 1.3 s before the reload
+  were missing from the standings on both pages; the late frames are the likely cause, not proven,
+  as that round did not log them. Measured in two further rounds, headless Chromium with no GPU: a
+  player received a position frame every 6.1 s (median) at 4.8 drawn frames a second, and every 1.2
+  s at 16.5 with a smaller picture, where D986 sets 100 ms. The gap on a machine with a GPU is not
+  known.
+- Code and tests: `finishArenaMatchWithDeparted` in `packages/ar-eye-hunter/arena-match.ts`,
+  `ArenaSceneState.advance` in `apps/ar-eye-hunter-v1/src/game/scene/arena-scene-state.ts`;
+  `arena-departed-player-score.test.ts` and `arena-frame-publication.test.ts` in
+  `packages/tests/ar-eye-hunter-v1`.
+- Source: the coordinating session's message of 2026-12-23 with the maintainer's answer.
+
 ### D1189
 
 - Date: 2026-12-23
@@ -10818,6 +11310,64 @@ Card G, a dead tab's message, asked on its own after the six:
   by the orchestrator.
 - Publication: the maintainer allowed the push and the draft pull request in the implementing session on
   2026-12-23. That was a permission to publish, not a ruling on this question.
+
+### D1235
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: amends D568
+- Question: "What should happen with room messages that are already on their way when a player is removed from a room?
+  They can still reach that player if the player is connected to another server. Measured with two servers and a real
+  database: this happened in 18 of 28 removals, typically within 0.3 seconds, at most 1.9 seconds. No message sent after
+  the server confirmed the removal got through. The simple repair is not possible: it would take messages from players
+  who are still in the room and have just reconnected. A more careful one was built and still has such a case, shown in a
+  test. A third form would close that case, but is not built."
+- Options, word for word, in the order shown:
+  1. "State it as a limit (Recommended)": "The text says: a message already on its way can reach a removed player for up
+     to about 2 seconds; nothing sent afterwards does. No code changes, no player who is in the room can lose a message,
+     and pull request #1293 is closed."
+  2. "Build the third form": "The notice between servers also says which version of the room's member list was used, so a
+     server with a newer list still sends. No extra database read or write. Expected to cut the late messages from 18 of
+     28 to about 4 of 27, those within 0.04 seconds. Cost: while an old and a new server run side by side during an
+     update, the old one ignores such notices and its players miss those live messages."
+- Decision: the maintainer, 2026-12-23: "State it as a limit (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Cause, from source: the dequeue judges a room row from durable presence (D568), and its drops reach every process's
+  send (D721). `readCapturedSendEligibility` leaves an ordinary client room row to resolve its targets before it applies
+  those drops, and the send picks the row's captured sessions from the room list the process holds in memory.
+- Figures, two API processes on PostgreSQL, a message every 50 ms, not kept as tests. 18 of 28 is this work's first two
+  runs, 60 to 305 ms after the removal; a third run read 14 of 15, up to 317 ms. The 1.9 s is the longest of 42 other
+  runs, of the session that found it (23 of 42, median 145 ms). That nothing sent after the confirmed removal arrived is
+  that session's reading.
+- Forms not taken, both built:
+  - Apply every drop. After a reconnect the socket opens before the page declares its room presence again, so the dequeue
+    drops a member who is still in the room. In 60 reconnects on unchanged code, 39 copies went to such a session.
+  - Apply a drop only while the open socket is the connection the room list names. It made all 155 such sends in 80
+    reconnects and withheld all 97 in 56 removals. It still loses a copy when the presence is declared again between the
+    dequeue and the send, because the list then names the new connection. A test showed it: `main` delivers, that form
+    does not. The code and test are in #1293 (`3be4ff16`, `273829ab`).
+- Way back: the third form. The notice carries the room revision the dequeue read, and a send applies a drop only when
+  its own list is older. It adds a key to the cluster notice, which
+  [the upgrade rule](../../rallar-alm-upgrade-rule.md) covers. A member who was out at the dequeue and came back on the
+  same socket, on a process that has seen neither change, would still be skipped.
+- Code and tests: none changed. The [limits page](../../rallar-alm-limits.md#carriers) states it.
+- Database writes outside AppInbox: none.
+- Source: the maintainer, 2026-12-23, by a question card of the coordinating session, relayed by it; #1293, closed
+  without merging.
+
+### D1238
+
+- Date: 2026-12-23
+- Status: In force; a finding, no ruling was needed
+- Other entries: led to D1243
+- Question: the work on D1235 lost room messages in its two-process runs. Does a normal game start lose any?
+- Answer: no loss was seen. Two API processes on PostgreSQL, 60 starts, each with the room read a page makes after it
+  declares its presence: 4,800 deliveries expected, 0 lost, the slowest 492 ms.
+- What the earlier loss was: the test driver skipped that read, so a process had no room list to pick receivers from. A
+  client that uses the API directly and never reads its room was not studied further.
+- Code and tests: none; the runs are not kept.
+- Database writes outside AppInbox: none.
+- Source: the implementing session's runs of 2026-12-23.
 
 ### D1239
 
@@ -10885,6 +11435,73 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer of 2026-12-23 to the orchestrator's question, relayed by it word for word;
   #1295.
+
+### D1243
+
+- Date: 2026-12-23
+- Status: In force; the read at the send was decided by the orchestrator under the maintainer's delegation; the
+  maintainer can change it
+- Other entries: found by D1238; keeps D568 and D1235 as they are
+- Fault: a room message with `outbox` fanout did not reach members who were in the room and connected. The sender was
+  told `expired`, the listeners nothing. Two cases, both older than this work:
+  - On one process or several, from about two minutes after the room last changed: nobody.
+  - On one process or several, a member who joins after the process that holds their socket has filled its list: that
+    member, until the list is replaced or runs out.
+- Reach:
+  - Measured: a room topic declared with `fanout: "outbox"` in `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`. The setting is
+    empty by default and nothing in `scripts/hosted-rallar` sets it. The hosted server's own environment was not seen.
+  - Measured as not affected by the first case: a room topic nobody declared. Its audience is named from a current read.
+- Cause, from source: the send picks receivers from the room list its process holds in memory. That list is served while
+  every presence lease in it runs. A heartbeat moves the lease in the database without a new revision, so nothing renews
+  the list. A change replaces it only on the process whose worker runs the change; no other process is told. A join does
+  not put its session in the list even there: the room shows the session once a background job has summarized presence,
+  and that job does not touch the list.
+- Question: "may I add one database read at the moment a send finds the room list expired?"
+- Options:
+  - A: "Add the read (my recommendation). It meets your condition: one read, at the send."
+  - B: "Leave it out and state the case as a limit."
+- Decision, the orchestrator, 2026-12-23: "A, add the read (decided by me under the maintainer's delegation; it is a
+  read, not a write; changeable)." Later the same day, on when it reads: "agreed, take the changed condition if the runs
+  lose nothing."
+- Form: before a send, the process looks at the sessions the message was admitted for whose socket is open there. If its
+  list does not name one of them, it reads the room once and sends to the receivers that read names and to those the list
+  names. The list keeps its say because a member who has just reconnected can be in it before the database names them
+  again, the loss D1235 refused; so the read only adds receivers. The result serves that send only; the list and its rule
+  are as before. Messages that arrive during a read share it, so they keep their order. A read that fails or is too late
+  makes the row retry, as any failed send does: every receiver on that process then waits for the retry, and a session
+  that already had the message on another process can get a second copy.
+- Forms not taken, both built:
+  - Read only when the list has expired. It leaves the second case: a list from before the join has not expired.
+  - Let the list take the current reads a process already makes. It serves every room, needed a rule for which of two
+    reads is later, and three reviews in a row found a fault in that rule. It also changed ten existing assertions. This
+    form changes none.
+- Figures, PostgreSQL, a declared `outbox` topic, not kept as tests. Runs marked (a) are from before the read only added
+  receivers, when its answer replaced the list for that send:
+  - Chromium, one process: 122 of 360 lost per listener in 180 s on `main`; 0 of 480 in 240 s with this form (a).
+  - Chromium, three processes, this form: 0 of 360 per listener in 180 s.
+  - Chromium, three processes, one of them served no request and no queue, this form: 0 of 60 in 120 s, 60 reads.
+  - Socket clients, three processes, a member who joined after the list was filled, 10 rounds of about 50 messages: that
+    member got nothing in 6 rounds on `main`. With this form they got every message in all 10; in 8 the list lacked them.
+  - Socket clients, a member who joined after the list was filled, sends 0 to 400 ms after the join was answered: on
+    `main` that member got none of 192 messages with one process, and none of 192 with three. With this form they got
+    every message sent 200 and 400 ms after, 32 of 32 with one process and with three (D1287 covers the earlier ones).
+  - Socket clients, 32 members, 29 of them joining in under 6 s, 10 messages a second, two runs with this form: 0 lost of
+    9,919 copies sent at least 1 s after a join, in each.
+- Cost: at most one read per new message on each process with an admitted session's socket, 1 to 5 ms in the median and
+  26 ms at most. None while the list names everyone connected there. In a room that stays unchanged the list is not
+  renewed, so from about two minutes on every message costs that read; so does every message while a list lacks a member.
+- A removed or banned member whose socket stays open got no copy of a message sent after the answer, and one copy that was
+  already on its way. They cause no read for later messages, which are not admitted for them.
+- Messages held for a session whose socket is not open yet are sent one by one, each with its own read. A new message can
+  overtake them, on `main` as well.
+- Not part of this, as on `main`:
+  - A message sent within about 100 ms after a join was answered can miss that member, on every kind of topic (D1287).
+  - From reading, not run: a resend after a missing receipt still picks its receivers from the held list.
+- Code and tests: `room-send-receivers.ts`, `queue-box-pub-sub-bridge.ts`; `quiet-room-row-delivery.test.ts`.
+- Why no lane caught it: no lane sends on a declared `outbox` topic to a room that has not changed for two minutes, or
+  to a member who joined after the list was filled.
+- Database writes outside AppInbox: none.
+- Source: the implementing session's runs and the orchestrator's messages of 2026-12-23; #1296.
 
 ### D1314
 

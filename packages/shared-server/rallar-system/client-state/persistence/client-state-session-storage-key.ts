@@ -9,7 +9,12 @@ import {
 } from './client-state-storage-key-codec.ts';
 
 export function clientStateSessionStorageKey(ref: ClientSessionRef): string {
-    return `${clientStateInstanceStorageKey(ref)}:session=${encodeClientStateStorageKeyPart(ref.sessionId)}`;
+    return `${clientStateInstanceStorageKey(ref)}${clientStateSessionStorageKeySuffix(ref.sessionId)}`;
+}
+
+/** How every key that names the session continues from what comes before it, whichever scope or holder that is. */
+export function clientStateSessionStorageKeySuffix(sessionId: string): string {
+    return `:session=${encodeClientStateStorageKeyPart(sessionId)}`;
 }
 
 export function compareClientStateSessionStorageKeys(

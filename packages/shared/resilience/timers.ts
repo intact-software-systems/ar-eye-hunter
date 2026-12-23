@@ -18,6 +18,14 @@ export function createDefaultTimers(): Timers {
     };
 }
 
+/**
+ * The default timers on elapsed time, which a change of the device's clock does not move. It says nothing about the
+ * time of day, and it may stand still while the machine sleeps.
+ */
+export function createDefaultElapsedTimers(): Timers {
+    return { ...createDefaultTimers(), nowMs: () => performance.now() };
+}
+
 /** The default timers whose pending timer does not hold a Node process open. */
 export function createDefaultBackgroundTimers(): Timers {
     return {

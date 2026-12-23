@@ -185,7 +185,7 @@ export const BROWSER_RTT_HEARTBEAT_TTL_MS = 15_000;
 
 export type BrowserWebSocketCarrier = Pick<
     CreateBrowserWebSocketQueueBox.Input,
-    'qboxEngine' | 'socket' | 'serverPeerId'
+    'qboxEngine' | 'socket' | 'ownWsConnectionGeneration' | 'serverPeerId'
 >;
 
 export type BrowserRtcOverlayCarrier = Pick<
@@ -265,6 +265,7 @@ export type BrowserTransportDependencies = Pick<
 interface BrowserWebSocketTransport {
     readonly qboxEngine: InboxOutboxEngine;
     readonly webSocketQueueBox: WsQueueBoxClientService;
+    readonly ownWsConnectionGeneration: BrowserOwnWsConnectionGeneration;
 }
 
 interface BrowserRtcTransport {
@@ -504,10 +505,10 @@ export function registerBrowserRttEgress(
 function createBrowserOwnWsConnectionGeneration(
     session: AuthSession,
     socketScope: StateScope,
-    webSocketQueueBox: WsQueueBoxClientService
+    socket: JsonWebSocketClient
 ): BrowserOwnWsConnectionGeneration {
     return new BrowserOwnWsConnectionGeneration({
-        socket: webSocketQueueBox.socket,
+        socket,
         sessionId: session.sessionId,
         readOwnClientSnapshot: async (signal) =>
             (await readStateClientSnapshot(session.clientId, socketScope, { signal, authSession: session })).snapshot
@@ -525,11 +526,7 @@ async function initialiseBrowserSessionPresence(
         webRtcGroupManager: rtcTransport.webRtcGroupManager,
         bootstrapDegree: resolveBootstrapDegree(input.options)
     });
-    const ownWsConnectionGeneration = createBrowserOwnWsConnectionGeneration(
-        input.session,
-        input.options.scope ?? defaultStateScope(),
-        webSocketTransport.webSocketQueueBox
-    );
+    const { ownWsConnectionGeneration } = webSocketTransport;
     const heartbeatHandle = await heartbeat.initHeartbeat(
         input.clientData,
         toBrowserHeartbeatOptions(input, ownWsConnectionGeneration)
@@ -688,11 +685,21 @@ async function initialiseBrowserWebSocketTransport(
     apiConfig: ApiConfigResponse
 ): Promise<BrowserWebSocketTransport> {
     const socket = createBrowserWebSocketClient(input, apiConfig);
+    const ownWsConnectionGeneration = createBrowserOwnWsConnectionGeneration(
+        input.session,
+        input.options.scope ?? defaultStateScope(),
+        socket
+    );
     const qboxEngine = createBrowserQueueBoxEngine(input.workNowEpochMs);
     let webSocketQueueBox: WsQueueBoxClientService;
     try {
         webSocketQueueBox = await createBrowserWebSocketQueueBox(
-            toBrowserWebSocketQueueBoxInput(input, { qboxEngine, socket, serverPeerId: apiConfig.serverPeerId })
+            toBrowserWebSocketQueueBoxInput(input, {
+                qboxEngine,
+                socket,
+                ownWsConnectionGeneration,
+                serverPeerId: apiConfig.serverPeerId
+            })
         ).catch((caught) => {
             const error = toError(caught);
             try {
@@ -706,7 +713,7 @@ async function initialiseBrowserWebSocketTransport(
         await qboxEngine.stop().catch((failure) => reportBrowserConnectionCleanupFailure(toError(failure)));
         throw caught;
     }
-    return { qboxEngine, webSocketQueueBox };
+    return { qboxEngine, webSocketQueueBox, ownWsConnectionGeneration };
 }
 
 function createBrowserWebSocketClient(

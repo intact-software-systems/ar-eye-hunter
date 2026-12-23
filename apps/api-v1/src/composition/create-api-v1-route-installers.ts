@@ -75,6 +75,7 @@ export interface ApiV1RouteInstallerRuntime extends ApiV1StateSnapshotRouteRunti
     readonly viewWatches: { readonly mutate: ViewWatchRouteDependencies['mutation']; };
     readonly wsQBoxServerService: Pick<ApiV1Runtime['wsQBoxServerService'], 'socket' | 'sessionViewObservers'>;
     readonly rtcTopologyDelivery: Pick<ApiV1Runtime['rtcTopologyDelivery'], 'publisherStreamId'>;
+    readonly sessionRoutes: wsRoutes.RegisterWsRoutesInput['sessionRoutes'];
     /** Resolves once the process holds the liveness lease its connects name. */
     readonly readiness: ApiV1Runtime['readiness'];
     readonly appAuthInboxService: configRoutes.ConfigRouteDependencies['appAuthInbox'];
@@ -354,6 +355,7 @@ function createApiV1WsRouteInstaller<
             holderId: input.runtime.rtcTopologyDelivery.publisherStreamId,
             readiness: input.runtime.readiness,
             socketServer: input.runtime.wsQBoxServerService.socket,
+            sessionRoutes: input.runtime.sessionRoutes,
             readGuestRoom: construction.readGuestRoom,
             appClientInboxService: input.runtime.appClientInboxService,
             readWsConnectTicket: (ticketDigest) =>

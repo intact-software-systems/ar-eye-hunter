@@ -103,6 +103,11 @@ all through the notification port in
   proxy rule or a topic handler; not incoming when it is a live resend that fell
   due or a publication the server application starts itself: a live WebSocket
   publication (`publish-rallar-server-live-ws-notice.ts`);
+- incoming: the claim of a WebSocket connect whose session another API process
+  still holds, sent after the connect's AppInbox commit; not incoming when an
+  unanswered claim is repeated (`session-route-handover.ts`, D1149);
+- not incoming: the release a process answers a claim with once it has closed
+  the older socket (`session-route-handover.ts`, D1149);
 - not incoming: the cluster notice of an outbox row a worker sends
   (`queue-box-pub-sub-bridge.ts`);
 - not incoming: the AppInbox completion notice

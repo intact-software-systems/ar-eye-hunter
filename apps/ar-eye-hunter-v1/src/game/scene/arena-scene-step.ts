@@ -84,7 +84,7 @@ export function runFrame(input: ArenaSceneStepInput): void {
         runtime.camera.setTarget(Vector3.Zero());
         return;
     }
-    runtime.recentTotals.record(runtime.localPlayer, now);
+    recordLocalTotals(input, now);
     advancePlayerPrediction(input, dtMs, now);
     syncScenePresentation(input, now);
     maybeFireHeldShot(input, now);
@@ -259,8 +259,10 @@ export function fireLocalShot(input: ArenaLocalShotInput): void {
         nowEpochMs: now
     });
     presentLocalShot(runtime, { shot, resolution, touchAssisted: input.touchAssisted ?? false });
+    // Before a pause no later frame would record the points at their own time.
+    recordLocalTotals(input, shot.sentAtEpochMs);
     sendPredictedPlayerHit(input, shot);
-    input.onLocalCombatChange(resolution.combat);
+    input.onLocalCombatChange(runtime.localPlayer.combat);
     if (!input.networkEnabled) {
         return;
     }
@@ -323,8 +325,6 @@ function presentLocalShot(runtime: ArenaSceneRuntime, presentation: ArenaShotPre
         ...runtime.localPlayer,
         combat: resolution.combat
     };
-    // Before a pause no later frame would record the points at their own time.
-    runtime.recentTotals.record(runtime.localPlayer, now);
     runtime.recoil = Math.min(1, runtime.recoil + (resolution.accepted.hit ? 0.38 : 0.22));
     runtime.hitStopUntilEpochMs = resolution.accepted.hit ? now + 38 : runtime.hitStopUntilEpochMs;
     triggerHaptic(runtime, resolution.accepted.hit ? 24 : 9);
@@ -423,6 +423,27 @@ function publishLocalPose(input: ArenaSceneStepInput, nowEpochMs: number): void 
         seq: poseSeqRef.current,
         sentAtEpochMs: now
     }, isAwaitingLocalTotals(input) ? input.runtime.recentTotals.toRecentTotals(now) : undefined);
+}
+
+function recordLocalTotals(input: ArenaSceneStepInput, now: number): void {
+    const { runtime, roomId, localSessionId: sessionId } = input;
+    if (!roomId || !sessionId) {
+        runtime.recentTotals.record(runtime.localPlayer, now);
+        return;
+    }
+    const place = { roomId, sessionId };
+    const { score } = runtime.localPlayer.combat;
+    runtime.localPlayer = runtime.matchTotals.count(runtime.localPlayer, place, now);
+    if (runtime.localPlayer.combat.score !== score) {
+        input.onLocalCombatChange(runtime.localPlayer.combat);
+    }
+    const match = input.getArenaSnapshot()?.match;
+    if (match?.status === 'active') {
+        runtime.matchTotals.store(match.matchId, place);
+    }
+    else if (match) {
+        runtime.matchTotals.forget(match.matchId);
+    }
 }
 
 function isAwaitingLocalTotals(input: ArenaSceneStepInput): boolean {
