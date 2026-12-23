@@ -6,11 +6,15 @@ import {
 } from '../to-al-outbound-effect-id.ts';
 
 /**
- * What an attempt's identity says of its dispatch: a message's first, a resend a receipt wait made when its window
+ * What an attempt's identity says of its dispatch: the dispatch of the message's admission (the `initial` identity of
+ * an immediate send, or a claim of a dequeued message's queue row), a resend a receipt wait made when its window
  * ended (the sender's ACK timeout, or its own hop's), or any other resend (a repair a peer asked for, a
- * `not-yet-in-sync` retry, a queue row claimed again).
+ * `not-yet-in-sync` retry). A queue claim's number counts the claims of the row and not its sends: a claim that
+ * failed before it dispatched is followed by a higher one that sends first, so the identity alone does not say
+ * whether an earlier claim sent. Who observes the attempts of one message tells a first dispatch from a row claimed
+ * again: the second identity it sees is the resend.
  */
-export type ALOutboundAttemptDispatchKind = 'first' | 'receipt-timeout-resend' | 'other-resend';
+export type ALOutboundAttemptDispatchKind = 'admission-dispatch' | 'receipt-timeout-resend' | 'other-resend';
 
 /** The attempt count and deadline of the receipt window that ended, which name the resend it made. */
 export interface ALOutboundEndedReceiptWindow {
@@ -23,7 +27,7 @@ const REPAIR_HINT_LABEL = 'repair-hint';
 const ACK_TIMEOUT_TRIGGER = 'ack-timeout';
 const FIRST_HOP_LABEL = 'first-hop';
 const QUEUE_CLAIM_LABEL = 'queue';
-const QUEUE_CLAIM_PATTERN = new RegExp(`^\\["${QUEUE_CLAIM_LABEL}",(\\d+),`, 'u');
+const QUEUE_CLAIM_PATTERN = new RegExp(`^\\["${QUEUE_CLAIM_LABEL}",\\d+,`, 'u');
 
 /** The repair hint a receipt's ended window commits, once per window; its effect id is its resend's identity. */
 export function toALOutboundAckTimeoutRepairHintEffectId(msgId: string, ended: ALOutboundEndedReceiptWindow): string {
@@ -58,12 +62,8 @@ export function decodeALOutboundSendEffectId(effectId: string): Either<string, A
  * `ack-timeout` would read as one; no peer id is.
  */
 export function resolveALOutboundAttemptDispatchKind(attemptIdentity: string): ALOutboundAttemptDispatchKind {
-    if (attemptIdentity === toALOutboundAttemptIdentity({})) {
-        return 'first';
-    }
-    const queueClaims = decodeQueueClaims(attemptIdentity);
-    if (queueClaims !== undefined) {
-        return queueClaims === 1 ? 'first' : 'other-resend';
+    if (attemptIdentity === toALOutboundAttemptIdentity({}) || QUEUE_CLAIM_PATTERN.test(attemptIdentity)) {
+        return 'admission-dispatch';
     }
     const parts = decodeEffectIdParts(attemptIdentity) ?? [];
     const endedWindow = parts[0] === FIRST_HOP_LABEL ||
@@ -78,9 +78,4 @@ function decodeEffectIdParts(effectId: string): readonly string[] | undefined {
     catch {
         return undefined;
     }
-}
-
-function decodeQueueClaims(attemptIdentity: string): number | undefined {
-    const claims = QUEUE_CLAIM_PATTERN.exec(attemptIdentity)?.[1];
-    return claims === undefined ? undefined : Number(claims);
 }

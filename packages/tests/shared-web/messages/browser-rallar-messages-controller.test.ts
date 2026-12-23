@@ -6,7 +6,6 @@ import { BrowserOutboundLinkEstimatesSink } from '@shared-web/browser/connection
 import type { ALPublicationStageLimits } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { ALOrderedTrackRate, type ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
-import { toIdleALOutboundLinkEstimateFigures } from '@shared/alm/outbound/link-estimate/al-outbound-link-estimates.ts';
 import { toIdleALOutboundPublicationFigures } from '@shared/alm/outbound/publication/al-outbound-publication-figures.ts';
 import { toALOutboundEffectId } from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
 import {
@@ -389,7 +388,9 @@ describe('rallar.messages.readLinkEstimateDiagnostics', () => {
 
         const figures = facade.messages.readLinkEstimateDiagnostics();
 
-        expect(figures).toEqual(toIdleALOutboundLinkEstimateFigures());
+        expect(figures).toEqual(createLinkEstimates().readReport());
+        expect(figures).toMatchObject({ openMessages: 0, evictedOpenMessages: 0, unrecordedSamples: 0 });
+        expect(figures.ws.firstAnswerLatency).toBeUndefined();
         expect(figures.ws.receiptLatency).toEqual({ hop: undefined, subtree: undefined, receiver: undefined, leader: undefined });
         expect(figures.rtc.receiptLatency).toEqual([]);
         expect(figures.ws.loss.retransmittedShare).toBeUndefined();
@@ -418,7 +419,11 @@ describe('rallar.messages.readLinkEstimateDiagnostics', () => {
             { mode: 'receiver', peerId: 'peer-a', meanMs: 40, variationMs: 20, sampleCount: 1, lastSampleAgeMs: 60 }
         ]);
         expect(figures.ws.loss).toMatchObject({ firstAttemptReceipts: 1, retransmittedMessages: 0 });
-        expect(figures.rtc.backpressure).toMatchObject({ firstSends: 1, deferredFirstSends: 0, deferredShare: 0 });
+        expect(figures.rtc.backpressure).toEqual({
+            firstSends: 1,
+            deferredFirstSends: 0,
+            deferredShare: { mean: 0, sampleCount: 1, lastSampleAgeMs: 100 }
+        });
     });
 
     it('reads the next connect\'s own estimates, with nothing of the connect before it', async () => {
@@ -433,7 +438,7 @@ describe('rallar.messages.readLinkEstimateDiagnostics', () => {
         connectWith(createLinkEstimates());
         await facade.connect();
 
-        expect(facade.messages.readLinkEstimateDiagnostics()).toEqual(toIdleALOutboundLinkEstimateFigures());
+        expect(facade.messages.readLinkEstimateDiagnostics()).toEqual(createLinkEstimates().readReport());
     });
 
     it('leaves the usage read as it was: no link estimate is in it, and a sample changes nothing it reads', async () => {

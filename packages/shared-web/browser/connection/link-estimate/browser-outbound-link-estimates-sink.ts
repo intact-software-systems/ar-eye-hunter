@@ -6,6 +6,7 @@ import {
     AL_LINK_ESTIMATE_IDLE_AFTER_MS,
     AL_LINK_ESTIMATE_MAX_OPEN_MESSAGES,
     AL_LINK_ESTIMATE_MAX_RTC_PATHS,
+    AL_LINK_ESTIMATE_OPEN_MESSAGE_MAX_AGE_MS,
     ALOutboundLinkEstimates
 } from '@shared/alm/outbound/link-estimate/al-outbound-link-estimates.ts';
 import { toError } from '@shared/resilience/to-error.ts';
@@ -30,6 +31,7 @@ export class BrowserOutboundLinkEstimatesSink {
     private readonly nowMonotonicMs: () => number;
     private readonly estimates = new ALOutboundLinkEstimates({
         maxOpenMessages: AL_LINK_ESTIMATE_MAX_OPEN_MESSAGES,
+        openMessageMaxAgeMs: AL_LINK_ESTIMATE_OPEN_MESSAGE_MAX_AGE_MS,
         maxRtcPaths: AL_LINK_ESTIMATE_MAX_RTC_PATHS,
         idleAfterMs: AL_LINK_ESTIMATE_IDLE_AFTER_MS,
         gains: AL_LINK_ESTIMATE_GAINS

@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BrowserOutboundLinkEstimatesSink } from '@shared-web/browser/connection/link-estimate/browser-outbound-link-estimates-sink.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { ALOutboundRuntimeDiagnosticsEvent } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
-import { toIdleALOutboundLinkEstimateFigures } from '@shared/alm/outbound/link-estimate/al-outbound-link-estimates.ts';
 import { toALOutboundEffectId } from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
 
 const ATTEMPT_ID = toALOutboundEffectId(['send', 'm1', 'immediate', 'initial', 0, 'fingerprint']);
@@ -73,8 +72,14 @@ afterEach(() => {
 });
 
 describe('BrowserOutboundLinkEstimatesSink', () => {
-    it('reads the idle baseline before any event', () => {
-        expect(createRecordingSink(() => 0).sink.readReport()).toEqual(toIdleALOutboundLinkEstimateFigures());
+    it('reads no sample on any path and no message before any event', () => {
+        expect(createRecordingSink(() => 0).sink.readReport()).toMatchObject({
+            rtc: { receiptLatency: [], loss: { retransmittedShare: undefined } },
+            ws: { firstAnswerLatency: undefined, backpressure: { firstSends: 0, deferredShare: undefined } },
+            openMessages: 0,
+            evictedOpenMessages: 0,
+            unrecordedSamples: 0
+        });
     });
 
     it('hands every diagnostic and settlement on unchanged, in order and each on its carrier', () => {
@@ -122,7 +127,12 @@ describe('BrowserOutboundLinkEstimatesSink', () => {
                     hop: undefined
                 },
                 loss: { firstAttemptReceipts: 1, retransmittedMessages: 0 },
-                backpressure: { firstSends: 1, deferredFirstSends: 1, deferredShare: 1 }
+                firstAnswerLatency: { meanMs: 120, sampleCount: 1 },
+                backpressure: {
+                    firstSends: 1,
+                    deferredFirstSends: 1,
+                    deferredShare: { mean: 1, sampleCount: 1, lastSampleAgeMs: 180 }
+                }
             },
             rtc: { receiptLatency: [] },
             openMessages: 0,
@@ -159,7 +169,7 @@ describe('BrowserOutboundLinkEstimatesSink', () => {
         stateUnchecked(stated);
 
         expect(events).toEqual([['rtc', STARTED], ['rtc', stated]]);
-        expect(sink.readReport()).toMatchObject({ ...toIdleALOutboundLinkEstimateFigures(), openMessages: 1 });
+        expect(sink.readReport()).toEqual({ ...createRecordingSink(() => 0).sink.readReport(), openMessages: 1 });
     });
 
     it('lets a throw of the sink behind it reach its caller, having recorded the event first', () => {

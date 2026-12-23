@@ -11,8 +11,7 @@ import {
 } from '@shared/alm/outbound/attempt-identity/al-outbound-attempt-identity.ts';
 import {
     AL_LINK_ESTIMATE_GAINS,
-    ALOutboundLinkEstimates,
-    toIdleALOutboundLinkEstimateFigures
+    ALOutboundLinkEstimates
 } from '@shared/alm/outbound/link-estimate/al-outbound-link-estimates.ts';
 import {
     toALOutboundAttemptIdentity,
@@ -23,10 +22,13 @@ import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 
 const CONFIG: ALOutboundLinkEstimates.Config = {
     maxOpenMessages: 64,
+    openMessageMaxAgeMs: 60_000,
     maxRtcPaths: 16,
     idleAfterMs: 60_000,
     gains: AL_LINK_ESTIMATE_GAINS
 };
+/** What a connect reads before any observation. */
+const IDLE_FIGURES = new ALOutboundLinkEstimates(CONFIG).readFigures(0);
 const INITIAL = toALOutboundAttemptIdentity({});
 const ACK_TIMEOUT_RESEND = (msgId: string) => toALOutboundAckTimeoutRepairHintEffectId(msgId, { attempts: 1, deadlineAtMs: 5_000 });
 
@@ -212,16 +214,26 @@ describe('ALOutboundLinkEstimates', () => {
     it('reads the idle baseline, with no sample on any path, before any settlement', () => {
         const figures = new ALOutboundLinkEstimates(CONFIG).readFigures(1_000);
 
-        expect(figures).toEqual(toIdleALOutboundLinkEstimateFigures());
-        expect(figures.rtc.receiptLatency).toEqual([]);
-        expect(figures.ws.receiptLatency).toEqual({
-            hop: undefined,
-            subtree: undefined,
-            receiver: undefined,
-            leader: undefined
+        const carrier = {
+            loss: {
+                firstAttemptReceipts: 0,
+                retransmittedMessages: 0,
+                receiptExhaustedMessages: 0,
+                retransmittedShare: undefined
+            },
+            backpressure: { firstSends: 0, deferredFirstSends: 0, deferredShare: undefined }
+        };
+        expect(figures).toStrictEqual({
+            rtc: { receiptLatency: [], ...carrier },
+            ws: {
+                receiptLatency: { hop: undefined, subtree: undefined, receiver: undefined, leader: undefined },
+                firstAnswerLatency: undefined,
+                ...carrier
+            },
+            openMessages: 0,
+            evictedOpenMessages: 0,
+            unrecordedSamples: 0
         });
-        expect(figures.rtc.loss.retransmittedShare).toBeUndefined();
-        expect(figures.ws.backpressure.deferredShare).toBeUndefined();
     });
 
     it('times a first send\'s receipt from its `sent` settlement on the instants its owner passes', () => {
@@ -277,7 +289,7 @@ describe('ALOutboundLinkEstimates', () => {
             firstAttemptReceipts: 0,
             retransmittedMessages: 1,
             receiptExhaustedMessages: 0,
-            retransmittedShare: 1
+            retransmittedShare: { mean: 1, sampleCount: 1, lastSampleAgeMs: 50 }
         });
         expect(unrecordedSamples).toBe(0);
     });
@@ -320,17 +332,6 @@ describe('ALOutboundLinkEstimates', () => {
         expect(figures.ws.loss).toMatchObject({ firstAttemptReceipts: 0, retransmittedMessages: 0 });
     });
 
-    it('times a dequeued message from the first claim of its queue row', () => {
-        const estimates = new ALOutboundLinkEstimates(CONFIG);
-        const firstClaim = toALOutboundQueueClaimIdentity(1, '2026-01-01T00:00:00Z');
-
-        estimates.recordSettlement(started(ws('m1'), firstClaim), 1_000);
-        estimates.recordSettlement(settled(ws('m1'), 'sent', { attemptIdentity: firstClaim }), 1_020);
-        estimates.recordSettlement(acknowledged(ws('m1'), 'receiver', ['peer-a']), 1_320);
-
-        expect(estimates.readFigures(1_320).ws.receiptLatency.receiver).toMatchObject({ meanMs: 300, sampleCount: 1 });
-    });
-
     it('takes no sample when a first send failed after its submission began, since a copy may have left', () => {
         const estimates = new ALOutboundLinkEstimates(CONFIG);
 
@@ -345,18 +346,32 @@ describe('ALOutboundLinkEstimates', () => {
         expect(figures.rtc.loss).toMatchObject({ firstAttemptReceipts: 0, retransmittedMessages: 0 });
     });
 
-    it('times the send that follows a `not-ready` or a failure before submission, under the same attempt', () => {
+    it('times a WS send that follows a failure before submission, under the same attempt', () => {
         const estimates = new ALOutboundLinkEstimates(CONFIG);
 
-        estimates.recordSettlement(started(rtc('m1')), 1_000);
-        estimates.recordSettlement(settled(rtc('m1'), 'not-ready'), 1_000);
-        estimates.recordSettlement(started(rtc('m1')), 1_200);
-        estimates.recordSettlement(settled(rtc('m1'), 'failed', { submissionAttempted: false }), 1_200);
-        estimates.recordSettlement(started(rtc('m1')), 1_400);
-        estimates.recordSettlement(settled(rtc('m1'), 'sent'), 1_400);
-        estimates.recordSettlement(acknowledged(rtc('m1'), 'hop', ['peer-a']), 1_460);
+        estimates.recordSettlement(started(ws('m1')), 1_000);
+        estimates.recordSettlement(settled(ws('m1'), 'failed', { submissionAttempted: false }), 1_200);
+        estimates.recordSettlement(started(ws('m1')), 1_400);
+        estimates.recordSettlement(settled(ws('m1'), 'sent'), 1_400);
+        estimates.recordSettlement(acknowledged(ws('m1'), 'hop', ['peer-a']), 1_460);
 
-        expect(estimates.readFigures(1_460).rtc.receiptLatency).toMatchObject([{ meanMs: 60, sampleCount: 1 }]);
+        expect(estimates.readFigures(1_460).ws.receiptLatency.hop).toMatchObject({ meanMs: 60, sampleCount: 1 });
+    });
+
+    it('counts no first send and takes no sample when the first attempt never left and a resend\'s did', () => {
+        const estimates = new ALOutboundLinkEstimates(CONFIG);
+
+        estimates.recordSettlement(started(ws('m1')), 1_000);
+        estimates.recordSettlement(settled(ws('m1'), 'not-ready'), 1_000);
+        estimates.recordSettlement(started(ws('m1'), ACK_TIMEOUT_RESEND('m1')), 3_000);
+        estimates.recordSettlement(settled(ws('m1'), 'sent', { attemptIdentity: ACK_TIMEOUT_RESEND('m1') }), 3_000);
+        estimates.recordSettlement(acknowledged(ws('m1'), 'hop', ['peer-a']), 3_040);
+
+        const figures = estimates.readFigures(3_040);
+        expect(figures.ws.backpressure).toEqual(IDLE_FIGURES.ws.backpressure);
+        expect(figures.ws.receiptLatency.hop).toBeUndefined();
+        expect(figures.ws.firstAnswerLatency).toBeUndefined();
+        expect(figures.ws.loss).toMatchObject({ firstAttemptReceipts: 0, retransmittedMessages: 1 });
     });
 
     it('keeps the `hop`, `subtree` and `receiver` receipts of one peer in separate estimates', () => {
@@ -457,7 +472,7 @@ describe('ALOutboundLinkEstimates', () => {
         estimates.recordSettlement(acknowledged(ws('another-tabs-send'), 'receiver', ['peer-a']), 1_040);
         estimates.recordSettlement(receiptExhausted(ws('another-tabs-other-send'), 'budget'), 1_050);
 
-        expect(estimates.readFigures(1_050)).toEqual(toIdleALOutboundLinkEstimateFigures());
+        expect(estimates.readFigures(1_050)).toEqual(IDLE_FIGURES);
     });
 
     it('counts a receipt that would be timed before its send, and estimates nothing from it', () => {
@@ -471,7 +486,8 @@ describe('ALOutboundLinkEstimates', () => {
         estimates.recordSettlement(acknowledged(ws('m2'), 'receiver', ['peer-a', 'peer-b']), Number.NaN);
 
         const figures = estimates.readFigures(2_000);
-        expect(figures.unrecordedSamples).toBe(3);
+        // Two RTC peers, and over WS the receipt and the first answer it also is.
+        expect(figures.unrecordedSamples).toBe(4);
         expect(figures.rtc.receiptLatency).toEqual([]);
         expect(figures.ws.receiptLatency.receiver).toBeUndefined();
     });
@@ -494,9 +510,9 @@ describe('ALOutboundLinkEstimates', () => {
         expect(600 - received).toBeGreaterThan(140);
         expect(600 - received).toBeLessThan(220);
         expect(givenUp).toBeGreaterThan(35);
-        expect(figures.rtc.loss.retransmittedShare).toBeGreaterThan(0.1);
-        expect(figures.rtc.loss.retransmittedShare).toBeLessThan(0.6);
-        expect(figures.ws.loss).toEqual(toIdleALOutboundLinkEstimateFigures().ws.loss);
+        expect(figures.rtc.loss.retransmittedShare?.mean).toBeGreaterThan(0.1);
+        expect(figures.rtc.loss.retransmittedShare?.mean).toBeLessThan(0.6);
+        expect(figures.ws.loss).toEqual(IDLE_FIGURES.ws.loss);
         expect(figures.openMessages).toBe(0);
     });
 
@@ -508,7 +524,7 @@ describe('ALOutboundLinkEstimates', () => {
         estimates.recordSettlement(receiptExhausted(rtc('m1'), 'hop-refused'), 1_010);
 
         const figures = estimates.readFigures(1_010);
-        expect(figures.rtc.loss).toEqual(toIdleALOutboundLinkEstimateFigures().rtc.loss);
+        expect(figures.rtc.loss).toEqual(IDLE_FIGURES.rtc.loss);
         expect(figures.openMessages).toBe(0);
     });
 
@@ -521,7 +537,7 @@ describe('ALOutboundLinkEstimates', () => {
         }
 
         const figures = estimates.readFigures(500);
-        expect(figures.rtc.loss).toEqual(toIdleALOutboundLinkEstimateFigures().rtc.loss);
+        expect(figures.rtc.loss).toEqual(IDLE_FIGURES.rtc.loss);
         expect(figures.rtc.receiptLatency).toEqual([]);
         expect(figures.rtc.backpressure.firstSends).toBe(500);
     });
@@ -546,9 +562,9 @@ describe('ALOutboundLinkEstimates', () => {
         expect(figures.ws.backpressure).toMatchObject({ firstSends: 300, deferredFirstSends });
         expect(deferredFirstSends).toBeGreaterThan(50);
         expect(deferredFirstSends).toBeLessThan(100);
-        expect(figures.ws.backpressure.deferredShare).toBeGreaterThan(0.05);
-        expect(figures.ws.backpressure.deferredShare).toBeLessThan(0.6);
-        expect(figures.rtc.backpressure).toEqual(toIdleALOutboundLinkEstimateFigures().rtc.backpressure);
+        expect(figures.ws.backpressure.deferredShare?.mean).toBeGreaterThan(0.05);
+        expect(figures.ws.backpressure.deferredShare?.mean).toBeLessThan(0.6);
+        expect(figures.rtc.backpressure).toEqual(IDLE_FIGURES.rtc.backpressure);
     });
 
     it('marks no first send deferred by a deferral after it, by another action, or of a message it does not hold', () => {
@@ -564,7 +580,7 @@ describe('ALOutboundLinkEstimates', () => {
         expect(estimates.readFigures(1_000).rtc.backpressure).toEqual({
             firstSends: 1,
             deferredFirstSends: 0,
-            deferredShare: 0
+            deferredShare: { mean: 0, sampleCount: 1, lastSampleAgeMs: 0 }
         });
     });
 
@@ -596,19 +612,6 @@ describe('ALOutboundLinkEstimates', () => {
                 replacementMsgId: 'm2',
                 detail: 'replaced'
             })],
-            ['attempts-exhausted', (leg: Leg): ALDeliverySettlement => ({
-                kind: 'attempts-exhausted',
-                ...stamp(leg),
-                reason: 'no-route',
-                detail: 'no route'
-            })],
-            ['carrier-fallback', (leg: Leg): ALDeliverySettlement => ({
-                kind: 'carrier-fallback',
-                ...stamp(leg),
-                to: 'ws',
-                reason: 'not-ready',
-                detail: 'handed over'
-            })],
             ['receipt-exhausted', (leg: Leg) => receiptExhausted(leg, 'budget')]
         ] as const
     )('lets a message go at its `%s` settlement, so a later receipt of it is no sample', (_, toEnd) => {
@@ -636,6 +639,7 @@ describe('ALOutboundLinkEstimates', () => {
 
         const figures = estimates.readFigures(300);
         expect(figures.openMessages).toBe(7);
+        expect(figures.evictedOpenMessages).toBe(192);
         expect(figures.rtc.receiptLatency.map((path) => path.peerId)).toEqual(['peer-b']);
         expect(figures.unrecordedSamples).toBe(0);
     });
@@ -681,6 +685,89 @@ describe('ALOutboundLinkEstimates', () => {
         expect(figures.ws.receiptLatency.hop).toMatchObject({ meanMs: 400, variationMs: 200, sampleCount: 1 });
     });
 
+    it('lets a message go once it is older than the age bound, uncounted, and sees nothing of it after', () => {
+        const estimates = new ALOutboundLinkEstimates({ ...CONFIG, openMessageMaxAgeMs: 5_000 });
+
+        estimates.recordSettlement(started(rtc('m1')), 1_000);
+        estimates.recordSettlement(settled(rtc('m1'), 'sent'), 1_000);
+        estimates.recordSettlement(started(rtc('m2')), 2_000);
+        estimates.recordSettlement(settled(rtc('m2'), 'sent'), 2_000);
+        expect(estimates.readFigures(6_000).openMessages).toBe(2);
+        expect(estimates.readFigures(6_001).openMessages).toBe(1);
+
+        estimates.recordSettlement(started(rtc('m1'), ACK_TIMEOUT_RESEND('m1')), 6_001);
+        estimates.recordSettlement(acknowledged(rtc('m1'), 'hop', ['peer-a']), 6_002);
+        estimates.recordSettlement(receiptExhausted(rtc('m1'), 'budget'), 6_003);
+        estimates.recordSettlement(acknowledged(rtc('m2'), 'hop', ['peer-b']), 6_004);
+
+        const figures = estimates.readFigures(6_004);
+        expect(figures.rtc.receiptLatency).toMatchObject([{ peerId: 'peer-b', meanMs: 4_004 }]);
+        expect(figures.rtc.loss).toMatchObject({
+            firstAttemptReceipts: 1,
+            retransmittedMessages: 0,
+            receiptExhaustedMessages: 0
+        });
+        expect(figures).toMatchObject({ openMessages: 0, evictedOpenMessages: 0 });
+    });
+
+    it('reads a share as no sample once its last sample is older than the idle bound, and keeps its counts', () => {
+        const estimates = new ALOutboundLinkEstimates({ ...CONFIG, idleAfterMs: 5_000 });
+
+        estimates.recordSettlement(started(ws('m1')), 1_000);
+        estimates.recordDiagnostic(deferred(ws('m1')));
+        estimates.recordSettlement(settled(ws('m1'), 'sent'), 1_000);
+        estimates.recordSettlement(started(ws('m1'), ACK_TIMEOUT_RESEND('m1')), 3_000);
+
+        expect(estimates.readFigures(6_000).ws).toMatchObject({
+            loss: { retransmittedShare: { mean: 1, sampleCount: 1, lastSampleAgeMs: 3_000 } },
+            backpressure: { deferredShare: { mean: 1, sampleCount: 1, lastSampleAgeMs: 5_000 } }
+        });
+        expect(estimates.readFigures(6_001).ws.backpressure).toEqual({
+            firstSends: 1,
+            deferredFirstSends: 1,
+            deferredShare: undefined
+        });
+        expect(estimates.readFigures(8_001).ws.loss).toMatchObject({
+            retransmittedMessages: 1,
+            retransmittedShare: undefined
+        });
+
+        recordFirstAttemptReceipt(estimates, ws('m2'), { mode: 'hop', peerId: 'peer-a', sentAtMs: 9_000, latencyMs: 10 });
+
+        // Each share starts again from its next sample, as a latency does: the old 1 is not smoothed into it.
+        expect(estimates.readFigures(9_010).ws).toMatchObject({
+            loss: { retransmittedMessages: 1, retransmittedShare: { mean: 0, sampleCount: 1, lastSampleAgeMs: 0 } },
+            backpressure: { firstSends: 2, deferredShare: { mean: 0, sampleCount: 1, lastSampleAgeMs: 10 } }
+        });
+    });
+
+    // The first two acknowledgements are a WS `receiver` send's as a real client states them: the server's
+    // `admitted` receipt, which confirms nobody, then the complete aggregate.
+    it('takes a WS first answer from a message\'s first acknowledgement alone, and from none after a resend', () => {
+        const estimates = new ALOutboundLinkEstimates({ ...CONFIG, idleAfterMs: 5_000 });
+        const firstHopResend = toALOutboundFirstHopResendIdentity('m2', { attempts: 2, deadlineAtMs: 4_000 });
+
+        estimates.recordSettlement(started(ws('m1')), 1_000);
+        estimates.recordSettlement(settled(ws('m1'), 'sent'), 1_000);
+        estimates.recordSettlement(partlyAcknowledged(ws('m1'), 'receiver', []), 1_030);
+        estimates.recordSettlement(acknowledged(ws('m1'), 'receiver', ['peer-a']), 1_400);
+        estimates.recordSettlement(started(ws('m2')), 2_000);
+        estimates.recordSettlement(settled(ws('m2'), 'sent'), 2_000);
+        estimates.recordSettlement(started(ws('m2'), firstHopResend), 4_000);
+        estimates.recordSettlement(partlyAcknowledged(ws('m2'), 'receiver', []), 4_010);
+        estimates.recordSettlement(started(rtc('m3')), 4_000);
+        estimates.recordSettlement(settled(rtc('m3'), 'sent'), 4_000);
+        estimates.recordSettlement(acknowledged(rtc('m3'), 'hop', ['peer-a']), 4_020);
+
+        expect(estimates.readFigures(4_020).ws.firstAnswerLatency).toEqual({
+            meanMs: 30,
+            variationMs: 15,
+            sampleCount: 1,
+            lastSampleAgeMs: 2_990
+        });
+        expect(estimates.readFigures(6_031).ws.firstAnswerLatency).toBeUndefined();
+    });
+
     it('ignores an attempt whose id names no send, and every settlement that states no attempt or receipt', () => {
         const estimates = new ALOutboundLinkEstimates(CONFIG);
 
@@ -689,7 +776,7 @@ describe('ALOutboundLinkEstimates', () => {
         estimates.recordSettlement({ kind: 'staged', ...stamp(rtc('m1')) }, 1_000);
         estimates.recordSettlement(started(rtc('m2'), ACK_TIMEOUT_RESEND('m2')), 1_000);
 
-        expect(estimates.readFigures(1_000)).toEqual(toIdleALOutboundLinkEstimateFigures());
+        expect(estimates.readFigures(1_000)).toEqual(IDLE_FIGURES);
     });
 
     it('reads the same figures for the same observations', () => {

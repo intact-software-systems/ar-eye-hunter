@@ -58,9 +58,14 @@ describe('AL outbound attempt identities', () => {
         expect(decoded.left).toEqual(expect.any(String));
     });
 
-    it('reads a first dispatch from the identity of an immediate send and of a queue row\'s first claim', () => {
-        expect(resolveALOutboundAttemptDispatchKind(toALOutboundAttemptIdentity({}))).toBe('first');
-        expect(resolveALOutboundAttemptDispatchKind(toALOutboundQueueClaimIdentity(1, null))).toBe('first');
+    // A claim's number counts the claims of the row, not its sends: a claim that failed before it dispatched is
+    // followed by a higher one that sends first, so no number reads as a resend.
+    it('reads an admission\'s dispatch from the identity of an immediate send and of any claim of a queue row', () => {
+        expect(resolveALOutboundAttemptDispatchKind(toALOutboundAttemptIdentity({}))).toBe('admission-dispatch');
+        expect(resolveALOutboundAttemptDispatchKind(toALOutboundQueueClaimIdentity(1, null))).toBe('admission-dispatch');
+        expect(resolveALOutboundAttemptDispatchKind(toALOutboundQueueClaimIdentity(2, '2026-01-01T00:00:00Z')))
+            .toBe('admission-dispatch');
+        expect(resolveALOutboundAttemptDispatchKind(toALOutboundQueueClaimIdentity(17, null))).toBe('admission-dispatch');
     });
 
     it('reads a receipt wait\'s resend from the identity an ended ACK or first-hop window gives it', () => {
@@ -85,7 +90,6 @@ describe('AL outbound attempt identities', () => {
             .toBe('other-resend');
         expect(resolveALOutboundAttemptDispatchKind(toALOutboundEffectId(['nack-retry', 'm1', 'not-yet-in-sync', 1])))
             .toBe('other-resend');
-        expect(resolveALOutboundAttemptDispatchKind(toALOutboundQueueClaimIdentity(2, null))).toBe('other-resend');
         expect(resolveALOutboundAttemptDispatchKind('[not json')).toBe('other-resend');
         expect(resolveALOutboundAttemptDispatchKind('%E0%A4%A')).toBe('other-resend');
     });

@@ -1802,17 +1802,37 @@ the session is not connected.
   `subtree`, `receiver`, `leader`) and path. Over WS the path is the
   connection, whichever room the message had: `ws.receiptLatency[mode]`. Over
   RTC the path is the peer that confirmed: one `rtc.receiptLatency` entry per
-  `mode` and `peerId`. `loss` and `backpressure` are per carrier.
+  `mode` and `peerId`. `ws.firstAnswerLatency` is one more WS estimate, for the
+  connection in every mode: the time to the server's first answer to a
+  message, whatever that answer confirms. `loss` and `backpressure` are per
+  carrier and name no peer.
 - **Sample.** The time, on the page's monotonic clock, from a message's first
   send to a receipt that confirms a peer no earlier receipt of it confirmed.
   Only a receipt of the first send counts; a message that was resent gives no
-  more samples. An estimate states `meanMs`, `variationMs`, `sampleCount` and
-  `lastSampleAgeMs`.
+  more samples, and over RTC neither does one whose copies did not all leave
+  at its first run. An estimate states `meanMs`, `variationMs`, `sampleCount`
+  and `lastSampleAgeMs`.
+- **Shares.** `loss.retransmittedShare` and `backpressure.deferredShare` are
+  smoothed shares of messages; each states `mean` (0 to 1), `sampleCount` and
+  `lastSampleAgeMs`. The counts beside them are cumulative over the connect.
 - **No sample.** An absent estimate, never a figure: `undefined` for a WS
-  mode, no entry for an RTC mode and peer, and `undefined` for
-  `loss.retransmittedShare` and `backpressure.deferredShare`. A best-effort
-  send asks no receipt and gives none, a new connect starts with none, and a
-  latency estimate with no sample for 60 s reads as none again.
+  mode, for `ws.firstAnswerLatency` and for a share, no entry for an RTC mode
+  and peer. A best-effort send asks no receipt and gives none, a new connect
+  starts with none, and a latency estimate or a share with no sample for 60 s
+  reads as none again while the counts stay.
+- **Limits.** A latency above the receipt timeout in force is never sampled,
+  because the resend ends the message's sampling: on a path that slows past it
+  the estimate goes stale and then idle while the retransmitted share rises,
+  so read `lastSampleAgeMs` and the share together. The loss counts state
+  resends, which a late receipt causes as well as a lost frame; over WS a
+  `receiver` or `leader` send is resent only until the server first answers.
+  A sample ends after the sender's own store committed the receipt, so it
+  includes local store time. The figures are this tab's: a durable send
+  another tab dispatched gives no sample here. `openMessages` counts the
+  dispatched messages no settlement has ended within 60 s; when
+  `evictedOpenMessages` is above 0 the estimator let messages go at its cap of
+  1 024, and the loss counts are a lower bound.
+  `packages/shared/alm/outbound/README.md` states each rule.
 
 `durability: 'local-checkpoint'` sits between `volatile` and `local-outbox`. The
 send is admitted and dispatched from memory and spends no storage operation on

@@ -5,13 +5,18 @@ import {
     RFC_6298_SMOOTHED_ESTIMATE_GAINS,
     type SmoothedEstimateGains
 } from '../../../measurement/smoothed-estimate.ts';
-import type { ALDeliveryReceiptExhaustedCause } from '../../delivery/al-delivery-failure.ts';
 import type { ALDeliverySettlement } from '../../delivery/al-delivery-lifecycle.ts';
 import type { ALOutboundRuntimeDiagnosticsEvent } from '../al-outbound-message-runtime.ts';
 import {
     decodeALOutboundSendEffectId,
     resolveALOutboundAttemptDispatchKind
 } from '../attempt-identity/al-outbound-attempt-identity.ts';
+import {
+    computeALOutboundLinkAgedEstimateAfter,
+    isALOutboundLinkAgedEstimateIdle,
+    type ALOutboundLinkAgedEstimate,
+    type ALOutboundLinkAgedSample
+} from './al-outbound-link-aged-estimate.ts';
 import {
     computeALOutboundLinkTallyAfterFirstAttemptReceipt,
     computeALOutboundLinkTallyAfterFirstSend,
@@ -21,19 +26,24 @@ import {
     type ALOutboundLinkCarrierTally
 } from './al-outbound-link-carrier-tally.ts';
 import {
-    computeALOutboundLinkLatencyAfter,
-    isALOutboundLinkLatencyIdle,
-    type ALOutboundLinkLatency,
-    type ALOutboundLinkLatencySample
-} from './al-outbound-link-latency.ts';
-import {
+    computeALOutboundLinkOpenMessageAfterUnsentAttempt,
     createALOutboundLinkOpenMessage,
     isALOutboundLinkMessageEnd,
+    isALOutboundLinkOpenMessageAged,
     resolveALOutboundLinkNewlyConfirmedPeerIds,
+    type ALOutboundLinkAcknowledgement,
+    type ALOutboundLinkAttemptSettled,
     type ALOutboundLinkOpenMessage
 } from './al-outbound-link-open-message.ts';
 
 export const AL_LINK_ESTIMATE_MAX_OPEN_MESSAGES = 1024;
+
+/**
+ * No settlement ends a message that tracks no receipt, so its age does. Sixty seconds is twice the 30 s a `command`
+ * or `notification` channel's message lives by default (`AL_CHANNEL_SEND_DEFAULTS`) and the default freshness bound
+ * of a `fresh-until` message (`normalizeALQosPolicy`): by default a message this old has expired on its carrier.
+ */
+export const AL_LINK_ESTIMATE_OPEN_MESSAGE_MAX_AGE_MS = 60_000;
 
 export const AL_LINK_ESTIMATE_MAX_RTC_PATHS = 256;
 
@@ -43,11 +53,13 @@ export const AL_LINK_ESTIMATE_GAINS: SmoothedEstimateGains = RFC_6298_SMOOTHED_E
 
 export namespace ALOutboundLinkEstimates {
     export interface Config {
-        /** The messages held between first dispatch and end; past it the oldest opened is let go, unsampled. */
+        /** The messages held between first dispatch and end; past it the oldest opened is let go and counted. */
         readonly maxOpenMessages: number;
+        /** A message opened longer ago is let go, uncounted: its later receipt, resend or exhaustion is not seen. */
+        readonly openMessageMaxAgeMs: number;
         /** The RTC paths, one per receipt mode and peer; past it the path sampled longest ago is let go. */
         readonly maxRtcPaths: number;
-        /** A latency estimate whose last sample is older reads as no sample. */
+        /** A latency estimate or a share whose last sample is older reads as no sample. */
         readonly idleAfterMs: number;
         readonly gains: SmoothedEstimateGains;
     }
@@ -65,19 +77,35 @@ export namespace ALOutboundLinkEstimates {
         readonly peerId: string;
     }
 
-    /** Counts of messages; `retransmittedShare` is absent until a message gave it a sample. */
+    /**
+     * A smoothed share of messages, from 0 to 1. One exists only after a sample, and only until its last sample is
+     * older than the idle bound; `sampleCount` counts the samples since it last started.
+     */
+    export interface Share {
+        readonly mean: number;
+        readonly sampleCount: number;
+        readonly lastSampleAgeMs: number;
+    }
+
+    /**
+     * Counts of messages, cumulative over the connect. `retransmittedShare` is `undefined` until a message gave it a
+     * sample, and again once it is idle; the counts stay.
+     */
     export interface Loss {
         readonly firstAttemptReceipts: number;
         readonly retransmittedMessages: number;
         readonly receiptExhaustedMessages: number;
-        readonly retransmittedShare: number | undefined;
+        readonly retransmittedShare: Share | undefined;
     }
 
-    /** Counts of messages; `deferredShare` is absent until a message was first sent. */
+    /**
+     * Counts of messages, cumulative over the connect. `deferredShare` is `undefined` until a message was first
+     * sent, and again once it is idle; the counts stay.
+     */
     export interface Backpressure {
         readonly firstSends: number;
         readonly deferredFirstSends: number;
-        readonly deferredShare: number | undefined;
+        readonly deferredShare: Share | undefined;
     }
 
     export interface RtcFigures {
@@ -90,6 +118,13 @@ export namespace ALOutboundLinkEstimates {
     export interface WsFigures {
         /** One estimate per receipt mode for the connection; `undefined` is no sample. */
         readonly receiptLatency: Readonly<Record<ALReceiptMode, ReceiptLatency | undefined>>;
+        /**
+         * The time from a message's first send to the first acknowledgement of it, whatever that confirms: for a
+         * `receiver` or `leader` send the server's first answer, which confirms nobody and ends the sender's
+         * first-hop wait. One estimate for the connection in every mode, since it is the same path from the browser
+         * to the server and back whatever the mode; `undefined` is no sample.
+         */
+        readonly firstAnswerLatency: ReceiptLatency | undefined;
         readonly loss: Loss;
         readonly backpressure: Backpressure;
     }
@@ -97,7 +132,13 @@ export namespace ALOutboundLinkEstimates {
     export interface Figures {
         readonly rtc: RtcFigures;
         readonly ws: WsFigures;
+        /** The messages dispatched within the age bound that no settlement has ended, on both carriers. */
         readonly openMessages: number;
+        /**
+         * The open messages the cap let go. Above 0, a receipt, resend or exhaustion of such a message went unseen,
+         * so the loss counts are a lower bound.
+         */
+        readonly evictedOpenMessages: number;
         /** Latency samples that were negative or not finite: counted, never estimated. */
         readonly unrecordedSamples: number;
     }
@@ -106,26 +147,19 @@ export namespace ALOutboundLinkEstimates {
 interface RtcPath {
     readonly mode: ALReceiptMode;
     readonly peerId: string;
-    readonly latency: ALOutboundLinkLatency;
+    readonly latency: ALOutboundLinkAgedEstimate;
 }
 
-type Acknowledgement = Extract<ALDeliverySettlement, { kind: 'acknowledgement'; }>;
-type AttemptSettled = Extract<ALDeliverySettlement, { kind: 'attempt-settled'; }>;
+/** The instant a figure is read at and the bound past which an estimate reads as no sample. */
+interface FigureReading {
+    readonly atMonotonicMs: number;
+    readonly idleAfterMs: number;
+}
+
+type AttemptStarted = Extract<ALDeliverySettlement, { kind: 'attempt-started'; }>;
+type ReceiptExhausted = Extract<ALDeliverySettlement, { kind: 'receipt-exhausted'; }>;
 
 const RECEIPT_MODES: readonly ALReceiptMode[] = ['hop', 'subtree', 'receiver', 'leader'];
-
-export function toIdleALOutboundLinkEstimateFigures(): ALOutboundLinkEstimates.Figures {
-    const idle = toCarrierFigures(toIdleALOutboundLinkCarrierTally());
-    return {
-        rtc: { receiptLatency: [], ...idle },
-        ws: {
-            receiptLatency: { hop: undefined, subtree: undefined, receiver: undefined, leader: undefined },
-            ...idle
-        },
-        openMessages: 0,
-        unrecordedSamples: 0
-    };
-}
 
 function toMessageKey(carrier: ALDeliveryCarrier, msgId: string): string {
     return `${carrier}:${msgId}`;
@@ -135,34 +169,64 @@ function toRtcPathKey(mode: ALReceiptMode, peerId: string): string {
     return `${mode}:${peerId}`;
 }
 
+/** Every value the repository holds, read without its clock: none of them expires. */
+function getHeldValues<TValue extends object>(repository: LatestRepository<string, TValue>): readonly TValue[] {
+    return [...repository.values()].flatMap((held) => held.peek() ?? []);
+}
+
+function toShare(
+    share: ALOutboundLinkAgedEstimate | undefined,
+    reading: FigureReading
+): ALOutboundLinkEstimates.Share | undefined {
+    return share === undefined || isALOutboundLinkAgedEstimateIdle(share, reading.atMonotonicMs, reading.idleAfterMs)
+        ? undefined
+        : {
+            mean: share.estimate.mean,
+            sampleCount: share.estimate.sampleCount,
+            lastSampleAgeMs: reading.atMonotonicMs - share.lastSampleAtMonotonicMs
+        };
+}
+
 function toCarrierFigures(
-    tally: ALOutboundLinkCarrierTally
+    tally: ALOutboundLinkCarrierTally,
+    reading: FigureReading
 ): Pick<ALOutboundLinkEstimates.RtcFigures, 'loss' | 'backpressure'> {
     return {
         loss: {
             firstAttemptReceipts: tally.firstAttemptReceipts,
             retransmittedMessages: tally.retransmittedMessages,
             receiptExhaustedMessages: tally.receiptExhaustedMessages,
-            retransmittedShare: tally.retransmittedShare?.mean
+            retransmittedShare: toShare(tally.retransmittedShare, reading)
         },
         backpressure: {
             firstSends: tally.firstSends,
             deferredFirstSends: tally.deferredFirstSends,
-            deferredShare: tally.deferredShare?.mean
+            deferredShare: toShare(tally.deferredShare, reading)
         }
     };
 }
 
 function toReceiptLatency(
-    latency: ALOutboundLinkLatency,
-    atMonotonicMs: number
-): ALOutboundLinkEstimates.ReceiptLatency {
-    return {
-        meanMs: latency.estimate.mean,
-        variationMs: latency.estimate.variation,
-        sampleCount: latency.estimate.sampleCount,
-        lastSampleAgeMs: atMonotonicMs - latency.lastSampleAtMonotonicMs
-    };
+    latency: ALOutboundLinkAgedEstimate | undefined,
+    reading: FigureReading
+): ALOutboundLinkEstimates.ReceiptLatency | undefined {
+    return latency === undefined ||
+            isALOutboundLinkAgedEstimateIdle(latency, reading.atMonotonicMs, reading.idleAfterMs)
+        ? undefined
+        : {
+            meanMs: latency.estimate.mean,
+            variationMs: latency.estimate.variation,
+            sampleCount: latency.estimate.sampleCount,
+            lastSampleAgeMs: reading.atMonotonicMs - latency.lastSampleAtMonotonicMs
+        };
+}
+
+function toRtcPathReceiptLatency(
+    path: RtcPath,
+    reading: FigureReading
+): readonly ALOutboundLinkEstimates.RtcPathReceiptLatency[] {
+    const latency = toReceiptLatency(path.latency, reading);
+    return latency === undefined ? [] : [{ mode: path.mode, peerId: path.peerId, ...latency }];
 }
 
 function compareRtcPaths(left: RtcPath, right: RtcPath): number {
@@ -173,20 +237,23 @@ function compareRtcPaths(left: RtcPath, right: RtcPath): number {
 }
 
 /**
- * One connect's link estimates, from the settlements and diagnostics its sends already state: per receipt mode the
- * latency of a first send's receipt (over RTC per peer, over WS for the connection), and per carrier the messages a
- * receipt wait resent or gave up on and the first sends the carrier deferred. It reads no clock: its owner passes
- * the monotonic instant of each observation, since the settlements' own `atMs` steps with the server clock.
+ * One connect's link estimates, from the settlements and diagnostics its carriers' runtimes already state: per
+ * receipt mode the latency of a first send's receipt (over RTC per peer, over WS for the connection), over WS the
+ * latency of a first send's first answer, and per carrier the messages a receipt wait resent or gave up on and the
+ * first sends the carrier deferred. No figure depends on a clock it reads: its owner passes the monotonic instant of
+ * each observation and of each read, since the settlements' own `atMs` steps with the server clock.
  */
 export class ALOutboundLinkEstimates {
     private readonly config: ALOutboundLinkEstimates.Config;
     private readonly openMessages: LatestRepository<string, ALOutboundLinkOpenMessage>;
     private readonly rtcPaths: LatestRepository<string, RtcPath>;
-    private readonly wsLatencyByMode = new Map<ALReceiptMode, ALOutboundLinkLatency>();
+    private readonly wsLatencyByMode = new Map<ALReceiptMode, ALOutboundLinkAgedEstimate>();
+    private wsFirstAnswerLatency: ALOutboundLinkAgedEstimate | undefined = undefined;
     private readonly tallies: Record<ALDeliveryCarrier, ALOutboundLinkCarrierTally> = {
         rtc: toIdleALOutboundLinkCarrierTally(),
         ws: toIdleALOutboundLinkCarrierTally()
     };
+    private evictedOpenMessages = 0;
     private unrecordedSamples = 0;
 
     public constructor(config: ALOutboundLinkEstimates.Config) {
@@ -195,21 +262,22 @@ export class ALOutboundLinkEstimates {
         this.rtcPaths = new LatestRepository({ maxEntries: config.maxRtcPaths });
     }
 
-    /** A carrier's deferral of a message it has not yet sent once marks that message's first send as deferred. */
+    /** A carrier's deferral of an open message marks it deferred, which its first send reads. */
     public recordDiagnostic(event: ALOutboundRuntimeDiagnosticsEvent): void {
         if (event.kind !== 'congestion' || event.action !== 'defer') {
             return;
         }
         this.openMessages.updateIfPresent(
             toMessageKey(event.carrier, event.msgId),
-            (open) => open.firstSentAtMonotonicMs === undefined ? { ...open, deferredBeforeFirstSend: true } : open
+            (open) => ({ ...open, deferredBeforeFirstSend: true })
         );
     }
 
     public recordSettlement(settlement: ALDeliverySettlement, atMonotonicMs: number): void {
+        this.releaseAgedOpenMessages(atMonotonicMs);
         switch (settlement.kind) {
             case 'attempt-started':
-                this.recordAttemptStarted(settlement.carrier, settlement.msgId, settlement.attemptId);
+                this.recordAttemptStarted(settlement, atMonotonicMs);
                 break;
             case 'attempt-settled':
                 this.recordAttemptSettled(settlement, atMonotonicMs);
@@ -218,7 +286,7 @@ export class ALOutboundLinkEstimates {
                 this.recordAcknowledgement(settlement, atMonotonicMs);
                 break;
             case 'receipt-exhausted':
-                this.recordReceiptExhausted(settlement.carrier, settlement.msgId, settlement.cause);
+                this.recordReceiptExhausted(settlement);
                 break;
             default:
                 break;
@@ -229,25 +297,14 @@ export class ALOutboundLinkEstimates {
     }
 
     public readFigures(atMonotonicMs: number): ALOutboundLinkEstimates.Figures {
-        const { idleAfterMs } = this.config;
-        const readWsLatency = (mode: ALReceiptMode): ALOutboundLinkEstimates.ReceiptLatency | undefined => {
-            const latency = this.wsLatencyByMode.get(mode);
-            return latency === undefined || isALOutboundLinkLatencyIdle(latency, atMonotonicMs, idleAfterMs)
-                ? undefined
-                : toReceiptLatency(latency, atMonotonicMs);
-        };
+        const reading: FigureReading = { atMonotonicMs, idleAfterMs: this.config.idleAfterMs };
+        const readWsLatency = (mode: ALReceiptMode) => toReceiptLatency(this.wsLatencyByMode.get(mode), reading);
         return {
             rtc: {
-                receiptLatency: [...this.rtcPaths.values()]
-                    .flatMap((held) => held.peek() ?? [])
-                    .filter((path) => !isALOutboundLinkLatencyIdle(path.latency, atMonotonicMs, idleAfterMs))
+                receiptLatency: [...getHeldValues(this.rtcPaths)]
                     .sort(compareRtcPaths)
-                    .map(({ mode, peerId, latency }) => ({
-                        mode,
-                        peerId,
-                        ...toReceiptLatency(latency, atMonotonicMs)
-                    })),
-                ...toCarrierFigures(this.tallies.rtc)
+                    .flatMap((path) => toRtcPathReceiptLatency(path, reading)),
+                ...toCarrierFigures(this.tallies.rtc, reading)
             },
             ws: {
                 receiptLatency: {
@@ -256,28 +313,49 @@ export class ALOutboundLinkEstimates {
                     receiver: readWsLatency('receiver'),
                     leader: readWsLatency('leader')
                 },
-                ...toCarrierFigures(this.tallies.ws)
+                firstAnswerLatency: toReceiptLatency(this.wsFirstAnswerLatency, reading),
+                ...toCarrierFigures(this.tallies.ws, reading)
             },
-            openMessages: this.openMessages.size(),
+            openMessages: getHeldValues(this.openMessages)
+                .filter((open) => !this.isAged(open, atMonotonicMs))
+                .length,
+            evictedOpenMessages: this.evictedOpenMessages,
             unrecordedSamples: this.unrecordedSamples
         };
     }
 
+    private isAged(open: ALOutboundLinkOpenMessage, atMonotonicMs: number): boolean {
+        return isALOutboundLinkOpenMessageAged(open, atMonotonicMs, this.config.openMessageMaxAgeMs);
+    }
+
+    /** The messages are held in the order they opened, so the aged ones are the first held. */
+    private releaseAgedOpenMessages(atMonotonicMs: number): void {
+        for (const [key, held] of this.openMessages.entriesView()) {
+            const open = held.peek();
+            if (open !== undefined && !this.isAged(open, atMonotonicMs)) {
+                return;
+            }
+            this.openMessages.delete(key);
+        }
+    }
+
     /**
-     * A first dispatch opens the message. An attempt of another identity is a resend, which ends its latency
-     * sampling; only a resend a receipt wait made is loss, counted once for the message.
+     * The first attempt seen of a message opens it, when its identity is its admission's dispatch. An attempt of
+     * another identity on an open message is a resend, which ends its latency sampling; only a resend a receipt wait
+     * made is loss, counted once for the message.
      */
-    private recordAttemptStarted(carrier: ALDeliveryCarrier, msgId: string, attemptId: string): void {
-        const attemptIdentity = decodeALOutboundSendEffectId(attemptId).right?.attemptIdentity;
+    private recordAttemptStarted(started: AttemptStarted, atMonotonicMs: number): void {
+        const attemptIdentity = decodeALOutboundSendEffectId(started.attemptId).right?.attemptIdentity;
         if (attemptIdentity === undefined) {
             return;
         }
-        const key = toMessageKey(carrier, msgId);
+        const { carrier } = started;
+        const key = toMessageKey(carrier, started.msgId);
         const dispatchKind = resolveALOutboundAttemptDispatchKind(attemptIdentity);
         const open = this.openMessages.peek(key);
         if (open === undefined) {
-            if (dispatchKind === 'first') {
-                this.openMessages.set(key, createALOutboundLinkOpenMessage(attemptIdentity));
+            if (dispatchKind === 'admission-dispatch') {
+                this.openMessage(key, createALOutboundLinkOpenMessage(attemptIdentity, atMonotonicMs));
             }
             return;
         }
@@ -288,7 +366,8 @@ export class ALOutboundLinkEstimates {
         if (countsRetransmission) {
             this.tallies[carrier] = computeALOutboundLinkTallyAfterRetransmission(
                 this.tallies[carrier],
-                this.config.gains
+                atMonotonicMs,
+                this.config
             );
         }
         this.openMessages.set(key, {
@@ -298,91 +377,123 @@ export class ALOutboundLinkEstimates {
         });
     }
 
-    /** The first `sent` of the first dispatch is the instant a receipt is timed from. */
-    private recordAttemptSettled(settlement: AttemptSettled, atMonotonicMs: number): void {
-        const key = toMessageKey(settlement.carrier, settlement.msgId);
+    /** Past the cap the repository lets the oldest opened go; what then happens to that message is not seen. */
+    private openMessage(key: string, open: ALOutboundLinkOpenMessage): void {
+        if (this.openMessages.size() >= this.config.maxOpenMessages) {
+            this.evictedOpenMessages += 1;
+        }
+        this.openMessages.set(key, open);
+    }
+
+    /** The first `sent` of the first dispatch is the message's first send and the instant a receipt is timed from. */
+    private recordAttemptSettled(settlement: ALOutboundLinkAttemptSettled, atMonotonicMs: number): void {
+        const { carrier } = settlement;
+        const key = toMessageKey(carrier, settlement.msgId);
         const open = this.openMessages.peek(key);
         const attemptIdentity = decodeALOutboundSendEffectId(settlement.attemptId).right?.attemptIdentity;
         if (open === undefined || attemptIdentity !== open.firstAttemptIdentity) {
             return;
         }
-        if (settlement.outcome === 'sent' && open.firstSentAtMonotonicMs === undefined) {
-            this.tallies[settlement.carrier] = computeALOutboundLinkTallyAfterFirstSend(
-                this.tallies[settlement.carrier],
-                open.deferredBeforeFirstSend,
-                this.config.gains
-            );
-            this.openMessages.set(key, { ...open, firstSentAtMonotonicMs: atMonotonicMs });
+        if (settlement.outcome === 'not-ready' || settlement.outcome === 'failed') {
+            this.openMessages.set(key, computeALOutboundLinkOpenMessageAfterUnsentAttempt(open, settlement));
             return;
         }
-        // A copy may have left before the failure, so a later receipt could answer it and not the send that follows.
-        if (settlement.outcome === 'failed' && settlement.submissionAttempted) {
-            this.openMessages.set(key, { ...open, resent: true });
+        if (settlement.outcome === 'sent' && open.firstSentAtMonotonicMs === undefined) {
+            this.tallies[carrier] = computeALOutboundLinkTallyAfterFirstSend(
+                this.tallies[carrier],
+                { deferred: open.deferredBeforeFirstSend, atMonotonicMs },
+                this.config
+            );
+            this.openMessages.set(key, { ...open, firstSentAtMonotonicMs: atMonotonicMs });
         }
     }
 
-    private recordAcknowledgement(acknowledgement: Acknowledgement, atMonotonicMs: number): void {
-        const { carrier, mode } = acknowledgement;
+    private recordAcknowledgement(acknowledgement: ALOutboundLinkAcknowledgement, atMonotonicMs: number): void {
+        const { carrier } = acknowledgement;
         const key = toMessageKey(carrier, acknowledgement.msgId);
         const open = this.openMessages.peek(key);
         if (open === undefined) {
             return;
         }
         const newlyConfirmedPeerIds = resolveALOutboundLinkNewlyConfirmedPeerIds(open, acknowledgement);
-        if (newlyConfirmedPeerIds.length === 0) {
-            return;
-        }
-        const countsReceipt = !open.resent && !open.firstAttemptReceiptCounted;
+        const countsReceipt = newlyConfirmedPeerIds.length > 0 && !open.resent && !open.firstAttemptReceiptCounted;
         if (countsReceipt) {
             this.tallies[carrier] = computeALOutboundLinkTallyAfterFirstAttemptReceipt(
                 this.tallies[carrier],
-                this.config.gains
+                atMonotonicMs,
+                this.config
             );
         }
         this.openMessages.set(key, {
             ...open,
+            answered: true,
             firstAttemptReceiptCounted: open.firstAttemptReceiptCounted || countsReceipt,
             confirmedPeerIds: [...open.confirmedPeerIds, ...newlyConfirmedPeerIds]
         });
         if (open.resent || open.firstSentAtMonotonicMs === undefined) {
             return;
         }
-        const sample = { latencyMs: atMonotonicMs - open.firstSentAtMonotonicMs, atMonotonicMs };
+        const sample = { value: atMonotonicMs - open.firstSentAtMonotonicMs, atMonotonicMs };
         if (carrier === 'ws') {
-            this.recordWsSample(mode, sample);
+            this.recordWsSamples(open, { mode: acknowledgement.mode, newlyConfirmedPeerIds }, sample);
             return;
         }
-        newlyConfirmedPeerIds.forEach((peerId) => this.recordRtcSample({ mode, peerId }, sample));
+        if (!open.copyLeftLate) {
+            const { mode } = acknowledgement;
+            newlyConfirmedPeerIds.forEach((peerId) => this.recordRtcSample({ mode, peerId }, sample));
+        }
     }
 
-    private recordReceiptExhausted(
-        carrier: ALDeliveryCarrier,
-        msgId: string,
-        cause: ALDeliveryReceiptExhaustedCause
-    ): void {
-        if (cause === 'budget' && this.openMessages.has(toMessageKey(carrier, msgId))) {
+    private recordReceiptExhausted(exhausted: ReceiptExhausted): void {
+        const { carrier } = exhausted;
+        if (exhausted.cause === 'budget' && this.openMessages.has(toMessageKey(carrier, exhausted.msgId))) {
             this.tallies[carrier] = computeALOutboundLinkTallyAfterReceiptExhaustion(this.tallies[carrier]);
         }
     }
 
-    private recordWsSample(mode: ALReceiptMode, sample: ALOutboundLinkLatencySample): void {
-        const after = computeALOutboundLinkLatencyAfter(this.wsLatencyByMode.get(mode), sample, this.config);
-        if (after.right === undefined) {
-            this.unrecordedSamples += 1;
+    /**
+     * The message's first acknowledgement is the connection's first answer, whatever it confirms; one that confirms
+     * someone new is a sample of its mode's receipt as well.
+     */
+    private recordWsSamples(
+        open: ALOutboundLinkOpenMessage,
+        receipt: Readonly<{ mode: ALReceiptMode; newlyConfirmedPeerIds: readonly string[]; }>,
+        sample: ALOutboundLinkAgedSample
+    ): void {
+        if (!open.answered) {
+            this.wsFirstAnswerLatency = this.acceptLatencySample(this.wsFirstAnswerLatency, sample);
+        }
+        if (receipt.newlyConfirmedPeerIds.length === 0) {
             return;
         }
-        this.wsLatencyByMode.set(mode, after.right);
+        const latency = this.acceptLatencySample(this.wsLatencyByMode.get(receipt.mode), sample);
+        if (latency !== undefined) {
+            this.wsLatencyByMode.set(receipt.mode, latency);
+        }
     }
 
     /** The sampled path becomes the newest, so the path the bound lets go is the one sampled longest ago. */
-    private recordRtcSample(path: Pick<RtcPath, 'mode' | 'peerId'>, sample: ALOutboundLinkLatencySample): void {
+    private recordRtcSample(path: Pick<RtcPath, 'mode' | 'peerId'>, sample: ALOutboundLinkAgedSample): void {
         const key = toRtcPathKey(path.mode, path.peerId);
-        const after = computeALOutboundLinkLatencyAfter(this.rtcPaths.peek(key)?.latency, sample, this.config);
-        if (after.right === undefined) {
-            this.unrecordedSamples += 1;
+        const before = this.rtcPaths.peek(key)?.latency;
+        const latency = this.acceptLatencySample(before, sample);
+        if (latency === undefined || latency === before) {
             return;
         }
         this.rtcPaths.delete(key);
-        this.rtcPaths.set(key, { ...path, latency: after.right });
+        this.rtcPaths.set(key, { ...path, latency });
+    }
+
+    /** The latency after the sample; one that is negative or not finite is counted and leaves it as it was. */
+    private acceptLatencySample(
+        latency: ALOutboundLinkAgedEstimate | undefined,
+        sample: ALOutboundLinkAgedSample
+    ): ALOutboundLinkAgedEstimate | undefined {
+        const after = computeALOutboundLinkAgedEstimateAfter(latency, sample, this.config);
+        if (after.right === undefined) {
+            this.unrecordedSamples += 1;
+            return latency;
+        }
+        return after.right;
     }
 }
