@@ -5304,6 +5304,117 @@ The question and its options, word for word as put to the maintainer:
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1229.
 
+### D1254
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: amends D1132 (its second answer: the accepted hold of about two minutes becomes no hold; its first
+  answer, that fencing relies on the existing lease, stands and is what the drop below reads) and D1122 (for these
+  messages a process no longer fails closed on every uncertainty, and the new connection is served before the old
+  process has acknowledged or its lease has lapsed; the rest of D1122 stands); D1149 (the comparison every 15 s that
+  bounds the stated cost); D1137 (the order that makes a connection the newest).
+- Question: asked in the live delivery orchestrating session. "When a player reconnects on another server, the new
+  server does not know for a while whether the old one has stopped. What should happen to a connection signal for that
+  player in that time?" The whole question, with its figures and options, is quoted below.
+- Options: A, "Drop while uncertain (the plan's rule, D1132)"; B, "Deliver to the newest connection on this server; drop
+  only when this server's own lease is no longer valid (recommended)"; C, "Keep today's database read for every
+  signal". Their text is quoted below.
+- Decision: the maintainer: "yes, deliver to the newest connection, continue". That is option B.
+- Reason, as the question gives it: "I recommend B because removing the read is the purpose of the slice, and the window
+  is the stated bound #1300 already carries."
+- The rule, as worded by the session and not said by the maintainer:
+  - A process writes a message to the session's newest connection it holds when its view answers `here`, and also when
+    the view answers `uncertain` only because other holders are still awaited while this process's own lease is valid.
+  - It writes nothing when its own lease is not valid, and publishes nothing for that session either.
+  - When the view answers `elsewhere`, or the process has no open socket of the session, the sender's process publishes
+    the message and a process that receives the publication does nothing.
+  - No database read decides any of this.
+- What the code on `main` has for it, read at `45701c351`; nothing below is changed by this entry:
+  - `SessionRouteView.resolveRoute`
+    (`packages/shared-server/rallar-system/websocket/session-route/session-route-view.ts:193`) answers `elsewhere` for
+    a connection that is not the one this process claims for, `here` when no holder is awaited and the lease is valid,
+    and otherwise `uncertain`, without saying which of the two made it so (`:198`). The rule needs that cause.
+  - "Its own lease is valid" is `isOwnLeaseValid` (`session-route-view.ts:20`): the topology delivery stream lease
+    D1132 relies on (`apps/api-v1/src/composition/create-api-v1-runtime.ts:332`), and always true where no other
+    process exists (`apps/api-v1/src/composition/create-api-v1-session-route-handover.ts:31`).
+  - No delivery asks the view. The relay writes to the socket here and then reads the session's row
+    (`packages/shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts:176`). The server's own
+    unicast does the same (`packages/shared-server/rallar-system/websocket/router/publish-rallar-server-live-ws-notice.ts:116`,
+    `:159`). A process that receives a publication writes to any open, authorised socket of the session
+    (`apps/api-v1/src/services/filter-eligible-live-ws-session-ids.ts:55`).
+- Stated by the session, not said by the maintainer:
+  - The two checks the question names as not covered are run before the rule is built: a server frozen past its
+    two-minute lease and resumed under B, and the twelve existing proof scenarios under A and B. This entry is completed
+    with their result.
+  - The cost the question states is a limit, written on `docs/rallar-alm-limits.md` when the rule is built: a sender on
+    a process that has not heard of the reconnect reaches only the old connection until that process notices. Measured
+    3 to 8 s; the bound is about 15 s, the comparison with the database every 15 s that #1300 added
+    (`RECONCILIATION_INTERVAL_MS`,
+    `packages/shared-server/rallar-system/websocket/session-route/start-newer-ws-connection-reconciliation.ts:17`).
+  - Where the figures come from: an experiment that is never merged, branch
+    `claude/live-delivery-route-rule-experiment-never-merge`, commit `b2afd7403`, cut from #1300's branch one commit of
+    documents and comments before the head that was merged. One environment variable, `ROUTE_RULE=today|drop|newest`,
+    chose the rule: `today` is the first column, `drop` is A, `newest` is B, and C is `today` in the scenario of the
+    sender that never heard. 57 runs on one 4-core container, PostgreSQL 16, three API processes. The artifacts are kept
+    outside the repository, and none of it is a test.
+  - The "drop" figures of 111 to 121 s with the old server frozen or killed come from runs that sent a batch again
+    every 250 ms.
+  - The runs exercised two of the places that write such a message: the relay on the sender's process and the
+    subscriber on a process that receives the publication. The experiment also built the rule into the server's own
+    unicast, and no scenario exercised it there.
+- Code and tests: none yet; built in #1229. `plans/active/live-delivery.md`.
+- Source: the maintainer's answer of 2026-12-23 in the live delivery orchestrating session; #1229.
+
+> When a player reconnects on another server, the new server does not know for a while whether the old one has stopped.
+> What should happen to a connection signal for that player in that time?
+>
+> Each figure is from 30 sessions for each rule and scenario, three passes of 10. Times are from the new connection
+> opening to the first complete batch of 5 signals on it: lowest, median, highest.
+>
+> | The old server is | Today (database read) | A: drop while uncertain | B: deliver to the newest connection |
+> | ----------------- | --------------------- | ----------------------- | ----------------------------------- |
+> | healthy           | 51 / 79 / 131 ms      | 101 / 162 / 414 ms      | 51 / 128 / 264 ms                   |
+> | frozen            | 50 / 76 / 160 ms      | 111 to 113 s            | 51 / 76 / 135 ms                    |
+> | killed            | 51 / 76 / 105 ms      | 119 to 121 s            | 51 / 78 / 138 ms                    |
+>
+> A. Drop while uncertain (the plan's rule, D1132)
+>
+> - With the old server frozen or killed, no signal reached the player for about two minutes after reconnecting.
+> - With the old server frozen for 2 s and then resumed, all 150 signals sent during the freeze were lost, and 37 of 150
+>   sent at the resume.
+> - What the drop is meant to prevent did not happen once without it: 0 signals reached the old connection under
+>   today's rule or under B, in the healthy, frozen, killed and resumed cases.
+>
+> B. Deliver to the newest connection on this server; drop only when this server's own lease is no longer valid
+> (recommended)
+>
+> - Matched today in all four cases: nothing lost, nothing on the old connection, nothing on both.
+> - One measured cost, which A shares: a sender on a server that never heard of the reconnect has its signals written
+>   only to the old connection until that server notices by itself. That took 3 to 8 s in these runs and can take about
+>   15 s. All 855 such signals went to the old connection only.
+>
+> C. Keep today's database read for every signal
+>
+> - The only rule under which that sender still reached the new connection: 924 of 935 arrived on both connections, 11
+>   on the new one only.
+> - It keeps the read that slice 1 exists to remove. These runs did not measure what the read costs.
+>
+> Where the figures point: clearly to B over A. Between B and C they do not decide by themselves: it is one database
+> read for every signal against a window of up to about 15 s that only opens when a server has lost its notices. I
+> recommend B because removing the read is the purpose of the slice, and the window is the stated bound #1300 already
+> carries.
+>
+> Not covered by these runs
+>
+> - B's own drop condition never fired: no run froze a server past its two-minute lease and resumed it under B.
+> - The twelve existing proof scenarios were not run under A or B.
+>
+> If you choose B, I run both of those before building it, and come back if either shows a signal on a connection the
+> player left. B changes D1132's accepted two-minute hold into no hold, so it is recorded as a new decision that amends
+> D1132.
+>
+> Answered: "yes, deliver to the newest connection, continue"
+
 ### D1116
 
 - Date: 2026-12-19
@@ -7031,7 +7142,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1122
 
 - Date: 2026-12-19
-- Status: In force
+- Status: In force; amended by D1254
 - Question: When may a replica deliver a live message?
 - Options: recorded below, selected option first unless the answer supplies a separate ruling.
 - Decision: Only with current, scoped, in-memory ownership and permission evidence. PostgreSQL remains authoritative. Propagate changes and reconcile separately. Fence the old owner by acknowledgement or proven safe expiry before activating its successor. Fail closed on uncertainty. This rule concerns the new live path. D860 still governs ordinary local-first replies.
@@ -8235,7 +8346,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1132
 
 - Date: 2026-12-21
-- Status: In force
+- Status: In force; amended by D1254
 - Question: Live delivery, slice 1 (`plans/active/live-delivery.md`). This entry records two questions:
   - May fencing rely on the existing topology delivery stream lease?
   - How long may fencing hold back live messages for a browser whose old server froze or died?

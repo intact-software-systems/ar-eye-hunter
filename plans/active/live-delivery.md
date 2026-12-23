@@ -13,8 +13,9 @@ message format, no schema and no default, and nothing else of the design runs ye
 The binding decisions cover [delivery](../../docs/decisions/alm/d962-onwards.md#d1121),
 [ownership](../../docs/decisions/alm/d962-onwards.md#d1122),
 [replica transport](../../docs/decisions/alm/d962-onwards.md#d1123),
-[qualification](../../docs/decisions/alm/d962-onwards.md#d1124) and
-[slice 1's lease reliance and reconnect bound](../../docs/decisions/alm/d962-onwards.md#d1132).
+[qualification](../../docs/decisions/alm/d962-onwards.md#d1124),
+[slice 1's lease reliance and reconnect bound](../../docs/decisions/alm/d962-onwards.md#d1132) and
+[what a signal does while a handover is unanswered](../../docs/decisions/alm/d962-onwards.md#d1254).
 [#1219](https://github.com/intact-software-systems/ar-eye-hunter/pull/1219) is the record of slice
 1's rulings and baseline. The implementation goes in two pull requests (slice 1, "Two pull requests"). [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194)
 holds the investigation. The diagnostic work landed on `main` in
@@ -204,15 +205,22 @@ receipt and fan-out. Keep a cheap final local generation and eligibility check a
    The details stand in
    [WebSocket connection holders](../../packages/shared-server/docs/persistence-and-replay.md#handover-between-api-processes).
    Not built: no delivery consults the route, so a signal sent while it is uncertain is still
-   delivered as before.
+   delivered as before. Ruled for when it does ([D1254](../../docs/decisions/alm/d962-onwards.md#d1254)): a
+   process writes to the session's newest connection it holds, also while it still awaits another
+   holder's answer, and drops only when its own lease is not valid. Where it holds no such connection
+   the sender's process publishes and a receiving process does nothing. So for a signal the new
+   connection does not wait for the acknowledgement or the expiry.
 3. **Partition.** Safe expiry requires evidence that the old owner cannot still serve. Require a
    local fail-closed deadline checked even on resume from a stalled process, and authoritative
    expiry with the existing safety margin before takeover. If these cannot be established, keep
    the successor inactive. A missed heartbeat, elapsed local guess or disconnected link is
    insufficient. The reconnect delay this rule can cause is ruled: slice 1 measured on `main`,
    with the old owner reachable, paused and gone, how soon the old owner is proven stopped (see
-   "Baseline, recorded"). The browser's wait is modelled from that, and the bound is today's
-   lease, about 2 minutes ([D1132](../../docs/decisions/alm/d962-onwards.md#d1132)).
+   "Baseline, recorded"). The browser's wait is modelled from that, and the bound was ruled as
+   today's lease, about 2 minutes ([D1132](../../docs/decisions/alm/d962-onwards.md#d1132)).
+   [D1254](../../docs/decisions/alm/d962-onwards.md#d1254) amends it: a signal is not held back for that
+   time. Fencing still relies on the existing lease, and a process whose own lease is not valid
+   delivers nothing.
 4. **Delivery.** Stamp the intended generation and scope before routing. A stale route can only
    drop. The destination verifies active ownership, authorization and deadline again. Never
    broadcast on a cache miss or redirect a frame to a replacement session.
@@ -304,6 +312,13 @@ Ruled on 2026-12-21 from slice 1's measurements, quoted in
 | May fencing rely on the existing topology delivery stream lease?                | "Yes, rely on it (Recommended)".            |
 | How long may fencing hold back live messages when the old server froze or died? | "Today's lease, about 2 min (Recommended)". |
 
+Ruled on 2026-12-23 from an unmerged experiment, quoted in
+[D1254](../../docs/decisions/alm/d962-onwards.md#d1254) with its figures: a signal for a player who
+reconnected on another API process, while the new process does not know whether the old one stopped,
+goes to the newest connection, "yes, deliver to the newest connection, continue". A process drops it
+only when its own lease is not valid. This amends the second answer above: the hold of about 2 min
+becomes no hold. The first answer stands.
+
 Ruled on 2026-12-22 from prototypes, quoted in
 [D1149](../../docs/decisions/alm/d962-onwards.md#d1149): the view's claim and release notices between
 API processes go by PostgreSQL NOTIFY, "NOTIFY only (Recommended)". Lost and reordered notices are
@@ -354,7 +369,7 @@ Still to be asked, each when its slice has the evidence:
   publication and deletes its cases. The memory and the later-handler case stay for as long as the
   lane can hand the relay a copy it already wrote.
 - **Decision numbers.** D1118 is #1207's, D1119 #1204's and D1120 #1195's. This plan holds D1121
-  to D1124, D1132, D1136, D1140 and D1149. D1142 is #1236's.
+  to D1124, D1132, D1136, D1140, D1149 and D1254. D1142 is #1236's.
 
 ## First two implementation slices
 
@@ -389,7 +404,7 @@ another machine.
   per process in the first 2 s against a service rate of about 13 per second.
 - Reconnect delay, measured on `main` with today's lease: 65 to 71 ms with the old process healthy;
   its lease is seen lapsed 111.0 s after renewals are withheld, 113.5 to 121.0 s after a kill and
-  120.9 s after a freeze. Ruled in D1132.
+  120.9 s after a freeze. Ruled in D1132; a signal does not wait for it (D1254).
 
 **What the view waits for.** Two findings of the design are separate work, and the
 ownership view is built on both rather than repeating either:
@@ -421,8 +436,9 @@ scenarios. The second, #1229, holds what changes a delivery:
   first, and the session's row is read uncached to tell whether that socket was current
   (`publishLocalFirstOrLiveWsNotice` in `publish-rallar-server-live-ws-notice.ts`, wired in
   `create-api-v1-ws-live-publication.ts`).
-- Dropping and counting signals while the route is uncertain, once the maintainer has weighed what
-  it costs (below).
+- The ruled rule at each place that writes such a message ([D1254](../../docs/decisions/alm/d962-onwards.md#d1254)):
+  a process writes to the session's newest connection it holds, also while another holder's answer
+  is awaited, and drops and counts the signal only when its own lease is not valid.
 - The 75-agent comparison with the baseline.
 - An owner for "no unauthorized receipt" after a membership or a grant is revoked. None is named yet.
 
@@ -436,8 +452,8 @@ Which of the two meets each condition of "Done when" below:
 | No unauthorized receipt                                      | After a logout: #1234, on `main` (D1141). The takeover adds nothing to it. Both revocation scenarios pass, but "relay after logout" is not exercised: the server has closed every socket first. After a membership or a grant is revoked: #1229. |
 | No database lookup during resolution                         | #1229. The view answers from memory, but both reads above still run, once for each message they cover.                                                                                                                                           |
 | Eventual recovery after reconciliation                       | The takeover (the four recovery scenarios).                                                                                                                                                                                                      |
-| Drops counted while uncertain                                | #1229, after the maintainer has weighed the evidence.                                                                                                                                                                                            |
-| Reconnect delay measured in the three cases, its bound ruled | #1219 and D1132.                                                                                                                                                                                                                                 |
+| Drops counted while uncertain                                | #1229. A signal is dropped only where the process's own lease is not valid (D1254); those drops are counted.                                                                                                                                     |
+| Reconnect delay measured in the three cases, its bound ruled | #1219 and D1132. D1254 amends the bound: a signal is not held back for it.                                                                                                                                                                       |
 | #1224 and #1225 on `main`                                    | Both are.                                                                                                                                                                                                                                        |
 | Medium-scale PostgreSQL gate and topology replay, unweakened | Each of the two, on its own final revision.                                                                                                                                                                                                      |
 
@@ -456,7 +472,12 @@ The signals were counted in a separate, quieter run; none reached the old connec
 reconnected browser waits for no proof that its old server stopped, neither on `main` nor with the
 takeover. The step that drops while uncertain would make it wait: about 8 ms after a healthy server,
 nearly two minutes of dropped signals after one that froze or died. D1132's question did not say so.
-Its ruling stands, and the step is not built until the maintainer has weighed this.
+The maintainer weighed it on 2026-12-23 ([D1254](../../docs/decisions/alm/d962-onwards.md#d1254)): that
+step is not built. A process delivers to the newest connection it holds and drops only when its own
+lease is not valid. D1254 holds the figures of the three rules that were compared, and the one cost:
+a sender on a process that has not heard of the reconnect reaches only the old connection until
+that process notices, measured 3 to 8 s and bounded at about 15 s by the comparison with the
+database.
 
 Start with the [stale-socket regression](../../packages/tests/shared-server/rallar-system/communication/rtc-signaling-cluster-delivery.test.ts),
 the [authorized socket registry](../../apps/api-v1/src/runtime/rtc-topology/authorised-ws-connection-registry.ts)
@@ -471,7 +492,7 @@ processes sharing isolated PostgreSQL. Force simultaneous reconnects, stale sock
 close, lost or reordered notices, partition, process pause past expiry, restart and revocation.
 Prove no overlapping active owners, no send to an obsolete socket after fencing, no unauthorized
 receipt, no database lookup during resolution and eventual recovery after reconciliation.
-Count drops while uncertain. Stop if safe expiry or authority freshness cannot be established.
+Count drops; a signal is dropped only where the process's own lease is not valid (D1254). Stop if safe expiry or authority freshness cannot be established.
 
 Done when the baseline is recorded, the properties above hold in tests that fail without the
 view, the reconnect delay is measured in the three cases and its bound is ruled, #1224 and
@@ -573,5 +594,5 @@ proven. Delete dead code, configuration, tests and documentation. Keep independe
 contracts and both operator-selectable replica transports. No migration, compatibility shim,
 temporary switch or parallel live implementation. Verify peer compatibility before activation.
 Use coordinated deployment and restore the previous revision as a unit if necessary. The
-reconnect delay under a frozen or dead owner is ruled (D1132); cutover does not reopen it. Delete this plan in the PR completing its
+reconnect delay under a frozen or dead owner is ruled (D1132, amended by D1254); cutover does not reopen it. Delete this plan in the PR completing its
 outcomes, retaining the decisions in the permanent record.
