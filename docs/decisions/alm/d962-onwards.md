@@ -10194,7 +10194,7 @@ Card G, a dead tab's message, asked on its own after the six:
   joined or loaded later, came back to the room, or was watching. The same holds for a director
   that was paused for the player's last 20 s in the arena. A page that takes over holds the score
   the last director's messages gave it. A pose time it took from a snapshot is by the last
-  director's clock (D1207).
+  director's clock.
 - Code and tests: `finishArenaMatchWithDeparted` in `packages/ar-eye-hunter/arena-match.ts`,
   `ArenaSceneState.advance` in `apps/ar-eye-hunter-v1/src/game/scene/arena-scene-state.ts`;
   `arena-departed-player-score.test.ts` and `arena-frame-publication.test.ts` in
