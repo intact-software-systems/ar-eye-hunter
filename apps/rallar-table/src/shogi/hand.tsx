@@ -1,6 +1,13 @@
-import { handPieceTypes, pieceTypeToSFEN, type ImmutableHand, type PieceType } from 'tsshogi';
+import {
+    handPieceTypes,
+    pieceTypeToSFEN,
+    type ImmutableHand,
+    type PieceType
+} from 'tsshogi';
+
 import type { Seat } from '../table-match.ts';
 import { colours } from './shogi.ts';
+
 export const pieceNames: Record<PieceType, string> = {
     pawn: 'pawn',
     lance: 'lance',
@@ -33,16 +40,18 @@ export function Hand({ hand, seat, moves, selected, select }: HandProps) {
             <strong>{colours[seat]} hand</strong>
             {held.length === 0 && <span>Empty</span>}
             {held.map((type) => {
+                const count = hand.count(type);
                 const drop = pieceTypeToSFEN(type) + '*';
                 return (
                     <button
                         key={type}
                         disabled={!moves.some((move) => move.startsWith(drop))}
                         aria-label={'Drop ' + pieceNames[type]}
+                        aria-description={count + ' in hand'}
                         aria-pressed={selected === drop}
                         onClick={() => select(drop)}
                     >
-                        {pieceNames[type]} × {hand.count(type)}
+                        {pieceNames[type]} × {count}
                     </button>
                 );
             })}

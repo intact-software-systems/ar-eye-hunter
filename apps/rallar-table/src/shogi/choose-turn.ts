@@ -8,7 +8,11 @@ import type { Difficulty } from '../computer-match.tsx';
 import { searchTurn } from '../search-turn.ts';
 import type { Seat } from '../table-match.ts';
 import { legalTurns } from './legal-turns.ts';
-import { shogi, toGame, type Position } from './shogi.ts';
+import {
+    shogi,
+    toGame,
+    type Position
+} from './shogi.ts';
 
 const material = {
     king: 0,

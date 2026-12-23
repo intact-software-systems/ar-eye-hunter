@@ -1,6 +1,12 @@
-import { Color, standardPieceName, type Piece } from 'tsshogi';
+import {
+    Color,
+    standardPieceName,
+    type Piece
+} from 'tsshogi';
+
 import { pieceNames } from './hand.tsx';
 import { colours } from './shogi.ts';
+
 interface SquareProps {
     readonly usi: string;
     readonly index: number;

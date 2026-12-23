@@ -6,6 +6,7 @@ import {
 
 import type { SearchRequest } from '../src/computer-match.tsx';
 import type { Position } from '../src/hex/hex.ts';
+import { installReplyInterruption, interruptRepliesUntilOffline } from './interrupt-replies.ts';
 import {
     play,
     readBoard,
@@ -191,45 +192,13 @@ test('Hex friends recover a swap, connect both blue edges, then decline a swap a
     test.setTimeout(120000);
     const host = await browser.newPage();
     const guest = await browser.newPage({ viewport: { width: 390, height: 844 } });
-    await guest.addInitScript(() => {
-        let dropReplies = false;
-        window.addEventListener('drop-replies', () => {
-            dropReplies = true;
-        }, { once: true });
-        window.addEventListener('offline', () => {
-            dropReplies = false;
-        }, { once: true });
-        function interrupt(channel: EventTarget) {
-            channel.addEventListener('message', (event) => {
-                if (dropReplies) {
-                    event.stopImmediatePropagation();
-                }
-            }, { capture: true });
-        }
-        window.WebSocket = class extends WebSocket {
-            constructor(url: string | URL, protocols?: string | string[]) {
-                super(url, protocols);
-                interrupt(this);
-            }
-        };
-        window.RTCPeerConnection = class extends RTCPeerConnection {
-            constructor(configuration?: RTCConfiguration) {
-                super(configuration);
-                this.addEventListener('datachannel', (event) => interrupt(event.channel));
-            }
-            override createDataChannel(label: string, options?: RTCDataChannelInit) {
-                const channel = super.createDataChannel(label, options);
-                interrupt(channel);
-                return channel;
-            }
-        };
-    });
+    await installReplyInterruption(guest);
     await startTable(host, guest, /\bHex\b/);
     await expect(host.getByText('You · Red')).toBeVisible();
     await expect(guest.getByText('You · Blue')).toBeVisible();
     await play(host, ['D6']);
     await expect(guest.getByText('Replace Red at D6 with Blue at F4. Red moves next.')).toBeVisible();
-    await guest.evaluate(() => window.dispatchEvent(new Event('drop-replies')));
+    await interruptRepliesUntilOffline(guest);
     await guest.getByRole('button', { name: 'Swap opening' }).click();
     const history = ['D6', 'Swap D6 → F4'];
     await expect(host.getByRole('listitem')).toHaveText(history);

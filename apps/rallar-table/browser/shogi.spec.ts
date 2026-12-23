@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+import { installReplyInterruption, interruptRepliesUntilOffline } from './interrupt-replies.ts';
 import {
     play,
     readBoard,
@@ -62,6 +63,7 @@ test('Shogi friends recover a promoted capture, drop the bishop for check and ma
         hasTouch: true,
         reducedMotion: 'reduce'
     });
+    await installReplyInterruption(guest);
     await startTable(host, guest, /\bShogi\b/);
     await expect(host.getByText('You · Sente')).toBeVisible();
     await expect(host.locator('canvas')).toBeVisible();
@@ -84,21 +86,28 @@ test('Shogi friends recover a promoted capture, drop the bishop for check and ma
     await host.getByRole('button', { name: 'Promote', exact: true }).press('Enter');
     const capture = ['7g7f', '3c3d', '8h2b+'];
     await expect(guestMoves).toHaveText(capture);
-    await guest.getByRole('button', { name: '3d Gote pawn available' }).tap();
-    await expect(guest.getByRole('button', { name: '3e empty available' })).toBeEnabled();
-    await reconnect(guest);
-    await expect(guest.getByText('Your turn', { exact: true })).toBeVisible();
+    const bishop = guest.getByRole('group', { name: 'Sente hand' }).getByRole('button', { name: 'Drop bishop' });
+    await expect(bishop).toHaveAccessibleDescription('1 in hand');
+    await interruptRepliesUntilOffline(guest);
+    await play(guest, ['4a', '5b']);
+    const accepted = [...capture, '4a5b'];
+    await expect(hostMoves).toHaveText(accepted);
     await expect(guestMoves).toHaveText(capture);
+    await expect(guest.getByText('Waiting for the host to confirm…')).toBeVisible();
+    await reconnect(guest);
+    await expect(guest.getByText('Friend’s turn', { exact: true })).toBeVisible();
+    await expect(host.getByText('Your turn', { exact: true })).toBeVisible();
+    await expect(hostMoves).toHaveText(accepted);
+    await expect(guestMoves).toHaveText(accepted);
     expect(await readBoard(guest, 'Shogi board', 81)).toEqual(await readBoard(host, 'Shogi board', 81));
     await expect(guest.getByRole('button', { name: /^2b Sente horse/ })).toBeVisible();
-    await expect(guest.getByRole('group', { name: 'Sente hand' }).getByRole('button', { name: 'Drop bishop' }))
-        .toBeDisabled();
+    await expect(bishop).toBeDisabled();
 
-    await play(guest, ['4a', '5b']);
-    await host.getByRole('button', { name: /Drop bishop/ }).click();
+    const drop = host.getByRole('button', { name: 'Drop bishop' });
+    await expect(drop).toHaveAccessibleDescription('1 in hand');
+    await drop.click();
     await expect(host.getByRole('button', { name: '4b empty available' })).toBeEnabled();
     await expect(host.getByRole('button', { name: /^5a Gote king/ })).toBeDisabled();
-    await expect(guestMoves).toHaveText([...capture, '4a5b']);
     await host.getByRole('button', { name: /^4b / }).click();
     await expect(guest.getByText('Gote in check')).toBeVisible();
     await expect(guest.getByRole('button', { name: 'Drop bishop' })).toBeHidden();
