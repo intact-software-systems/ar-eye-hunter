@@ -404,13 +404,27 @@ async function joinThenOpenSharedSessionTab(host: Page): Promise<{ readonly link
 /** Withdraws the shared hunter from the second tab, whose Leave room is refused for the room's last owner. */
 async function withdrawFromSharedSessionTab(other: Page): Promise<void> {
     await expect(other.locator('.lobby-party-row')).toHaveCount(1);
-    const membershipRemoval = other.waitForResponse((result) =>
-        result.request().method() === 'PUT' && result.url().includes('/members/')
-    );
-    await other.getByRole('button', { name: 'Leave room', exact: true }).click();
-    await expect(other.locator('.lobby-party-row')).toHaveCount(0);
-    // Leaving disconnects this session; the account remains because it is the room's last owner.
-    expect((await membershipRemoval).status()).toBe(403);
+    const response = Promise.withResolvers<void>();
+    await other.route((url) => url.pathname.includes('/members/'), async (route) => {
+        if (route.request().method() === 'PUT') {
+            await response.promise;
+        }
+        await route.continue();
+    });
+    try {
+        const membershipRemoval = other.waitForResponse((result) =>
+            result.request().method() === 'PUT' && result.url().includes('/members/')
+        );
+        await other.getByRole('button', { name: 'Leave room', exact: true }).click();
+        await expect(other.getByRole('button', { name: 'Leave room', exact: true })).toBeDisabled();
+        response.resolve();
+        await expect(other.locator('.lobby-party-row')).toHaveCount(0);
+        // Leaving disconnects this session; the account remains because it is the room's last owner.
+        expect((await membershipRemoval).status()).toBe(403);
+    }
+    finally {
+        response.resolve();
+    }
 }
 
 function takenOverNotice(page: Page): Locator {

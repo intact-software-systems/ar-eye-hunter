@@ -1461,6 +1461,15 @@ and it has no status list.
   runs. Read from the code, not run; on `main` before the C2-a reclaim, which
   handles only its own `schema-mismatch` reset this way. It needs a red test
   before any change.
+- AR Eye Hunter: an arena link opened while a leave is in flight joins at once,
+  and when the leave lands last the player is left outside with no message.
+  Page and server agree, so no wrong state is shown. Five browser runs on the
+  real server on 2026-12-23, a guest leaving and entering the same arena: with
+  the leave held until the join was committed (2 runs) the guest ended outside;
+  with nothing held (3 runs) the leave was done before the join and the guest
+  was inside. A leave took 1.3 to 1.8 s, which is the window; opening a link
+  within it without holding the leave was not tried. Follow-up: the rule Relic
+  Hunters has (D1171), the entry waits for the leave.
 - The browser's capture fence after missing storage holds on an incidental
   pause, not on anything awaited. In
   `packages/tests/shared-web/connection/browser-rtc-capture-acquisition.test.ts`
@@ -1510,12 +1519,3 @@ and it has no status list.
     A join refused on the first connect or through a button, followed by a tab
     switch within the stated wait (about a second), is repeated at once; shown
     in a test with a stated wait of 30 s.
-- AR Eye Hunter: an arena link opened while a leave is in flight joins at once,
-  and when the leave lands last the player is left outside with no message.
-  Page and server agree, so no wrong state is shown. Five browser runs on the
-  real server on 2026-12-23, a guest leaving and entering the same arena: with
-  the leave held until the join was committed (2 runs) the guest ended outside;
-  with nothing held (3 runs) the leave was done before the join and the guest
-  was inside. A leave took 1.3 to 1.8 s, which is the window; opening a link
-  within it without holding the leave was not tried. Follow-up: the rule Relic
-  Hunters has (D1171), the entry waits for the leave.
