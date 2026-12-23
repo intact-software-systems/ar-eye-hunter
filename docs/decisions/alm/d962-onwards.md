@@ -9415,6 +9415,102 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1254.
 
+### D1213
+
+- Date: 2026-12-23
+- Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026; the maintainer
+  can change it. The decision's own condition, a browser case red without the fix and green with it for both players, is
+  met on `main` at b60d54908, which holds #1248: see the last form of the case below.
+- Other entries: D1158 and D1165 (a page that returns by itself after its connection ends, #1246; both stand).
+- Question, as the implementing session put it to the orchestrator: a page that reconnects after its clock ends comes
+  back without AR Eye's game lanes; which fix?
+- Options, word for word, in the order shown:
+  - "A. AR Eye sets its lanes in rallar.setDefaults(). By source, the facade already falls back to rtc.dataChannelLanes from the defaults, so every connect, on-demand ones too, would carry them. A few lines, one app. The silent drop stays for a later app."
+  - "B. The platform stops dropping lanes silently: connect() refuses or reports a request whose lanes differ from the live connection's. Shared code, a new visible behaviour, needs a design."
+  - "C. A send no longer reconnects by itself after a clock close. Wider effect; I would not."
+  - The session leaned to A, "with the unit test and one browser case; B as a separate question".
+- Decision: an application names its data-channel lanes once, in its defaults, and not in a start option. The
+  orchestrator, 2026-12-23: "D1213, under delegation: fix A, AR Eye names its lanes once, in the defaults; the start
+  option goes. Final when your browser case is red without it and green with it, for guest and director, and the first
+  normal connect opens the same lanes as before."
+- Reason: not recorded. Option A's own text gives one: with the lanes in the defaults "every connect, on-demand ones too,
+  would carry them". The review of the fix adds a stronger one: a refusal in `connect()`, option B, would not have
+  healed the player, because the connection without lanes is already there when `start` asks for them.
+- Second ruling, the orchestrator, 2026-12-23: "#1246 stays (no case better on its parent; hidden tab clearly better on
+  main)", given after the table below. After hearing of the added load: "My decision on #1246 stands: the table rests on
+  states, not speed; state the extra load beside it wherever it is recorded."
+- Evidence for the second ruling: local runs in headless Chromium, two players, one run per cell. The parent of #1246
+  ran from 07:18 to 07:30 UTC and `main` at 2eb95672d from 07:30 to 07:43. Another program used one of the machine's
+  four cores from 07:14 to about 07:53, so both ran under the same added load. The test forced each connection loss.
+
+  | Player who lost the connection        | Parent of #1246                                                                       | `main`                                                          |
+  | ------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+  | Guest, tab hidden                     | out of the arena, score gone; one click returns them, but their input does not arrive | back by itself, score kept, their input arrived in this one run |
+  | Director, tab hidden                  | the same                                                                              | the same, in this one run                                       |
+  | Guest, clock ran out while visible    | the same as hidden                                                                    | back by itself, score gone, their input does not arrive         |
+  | Director, clock ran out while visible | the same as hidden                                                                    | the same as the guest                                           |
+
+- The hidden cells of `main` say what one run saw, not that input always arrives. Four other runs of this session, tab
+  hidden for 1 s on `main` at a321e347, had one silent side in 4 of 4: the page that had accepted the lane, which is the
+  fault of #1248 (the table in its pull request).
+- Against `main` in that table: once back, a player whose clock ran out while visible is no better off than on the
+  parent; and nothing tells them to reload, where on the parent they can see that they are out.
+- How often the clock runs out by itself: on a page that stays visible it needs its answers to take more than 500 ms
+  (`maxRoundTripMs`) until its 30 s reading has run out. In software-drawn Chromium at about 3 frames a second it did so
+  15 times in 24.6 page-minutes of ordinary play, on all 6 pages. It was not measured on a device with a graphics card.
+- A network cut reaches the same fault, as the session of #1263 reported on 2026-12-23; this session did not run it.
+  In one recorded run a presence send connected without lanes 12 ms after the network returned, and the `start` that
+  names six lanes joined that connection at 447 ms; the page did not link in 40 s. That session counted this failure in
+  4 of 14 runs on its branch and 1 of 13 on `main`, and in none of 28 runs with the lanes in the defaults. Those 28 kept
+  the start option too.
+- Evidence for the fix, local runs in software-drawn Chromium, two players:
+  - Unforced play at 2eb95672d, before #1248 was on `main`, 4 minutes a run. After a visible page's clock ran out by itself, that player's input
+    came back after 0 of 16 closes on `main` (4 runs), 7 of 8 with the fix (2 runs), and 7 of 7 with the fix and #1248
+    (1 run; another is left out because a foreign program loaded the machine). The page that stayed dead had its lanes
+    open; the fault of #1248, a lane that stops after its first frames, is suspected and not proven.
+  - The browser case at 81fbc9549, before #1248 was on `main`, green of all runs: `main` 0 of 2 for the director and 0 of 2 for the guest; the fix
+    4 of 4 and 2 of 4; the fix with #1248 2 of 2 and 2 of 2. In both red guest runs of the fix exactly 10 poses reached
+    the director's page at one moment, then none for about 20 s, and no frame the director published held one. A
+    published frame holds only poses accepted in the last second, so whether those 10 were accepted is not known. That is
+    consistent with #1248's fault, not proven; 2 of 2 green runs with #1248 are too few to show it.
+  - That case ended the clock by losing its answers, which #1268 makes last about 8 minutes. The case now moves the page's
+    monotonic clock on by 10 minutes, so its reading of the server's time is too old. That stands for a computer's sleep
+    through which the page's clock runs on, not for the everyday close. The case requires that the server clock ended
+    that page's connection, that it made one new one, and that the other page kept its own. It takes the guest's last
+    step only from a frame that the director's own page sent.
+  - That last form, `main` at b60d54908 (with #1248), no retries, green of all runs, director and guest:
+
+    | Build                          | Director | Guest  |
+    | ------------------------------ | -------- | ------ |
+    | `main`                         | 0 of 2   | 0 of 2 |
+    | `main` with #1268 (00d407de9)  | 0 of 2   | 0 of 2 |
+    | the fix                        | 5 of 5   | 5 of 5 |
+    | the fix with #1268 (00d407de9) | 2 of 2   | 2 of 2 |
+
+    In all 8 red runs the room entry (`RallarRoomEntry.joinDestination`) connected first, with no lanes, 6 to 22 ms after
+    the end; `start`, with its six, joined that connection 2 to 3 ms later, and the returned page then sent none of its
+    player's own poses. So #1248 alone does not heal this. A green case took 31 to 37 s, a red one 48 s to 1.3 min.
+  - Open lanes do not separate the builds, the arriving pose does: in 3 of the 4 red runs of `main` with the earlier form,
+    and in 5 of the 8 with the last, all six lanes opened again. The other page offers them, but the returned page knows only the lanes its own connection was given
+    (`QRtcDataChannel` takes a channel by its label), so nothing there uses the channel and its sends are refused: 324 of
+    324 with "Realtime lane is not ready." in one recorded run.
+  - Earlier forms of the case, each red at least once with the fix alone. More than 20 live poses in 20 s, after a hidden
+    tab and after a clock end: 0 of 4 (it counted 0, 2, 0 and 3), where the director publishes only every 2 to 3 s on the
+    test machine. More than one place in the frames the director publishes: green for the guest, red for the director,
+    whose place the guest also learns from the director's own page. More than one place in either kind of frame: green for
+    the director, red for the guest (one place; that run kept no record of its frames), green for both with #1248, red for
+    both on `main`.
+- Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-rallar-defaults.ts` (`ARENA_RALLAR_DEFAULTS`);
+  `packages/tests/ar-eye-hunter-v1/arena-rallar-defaults.test.ts`,
+  `tests/playwright/ar-eye-hunter/disconnected-tab.spec.ts`,
+  `tests/playwright/ar-eye-hunter/arena-play-capture.ts`. No write outside AppInbox.
+- What this does not fix:
+  - the clock that ends on a visible page by itself (#1268, D1199);
+  - the score a player loses when their connection ends while the page is visible;
+  - `connect()` and `start()`, which still ignore, without a word, options that differ from those of the connection they
+    join. It stands in `plans/backlog.md`, not decided.
+- Source: the orchestrator's messages of 2026-12-23. The id was given by it.
+
 ### D1179
 
 - Date: 2026-12-22

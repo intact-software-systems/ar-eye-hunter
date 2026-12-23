@@ -6,9 +6,32 @@ import { installPageVisibility, setPageVisibility } from '../page-visibility.ts'
 import { roomBrowserTest } from '../room-browser-fixture.ts';
 import { appointArenaDirector, openArenaOperations, signInRoomPlayer } from '../room-player-journey.ts';
 import { RoomSocketInterruption } from '../room-socket-interruption.ts';
+import { startArenaPlayCapture, type ArenaPlayObservation, type ObservedPose } from './arena-play-capture.ts';
 
 /** Longer than a hidden panel's read takes to open a socket: one did so 0.4 s after its tab was shown again. */
 const QUIET_MS = 5_000;
+const INPUT_LANE_LABEL = 'rtc-game-input';
+const GAME_LANE_LABELS = [
+    INPUT_LANE_LABEL,
+    'rtc-game-intent',
+    'rtc-game-metrics',
+    'rtc-game-replication',
+    'rtc-game-snapshot',
+    'rtc-realtime'
+];
+/** Longer than a server clock reading stays valid: 30 s, or about 8 min under #1268, where drift alone ends it. */
+const CLOCK_OUTLIVED_MS = 10 * 60_000;
+/** The next use of the clock ends the connection, its renewal after 15 s at the latest; the return starts at once. */
+const RETURN_TIMEOUT_MS = 30_000;
+/** Software-rendered pages took 3 to 6 s after the new socket at 480x270, and 9 to 26 s after a return at full size. */
+const LANES_OPEN_TIMEOUT_MS = 45_000;
+/** The close reason is the one the page gives its socket when, and only when, its server clock ended. */
+const RETURNED_ONCE = {
+    player: { opened: 1, closed: 1, closeReasons: ['server-clock-unavailable'] },
+    other: { opened: 0, closed: 0, closeReasons: [] }
+};
+/** The director publishes every 2 to 3 s on a machine that draws 3 frames a second. */
+const POSE_TIMEOUT_MS = 20_000;
 
 roomBrowserTest.beforeEach(() => {
     roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the local server and built SPA.');
@@ -118,6 +141,81 @@ roomBrowserTest(
     }
 );
 
+for (
+    const { role, outcome } of [
+        { role: 'director', outcome: 'its poses reach the guest' },
+        { role: 'guest', outcome: 'the director accepts its poses' }
+    ] as const
+) {
+    roomBrowserTest(
+        `a visible ${role} whose server clock ends returns with its game lanes, and ${outcome}`,
+        async ({ page: alice, guest: bob }) => {
+            // 60 s to sign both players in and start the match, then each wait below at its own limit.
+            roomBrowserTest.setTimeout(
+                60_000 + 2 * LANES_OPEN_TIMEOUT_MS + RETURN_TIMEOUT_MS + 2 * POSE_TIMEOUT_MS
+            );
+            const [player, other] = role === 'director' ? [alice, bob] : [bob, alice];
+            await player.addInitScript(installMonotonicSkip, CLOCK_OUTLIVED_MS);
+            const observed = { player: await startArenaPlayCapture(player), other: await startArenaPlayCapture(other) };
+            const readOpenLanes = (sinceEpochMs: number) => [
+                lanesOpenedSince(observed.player, sinceEpochMs),
+                lanesOpenedSince(observed.other, sinceEpochMs)
+            ];
+            const arena = await createArena(alice, 'alice');
+            await signInRoomPlayer(bob, 'bob', 'arena');
+            await bob.getByRole('button', { name: 'Quick Join', exact: true }).click();
+            await expect(activeArena(bob)).toContainText(arena);
+            await appointArenaDirector(alice);
+            await alice.getByRole('button', { name: '3m', exact: true }).click();
+            const matchId = await readMatchId(bob);
+            for (const page of [alice, bob]) {
+                // Software rendering at full size stalls the page until the clock of the other page ends too.
+                await page.setViewportSize({ width: 480, height: 270 });
+            }
+            await expect.poll(() => readOpenLanes(0), { timeout: LANES_OPEN_TIMEOUT_MS })
+                .toEqual([GAME_LANE_LABELS, GAME_LANE_LABELS]);
+
+            const skippedAt = Date.now();
+            // Read with every result below, so another close of either page shows as that and not as a lost pose.
+            const readSockets = () => ({
+                player: roomSocketsSince(observed.player, skippedAt),
+                other: roomSocketsSince(observed.other, skippedAt)
+            });
+            await player.evaluate(() => window.dispatchEvent(new Event('test-monotonic-skip')));
+            await expect.poll(readSockets, {
+                message: 'the server clock ends the connection of that page alone, which makes a new one',
+                timeout: RETURN_TIMEOUT_MS
+            }).toEqual(RETURNED_ONCE);
+            const returnedAt = readReturnEpochMs(observed.player, skippedAt);
+            // The other page can offer lanes that the returned page does not use, so open lanes alone prove nothing.
+            await expect.poll(() => ({ ...readSockets(), lanes: readOpenLanes(returnedAt) }), {
+                message: 'both pages open every game lane again',
+                timeout: LANES_OPEN_TIMEOUT_MS
+            }).toEqual({ ...RETURNED_ONCE, lanes: [GAME_LANE_LABELS, GAME_LANE_LABELS] });
+            const username = role === 'director' ? 'alice' : 'bob';
+            const readArrived = () => posesOverReopenedLane(observed.other, username, returnedAt);
+            await expect.poll(() => ({ ...readSockets(), arrived: readArrived().length > 0 }), {
+                message: 'a pose of the returned player reaches the other page',
+                timeout: POSE_TIMEOUT_MS
+            }).toEqual({ ...RETURNED_ONCE, arrived: true });
+            if (role === 'guest') {
+                // Sent by the director's own page: were the guest the director, their page would accept itself.
+                const isPublished = () => {
+                    const arrived = readArrived();
+                    return posesFrom(observed.other, username, 'director')
+                        .some((pose) => pose.direction === 'sent' && arrived.includes(pose.sentAtEpochMs));
+                };
+                await expect.poll(() => ({ ...readSockets(), published: isPublished() }), {
+                    message: 'the director accepts such a pose and publishes it',
+                    timeout: POSE_TIMEOUT_MS
+                }).toEqual({ ...RETURNED_ONCE, published: true });
+            }
+            await expect(activeArena(player)).toContainText(arena);
+            await expect(gameCanvas(player)).toHaveAttribute('data-arena-match-id', matchId);
+        }
+    );
+}
+
 roomBrowserTest('a dropped socket that reconnects by itself shows no notice', async ({ page }) => {
     const network = await RoomSocketInterruption.install(page);
     const arena = await createArena(page, 'alice');
@@ -187,6 +285,75 @@ function countRoomSockets(page: Page): { opened: number; } {
         }
     });
     return sockets;
+}
+
+/**
+ * Moves the page's monotonic clock on at once, so its reading of the server's time is too old and the next use of it
+ * ends the connection, while the page stays visible and online. A computer's sleep does this where the page's clock runs
+ * on through it. The wall clock stays: the server did not sleep, so moving it would date the page's messages 10 minutes
+ * ahead of the server.
+ */
+function installMonotonicSkip(skipMs: number): void {
+    const readNativeMs = performance.now.bind(performance);
+    let skippedMs = 0;
+    performance.now = () => readNativeMs() + skippedMs;
+    window.addEventListener('test-monotonic-skip', () => {
+        skippedMs += skipMs;
+    });
+}
+
+function roomSocketsSince(observations: readonly ArenaPlayObservation[], sinceEpochMs: number) {
+    const since = observations.filter((entry) => entry.atEpochMs >= sinceEpochMs);
+    return {
+        opened: since.filter((entry) => entry.kind === 'socket-opened').length,
+        closed: since.filter((entry) => entry.kind === 'socket-closed').length,
+        closeReasons: since.flatMap((entry) => entry.kind === 'socket-closed-by-page' ? [entry.reason] : [])
+    };
+}
+
+function readReturnEpochMs(observations: readonly ArenaPlayObservation[], sinceEpochMs: number): number {
+    const opened = observations.find((entry) => entry.kind === 'socket-opened' && entry.atEpochMs >= sinceEpochMs);
+    if (!opened) {
+        throw new Error('The page opened no new room socket.');
+    }
+    return opened.atEpochMs;
+}
+
+function lanesOpenedSince(observed: readonly ArenaPlayObservation[], sinceEpochMs: number): readonly string[] {
+    const lanes = observed.flatMap((entry) =>
+        entry.kind === 'lane-open' && entry.atEpochMs >= sinceEpochMs && GAME_LANE_LABELS.includes(entry.lane)
+            ? [entry.lane]
+            : []
+    );
+    return [...new Set(lanes)].sort();
+}
+
+/**
+ * The poses the player's page sent over the game's input lane after that lane opened again. The lane carries no
+ * WebSocket frame, and a pose from before the return came over the channel that closed, so neither counts here. One
+ * such pose shows that input gets through again; it does not show that the play goes on.
+ */
+function posesOverReopenedLane(
+    observed: readonly ArenaPlayObservation[],
+    username: string,
+    returnedAtEpochMs: number
+): readonly number[] {
+    const reopenedAt = observed.findIndex((entry) =>
+        entry.kind === 'lane-open' && entry.lane === INPUT_LANE_LABEL && entry.atEpochMs >= returnedAtEpochMs
+    );
+    return reopenedAt < 0 ? [] : posesFrom(observed.slice(reopenedAt), username, 'player')
+        .filter((pose) => pose.carrier === INPUT_LANE_LABEL)
+        .map((pose) => pose.sentAtEpochMs);
+}
+
+function posesFrom(
+    observed: readonly ArenaPlayObservation[],
+    username: string,
+    from: ObservedPose['from']
+): readonly ObservedPose[] {
+    return observed.filter((entry): entry is ObservedPose =>
+        entry.kind === 'pose' && entry.username === username && entry.from === from
+    );
 }
 
 async function readMatchId(page: Page): Promise<string> {
