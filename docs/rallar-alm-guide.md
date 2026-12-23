@@ -139,6 +139,14 @@ and [Admission and invocation paths](../packages/shared/alm/inbound/README.md#ad
   a batch that threw, whose unreleased claims are left to their lease end. Another instance then
   claims the row: an ordered message reads `completed` and is not dispatched again, an unordered one
   is handed over a second time, and the first owner's outcome is discarded.
+- **A handler still runs when its message is within 15 s of the end of its lifetime.** No renewal
+  carries a claim to within half a lease of the end of its stored row, which is the message's
+  lifetime (10 s later for a session's ordered copy). The claim then lapses while the handler runs,
+  its outcome is discarded, and another instance has between 5 and 10 s of the row left to claim
+  it in
+  ([D1117](decisions/alm/d962-onwards.md#d1117), rulings 9 and 10;
+  [D1138](decisions/alm/d962-onwards.md#d1138);
+  [limits page, "Delivery and repeats"](./rallar-alm-limits.md#delivery-and-repeats)).
 - **The page reloaded.** A receiving page keeps its dedup rows in memory unless the sender sent
   the message `local-inbox`
   ([`resolveALInboundStoreDurability`](../packages/shared/alm/inbound/lane/resolve-al-inbound-store-durability.ts)).

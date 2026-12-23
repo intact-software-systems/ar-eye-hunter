@@ -6026,6 +6026,120 @@ option texts were the drafted options with their costs. The shortened wording sh
   took no new ruling. Inbound, the work-row release and the receipt record were checked and do not
   compare the first-claimed row (#1213's survey).
 
+### D1253
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: amends D671 (a `due` work page is resumed by a cursor where D671 had it refuse one, and the
+  inbound selection's page read moves from key order to due order, as D671 moved the readiness scan)
+- Question: Unordered messages queued behind a running one are not handed on in arrival order. State it as a limit,
+  or fix it? The question as put, with what was found and its options, is quoted word for word below.
+- Options: "1. Fix it (recommended)", "2. State it as a limit", "3. Decide after 1.0"; each in full below.
+- Decision: "yes, fix it, hand on in arrival order, continue". The inbound lane's page read asks each status's rows
+  in due order (`readMergedALWorkPage` in `packages/shared/alm/work/al-work-queue-port.ts`, whose only caller is the
+  inbound selection), and every store's `due` page is resumed by a cursor. What that gives, and where it ends:
+  - **What arrival order means.** A delivery's work row is written due at the instant its admission observed
+    (`computeALWorkEntry`: `nextTs` is `readyAtMs`), to the whole millisecond. The NEW rows of one receiving lane (one
+    carrier's inbound store on one page or one server) are read, claimed and handed on by that instant, earliest
+    first, whatever order their keys sort in.
+  - **Rows admitted in one millisecond.** They follow in the store's own order, as D671 states for due order: the
+    order they were written in the memory store, row id in PostgreSQL, **key order in IndexedDB**. IndexedDB keeps no
+    record of the order rows were written in, so the admission order of two deliveries committed in one millisecond on
+    a durable browser lane is not kept. Keeping it needs a new stored field on the browser's work rows, which this
+    ruling did not ask for and is the maintainer's to decide. Pinned by "pin: hands on deliveries admitted in one
+    millisecond in key order" in `al-inbound-work-selection.test.ts`. PostgreSQL row ids taken by different
+    connections need not follow commit order either (`resource-inbox-claim-order.ts`).
+  - **What it does not order.** A retried delivery is read after every NEW row and by its own due time (the rotation
+    reads NEW, then RETRY, then RESERVED, as before). A batch still runs the kinds of one page in the order
+    `computeALInboundClaimOrder` ranks them (control sends first on the volatile lane, last on a durable one), stable
+    within a kind. Nothing is ordered across senders beyond the instant each copy was admitted, across the two
+    carriers' lanes of one page, across a reconnect, a reload or another server instance, or on the wire: "an
+    unordered send promises no order" to its sender stays true.
+  - **A cursor on a `due` page.** It names a place in due order, not a row: the next page holds the rows after that
+    place as the store holds them then. A row removed between two pages is not read, a row written behind the place
+    is, and a row written before it waits for the next read from the head, which every commit already asks for. A
+    page that stopped at its bound of expired rows (256 in memory and IndexedDB) names the cursor that reads on past
+    them. The cursor is opaque and each store's own: due instant and insertion number in memory, due time and key in
+    IndexedDB, due time, expiry and row id in PostgreSQL.
+  - **No stored data changes.** No field, index, schema version or write is added on any store. Rows a browser already
+    holds carry the due time the page now orders by, so they are read in arrival order from the first page after the
+    upgrade, and nothing is migrated.
+  - **Held-back rows do not starve the rows behind them.** A page that holds only rows that cannot run yet (an
+    ordered row waiting for its turn, a delivery with no consumer) or expired rows names the next cursor, and the
+    probe walks on, as it did by key.
+- Evidence: on `main` (`45701c351`), "hands on … deliveries that queued up in the order they arrived, whatever order
+  their keys sort in" in `al-inbound-work-selection.test.ts` fails on the memory store and on IndexedDB, 4 of 4: the
+  claims come back in key order. Run against key-order paging, the same cases pass on PGlite, whose `key` page
+  reads in creation order, and the two boundary tests named below fail (`['held', 'queued-c', 'queued-b', 'queued-a',
+  'queued-g', …]` at the browser, the relay's offers in key order at the server).
+- Cost, measured on the development machine with a local script (not committed), reading one 16-row page from a
+  backlog of 1, 100, 1,000 and 10,000 NEW rows: in memory about 0.005 to 0.009 ms by key and 0.014 to 0.041 ms by due
+  order, at the head or from a cursor in the middle, independent of the backlog; on IndexedDB (fake-indexeddb) one
+  `getAll` of 16 rows either way, 1.1 to 1.7 ms, independent of the backlog. PostgreSQL: the cursor's row comparison
+  is an index condition on `resource_inbox_due_ix` in PGlite's plan with sequential scans off; not run on PostgreSQL
+  itself, and no timing was taken there.
+- Reason, as the chosen option gives it: "It makes memory and IndexedDB behave like PostgreSQL and makes the API
+  reference true. The fix belongs in one place, the inbound lane's page read, with a failing test at selection level
+  first."
+- Added by the implementing session, not said by the maintainer:
+  - The question's "In PostgreSQL it is creation order, so arrival order holds there" was half right. A `key` page
+    there reads by `created_ts, ri_row_id`, but the claim of the observed rows returned them by due time and row id,
+    so one page was handed on in arrival order and the pages followed each other in creation order. Both are the same
+    order for NEW deliveries; the lane now asks for it by name.
+  - Why the store and not the selection: sorting a page after it is read orders 16 rows and leaves the pages in key
+    order, so a backlog of more than a page is still handed on out of order ("more than two pages" in the test). A
+    `due` page without a cursor would hold the same first 16 rows for ever when they are held back.
+  - The outbound lanes do not page by key to choose work: they claim in due order (D671). They share the tie rule
+    above, so two sends admitted in one millisecond on IndexedDB are claimed in key order. Not changed here.
+- Code and tests: `packages/shared/alm/work/al-work-queue-port.ts`, `packages/shared/queuebox/queue-box-types.ts`,
+  `packages/shared/queuebox/resource-entry-observations.ts`,
+  `packages/shared/queuebox/in-memory/in-memory-queue-due-read.ts`,
+  `packages/shared/queuebox/in-memory/in-memory-queue-work-index.ts`,
+  `packages/shared/queuebox/indexed-db-queue-box-store.ts`, `packages/shared/queuebox/read-indexed-db-due-entries.ts`,
+  `packages/shared-server/queuebox/postgres/p-sql-resource-inbox-reservation-repository.ts`,
+  `packages/shared-server/queuebox/postgres/resolve-resource-inbox-work-position.ts`,
+  `packages/shared/queuebox/resource-inbox/resource-inbox-claim-order.ts`;
+  `packages/tests/shared/alm/inbound/al-inbound-work-selection.test.ts` ("ALInboundWorkSelector arrival order on the
+  %s store": memory, IndexedDB, PGlite), `packages/tests/shared/queuebox-work-page.test.ts` ("QueueBox due pages read
+  by cursor"), `packages/tests/shared/queuebox/queue-due-order-store-cases.ts`,
+  `packages/tests/shared/services/ws-queue-box-client-ingress.test.ts` ("hands the application the messages that
+  arrived behind a running handler in the order they arrived"),
+  `packages/tests/shared-server/rallar-system/communication/rtc-signaling-cluster-delivery.test.ts` ("writes the
+  signals that queued up behind a held currentness read in the order they arrived").
+- Source: the maintainer in person, 2026-12-23, by a question card of the coordinating session, relayed by it.
+
+> Unordered messages queued behind a running one are not handed on in arrival order. State it as a limit, or fix it?
+>
+> This is on `main` today and is not caused by the live delivery work. It lies on the ALM 1.0 session's ground; I
+> reported it there and changed nothing.
+>
+> What was found:
+>
+> - Reproduced twice, for best-effort messages with no ordering key. Eight browser events, the first held, came out as
+>   `[0,4,2,1,3,7,5,6]`. Eight offers on the server's in-memory lane came out as `[0,2,5,1,7,3,4,6]`. With nothing
+>   held, eight frames came out in order.
+> - Cause: the inbound selection reads rows in the store's own order. In memory that is key order, which follows the
+>   message id. In PostgreSQL it is creation order, so arrival order holds there. The PostgreSQL and IndexedDB parts
+>   are from reading; they were not run.
+> - The documents disagree. The limits page says "an unordered send promises no order". The API reference says of
+>   unordered messages "Order the app sees: arrival order".
+> - Effect on connection setup: candidates can be reordered or arrive before their offer, which the peer connection
+>   handles. One case is untested: two offers of the same generation swapped.
+> - Slice 2 is not affected: the immediate path calls the receiver directly, so arrival order holds there.
+>
+> Options:
+>
+> 1. Fix it (recommended): hand on in arrival order on every store. It makes memory and IndexedDB behave like
+>    PostgreSQL and makes the API reference true. The fix belongs in one place, the inbound lane's page read, with a
+>    failing test at selection level first. Not measured: the cost of reading in creation order on the in-memory and
+>    IndexedDB stores.
+> 2. State it as a limit. No code. The API reference is corrected to say an unordered message has no order when
+>    messages queue, and the limits page gains the entry.
+> 3. Decide after 1.0. Nothing changes now; I only correct the contradiction between the two documents so neither
+>    promises more than the code does.
+>
+> Answer: "yes, fix it, hand on in arrival order, continue"
+
 ### D1118
 
 - Date: 2026-12-19

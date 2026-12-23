@@ -2790,13 +2790,28 @@ forwards without ordering.
 |                         | Unordered (the default) | Edge order (`order: 'edge'`)                                    | Hop order (`orderingKey`)                                         |
 | ----------------------- | ----------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------- |
 | Who orders              | nobody                  | the sender's and each receiver's page, in memory                | the sender, the RTC origin or the WS server, and each receiver    |
-| Order the app sees      | arrival order           | the sender's send order, per sender page                        | the order the sender's session admitted the sends (see below)     |
+| Order the app sees      | arrival order (below)   | the sender's send order, per sender page                        | the order the sender's session admitted the sends (see below)     |
 | Across a sender reload  | not applicable          | a new stream starts                                             | the track continues                                               |
 | A missing message       | not noticed             | waited for while it can still arrive, then skipped and reported | NACK and repair; then `resync-required`, and the track ends       |
 | Late joiner             | gets what arrives       | starts at the first message it gets                             | enters at a recorded position                                     |
 | Server work per message | the unordered path      | the unordered path, unchanged                                   | plus a per-track record of what the WS server sent each recipient |
 | Sender storage          | memory                  | memory                                                          | IndexedDB, forced                                                 |
 | Rate of one track       | not rated per track     | not rated per track                                             | 2 sends a second, burst 2; a faster send is refused at the call   |
+
+**Arrival order, for an unordered message.** Nobody orders an unordered send:
+its sender is promised no order, across recipients or at one of them, and
+copies can pass each other on the wire, across a reconnect, between the WS and
+RTC carriers of one page and between server instances. What a receiver keeps
+is the order its own lane took the copies in. Each carrier's inbound lane on a
+page, and on a server, hands on the messages that queued up behind a running
+handler by the instant it admitted each, earliest first
+([D1253](decisions/alm/d962-onwards.md#d1253)). The instant is kept to the
+millisecond. Messages admitted in one millisecond are handed on in the order
+they were admitted on a lane that keeps its work in memory (the default at a
+page), by row number on PostgreSQL, and in the order of their storage keys,
+which follows the message id, on a page's IndexedDB lane (messages sent
+`local-inbox`). A message whose handler failed is handed on again later, after
+the messages that arrived meanwhile.
 
 At the WS server, a hop-ordered track does not end on a missing message whose
 position the track passed and of which no copy is stored: it is skipped,
