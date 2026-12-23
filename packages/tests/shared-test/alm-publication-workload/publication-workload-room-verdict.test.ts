@@ -159,6 +159,8 @@ describe('publication workload room verdict', () => {
         const admission = toAdmissionRow({ agentId: 'agent-3', seq: 1, afterSendMs: 20, outcome: 'not-handled', reason: 'duplicate' });
         const at = toSentAtApiEpochMs(31) - 1_000;
         const layoutRow = (detail: ApiJsonObject) => toDiagnosticRow('agent-3', at, 'formation.layout', detail);
+        const connectRow = toDiagnosticRow('agent-3', at, 'connect_completed', { sessionId: 'session-agent-3', almDiagnostics: false });
+        const phaseRow = toDiagnosticRow('agent-3', at, 'connect.phase_completed', { phase: 'rallar-connect', almDiagnostics: false });
         const edgesRow = (hopsOfAgent2: ApiJsonValue) =>
             toDiagnosticRow('agent-3', at, 'formation.changed', {
                 accepted: { identity: LAYOUT_5, overlay: { nextHopsBySessionId: { 'session-agent-2': hopsOfAgent2 } } }
@@ -175,6 +177,10 @@ describe('publication workload room verdict', () => {
             ['a removal of no version', layoutRow({ ...removal('accepted'), identity: {} }), 'formation.layout', 'version'],
             ['a removal of no role and no version', layoutRow({ kind: 'layoutRemoved', identity: {} }), 'formation.layout', 'role, version'],
             ['a layout event of no kind', layoutRow({ ...removal('accepted'), kind: null }), 'formation.layout', 'kind'],
+            ['a connection with no time', { ...connectRow, atEpochMs: null }, 'connect_completed', 'atEpochMs'],
+            ['a connection of no session', toDiagnosticRow('agent-3', at, 'connect_completed', { almDiagnostics: true }), 'connect_completed', 'sessionId'],
+            ['a connect phase with no time', { ...phaseRow, atEpochMs: null }, 'connect.phase_completed', 'atEpochMs'],
+            ['a connect phase of no name', toDiagnosticRow('agent-3', at, 'connect.phase_completed', {}), 'connect.phase_completed', 'phase'],
             ['a layout with an unreadable hop', edgesRow([PUBLISHER_SESSION, null]), 'formation.changed', 'accepted.overlay.nextHopsBySessionId'],
             ['a layout whose hops are no list', edgesRow(null), 'formation.changed', 'accepted.overlay.nextHopsBySessionId'],
             ['an inbound message of no type', withoutTypeId(copy), 'messages.rtc.message', 'typeId']

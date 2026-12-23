@@ -1249,13 +1249,14 @@ the run: nothing was measured.
   nothing. A holder's removed layout counts like a replaced one. An accepted edge counts as in force although its lane
   may still be opening, so a frame missed for that reason is a loss.
 - **Overtaken needs `almDiagnostics` `true` or `'admissions'`.** The verdict reads the setting each page applied from
-  its `rallar.browser.connect_completed` rows. A page counts as logging its admissions only if every one of those
-  states one of the two and the page logged at least one admission, so a missing row proves nothing about any other
+  its `rallar.browser.connect_completed` rows, and from the `rallar-connect` phase of a connection that did not
+  complete. A page counts as logging its admissions only if every one of those states one of the two and the page logged at least one admission, so a missing row proves nothing about any other
   page. `'admissions'` keeps every outcome of every copy, not the refusals alone: a `committed` row shows that the
   page had a frame it never handed on, an earlier refusal for another reason shows that the frame was lost there, and
   a row over `ws` ends the path argument. Without those rows a loss would pass as overtaken. The
   publishers and subscribers of manifests 25 to 31 state `false`, so in a run of them no missing frame can be proven
   overtaken and each one fails the run; the summary says that no subscriber's page logged its admissions. The layouts and their edges are logged either way.
+  With several publishers, one that relays another's frames logs no admissions unless the point measures its lateness, so skips behind it count as losses; manifests 25 to 31 have one publisher.
 - **What is reported for the clocks:** each agent's offset, and the drift between its two readings beside
   their joint uncertainty. A subscriber with `zeroedSamples` above 0 has `percentilesUsable` `false`, and
   `lowestAgeWithinUncertainty` says whether the two agents' uncertainties explain its lowest age. Neither
@@ -1264,7 +1265,7 @@ the run: nothing was measured.
 The third outcome is `unusable`: evidence that cannot show an exact run is no pass and no count of losses. It
 is given for a run that has not ended, however whole its evidence, and for a missing or cut artifact, a missing agent or result, a record the figures refuse, a frame from a sender
 that is no publisher of the subscriber's room, one event recorded in two versions, an
-admission or a routed layout's row whose fields cannot be read, and an event log with a gap. It is also given for:
+admission, a connection or a routed layout's row whose fields cannot be read, and an event log with a gap. It is also given for:
 
 - a publisher's stage whose counts do not add up: `staged` must be `admitted`, `superseded`, `expired` and
   `cancelled` added, and `staged` and `refused` together must cover every send the loop submitted and no more than it

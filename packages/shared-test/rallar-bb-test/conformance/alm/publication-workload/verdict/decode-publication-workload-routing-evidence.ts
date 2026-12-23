@@ -30,6 +30,10 @@ import {
 
 const ADMISSION_TOPIC = 'rallar.browser.alm.inbound_diagnostics';
 const CONNECTED_TOPIC = 'rallar.browser.connect_completed';
+const CONNECT_PHASE_TOPIC = 'rallar.browser.connect.phase_completed';
+
+/** The phase a page states its setting in before the connection completes, and so of one that never does. */
+const CONFIGURED_PHASE = 'rallar-connect';
 
 /** How the product words its refusal of a frame older than one the page holds: a row carries no code for it. */
 const SUPERSEDED_REASON_PREFIX = 'Message superseded by ';
@@ -161,23 +165,38 @@ function toUnreadableFields(
     if (ALM_INBOUND_MESSAGE_TOPICS.includes(topic)) {
         return decodeNonBlankText(detail.typeId) === undefined ? ['typeId'] : [];
     }
-    const { kind, role, msgId, outcome, identity } = detail;
-    const isAdmission = topic === ADMISSION_TOPIC && (kind === 'admission-outcome' || typeof kind !== 'string');
-    const isLayout = topic === PUBLICATION_WORKLOAD_LAYOUT_TOPIC && role !== 'planned';
-    if (!isAdmission && !isLayout) {
-        return [];
+    const fields = Object.entries(decodeTimedFields(topic, detail));
+    return fields.length === 0
+        ? []
+        : [['atEpochMs', decodeFiniteNumber(atEpochMs)] as const, ...fields]
+            .flatMap(([name, field]) => field === undefined ? [name] : []);
+}
+
+/** The fields read beside its time from a row that is an admission, a connection or a routed layout; none of another's. */
+function decodeTimedFields(
+    topic: string,
+    { kind, role, msgId, outcome, identity, sessionId, phase }: RallarBlackBoxTestRecord
+): Readonly<Record<string, string | number | undefined>> {
+    if (topic === CONNECTED_TOPIC) {
+        return { sessionId: decodeNonBlankText(sessionId) };
     }
-    const fields = {
-        atEpochMs: decodeFiniteNumber(atEpochMs),
-        kind: decodeNonBlankText(kind),
-        ...(isAdmission
-            ? { msgId: decodeNonBlankText(msgId), outcome: decodeNonBlankText(outcome) }
-            : {
-                role: decodeNonBlankText(role),
-                version: decodeNonNegativeInteger(decodeRecord(identity).version)
-            })
-    };
-    return Object.entries(fields).flatMap(([name, field]) => field === undefined ? [name] : []);
+    if (topic === CONNECT_PHASE_TOPIC) {
+        return { phase: decodeNonBlankText(phase) };
+    }
+    if (topic === ADMISSION_TOPIC && (kind === 'admission-outcome' || typeof kind !== 'string')) {
+        return {
+            kind: decodeNonBlankText(kind),
+            msgId: decodeNonBlankText(msgId),
+            outcome: decodeNonBlankText(outcome)
+        };
+    }
+    return topic === PUBLICATION_WORKLOAD_LAYOUT_TOPIC && role !== 'planned'
+        ? {
+            kind: decodeNonBlankText(kind),
+            role: decodeNonBlankText(role),
+            version: decodeNonNegativeInteger(decodeRecord(identity).version)
+        }
+        : {};
 }
 
 interface RoomRow {
@@ -207,12 +226,17 @@ function decodeRoomRows(
     });
 }
 
-/** A page keeps the setting of its connection until it reconnects, and states it as it completes the connection. */
+/** A page keeps the setting of its connection until it reconnects, and states it as it configures and completes one. */
 function decodeAdmissionLoggingAgentIds(
     rows: readonly RoomRow[],
     admissions: readonly RoomRow[]
 ): ReadonlySet<string> {
-    const settings = Map.groupBy(rows.filter(({ topic }) => topic === CONNECTED_TOPIC), ({ agentId }) => agentId);
+    const settings = Map.groupBy(
+        rows.filter(({ topic, detail }) =>
+            topic === CONNECTED_TOPIC || topic === CONNECT_PHASE_TOPIC && detail.phase === CONFIGURED_PHASE
+        ),
+        ({ agentId }) => agentId
+    );
     return new Set(
         admissions.map(({ agentId }) => agentId).filter((agentId) =>
             settings.get(agentId)?.every(({ detail }) => {

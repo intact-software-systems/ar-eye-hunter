@@ -84,6 +84,18 @@ describe('publication workload routing evidence', () => {
         expect([...admissionLoggingAgentIds]).toEqual(loggingAgentIds);
     });
 
+    it('takes a page whose connection was configured without ALM diagnostics, and never completed, for one that does not log them all', () => {
+        const { admissionLoggingAgentIds } = decodePublicationWorkloadRoutingEvidence([
+            toRow('agent-1', 'connect_completed', { sessionId: 'first', almDiagnostics: true }),
+            toRow('agent-1', 'connect.phase_completed', { phase: 'configure' }),
+            toRow('agent-1', 'alm.inbound_diagnostics', toAdmissionDetail('committed', 'admitted')),
+            toRow('agent-2', 'connect_completed', { sessionId: 'second', almDiagnostics: true }),
+            toRow('agent-2', 'connect.phase_completed', { phase: 'rallar-connect', almDiagnostics: false }),
+            toRow('agent-2', 'alm.inbound_diagnostics', toAdmissionDetail('committed', 'admitted'))
+        ], OFFSETS_MS);
+        expect([...admissionLoggingAgentIds]).toEqual(['agent-1']);
+    });
+
     it('takes a page that says it logs its admissions and logged none for one that logs none', () => {
         const { admissionLoggingAgentIds } = decodePublicationWorkloadRoutingEvidence([
             toRow('agent-1', 'connect_completed', { sessionId: 'first', almDiagnostics: 'admissions' })
