@@ -10881,6 +10881,14 @@ Card G, a dead tab's message, asked on its own after the six:
   held in two of four; in the other two the hunter did not come back and the round never ended. The page here says "Returning to your expedition"
   after 7.5 s. "Submit Plan" stays enabled meanwhile: a plan sent by hand lapses after 30 s and goes out again at the end of
   the round. On `main` the hunter's page also ended its own connection six times outside the outage.
+- A page at 900 ms also disturbs the healthy ones in its room, whose own connections stay open. On `e707aac9f`, three runs
+  each as host and as guest: Grumpy Town paused for the healthy player in all six and lost its round in two; in AR Eye
+  Hunter the slow player dropped out of the match for 10 to 20 s or longer in all six; Dropworks' healthy player saw
+  nothing, though one slow guest never got in. On `main` such a page is refused at the start.
+- Tried and not built: a limit of 800 ms on the first reading of a connection only, about ten lines in
+  `browser-server-clock.ts`. Two runs per case: all 12 at 600 ms played without a pause or a lost connection, and all 12 at
+  900 ms were refused while the healthy page stayed undisturbed. A page already connected keeps the 1 s limit. Between 600
+  and 900 ms nothing was run with it. Whether it is wanted is a question for the maintainer.
 - Costs: a page whose round trip is always about 1 s or more cannot connect, and from about 900 ms it may connect and lose
   the connection again and again. A page that turns slow after a good reading
   stays connected for up to about 71 s, where it was cut off after 17 to 31 s, and may lose messages that live 1 s
