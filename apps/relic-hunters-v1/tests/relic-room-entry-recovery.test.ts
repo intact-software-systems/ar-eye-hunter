@@ -109,6 +109,47 @@ describe('Relic recent-room recovery', () => {
         expect(backend.commands).toEqual([]);
     });
 
+    it.each([
+        { outcome: 'refused', destination: 'room-1' },
+        { outcome: 'refused', destination: 'other-room' },
+        { outcome: 'finished', destination: 'room-1' },
+        { outcome: 'finished', destination: 'other-room' }
+    ])('enters $destination once the leave it was opened during is $outcome', async ({ outcome, destination }) => {
+        const backend = new RelicRuntimeBackend();
+        const leaving = Promise.withResolvers<void>();
+        const leave = Promise.withResolvers<void>();
+        const leaveRoom = backend.leaveRoom.bind(backend);
+        backend.leaveRoom = async (roomId) => {
+            leaving.resolve();
+            await leave.promise;
+            await leaveRoom(roomId);
+        };
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        const errors = new Set<string>();
+        runtime.subscribe(() => errors.add(runtime.getState().error ?? ''));
+        const departure = runtime.getState().leaveRoom();
+        await leaving.promise;
+
+        backend.roomEntry.enter({
+            intent: 'join',
+            roomRef: { applicationId: 'rallar-server', workspaceId: 'default', groupId: destination },
+            joinCode: null,
+            participation: 'preserve'
+        });
+        if (outcome === 'refused') {
+            leave.reject(new Error('Cannot remove the last owner'));
+        }
+        else {
+            leave.resolve();
+        }
+        await departure;
+
+        await vi.waitFor(() => expect(backend.roomEntry.getState().status).toBe('entered'));
+        await vi.waitFor(() => expect(runtime.getState().roomId).toBe(destination));
+        expect([...errors].join()).not.toContain('Leave expedition');
+    });
+
     it('retains a return after hydration failure and resumes it after explicit refresh', async () => {
         const backend = new RelicRuntimeBackend();
         const fetchSnapshot = backend.fetchSnapshot;

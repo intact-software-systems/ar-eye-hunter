@@ -80,6 +80,7 @@ export interface RelicGameViewModel {
 export interface RelicGameViewModelInput {
     readonly snapshot: RelicPublicSnapshot | undefined;
     readonly localPlayerId: string | undefined;
+    readonly canCommand: boolean;
     readonly draft: ActionDraft;
     readonly lang: Lang;
     readonly revealedEvents: readonly RelicEvent[];
@@ -147,6 +148,7 @@ export const RELIC_ACTION_INFO: Readonly<Record<RelicActionKind, RelicActionInfo
 export function computeRelicGameViewModel({
     snapshot,
     localPlayerId,
+    canCommand,
     draft,
     lang,
     revealedEvents
@@ -169,7 +171,7 @@ export function computeRelicGameViewModel({
     const submitBlocker = snapshot && currentPlayer
         ? computeActionBlocker({ ...actionContext, snapshot, player: currentPlayer, draft })
         : undefined;
-    const turnStatus = computeTurnStatus(snapshot, currentPlayer, submitBlocker);
+    const turnStatus = computeTurnStatus({ snapshot, currentPlayer, canCommand, submitBlocker });
     const warnings = computeWarnings({
         snapshot,
         currentPlayer,
@@ -227,10 +229,15 @@ function computeActionOption(actionContext: RelicActionOptionInput): RelicAction
     };
 }
 
+interface RelicTurnStatusInput {
+    readonly snapshot: RelicPublicSnapshot | undefined;
+    readonly currentPlayer: RelicPlayer | undefined;
+    readonly canCommand: boolean;
+    readonly submitBlocker: string | undefined;
+}
+
 function computeTurnStatus(
-    snapshot: RelicPublicSnapshot | undefined,
-    currentPlayer: RelicPlayer | undefined,
-    submitBlocker: string | undefined
+    { snapshot, currentPlayer, canCommand, submitBlocker }: RelicTurnStatusInput
 ): RelicTurnStatus {
     const activeCount = snapshot ? computeActivePlayerCount(snapshot) : 0;
     const submittedCount = snapshot?.submittedPlayerIds.length ?? 0;
@@ -243,7 +250,8 @@ function computeTurnStatus(
         submittedPlayerCount: submittedCount,
         waitingPlayerCount: Math.max(0, activeCount - submittedCount),
         roundsLeft: snapshot ? snapshot.maxRounds - snapshot.round + 1 : undefined,
-        canSubmit: !!snapshot &&
+        canSubmit: canCommand &&
+            !!snapshot &&
             snapshot.phase === 'planning' &&
             !!currentPlayer &&
             !isLocked &&

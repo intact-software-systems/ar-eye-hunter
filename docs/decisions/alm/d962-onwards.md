@@ -8415,10 +8415,49 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: `packages/shared-web/browser/connection/server-clock/rejoin-after-suspension.ts`,
   `packages/tests/shared-web/connection/rejoin-after-suspension.test.ts`,
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-connection-session-lifecycle.ts`,
-  `apps/ar-eye-hunter-v1/src/arena-ui/arena-disconnection-notice.tsx`,
+  `packages/shared-react/disconnection/tab-disconnection-notice.tsx`,
   `packages/tests/ar-eye-hunter-v1/arena-disconnection.test.ts`,
   `tests/playwright/ar-eye-hunter/disconnected-tab.spec.ts`.
 - Source: the maintainer's answers of 2026-12-22 to two question cards of the coordinating session,
+  relayed by it.
+
+### D1171
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1158 (the same for AR Eye Hunter), D1165 (the way back the platform offers).
+- Question: as the coordinating session put it on a question card: "Relic Hunters has the same fault as
+  AR Eye Hunter: a player who switches to another browser tab for a moment loses their expedition,
+  with no message. Should it be fixed the same way?"
+- Options, word for word, in the order shown:
+  - "Rejoin automatically (Recommended)": "Own small pull request after AR Eye Hunter's is merged,
+    using the same shared part. It also tests when the room's leader switches away. A notice with a
+    button only for a real takeover or a failed return."
+  - "Show a message with a button": "The player is told and rejoins by hand; nothing automatic."
+  - "Not now": "Backlog. Switching tabs keeps losing the expedition."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Rejoin automatically
+  (Recommended)".
+- Worded by the implementing session, not said by the maintainer: a Keeper who returns is still
+  Keeper unless another hunter took over meanwhile; then they return as a hunter. A leave that was
+  running when the page was hidden stays a leave. While the page is disconnected its scene draws no
+  frames: in the headless browser tests a software-rendered frame held the thread for about 250 ms,
+  the clock requests of the reconnect exceeded the 500 ms they are allowed, and no attempt there
+  succeeded. An unfinished expedition is not left for a room chosen while the page returns.
+- The coordinating session added a second fault to the same pull request: a room link opened while a
+  leave is still finishing was dropped. The entry now waits for the leave.
+- It added a third: Begin, Submit Plan and other controls dropped a click while an earlier command was
+  pending. They now wait disabled, and offer nothing until the page has read the game after a
+  connection. A round that runs out meanwhile, or while the page is disconnected, still submits the
+  player's plan afterwards.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `apps/relic-hunters-v1/src/game/relic-hunters-runtime.ts`,
+  `apps/relic-hunters-v1/src/game/scene/neon/relic-scene-lifecycle.ts`,
+  `packages/shared-react/disconnection/tab-disconnection-notice.tsx`,
+  `apps/relic-hunters-v1/tests/relic-tab-return.test.ts`,
+  `apps/relic-hunters-v1/tests/relic-turn-commands.test.ts`,
+  `apps/relic-hunters-v1/tests/relic-room-entry-recovery.test.ts`,
+  `tests/playwright/relic-hunters/full-stack-continuity.spec.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it.
 
 ### D1160
