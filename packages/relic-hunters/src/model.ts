@@ -516,11 +516,13 @@ export function isRelicSnapshot(value: unknown): value is RelicPublicSnapshot {
         isRelicGamePhase(value.phase) &&
         isFiniteNumber(value.round) &&
         isFiniteNumber(value.maxRounds) &&
-        isFiniteNumber(value.createdAtEpochMs) &&
-        isFiniteNumber(value.updatedAtEpochMs) &&
+        isServerTime(value.createdAtEpochMs) &&
+        isServerTime(value.updatedAtEpochMs) &&
         isOptionalString(value.adminPlayerId) &&
-        isFiniteNumber(value.roundTimeLimitMs) &&
-        isOptionalFiniteNumber(value.roundStartedAtEpochMs) &&
+        isServerTime(value.roundTimeLimitMs) &&
+        (value.roundStartedAtEpochMs === undefined ||
+            isServerTime(value.roundStartedAtEpochMs) &&
+                isServerTime(value.roundStartedAtEpochMs + value.roundTimeLimitMs)) &&
         Array.isArray(value.map) && value.map.every(isRelicRoom) &&
         Array.isArray(value.relics) && value.relics.every(isRelicDefinition) &&
         Array.isArray(value.roomInvestigations) &&
@@ -768,6 +770,11 @@ function isFiniteNumber(value: unknown): value is number {
 
 function isOptionalString(value: unknown): value is string | undefined {
     return value === undefined || typeof value === 'string';
+}
+
+/** A time or duration of the server in milliseconds, as the page's server clock can compare it. */
+function isServerTime(value: unknown): value is number {
+    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
 function isOptionalFiniteNumber(value: unknown): value is number | undefined {

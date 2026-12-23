@@ -422,6 +422,10 @@ describe('Relic Hunters game rules', () => {
         { label: 'no roundTimeLimitMs', override: { roundTimeLimitMs: undefined } },
         { label: 'a numeric adminPlayerId', override: { adminPlayerId: 1 } },
         { label: 'a text roundStartedAtEpochMs', override: { roundStartedAtEpochMs: 'soon' } },
+        ...['createdAtEpochMs', 'updatedAtEpochMs', 'roundStartedAtEpochMs', 'roundTimeLimitMs'].flatMap((field) =>
+            [1_000.5, -1, Number.MAX_SAFE_INTEGER + 1].map((value) => ({ label: `${field} ${value}`, override: { [field]: value } }))
+        ),
+        { label: 'a round that ends past the last safe time', override: { roundStartedAtEpochMs: Number.MAX_SAFE_INTEGER } },
         { label: 'a null map entry', override: { map: [null] } },
         { label: 'a null relic', override: { relics: [null] } },
         { label: 'a null room investigation', override: { roomInvestigations: [null] } },
