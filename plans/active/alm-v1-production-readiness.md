@@ -528,8 +528,7 @@ Waits:
 | Whether the findings, #1229's and D1136 part (a) are a 1.0 row | Ruled 2026-12-22 (D1148). Rows 19 and 20 are closed; the two limits entries are printed (#1240).                                                                                                                                                                                                                                                          |
 
 Rows 12 to 14 and 17 are one chain, and it is the longest: the first part of its preparation is on `main` (#1233), the second is #1282, and no hosted run of it has
-been made, and criterion 5 and part of criterion 8 stand on it. The deploy for row 10, the lanes for row 15 and
-the store's own state each run beside that chain and beside each other.
+been made, and criterion 5 and part of criterion 8 stand on it. The deploy for row 10 and the lanes for row 15 each run beside that chain and beside each other.
 
 Since that list was written, #1234 has merged (2026-12-23, `2653e3f6a`): the logout close (D1141) is done, and row 19
 is closed like row 20. #1227 has merged too (2026-12-23, `46144e986`), which closes row 3. So has #1224 (2026-12-23, `5bfb57634`,
