@@ -7,6 +7,9 @@ import {
     vi
 } from 'vitest';
 
+import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { createDefaultWsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
+import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import {
     decodeRtcSignalingMessage
 } from '@shared/webrtc/decode-rtc-signaling-message.ts';
@@ -19,6 +22,8 @@ import {
     QRtcSignalingType
 } from '@shared/webrtc/qrtc-signaling-contracts.ts';
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
+import { WsRtcSignalingTransportUsingWsQBox } from '@shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts';
+import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
 import {
     installNativeRtcRuntime,
@@ -489,6 +494,46 @@ describe('QRtcPeerConnection', () => {
             outboundOfferCount: 0,
             outboundIceCandidateCount: 0
         });
+    });
+
+    it('baseline of the shared chain: starts an ICE candidate send only after an earlier offer 250 ms admission retry pause', async () => {
+        vi.useFakeTimers();
+        const service = createDefaultWsQueueBoxClientService({
+            onOrderingSkip: () => {},
+            qosProvider: {},
+            socket: new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort()),
+            outbox: new InMemoryQueueBox(new Map()),
+            sessionId: 'self',
+            serverPeerId: 'server'
+        }).enableDefaultCallbacks();
+        onTestFinished(() => service.close(1000, 'test-finished'));
+        const admissions: string[] = [];
+        vi.spyOn(service, 'enqueueOutboxIfAbsent').mockImplementation(async (message) => {
+            admissions.push(decodeRtcSignalingMessage(message.payload.resource).signalType);
+            return {
+                // The server is not routable for the offer's first admission only, so the adapter pauses and re-admits it.
+                verdict: admissions.length === 1
+                    ? { kind: 'unroutable', reason: 'rate-limited', detail: 'admission-under-test' }
+                    : { kind: 'admitted', durable: true, queuedAttempts: 1 },
+                message,
+                entries: [],
+                reason: 'admission-under-test',
+                trackedReceiptAlgo: 'none'
+            };
+        });
+        const signaler = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
+        const { native } = createPeerFixture(true, {}, new DeterministicRtcOfferIds(), signaler);
+
+        const offer = native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(admissions).toEqual(['Offer']);
+        const candidate = native.onicecandidate?.call(native, new NativeIceCandidateEvent('ice-1'));
+        await vi.advanceTimersByTimeAsync(249);
+
+        expect(admissions).toEqual(['Offer']);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(admissions).toEqual(['Offer', 'Offer', 'IceCandidate']);
+        await Promise.all([offer, candidate]);
     });
 
     it('queues ice candidates until a remote description exists and answers remote offers', async () => {
@@ -1333,11 +1378,13 @@ interface PeerConnectionFixture {
 function createPeerFixture(
     isPolite: boolean,
     callbacks: QRtcPeerConnection.StateCallbacks = {},
-    dependencies: QRtcPeerConnection.Dependencies = new DeterministicRtcOfferIds()
+    dependencies: QRtcPeerConnection.Dependencies = new DeterministicRtcOfferIds(),
+    /** The signaling the peer sends through; one that records each signal in `sentSignals` when absent. */
+    ownSignaler?: QRtcSignalingSender
 ): PeerConnectionFixture {
     const runtime = installNativeRtcRuntime();
     const sentSignals: QRtcSignalingMessage[] = [];
-    const signaler: QRtcSignalingSender = {
+    const signaler: QRtcSignalingSender = ownSignaler ?? {
         send: async (message) => {
             sentSignals.push(decodeRtcSignalingMessage(JSON.stringify(message)));
         }
