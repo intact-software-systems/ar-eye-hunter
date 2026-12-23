@@ -12,7 +12,16 @@ import {
     shogiGame,
     xiangqiGame
 } from './games.ts';
-import { battleshipGame, chineseCheckersGame, dominoesGame, go13Game, goGame, ludoGame } from './party/games.ts';
+import {
+    battleshipGame,
+    chineseCheckersGame,
+    dominoesGame,
+    go13Game,
+    go19Game,
+    goGame,
+    goGames,
+    ludoGame
+} from './party/games.ts';
 
 export const catalogue = [
     {
@@ -185,10 +194,11 @@ export const catalogue = [
         help: lazy(async () => ({ default: (await import('./xiangqi/xiangqi-game.tsx')).XiangqiHelp })),
         load: lazy(async () => ({ default: (await import('./xiangqi/xiangqi-game.tsx')).XiangqiGame })),
         friend: lazy(async () => ({ default: (await import('./xiangqi/friend-match.tsx')).FriendMatch }))
-    }
+    },
+    goEntry(go19Game)
 ];
 
-function goEntry(game: typeof goGame | typeof go13Game) {
+function goEntry(game: typeof goGames[number]) {
     return {
         ...game,
         name: game.size + '×' + game.size + ' Go',

@@ -6,6 +6,9 @@ export function Grid({ grid: { size, points } }: { readonly grid: GoGrid; }) {
     const middle = (size - 1) / 2;
     const far = size - 1 - near;
     const stars = [near * size + near, near * size + far, middle * size + middle, far * size + near, far * size + far];
+    if (size === 19) {
+        stars.push(near * size + middle, far * size + middle, middle * size + near, middle * size + far);
+    }
 
     return (
         <svg viewBox={[0, 0, size * 100, size * 100].join(' ')} aria-hidden="true">

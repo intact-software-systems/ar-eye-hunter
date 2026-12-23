@@ -1,7 +1,7 @@
 import { battleship } from '../src/battleship/battleship.ts';
 import { chineseCheckers } from '../src/chinese-checkers/chinese-checkers.ts';
 import { dominoes } from '../src/dominoes/dominoes.ts';
-import { go, go13 } from '../src/go/go.ts';
+import { goDefinitions } from '../src/go/go.ts';
 import { ludo } from '../src/ludo/ludo.ts';
 import type { PartyGame } from '../src/party/party-game.ts';
 import type { TurnState } from '../src/table-match.ts';
@@ -21,8 +21,7 @@ const games = [
     register(chineseCheckers),
     register(battleship),
     register(dominoes),
-    register(go),
-    register(go13)
+    ...goDefinitions.map(register)
 ];
 
 export function createReferee(player: VerifiedPlayer) {

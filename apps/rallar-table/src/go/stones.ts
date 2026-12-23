@@ -1,6 +1,6 @@
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
-import { go13Game, goGame } from '../party/games.ts';
+import { go19Game, goGames } from '../party/games.ts';
 import type { Seat } from '../table-match.ts';
 import type { Position } from './go.ts';
 
@@ -13,7 +13,7 @@ export interface GoGrid {
     coordinate(point: number): string;
 }
 
-const grids = [createGrid(goGame.size), createGrid(go13Game.size)];
+const grids = goGames.map((game) => createGrid(game.size));
 
 interface Group {
     readonly members: ReadonlySet<number>;
@@ -54,7 +54,19 @@ export function resolveGrid(board: Board): GoGrid {
 }
 
 export function toBoardKey(board: Board) {
-    return board.map((stone) => stone ?? '.').join('');
+    if (board.length !== go19Game.size ** 2) {
+        return board.map((stone) => stone ?? '.').join('');
+    }
+
+    // Four base-three digits fit in one printable ASCII character. Fixed board length
+    // makes empty padding on the last group unambiguous, so superko stays exact.
+    let key = '';
+    for (let point = 0; point < board.length; point += 4) {
+        const group = (board[point] ?? 2) * 27 + (board[point + 1] ?? 2) * 9 +
+            (board[point + 2] ?? 2) * 3 + (board[point + 3] ?? 2);
+        key += String.fromCharCode(35 + group);
+    }
+    return key;
 }
 
 export function computeGroup(board: Board, point: number): Group {

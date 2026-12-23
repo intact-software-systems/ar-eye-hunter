@@ -28,6 +28,7 @@
 | [RT24](#rt24) | Keep Shogi drops and promotion in one accepted action       | In force |
 | [RT25](#rt25) | Admit Go players by board size                              | In force |
 | [RT26](#rt26) | Track Xiangqi threats by piece identity                     | In force |
+| [RT27](#rt27) | Pack large Go snapshots without losing repetition history   | In force |
 
 ### RT1
 
@@ -410,13 +411,13 @@
 - Status: In force
 - Question: How do players and the referee agree on a Go board size?
 - Options: Version the setup protocol to negotiate dimensions, or register each size as a rules identity.
-- Decision: Keep `go` version 1 for 9×9. Register `go-13` version 1 for 13×13.
+- Decision: Keep `go` version 1 for 9×9. Register `go-13` and `go-19` version 1 for the larger boards.
   Resolve a shared grid from the board length. Check the length against the admitted identity
   before accepting a move or displaying the friend board. Use the same scoring and superko rules.
 - Reason: Room verification already includes game, version and player count. Setup, invitations,
   recent games and rematches can carry this choice without another negotiation.
 - Code and tests: `apps/rallar-table/src/go`, `apps/rallar-table/server/create-referee.ts`,
-  `apps/rallar-table/tests/go-13.test.ts`, `apps/rallar-table/browser/go-13.spec.ts`
+  `apps/rallar-table/tests/large-go.test.ts`, `apps/rallar-table/browser/large-go.spec.ts`
 - Source: [Advanced classics](https://github.com/intact-software-systems/ar-eye-hunter/blob/59b14c729/plans/active/rallar-table-advanced-classics.md#later-outcomes-and-decisions-to-earn)
 
 ### RT26
@@ -436,3 +437,17 @@
 - Code and tests: `apps/rallar-table/src/xiangqi`, `apps/rallar-table/tests/xiangqi`,
   `apps/rallar-table/browser/xiangqi.spec.ts`, `apps/rallar-table/src/online/matches-notation.ts`
 - Source: [Club Xiangqi basic, advanced and automatic drawing rules](https://www.clubxiangqi.com/rules/)
+
+### RT27
+
+- Date: 2026-12-23
+- Status: In force
+- Question: How can a late 19×19 reconnect retain exact positional superko?
+- Options: Send a full character per point, use a lossy history cutoff, or encode each position exactly.
+- Decision: On 19×19 only, group four consecutive points into one base-three number and store it
+  as one printable character. The fixed size makes the last group's empty padding unambiguous.
+  Keep all prior keys. Keep the existing smaller games' representation.
+- Reason: Complete 19×19 trials reached 165,690 bytes with one character per point. Every prior
+  position remains relevant for enforcing superko, including on the reconnecting player's board.
+- Code and tests: `apps/rallar-table/src/go/stones.ts`, `apps/rallar-table/tests/large-go.test.ts`
+- Source: [Advanced classics, larger Go](https://github.com/intact-software-systems/ar-eye-hunter/blob/59b14c729/plans/active/rallar-table-advanced-classics.md#later-outcomes-and-decisions-to-earn)

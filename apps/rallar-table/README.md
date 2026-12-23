@@ -44,8 +44,8 @@ If delivery is unavailable, create a QR table and share the code separately.
 
 For the same group, use **Choose another game** after a result. Everyone must agree.
 Decline to return to the result. Six players can rematch Chinese Checkers or leave.
-For 9×9 or 13×13 Go, pass twice to review the score. Mark whole dead groups and agree twice,
-or resume play to settle a disagreement on the board. Zoom in and drag the larger board
+For 9×9, 13×13 or 19×19 Go, pass twice to review the score. Mark whole dead groups and agree twice,
+or resume play to settle a disagreement on the board. Zoom in and drag the larger boards
 for precise placement. Each board size has its own invitation and saved setup.
 
 Set TABLE_API_TARGET on Vite to use a configured API. For phones, open the same trusted

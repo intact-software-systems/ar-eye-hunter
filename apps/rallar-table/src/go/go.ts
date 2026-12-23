@@ -1,6 +1,6 @@
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
-import { go13Game, goGame } from '../party/games.ts';
+import { goGame, goGames } from '../party/games.ts';
 import type { PartyGame } from '../party/party-game.ts';
 import type {
     Seat,
@@ -29,18 +29,18 @@ export interface Position extends TurnState {
 
 export const colours = ['Black', 'White'] as const;
 
-export const go = createGo(goGame);
-export const go13 = createGo(go13Game);
+export const goDefinitions = goGames.map(createGo);
+export const go = definitionFor(goGame.id);
 
 export function definitionFor(id: string) {
-    const game = [go, go13].find((option) => option.id === id);
+    const game = goDefinitions.find((option) => option.id === id);
     if (!game) {
         throw new Error('Unsupported Go table');
     }
     return game;
 }
 
-function createGo(game: typeof goGame | typeof go13Game): PartyGame<Position, Action, Position> {
+function createGo(game: (typeof goGames)[number]): PartyGame<Position, Action, Position> {
     const intersections = game.size * game.size;
     const rules: TableRules<Position, Action> = {
         ...game,
