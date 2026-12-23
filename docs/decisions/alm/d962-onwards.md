@@ -6415,6 +6415,39 @@ option texts were the drafted options with their costs. The shortened wording sh
 >
 > Options: “Adopt this separation within the existing Rallar packages.” / “Introduce a separate reusable replica networking package.” / “Keep replica networking inside `apps/api-v1` initially.”
 
+### D1186
+
+- Date: 2026-12-23
+- Status: In force
+- Question: as the measuring session wrote it for the maintainer: "A connection drop of more than about 1.5 seconds keeps
+  a page offline for about 15 seconds, even if the network is back after 2. Should the page come back sooner?"
+- Options, word for word, in the order given:
+  - "Come back within about 2 seconds of the network (Recommended)": "trial B. Two files, no server change, no database
+    write. After a server restart each page would ask every 2 to 3 seconds instead of every 20, so random spread between
+    pages should be added; many pages at once was not measured."
+  - "Only stop counting requests that got no answer": "trial A. One file. Helps drops of about 1.5 to 7.5 seconds; longer
+    ones stay as today."
+  - "State it as a limit": "no code. A drop over 1.5 seconds costs about 15 seconds, and one over 15.5 seconds about 31."
+- Decision: taken by the coordinating session on the maintainer's behalf, 2026-12-22, who can overturn it: the first
+  option, on the condition that many pages at once were measured first, that the server copes, and that nobody waits
+  longer than before. "a 429 or 503 there must still slow the pages down." While its ticket requests get
+  no answer, a page now tries again after 0.5, 1 and 2 s and then every 2.5 s, each wait changed at random by up to half.
+  After a try that the server answered, or that hung, the waits double up to 20 s as before. The page stops after 55
+  tries or 250 s. A page whose tries fail at once therefore goes on for up to 250 s, where it stopped after 132 s. Its
+  ticket circuit breaker no longer counts a request that found no server, except the one that probes after a pause.
+- Reason, as the measurements give it: the breaker opened on the third request that got no answer and refused the next two
+  tries inside the page. With 100 pages and the API process away for 5 s, in one run each, the
+  ticket route saw at most 46 requests in a second instead of 75, none was refused, and the last page was back 9.8 s after
+  the server instead of 14.7 s.
+- Code and tests: `packages/shared-web/browser/auth/websocket-ticket-http-api.ts`,
+  `packages/shared-web/browser/websocket/create-browser-web-socket-queue-box.ts`,
+  `packages/shared/services/ws-queue-box-client-service.ts`, `packages/shared/websocket/ws-client-reconnect.ts`,
+  `packages/shared/resilience/try-with-policy.ts`;
+  `packages/tests/shared-web/auth/websocket-ticket-http-api.test.ts`,
+  `packages/tests/shared-web/websocket/create-browser-web-socket-queue-box.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-client-reconnect.test.ts`.
+- Source: the coordinating session's message of 2026-12-22; #1262, whose description holds the runs.
+
 ### D1126
 
 - Date: 2026-12-19
@@ -8087,36 +8120,3 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared-test/black-box-runner/cluster-proofs/api-v1-auth-logout-cluster-proof.mts`.
 - Source: the maintainer, 2026-12-22, by four question cards of the coordinating session, relayed
   by it; #1234. The id was given by the coordinating session.
-
-### D1186
-
-- Date: 2026-12-23
-- Status: In force
-- Question: as the measuring session wrote it for the maintainer: "A connection drop of more than about 1.5 seconds keeps
-  a page offline for about 15 seconds, even if the network is back after 2. Should the page come back sooner?"
-- Options, word for word, in the order given:
-  - "Come back within about 2 seconds of the network (Recommended)": "trial B. Two files, no server change, no database
-    write. After a server restart each page would ask every 2 to 3 seconds instead of every 20, so random spread between
-    pages should be added; many pages at once was not measured."
-  - "Only stop counting requests that got no answer": "trial A. One file. Helps drops of about 1.5 to 7.5 seconds; longer
-    ones stay as today."
-  - "State it as a limit": "no code. A drop over 1.5 seconds costs about 15 seconds, and one over 15.5 seconds about 31."
-- Decision: taken by the coordinating session on the maintainer's behalf, 2026-12-22, who can overturn it: the first
-  option, on the condition that many pages at once were measured first, that the server copes, and that nobody waits
-  longer than before. "a 429 or 503 there must still slow the pages down." While its ticket requests get
-  no answer, a page now tries again after 0.5, 1 and 2 s and then every 2.5 s, each wait changed at random by up to half.
-  After a try that the server answered, or that hung, the waits double up to 20 s as before. The page stops after 55
-  tries or 250 s. A page whose tries fail at once therefore goes on for up to 250 s, where it stopped after 132 s. Its
-  ticket circuit breaker no longer counts a request that found no server, except the one that probes after a pause.
-- Reason, as the measurements give it: the breaker opened on the third request that got no answer and refused the next two
-  tries inside the page. With 100 pages and the API process away for 5 s, in one run each, the
-  ticket route saw at most 46 requests in a second instead of 75, none was refused, and the last page was back 9.8 s after
-  the server instead of 14.7 s.
-- Code and tests: `packages/shared-web/browser/auth/websocket-ticket-http-api.ts`,
-  `packages/shared-web/browser/websocket/create-browser-web-socket-queue-box.ts`,
-  `packages/shared/services/ws-queue-box-client-service.ts`, `packages/shared/websocket/ws-client-reconnect.ts`,
-  `packages/shared/resilience/try-with-policy.ts`;
-  `packages/tests/shared-web/auth/websocket-ticket-http-api.test.ts`,
-  `packages/tests/shared-web/websocket/create-browser-web-socket-queue-box.test.ts`,
-  `packages/tests/shared/services/ws-queue-box-client-reconnect.test.ts`.
-- Source: the coordinating session's message of 2026-12-22; #1262, whose description holds the runs.
