@@ -686,9 +686,11 @@ window.
 1. Done: the fix of the re-plan loss (11.7) is on `main` (#1249), which the go-ahead waited for. It ends the losses
    the clocks cause. What remains is in 11.8: overtaken frames, which the judge lists apart (D1181), and two
    platform gaps when layout changes come close together (11.9), which are with the maintainer.
-2. The judge step is built (11.10), and so is the log setting with which a subscriber's page can prove a skip
-   (`subscriberAlmDiagnostics: 'admissions'`). Open: the setting's load on the pages. Until
-   manifests 26 to 31 switch it on, every overtaken frame there fails the run.
+2. Done: the judge step (11.10), and the log setting with which a subscriber's page can prove a skip
+   (`subscriberAlmDiagnostics: 'admissions'`), which manifests 26 to 31 state. Its load, ran on one 4-vCPU machine with
+   all 15 pages, manifest 26 in full, two runs each way: no delivery lost in any; 87 and 92 % of one core for the pages
+   against 83 and 85; an event log of 54 MB against 42 and 43. The slowest delivery was 630 and 837 ms against 262 and
+   202, the worst ones in the seconds in which this session used the machine itself; without those, 396 ms.
 3. Fault 1: first the ruling that 11.11 needs, then a point variant whose gates fit the ruling, the hook in `14` timed from the window, the workflow's
    `always()` restart step, the judge's pass, fail or void.
 4. The recorders of section 6 (replica memory, store row counts).

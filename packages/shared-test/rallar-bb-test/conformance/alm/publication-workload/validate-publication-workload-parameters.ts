@@ -10,7 +10,7 @@ import {
 } from '@shared/api/rallar-validation.ts';
 
 import {
-    decodeRallarBlackBoxAlmDiagnostics,
+    RALLAR_BLACK_BOX_ALM_DIAGNOSTICS,
     type RallarBlackBoxAlmDiagnostics
 } from '../../../browser/diagnostic-recording/rallar-black-box-alm-diagnostics.ts';
 import type { RallarBlackBoxDistributedGroupRef } from '../../../distributed-run.ts';
@@ -284,13 +284,13 @@ function validateCarrier(carrier: AlmConformanceCarrier): RallarValidationIssue 
 function validateSubscriberAlmDiagnostics(
     { subscriberAlmDiagnostics }: PublicationWorkloadParameters
 ): RallarValidationIssue | undefined {
-    return decodeRallarBlackBoxAlmDiagnostics(subscriberAlmDiagnostics) === undefined
-        ? toPublicationWorkloadIssue(
+    return RALLAR_BLACK_BOX_ALM_DIAGNOSTICS.includes(subscriberAlmDiagnostics)
+        ? undefined
+        : toPublicationWorkloadIssue(
             '$.subscriberAlmDiagnostics',
             'invalid-subscriber-alm-diagnostics',
             'Expected true, false or admissions.'
-        )
-        : undefined;
+        );
 }
 
 /** The point's offer, where its interval and its cadence hold their own bounds. */

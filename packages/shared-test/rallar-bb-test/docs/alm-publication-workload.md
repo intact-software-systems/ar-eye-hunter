@@ -1256,8 +1256,9 @@ the run: nothing was measured.
   page. `'admissions'` keeps every outcome of every copy, not the refusals alone: a `committed` row shows that the
   page had a frame it never handed on, an earlier refusal for another reason shows that the frame was lost there, and
   a row over `ws` ends the path argument. Without those rows a loss would pass as overtaken. The
-  publishers and subscribers of manifests 25 to 31 state `false`, so in a run of them no missing frame can be proven
-  overtaken and each one fails the run; the summary says that no subscriber's page logged its admissions. The layouts and their edges are logged either way.
+  subscribers of manifests 26 to 31 state `'admissions'` and their publisher `false`. Those of manifest 25 state `false`,
+  so in a run of it no missing frame can be proven overtaken and each one fails the run; the summary says that no
+  subscriber's page logged its admissions. The layouts and their edges are logged either way.
   A second publisher logs no admissions unless the point measures its lateness, and the judge reads none of a member a granted topic excludes, so a subscriber's missing frame counts as a loss wherever such an agent has an edge to that subscriber, above or below it, unless the subscriber's own page logged the skip; manifests 25 to 31 have one publisher, and 25 alone excludes members.
 - **What is reported for the clocks:** each agent's offset, and the drift between its two readings beside
   their joint uncertainty. A subscriber with `zeroedSamples` above 0 has `percentilesUsable` `false`, and

@@ -1,7 +1,6 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
 import { ALM_INBOUND_MESSAGE_TOPICS } from '../../../../alm/messages-received/observe-alm-matching-messages.ts';
-import { decodeRallarBlackBoxAlmDiagnostics } from '../../../../browser/diagnostic-recording/rallar-black-box-alm-diagnostics.ts';
 import type { RallarBlackBoxTestRecord } from '../../../../rallar-black-box-test-contracts.ts';
 import {
     decodeFiniteNumber,
@@ -239,10 +238,9 @@ function decodeAdmissionLoggingAgentIds(
     );
     return new Set(
         admissions.map(({ agentId }) => agentId).filter((agentId) =>
-            settings.get(agentId)?.every(({ detail }) => {
-                const almDiagnostics = decodeRallarBlackBoxAlmDiagnostics(detail.almDiagnostics);
-                return almDiagnostics === true || almDiagnostics === 'admissions';
-            }) === true
+            settings.get(agentId)?.every(({ detail }) =>
+                detail.almDiagnostics === true || detail.almDiagnostics === 'admissions'
+            ) === true
         )
     );
 }

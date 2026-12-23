@@ -506,7 +506,8 @@ A manifest of the publication workload family (25 to 31) is judged once more, by
 frames; the step fails the job unless every admitted frame reached every subscriber
 exactly once or is proven overtaken by a newer one, and also when the artifacts are
 missing or cut. The proof needs subscribers that connect with `almDiagnostics` `true` or
-`"admissions"`; these manifests state `false`, so every missing frame fails them. A run that itself failed is judged failed, with what its logs lack so far
+`"admissions"`: manifests 26 to 31 state `"admissions"`; 25 states `false`, so every missing
+frame fails it. A run that itself failed is judged failed, with what its logs lack so far
 and who was not compared. A run that has not ended is unusable evidence.
 With no verdict written, the step exits 2 and the reason is in its log. Read
 `analysis/publication-workload-verdict.md`, which is in the step summary too. "The verdict" in

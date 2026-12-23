@@ -459,7 +459,7 @@
               "username": "{auth.username}",
               "password": "",
               "restoreSession": true,
-              "almDiagnostics": false,
+              "almDiagnostics": "admissions",
               "timeoutMs": 45000,
               "typeId": "room.publication-workload.frame.v1",
               "topicId": "room.publication-workload"
