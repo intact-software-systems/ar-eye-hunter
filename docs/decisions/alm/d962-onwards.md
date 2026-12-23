@@ -7702,6 +7702,95 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; #1221.
 
+### D1155
+
+- Date: 2026-12-22
+- Status: In force
+- Question: as the coordinating session put it on a question card: "How should Grumpy Town's
+  timing-sensitive browser tests run on test machines without a graphics card?"
+- Options, word for word, in the order shown:
+  - "Coarser picture in tests (Recommended)": "The test run draws at a lower resolution; game rules,
+    network and time limits stay the same. Runs on today's machines. The full-quality picture is then
+    not tested for speed there."
+  - "Only with a graphics card": "Keeps the real picture, but today's test machines have no card, so
+    these tests would not guard pull requests until such a machine is set up."
+  - "Longer time limits": "Keeps the real picture on today's machines, but a real slowdown in the game
+    would then be noticed later or not at all."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Coarser picture in tests
+  (Recommended)". The Playwright run builds in Vite mode `coarse-picture`, which sets the picture's
+  scale and nothing else, into `dist-coarse-picture`; deployment builds and publishes `dist`.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `apps/grumpy-town/playwright.config.ts`, `apps/grumpy-town/vite.config.ts`,
+  `apps/grumpy-town/src/practice-scene.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1244.
+
+### D1156
+
+- Date: 2026-12-22
+- Status: In force
+- Question: as the coordinating session put it on a question card: "When a Grumpy Town host loses the
+  connection for a moment, must that same player get the host role back?"
+- Options, word for word, in the order shown:
+  - "Any host, same match (Recommended)": "What matters is that the match continues; either the
+    returning host or another player may run it. No game change, the test is corrected to check that
+    the match goes on."
+  - "Reserve the role longer": "The same host nearly always returns, for example with a 2-second
+    reservation. When the host is really gone, everyone waits that much longer for a new one."
+  - "Make return faster": "Keeps the 0.5-second rule and the test, and speeds up how quickly presence
+    comes back. This is platform work, its effort is not measured, and it may not get below 0.5
+    seconds."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Any host, same match
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `tests/playwright/grumpy-town/online-match.spec.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1244, which measured presence back 0.64 to 1.46 s after a drop.
+
+### D1164
+
+- Date: 2026-12-22
+- Status: In force
+- Question: as the coordinating session put it on a question card: "In Grumpy Town, should other
+  players be able to start a match if the owner leaves before ever starting one?"
+- Options, word for word, in the order shown:
+  - "Keep the rule (Recommended)": "Only an organizer opens a room for the first time. No game change.
+    The guest's message is made clearer: that an organizer must start the first match."
+  - "Let guests start": "If the owner is gone for a while, the next player may start the first match.
+    Changes who may take control of a room, including private ones, so it needs its own design and
+    tests."
+  - "Keep it, change nothing": "Rule and message stay as they are; the test already matches."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Keep the rule
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `apps/grumpy-town/src/match/town-host-policy.ts`,
+  `packages/tests/grumpy-town/town-presence.test.ts`,
+  `tests/playwright/grumpy-town/online-responsiveness.spec.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1244.
+
+### D1188
+
+- Date: 2026-12-23
+- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
+  overturned by the maintainer.
+- Question, as the working session put it to the coordinating session: "One Grumpy Town test checks
+  that other players move smoothly between confirmed game states. It also needs 4 confirmations within
+  1.5 seconds, which this slow test machine sometimes misses although the movement is smooth. What
+  should the test do?"
+- Options, word for word, in the order shown:
+  - "Watch until 4 confirmations (Recommended)": "The smoothness check stays the same. The test no
+    longer checks how fast confirmations come."
+  - "Keep 1.5 seconds": "The test also guards the speed of confirmations, and fails now and then on
+    slow machines: 1 of 5 here."
+- Decision: the coordinating session, 2026-12-23, "decided by me under delegation tonight (not the
+  maintainer's own answer [...])": option 1, with a bound: "fail if 4 confirmations do not come within
+  10 s, and print how long they took, so a stall still turns red and the speed stays visible".
+- Reason, as given: "the smoothness is what the case measures, and movement was smooth (88 of 89
+  frames) in the failed run".
+- Code and tests: `tests/playwright/grumpy-town/online-responsiveness.spec.ts`.
+- Source: the coordinating session's message of 2026-12-23 to the working session; #1244.
+
 ### D1134
 
 - Date: 2026-12-21
