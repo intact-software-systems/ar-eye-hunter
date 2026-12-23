@@ -173,7 +173,8 @@ export class AppAuthInboxService {
             mutationService: dependencies.authMutationService,
             credentialIssuer: dependencies.credentialIssuer,
             transactionWriter: handlerRuntime.transactionWriter,
-            nowEpochMs: this.authFactNowEpochMs
+            nowEpochMs: this.authFactNowEpochMs,
+            wakeQueue: config.wakeOwningQueue
         });
         for (const type of AUTH_TYPES) {
             this.handlers.registerHandler({

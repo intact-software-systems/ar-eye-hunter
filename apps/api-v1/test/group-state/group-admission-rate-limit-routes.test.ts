@@ -27,7 +27,7 @@ test('join route answers 429 with Retry-After once the join-admission window is 
     );
 
     assert.equal(response.status, 429);
-    assert.equal(response.headers.get('retry-after'), '60');
+    assert.equal(response.headers.get('retry-after'), '1');
     assert.deepEqual(await response.json(), {
         type: 'api-mutation-failure',
         version: 'canonical.v2',
@@ -38,7 +38,7 @@ test('join route answers 429 with Retry-After once the join-admission window is 
         denial: null,
         retry: {
             kind: 'rate-limited',
-            retryAfterMs: 60_000,
+            retryAfterMs: 1_000,
             attempts: null,
             lane: null,
             queueAgeMs: null,
@@ -63,7 +63,7 @@ test('upsert-self member route shares the join-admission window', async () => {
     );
 
     assert.equal(response.status, 429);
-    assert.equal(response.headers.get('retry-after'), '60');
+    assert.equal(response.headers.get('retry-after'), '1');
 });
 
 test('presence connect route answers 429 from the presence-connect window', async () => {
@@ -79,7 +79,7 @@ test('presence connect route answers 429 from the presence-connect window', asyn
     );
 
     assert.equal(response.status, 429);
-    assert.equal(response.headers.get('retry-after'), '60');
+    assert.equal(response.headers.get('retry-after'), '1');
     assert.deepEqual(await response.json(), {
         type: 'api-mutation-failure',
         version: 'canonical.v2',
@@ -90,7 +90,7 @@ test('presence connect route answers 429 from the presence-connect window', asyn
         denial: null,
         retry: {
             kind: 'rate-limited',
-            retryAfterMs: 60_000,
+            retryAfterMs: 1_000,
             attempts: null,
             lane: null,
             queueAgeMs: null,
