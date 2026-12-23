@@ -62,10 +62,14 @@ export namespace WorkshopTransport {
     export type LiveDraft = Omit<WorkshopPacket.Preview, 'roomRef'> | Omit<WorkshopPacket.Motion, 'roomRef'>;
 }
 
-/** A live packet lasts one second; the RTC copy keeps only the latest one per sender, attempt and type. */
-const LIVE_TTL_MS = 1000;
+/** Every packet lasts one second; the RTC copy of a live one keeps only the latest per sender, attempt and type. */
+const PACKET_TTL_MS = 1000;
 const LIVE_RTC_MAX_AGE_MS = 250;
-const PULSE_DELIVERY = { ttlMs: LIVE_TTL_MS, ack: 'none', reliability: 'best-effort' } as const;
+/**
+ * The game repairs a lost control packet itself: a guest's heartbeat asks for the state again and resends its oldest
+ * unconfirmed command (D1168).
+ */
+const CONTROL_DELIVERY = { ttlMs: PACKET_TTL_MS, ack: 'none', reliability: 'best-effort' } as const;
 
 /** Control packets ride the room's WebSocket topic; live packets prefer RTC with a WebSocket top-up. */
 export class WorkshopTransport {
@@ -97,10 +101,9 @@ export class WorkshopTransport {
         };
     }
 
-    /** Without recipients the packet goes to the whole room; a pulse lives as briefly as a live packet. */
+    /** Without recipients the packet goes to the whole room. */
     sendControl(packet: WorkshopPacket.Control, recipientPeerIds: readonly string[] | undefined): void {
-        const delivery = packet.type === 'pulse' ? PULSE_DELIVERY : {};
-        const options = recipientPeerIds === undefined ? delivery : { ...delivery, recipientPeerIds };
+        const options = recipientPeerIds === undefined ? CONTROL_DELIVERY : { ...CONTROL_DELIVERY, recipientPeerIds };
         void this.dependencies.messages.sendWs({ ...packet, protocol: WORKSHOP_PROTOCOL }, options).catch(() => {});
     }
 
@@ -115,7 +118,7 @@ export class WorkshopTransport {
             recipientPeerIds: recipientPeerIds.filter((peerId) => peerId !== own),
             rtcKey: JSON.stringify([roomRef, own, draft.directorEpoch, draft.epoch, draft.type]),
             rtcMaxAgeMs: LIVE_RTC_MAX_AGE_MS,
-            wsTtlMs: LIVE_TTL_MS,
+            wsTtlMs: PACKET_TTL_MS,
             signal
         });
     }

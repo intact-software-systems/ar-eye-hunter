@@ -1733,6 +1733,32 @@
       "description": "Pins the preActivationAppData gate: under blocked-until-active a room-scoped WS app-data send is NACKed unauthorized before activation and never reaches other members, then flows end to end once the manager activates the group."
     },
     {
+      "id": "api-v1-crdt-live-read-access",
+      "recipe": "tests/api-v1/api-v1-crdt-live-read-access.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-crdt-live-read-access",
+      "requires": {
+        "livePreflight": {
+          "timeoutMs": 10000
+        },
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "Pins the read rule for shared documents, the same over the live connection and over HTTP: an account reads its own principal document from each signed-in device, app documents of its own application and documents of its rooms; its principal document's peer frames reach only its own sessions."
+    },
+    {
       "id": "api-v1-rtc-topology-convergence",
       "recipe": "tests/api-v1/api-v1-rtc-topology-convergence.json",
       "category": "api-v1-black-box",

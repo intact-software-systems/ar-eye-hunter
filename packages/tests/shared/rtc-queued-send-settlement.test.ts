@@ -13,6 +13,7 @@ import { QRtcDataChannel, type RtcDataChannelFlowControlPolicy } from '@shared/w
 import { QRtcPeerConnection } from '@shared/webrtc/qrtc-peer-connection.ts';
 
 import { installNativeRtcRuntime, type NativeRtcRuntime } from './native-rtc-connection-fixture.ts';
+import { createAgreeingRtcSendClocks } from './webrtc/rtc-send-clocks-fixture.ts';
 
 let runtime: NativeRtcRuntime;
 const channels: QRtcDataChannel[] = [];
@@ -449,6 +450,7 @@ function createChannel(flowControl: RtcDataChannelFlowControlPolicy = {}) {
     peers.push(peer);
     const channel = new QRtcDataChannel(peer, {
         faultPort: createPassThroughTransportFaultPort(),
+        clocks: createAgreeingRtcSendClocks(),
         peerId: 'peer',
         dataChannelName: 'alm',
         flowControl: { highWatermarkBytes: 10, lowWatermarkBytes: 1, overflow: 'queue', maxQueueItems: 4, ...flowControl }
