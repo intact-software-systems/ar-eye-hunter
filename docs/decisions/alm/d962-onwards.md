@@ -10318,6 +10318,9 @@ Card G, a dead tab's message, asked on its own after the six:
   least once (AR Eye Hunter three, Grumpy Town two, Dropworks one, before its guest joined), because a reading of 900 ms leaves
   about 100 ms for drift and for a busy page; AR Eye Hunter drew about 4 frames a second. Such a host comes back
   and can lose it again about 11 s after the first loss. `main` refuses a round trip over 500 ms at the start.
+  In Grumpy Town's host-loss test with only the clock answers delayed on all three pages, both cases passed in twelve of
+  twelve runs with windows of about 535 to 820 ms and in one of ten near 1000 ms, where the pages closed their own
+  connections and the round paused or broke off. Without delay it passed in three of four here and two of four on `main`.
 - Why an open socket has its own limit: the clock alone would hold for about 8 minutes. In Dropworks, a host that turned
   to a 2500 ms round trip lost every 1 s message, hosting moved away after 81 s, and its page said "You host" until the
   run ended at 161 s. `main` cut that host off after 21 s. One run each.
