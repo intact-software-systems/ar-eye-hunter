@@ -5,6 +5,7 @@ import {
     type RelicCommand,
     type RelicPublicSnapshot
 } from '@relic-hunters/mod.ts';
+import { RELIC_EXPEDITION_CAPACITY } from '@relic-hunters/src/model.ts';
 import { hasRelicRematchParticipation } from '@relic-hunters/src/relic-rematch.ts';
 import { relicPlayerId } from '@relic-hunters/src/relic-tournament-participation.ts';
 import type { RallarDataFacade } from '@shared-web/browser/rallar-data.ts';
@@ -40,6 +41,12 @@ export namespace RelicExpeditionParticipation {
         fetchSnapshot(roomId: string): Promise<RelicPublicSnapshot | undefined>;
         sendRestCommand(request: RelicCommandRequest): Promise<RelicPublicSnapshot | undefined>;
     }
+}
+
+/** Players enter between expeditions, while the lobby has a place; an unknown expedition is left to the server. */
+export function acceptsRelicPlayer(snapshot: RelicPublicSnapshot | undefined): boolean {
+    return !snapshot || snapshot.phase === 'finished' ||
+        snapshot.phase === 'lobby' && snapshot.players.length < RELIC_EXPEDITION_CAPACITY;
 }
 
 /** Owns durable expedition admission and withdrawal; uncertain admission is reconciled before departure. */

@@ -97,6 +97,18 @@ export function toRelicRuntimeSnapshotSummary(
     };
 }
 
+export function toDisconnectedRelicDiagnostics(error: string | undefined): Partial<RelicRuntimeDiagnostics> {
+    return {
+        middlewareConnected: false,
+        wsListenerReady: false,
+        roomListenerReady: false,
+        rtcReady: false,
+        authorityReady: false,
+        commandInFlight: undefined,
+        lastError: error
+    };
+}
+
 export function toRelicRoomDiagnostics(
     state: RelicHuntersRuntime.Connection,
     authority: RallarGameAuthorityClientStatus | undefined,
