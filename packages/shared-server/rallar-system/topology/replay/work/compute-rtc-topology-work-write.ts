@@ -368,7 +368,11 @@ function toReplayMutationInput(read: RtcTopologyMutationInput['read']): RtcTopol
     };
 }
 
-/** Null too when the row already says it: works that find the same inputs do not conflict over their row. */
+/**
+ * A layout and the row of its inputs are written together, also when the row already says them: a work that read the
+ * room before then conflicts, instead of leaving the row to describe a layout that is no longer stored. Works that keep
+ * the layout and find the row right write nothing, so they do not conflict with each other.
+ */
 function computeFingerprintWrite(
     accepted: TransactedRtcTopologyWork,
     stored: StoredRtcTopologyPlanInputs | null
@@ -377,7 +381,7 @@ function computeFingerprintWrite(
         accepted.decision === 'skipped-frozen' ||
         accepted.decision === 'held-young-layout' ||
         (accepted.decision === 'accepted' && accepted.computed.outcome !== 'write') ||
-        accepted.planInputs.fingerprint === stored?.fingerprint
+        (accepted.decision === 'skipped-unchanged' && accepted.planInputs.fingerprint === stored?.fingerprint)
     ) {
         return null;
     }

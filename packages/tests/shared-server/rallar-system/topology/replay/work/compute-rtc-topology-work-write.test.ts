@@ -34,7 +34,10 @@ import {
     type ComputeRtcTopologyWorkInput
 } from '@shared-server/rallar-system/topology/replay/work/compute-rtc-topology-work.ts';
 import { computeCoalescedRtcTopologyGroupRevisionWork } from '@shared-server/rallar-system/topology/replay/work/rtc-topology-coalesced-group-revision-work.ts';
-import { computeAuthorityTopologyInputFingerprint } from '@shared-server/rallar-system/topology/replay/work/rtc-topology-input-fingerprint.ts';
+import {
+    computeAuthorityTopologyInputFingerprint,
+    type StoredRtcTopologyPlanInputs
+} from '@shared-server/rallar-system/topology/replay/work/rtc-topology-input-fingerprint.ts';
 import { readRtcTopologyWorkEnvelope, toRtcTopologyExecutionId } from '@shared-server/rallar-system/topology/replay/work/rtc-topology-work-codec.ts';
 import { WS_OUTBOX_PROVENANCE_NAMESPACE } from '@shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
@@ -199,18 +202,21 @@ describe('RTC topology complete write computation', () => {
         });
     });
 
-    it('replaces the row of the plan inputs only at the revision the work read, and leaves it when it already says the same', () => {
-        const input = createWriteInput();
-        const other = { fingerprint: `sha256:${'b'.repeat(64)}`, deadLinkReports: [], revision: 7 };
-        const same = { ...other, fingerprint: `sha256:${'a'.repeat(64)}` };
-        const readWrite = (storedPlanInputs: ComputeRtcTopologyWorkWriteInput['storedPlanInputs']) => {
-            const write = computeRtcTopologyWorkWrite({ ...input, storedPlanInputs });
-            return write.kind === 'transaction' ? write.transaction.fingerprint : undefined;
-        };
+    it.each(
+        [
+            { stored: 'no row', storedPlanInputs: null, write: { operation: 'insert' } },
+            { stored: 'other inputs', storedPlanInputs: toStoredPlanInputs('b'), write: { operation: 'update', expectedRevision: 7 } },
+            { stored: 'the same inputs', storedPlanInputs: toStoredPlanInputs('a'), write: { operation: 'update', expectedRevision: 7 } }
+        ] as const
+    )('writes the plan inputs with every layout, at the revision the work read, when the room holds $stored', ({ storedPlanInputs, write }) => {
+        expect(readPlanInputsWrite({ ...createWriteInput(), storedPlanInputs })).toMatchObject(write);
+    });
 
-        expect(readWrite(null)).toMatchObject({ operation: 'insert' });
-        expect(readWrite(other)).toMatchObject({ operation: 'update', expectedRevision: 7 });
-        expect(readWrite(same)).toBeNull();
+    it('leaves the row of the plan inputs when the layout stays and the row already says them', () => {
+        const input = toUnchangedWork(createWriteInput());
+
+        expect(readPlanInputsWrite({ ...input, storedPlanInputs: toStoredPlanInputs('b') })).toMatchObject({ operation: 'update' });
+        expect(readPlanInputsWrite({ ...input, storedPlanInputs: toStoredPlanInputs('a') })).toBeNull();
     });
 
     it.each(['matching', 'absent'] as const)('preserves newer stored presence when queued authority is older and fingerprint is %s', (fingerprint) => {
@@ -607,6 +613,37 @@ describe('RTC topology reshape wake-up', () => {
         expect(computed.kind === 'transaction' ? computed.transaction.reshapeDueWrite : undefined).toBeNull();
     });
 });
+
+function toStoredPlanInputs(digit: string): StoredRtcTopologyPlanInputs {
+    return { fingerprint: `sha256:${digit.repeat(64)}`, deadLinkReports: [], revision: 7 };
+}
+
+function readPlanInputsWrite(input: ComputeRtcTopologyWorkWriteInput) {
+    const write = computeRtcTopologyWorkWrite(input);
+    return write.kind === 'transaction' ? write.transaction.fingerprint : undefined;
+}
+
+/** The same work, had its plan equalled the stored layout. */
+function toUnchangedWork(input: ComputeRtcTopologyWorkWriteInput): ComputeRtcTopologyWorkWriteInput {
+    if (input.accepted.decision !== 'accepted') {
+        throw new Error('The write fixture must hold an accepted work');
+    }
+    const { work, group, planInputs, promotionRead, criterionPetition, planningObservation, reshape, reshapeGate } = input.accepted;
+    return {
+        ...input,
+        accepted: {
+            decision: 'skipped-unchanged',
+            work,
+            group,
+            planInputs,
+            promotionRead,
+            criterionPetition,
+            planningObservation,
+            reshape,
+            reshapeGate
+        }
+    };
+}
 
 interface HeldReshapeGate {
     readonly previous: TopologyReshapeGateState;

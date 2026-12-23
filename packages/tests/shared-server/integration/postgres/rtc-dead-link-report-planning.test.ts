@@ -26,6 +26,26 @@ describe('Postgres planning of a room with dead-link reports on two servers', ()
         });
     }, 15_000);
 
+    postgresIt('ends in the layout with the report that another server planned between two reads of a plan', async () => {
+        await withDeadLinkPostgresRoom(Date.now(), async (room) => {
+            const [first, second] = room.servers;
+            await planUnchangedRoom(room);
+            const hold = second.holdBetweenNextPlanReads();
+            const planWithEarlierRead = second.plan();
+            await hold.reached;
+
+            await first.report({ device: 'phone', reportId: toReportId(1) });
+            await first.plan();
+            const withReport = await room.readLayout();
+            hold.release();
+            await planWithEarlierRead;
+            await planLater(room);
+
+            expect(withReport.nextHopsBySessionId[room.session('bob')]).toEqual([room.session('carol')]);
+            expect(await room.readLayout()).toEqual(withReport);
+        });
+    }, 15_000);
+
     postgresIt('gives the links back at the end although that server wrote after the layout with the report', async () => {
         await withDeadLinkPostgresRoom(Date.now(), async (room) => {
             const [first, second] = room.servers;
@@ -67,6 +87,29 @@ describe('Postgres planning of a room with dead-link reports on two servers', ()
             const layout = await room.readLayout();
             expect(layout.version).toBe(8);
             expect(layout.nextHopsBySessionId[room.session('bob')]).toEqual([room.session('carol')]);
+        });
+    }, 15_000);
+
+    postgresIt('plans again without the dead link when a round-trip refresh had read the room before the report', async () => {
+        await withDeadLinkPostgresRoom(Date.now(), async (room) => {
+            const [first, second] = room.servers;
+            await room.enqueueMembershipPlan();
+            await planLater(room);
+            await room.storeNextLayout([['carol', 'phone'], ['carol', 'laptop'], ['carol', 'bob'], ['phone', 'laptop']]);
+            const withoutDeadLink = await room.readLayout();
+            await room.enqueueRttRefresh();
+            const hold = second.holdBeforeNextPlanWrite();
+            const refreshWithoutReport = second.plan();
+            await hold.reached;
+
+            await first.report({ device: 'phone', reportId: toReportId(1) });
+            await first.plan();
+            expect(await room.readLayout()).toEqual(withoutDeadLink);
+            hold.release();
+            await refreshWithoutReport;
+            await planLater(room);
+
+            expect((await room.readLayout()).nextHopsBySessionId[room.session('bob')]).toHaveLength(1);
         });
     }, 15_000);
 });
