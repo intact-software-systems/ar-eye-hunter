@@ -68,11 +68,23 @@ export interface ArenaMatchPlayerBaseline {
 }
 
 /**
- * The baseline of a player the arena did not hold when the match started. Its zeros stand in until the player's first
- * pose replaces it (`setAwaitedMatchBaseline`): a reloaded page counts from zero, a page that kept its scene does not.
+ * The baseline of a player the arena did not hold when the match started. Its zeros stand in until the player's page
+ * states its recent totals (`setAwaitedMatchBaseline`): a reloaded page counts from zero, a page that kept its
+ * scene does not, and either can earn points before its first pose arrives.
  */
 export interface ArenaMatchAwaitedBaseline extends ArenaMatchPlayerBaseline {
-    readonly startValues: 'awaiting-first-pose';
+    readonly startValues: 'awaiting-page';
+}
+
+/**
+ * What a player's own page counted from `agoMs` before the pose that carries it. An age, not a time, because the
+ * clocks of the page and the host need not agree.
+ */
+export interface ArenaRecentTotals {
+    readonly agoMs: number;
+    readonly score: number;
+    readonly kills: number;
+    readonly deaths: number;
 }
 
 export interface ArenaMatchStanding {

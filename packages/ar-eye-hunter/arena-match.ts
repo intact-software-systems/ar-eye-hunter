@@ -5,6 +5,7 @@ import {
     type ArenaMatchPlayerBaseline,
     type ArenaMatchStanding,
     type ArenaMatchState,
+    type ArenaRecentTotals,
     type ArenaSnapshot,
     type MatchStartedAccepted,
     type MatchStartIntent,
@@ -160,16 +161,32 @@ function isArenaMatchDuration(value: number): value is ArenaMatchDurationMs {
     return value === 60_000 || value === 180_000 || value === 300_000;
 }
 
-/** The start values move the arena to a new revision, so a later director prefers the arena that holds them. */
-export function setAwaitedMatchBaseline(state: ArenaSimulationState, player: PlayerArenaState): ArenaSimulationState {
+/**
+ * Measures an awaited player from what their page counted when the match started. The start values move the arena to a
+ * new revision, so a later director prefers the arena that holds them.
+ */
+export function setAwaitedMatchBaseline(
+    state: ArenaSimulationState,
+    player: PlayerArenaState,
+    recentTotals: readonly ArenaRecentTotals[]
+): ArenaSimulationState {
     const match = state.match;
     const awaited = match?.baseline[player.sessionId];
-    if (match?.status !== 'active' || !awaited || !isAwaitedBaseline(awaited)) {
+    if (match?.status !== 'active' || !awaited || !isAwaitedBaseline(awaited) || recentTotals.length === 0) {
         return state;
     }
+    const matchAgeMs = player.updatedAtEpochMs - match.startedAtEpochMs;
+    const atStart = recentTotals.findLast((totals) => totals.agoMs >= matchAgeMs) ?? recentTotals[0];
     const baseline = {
         ...match.baseline,
-        [player.sessionId]: toMatchPlayerBaseline(player, awaited.joinedOrder)
+        [player.sessionId]: {
+            sessionId: player.sessionId,
+            username: player.username,
+            score: round2(atStart.score),
+            kills: atStart.kills,
+            deaths: atStart.deaths,
+            joinedOrder: awaited.joinedOrder
+        }
     };
     return { ...state, revision: state.revision + 1, match: { ...match, baseline } };
 }
@@ -191,7 +208,7 @@ function toMatchPlayerBaseline(player: PlayerArenaState, joinedOrder: number): A
     };
 }
 
-function isAwaitedBaseline(
+export function isAwaitedBaseline(
     baseline: ArenaMatchPlayerBaseline | ArenaMatchAwaitedBaseline
 ): baseline is ArenaMatchAwaitedBaseline {
     return 'startValues' in baseline;

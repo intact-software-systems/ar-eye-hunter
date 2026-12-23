@@ -138,7 +138,7 @@ function startPreparedArenaMatch(
 
 /**
  * A player who reloads or leaves the room for a moment is out of the arena until their page's next pose. The room
- * already shows them present and ready, so the match starts without that pose and awaits their start values.
+ * already shows them present and ready, so the match starts without that pose and awaits their page's start values.
  */
 function toAwaitedBaselines(
     state: ArenaSimulationState,
@@ -152,7 +152,7 @@ function toAwaitedBaselines(
         kills: 0,
         deaths: 0,
         joinedOrder: firstJoinedOrder + index,
-        startValues: 'awaiting-first-pose'
+        startValues: 'awaiting-page'
     }]));
 }
 

@@ -35,6 +35,7 @@ import {
     type MobileControlSettings
 } from '../mobile-input.ts';
 import { ArenaModelView } from './arena-model-view.ts';
+import { ArenaRecentTotalsRecorder } from './arena-recent-totals.ts';
 import type {
     ArenaSceneClock,
     BabylonArenaProps,
@@ -84,6 +85,7 @@ export class ArenaSceneRuntime {
     readonly scene: Scene;
     readonly camera: FreeCamera;
     readonly simulation: ArenaSceneState;
+    readonly recentTotals = new ArenaRecentTotalsRecorder();
     readonly avatars = new Map<string, RemoteAvatar>();
     readonly targets = new Map<string, TargetAvatar>();
     readonly pickups = new Map<string, PickupAvatar>();

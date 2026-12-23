@@ -40,6 +40,16 @@ const identity = { completedGameId: 'first', settingsKey: 'duration:60000:0' };
 const aliceReady = { ...identity, kind: 'ready' as const, sessionId: 'alice', ready: true, participationKey: 'alice-member' };
 const bobReady = { ...aliceReady, sessionId: 'bob', participationKey: 'bob-member' };
 const start = { ...identity, kind: 'start' as const, sessionId: 'alice' };
+const bobTotals = { score: 1_400, kills: 4, deaths: 3 };
+const bobPose = {
+    sessionId: 'bob',
+    username: 'Bob',
+    color: '#ffffff',
+    position: [0, 1.72, 0] as const,
+    rotation: [0, 0, 0] as const,
+    seq: 1,
+    sentAtEpochMs: 63_000
+};
 
 function confirmedMatch() {
     const alice = applyArenaRematchCommand(completedMatch(), aliceReady, authority).right!;
@@ -97,33 +107,55 @@ describe('AR Eye play again together', () => {
     });
 
     it.each([
-        { path: 'reloaded page, which counts from zero', first: { score: 0, kills: 0, deaths: 0 } },
-        { path: 'page that kept its totals, such as a hidden tab', first: { score: 1_400, kills: 4, deaths: 3 } }
-    ])('ranks a player who was away at the start from the first pose of a $path', ({ first }) => {
+        { path: 'reloaded page, which counts from zero', atStart: { score: 0, kills: 0, deaths: 0 } },
+        { path: 'page that kept its totals, such as a hidden tab', atStart: { score: 1_400, kills: 4, deaths: 3 } }
+    ])('credits a player who was away at the start with all they earned since it, on a $path', ({ atStart }) => {
         const started = startWithout(['bob']);
         expect(started.match?.status).toBe('active');
-        const returned = withPose(started, { sessionId: 'bob', seq: 1, ...first });
-        const played = withPose(returned, {
-            sessionId: 'bob',
-            seq: 2,
-            score: first.score + 40,
-            kills: first.kills + 2,
-            deaths: first.deaths + 1
-        });
+        const totals = { score: atStart.score + 40, kills: atStart.kills + 2, deaths: atStart.deaths + 1 };
+        const unaware = withPose(started, { sessionId: 'bob', seq: 1, ...totals });
+        const played = withPose(unaware, { sessionId: 'bob', seq: 2, ...totals, atStart });
         expect(finishArenaMatchIfDue(played, 122_000).match?.results).toEqual([
             { sessionId: 'bob', username: 'Bob', scoreDelta: 40, killsDelta: 2, deathsDelta: 1, rank: 1 },
             { sessionId: 'alice', username: 'Alice', scoreDelta: 0, killsDelta: 0, deathsDelta: 0, rank: 2 }
         ]);
     });
 
-    it('credits nothing to a page that kept its totals and scores nothing', () => {
-        const returned = withPose(startWithout(['bob']), { sessionId: 'bob', seq: 1, score: 1_400, kills: 4, deaths: 3 });
+    it.each([
+        { page: 'states no totals', atStart: undefined },
+        { page: 'scores nothing after the start', atStart: { score: 1_400, kills: 4, deaths: 3 } }
+    ])('credits nothing to a page that kept its totals and $page', ({ atStart }) => {
+        const returned = withPose(startWithout(['bob']), { sessionId: 'bob', seq: 1, ...bobTotals, atStart });
         expect(finishArenaMatchIfDue(returned, 122_000).match?.results?.map((entry) => entry.scoreDelta)).toEqual([0, 0]);
     });
 
-    it('takes the start values of each of two absent players from their own first pose', () => {
-        const alice = withPose(startWithout(['alice', 'bob']), { sessionId: 'alice', seq: 1, score: 300, kills: 1, deaths: 0 });
-        const both = withPose(alice, { sessionId: 'bob', seq: 1, score: 1_400, kills: 4, deaths: 3 });
+    it.each([
+        { totals: 'the last ones from before the start', agesMs: [4_000, 1_500, 500], scoreDelta: 30 },
+        { totals: 'those from exactly the start', agesMs: [4_000, 1_000, 500], scoreDelta: 30 },
+        { totals: 'the oldest, when the page remembers none from before the start', agesMs: [900, 600, 300], scoreDelta: 40 }
+    ])('measures an absent player from $totals', ({ agesMs, scoreDelta }) => {
+        const started = startWithout(['bob']);
+        const recentTotals = [0, 10, 40].map((score, index) => ({ agoMs: agesMs[index], score, kills: 0, deaths: 0 }));
+        const pose = { ...bobPose, score: 40, recentTotals };
+        const returned = upsertPlayerPose(started, pose, started.match!.startedAtEpochMs + 1_000);
+        expect(finishArenaMatchIfDue(returned, 122_000).match?.results?.[0]).toMatchObject({ sessionId: 'bob', scoreDelta });
+    });
+
+    it('keeps the start values of a player who was in the arena when their page states others', () => {
+        const stated = withPose(startWithout([]), { sessionId: 'bob', seq: 2, score: 60, kills: 0, deaths: 0, atStart: { score: 0, kills: 0, deaths: 0 } });
+        expect(finishArenaMatchIfDue(stated, 122_000).match?.results?.[0]).toMatchObject({ sessionId: 'bob', scoreDelta: 40 });
+    });
+
+    it('takes the start values of each of two absent players from their own page', () => {
+        const alice = withPose(startWithout(['alice', 'bob']), {
+            sessionId: 'alice',
+            seq: 1,
+            score: 300,
+            kills: 1,
+            deaths: 0,
+            atStart: { score: 300, kills: 1, deaths: 0 }
+        });
+        const both = withPose(alice, { sessionId: 'bob', seq: 1, ...bobTotals, atStart: bobTotals });
         const played = withPose(both, { sessionId: 'alice', seq: 2, score: 310, kills: 1, deaths: 0 });
         expect(finishArenaMatchIfDue(played, 122_000).match?.results).toMatchObject([
             { sessionId: 'alice', scoreDelta: 10, killsDelta: 0 },
@@ -133,12 +165,13 @@ describe('AR Eye play again together', () => {
 
     it('makes the arena that holds the start values the newest one, so a new director keeps them', () => {
         const started = startWithout(['bob']);
-        const returned = withPose(started, { sessionId: 'bob', seq: 1, score: 1_400, kills: 4, deaths: 3 });
+        const returned = withPose(started, { sessionId: 'bob', seq: 1, ...bobTotals, atStart: bobTotals });
         const answer = toArenaSnapshot(returned, 'room', 63_000);
         const held = toArenaSnapshot(started, 'room', 63_000);
         expect(resolveNewestArenaAnswer(held, new Map([['carol', answer]]))).toBe('carol');
-        const later = withPose(returned, { sessionId: 'bob', seq: 2, score: 1_440, kills: 4, deaths: 3 });
+        const later = withPose(returned, { sessionId: 'bob', seq: 2, ...bobTotals, score: 1_440, atStart: { ...bobTotals, score: 1_420 } });
         expect(later.revision).toBe(returned.revision);
+        expect(finishArenaMatchIfDue(later, 122_000).match?.results?.[0]).toMatchObject({ sessionId: 'bob', scoreDelta: 40 });
     });
 
     it('credits nothing to a player whose start values are still awaited when the arena holds them again', () => {
@@ -149,9 +182,10 @@ describe('AR Eye play again together', () => {
         ]);
     });
 
-    it('ranks an absent player after the players present at the start on a tie, before and after their first pose', () => {
+    it('ranks an absent player after the players present at the start on a tie, before and after their start values', () => {
         const started = startWithout(['alice']);
-        const returned = withPose(started, { sessionId: 'alice', seq: 1, score: 300, kills: 1, deaths: 0 });
+        const totals = { score: 300, kills: 1, deaths: 0 };
+        const returned = withPose(started, { sessionId: 'alice', seq: 1, ...totals, atStart: totals });
         for (const state of [started, returned]) {
             expect(finishArenaMatchIfDue(state, 122_000).match?.results?.map((entry) => entry.sessionId)).toEqual(['bob', 'alice']);
         }
@@ -159,12 +193,12 @@ describe('AR Eye play again together', () => {
 
     it('leaves a completed match as it is when the awaited player returns after it', () => {
         const completed = finishArenaMatchIfDue(startWithout(['bob']), 122_000);
-        const returned = withPose(completed, { sessionId: 'bob', seq: 1, score: 1_400, kills: 4, deaths: 3 });
+        const returned = withPose(completed, { sessionId: 'bob', seq: 1, ...bobTotals, atStart: bobTotals });
         expect(returned.match).toBe(completed.match);
         expect(returned.revision).toBe(completed.revision);
     });
 
-    it('keeps a player who never sends a pose in the standings by name, and in the next preparation', () => {
+    it('keeps a player who never returns in the standings by name, and in the next preparation', () => {
         const completed = finishArenaMatchIfDue(startWithout(['bob']), 122_000);
         expect(completed.match?.results).toEqual([
             { sessionId: 'alice', username: 'Alice', scoreDelta: 0, killsDelta: 0, deathsDelta: 0, rank: 1 },
@@ -191,6 +225,8 @@ interface PoseTotals {
     readonly score: number;
     readonly kills: number;
     readonly deaths: number;
+    /** What the player's page states their totals were when the match started. */
+    readonly atStart?: Readonly<{ score: number; kills: number; deaths: number; }>;
 }
 
 function withPose(state: ArenaSimulationState, totals: PoseTotals): ArenaSimulationState {
@@ -203,6 +239,7 @@ function withPose(state: ArenaSimulationState, totals: PoseTotals): ArenaSimulat
         vitals: { ...createInitialVitalsState(), kills: totals.kills, deaths: totals.deaths },
         loadout: createInitialLoadoutState(),
         score: totals.score,
+        recentTotals: totals.atStart && [{ agoMs: 63_000 - state.match!.startedAtEpochMs, ...totals.atStart }],
         seq: totals.seq,
         sentAtEpochMs: 63_000
     }, 63_000);

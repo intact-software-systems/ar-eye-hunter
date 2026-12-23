@@ -23,6 +23,7 @@ import type { ArenaDirectorRelease } from './match/hand-over-arena-director.ts';
 import type {
     ArenaEvent,
     ArenaMatchDurationMs,
+    ArenaRecentTotals,
     ArenaSnapshot,
     PickupAccepted,
     PickupIntent,
@@ -206,7 +207,10 @@ export interface ArenaConnection {
     refreshDiagnostics(options?: ArenaDiagnosticsRefreshOptions): Promise<void>;
     requestArenaSync(): Promise<void>;
     dismissPresenceNotice(id: string): void;
-    sendPose(pose: Omit<PlayerPose, 'sessionId' | 'username' | 'color'>): void;
+    sendPose(
+        pose: Omit<PlayerPose, 'sessionId' | 'username' | 'color'>,
+        recentTotals?: readonly ArenaRecentTotals[]
+    ): void;
     sendShot(
         shot: Omit<ShotIntent, 'sessionId' | 'username' | 'color'>,
         accepted: ShotAccepted

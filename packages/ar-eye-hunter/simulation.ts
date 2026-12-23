@@ -3,6 +3,7 @@ import {
     GAME_PROTOCOL,
     type ArenaEvent,
     type ArenaPickupState,
+    type ArenaRecentTotals,
     type ArenaSnapshot,
     type EyeAttackAccepted,
     type EyeAttackCue,
@@ -239,6 +240,7 @@ export function upsertPlayerPose(
         loadout?: PlayerLoadoutState;
         seq: number;
         sentAtEpochMs: number;
+        recentTotals?: readonly ArenaRecentTotals[];
     }>,
     nowEpochMs: number
 ): ArenaSimulationState {
@@ -259,7 +261,7 @@ export function upsertPlayerPose(
         updatedAtEpochMs: nowEpochMs
     };
     return {
-        ...setAwaitedMatchBaseline(state, player),
+        ...setAwaitedMatchBaseline(state, player, pose.recentTotals ?? []),
         players: [
             ...state.players.filter((candidate) => candidate.sessionId !== pose.sessionId),
             player

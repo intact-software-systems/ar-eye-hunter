@@ -8120,13 +8120,29 @@ Card G, a dead tab's message, asked on its own after the six:
 - Reason for the amendment: a reloaded page counts from zero, but a page that left the arena without
   reloading keeps its totals. With #1246 a hidden tab returns that way: in 2 of 2 browser runs a
   guest who scored nothing was credited with 1,400 old points and the win. Points earned between the
-  start and the first accepted pose do not count.
+  start and the first accepted pose did not count (changed on 2026-12-23, below).
+- Amended 2026-12-23 by the coordinating session, under the same delegation: the first pose no
+  longer sets the start values. While the running match awaits them, the player's page adds its
+  totals of the last 30 seconds to its position messages, each with its age, and the host takes the
+  totals from the match start by its own clock. Points earned before the first accepted pose count.
+  A player whose page never states them finishes with zero. Only the host receives the totals.
+- Known limits of that amendment: a page remembers 30 seconds of scoring, and a longer gap counts
+  from the oldest totals it still has. The ages count from the sending, so points earned within the
+  message's delay before the start are credited too. If the host changes while a player is awaited,
+  a difference between the two hosts' clocks shifts the start by as much, as it already shifts the
+  match's end.
+- Reason for that amendment: with the first pose as the start value and #1248 merged, a reloaded
+  guest who scored about 3 seconds after the start finished with zero in 6 of 12 browser rounds.
+  The page does not work out the start itself: it restamps snapshots with its own clock and can
+  learn of the match from a message without a send time, and the clocks of two devices can differ.
 - Only a player the arena did not hold at the start carries the mark (`ArenaMatchAwaitedBaseline`). A
   field on every entry would change the tournament match that `decodeTournamentArenaCheckpoint`
   compares exactly with a stored one. A page of an earlier version ignores the mark and, as host,
   measures such a player from zero.
 - Code and tests: `startPreparedArenaMatch` in `packages/ar-eye-hunter/arena-rematch.ts`,
   `setAwaitedMatchBaseline` in `packages/ar-eye-hunter/arena-match.ts` and its call in
-  `upsertPlayerPose`; `packages/tests/ar-eye-hunter-v1/arena-rematch.test.ts`.
+  `upsertPlayerPose`; `apps/ar-eye-hunter-v1/src/game/scene/arena-recent-totals.ts` and
+  `publishLocalPose` in `arena-scene-step.ts` beside it;
+  `packages/tests/ar-eye-hunter-v1/arena-rematch.test.ts` and `arena-frame-publication.test.ts`.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
-  relayed by it; the amendment, that session's message of the same day.
+  relayed by it; the amendments, that session's messages of 2026-12-22 and 2026-12-23.
