@@ -25,7 +25,12 @@ vi.mock('@shared-web/browser/rallar.ts', async () => {
         groupId: 'arena-1',
         sessionIds: ['local', 'peer-a']
     });
-    return { rallar: { rooms: { state: () => ({ currentRoom }) } } };
+    return {
+        rallar: {
+            rooms: { state: () => ({ currentRoom }) },
+            deadlineAfter: (durationMs: number) => NOW_EPOCH_MS + durationMs
+        }
+    };
 });
 
 /** Before the room fixture's sessions expire at 60,000. */

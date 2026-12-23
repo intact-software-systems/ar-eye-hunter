@@ -7,6 +7,7 @@ import {
     it,
     vi
 } from 'vitest';
+import { compareTestDeadline } from '../shared-web/compare-test-deadline.ts';
 import {
     arenaRoomRef,
     ArenaRuntimeTestHarness,
@@ -421,7 +422,7 @@ function createScene(): ArenaSceneRuntime {
         props: { current: frameProps() },
         mobileSettings: createDefaultMobileControlSettings(),
         audioSettings: createDefaultArenaAudioSettings(),
-        clock: { nowEpochMs: () => now, nowMonotonicMs: () => now }
+        clock: { nowEpochMs: () => now, nowMonotonicMs: () => now, compareDeadline: compareTestDeadline(() => now) }
     });
     mounted = { runtime, engine };
     return runtime;
@@ -535,7 +536,7 @@ function frameProps(): BabylonArenaProps {
             epoch: 1,
             local: current.directorStatus.isDirector,
             fresh: true,
-            freshUntilEpochMs: Infinity
+            freshUntilEpochMs: 4_000_000_000_000
         },
         linkState: current.linkState,
         presenceNotices: [],

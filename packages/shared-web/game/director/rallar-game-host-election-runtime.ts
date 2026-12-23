@@ -9,7 +9,7 @@ import {
 import type { RallarGameMatchConfig, RallarGameTypeIds } from '../match/rallar-game-match-contracts.ts';
 import type { RallarGameMatchRoutingRuntime } from '../match/rallar-game-match-routing-runtime.ts';
 import type { RallarGameMatchStatusRuntime } from '../match/rallar-game-match-status-runtime.ts';
-import { readRallarGameSessionRole } from '../match/rallar-game-participation.ts';
+import { isRallarGamePlayer, readRallarGameTargetParticipation } from '../match/rallar-game-participation.ts';
 import { RALLAR_GAME_STOPPED_SEND_RESULT } from '../transport/rallar-game-send-refusals.ts';
 import type { RallarGameSendResult } from '../transport/rallar-game-send-result.ts';
 import {
@@ -68,10 +68,12 @@ export class RallarGameHostElectionRuntime<TInput, TIntent, TSnapshot, TEvent, T
         }
 
         return electRallarGameHost({
-            peerIds: peerIds.filter((peerId) => {
-                const role = readRallarGameSessionRole(roomState, peerId, this.input.readRoomTarget());
-                return role !== undefined && role !== 'spectator';
-            }),
+            // While the page holds no server time no peer is a proven player, so the election names no host.
+            peerIds: peerIds.filter((peerId) =>
+                isRallarGamePlayer(
+                    readRallarGameTargetParticipation(this.input.config.rallar, peerId, this.input.readRoomTarget())
+                )
+            ),
             capabilities,
             capabilityTtlMs: this.capabilityTtlMs,
             scoreHost: this.input.config.scoreHost ?? scoreRallarGameHostCapability

@@ -1,6 +1,6 @@
 import type { RallarDirectorStatus } from '@shared-web/browser/rallar.ts';
 import { RALLAR_GAME_SNAPSHOT_REQUEST_TYPE_ID } from '@shared/rallar-game/snapshot-request.ts';
-import { readRallarGameSessionRole } from './match/rallar-game-participation.ts';
+import { isRallarGamePlayer, readRallarGameTargetParticipation } from './match/rallar-game-participation.ts';
 import type { RallarGameSendResult } from './transport/rallar-game-send-result.ts';
 
 import { RallarGameDirectorAppointmentRuntime } from './director/rallar-game-director-appointment-runtime.ts';
@@ -263,17 +263,17 @@ class RallarGameMatchRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence, TLiv
         if (this.status.isStopped) {
             return action();
         }
-        const role = readRallarGameSessionRole(
-            this.config.rallar.rooms.state(),
+        const participation = readRallarGameTargetParticipation(
+            this.config.rallar,
             this.readLocalPeerId(),
             this.readRoomTarget()
         );
-        if (role === undefined) {
+        if (participation.status !== 'present') {
             return Promise.resolve({ status: 'not-ready', reason: 'Current room participation is not confirmed.' });
         }
-        return role === 'spectator'
-            ? Promise.resolve({ status: 'skipped', reason: 'Spectators cannot change the game.' })
-            : action();
+        return isRallarGamePlayer(participation)
+            ? action()
+            : Promise.resolve({ status: 'skipped', reason: 'Spectators cannot change the game.' });
     }
 
     private readDirectorStatus(): RallarDirectorStatus {

@@ -5,6 +5,7 @@ import {
     hydrateArenaSnapshot,
     stepArenaDirectorState
 } from '@ar-eye-hunter/simulation.ts';
+import type { ArenaSceneClock } from './arena-scene-contracts.ts';
 
 export namespace ArenaSceneState {
     /** Synchronously commits only against the exact current predecessor; false has no publication effects. */
@@ -26,14 +27,16 @@ export namespace ArenaSceneState {
 /** Owns accepted room state separately from the renderer's speculative state. */
 export class ArenaSceneState {
     private readonly initial: ArenaSimulationState;
+    private readonly clock: Pick<ArenaSceneClock, 'compareDeadline'>;
     private simulation: ArenaSimulationState;
     private observed: ArenaSnapshot | undefined;
     private published: ArenaSnapshot | undefined;
     private authority: ArenaSceneState.Authority | undefined;
     private readonly representedEvents = new Set<string>();
 
-    constructor(initial: ArenaSimulationState) {
+    constructor(initial: ArenaSimulationState, clock: Pick<ArenaSceneClock, 'compareDeadline'>) {
         this.initial = initial;
+        this.clock = clock;
         this.simulation = initial;
     }
 
@@ -57,9 +60,9 @@ export class ArenaSceneState {
         return this.published ?? this.observed;
     }
 
-    canPublish(nowEpochMs: number): boolean {
+    canPublish(): boolean {
         return this.authority?.roomId !== undefined && this.authority.local && this.authority.fresh &&
-            nowEpochMs <= this.authority.freshUntilEpochMs;
+            this.clock.compareDeadline(this.authority.freshUntilEpochMs) === 'before';
     }
 
     reconcile(observation: ArenaSceneState.Observation): boolean {
@@ -89,7 +92,7 @@ export class ArenaSceneState {
     }
 
     advance(nowEpochMs: number): void {
-        if (this.authority?.roomId === undefined || this.canPublish(nowEpochMs)) {
+        if (this.authority?.roomId === undefined || this.canPublish()) {
             this.simulation = stepArenaDirectorState(this.simulation, nowEpochMs);
         }
     }

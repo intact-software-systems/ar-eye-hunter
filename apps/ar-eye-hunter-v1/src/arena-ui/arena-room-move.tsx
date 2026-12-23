@@ -36,6 +36,7 @@ export function ArenaRoomMove({ arena, party }: ArenaRoomMoveProps) {
             destinations={arena.openRooms}
             connected={arena.connectionState === 'connected'}
             blockedReason={toMoveBlocker(arena)}
+            serverClock={rallar}
         />
     );
 }
