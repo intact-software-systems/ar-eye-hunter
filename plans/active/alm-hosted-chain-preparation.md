@@ -49,7 +49,7 @@ secrets ... a separate follow-up PR").
 
 | Workflow                                               | Where it reads them                                                                          |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| `hetzner-distributed-recipe-runner.yml` (job `run`)    | key and known hosts `:370-378`; host and user `:390-412`, `:526-544`, `:754-788`, `:937-941` |
+| `hetzner-distributed-recipe-runner.yml` (job `run`)    | key and known hosts `:370-378`; host and user `:390-412`, `:526-544`, `:758-792`, `:975-979` |
 | `hetzner-headless-browsers.yml` (job `manage`)         | `:180-213`, `:368-383`                                                                       |
 | `deploy-hetzner-controller.yml` (job `deploy`)         | `:114-129`, `:149-338`                                                                       |
 | `github-free-distributed-recipe.yml` (job `mixed-rtc`) | `:237-253`; its `prepare-hetzner` and `operator` jobs call the runner                        |
@@ -67,7 +67,7 @@ every workflow above that is taught to use it.
 - No workflow sets `RALLAR_CONTROLLER_ROLE`, so every script runs as `api` (`rallar-controller-role.sh:54`).
 - The runner's one SSH session mixes work that belongs on the api host (the rollout `08`, reading
   `/etc/rallar/api-v1.env` at `:583-595`, the journal export `17` at `:694-699`) with worker work (`09` and `10` at
-  `:719-734`, and the `Stop headless browsers` step at `:933-944`). Moving the workers means splitting those steps
+  `:723-738`, and the `Stop headless browsers` step at `:971-980`). Moving the workers means splitting those steps
   over two hosts and copying the scripts and the run environment to the second (`:386-412`, `:522-531`).
 - The control host needs its own rollout at the run's ref, as role `control`, before a worker can start there:
   `09` needs a checkout that holds `apps/rallar-black-box` (`:229-232`), and `08` updates the checkout and runs
@@ -481,7 +481,7 @@ server and the distributed-artifact analysis for the figure's name found nothing
 | Risk                                                           | Guard that exists                                                                 | Gap                                                                                                                                                                  |
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A Hetzner server created and left running                      | Nothing creates one                                                               | None                                                                                                                                                                 |
-| The worker service left running on the host                    | The `Stop headless browsers` step (runner `:933`), `stop_after_run` on by default | It keys on an output written after the SSH step returns, so a cancel mid-step may skip it (not verified). Not on the rung's path: `hetzner-control` starts no worker |
+| The worker service left running on the host                    | The `Stop headless browsers` step (runner `:971`), `stop_after_run` on by default | It keys on an output written after the SSH step returns, so a cancel mid-step may skip it (not verified). Not on the rung's path: `hetzner-control` starts no worker |
 | An API replica left stopped by fault 1                         | None: the step does not exist                                                     | The design's trap and `always()` step (4.3); units are `Restart=always` only after a crash                                                                           |
 | The API left on a branch's build after a rollout               | A selected `main` push rolls `main` out again                                     | An unselected push does not; dispatch the rung at `main` only                                                                                                        |
 | `server_timing` or topology keys left in the API's environment | The next runner rollout that passes them empty removes them (`08:278-281`)        | Nothing restores them on its own; manifests 07 and 09 set `MESH_MIN_SIZE=51`, the rung's entry sets none                                                             |
@@ -659,12 +659,13 @@ fails at the owner's config assert until a clearing rollout, as designed.
 Found by the review of 11.2 against the campaign document's section 2.4:
 
 - No hosted step computed the family's figures record. Built since, not run hosted: 11.10.
-- The hosted control server keeps the last 2,000 events (`02-deploy-controller.sh:238-239`); a rung run logs at
-  least 8,400 arrivals. Duplicates, and the socket-drop events fault 1's rule needs, cannot be read from a hosted
-  run as it is. Not verified: whether the exported `events.jsonl` is trimmed as the in-memory list is.
+- Not a gap after all: the hosted control server keeps the last 2,000 events in memory
+  (`02-deploy-controller.sh:238-239`), but the exported `events.jsonl` is its recorder's file, whole
+  (`control-artifact-recorder.ts`, `response`). It drops rows only when more than 160 MB wait to be written. Read, not
+  run hosted.
 - Clock skew alone no longer fails a run (11.6). What still can: a clock that steps during the window, an agent that
-  gets no usable reading of the API's clock, and a clock 5 s or more ahead of the API's, which makes the product
-  itself send nothing over RTC (11.6).
+  gets no usable reading of the API's clock. A clock 5 s or more ahead made the product itself send nothing over RTC;
+  #1249 changed that (D1166).
 - Nothing gated M2's "every admitted frame arrives, once" over RTC: the manifests pass a subscriber with 570 of 600,
   in steady state and under loss. The judge of 11.10 holds it, under D1181.
 - Fault 1: manifests 26 and 28 unchanged do not judge it. The delivery gate can pass a run that lost frames and
@@ -686,8 +687,8 @@ window.
    the clocks cause. What remains is in 11.8: overtaken frames, which the judge lists apart (D1181), and two
    platform gaps when layout changes come close together (11.9), which are with the maintainer.
 2. The judge step is built (11.10), and so is the log setting with which a subscriber's page can prove a skip
-   (`subscriberAlmDiagnostics: 'admissions'`). Open: the setting's load on the pages, and the event retention the judge
-   needs. Until manifests 26 to 31 switch the setting on, every overtaken frame there fails the run.
+   (`subscriberAlmDiagnostics: 'admissions'`). Open: the setting's load on the pages. Until
+   manifests 26 to 31 switch it on, every overtaken frame there fails the run.
 3. Fault 1: first the ruling that 11.11 needs, then a point variant whose gates fit the ruling, the hook in `14` timed from the window, the workflow's
    `always()` restart step, the judge's pass, fail or void.
 4. The recorders of section 6 (replica memory, store row counts).
@@ -729,10 +730,10 @@ API, and whether the replicas answer from one clock.
 lifetime or more sends and forwards nothing over RTC. Read: the deadline is set on the server's clock
 (`browser-rallar-message-sender.ts:301`) and checked against `Date.now` (`qrtc-data-channel.ts:238`, `:1225`). Ran:
 with a 5 s lifetime a publisher 4 s ahead reached every subscriber and one 5 s ahead reached none; the data channel
-alone answers `expired` at 5 s ahead and not at 4. Not verified: that checking on the server's clock mends it. It
-has its own session.
+alone answers `expired` at 5 s ahead and not at 4. Fixed since on `main`
+by #1249, which judges the deadline by the server's clock (D1166); this case was not run again here.
 
-### 11.7 Frames lost at a layout re-plan (cause found; a platform defect, not changed here)
+### 11.7 Frames lost at a layout re-plan (cause found; fixed on `main` by #1249)
 
 Found in the skewed run of 11.6: frame 312 (sent at 156.89 s) did not reach two subscribers and frame 313 (157.42 s)
 did not reach four, 6 of 8,400 deliveries, as layout version 5 was announced from 156.76 s. The publisher admitted
@@ -805,8 +806,7 @@ loss, traced in 11.9.
 edge still forwards. Two readings of 13.2 s are one connection's two ends, opened in 0.4 s by the next layout and timed
 from the previous one. Loopback only: a hosted network was not measured.
 
-**The bundle budget.** This branch and #1249 each set the headless budget to 487 KiB. Together they measure 487.23, so
-the test fails on the merge: whichever merges second raises it to 488.
+**The bundle budget.** The headless budget is 490 KiB, the figure #1248 and #1262 also set.
 
 Not verified: how often a refinement happens in a real room; any of this on hosted machines.
 
@@ -850,8 +850,8 @@ runs with changes 9 s apart, one loss of this kind was seen, where an RTT refine
 
 Both gaps were known as text: the first was accepted as a stated limit on 2026-12-02 (D907, R11), and D648 keeps the
 history "only for the identity the newest record names". Fixes for both are built on a local branch that is not pushed;
-the maintainer has not ruled. The table above leaves out frames that reached nobody. Recounted by the judge of 11.10,
-with #1249: neither fix lost 27 of 4,984 deliveries in 4 runs, the second gap's trial fix alone 56 of 10,066 in 8, both
+the maintainer has not ruled. The table above counts skips as lost and leaves out frames that reached nobody. Recounted by the judge
+of 11.10, which lists proven skips apart, with #1249: neither fix lost 27 of 4,984 deliveries in 4 runs, the second gap's trial fix alone 56 of 10,066 in 8, both
 trial fixes 17 of 10,010 in 8. Of these, 42 and 14 were frames sent while the publisher's page held no layout: over
 `rtc` alone an unreceipted send is not held then (D96), and its handle ends `failed`, `unroutable`/`no-route` (ran on
 the real admission path).
@@ -867,7 +867,7 @@ downloaded artifacts and writes a verdict beside them. The hosted recipe runner'
 - A run that has not ended, a cut event log or a row that cannot be read gives no verdict, never a pass.
 - A publisher that admitted nothing, or whose every frame the fault dropped, fails.
 
-Ran over 130 recorded local runs: 59 passed, 61 failed, 10 unusable. No hosted run, and no workflow run, has used it.
+Ran over 157 recorded local runs, many made to fail: 67 passed, 73 failed, 17 unusable (unfinished, or without results). No hosted run, and no workflow run, has used it.
 
 ### 11.11 One of three API processes ends: a clean stop loses frames, a kill does not
 

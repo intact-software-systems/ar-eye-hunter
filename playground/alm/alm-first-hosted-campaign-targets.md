@@ -250,4 +250,4 @@ From D642 and the addendum's "After Slice 9":
   unconditional mesh rebuild; both skip #810's churn gate.
 - Run 09's full coverage: the recorded events cover 22 agents.
 - Closed locally: a browser-level reproduction of the re-plan loss, with its cause (a page's clock ahead of the API's).
-  Open: its fix, and whether the hosted losses had this cause.
+  Its fix is on `main` (#1249). Open: whether the hosted losses had this cause.
