@@ -10768,6 +10768,21 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: none changed. The [limits page](../../rallar-alm-limits.md) states them.
 - Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; #1309, #1311.
 
+### D1286
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1248, whose last point this rules; D1157, which asks for the ruling.
+- Question: as the coordinating session showed it on a question card: "On a very busy page, the last value of a live stream (such as a position) can expire before it's sent, if nothing follows it. The other player then never gets it, and nobody is told. What should ALM 1.0 do? This was tested, 20 stops per case. On a page that isn't busy, all 20 last values arrived in every case. On a busy page with two values close together, only 3 of 20 arrived over a direct connection and 0 of 20 through the server. In 27 real endings in AR Eye, Dropworks and Grumpy Town (a death, a dropped piece, a player who stops), no final state was lost."
+- Options, word for word, in the order shown:
+  - "State it as a limit (Recommended)": "Nothing is built. The documentation says that an app should send a final state that matters in another way too, as AR Eye and Dropworks already do. The figures are in issue #1311. A longer lifetime was tested and isn't a cure: 3 of 20 were still lost, and the rest came over 3 seconds late."
+  - "Design a repair first": "A session designs and measures a timer that sends the waiting value in time, and I ask you again with figures. ALM 1.0 would wait for that. Its size and side effects aren't known yet."
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "State it as a limit (Recommended)". No criterion's wording changes.
+- Reason, as the chosen option gives it: the option's own text above.
+- Evidence: [#1311](https://github.com/intact-software-systems/ar-eye-hunter/issues/1311), item 7, on `main` at `be993c781`; run by another session, not repeated here.
+- Code and tests: none changed. The [limits page](../../rallar-alm-limits.md) states it.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; #1309, #1311.
+
 ### D1242
 
 - Date: 2026-12-23
