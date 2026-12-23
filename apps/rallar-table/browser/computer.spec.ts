@@ -4,8 +4,8 @@ import {
     type Page
 } from '@playwright/test';
 
-import type { Position } from '../src/checkers/checkers.ts';
 import type { SearchRequest } from '../src/computer-match.tsx';
+import type { TurnState } from '../src/table-match.ts';
 import { checkersTitle } from './players.ts';
 
 test('play by keyboard, recover the board, resign and swap sides', async ({ page }) => {
@@ -101,7 +101,54 @@ for (
     });
 }
 
+async function openGo(page: Page) {
+    await page.goto('/');
+    await page.getByRole('button', { name: /9×9 Go/ }).click();
+    await page.getByRole('button', { name: /Start game/ }).click();
+    await page.getByLabel('E5, empty').click();
+}
+
+test('a loaded Go opponent keeps playing when Wi-Fi drops between turns', async ({ page }) => {
+    await openGo(page);
+    await expect(page.getByRole('listitem')).toHaveCount(2);
+    await page.context().setOffline(true);
+    await page.getByRole('button', { name: 'Pass' }).click();
+    await expect(page.getByRole('listitem')).toHaveCount(4, { timeout: 3000 });
+    await expect(page.getByText('Your turn')).toBeVisible();
+});
+
+test('a silent Go worker is replaced and the computer finishes the same turn', async ({ page }) => {
+    await page.clock.install();
+    await holdWorkerRequests(page, 1);
+    await openGo(page);
+    await expect(page.locator('body')).toHaveAttribute('data-held-worker', '1');
+    await page.clock.fastForward(10_000);
+    await expect(page.getByText('Your turn')).toBeVisible({ timeout: 3000 });
+    await expect(page.getByRole('listitem')).toHaveCount(2);
+    await expect(page.getByLabel('E5, Black')).toBeVisible();
+});
+
+test('two silent searches offer a retry without accepting a late computer move', async ({ page }) => {
+    await page.clock.install();
+    await holdWorkerRequests(page, 2);
+    await page.goto('/');
+    await page.getByRole('button', { name: checkersTitle }).click();
+    await page.getByRole('button', { name: 'Ivory' }).click();
+    await page.getByRole('button', { name: /Start game/ }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-held-worker', '1');
+    await page.clock.fastForward(10_000);
+    await expect(page.getByRole('status')).toContainText('Retrying computer move…', { timeout: 2000 });
+    await page.evaluate(() => window.dispatchEvent(new Event('late-opening-1')));
+    await page.clock.fastForward(10_000);
+    await expect(page.getByText('Search interrupted')).toBeVisible();
+    await expect(page.getByRole('listitem')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.getByText('Your turn')).toBeVisible();
+    await expect(page.getByRole('listitem')).toHaveCount(1);
+});
+
 test('retry a failed search and ignore a queued worker error after rematch', async ({ page }) => {
+    await page.clock.install();
     await holdWorkerRequests(page, 2);
     await page.goto('/');
     await page.getByRole('button', { name: checkersTitle }).click();
@@ -121,6 +168,7 @@ test('retry a failed search and ignore a queued worker error after rematch', asy
     await expect(page.getByRole('listitem')).toHaveCount(1);
     await expect(page.getByText('Your turn')).toBeVisible();
     await page.evaluate(() => window.dispatchEvent(new Event('worker-error-2')));
+    await page.clock.fastForward(30_000);
     await expect(page.getByText('Your turn')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
 });
@@ -132,12 +180,22 @@ async function holdWorkerRequests(page: Page, count: number) {
         window.Worker = class extends NativeWorker {
             readonly sequence = ++created;
 
-            override postMessage(message: SearchRequest<Position>) {
+            override postMessage(message: SearchRequest<TurnState<number>>) {
                 if (this.sequence > count) {
                     super.postMessage(message);
                     return;
                 }
                 const queuedError = this.onerror;
+                const queuedMove = this.onmessage;
+                window.addEventListener('late-opening-' + this.sequence, () => {
+                    const data = {
+                        id: message.id,
+                        revision: message.revision,
+                        seat: message.position.side,
+                        action: ['a3', 'b4']
+                    };
+                    queuedMove?.call(this, new MessageEvent('message', { data }));
+                }, { once: true });
                 window.addEventListener('worker-error-' + this.sequence, () => {
                     queuedError?.call(this, new ErrorEvent('error'));
                 }, { once: true });
