@@ -22,9 +22,7 @@ roomBrowserTest(
         roomBrowserTest.setTimeout(180_000);
         await setDeviceClockAhead(host, -61_000);
         await setDeviceClockAhead(guest, 20_000);
-        await beginExpedition(host, guest);
-        await expect(host.getByRole('button', { name: 'Submit Plan' })).toBeVisible();
-        const startedAtMs = performance.now();
+        const startedAtMs = await beginExpedition(host, guest);
 
         const ends = await Promise.all([host, guest].map(async (page) => {
             const review = page.getByRole('region', { name: 'Round review', exact: true });
@@ -42,7 +40,8 @@ roomBrowserTest(
     }
 );
 
-async function beginExpedition(host: Page, guest: Page): Promise<void> {
+/** Returns when the Keeper started the expedition, so a page slow to show the round does not shift its start. */
+async function beginExpedition(host: Page, guest: Page): Promise<number> {
     await registerRelicHunter(host, 'clock-keeper');
     await host.getByRole('button', { name: 'New unlisted room', exact: true }).click();
     await waitForExpeditionScene(host);
@@ -52,7 +51,9 @@ async function beginExpedition(host: Page, guest: Page): Promise<void> {
     await guest.getByRole('button', { name: 'Enter room', exact: true }).click();
     await waitForExpeditionScene(guest);
     await joinRelicHuntersWithKeeper(host, guest);
+    const startedAtMs = performance.now();
     await host.locator('.lobby-begin-btn').click();
+    return startedAtMs;
 }
 
 function readRoomId(link: string): string {
