@@ -997,11 +997,13 @@ who looks for it finds where it went.
 Each line names the open pull request and the entries on this page it changes. None of them is on
 `main`.
 
+- #1227 corrects the claim-renewal entry under [Delivery and repeats](#delivery-and-repeats), whose
+  second run of a claim held past the 60 s ceiling is marked "(not measured)".
 - #1234 adds six entries under [Delivery and repeats](#delivery-and-repeats): the delay before a
   logged-out session's socket on another API process is closed, what that socket carries meanwhile,
   a logout row that never reaches the socket's process, the close that arrives without the logout
   frame, a page logged out from outside its browser, and a repeated logout.
-- #1237 changes the claim-renewal entry under [Delivery and repeats](#delivery-and-repeats).
+- #1237 changes the claim-renewal entry too.
 - #1229's ownership view, not built yet, is to remove the entry under [Carriers](#carriers) on a
   signal that reaches every socket of one session.
 
