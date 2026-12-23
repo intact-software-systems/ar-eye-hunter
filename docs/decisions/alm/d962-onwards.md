@@ -7508,6 +7508,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 - As built, the countdown, the automatic plan, the round's repair and the button share one reading,
   `readRelicRoundClock` (`apps/relic-hunters-v1/src/game/runtime/read-relic-round-clock.ts`).
 - A round that the server ends by itself would also cover a hidden or closed tab. It is in the backlog.
+- Since D1199 a page keeps the server's time during an outage of a few minutes, so its countdown goes on; see there.
 - Source: the coordinating session, 2026-12-23, under the maintainer's delegation; #1264.
 
 ### D1212
@@ -10535,6 +10536,13 @@ Card G, a dead tab's message, asked on its own after the six:
   run ended at 161 s. `main` cut that host off after 21 s. One run each.
   With the limit of 50 s that host is cut off after 63 s, no longer says "You host" 0.2 s later, and the guest's page says
   so by 72 s; at 1500 ms the same happens after 60 s and by 70 s. One run each.
+- Relic Hunters and D1209: a page in an outage now keeps the server's time, so its round goes on counting down and its plan
+  is tried again at the end of the round, where D1209 describes a page that loses the time with its connection. Measured with
+  a 45 s outage, two cases, three runs per case here: the plan arrived 2 to 5 s after the network or at the end of the
+  round, in its own round, and both players went on to round 2, in all six. On `main` `96a937395`, two runs per case, that
+  held in two of four; in the other two the hunter did not come back and the round never ended. The page here says "Returning to your expedition"
+  after 7.5 s. "Submit Plan" stays enabled meanwhile: a plan sent by hand lapses after 30 s and goes out again at the end of
+  the round. On `main` the hunter's page also ended its own connection six times outside the outage.
 - Costs: a page whose round trip is always about 1 s or more cannot connect, and from about 900 ms it may connect and lose
   the connection again and again. A page that turns slow after a good reading
   stays connected for up to about 71 s, where it was cut off after 17 to 31 s, and may lose messages that live 1 s
