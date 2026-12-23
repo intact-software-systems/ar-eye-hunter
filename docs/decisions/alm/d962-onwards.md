@@ -7412,12 +7412,14 @@ option texts were the drafted options with their costs. The shortened wording sh
   `readRallarGameSessionParticipation` (`packages/shared-web/game/match/rallar-game-participation.ts`).
   The server clock is a required input and no game keeps an offset of its own. Grumpy Town judges its
   own leases, by server time already.
-- Not corrected here, for D1207 in AR Eye Hunter: a hit is refused when two players' clocks differ by
-  more than 1.5 s, a match start when they differ by more than 5 s; the match time and the pickups'
-  end come from another player's clock; the tournament page and the heartbeat's age in the diagnostics
-  drawer compare server times with the device's clock; and the election of a director
-  (`packages/shared-web/game/director/election.ts`) compares reports stamped by two devices, so with
-  one clock 20 s off each page can elect itself (run on the function, not in a room).
+- Not corrected here, for D1207 in AR Eye Hunter, measured in a browser with one clock wrong: a hit is
+  refused when two players' clocks differ by more than 1.5 s (10 of 10 hits counted at 1.0 s, none at
+  1.7 s, and the shooter is not told). The match time and the pickups' end come from the host's clock:
+  a page 10 s ahead shows 0:00 for the last 10 s, skips its own time out after a kill and collected no
+  pickup. The tournament page is off in the same way. The election of a director
+  (`packages/shared-web/game/director/election.ts`) compares reports stamped by two devices: with one
+  clock 20 s off both pages elect themselves, and the server refuses the second. The heartbeat's age in
+  the diagnostics drawer uses the device's clock. The match start is not affected.
 - Also not corrected: a page whose clock runs fast cannot schedule a session that starts soon
   (`packages/shared-react/scheduled-sessions-panel.tsx`).
 - Source: the coordinating session, 2026-12-23, under the maintainer's delegation; #1264.
