@@ -47,59 +47,83 @@ describe('state heartbeat HTTP workflow', () => {
         const guestRoom = groupSnapshot('group-1').group;
         const client = clientSnapshot(clientData.clientId);
         const calls: FetchCall[] = [];
-        stubFetch(calls, ({ url }) => url.includes('/groups/group-1/sessions/')
-            ? jsonResponse(groupSnapshot('group-1')) : new Response('', { status: 403 }));
+        stubFetch(calls, ({ url }) =>
+            url.includes('/groups/group-1/sessions/')
+                ? jsonResponse(groupSnapshot('group-1'))
+                : new Response('', { status: 403 }));
         const result = await refreshStateHeartbeat(clientData, [groupSnapshot('group-1'), groupSnapshot('group-2')], {
-            authSession: { guestRoom, clientId: clientData.clientId, sessionId: clientData.sessionId, accessToken: 'guest', username: 'Pickle', expiresAtEpochMs: 999 },
-            heartbeatAtEpochMs: 100, publicationKey: null, generationId: 'generation-1',
-            clientSnapshot: client, wsConnectionGenerationId: 'ws'
+            authSession: {
+                guestRoom,
+                clientId: clientData.clientId,
+                sessionId: clientData.sessionId,
+                accessToken: 'guest',
+                username: 'Pickle',
+                expiresAtEpochMs: 999
+            },
+            heartbeatAtEpochMs: 100,
+            publicationKey: null,
+            generationId: 'generation-1',
+            clientSnapshot: client,
+            wsConnectionGenerationId: 'ws'
         });
-        expect(result.groups.map(row => row.group.groupId)).toEqual(['group-1']);
+        expect(result.groups.map((row) => row.group.groupId)).toEqual(['group-1']);
         expect(result.client).toEqual(client);
     });
 
-    it('heartbeats client and groups while tolerating one missing group presence', async () => {
+    it('heartbeats the client, then each joined room under the generation its snapshot holds', async () => {
         const calls: FetchCall[] = [];
-        vi.spyOn(Date, 'now').mockReturnValue(1_000);
-        stubFetch(calls, ({ url, method }) => {
-            if (method === 'POST' && url.includes('/clients/principal-1/')) {
-                return jsonResponse(clientSnapshot('principal-1'));
-            }
-            if (method === 'POST' && url.includes('/groups/group-1/')) {
-                return jsonResponse(groupSnapshot('group-1'));
-            }
-            if (method === 'POST' && url.includes('/groups/group-2/')) {
-                return new Response('missing', { status: 404 });
-            }
-            return notFoundResponse();
-        });
+        stubFetch(calls, ({ url }) =>
+            url.includes('/clients/principal-1/')
+                ? jsonResponse(clientSnapshot('principal-1'))
+                : jsonResponse(groupSnapshot(url.includes('/groups/group-1/') ? 'group-1' : 'group-2')));
 
         const result = await refreshStateHeartbeat(
             clientData,
-            [
-                groupSnapshotWithActiveSession('group-1', 'accepted-group-generation'),
-                groupSnapshot('group-2')
-            ],
+            [groupSnapshotWithActiveSession('group-1', 'accepted-group-generation'), groupSnapshot('group-2')],
             {
-                heartbeatAtEpochMs: Date.now(),
+                heartbeatAtEpochMs: 1_000,
                 publicationKey: null,
                 generationId: 'generation-1',
                 wsConnectionGenerationId: undefined,
-                clientSnapshot: undefined,
-                policies: { command: { maxAttempts: 3 } }
+                clientSnapshot: undefined
             }
         );
 
         expect(result.client.principal.principalId).toBe('principal-1');
-        expect(result.groups.map((group) => group.group.groupId)).toEqual(['group-1']);
-        expect(result.missingGroups.map((group) => group.group.groupId)).toEqual(['group-2']);
+        expect(result.groups.map((group) => group.group.groupId)).toEqual(['group-1', 'group-2']);
         expect(result.heartbeatAtEpochMs).toBe(1_000);
         expect(result.expiresAtEpochMs).toBe(121_000);
-        expect(calls.filter((call) => call.url.includes('/groups/group-2/'))).toHaveLength(1);
-        expect(calls.find((call) => call.url.includes('/groups/group-1/'))?.body).toMatchObject({
-            generationId: 'accepted-group-generation'
-        });
+        expect(calls.map((call) => call.body)).toEqual([
+            expect.objectContaining({ generationId: 'generation-1' }),
+            expect.objectContaining({ generationId: 'accepted-group-generation' }),
+            expect.objectContaining({ generationId: 'generation-1' })
+        ]);
         expect(calls.every((call) => !hasRequestId(call.body))).toBe(true);
+    });
+
+    it.each([
+        ['the server\'s own answer for a missing room session', 400, 'group-mutation-rejected'],
+        ['a not-found answer', 404, 'not-found']
+    ])('fails on %s, after the other room\'s heartbeat was sent', async (_case, status, code) => {
+        const calls: FetchCall[] = [];
+        stubFetch(calls, ({ url }) => {
+            if (url.includes('/clients/principal-1/')) {
+                return jsonResponse(clientSnapshot('principal-1'));
+            }
+            return url.includes('/groups/group-1/')
+                ? jsonResponse(groupSnapshot('group-1'))
+                : failureResponse(status, code, 'Group presence session not found: session-1');
+        });
+
+        await expect(refreshStateHeartbeat(clientData, [groupSnapshot('group-2'), groupSnapshot('group-1')], {
+            heartbeatAtEpochMs: 1_000,
+            publicationKey: null,
+            generationId: 'generation-1',
+            wsConnectionGenerationId: undefined,
+            clientSnapshot: undefined
+        })).rejects.toMatchObject({ status });
+
+        expect(calls.filter((call) => call.url.includes('/groups/group-1/'))).toHaveLength(1);
     });
 
     it.each([
@@ -128,81 +152,30 @@ describe('state heartbeat HTTP workflow', () => {
         expect(calls.find((call) => call.url.includes('/clients/'))?.body).not.toHaveProperty('publicationKey');
     });
 
-    it('repairs missing client presence once after a scoped heartbeat 404', async () => {
+    it.each([
+        ['the server\'s own answer for a missing session', 400, 'client-mutation-rejected'],
+        ['a not-found answer', 404, 'not-found']
+    ])('fails on %s and connects no client session itself', async (_case, status, code) => {
         const calls: FetchCall[] = [];
-        vi.spyOn(Date, 'now').mockReturnValue(1_000);
-        const clientSessionPath = '/api/state/apps/ar-eye-hunter/workspaces/default/clients/principal-1' +
-            '/instances/principal-1/sessions/session-1';
-        const groupSessionPath = '/api/state/apps/ar-eye-hunter/workspaces/default/groups/group-1' +
-            '/sessions/session-1';
-        stubFetch(calls, ({ url, method }) => {
-            if (method === 'POST' && url === `${clientSessionPath}/heartbeat`) {
-                return new Response('Client principal not found: principal-1', { status: 404 });
-            }
-            if (method === 'PUT' && url === clientSessionPath) {
-                return jsonResponse(clientSnapshot('principal-1', 'ar-eye-hunter'));
-            }
-            if (method === 'POST' && url === `${groupSessionPath}/heartbeat`) {
-                return jsonResponse(groupSnapshot('group-1', 'ar-eye-hunter'));
-            }
-            return notFoundResponse();
-        });
+        stubFetch(calls, () => failureResponse(status, code, 'Client session not found: session-1'));
 
-        const result = await refreshStateHeartbeat(
-            clientData,
-            [groupSnapshot('group-1', 'ar-eye-hunter')],
-            {
-                heartbeatAtEpochMs: Date.now(),
-                publicationKey: null,
-                generationId: 'generation-1',
-                wsConnectionGenerationId: undefined,
-                clientSnapshot: undefined,
-                scope: { applicationId: 'ar-eye-hunter', workspaceId: 'default' },
-                policies: { command: { maxAttempts: 3 } }
-            }
-        );
-
-        expect(result.groups.map((group) => group.group.groupId)).toEqual(['group-1']);
-        expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
-            `POST ${clientSessionPath}/heartbeat`,
-            `PUT ${clientSessionPath}`,
-            `POST ${groupSessionPath}/heartbeat`
-        ]);
-        expect(calls[1].body).toMatchObject({
-            actorPrincipalId: 'principal-1',
-            actorSessionId: 'session-1',
+        await expect(refreshStateHeartbeat(clientData, [groupSnapshot('group-1')], {
+            heartbeatAtEpochMs: 1_000,
+            publicationKey: null,
             generationId: 'generation-1',
-            presenceState: 'online',
-            transport: 'ws',
-            lastHeartbeatAtEpochMs: 1_000,
-            expiresAtEpochMs: 121_000
-        });
-    });
+            wsConnectionGenerationId: 'ws-generation-open',
+            clientSnapshot: undefined
+        })).rejects.toMatchObject({ status });
 
-    it('repairs a missing client session under the open socket\'s generation, never the heartbeat generation', async () => {
-        const calls = await repairMissingClientSession('ws-generation-open');
-
+        // Only the socket's own connect restores the row; a connect from here could name an older connection.
+        expect(calls.map((call) => call.method)).toEqual(['POST']);
         expect(calls[0].body).toMatchObject({ generationId: 'ws-generation-open' });
-        expect(calls[1].body).toMatchObject({
-            generationId: 'ws-generation-open',
-            transport: 'ws',
-            connectionId: 'ws-generation-open'
-        });
-    });
-
-    it('repairs a missing client session without a socket generation under no connection id', async () => {
-        const calls = await repairMissingClientSession(undefined);
-
-        // No socket close cleans a generation no authorised socket wrote, so presence connects must not take it up.
-        expect(calls[1].body).toMatchObject({ generationId: 'generation-1', transport: 'ws' });
-        expect(calls[1].body).not.toHaveProperty('connectionId');
     });
 
     it('reuses distinct client and group request IDs across retries', async () => {
         const calls: FetchCall[] = [];
         vi.spyOn(crypto, 'randomUUID')
             .mockReturnValueOnce('client-heartbeat-request-001' as ReturnType<typeof crypto.randomUUID>)
-            .mockReturnValueOnce('client-repair-request-0001' as ReturnType<typeof crypto.randomUUID>)
             .mockReturnValueOnce('group-heartbeat-request-0001' as ReturnType<typeof crypto.randomUUID>)
             .mockReturnValue('unused-request-0000001' as ReturnType<typeof crypto.randomUUID>);
         let clientAttempts = 0;
@@ -241,41 +214,6 @@ describe('state heartbeat HTTP workflow', () => {
         expect(groupRequestIds).toEqual([
             'group-heartbeat-request-0001',
             'group-heartbeat-request-0001'
-        ]);
-    });
-
-    it('reuses a dedicated presence-repair request ID across retries', async () => {
-        const calls: FetchCall[] = [];
-        vi.spyOn(crypto, 'randomUUID')
-            .mockReturnValueOnce('client-heartbeat-request-id' as ReturnType<typeof crypto.randomUUID>)
-            .mockReturnValueOnce('client-repair-request-id' as ReturnType<typeof crypto.randomUUID>)
-            .mockReturnValue('unexpected-request-id' as ReturnType<typeof crypto.randomUUID>);
-        let repairAttempts = 0;
-        stubFetch(calls, ({ url, method }) => {
-            if (method === 'POST' && url.includes('/heartbeat')) {
-                return new Response('presence missing', { status: 404 });
-            }
-            if (method === 'PUT' && url.endsWith('/sessions/session-1')) {
-                repairAttempts += 1;
-                return repairAttempts === 1
-                    ? new Response('repair response lost', { status: 503 })
-                    : jsonResponse(clientSnapshot('principal-1'));
-            }
-            return notFoundResponse();
-        });
-
-        await refreshStateHeartbeat(clientData, [], {
-            heartbeatAtEpochMs: Date.now(),
-            publicationKey: null,
-            generationId: 'generation-1',
-            wsConnectionGenerationId: undefined,
-            clientSnapshot: undefined,
-            policies: { command: { maxAttempts: 2 } }
-        });
-
-        expect(calls.filter((call) => call.method === 'PUT').map((call) => readMutationRequestId(call.physicalUrl))).toEqual([
-            'client-repair-request-id',
-            'client-repair-request-id'
         ]);
     });
 
@@ -328,6 +266,13 @@ function stubFetch(
 function jsonResponse(body: object): Response {
     return new Response(JSON.stringify(body), {
         status: 200,
+        headers: { 'content-type': 'application/json' }
+    });
+}
+
+function failureResponse(status: number, code: string, message: string): Response {
+    return new Response(JSON.stringify({ code, message }), {
+        status,
         headers: { 'content-type': 'application/json' }
     });
 }
@@ -392,29 +337,4 @@ function installEmptyLocalStorage(): void {
         setItem: vi.fn(),
         removeItem: vi.fn()
     });
-}
-
-async function repairMissingClientSession(wsConnectionGenerationId: string | undefined): Promise<readonly FetchCall[]> {
-    const calls: FetchCall[] = [];
-    const clientSessionPath = '/api/state/apps/ar-eye-hunter/workspaces/default/clients/principal-1' +
-        '/instances/principal-1/sessions/session-1';
-    stubFetch(calls, ({ url, method }) => {
-        if (method === 'POST' && url === `${clientSessionPath}/heartbeat`) {
-            return new Response('Client principal not found: principal-1', { status: 404 });
-        }
-        if (method === 'PUT' && url === clientSessionPath) {
-            return jsonResponse(clientSnapshot('principal-1', 'ar-eye-hunter'));
-        }
-        return notFoundResponse();
-    });
-    await refreshStateHeartbeat(clientData, [], {
-        heartbeatAtEpochMs: Date.now(),
-        publicationKey: null,
-        generationId: 'generation-1',
-        wsConnectionGenerationId,
-        clientSnapshot: undefined,
-        scope: { applicationId: 'ar-eye-hunter', workspaceId: 'default' },
-        policies: { command: { maxAttempts: 3 } }
-    });
-    return calls;
 }

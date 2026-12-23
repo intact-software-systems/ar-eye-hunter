@@ -111,6 +111,26 @@ describe('ClusterProofSocket', () => {
         expect(socket.closeCodes).toEqual([1006]);
     });
 
+    it('answers a wait for the close with its code and reason, after the frames that arrived before it', async () => {
+        const { socket, native } = await openProofSocket();
+        const closing = socket.waitForClose();
+        const notice = toFrame('auth.session.logout');
+        native.receive(JSON.stringify(notice));
+        native.disconnect(1000, 'auth-logout');
+
+        expect(await closing).toEqual({ code: 1000, reason: 'auth-logout' });
+        expect(socket.closes).toEqual([{ code: 1000, reason: 'auth-logout' }]);
+        expect(await socket.waitForFrame((frame) => frame.id.msgId === notice.id.msgId)).toEqual(notice);
+    });
+
+    it('rejects a wait for the close once the socket failed on a refused frame', async () => {
+        const { socket, native } = await openProofSocket();
+        native.receive(JSON.stringify({ route: { topicId: 'auth.session.logout' } }));
+
+        await expect(socket.waitForClose()).rejects.toThrow();
+        expect(socket.closes).toEqual([]);
+    });
+
     it('rejects a wait at the policy timeout measured by its own clock', async () => {
         vi.useFakeTimers();
         let now = 0;

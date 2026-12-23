@@ -197,11 +197,21 @@ test.describe('full-stack Browser Rallar resilience', () => {
         }
     });
 
-    test('disconnects WS client state when API logout deletes auth before socket close', async ({ page, request }) => {
+    test('ends the WS client without reconnect when the server closes a logged-out session socket', async ({ page, request }) => {
         test.setTimeout(120_000);
         await expectFullStackApiReady(request, config);
 
         const suffix = uniqueSuffix();
+        const pageErrors: string[] = [];
+        const authRequestPaths: string[] = [];
+        page.on('pageerror', (error) => pageErrors.push(error.message));
+        page.on('request', (sent) => {
+            const authRequest = /\/api\/auth\/(ws-ticket|logout)\/requests\//.exec(sent.url());
+            if (authRequest) {
+                authRequestPaths.push(authRequest[1]);
+            }
+        });
+        let wsLifecycle: JSHandle<WsLifecycleRecord[]> | undefined;
         try {
             await loginThroughUi({
                 page,
@@ -210,7 +220,7 @@ test.describe('full-stack Browser Rallar resilience', () => {
                 suffix: `logout-race-${suffix}`
             });
 
-            const connected = await page.evaluate(
+            const lifecycle = await page.evaluateHandle(
                 async ({ apiBaseUrl, moduleUrl }) => {
                     const { rallar }: typeof import('@shared-web/browser/rallar.ts') = await import(moduleUrl);
                     rallar.configure({ apiBaseUrl });
@@ -219,24 +229,27 @@ test.describe('full-stack Browser Rallar resilience', () => {
                         applicationId: 'ar-eye-hunter',
                         workspaceId: 'default'
                     });
-                    const session = rallar.session();
-                    if (!session) {
-                        throw new Error('Expected a browser Rallar session after UI login.');
-                    }
-
+                    const records: WsLifecycleRecord[] = [];
+                    rallar.ws.onLifecycle((event) => {
+                        records.push({
+                            kind: event.kind,
+                            readyState: event.status.readyState,
+                            isOpen: event.status.isOpen,
+                            intentional: event.intentional,
+                            code: event.code,
+                            reason: event.reason
+                        });
+                    });
                     await rallar.connect({ timeoutMs: 20_000 });
-
-                    return {
-                        clientId: session.clientId,
-                        sessionId: session.sessionId,
-                        accessToken: session.accessToken
-                    };
+                    return records;
                 },
                 {
                     apiBaseUrl: config.apiBaseUrl,
                     moduleUrl: rallarModuleUrl
                 }
             );
+            wsLifecycle = lifecycle;
+            const connected = await readBrowserAuthSession(page);
 
             await expect.poll(async () => {
                 const snapshot = await getClientSnapshot(
@@ -266,27 +279,23 @@ test.describe('full-stack Browser Rallar resilience', () => {
                     );
                     return response.status;
                 },
-                { apiBaseUrl: config.apiBaseUrl, session: await readBrowserAuthSession(page) }
+                { apiBaseUrl: config.apiBaseUrl, session: connected }
             );
             expect(logoutStatus).toBe(200);
 
-            const closeResult = await page.evaluate(
-                async ({ moduleUrl }) => {
-                    const { rallar }: typeof import('@shared-web/browser/rallar.ts') = await import(moduleUrl);
-                    const before = rallar.ws.status();
-                    rallar.advanced.middleware().middleware.webSocketQueueBox.close(
-                        1000,
-                        'auth-deleted-before-close-test'
-                    );
-                    localStorage.removeItem('auth.session');
-                    return {
-                        readyStateBeforeClose: before.readyState,
-                        reconnectEnabledBeforeClose: before.reconnectEnabled
-                    };
-                },
-                { moduleUrl: rallarModuleUrl }
-            );
-            expect(closeResult.readyStateBeforeClose).toBe('open');
+            await expect.poll(
+                async () => (await lifecycle.jsonValue()).filter((record) => record.kind === 'close'),
+                { timeout: 15_000 }
+            ).toEqual([
+                {
+                    kind: 'close',
+                    readyState: 'closed',
+                    isOpen: false,
+                    intentional: false,
+                    code: 1000,
+                    reason: 'auth-logout'
+                }
+            ]);
 
             const freshSession = await loginViaApi(request);
             await expect.poll(async () => {
@@ -308,8 +317,35 @@ test.describe('full-stack Browser Rallar resilience', () => {
                 oldSessionStillActive: false,
                 disconnectedEvent: true
             });
+
+            const afterClose = await page.evaluate(
+                async ({ moduleUrl }) => {
+                    const { rallar }: typeof import('@shared-web/browser/rallar.ts') = await import(moduleUrl);
+                    const status = rallar.ws.status();
+                    return {
+                        isOpen: status.isOpen,
+                        reconnectEnabled: status.reconnectEnabled,
+                        reconnecting: status.reconnecting,
+                        reconnectAttempts: status.reconnectAttempts,
+                        reconnectExhausted: status.reconnectExhausted
+                    };
+                },
+                { moduleUrl: rallarModuleUrl }
+            );
+            expect(afterClose).toEqual({
+                isOpen: false,
+                reconnectEnabled: false,
+                reconnecting: false,
+                reconnectAttempts: 0,
+                reconnectExhausted: false
+            });
+            // One ticket for the first connect and this test's own logout: no reconnect ticket, no second logout.
+            expect(authRequestPaths).toEqual(['ws-ticket', 'logout']);
+            expect((await lifecycle.jsonValue()).filter((record) => record.kind === 'error')).toEqual([]);
+            expect(pageErrors).toEqual([]);
         }
         finally {
+            await wsLifecycle?.dispose();
             await disconnectBrowserRallar(page);
         }
     });

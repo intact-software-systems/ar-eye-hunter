@@ -28,12 +28,13 @@ export type GroupAdmissionRateLimitDecisionInput =
     & GroupAdmissionQuotaInput
     & Readonly<{ config: GroupAdmissionRateLimitConfig; }>;
 
-export type GroupAdmissionRateLimitDecision = 'allowed' | 'over-limit';
+export type GroupAdmissionRateLimitDecision =
+    | Readonly<{ kind: 'allowed'; }>
+    | Readonly<{ kind: 'over-limit'; retryAfterMs: number; }>;
 
 export class GroupAdmissionRateLimitedError extends Error {
     override readonly name = 'GroupAdmissionRateLimitedError';
     readonly status = 429;
-    readonly code = 'group-admission-rate-limited';
     readonly retryAfterSeconds: number;
     readonly family: GroupAdmissionRateLimitFamily;
 
@@ -54,15 +55,14 @@ export function createGroupAdmissionQuota(
     configuration: ApiV1GroupAdmissionConfiguration
 ): GroupAdmissionQuota {
     const config = toGroupAdmissionRateLimitConfig(configuration);
-    const retryAfterSeconds = Math.ceil(configuration.windowMs / 1_000);
     return {
         require: (input) => {
             const decision = readGroupAdmissionRateLimitDecision({
                 ...input,
                 config
             });
-            if (decision === 'over-limit') {
-                throw new GroupAdmissionRateLimitedError(input.family, retryAfterSeconds);
+            if (decision.kind === 'over-limit') {
+                throw new GroupAdmissionRateLimitedError(input.family, Math.ceil(decision.retryAfterMs / 1_000));
             }
         }
     };
@@ -102,12 +102,17 @@ export function readGroupAdmissionRateLimitDecision(
         JSON.stringify(partition),
         policies.group
     );
-    if (!principalLimiter.isAllowed() || !groupLimiter.isAllowed()) {
-        return 'over-limit';
+    const nowEpochMs = Date.now();
+    const retryAfterMs = Math.max(
+        principalLimiter.computeWaitMsAt(nowEpochMs, 1),
+        groupLimiter.computeWaitMsAt(nowEpochMs, 1)
+    );
+    if (retryAfterMs > 0) {
+        return { kind: 'over-limit', retryAfterMs };
     }
-    principalLimiter.allow();
-    groupLimiter.allow();
-    return 'allowed';
+    principalLimiter.allowAt(nowEpochMs);
+    groupLimiter.allowAt(nowEpochMs);
+    return { kind: 'allowed' };
 }
 
 function toWindowPolicy(windowMs: number, maxNumberToAllow: number): RateLimiterPolicy {

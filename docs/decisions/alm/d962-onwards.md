@@ -8032,3 +8032,102 @@ Card G, a dead tab's message, asked on its own after the six:
   scripts are not kept.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
+
+### D1141
+
+- Date: 2026-12-22
+- Status: In force
+- Question: four, each as the coordinating session showed it on a question card. First: "Logout on
+  main today: a client that ignores the logout frame keeps receiving live frames and can still send
+  signals that get relayed (test with a real API process fails 3 of 3). Both fixes were prototyped
+  and turn the three tests green with no new database write. What should the server do with a
+  logged-out session's open sockets?" Second, on the same day, about the first answer's hook:
+  "Logout (#1234): on the API process that served the logout, how should the immediate stop you
+  ruled work? Evidence: several send paths (clock replies, ACK/NACK controls, ordering reports,
+  topology replay, durable room rows planned earlier) reach an open socket without checking the
+  session's authorisation, read in code; a real process showed the logout row completes at once
+  with no retries when the session has no socket there; no client code reads the logout frame, and
+  its payload is what the close itself carries." Third, on the same day: "Logout (#1234): after the
+  server closes a logged-out session's socket, the page keeps showing the user as logged in until
+  its next session heartbeat is refused: 47 s and 50 s in two real-browser runs; then it shows the
+  login form. It only happens when the session is logged out from outside that browser (raw HTTP or
+  another device with the same token); in four two-tab runs the other tab stopped within 40 ms by
+  itself. In that window the socket is closed, reconnect is off, and any HTTP call gets 401 and ends
+  the session sooner. Should the page end its session at the close?"
+  Fourth, on the same day: "Logout (#1234): a logged-out session's socket on another API process
+  closes only when that process's work queue is next handled. When the serving process is idle that
+  is 3.0 to 6.2 s after the logout's 200 (median 3.4 s, 20 logouts), and meanwhile RTC signals still
+  reach and leave that socket (3 of 3 each way). Should the auth handler wake the queue after its
+  commit, as the group-state and client-state handlers already do? A 4-line prototype brought the
+  idle delay to 28 to 45 ms (median 33 ms, 14 logouts). It writes no row. It also wakes on every
+  login and ticket: about 8 % more database transactions in a login burst; throughput and p95
+  differences were inside the run-to-run spread on a loaded machine, so a cost of up to about 10 %
+  on ticket bursts is neither shown nor excluded."
+- Options: for the first question, four, in the order shown. "Server closes, plus hook
+  (Recommended)": the server stops delivering and closes the session's sockets when the logout
+  frame is written (41 production lines, prototyped), plus an immediate in-memory stop on the
+  process that served the logout, which closes the 59 ms to 6.5 s gap after the HTTP 200 there; the
+  hook is read, not prototyped; a peer process still waits for the frame. "Server closes, no hook":
+  the gap stated as a limit. "Stop delivery, client closes": the server refuses delivery to and
+  from a logged-out socket but leaves it open. "State as a limit". The first question's options
+  are recorded as the coordinating session relayed them: the labels are the card's, and the text
+  after each label is its account of the card, not a quotation. For the second question, two, each
+  quoted as shown.
+  "Close at once (Recommended)": "The serving process closes the session's sockets right after the
+  logout commits, with close code 1000 'auth-logout'. One mechanism, stops every send path, no new
+  state, and the socket cannot get stuck open. A client there gets the close but never the logout
+  frame; a client on a peer process still gets frame then close." "Mute, close at the frame": "The
+  serving process refuses delivery to and from the socket and closes when the logout frame is
+  written, so every client sees frame then close. Needs new registry state; the send paths listed
+  still reach the socket until then; if the logout row is never delivered the socket stays open and
+  mute." For the third question, two, each quoted as shown. "Leave it, state it as a limit
+  (Recommended)": "The limits page says a page logged out from elsewhere shows the login form at
+  its next refused heartbeat, up to about 50 s later. No change to the session code #1222 just
+  merged." "End the session at the close": "The page ends its session as 'unauthorized' when it
+  receives the auth-logout close. Read from code only, not prototyped: a new branch in the session
+  connection lifecycle and a callback into the auth lifecycle; clearing the shared stored session
+  stops sibling tabs as 'replaced'. Built test first, in #1234 or its own pull request."
+  For the fourth question, three, each quoted as shown. "Add it in #1234 (Recommended)": "Built test
+  first before #1234 goes to the gate. The stated limit shrinks from seconds to tens of
+  milliseconds. It does not help a process cut off from the cluster channel. Not measured: a cluster
+  under burst, logout bursts." "Its own pull request": "#1234 goes to the gate now with the delay of
+  up to about 6 s stated as a limit; the wake follows separately, with room for a measurement on a
+  quiet machine." "Leave it": "No wake. The delay stays on the limits page as measured."
+- Decision: the maintainer, 2026-12-22, by their own pick on each card, relayed by the coordinating
+  session: "Server closes, plus hook (Recommended)", then "Close at once (Recommended)", then "Leave it,
+  state it as a limit (Recommended)", then "Add it in #1234 (Recommended)". Worded by
+  the implementing session, not said by the maintainer: a process that handles a session's
+  `auth.session.logout` row closes the socket it holds for that session with `1000 'auth-logout'`
+  after its attempt to write the frame, whether or not the frame was written, and also when the
+  socket is a later one of the same session, which gets no frame; the process that served the logout closes the
+  session's socket with the same code and reason as soon as the AppInbox result of the logout is
+  in hand, without waiting for the frame, so a client connected there receives the close and no
+  logout frame. Neither close writes to the database beyond what every socket close already
+  enqueues through AppInbox.
+  Also worded by the implementing session, the mechanism behind the fourth question: the queue in
+  question is that of the process whose worker runs the logout, not of the process that holds the
+  socket. The logout's transaction stores the session's `WS_OUTBOX` row, and nothing told that
+  process's outbound worker, which may answer "no work" from memory for up to 3 s
+  (`AL_WORK_READINESS_MEMORY_MS`), and after that the read still waits for the engine's next round,
+  up to about 3.6 s apart when idle (`INBOX_OUTBOX_ENGINE_MAX_IDLE_MS` and its jitter); together
+  they cover the measured 3.0 to 6.2 s. The auth handler now wakes the queue after the commit, and
+  only when the commit stored that row. This is narrower than the prototype the question describes:
+  a login, a ticket and a logout of a session that is already gone store no outbound row, so they
+  make no further wake, and the cost measured for them does not arise.
+- Reason, as the question or the chosen option gives it: the four questions' own text and the picked
+  options' text above.
+- Code and tests: `packages/shared/websocket/is-session-invalidation-close.ts`
+  (`SESSION_INVALIDATION_CLOSE`, `isSessionInvalidationClose`),
+  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-live-delivery.ts`
+  (`sendToTargetsWithResult`, `closeLoggedOutSessionSocket`),
+  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts`
+  (`writePreparedRecipient`), `packages/shared/websocket/ws-client-reconnect.ts`,
+  `apps/api-v1/src/routes/auth/register-auth-credential-mutation-routes.ts`,
+  `packages/shared-server/rallar-system/auth/inbox/auth-inbox-handler.ts` (`completeAuthMutation`);
+  `packages/tests/shared-server/rallar-system/auth/auth-logout-cluster-delivery.test.ts`,
+  `apps/api-v1/test/runtime/auth-logout-live-delivery.test.ts`,
+  `apps/api-v1/test/config-route-auth-logout.test.ts`,
+  `apps/api-v1/test/composition/create-api-v1-route-installers.test.ts`,
+  `packages/shared-test/black-box-runner/cluster-proofs/api-v1-auth-logout-cluster-proof.mts`.
+- Source: the maintainer, 2026-12-22, by four question cards of the coordinating session, relayed
+  by it; #1234. The id was given by the coordinating session.
