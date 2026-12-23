@@ -384,8 +384,11 @@ the `receiver`, or names an arrival step. In a barriered cell (`toAlmCellResettl
 settle role then meets at `<name>-changed`; after a `replan` the `receiver` runs the formation poll
 (`<name>-formation-poll`, as above) and every role meets at `<name>-settled`; every page reads the
 room's head (`<name>-head-read`) and waits until it applied it (`<name>-head-applied`, the floor
-wait above, but from its own cell's history); every role meets at `<name>-applied` and only then
-runs its next step.
+wait above). A page that kept its document reads its own cell's history there: its prologue opened the
+mark before the change, and its page still holds earlier cells' events. A page the cell reloaded reads
+its whole history (`metadata.historyFrom: 'page'`), which holds nothing older than the reload: it can
+apply the head before its reconnect's first event, which opens the mark. Every role then meets at
+`<name>-applied` and only then runs its next step.
 
 The changing role arrives only once the server's snapshot holds its change, so the formation poll
 judges the room the change left and every head read after it is at or past the change, never the
@@ -413,8 +416,7 @@ re-settle, to the run budget of every role recipe of a barriered cell
 (`computeAlmCellResettlesBudgetMs`), a departed role's included: its recipe can go on after its
 departure, as a sibling whose socket reopens does, and then waits through the re-settle too. A cell whose timing must outlast the re-settle adds it too:
 `edge-order-reload` lengthens its held send's lifetime by it, and with it every role's run budget,
-whether or not the cell re-settles; `edge-order-late-join` its open send's, which it cancels, so
-no run grows for it; and `subscription-revoke-disconnected` its sibling's `rows-revoked` phase by
+whether or not the cell re-settles; and `subscription-revoke-disconnected` its sibling's `rows-revoked` phase by
 the `left` re-settle's budget and the leave's proof.
 
 **The two wait selectors.** Both are fields of a wait's `match`:
@@ -425,7 +427,8 @@ the `left` re-settle's budget and the leave's proof.
   prefix; that event can come before the command's result. If no event of the prefix exists yet, it opens at the next event recorded. A wait that names its own start must name
   a command of its own cell, or recipe creation throws. A wait for a fact of something that outlives
   a cell carries `metadata.historyFrom: 'page'` and keeps the page's whole history: the head wait
-  above, a store's recovery that a fresh document reports during its first connect, and
+  above, the same wait of a re-settle on a page its cell reloaded, a store's recovery that a fresh
+  document reports during its first connect, and
   `server-ordered-entry`'s `entered` with `priorSeq` 0 on the sender principal's track. A page states
   `entered` when a connect opens a new connection, at its first recorded copy on the track, since that
   connection's volatile inbound lane holds no position (`createBrowserALVolatileInboundRuntimeStores`;
@@ -558,7 +561,7 @@ every session the page opens. The event's `data` is the event itself:
   batch-scoped kinds (`effect-drain-started`, `effect-drain`, `readiness-probe`,
   `rtc-handoff-refusal` and `rtc-queued-bytes-high-water`) carry neither, nor does
   `message-end-stored`, which the end states from its msgId alone.
-  Because the pair is appended after every other field (only `control-admission` states its cost after it), a wait
+  Because the pair is appended after every other field (only `control-admission` states its cost, and a gap NACK's missing sequences, after it), a wait
   that matches earlier fields in their emitted order still matches; match the trace itself
   with a `payloadFields` entry on `data.traceId`, not a `contains` across it:
 
@@ -859,7 +862,7 @@ every session the page opens. The event's `data` is the event itself:
   reads `proofRefusal` rather than the reason's start. Its bounded
   dimensions are `outcome`, `phase`, `nackReason` and `admission`;
   `nackOrderingKey`, `nackGapRequestNumber`, `repairGapRequestNumber`, `run`,
-  the peer ids, `targetMsgId` and the free-text `reason` are not. A gap NACK a relay forwarded reads `nackReason: gap` at the
+  `nackMissingFromSeq`, `nackMissingThroughSeq`, the peer ids, `targetMsgId` and the free-text `reason` are not. A gap NACK a relay forwarded reads `nackReason: gap` at the
   origin, like the recipient's own, since it is the recipient's own; it reads the
   relay as `nackFromPeerId`, so a gap request a relay carried is the one whose
   `nackFromPeerId` differs from its `nackLogicalRecipientPeerId`. A lane wait
@@ -891,7 +894,12 @@ every session the page opens. The event's `data` is the event itself:
   it owes in its own admission commit, so `durationMs` includes it. Then, present exactly when `admission` is `direct`,
   `turnWaitMs`, how long the control waited from its arrival at its lane for the
   running batch's turn (`runInTurn`) before the admission started; a replay ran
-  in a claim, which its `effect-drain` entry times:
+  in a claim, which its `effect-drain` entry times. Last, present exactly when a
+  NACK names missing sequences (a gap NACK's), `nackMissingFromSeq` and
+  `nackMissingThroughSeq`, the lowest and the highest sequence it asks for; it may
+  ask for several ranges, and the event does not state the sequences between
+  them that it leaves out. Both are numbers, so a `payloadMinimums` floor reads
+  them. A repair, which names its own ranges, states neither:
   `{"kind":"control-admission","msgId":"repair-1","typeId":"al.control.repair.v3","targetMsgId":"msg-1","outcome":"committed","reason":"none","repairGapRequestNumber":2,"repairFromPeerId":"peer-c","admission":"expedited","run":1,"traceId":"trace-1","corrId":"repair-1","durationMs":40}`. The event describes a received control
   decision and rides the page's batched diagnostics. Its presence does not
   guarantee a matching `admission-outcome`

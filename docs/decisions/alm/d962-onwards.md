@@ -8196,6 +8196,18 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: `tests/playwright/grumpy-town/online-responsiveness.spec.ts`.
 - Source: the coordinating session's message of 2026-12-23 to the working session; #1244.
 
+### D1244
+
+- Date: 2026-12-23
+- Status: In force
+- Question: when does a page close its peer connection to a member the server removes from the room?
+- Decision: at once, when the member's row in the room snapshot turns to `removed` or `banned`. The 15-second grace stays for every other cause: a drop, a reload, a member that leaves, a new layout. Decided by the coordinating session under delegation.
+- When the member's page is still present in another shared room, the connection stays by the ordinary rules. The room that removed the member delivers nothing more from it to its `realtime.room(...)` listeners until it admits it again. Media, `realtime.onJson(...)`, `realtime.onBinary(...)`, targeted channels and call channels belong to the connection, not to a room, and go on.
+- A removal counts once, in the first reconcile pass after it: a later drop or departure from another room gets the ordinary grace. So does a member that was removed, admitted again and removed again while this page was out of the room.
+- Reason: the room snapshot already tells a removal from an absence, so nothing on the server changes.
+- Code and tests: `packages/shared/services/group-dial/revoked-room-peers.ts`, `packages/shared/services/group-dial/retained-peer-connections.ts`, `packages/shared-web/browser/realtime/browser-room-realtime-runtime.ts`, `packages/tests/shared/web-rtc-group-manager-removed-member.test.ts`, `packages/tests/shared-web/realtime/browser-room-realtime-runtime.test.ts`
+- Source: the coordinating session's message of 2026-12-23.
+
 ### D1201
 
 - Date: 2026-12-23
@@ -9028,6 +9040,32 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: `compute-crdt-mutation.ts`; `crdt-command-and-outbox-invariants.test.ts`; recipe
   `api-v1-crdt-room-self-registered`.
 - Source: a message of the coordinating session, 2026-12-22.
+
+### D1246
+
+- Date: 2026-12-23
+- Status: In force
+- Question: does the page really drop a pending shared-document edit when the server answers
+  `rate-limited` or `storage-failed`, and what is lost? (A summary, not a card's own words.)
+- Options: not recorded.
+- Decision: the coordinating session, 2026-12-23: "If it is real: red test, smallest fix (keep and
+  retry as you did for the refusal)".
+- Reason: not recorded.
+- Evidence, one API process on PostgreSQL and two browsers in one room, with a limit of 5 edits a
+  minute and 8 edits at once: 5 were stored and 3 refused. The author kept seeing all 8, with nothing
+  pending, and a sync a minute later sent nothing. A later edit was stored, but the other page never
+  showed it, because it depends on the refused ones; the author's own new device did not show it
+  either. With the change, the sync sent the 3, and every page showed all 9 edits (2 of 2 runs).
+- How likely: no rate limit is set by default, and then no edit was refused (200 at once, 2 runs). At a
+  limit of 60 a minute, 100 edits at 4 a second lost 40; at 600, none. No path was found that answers
+  an edit `storage-failed`; the page treats it the same because the server's contract marks both
+  retryable.
+- Limits: the page resends when the application calls `sync()`, not by itself, and a backlog larger
+  than the limit takes several, a minute apart. An edit refused for
+  good, for example over a size limit, still keeps the page's later edits from other pages (2 of 2
+  runs); that is not changed here.
+- Code and tests: `browser-crdt-durable-catch-up.ts`; `rallar-crdt.test.ts`.
+- Source: a message of the coordinating session, 2026-12-23.
 
 ### D1143
 
@@ -10003,6 +10041,56 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it.
 
+### D1195
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1159 and D1160, on the WS server's ordering and the limits page; neither rules this.
+- Question: "the server can admit message 2 before 1, asks for 1, and both arrive once and in order; the cell fails on the asking."
+- Options, word for word as put:
+  - (a) "Allow a request that names a message really sent, if it is answered and both arrive once and
+    in order (my recommendation: it tests what the user gets)."
+  - (b) "Send the messages one after the other's admission. Drawback: the cell sends them together on
+    purpose, so a slow machine cannot refill the bucket (2 a second) before the third, which must be
+    refused. Spacing them can make that refusal fail to come."
+  - (c) "Keep it strict: nothing changes and a rare red gate stays."
+- Decision: (a), by the orchestrating session under the maintainer's delegation of 22 December; the
+  maintainer can change it. It is for the conformance cell `ordered-track-rate`, on its three carriers.
+- Clarified by the same session, 2026-12-23: "a gap request is answered when a resend was committed, or
+  when the sender skipped it because the original had arrived (proved by the receiver's confirmation,
+  not by the sender's assumption). It must still fail when nothing was resent and nothing arrived, so
+  keep one test for that. The receiver's once-and-in-order check stays."
+- What the cell now claims: the sender admits no gap NACK about the track, or only ones that ask for
+  sequences 1 and 2, with one admitted `committed`, a repair of the cell's type dispatched, and both
+  sends that may be asked for ended `acknowledged` by the hop that asked; the receiver reads exactly
+  three copies, at sequences 1, 2 and 3 in arrival order, and omits nothing. A request for a message
+  never sent, a request with no repair, a skipped repair of a message nobody confirmed, a duplicate and
+  a wrong order each fail it. Until now the cell did not read the arrivals' order.
+- Why the repair's own commit is not claimed: when the original 1 arrives before the repair runs, its
+  ACK has ended the message and the commit is `not-attempted`. An expired message and one without a
+  route state the same, so the acknowledgement decides. It is asked after a committed resend too.
+- Not proved by the cell: which message a repair was for, or that the request rather than a timer raised
+  it. Over `ws` the acknowledgement is the WS server's, the hop that asked; that the receiving page got
+  the message is that page's own claim.
+- Reason, as the option gives it: it tests what the user gets.
+- Evidence: 40 local runs on `main` and 40 on #1245, over `ws` on PostgreSQL, held 0 requests. Hosted,
+  1 failure, at #1245's a0e7809b3, against 40 older jobs that passed, in an incomplete listing. That
+  job's own cause is inferred, not observed.
+- Evidence with the server made to hold message 1 until it had admitted 2, the real cell over `ws` in
+  browsers. With a long hold (the resend arrives first) the old rule failed 2 of 2 at the job's own
+  step, `sender-no-gap-nack`. With holds of 0, 20 and 60 ms (the original arrives first) a rule that
+  asks for a committed repair failed 5 of 6, and this rule passed 9 of 9.
+- Evidence with the receiving page made to hold message 1 the same way, over RTC, with holds of 0, 20
+  and 60 ms: the page asked for 1 in every run. This rule passed 9 of 9 over `rtc` and 9 of 9 over
+  `rtc-with-ws-fallback`; the old rule failed 3 of 3 on each, at `sender-no-gap-nack`. The hooks are
+  not kept.
+- Code and tests: `nackMissingFromSeq` and `nackMissingThroughSeq` on the `control-admission` event,
+  `seq` on a received copy, `toAnsweredGapRequestCommands`
+  (`conformance/alm/alm-conformance-repair-waits.ts`) and the cell;
+  `packages/tests/shared-test/alm-conformance-ordered-track-rate-gap-request.test.ts` runs the cell's
+  claims on each case.
+- Source: the orchestrating session's question and answer of 2026-12-23; #1233, #1245.
+
 ### D1165
 
 - Date: 2026-12-22
@@ -10164,6 +10252,51 @@ Card G, a dead tab's message, asked on its own after the six:
 - What stands behind the card: the runs were on `28084e2e` or `683485b4`, both before #1262, by the session that made them. Room sizes, run on the planner with no delay measured and the director as source: in a room of 4 nobody is behind another player, in a room of 5 three are, in a room of 15 thirteen. That AR Eye Hunter's movement updates go this way, and the player limits of the four games, were read in code.
 - Code and tests: none changed. The limits entry "A relay that only loses its API connection" in `docs/rallar-alm-limits.md` holds the figures.
 - Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it.
+
+### D1236
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: amends D794, which made `ws` required; accepts, for `rtc` and `rtc-with-ws-fallback`, what D702's second condition asks and D1196 keeps for runs before the page change.
+- Question: as the coordinating session relayed it from its question card: "Should the full ALM delivery tests be required before a merge for direct connections between players, and for direct connections with the server as backup? Today they are required only for the connection through the server. The other two already run on ready pull requests that can affect them, but nothing waits for them. You wanted to decide after #1237 had been through some runs: five have finished, all green. Since the test page became the production page, 24 runs on main have finished: direct failed 1, direct with backup 0. In 7 pull request runs neither failed. The one failure is a known fault that is not fixed: after a page reload, the connection formed too late (30 seconds). Green does not mean the ordering faults are gone: a faster page hides them."
+- Options, in the order shown:
+  - "Require both (Recommended)": Ten green runs in a row are there for both. The other half of your rule, a known cause for every failure, is not: at least three failures from before the page change have none, and one can no longer be looked up. You would accept those as they are. From then on, a failed required test may be re-run only once its cause is written down. The longest job takes 34 minutes, against 24 for the longest one measured in the gate today. A false stop costs 16 to 34 minutes plus the wait for a machine.
+  - "Require only the backup one": Direct with the server as backup becomes required: no failure in 31 runs, 34 minutes. It also has old failures without a known cause, which you would accept. Direct alone stays observed until the reload fault is fixed. The point in the 1.0 plan stays open for direct.
+  - "Keep both observed": Nothing changes and no pull request waits longer. A fault in direct connections is then seen only after the merge or if someone reads the result. The point in the 1.0 plan stays open for both.
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Require both (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- What it accepts: the failures of both carriers from before the production page that have no known cause stand as they are. Known when asked: `hand-over-left-out` in run 48685049090, whose events are gone, and one `hand-over-mid-stream` in run 51235832324, both over the fallback; one `checkpoint-recovery` in run 48823651055 over `rtc`. Many older `rtc` reds of `buffered-track-drains` and `relayed-gap-renewal` are matched to their cause by the cell's name, not by their events.
+- After the ruling: the question's figures were true when it was asked. Minutes later run 51336451332 (`a5148bdd0`), already under way then, finished red over the fallback: `edge-order-reload` waited in vain to see the room head, which the reloaded page had already applied (`sender-reload-head-applied`). The cause was read from the run's events the same day: a race in the lane's own wait, which starts reading after the update it waits for, not a fault of the product. On the production page that makes 25 finished `main` runs, `rtc` red in 1 and the fallback red in 1, with `rtc` at 21 green in a row and the fallback at none.
+- What it adds: a failed job of the required full scope is re-run only once the failure's cause is written down. How "written down" is read was not asked; the coordinating session decided it under its delegation, 2026-12-23: the pull request's description states the run's number, what was read in its events, and the cause or the matching ledger entry; "not known" does not allow a re-run by itself; one re-run per red; the ledger entry follows in the same pull request's next push, or in the next plan update at the latest.
+- Chosen by the sessions that built it, not asked: the fallback runs as two legs split by family, as D735 and D736 split `rtc` and `ws`, so the longest leg is about 22 minutes by estimate and not 34; and the observation workflow starts on no pull request, because the gate runs all it ran there.
+- What stands behind the card: the run counts are from the results of the lane's jobs and their logs. The ledger command could not finish where they were counted, because the network there refuses some of GitHub's artifact hosts.
+- Code and tests: `.github/workflows/release-gate.yml` (`alm-full`), `.github/workflows/alm-conformance-observation.yml`, `packages/tests/repo/alm-observation-workflow.test.ts`.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it.
+
+### D1241
+
+- Date: 2026-12-23
+- Status: In force; documents only, ordered by the coordinating session. No question was put to the maintainer, who can change it.
+- Question: over `ws`, an application that states its own `seq` and goes on past a send its track's rate refused stops its stream, untold. The API reference said to send the refused one again with the same `seq`, and not what happens otherwise. What do the documents say?
+- Options: none were listed.
+- Decision: the API reference, the guide and the limits page warn of it. No code changes.
+- Reason: found while the evidence of #1298 was collected; it needs no outage and no loss.
+- Evidence: #1298, item A2, runs of 2026-12-23 at `a5148bdd0`. In the stored track the server stood at 3, held 6 to 20 and asked for 4 to 5 eighteen times. A send that skips numbers states no predecessor (`isALOutboundSequenceSkippingHead` in `packages/shared/alm/outbound/admission/sequencing/to-al-outbound-origin-ordering.ts`), so the server keeps its own gap rule.
+- Database writes outside AppInbox: none.
+- Source: the coordinating session's message of 2026-12-23, which gave the id; #1298.
+
+### D1242
+
+- Date: 2026-12-23
+- Status: In force; documents only, ordered by the coordinating session. No question was put to the maintainer, who can change it.
+- Other entries: D1221, whose limit it completes for `ws`.
+- Question: over `ws`, does a `receiver` receipt that reads `acknowledged` cover a member who was away, and is that member told?
+- Options: none were listed.
+- Decision: the guide and the limits page say that it covers only the members present when the message was admitted, also where that is nobody but the sender, and that over `ws` the returning application was told `gave-up`. No code changes.
+- Reason: D1221's runs were over `rtc`, where the returning application is told nothing; the limits page said `ws` was not run.
+- Evidence: #1298, item B3, 4 runs of 4 at `a5148bdd0`, the receiver out for 5 s. Read in the database: the audience stored with messages 7, 13 and 14 names both sessions; with 8, 10 and 12, which the receiver never got, the sender's alone. With a receipt the server kept a receipt record for the first three, expecting the receiver, and none for the others. The receiver was told `gave-up` for 8 to 12.
+- Database writes outside AppInbox: none.
+- Source: the coordinating session's message of 2026-12-23, which gave the id; #1298.
 
 ### D1179
 
@@ -10558,3 +10691,70 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared-web/messages/browser-message-wide-clock-deadline.test.ts`,
   `packages/tests/shared-react/disconnection/use-long-reconnect.test.ts`.
 - Source: the coordinating session, 2026-12-22 and 2026-12-23; #1268.
+
+### D1239
+
+- Date: 2026-12-23
+- Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026;
+  the maintainer can change it
+- Other entries: D1240 (whether 1.0 has a repair)
+- Question: after a page crashes and returns, a direct connection can take 13 to 18 s to come back. A
+  repair was built: a connection that replaces one with an unanswered offer makes an offer itself. Its
+  last version made one other case worse than `main`. Is it shipped?
+- Options: "C. Drop repair 1. The 17 s wait after a crash stays"; the others were to ship the repair with
+  "never more lost than main in the same case, and 0 in the crash return", chosen first and then failed,
+  or to "Require 0 lost everywhere", which was not tried.
+- Decision: dropped. The orchestrator set the bar, "never more lost than main in the same case, 0 in the
+  crash return in the browser, and no old page worse than main. Prove those three before publishing; if
+  one fails, C, no further patch", and after the second proof failed: "C it is".
+- Reason: a late offer from the other page's old connection, 1 ms after this page's new dial, while the
+  other page still reads its connection as connected. `main` linked in 0.19 to 0.26 s in 5 of 11 runs and
+  not within 60 s in 6 of 11. The repair took 30.1 s in 6 of 6. Measured with two real connection services
+  in one Chromium page, not in the full app.
+- A correction: the 30 s in that case was first accepted on the statement that `main` never links there.
+  That rested on 2 runs a timing and was wrong.
+- What stays on `main`: the entry on a crashed page's direct connection in
+  [the limits page](../../rallar-alm-limits.md#carriers).
+- What was measured afterwards: in 270 page returns (210 in the ALM lane on `main`, 60 local) no two
+  offers crossed. That says little about the repair, which adds offers `main` does not make. The slow
+  returns were 1 in the lane and 9 local, all 9 a crash with an immediate return where the returned page
+  waits for the other's offer. About 7 s of those 11 s is a wait in our own code.
+- Whether 1.0 has a repair is D1240. The design for a later one, the full table of cases and every
+  shape that failed are in
+  [`rtc-newer-connection-replaces-old.md`](../../../plans/active/rtc-newer-connection-replaces-old.md).
+- Code and tests: none changed.
+- Database writes outside AppInbox: none.
+- Source: the orchestrator's messages of 2026-12-23 to the implementing session. The id was given by the
+  orchestrator.
+
+### D1240
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1239 (the repair that was dropped)
+- Question: "Should ALM 1.0 have a repair for how slowly a direct connection comes back after a page crashes
+  and returns at once? Measured on main: 17 of 29 such returns took about 11 seconds, and in 5 of 33 returns
+  after 11 seconds away it took about 17.6 seconds. Ordinary reloads are fine: 0 of 70 were slow, and 1 of
+  210 returns in the ALM tests. Meanwhile, from the games' code and not yet seen in a game: in Relic Hunters
+  and AR Eye Hunter another player's movement can stand still, while shots, hits and commands still go
+  through the server. Dropworks and Grumpy Town also send movement through the server, but some of it can be
+  lost at the start."
+- Options:
+  - "State it as a limit (Recommended)": "No code changes for 1.0. The text says that after a crash a direct
+    connection can take about 11 to 18 seconds to come back, and what still works meanwhile. #1295 already
+    contains this, with the design for a later repair. The ALM test for direct connections can still fail from
+    it now and then; its cause is written down."
+  - "Try the small repair": "When the browser reports the connection as lost and the other page is back in the
+    room, it is replaced at once. Expected about 5 seconds instead of 11; calculated, not tried. A trial comes
+    first, and it is built only if no case becomes worse than on main. The rarer 17 seconds stay."
+  - "Build the larger rule": "A connection attempt from a newer page always replaces the old connection. It
+    aims at the rarer 17 seconds. The last repair of this kind made one case worse and was dropped. Network
+    outages must be measured first, and it does not help while the other player has an older page open."
+- Decision: "State it as a limit (Recommended)".
+- Reason: not recorded beyond the option's text.
+- Code and tests: none changed. The limit is under [Carriers](../../rallar-alm-limits.md#carriers); the design
+  for a later repair is in
+  [`rtc-newer-connection-replaces-old.md`](../../../plans/active/rtc-newer-connection-replaces-old.md).
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-23 to the orchestrator's question, relayed by it word for word;
+  #1295.

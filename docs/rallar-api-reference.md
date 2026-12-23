@@ -503,6 +503,14 @@ Policy And State Routes below). They call server-side policy endpoints instead
 of exposing raw membership mutation. The legacy self-upsert route remains
 limited to self `active` or `left` transitions and ignores role changes.
 
+When a member is removed or banned, every other page closes its peer connection to that member as soon as
+its room snapshot shows it. A member that drops, reloads or leaves keeps its connection for the 15-second
+grace, so a short absence costs no new connection. When the member's page is also present in another
+room the pages share, the connection stays for that room: `realtime.room(...)` listeners of the room it was
+removed from get no more of its data, while media, `realtime.onJson(...)`, `realtime.onBinary(...)`, targeted
+channels and call channels, which belong to the connection and not to a room, go on. A listener given to two
+`realtime.room(...)` channels is called once by each.
+
 `rooms.waitForPresence(room, options?)` waits for active room sessions to match
 a readiness expectation. Expectations can be `{ min, max? }`, `{ exact }`, or
 `{ sessionIds, allowExtras? }`; the default is `{ min: 1 }`. The result includes
@@ -2923,7 +2931,12 @@ the session's ledger. The refused send took no sequence: the track's next
 admitted send takes the one it would have. The refusal is retryable: offer
 the same send again once the track has refilled. A send that named no `seq`
 takes the next sequence then; a send that stated `seq` is sent again with the
-same `seq`. A send is charged once per message id, so a copy handed over to WS
+same `seq`. **Over WS, do not go on with a higher `seq` first**: the WS server
+waits for the skipped one, and without a receipt nothing sent after it on the
+track arrives and neither app is told
+([ALM Limits, Ordering](./rallar-alm-limits.md#ordering), D1241). A send that
+names only its `orderingKey` cannot leave such a hole. A send is charged once
+per message id, so a copy handed over to WS
 after its RTC admission, and the WS leg that follows an RTC leg refused at
 admission, spend nothing. Unordered sends, edge-ordered sends and controls are
 never charged. `readUsage().orderedTrackRate` states the figures. The figures
@@ -3797,8 +3810,8 @@ snapshot's `group`.
 - `failedPendingUpdates()` returns recorded failures, each with
   `failedAtEpochMs`, `retryable` and `reason`: a local persist or send failure
   in `applyLocal` (recorded `retryable: true`, and the update stays pending), a
-  rejected durable append (the server's `retryable`; `true` for
-  `authorization-denied`, and that update stays pending), or an applied update
+  rejected durable append (`true` for `authorization-denied`, `rate-limited`
+  and `storage-failed`, and that update stays pending), or an applied update
   whose send the page refused as oversized (`retryable: false`, and the update
   stays pending).
   An entry leaves when the server accepts its update. Otherwise nothing removes
@@ -3966,8 +3979,9 @@ requests no catch-up; state a strategy to sync. WS is the safest choice. RTC can
 accelerate active peers but does not replace the durable server append log. An
 update leaves `pendingUpdates()` only when a durable append response names it:
 `accepted` or `duplicate` clears it; `rejected` moves it to
-`failedPendingUpdates()` with the server's `reason` and `retryable` flag,
-except `authorization-denied`, whose update is listed there and stays pending.
+`failedPendingUpdates()` with the server's `reason`, except
+`authorization-denied`, `rate-limited` and `storage-failed`: that update is
+listed there as retryable and stays pending, so the next `sync()` sends it again.
 An applied update whose send the page refused as oversized
 ([a refused update](#a-refused-update)) stays pending: the server never sees
 it, so no append response names it. `sync()` requests durable WS catch-up

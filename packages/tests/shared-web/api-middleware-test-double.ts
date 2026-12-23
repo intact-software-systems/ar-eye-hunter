@@ -73,6 +73,7 @@ export function createDefaultApiMiddlewareTestDouble(
             webRtcGroupManager: toServiceTestDouble<RallarBrowserMiddleware['webRtcGroupManager']>({
                 startReconcileWakes: vi.fn(),
                 stopReconcileWakes: vi.fn(),
+                isRevokedPeer: vi.fn(() => false),
                 ...middlewareOverrides.webRtcGroupManager
             }),
             webRtcOverlayMulticastManager: toServiceTestDouble<RallarBrowserMiddleware['webRtcOverlayMulticastManager']>({
