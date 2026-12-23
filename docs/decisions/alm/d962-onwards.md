@@ -8176,7 +8176,11 @@ Card G, a dead tab's message, asked on its own after the six:
 - Decided by: the coordinating session under delegation, as it states; not by the maintainer, who can
   overturn it. Whether the behaviour is fixed or stated as a limit stays the maintainer's.
 - Other entries: D1179 (whose runs found it); R13 (2026-12-03, "Leave R13 as the stated limit."), which
-  accepted the same effect for two publications of one server track.
+  accepted the same effect for two publications of one server track. Found after this decision, and
+  not in its question: ruling 23 of part C ("no in-tab call order is promised", among the maintainer's
+  27 rulings that #869 lists; D733 records its mechanism, not that sentence); #1002, whose body names
+  this effect as "the browser side of R13" and leaves it; and D1129 (2026-12-20), which paused the
+  browser's hop-order sender work. The design was stopped before any code and the choice is put again.
 - Question, as this session proposed it to the coordinating session: "When a page sends two messages on
   an ordered stream, the second can overtake the first, and the API reference promises that it cannot.
   It is rare on a quiet page (3 of 6,760) and more common on a busy one (22 of 2,700 over RTC; 38 of 352

@@ -153,8 +153,9 @@ requests is on `main`, and each corrects its own entries on the limits page.
   sends a second, mostly around the browser store's 60 s expiry sweep; 38 of 352 over `ws` beside other traffic, where
   neither value arrived. A quieter page reversed 3 of 6,760. The API reference promises "the sender's send order", and
   the outbound README says the opposite. Waiting for `AL_DELIVERY_ADMITTED_STATES` before the next send gave 0 reversed.
-  No browser application was found that sends with an `orderingKey`. A fix is
-  designed and measured first (D1190, the coordinating session under delegation); fix or limit is the maintainer's.
+  No browser application was found that sends with an `orderingKey`. A design
+  was ordered first (D1190, the coordinating session under delegation) and stopped before any code: #869's ruling 23
+  promises no call order and D1129 pauses this sender work, so the maintainer is to say whether both stand.
   The server's own form of it is a stated limit since 2026-12-03 (R13).
 - D1126's four, all run end to end (#1245). Limits 1 and 2: "Fix the relay now (Recommended)" (D1161), closed when #1245
   merges. Limits 3 and 4: run, unchanged by the fix, and named by no question since, so not ruled.
@@ -438,8 +439,8 @@ ruling and its entry are not edited.
 Can start now, each beside the others:
 
 - For the maintainer: the unruled cases of section 1's note on the later rulings of 2026-12-22, once their evidence is in.
-- Two ordered sends delivered in the reverse of the calls (section 1): a fix is being designed and
-  measured (D1190), then the question.
+- Two ordered sends delivered in the reverse of the calls (section 1): the question whether ruling 23
+  and D1129 stand for it (D1190).
 
 Already under way in other sessions: #1227's fix (row 3), the evidence for a game consumer per 1.0 mode (row 15),
 the work loop's late retry (D1146), and #1224 and #1229.
