@@ -1567,3 +1567,13 @@ and it has no status list.
   expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
   was not traced. A repair keeps the row's existing end on a rewrite, and starts
   with a red test.
+- Grumpy Town pauses for the players who stayed when an absent one returns.
+  After the old host's outage ended, the other two pages showed "Connection
+  paused" for 6.2 to 7.8 s at the longest (4 of 4 runs on `main` 2eb95672d, 25 s
+  watched from the network's return, three software-rendered pages on one
+  machine, 2026-12-23). With #1263 it was 3.4 to 3.9 s in three runs and 7.4 s
+  in one. In some runs a page that stayed briefly read a roster without one
+  member just before it paused. The cause was not looked for. The browser case
+  `online-host-loss.spec.ts` also misses its 14.5 s limit for a new host on this
+  machine: 3 of 8 runs on `main`, 2 of 8 with #1263, mean 14.2 and 14.0 s. No CI
+  job runs it.
