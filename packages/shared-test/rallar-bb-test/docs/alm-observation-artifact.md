@@ -111,6 +111,18 @@ ALM observation ws-smoke: regime=normal (page) perOperation=unmeasured (1 commit
 The second shape is a cell with too few durable send commits to measure: `(page)` says the page regime
 decided `regime`.
 
+The lane prints two more lines that say how fast the runner is. No verdict reads them (D1192):
+
+```text
+ALM lane runner rtc-full family=three-agent: processor="AMD EPYC 7763 64-Core Processor" count=4
+ALM lane runner rtc-full family=three-agent: receipted-relay-path reached after 612.4 s
+```
+
+The first follows each family's plan line. The second counts from that line to the start of `receipted-relay-path`, in a
+family that runs it, so it is there before the relayed gap cells run and a failure of theirs cannot have made it late.
+In 92 `rtc` runs of 2026-12-20 to 2026-12-23 `relayed-gap-renewal` failed in none of 50 that reached it within about
+540 s and in 30 of 42 that took longer. Those times were read to that cell's first server line, a little after its start.
+
 ## The lane result files
 
 The observation files describe how a family test ran; the lane result files say which planned

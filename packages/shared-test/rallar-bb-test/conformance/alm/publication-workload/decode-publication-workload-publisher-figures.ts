@@ -12,6 +12,11 @@ import {
     decodeRecord
 } from '../../../runtime/decode-runtime-result-values.ts';
 
+import {
+    decodePublicationWorkloadClockReadings,
+    type PublicationWorkloadClockReadings,
+    type PublicationWorkloadClockResults
+} from './clock/decode-publication-workload-clock-readings.ts';
 import type { PublicationWorkloadSend } from './compute-publication-workload-churn-figures.ts';
 import {
     computePublicationWorkloadBoundaryFigures,
@@ -39,6 +44,7 @@ export interface PublicationWorkloadPublisherResults {
      * that does not records no diagnostics on a publisher's page and has none.
      */
     readonly eventRows: readonly ApiJsonValue[] | undefined;
+    readonly clock: PublicationWorkloadClockResults;
 }
 
 export interface PublicationWorkloadPublisherFigures {
@@ -70,24 +76,27 @@ export interface PublicationWorkloadPublisherFigures {
      * for a point that does not measure its lateness, whose publishers' pages record none: never empty in its place.
      */
     readonly boundaries: PublicationWorkloadBoundaryFigures | null;
+    /** The clock this publisher's stamps were put on the API's by; `null` where they are on its own. */
+    readonly clock: PublicationWorkloadClockReadings | null;
 }
 
-/** What a publisher's figures are read against: the point's loss, its lateness, its cadence and its lane. */
+/** What a publisher's figures are read against: the point's loss, its lateness, its cadence, its lane and its clock. */
 export type PublicationWorkloadPublisherPoint = Pick<
     PublicationWorkloadParameters,
-    'loss' | 'lateness' | 'publication' | 'topic'
+    'loss' | 'lateness' | 'publication' | 'topic' | 'clock'
 >;
 
 type PublicationWorkloadLoopFigures = Omit<
     PublicationWorkloadPublisherFigures,
-    'agentId' | 'publicationStage' | 'droppedSends' | 'boundaries'
+    'agentId' | 'publicationStage' | 'droppedSends' | 'boundaries' | 'clock'
 >;
 
 /**
  * The left names every field of the publisher's result values that cannot be read, each issue starting with the
  * field's path: under `<path>.loop` a field of the loop's result, under `<path>.stats` one of the page's stage, at
- * `<path>.lossRelease` a release a seeded point lacks or a point with no loss has, and at `<path>.eventRows` rows a
- * point that measures its lateness lacks, a point that does not has, or that hold no opportunity of the lane.
+ * `<path>.lossRelease` a release a seeded point lacks or a point with no loss has, at `<path>.eventRows` rows a
+ * point that measures its lateness lacks, a point that does not has, or that hold no opportunity of the lane, and at
+ * `<path>.clock` what `decodePublicationWorkloadClockReadings` refuses.
  */
 export function decodePublicationWorkloadPublisherFigures(
     publisher: PublicationWorkloadPublisherResults,
@@ -98,15 +107,17 @@ export function decodePublicationWorkloadPublisherFigures(
     const publicationStage = decodePublicationStage(publisher.stats, `${path}.stats.rallar.alm`);
     const droppedSends = decodeDroppedSends(publisher.lossRelease, `${path}.lossRelease`, point.loss);
     const boundaries = decodeBoundaries(publisher, `${path}.eventRows`, point);
+    const clock = decodePublicationWorkloadClockReadings(publisher.clock, `${path}.clock`, point.clock);
     if (
         loop.right === undefined || publicationStage.right === undefined || droppedSends.right === undefined ||
-        boundaries.right === undefined
+        boundaries.right === undefined || clock.right === undefined
     ) {
         return Either.ofLeft([
             ...(loop.left ?? []),
             ...(publicationStage.left ?? []),
             ...(droppedSends.left ?? []),
-            ...(boundaries.left ?? [])
+            ...(boundaries.left ?? []),
+            ...(clock.left ?? [])
         ]);
     }
     return Either.ofRight({
@@ -114,7 +125,8 @@ export function decodePublicationWorkloadPublisherFigures(
         ...loop.right,
         publicationStage: publicationStage.right,
         droppedSends: droppedSends.right,
-        boundaries: boundaries.right
+        boundaries: boundaries.right,
+        clock: clock.right
     });
 }
 

@@ -1529,6 +1529,27 @@ and it has no status list.
   `await Promise.resolve()` passes all 45. On `main` too. Either the test
   changes authentication at a real await, as its "unavailable" case does, or the
   downgrade reads the fence after an await on what can change it.
+- The ALM lane cell `edge-order-late-join` fails now and then over `rtc`, on
+  `main` too, with "no message" on both sides. In the
+  observation job `rtc, two-agent,addressed,same-context` from 2026-12-20 to
+  2026-12-23 it failed in 1 of 26 runs on `main` and 3 of 64 on pull requests:
+  jobs 157585569113 (`main`, a890f82), 156325490116, 158124071791 and
+  158214065353. The runner's speed does not separate them: the cell started
+  639 to 678 s into the lane where it failed and 595 to 684 s where it passed.
+  In three of the four `buffered-track-drains` failed in the same job. D1192
+  does not cover it.
+  - Cause, as another session reproduced it on 2026-12-23 (this cell alone, in
+    memory: 1 of 6 runs on `main` 1e13c68, 2 of 6 on #1262): the cell holds send
+    4 back and cancels it at the end. The held send runs out of receipt retries
+    first ("3 of 3"), so `assert-cancelled-4` reads `failed` where it expects
+    `cancelled`. Those three failures came while other work ran on the machine;
+    load was not tested on its own.
+  - Not shown: that the four hosted failures stop at the same step.
+  - The log says "no message" because a reload pair carries its error in
+    `result.error`, and `toControlErrorSummary` in
+    `tests/playwright/rallar-black-box/full-stack-helpers.ts` is given only the
+    top-level `error`. The failing step is in the lane's `alm-rtc-full.json`.
+    Printing the inner error comes first; it would confirm the hosted cause.
 - ALM sending page's main thread, paused with the browser hop-order sender
   work (D1129): on slow hosted runners (38 to 42 ms/op) #1211 measured a
   relayed gap repair leaving 18 to 23 s after the request, with the page's
