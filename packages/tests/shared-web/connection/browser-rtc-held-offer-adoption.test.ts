@@ -145,6 +145,7 @@ async function createHeldOfferRuntime(pair: HeldOfferPair): Promise<HeldOfferRun
             createOfferId: new DeterministicRtcOfferIds().createOfferId,
             nowEpochMs: () => Date.now(),
             timers: createDefaultTimers(),
+            readServerExpiryEpochMs: () => Date.now(),
             writeRetainedSignalsDueNow: (messages) => queueBoxClient.writeRetainedInboxMessagesDueNow(messages),
             peerAdmission: createBrowserRtcPeerAdmission(groupPeerLedger)
         }

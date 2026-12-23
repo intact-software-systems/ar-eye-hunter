@@ -18,6 +18,7 @@ import {
     SimulatedNativeRtcPeerConnection
 } from '../native-rtc-connection-fixture.ts';
 import { DeterministicRtcOfferIds } from './deterministic-rtc-offer-ids.ts';
+import { createAgreeingRtcSendClocks } from './rtc-send-clocks-fixture.ts';
 
 const HIGH_WATERMARK_BYTES = 32 * 1024;
 const MICROTASKS_OF_ONE_TASK = 200;
@@ -204,6 +205,7 @@ it('opens a lane that created its channel in the open event itself', async () =>
 function createLane(flowControl: RtcDataChannelFlowControlPolicy): QRtcDataChannel {
     return new QRtcDataChannel(peerConnection, {
         faultPort: createPassThroughTransportFaultPort(),
+        clocks: createAgreeingRtcSendClocks(),
         peerId: 'peer-1',
         dataChannelName: 'lane',
         flowControl

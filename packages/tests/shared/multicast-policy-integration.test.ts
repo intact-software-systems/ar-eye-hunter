@@ -48,6 +48,7 @@ import { NO_RTC_TOPIC_SUBSCRIPTIONS } from './multicast/rtc-topic-subscription-r
 import { ROOM_PUBLICATION_CRYPTO, ROOM_PUBLICATION_KEY } from './signature/publication-crypto-fixtures.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from './ungated-test-peer-admission.ts';
 import { DeterministicRtcOfferIds } from './webrtc/deterministic-rtc-offer-ids.ts';
+import { createAgreeingRtcSendClocks } from './webrtc/rtc-send-clocks-fixture.ts';
 
 interface CapturedRtcConnection extends shared.WebRtcConnectionService {
     readonly sendByPeerId: ReadonlyMap<string, readonly object[]>;
@@ -1022,6 +1023,7 @@ function createConnectionService(connectedPeerIds: readonly string[], readyState
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         nowEpochMs: () => Date.now(),
         timers: createDefaultTimers(),
+        readServerExpiryEpochMs: () => Date.now(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });
@@ -1040,6 +1042,7 @@ function createRtcPeer(peerId: string, readyState: RTCDataChannelState, sendByPe
         connectionGeneration: 1
     }, new DeterministicRtcOfferIds());
     const channel = new shared.QRtcDataChannel(connection, {
+        clocks: createAgreeingRtcSendClocks(),
         faultPort: createPassThroughTransportFaultPort(),
         peerId,
         dataChannelName: 'test'

@@ -99,6 +99,7 @@ export async function runAcceptedLaneBurst(burst: AcceptedLaneBurst): Promise<Ac
 function createLane(peer: QRtcPeerConnection, peerId: string, burst: AcceptedLaneBurst): QRtcDataChannel {
     return new QRtcDataChannel(peer, {
         faultPort: createPassThroughTransportFaultPort(),
+        clocks: { readServerExpiryEpochMs: () => Date.now(), readDeviceEpochMs: () => Date.now() },
         peerId,
         dataChannelName: 'burst-lane',
         dataChannelInit: { ordered: false, maxRetransmits: 0 },
