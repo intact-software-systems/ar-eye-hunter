@@ -1528,3 +1528,16 @@ and it has no status list.
   by the approval of 2026-11-29. Either the check reads inline keys, or those keys
   move to exported builders with an entry each. No unrecorded server write was
   found when this was looked for on 2026-12-23.
+- A relayed, receipted message with no lifetime can stop the volatile inbound
+  sweep. A child's ACK or outside-audience NACK rewrites the pending row to end
+  30 minutes after it (`compute-al-inbound-control-admission.ts`,
+  `compute-al-inbound-nack-admission.ts`), while the envelope keeps the end it
+  got at admission. With another child still owed, the row outlives the envelope
+  and each sweep throws `Inbound dependency has no canonical envelope` until the
+  row ends. Finished envelopes stay until their own expiry; 738 of 738 messages
+  sent through the window were delivered. Run in the store on 2026-12-23, below
+  the RTC decoder. No sender was found that reaches it: a browser relays only
+  over RTC, where a room send needs its origin's proof, and a proof without an
+  expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
+  was not traced. A repair keeps the row's existing end on a rewrite, and starts
+  with a red test.
