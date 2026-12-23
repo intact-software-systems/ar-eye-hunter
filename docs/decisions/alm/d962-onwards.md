@@ -10594,6 +10594,60 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1235.
 
+### D1248
+
+- Date: 2026-12-23
+- Status: In force. Decided by the coordinating session under delegation, not by the maintainer.
+- Other entries: amends D469 and D470, the wait of a value on a scheduled lane; D986 set the 100 ms.
+  D1169 found the same slow IndexedDB answers behind another wait.
+- Question: an AR Eye Hunter guest gets the host's position frame, which also carries the host's points, about every
+  6 s when the host's page is slow, where D986 sets 100 ms. What waits, and what should change?
+- Cause: a value on a paced (`live`) channel whose lane is already scheduled left only at a queue-engine round, and a
+  round ends once every task has answered whether it has work. The inbound lanes answer from IndexedDB with several
+  reads one after the other, and each result waits for a free moment on the page. With a main thread busy for about
+  250 ms at a time one answer took about 3 s, and a round usually asked twice. The game staged 7 to 8 values a second
+  meanwhile, and newer ones replaced the unsent. Handing a value to the carrier took 4 to 6 ms.
+- What it is not: a count of drawn frames, or the network. Two players on one machine, software drawing, 30 s a run,
+  the median time between the host's sends:
+
+  | Host page                                       | Turns a second | Time between sends |
+  | ----------------------------------------------- | -------------- | ------------------ |
+  | normal drawing, 3 runs                          | 3.8 to 4.0     | 5.7, 6.2, 6.4 s    |
+  | nothing drawn, 240 ms of other work each turn   | 4.0            | 6.2 s              |
+  | nothing drawn, 4 turns a second, otherwise idle | 3.9            | 0.13 s             |
+  | nothing drawn                                   | 59             | 0.101 s            |
+
+- Options:
+  - A: a value staged past its lane's boundary opens the send itself, as one on an idle lane does. 0.25 to 0.27 s in
+    three runs of a prototype.
+  - B: the stage keeps a timer of its own. 0.46 s in one run; it would also cover the last value of a stream.
+  - C: the inbound lanes remember an answer for 3 s. 3.0 s in one run, and the lane's code says no answer may stand.
+  - D: the inbound answer needs fewer reads. Not tried; larger, and only wanted if other messages wait for it too. They
+    did not in the three games measured: with the host and the guest kept busy for 240 ms a turn, the messages Grumpy Town, Dropworks and AR Eye send
+    outside the paced channel left a median 2 to 13 ms after the game asked, and an acknowledgement 6 to 15 ms after what
+    it answers. A lost AR Eye intent was sent again after a median 2.9 s, against 2.4 s on a page that was not kept busy.
+    Relic Hunters, which sends commands with `local-checkpoint`, was not measured.
+  - E: the engine runs a task that falls due while a round is open. Not tried; it would cover the last value too, but it
+    changes the scheduling of every queue in the browser and on the server.
+- Decision: A. The cadence still holds and one pass runs at a time; of the passes a staging opens, at most one waits
+  behind it.
+- As built, normal drawing, 2 runs: 0.29 and 0.28 s between sends, 0.31 and 0.30 s between arrivals at the guest, at
+  3.5 turns a second. With nothing drawn, 0.101 s as before.
+- As built, on top of #1288: the host's score goes from 191 to 200 about 1.1 s before the host reloads (the case of D1245, an entry
+  #1288 adds).
+  With the change the guest had 200 after 0.44, 0.48 and 0.59 s in three runs. With the old wait 200 never came in two of three
+  runs, so the match ended at 191, and took 1.39 s in the third.
+- Limit: a value with none staged after it past the boundary, a stream's last one or one the drain budget deferred, still
+  waits for the round. A live value lives 1 s by default, so on such a page it usually ends `expired` and is never sent.
+- Found beside it, not changed here: a round's second ask skips a task that ran in its first and has finished since,
+  because `runRound` in `packages/shared/resilience/ComputeAsyncTask.ts` checks a task's concurrency limit before it
+  drops the finished ones. So a due lane waits for two asks instead of one.
+- Limit: a page cannot send faster than it runs, about once a turn.
+- Who it reaches: every `live` channel. AR Eye's director frame is the only one in the games.
+- Code and tests: `packages/shared/alm/outbound/publication/al-outbound-publication-stage.ts`,
+  `packages/tests/shared/alm/outbound/publication/al-outbound-publication-stage.test.ts`.
+- Source: the coordinating session, 2026-12-23, which gave the id; first seen by the session of #1288.
+
 ### D1170
 
 - Date: 2026-12-22

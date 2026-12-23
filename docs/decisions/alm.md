@@ -524,8 +524,8 @@ sentence, or the question); its status.
 - [D466](alm/d1-d476.md#d466): R2, the channel. Status: In force.
 - [D467](alm/d1-d476.md#d467): The live send: A live send names `resourceId`: it is the application stream key, and a live send without one … Status: In force.
 - [D468](alm/d1-d476.md#d468): The `staged` state. Status: In force.
-- [D469](alm/d1-d476.md#d469): Opportunities, retention, selection. Status: In force.
-- [D470](alm/d1-d476.md#d470): R5, scheduling and clock. Status: In force.
+- [D469](alm/d1-d476.md#d469): Opportunities, retention, selection. Status: In force; amended by D1248.
+- [D470](alm/d1-d476.md#d470): R5, scheduling and clock. Status: In force; amended by D1248.
 - [D471](alm/d1-d476.md#d471): The browser wiring. Status: In force.
 - [D472](alm/d1-d476.md#d472): The harness: `messages.send` gains `purpose` (`command`, `notification`, `live`; absent keeps the `toPeer` … Status: In force.
 - [D473](alm/d1-d476.md#d473): R3 and R4, proof and split. Status: In force.
@@ -1263,6 +1263,7 @@ sentence, or the question); its status.
 - [D1242](alm/d962-onwards.md#d1242): Does a receipt over WebSocket cover a member who was away, and is that member told? Only members present at admission; the returning app was told `gave-up`. Status: In force; documents only, ordered by the coordinating session.
 - [D1179](alm/d962-onwards.md#d1179): On an ordered RTC stream where newer values replace older ones, a recipient can wait 7 to 10 seconds for a message never sent to it: what should ALM 1.0 do? "State it as a limit (Recommended)": the limits entry is corrected and advises a lifetime well above 10 s; the trial fix is kept for when an application first needs it. Status: In force.
 - [D1169](alm/d962-onwards.md#d1169): The storage mode `local-outbox` has no game: what should happen with it for 1.0? "Preview, find the cause (Recommended)": it is a preview, and a session finds out, evidence only, why storing a command took over 8 s in a trial. Status: In force.
+- [D1248](alm/d962-onwards.md#d1248): On a slow page an AR Eye host's paced position frames left about every 6 s instead of every 100 ms: what waits? A whole queue-engine round; a value staged past its boundary now sends at once. Status: In force; decided by the coordinating session under delegation.
 - [D1170](alm/d962-onwards.md#d1170): The storage mode `local-inbox` has no game either: a preview as well? "Preview too (Recommended)", covered by the same investigation. Status: In force.
 - [D1141](alm/d962-onwards.md#d1141): #1234, a logged-out session's open sockets: what should the server do? "Server closes, plus hook (Recommended)", then "Close at once (Recommended)", then "Leave it, state it as a limit (Recommended)", then "Add it in #1234 (Recommended)": close the socket with `1000 'auth-logout'` where the logout frame is written, and at once on the process that served the logout; a page logged out from elsewhere ends its session at its next refused heartbeat; a logout wakes the queue after its commit. Status: In force.
 - [D1180](alm/d962-onwards.md#d1180): Under heavy overload some messages to an ordered WebSocket stream are never delivered: is that acceptable for ALM 1.0? "Accept, with new figures (Recommended)": the limits page is corrected and no code changes; it was not seen at the documented load since #885. Status: In force.

@@ -142,8 +142,10 @@ export class ALOutboundPublicationStage<TContext> {
     private readonly lanes = new Map<string, ALOutboundPublicationLane<TContext>>();
     private readonly ledger: ALOutboundPublicationLedger;
     private disposed = false;
-    /** The passes run one at a time, whether the engine's task or a staging on an idle lane started them. */
+    /** The passes run one at a time, whether the engine's task or a staging on a due lane started them. */
     private opportunities: Promise<void> = Promise.resolve();
+    /** Whether a pass a staging opened has yet to start, behind the pass that runs now. */
+    private openedPassWaits = false;
 
     constructor(input: ALOutboundPublicationStage.Input<TContext>) {
         this.input = input;
@@ -190,7 +192,9 @@ export class ALOutboundPublicationStage<TContext> {
         );
         if (lane.nextOpportunityAtMs === undefined) {
             this.scheduleLane(lane, publication.stagedAtMs);
-            this.openIdleLaneOpportunity();
+        }
+        if (isLaneDue(lane, publication.stagedAtMs)) {
+            this.openDueOpportunities();
         }
         return { kind: 'staged', displacedMsgId: displaced[0]?.msgId };
     }
@@ -347,16 +351,29 @@ export class ALOutboundPublicationStage<TContext> {
     }
 
     /**
-     * An idle lane's opportunity is due at once (D469), and an engine round waits for every task's readiness probe, which
-     * for a durable lane reads storage. The stage runs it itself, after the staging returns; the engine retains it, so a
-     * failure is reported and `stop` joins it as for its own runnable.
+     * A value staged on a due lane, idle (D469) or past its boundary (D1248), waits for no engine round: a round ends only
+     * once every task's readiness probe has answered, which for a durable lane reads storage. The stage runs the pass
+     * itself, after the staging returns; the engine retains it, so a failure is reported and `stop` joins it as for its
+     * own runnable. A pass serves every lane due when it starts, so one that has yet to start serves this value too.
      */
-    private openIdleLaneOpportunity(): void {
-        this.input.queueEngine.retainSettlingWork(this.input.taskId, this.runSerializedOpportunities());
+    private openDueOpportunities(): void {
+        if (this.openedPassWaits) {
+            return;
+        }
+        this.openedPassWaits = true;
+        this.input.queueEngine.retainSettlingWork(
+            this.input.taskId,
+            this.runSerializedOpportunities(() => {
+                this.openedPassWaits = false;
+            })
+        );
     }
 
-    private runSerializedOpportunities(): Promise<void> {
-        const run = this.opportunities.then(() => this.runDueOpportunities());
+    private runSerializedOpportunities(onStart?: () => void): Promise<void> {
+        const run = this.opportunities.then(() => {
+            onStart?.();
+            return this.runDueOpportunities();
+        });
         this.opportunities = run.catch(() => undefined);
         return run;
     }
