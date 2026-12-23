@@ -392,24 +392,63 @@ test('a written connect claimed by a newer connection elsewhere before it regist
     assert.deepEqual(route.ends.map((end) => end.reason), ['connection-replaced']);
 });
 
-test('a connect superseded by a newer one of this process leaves the older socket to that newer connect', async () => {
-    const older = new TestWebSocket('ws://older');
-    older.open();
-    const route = createConnectRouteApp({
-        writeConnect: (connect, socketServer, { view }) => {
-            socketServer.registerConnection(new ConnectionContext({ id: 'session-1', socket: older }), 0);
-            // A newer connect here that has committed and still reads its predecessors.
-            view.rememberCommitted('session-1', 1_000);
-            return toWrittenConnect(connect);
-        },
-        upgrade: () => Promise.reject(new Error('A superseded connect must not upgrade'))
+test.each<[outcome: string, opens: boolean, close: TestWebSocket.CloseDescription]>([
+    ['opens', true, { code: 1000, reason: 'connection-replaced' }],
+    ['fails to open', false, { code: 1012, reason: 'replacement-not-open' }]
+])('a connect superseded by a newer one still reading its predecessors leaves the older socket to it, which %s', async (_outcome, opens, close) => {
+    const newerReading = Promise.withResolvers<void>();
+    const newerRead = Promise.withResolvers<void>();
+    let reads = 0;
+    const other = createOtherProcess(async () => {
+        reads += 1;
+        if (reads === 1) {
+            newerReading.resolve();
+            await newerRead.promise;
+        }
+        return [];
     });
+    const route = createConnectRouteApp({
+        writeConnect: (connect) => {
+            const generationVersion = connect.input?.applicationId === 'newer' ? 3 : 2;
+            const active = { ...createActiveClientSession('session-1', connect.generationId), generationVersion };
+            return Either.ofRight({
+                status: 'ok',
+                result: { snapshot: { ...createClientSnapshot('player'), activeSessions: [active] }, event: null }
+            });
+        },
+        upgrade: (context, events) => opens ? upgradeWebSocket(context, events) : Promise.reject(new TypeError('the upgrade failed')),
+        cluster: other.cluster
+    });
+    const oldest = new TestWebSocket('ws://oldest');
+    oldest.open();
+    route.socketServer.registerConnection(new ConnectionContext({ id: 'session-1', socket: oldest }), 0);
+    const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: route.app.fetch, websocket });
+    const toUrl = (scheme: string, tab: string) => `${scheme}://127.0.0.1:${server.port}/api/ws/session-1?ticket=ticket-${tab}&applicationId=${tab}`;
+    const errors = spyOn(console, 'error').mockImplementation(() => {});
+    const newer = opens ? new WebSocket(toUrl('ws', 'newer')) : undefined;
+    const newerRefused = opens ? undefined : fetch(toUrl('http', 'newer'), { headers: { upgrade: 'websocket' } });
+    try {
+        await newerReading.promise;
+        const superseded = await fetch(toUrl('http', 'older'), { headers: { upgrade: 'websocket' } });
 
-    const response = await route.app.request('http://localhost/api/ws/session-1?ticket=ticket-1', { headers: { upgrade: 'websocket' } });
+        assert.equal(superseded.status, 409);
+        assert.equal(oldest.closedWith, undefined);
 
-    assert.equal(response.status, 409);
-    assert.deepEqual(route.ends.map((end) => end.reason), ['connection-replaced']);
-    assert.equal(older.closedWith, undefined);
+        newerRead.resolve();
+        await (newer
+            ? new Promise((resolve, reject) => {
+                newer.onopen = resolve;
+                newer.onerror = reject;
+            })
+            : newerRefused);
+
+        assert.deepEqual(oldest.closedWith, close);
+    }
+    finally {
+        errors.mockRestore();
+        newer?.close();
+        await server.stop(true);
+    }
 });
 
 test.each<[reason: string, abortsFirst: boolean]>([
@@ -649,11 +688,7 @@ function toWrittenConnect(connect: ToAuthorisedWsClientConnectEnqueueInput): Con
 }
 
 interface ConnectRouteInput {
-    readonly writeConnect: (
-        connect: ToAuthorisedWsClientConnectEnqueueInput,
-        socketServer: JsonWebSocketServer,
-        route: WrittenConnectRoute
-    ) => ConnectOutcome | Promise<ConnectOutcome>;
+    readonly writeConnect: (connect: ToAuthorisedWsClientConnectEnqueueInput, socketServer: JsonWebSocketServer) => ConnectOutcome | Promise<ConnectOutcome>;
     readonly upgrade: (
         ...upgrade: [...Parameters<RegisterWsRoutesInput['upgradeWebSocket']>, WrittenConnectRoute]
     ) => ReturnType<RegisterWsRoutesInput['upgradeWebSocket']>;
@@ -719,7 +754,7 @@ function createConnectRouteApp({ writeConnect, upgrade, refusesEnds = false, clu
         appClientInboxService: {
             writeAuthorisedWsClientConnect: async (input) => {
                 route.enqueued.push(input);
-                return await writeConnect(input, socketServer, route);
+                return await writeConnect(input, socketServer);
             },
             enqueueAuthorisedWsClientDisconnect: async ({ connection, reason }) => {
                 recordEnd({ generationId: connection.generationId, reason, ticketDigest: null, ticketIssuedAtEpochMs: null });
