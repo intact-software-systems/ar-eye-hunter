@@ -9101,3 +9101,17 @@ Card G, a dead tab's message, asked on its own after the six:
 - Reason, as the chosen option gives it: the option's own text above.
 - Code and tests: none changed; no test in the repository covers it. The limits entry "Two ordered sends of one page" in `docs/rallar-alm-limits.md` holds the figures; "The order of two sends" in `docs/rallar-api-reference.md` shows the wait.
 - Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; the runs are described in #1254.
+
+### D1219
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1141, whose close a cut-off process does not make.
+- Question: as the coordinating session relayed it from its question card: "If a server process is cut off from the notices between servers (tested with RALLAR_DB_PUBSUB=disabled on it), it doesn't hear that a player logged out elsewhere. In the test, that player's connection stayed open for all 15 seconds it was watched. It still received a connection signal for the direct link between players, and one it sent was passed on, 1 and 10 seconds after the logout. In the worst case it stays open until the process stops; no other server-side close was found. The live server's processes use these notices. Should this be a stated limit for 1.0?"
+- Options, word for word, in the order shown:
+  - "Yes, state it as a limit (Recommended)": "Nothing is built. It only happens when several processes run and one of them doesn't get the notices. The guide says that every process needs them."
+  - "Check the login regularly": "Each process checks by itself from time to time whether the logins of its open connections are still valid, and closes the rest. That adds database reads for every connection. A session designs and measures it first; the cost isn't known yet."
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Yes, state it as a limit (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: none changed. The limits entry "A logout row that never reaches the process" in `docs/rallar-alm-limits.md`; "Trust and revocation" in `docs/rallar-alm-guide.md` says that every process needs the notices.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it.

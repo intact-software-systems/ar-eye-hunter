@@ -482,6 +482,12 @@ the limits page states as 20 to 60 s ([Carriers](./rallar-alm-limits.md#carriers
 
 **What a revoked or departed party can still cause.**
 
+- A logged-out session's WebSocket stays open on a server process that does not get the notices
+  between processes, and it can still receive and send. When several API processes share one
+  PostgreSQL, run every one of them with `RALLAR_DB_PUBSUB=postgres`, which the `prod` and
+  `prod-hardened` profiles set; never `disabled`
+  ([Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats);
+  [D1219](decisions/alm/d962-onwards.md#d1219)).
 - An unsubscribe followed by a subscribe on one connection, before the earlier row's lease ends, is
   one subscription, so repair can send that session a message published in between
   ([Preview capabilities](./rallar-alm-limits.md#preview-capabilities); the row's key
