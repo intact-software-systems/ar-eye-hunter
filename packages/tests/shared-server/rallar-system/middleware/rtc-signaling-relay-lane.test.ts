@@ -12,6 +12,8 @@ import { isInstanceLocalRtcSignal } from '@shared-server/rallar-system/communica
 import { createRallarMiddleware } from '@shared-server/rallar-system/middleware/create-rallar-middleware.ts';
 import type { CreateRallarMiddlewareOptions } from '@shared-server/rallar-system/middleware/rallar-middleware-construction.ts';
 import type { RallarMiddlewareRuntime } from '@shared-server/rallar-system/middleware/rallar-middleware-runtime.ts';
+import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
+import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
 import {
     newALEventRoute,
     newALUnicastMessage,
@@ -29,13 +31,45 @@ import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resourc
 import { CircuitBreakerPolicy } from '@shared/resilience/circuit-breaker.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
-import { recordPGliteStatements } from '../../../../../apps/api-v1/test/db/record-p-glite-statements.ts';
+import {
+    recordPGliteStatements,
+    type RecordedPGliteStatement,
+    type RecordedPGliteStatements
+} from '../../../../../apps/api-v1/test/db/record-p-glite-statements.ts';
 import { SimulatedWebSocket } from '../../../shared/native-websocket-fixture.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
 import { createPSqlAdmissionTestStorage } from '../../al-runtime/postgres/create-p-sql-admission-test-storage.ts';
+import { LIVE_ROOM_REF, LiveRoom } from '../websocket/router/live-room.ts';
+import { createRecordingLiveWsPublication } from '../websocket/router/recording-live-ws-publication.ts';
 import { createRallarMiddlewareTestRuntime } from './rallar-middleware-test-runtime.ts';
 
-const SCOPE = { applicationId: 'app-1', workspaceId: 'workspace-1' };
+const SCOPE = { applicationId: LIVE_ROOM_REF.applicationId, workspaceId: LIVE_ROOM_REF.workspaceId };
+const APPLICATION_TOPIC_ID = 'app.notes';
+
+/**
+ * What one application best-effort unicast event costs the shared store today, beside other instances: 23 statements,
+ * 7 of them in 5 transactions. Its admission reads 11 keys and one work row, then writes its keys and its work row in
+ * one transaction. The worker scans the work four times, twice in a transaction of its own, reads two keys, and
+ * reserves and releases the row in one transaction each.
+ */
+const APPLICATION_EVENT_STATEMENTS_TODAY = {
+    'read key msg-owner': 3,
+    'read key dedup': 2,
+    'read key control:pending': 2,
+    'read key control:acks': 2,
+    'read key control:owners': 2,
+    'read key message': 2,
+    'read work row': 1,
+    'write admission keys': 1,
+    'insert work row': 1,
+    'scan RESERVED work': 2,
+    'scan RETRY work': 1,
+    'scan NEW work': 1,
+    'select work to claim': 1,
+    'reserve work row': 1,
+    'release work row': 1
+};
+const APPLICATION_EVENT_TRANSACTIONS_TODAY = 5;
 
 interface RelayServer {
     readonly runtime: RallarMiddlewareRuntime;
@@ -44,6 +78,7 @@ interface RelayServer {
     readonly sender: SimulatedWebSocket;
     readonly receiver: SimulatedWebSocket;
     readonly statements: () => number;
+    readonly recorded: RecordedPGliteStatements;
 }
 
 describe('the WS server relay lane', () => {
@@ -92,6 +127,41 @@ describe('the WS server relay lane', () => {
         await expect.poll(() => server.receiver.sent).toEqual([JSON.stringify(warmup), JSON.stringify(signal)]);
         expect(server.statements() - before).toBe(0);
         expect(await server.durable.admissionStore.readDeliverySurface(toReference(signal), Date.now()))
+            .toBeUndefined();
+    });
+
+    it('baseline, beside other instances: an application best-effort unicast event costs 23 SQL statements and one notice', async () => {
+        const server = await createRelayServer(CLUSTER);
+        const publication = createRecordingLiveWsPublication();
+        const room = new LiveRoom(['sender', 'receiver']);
+        const router = new RallarServerWsRouter(server.runtime.wsQBoxServerService, {
+            grantedTopics: new WsGrantedTopicSet(),
+            nowEpochMs: Date.now,
+            livePublication: { ...publication.livePublication, readConnectionCurrentness: async () => true },
+            authorizeRoomMessage: (authorization) => room.authorize(authorization)
+        }).install();
+        router.on({ topicId: APPLICATION_TOPIC_ID }, () => undefined);
+        // The first arrival also starts the durable lane, whose recovery scans its work pages once.
+        const warmup = applicationEvent('warm-up');
+        await server.sender.receive(JSON.stringify(warmup));
+        await expect.poll(() => countStatementKinds(server.recorded.statements())['release work row']).toBe(1);
+        const event = applicationEvent('measured');
+        const before = {
+            statements: server.recorded.statements().length,
+            transactions: server.recorded.transactions(),
+            notices: publication.notices.length
+        };
+
+        await server.sender.receive(JSON.stringify(event));
+
+        const sinceEvent = () => countStatementKinds(server.recorded.statements().slice(before.statements));
+        await expect.poll(() => sinceEvent()['release work row']).toBe(1);
+        expect(server.receiver.sent).toEqual([JSON.stringify(warmup), JSON.stringify(event)]);
+        expect(sinceEvent()).toEqual(APPLICATION_EVENT_STATEMENTS_TODAY);
+        expect(server.recorded.transactions() - before.transactions).toBe(APPLICATION_EVENT_TRANSACTIONS_TODAY);
+        // In api-v1 the notice is one more statement, a PostgreSQL NOTIFY this store does not run.
+        expect(publication.notices.length - before.notices).toBe(1);
+        expect(await server.volatile.admissionStore.readDeliverySurface(toReference(event), Date.now()))
             .toBeUndefined();
     });
 
@@ -165,7 +235,7 @@ async function createRelayServer(
     onTestFinished(() => runtime.wsQBoxServerService.dispose());
     // Each transaction also runs a BEGIN and a COMMIT.
     const statements = () => recorded.statements().length + 2 * recorded.transactions();
-    return { runtime, durable, volatile, sender, receiver, statements };
+    return { runtime, durable, volatile, sender, receiver, statements, recorded };
 }
 
 async function openConnection(socket: JsonWebSocketServer, id: string): Promise<SimulatedWebSocket> {
@@ -210,6 +280,71 @@ function signalingMessage(offerId: string, sdp = 'sdp'): ALMessage {
     );
     // A client's carrier stamps the deadline its outbound admission keeps the signal for, as every real signal names.
     return toALOutboundMessage(message, normalizeALQosPolicy(message).effective);
+}
+
+/** A room unicast on an application topic: best-effort, acknowledged by no one, not stored, with a deadline. */
+function applicationEvent(text: string): ALMessage {
+    const message: ALMessage = {
+        ...newALUnicastMessage({
+            createdAtEpochMs: Date.now(),
+            senderId: 'sender',
+            route: newALEventRoute(APPLICATION_TOPIC_ID, LIVE_ROOM_REF.groupId, 'note'),
+            toPeerId: 'receiver',
+            typeId: 'notes.v1',
+            resource: { text }
+        }),
+        targets: { mode: 'unicast', toPeerId: 'receiver', groupRef: LIVE_ROOM_REF }
+    };
+    return toALOutboundMessage(message, normalizeALQosPolicy(message).effective);
+}
+
+/** How many statements of each kind ran; a statement of no kind known here is counted under its own SQL. */
+function countStatementKinds(statements: readonly RecordedPGliteStatement[]): Record<string, number> {
+    const counts: Record<string, number> = {};
+    for (const statement of statements) {
+        const kind = toStatementKind(statement);
+        counts[kind] = (counts[kind] ?? 0) + 1;
+    }
+    return counts;
+}
+
+function toStatementKind({ query, params }: RecordedPGliteStatement): string {
+    const sql = query.replace(/\s+/g, ' ').trim();
+    if (sql.startsWith('select store_value') && sql.includes('where store_namespace = $1 and store_key = $2')) {
+        return `read key ${toAdmissionKeyKind(String(params[1]), String(params[0]))}`;
+    }
+    if (sql.startsWith('select * from resource_inbox where ri_topic_id = $1 and ri_resource_id = $2')) {
+        return 'read work row';
+    }
+    if (sql.startsWith('with guard_input as')) {
+        return 'write admission keys';
+    }
+    if (sql.startsWith('insert into resource_inbox')) {
+        return 'insert work row';
+    }
+    if (sql.startsWith('select * from resource_inbox where ri_type_id = any($1)')) {
+        return `scan ${String(params[3])} work`;
+    }
+    if (sql.startsWith('select * from resource_inbox where ri_type_id = $1 and ri_status = $2')) {
+        return `scan ${String(params[1])} work`;
+    }
+    if (sql.startsWith('with topic_selection as')) {
+        return 'select work to claim';
+    }
+    if (sql.startsWith('update resource_inbox set ri_status = $1')) {
+        return 'reserve work row';
+    }
+    if (sql.startsWith('update resource_inbox set ri_status = observed.status')) {
+        return 'release work row';
+    }
+    return sql;
+}
+
+/** The part of an admission key that names what it keeps: between its namespace and the message it is for. */
+function toAdmissionKeyKind(key: string, namespace: string): string {
+    const kind = key.slice(namespace.length + 1);
+    return ['msg-owner', 'dedup', 'control:pending', 'control:acks', 'control:owners', 'message']
+        .find((known) => kind.startsWith(`${known}:`)) ?? kind;
 }
 
 function durableMessage(): ALMessage {
