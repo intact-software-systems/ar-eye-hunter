@@ -10748,15 +10748,17 @@ Card G, a dead tab's message, asked on its own after the six:
 - Fault: a room message with `outbox` fanout did not reach members who were in the room and connected. The sender was
   told `expired`, the listeners nothing. Two cases, both older than this work:
   - On one process or several, from about two minutes after the room last changed: nobody.
-  - On several processes, from the moment a member joins: that member, until the list of the process that holds their
-    socket is replaced or runs out.
+  - On one process or several, a member who joins after the process that holds their socket has filled its list: that
+    member, until the list is replaced or runs out.
 - Reach:
   - Measured: a room topic declared with `fanout: "outbox"` in `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`. The setting is
     empty by default and nothing in `scripts/hosted-rallar` sets it. The hosted server's own environment was not seen.
   - Measured as not affected by the first case: a room topic nobody declared. Its audience is named from a current read.
 - Cause, from source: the send picks receivers from the room list its process holds in memory. That list is served while
   every presence lease in it runs. A heartbeat moves the lease in the database without a new revision, so nothing renews
-  the list. And a change replaces it only on the process whose worker runs the change; no other process is told.
+  the list. A change replaces it only on the process whose worker runs the change; no other process is told. A join does
+  not put its session in the list even there: the room shows the session once a background job has summarized presence,
+  and that job does not touch the list.
 - Question: "may I add one database read at the moment a send finds the room list expired?"
 - Options:
   - A: "Add the read (my recommendation). It meets your condition: one read, at the send."
@@ -10783,6 +10785,9 @@ Card G, a dead tab's message, asked on its own after the six:
   - Chromium, three processes, one of them served no request and no queue, this form: 0 of 60 in 120 s, 60 reads.
   - Socket clients, three processes, a member who joined after the list was filled, 10 rounds of about 50 messages: that
     member got nothing in 6 rounds on `main`. With this form they got every message in all 10; in 8 the list lacked them.
+  - Socket clients, a member who joined after the list was filled, sends 0 to 400 ms after the join was answered: on
+    `main` that member got none of 192 messages with one process, and none of 192 with three. With this form they got
+    every message sent 200 and 400 ms after, 32 of 32 with one process and with three (D1287 covers the earlier ones).
   - Socket clients, 32 members, 29 of them joining in under 6 s, 10 messages a second, two runs with this form: 0 lost of
     9,919 copies sent at least 1 s after a join, in each.
 - Cost: at most one read per new message on each process with an admitted session's socket, 1 to 5 ms in the median and
@@ -10793,11 +10798,10 @@ Card G, a dead tab's message, asked on its own after the six:
 - Messages held for a session whose socket is not open yet are sent one by one, each with its own read. A new message can
   overtake them, on `main` as well.
 - Not part of this, as on `main`:
-  - A message sent within about 70 ms after a join was answered can miss that member (D1287). The cause was not
-    looked for.
+  - A message sent within about 100 ms after a join was answered can miss that member, on every kind of topic (D1287).
   - From reading, not run: a resend after a missing receipt still picks its receivers from the held list.
 - Code and tests: `room-send-receivers.ts`, `queue-box-pub-sub-bridge.ts`; `quiet-room-row-delivery.test.ts`.
 - Why no lane caught it: no lane sends on a declared `outbox` topic to a room that has not changed for two minutes, or
-  to a member who joined through another process.
+  to a member who joined after the list was filled.
 - Database writes outside AppInbox: none.
 - Source: the implementing session's runs and the orchestrator's messages of 2026-12-23; #1296.

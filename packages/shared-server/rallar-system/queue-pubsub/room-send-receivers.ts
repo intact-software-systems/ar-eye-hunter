@@ -23,12 +23,12 @@ export namespace RoomSendReceivers {
 }
 
 /**
- * The room list this process holds can lack a session a room row was admitted for (D1243): nothing tells it of a join
- * made on another process, and it runs out with the first lease a heartbeat renewed in the database only. When such a
- * session has its socket open here, one read of the room adds the receivers it names to those the list names, for this
- * send alone. The list keeps its say: a member who has just reconnected can be in it before the database names them
- * again (D1235). Rows that arrive during a read share it, so they keep their order. A read that fails or does not answer
- * in time rejects, and the row retries.
+ * The room list this process holds can lack a session a room row was admitted for (D1243): a join does not update it,
+ * and it runs out with the first lease a heartbeat renewed in the database only. When such a session has its socket open
+ * here, one read of the room adds the receivers it names to those the list names, for this send alone. The list keeps
+ * its say: a member who has just reconnected can be in it before the database names them again (D1235). Rows that arrive
+ * during a read share it, so they keep their order. A read that fails or does not answer in time rejects, and the row
+ * retries.
  */
 export class RoomSendReceivers {
     readonly #dependencies: RoomSendReceivers.Dependencies;
