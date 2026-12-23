@@ -313,8 +313,8 @@ async function writeInactiveGeneration(
     status: 'superseded' | 'too-late'
 ): Promise<void> {
     if (status === 'superseded') {
-        // What told this process of the newer connection closes the older socket here: a claim has done so, and a
-        // newer connect of this process does it by whether its own socket opens.
+        // What told this process of the newer connection closes the older socket here: a claim or the comparison
+        // with the database has done so, and a newer connect of this process does it by whether its own socket opens.
         await writeGenerationDisconnect(input, connect, CONNECTION_REPLACED_CLOSE.reason);
         return;
     }

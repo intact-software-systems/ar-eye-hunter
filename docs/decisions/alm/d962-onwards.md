@@ -5288,8 +5288,8 @@ The question and its options, word for word as put to the maintainer:
     closed, as above. And an older connect whose socket is late is refused with `409` wherever its
     process knows of the newer connection, not only while that one is open there. A process knows of
     one it stored itself, one whose claim it heard, and one it read at its comparison with the database
-    every 15 s. It remembers the newest number for 120 s after it last claimed for it or last heard or
-    read of it, and refuses a connect that began longer ago. So where the newer connection has
+    every 15 s. It remembers the newest number for 120 s after it stored it, last held or claimed for
+    it, or last heard or read of it, and refuses a connect that began longer ago. So where the newer connection has
     already closed, the older socket no longer opens. A browser's first connect that is refused is not
     retried, and the session then has no connected tab until an application connects again; a refused
     reconnect asks for a new ticket and connects. Stated in `docs/rallar-alm-limits.md`.

@@ -207,7 +207,8 @@ it, the new process asks that process to close the socket and learns when it has
   awaited any more or a newer connection is found (below). An older socket on the
   same process closes as the route refuses the connect its socket. A connect
   refused because this process knows of a newer one closes nothing. Where the
-  newer one is elsewhere, its claim has already closed the older socket here;
+  newer one is elsewhere, its claim or the comparison with the database has
+  already closed the older socket here;
   where it is a connect of this process, that connect closes the older socket
   by whether its own socket opens. Never claimed:
   a connect that never registered, because its predecessors could not be read or
