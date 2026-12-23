@@ -9,6 +9,7 @@ import type { ApiV1DatabaseNotificationPort } from '../../src/db/api-v1-database
 import { API_V1_LIVE_WS_NOTICE_CHANNEL, createApiV1LiveWsNoticeTransport } from '../../src/db/api-v1-live-ws-notice-transport.ts';
 import { API_V1_QUEUE_BOX_KEY_CHANNEL, createApiV1QueuePubSubBridge } from '../../src/db/api-v1-queue-pubsub-bridge.ts';
 import { API_V1_APP_INBOX_COMPLETION_CHANNEL } from '../../src/db/create-postgres-app-inbox-completion-notice-transport.ts';
+import { API_V1_SESSION_ROUTE_CHANNEL } from '../../src/db/create-postgres-session-route-notice-transport.ts';
 import { createLocalQueuePubSubBus } from '../../src/db/local-queue-pubsub-bridge.ts';
 
 /** NOTIFY as PostgreSQL routes it: a payload reaches only the listeners of its own channel. */
@@ -30,7 +31,8 @@ test('each pub/sub notice kind has a channel of its own', () => {
     const channels = [
         API_V1_QUEUE_BOX_KEY_CHANNEL,
         API_V1_LIVE_WS_NOTICE_CHANNEL,
-        API_V1_APP_INBOX_COMPLETION_CHANNEL
+        API_V1_APP_INBOX_COMPLETION_CHANNEL,
+        API_V1_SESSION_ROUTE_CHANNEL
     ];
     assert.equal(new Set(channels).size, channels.length);
 });

@@ -188,7 +188,8 @@ jobs:
             tests/playwright/relic-hunters/full-stack-planning-companion.spec.ts \
             tests/playwright/relic-hunters/full-stack-refused-hunter.spec.ts \
             tests/playwright/relic-hunters/full-stack-snapshot-repair.spec.ts \
-            tests/playwright/relic-hunters/full-stack-device-clock.spec.ts --trace=retain-on-failure
+            tests/playwright/relic-hunters/full-stack-device-clock.spec.ts \
+            tests/playwright/relic-hunters/full-stack-untouched-plan.spec.ts --trace=retain-on-failure
 
       - name: Run Relic propagation browser tests
         if: ${{ matrix.lane == 'relic-continuity' }}

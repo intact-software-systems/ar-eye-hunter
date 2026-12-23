@@ -38,6 +38,17 @@ and it has no status list.
     `src/db`, `src/group-state`, `src/main.ts` and `prisma/`.
 
   Open: whether a rollout should depend on the test selection at all.
+- The games server updates itself right after the Relic Hunters page is live, when code it runs changed
+  (D1247). Start only after `Deploy Hetzner Games` has worked at least twice by hand on the real server.
+  - It rolls out the commit the page was deployed from, not each merge: a newer merge can replace a
+    waiting deployment.
+  - `deploy.yml` can call the same workflow. A failed rollout is a red run that names the earlier commit.
+  - It does not help with a change that makes the server refuse the old page's plans, as #1264 did. For
+    that, the server accepts both forms for one release.
+- A shared-document edit the server refuses for good (for example over `maxUpdateBytes`, unset by
+  default) keeps the page's later edits from other pages, because they depend on it: 2 of 2 runs with
+  a 3,000-byte limit, also after a sync and one more edit. Left as a recorded limit (D1246). Idea, not
+  tested: remove the refused edit from the author's page, so that later edits no longer depend on it.
 - The server ends the round of a casual Relic Hunters expedition itself when its time is over.
   Today such a round ends when every plan is in, or when a player presses "Resolve Timed-Out Round". A
   hidden tab sends its plan only after the return (D1209) and a closed tab sends none, so the others
@@ -45,6 +56,15 @@ and it has no status list.
   leave time after the deadline. A page sends its plan by itself only when the round is certainly
   over, and a plan that arrives after the server ended the round is refused. A tournament has that
   race today; how often a plan is lost in it is not measured.
+- No CI job type-checks `apps/relic-hunters-v1/tests`. A check finds 29 real errors in 12 files (counted
+  2026-12-23): `relic-planning-ai` 7, `relic-hunters-runtime` 5, `send-relic-ws-command` 3,
+  `subscribe-relic-hunter-events` 3, `send-relic-planning-request` 2,
+  `subscribe-relic-round-transitions` 2, `rallar-game-authority-adapter` 2, and one each in
+  `lighting-presets`, `relic-tab-return`, `scene-movement`, `relic-scene-lifecycle` and
+  `relic-scene-startup`. Fix them, then add the folder to a type check that CI runs.
+- AR Eye Hunter's director hand-over before a page reload is bounded by 20 s on the device's clock
+  (`hand-over-arena-director.ts`), so a clock set back meanwhile lengthens it. The same timers stamp
+  `startedAtEpochMs`, so changing them is not a one-line fix.
 - The WebSocket router answers a payload that can never pass (invalid JSON, or refused by its topic's
   check) with `no-route`, which a page treats as "try again". A refused Relic Hunters plan so looked
   like a silent server: the player was told after 32.3 s and 32.4 s (one run each, #1264).
@@ -1513,13 +1533,6 @@ and it has no status list.
   would not remove the need for the capture's `released` answer, since a
   publisher can still lapse, be released or be retired between a discovery and
   its capture.
-- One session's older socket on another API instance. When a newer connection of
-  the session commits on one instance, nothing closes an older socket the
-  session has on another, and it still receives messages addressed to the
-  principal: 2 of 2 runs, measured 2026-12-22 on two instances with PostgreSQL,
-  not published. The later fix: the instance holding the older socket closes it
-  when the newer connect commits. Not urgent, frequency not measured (D1137,
-  #1224).
 - A logout does not end a session connected over HTTP (D1193, #1224). It stays
   active, in its rooms too, until it expires, 24 h by default; it keeps no
   access. The fix is one for all three forms of the HTTP connect. Logout knows
@@ -1641,6 +1654,9 @@ and it has no status list.
   expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
   was not traced. A repair keeps the row's existing end on a rewrite, and starts
   with a red test.
+- `connect()` and `start()` ignore, without a word, options that differ from
+  those of the connection they join (`session-connection-lifecycle.ts`): custom
+  `dataChannelLanes` are lost when another operation connected first (D1213).
 - Grumpy Town pauses for the players who stayed when an absent one returns.
   After the old host's outage ended, the other two pages showed "Connection
   paused" for 6.2 to 7.8 s at the longest (4 of 4 runs on `main` 2eb95672d, 25 s

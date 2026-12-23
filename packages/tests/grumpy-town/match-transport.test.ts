@@ -58,8 +58,9 @@ describe('RTC-first game transport with scoped WS fallback', () => {
     it('gives live frames to RTC and tops up the rest over WS as the same short-lived wire frame, reporting the carriers used', async () => {
         const attempts: WsAttempt[] = [];
         const results: RallarRoomRealtimeSendResult[] = [sent, { ...sent, status: 'partial', desiredPeerIds: ['bob', 'carol'] }];
+        let nowMs = 0;
         const transport = new TownMatchTransport({
-            timers: { nowMs: () => 0 },
+            timers: { nowMs: () => nowMs },
             messages: recordWs(attempts, admittedWs),
             realtime: {
                 on: () => () => {},
@@ -76,12 +77,64 @@ describe('RTC-first game transport with scoped WS fallback', () => {
         expect(transport.getLiveSend()).toBe('rtc');
         await transport.write(frame, ['bob', 'carol']);
         expect(transport.getLiveSend()).toBe('mixed');
+        nowMs = 100;
         await transport.write(frame, ['bob']);
         expect(transport.getLiveSend()).toBe('ws');
         expect(attempts).toEqual([
             { wire: JSON.stringify(frame), options: { scope: 'room', recipientPeerIds: ['carol'], ttlMs: 1000, reliability: 'best-effort', ack: 'none' } },
             { wire: JSON.stringify(frame), options: { scope: 'room', recipientPeerIds: ['bob'], ttlMs: 1000, reliability: 'best-effort', ack: 'none' } }
         ]);
+        transport.stop();
+    });
+
+    it.each([{ live: frame }, { live: poses }])(
+        'sends $live.action.kind over WS at most ten times a second, and every one again once RTC carries them',
+        async ({ live }) => {
+            const attempts: WsAttempt[] = [];
+            let nowMs = 0;
+            let rtcSends = 0;
+            let rtcOpen = false;
+            const transport = new TownMatchTransport({
+                timers: { nowMs: () => nowMs },
+                messages: recordWs(attempts, admittedWs),
+                realtime: {
+                    on: () => () => {},
+                    send: async () => {
+                        rtcSends += 1;
+                        if (!rtcOpen) {
+                            throw new Error('RTC closed');
+                        }
+                        return sent;
+                    }
+                }
+            });
+            for (; nowMs < 1_000; nowMs += 50) {
+                await transport.write(live, ['bob']);
+            }
+            expect(attempts).toHaveLength(10);
+
+            rtcOpen = true;
+            rtcSends = 0;
+            for (; nowMs < 2_000; nowMs += 50) {
+                await transport.write(live, ['bob']);
+            }
+            expect(rtcSends).toBe(20);
+            expect(attempts).toHaveLength(10);
+            transport.stop();
+        }
+    );
+
+    it('sends an acknowledgement over WS at once while live frames wait for their next turn', async () => {
+        const attempts: WsAttempt[] = [];
+        const transport = new TownMatchTransport({
+            timers: { nowMs: () => 0 },
+            messages: recordWs(attempts, admittedWs),
+            realtime: { on: () => () => {}, send: () => Promise.reject(new Error('RTC closed')) }
+        });
+        await transport.write(poses, ['bob']);
+        await transport.write(poses, ['bob']);
+        await transport.write(ack, ['bob']);
+        expect(attempts.map(({ wire }) => wire)).toEqual([JSON.stringify(poses), JSON.stringify(ack)]);
         transport.stop();
     });
 

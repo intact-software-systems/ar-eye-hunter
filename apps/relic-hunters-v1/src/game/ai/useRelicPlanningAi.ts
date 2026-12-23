@@ -2,6 +2,7 @@ import {
     decodeRelicPlanningAiSuggestion,
     RELIC_TOPICS,
     RELIC_TYPES,
+    type RelicActionInput,
     type RelicPlanningAiContext,
     type RelicPlanningAiSuggestion,
     type RelicPublicSnapshot
@@ -16,7 +17,7 @@ import {
 } from '@shared/rallar-ai/mod.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import type { ActionDraft, RelicGameViewModel } from '../game-view-model.ts';
+import type { RelicGameViewModel } from '../game-view-model.ts';
 import type { Lang } from '../lang.ts';
 import type { SceneObjective } from '../scene/objectives.ts';
 import { createDefaultRelicPlanningAiProvider } from './create-default-relic-planning-ai-provider.ts';
@@ -42,7 +43,7 @@ export type UseRelicPlanningAiInput = Readonly<{
     localPlayerId?: string;
     /** The signed-in hunter's principal: a suggestion reaches that principal's sessions in the room only. */
     localPrincipalId?: string;
-    draft: ActionDraft;
+    draft: RelicActionInput;
     lang: Lang;
     viewModel: RelicGameViewModel;
     sceneObjective?: SceneObjective;

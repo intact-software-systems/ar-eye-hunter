@@ -27,6 +27,7 @@ import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
 import { registerWsRoutes } from '../../src/routes/ws-routes.ts';
 import { createApiV1TestQueueResilience } from '../api-v1-test-queue-resilience.ts';
 import { API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from '../api-v1-test-ws-outbound-admission-namespace.ts';
+import { createTestSessionRouteHandover } from '../create-test-session-route-handover.ts';
 import { FUTURE_MS, withPGliteSql } from './pglite-auth-test-harness.ts';
 
 const SESSION = {
@@ -100,12 +101,14 @@ async function createTicketRejectionFixture(sql: PGliteSql): Promise<TicketRejec
     await sessions.putSession({ ...SESSION, clientId: 'other-client', sessionId: 'other-session' });
     const upgrades: number[] = [];
     const app = new Hono();
+    const socketServer = new JsonWebSocketServer();
     registerWsRoutes(app, {
         serverPeerId: 'test-server',
         build: null,
         holderId: TEST_WS_CONNECTION_HOLDER_ID,
         readiness: Promise.resolve(),
-        socketServer: new JsonWebSocketServer(),
+        socketServer,
+        sessionRoutes: createTestSessionRouteHandover(socketServer, undefined).sessionRoutes,
         appClientInboxService: client,
         readWsConnectTicket: async (ticketDigest) =>
             (await sessions.findWebSocketTicketByDigestEntry(ticketDigest))?.value,

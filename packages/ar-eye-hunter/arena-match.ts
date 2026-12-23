@@ -14,8 +14,10 @@ import {
 import { createSystemEvent } from './arena-events.ts';
 import { round2 } from './arena-math.ts';
 
+export type ArenaMatchStartRefusalReason = 'invalid-duration' | 'match-active';
+
 export type ArenaMatchStartResolution =
-    | Readonly<{ accepted: false; state: ArenaSimulationState; reason: string; }>
+    | Readonly<{ accepted: false; state: ArenaSimulationState; reason: ArenaMatchStartRefusalReason; }>
     | Readonly<{ accepted: true; state: ArenaSimulationState; acceptedMatch: MatchStartedAccepted; }>;
 
 export function startArenaMatch(
@@ -28,9 +30,6 @@ export function startArenaMatch(
     }
     if (state.match?.status === 'active' && state.match.endsAtEpochMs > nowEpochMs) {
         return { accepted: false, state, reason: 'match-active' };
-    }
-    if (Math.abs(nowEpochMs - intent.sentAtEpochMs) > 5_000) {
-        return { accepted: false, state, reason: 'stale-match-intent' };
     }
 
     const baseline = createArenaMatchBaseline(state.players);
@@ -107,6 +106,31 @@ export function finishArenaMatchIfDue(
         events: [...state.events.slice(-23), event],
         activeEvent: event
     };
+}
+
+/**
+ * Counted from a player's last pose. Longer than a page took to reload and return to the arena, which was 14.2 s at
+ * most in the rounds of D1245.
+ */
+const DEPARTED_SCORE_KEPT_MS = 20_000;
+
+/**
+ * Finishes the match with the scores of the players who left shortly before its end, as a player whose page is
+ * reloading did (D1245); `held` names each player as the arena last held them. They stay out of the arena. The arena
+ * cannot tell a reload from a player who left on purpose.
+ */
+export function finishArenaMatchWithDeparted(
+    state: ArenaSimulationState,
+    held: readonly PlayerArenaState[],
+    nowEpochMs: number
+): ArenaSimulationState {
+    const keptSinceEpochMs = (state.match?.endsAtEpochMs ?? 0) - DEPARTED_SCORE_KEPT_MS;
+    const departed = held.filter((player) =>
+        player.updatedAtEpochMs >= keptSinceEpochMs &&
+        !state.players.some((present) => present.sessionId === player.sessionId)
+    );
+    const finished = finishArenaMatchIfDue({ ...state, players: [...state.players, ...departed] }, nowEpochMs);
+    return { ...finished, players: state.players };
 }
 
 /**

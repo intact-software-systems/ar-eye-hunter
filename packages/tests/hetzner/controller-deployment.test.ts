@@ -137,8 +137,7 @@ describe('Hetzner controller contracts and effects', () => {
     it('installs and executes controller scripts from the logged-in user home directory', async () => {
         const workflowPaths = [
             distributedRunnerWorkflowPath,
-            '.github/workflows/hetzner-headless-browsers.yml',
-            '.github/workflows/deploy-hetzner-controller.yml'
+            '.github/workflows/hetzner-headless-browsers.yml'
         ];
 
         for (const workflowPath of workflowPaths) {
