@@ -10885,3 +10885,26 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer of 2026-12-23 to the orchestrator's question, relayed by it word for word;
   #1295.
+
+### D1314
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D889 to D892 (the plan's first four rulings)
+- Question: "Adaptive ALM slice 1 has started in a sub-session. Before ALM 1.0, where should the browser's
+  link estimate (receipt latency, loss, backpressure) be reported?"
+- Options:
+  - "Diagnostic read (Recommended)": "A separate browser read marked diagnostic and stated as outside the 1.0
+    public surface. The shape can change freely until a mechanism has passed its benefit gate."
+  - "In readUsage()": "Add it to rallar.messages.readUsage() now, as the plan first said. Simplest for
+    developers, but the unproven shape becomes part of the 1.0 public surface."
+  - "Admin realtime read only": "Operators only. The estimate lives in the browser, so the page would have to
+    send it to the server, which departs from principle 3 (the wire never carries a measurement)."
+  - "Not reported yet": "Slice 1 builds and tests the estimate but exposes it nowhere; only tests and slice
+    2's lane read it. Reporting is decided after 1.0."
+- Decision: "Diagnostic read (Recommended)".
+- Reason: not recorded beyond the option's text.
+- Code and tests: none changed by this entry. Slice 1 of the plan builds the read.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-23 to the orchestrator's question, relayed by it word for word;
+  [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2, ruling 5; #1314.

@@ -76,6 +76,23 @@ and the maintainer's answer.
      behind a benefit gate; the rest follows 1.0.
    - Answer: **"After 1.0, measure now (Recommended)"**.
 
+Asked on 2026-12-23 by the plan's orchestrator, as slice 1 started. Recorded as D1314.
+
+5. **Where the estimate is read.** "Adaptive ALM slice 1 has started in a sub-session. Before ALM
+   1.0, where should the browser's link estimate (receipt latency, loss, backpressure) be
+   reported?"
+   - "Diagnostic read (Recommended)": a separate browser read marked diagnostic and stated as
+     outside the 1.0 public surface. The shape can change freely until a mechanism has passed its
+     benefit gate.
+   - "In readUsage()": add it to rallar.messages.readUsage() now, as the plan first said. Simplest
+     for developers, but the unproven shape becomes part of the 1.0 public surface.
+   - "Admin realtime read only": operators only. The estimate lives in the browser, so the page
+     would have to send it to the server, which departs from principle 3 (the wire never carries a
+     measurement).
+   - "Not reported yet": slice 1 builds and tests the estimate but exposes it nowhere; only tests
+     and slice 2's lane read it. Reporting is decided after 1.0.
+   - Answer: **"Diagnostic read (Recommended)"**.
+
 ## 3. Principles
 
 1. **A promise is never adapted** (ruling 3). Receipt mode, durability, ordering, audience and
@@ -242,7 +259,8 @@ stays a refusal.
 4. **Admission.** The effective figures are recorded with the admitted message, beside the retry
    timing it already records.
 5. **The application and the operator.** The QoS level and effective figures are read through
-   `rallar.messages.readUsage()` and the admin realtime read.
+   `rallar.messages.readUsage()` and the admin realtime read. The estimates themselves are not: by
+   ruling 5 they are read through a diagnostic browser read outside the 1.0 surface.
 
 ### 5.5 Which node adapts
 
@@ -283,17 +301,18 @@ Three things the design settles first:
   only `live` gives no latency sample. The estimate then states "no sample", never a figure. The
   design names which of the signals no policy reads today (section 4: the browser's server clock
   samples, the topology's RTT) can stand in, and with what meaning.
-- **Where it is read.** An addition to `rallar.messages.readUsage()` before 1.0 puts an unproven
-  shape into the 1.0 public surface. Section 9 asks where the estimate is reported; the slice adds
-  nothing to `readUsage()` until that is answered.
+- **Where it is read.** By ruling 5 the estimate is read through a separate browser read, marked
+  diagnostic and stated as outside the 1.0 public surface. Nothing is added to
+  `rallar.messages.readUsage()`, and the page sends no estimate to the server. The design names
+  the read and states, in its documentation, that its shape may change.
 
 - Acceptance: the estimate is a pure function of injected observations and clock; its state is
-  capped and returns to baseline when a room is left; the chosen read states it, with "no sample"
+  capped and returns to baseline when a room is left; the diagnostic read states it, with "no sample"
   where it has none; no send's effective policy, timing or outcome changes, which the existing ALM
   unit and lane suites show unchanged.
 - Validation: unit tests of the estimate under seeded latency, loss and retransmission (a retried
-  receipt is not a sample; receipt modes are not mixed); when the read is a public one, the
-  shared-web public API snapshots and browser bundle-boundary checks.
+  receipt is not a sample; receipt modes are not mixed); the shared-web public API snapshots and
+  browser bundle-boundary checks for the diagnostic read.
 
 ### Slice 2: the severe-environment profile and the definition of online
 
@@ -378,8 +397,7 @@ benefit gate, and the order follows what slice 2 measures.
 
 ## 9. Open questions
 
-None blocks the estimate of slice 1 or the profile of slice 2; question 7 is answered before
-slice 1 reports anything. Each is put to the maintainer when its slice is designed.
+None blocks the two slices above. Each is put to the maintainer when its slice is designed.
 
 1. `exp-backoff` is a fixed interval today (section 4). Before 1.0, is the name kept and the
    behaviour stated in the limits page, or is the algorithm renamed? The behaviour itself changes
@@ -392,13 +410,10 @@ slice 1 reports anything. Each is put to the maintainer when its slice is design
    the QoS level model is designed (section 5.2).
 5. Whether the QoS level is pushed to the application as an event or only read.
 6. Whether a shed `live` value reports per value or as a counted run, as an edge-order gap does.
-7. Where slice 1's estimate is reported before 1.0: in `rallar.messages.readUsage()`, in the admin
-   realtime read only, or in a read marked diagnostic and outside the 1.0 surface. This one is
-   asked before slice 1's reporting is built (section 6).
-8. Whether a server-side adaptive timing figure is wanted. The duplicate copies of the WS live
+7. Whether a server-side adaptive timing figure is wanted. The duplicate copies of the WS live
    resend (section 4) are ruled "Keep 2 s, state the limit". A server figure would reopen that
    ruling, and section 5.5 keeps adaptation in the sending browser session until it is asked.
-9. Whether an RTC relay adapts, or always forwards with the target figures (section 5.5).
+8. Whether an RTC relay adapts, or always forwards with the target figures (section 5.5).
 
 ## 10. Boundaries
 
