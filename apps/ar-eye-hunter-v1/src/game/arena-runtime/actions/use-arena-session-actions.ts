@@ -364,6 +364,10 @@ async function leaveArenaRoom(
     input.setError(undefined);
     try {
         await rallar.rooms.leave(roomId);
+        // Room entry hears of no leave once the page was hidden, and would return its player to the arena.
+        if (arenaRoomEntry.getState().destination?.roomRef.groupId === roomId) {
+            arenaRoomEntry.cancel();
+        }
         await refreshRooms();
     }
     catch (error) {

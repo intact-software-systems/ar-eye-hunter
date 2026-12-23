@@ -1,4 +1,5 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
+import { SESSION_INVALIDATION_CLOSE } from '../../../websocket/is-session-invalidation-close.ts';
 import {
     decodeALAdmissionNumber,
     decodeALAdmissionRecord,
@@ -52,7 +53,11 @@ export function validateALSessionInvalidationMessage(
             message.id.ts === authority.invalidatedAtMs && message.constraints?.expiresAtMs === authority.expiresAtMs &&
             message.payload.typeId === 'auth.session.logout.v1' && message.payload.contentType === 'application/json' &&
             message.payload.resource ===
-                JSON.stringify({ sessionId: authority.sessionId, closeCode: 1000, reason: 'auth-logout' })
+                JSON.stringify({
+                    sessionId: authority.sessionId,
+                    closeCode: SESSION_INVALIDATION_CLOSE.code,
+                    reason: SESSION_INVALIDATION_CLOSE.reason
+                })
         ? []
         : ['Logout row differs from its exact session invalidation'];
 }

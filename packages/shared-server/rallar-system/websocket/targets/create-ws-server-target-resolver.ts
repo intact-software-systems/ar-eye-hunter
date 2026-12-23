@@ -6,7 +6,10 @@ import type {
 import type { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { resolveWsClientTargetRecipients } from './resolve-ws-client-target.ts';
-import { resolveWsCrdtPrincipalTargetRecipients } from './resolve-ws-crdt-principal-target.ts';
+import {
+    resolveWsCrdtPrincipalTargetRecipients,
+    resolveWsPrincipalSessionRecipients
+} from './resolve-ws-crdt-principal-target.ts';
 import { resolveWsFixedTopologyTargetRecipients } from './resolve-ws-fixed-topology-target-recipients.ts';
 import { resolveWsGroupTargetRecipients } from './resolve-ws-group-target.ts';
 import type { WsServerTargetResolutionOptions } from './ws-server-target-resolution-options.ts';
@@ -61,6 +64,15 @@ function resolvePeerRecipients(input: ResolvePeerRecipientsInput): readonly WsSe
     return webSocketServer.connections.get(peerId)?.isOpen ? [{ peerId, connectionId: peerId }] : [];
 }
 
+function resolvePrincipalBroadcastRecipients(
+    { message, webSocketServer, options }: ResolveBroadcastRecipientsInput
+): readonly WsServerResolvedRecipient[] {
+    const principalRef = message.targets?.mode === 'broadcast' ? message.targets.principalRef : undefined;
+    return principalRef === undefined
+        ? []
+        : resolveWsPrincipalSessionRecipients({ principalRef, message, webSocketServer, options });
+}
+
 function resolveBroadcastRecipients(input: ResolveBroadcastRecipientsInput): readonly WsServerResolvedRecipient[] {
     const { scope, message, webSocketServer, options } = input;
     const fixedRecipients = resolveWsFixedTopologyTargetRecipients(webSocketServer, message);
@@ -78,7 +90,7 @@ function resolveBroadcastRecipients(input: ResolveBroadcastRecipientsInput): rea
     }
     const clientRecipients = resolveWsClientTargetRecipients({ message, webSocketServer, options });
     if (scope === 'principal') {
-        return clientRecipients ?? [];
+        return clientRecipients ?? resolvePrincipalBroadcastRecipients(input);
     }
     return clientRecipients ?? [...webSocketServer.connections.values()]
         .filter((context) => context.isOpen)

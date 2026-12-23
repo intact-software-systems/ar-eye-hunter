@@ -57,6 +57,11 @@ export namespace WorkshopView {
     }
 }
 
+/** A problem about something tried again ends once a new round shows and nothing the seat drew waits to be saved. */
+interface ShownProblem extends Pick<WorkshopConnection.Problem, 'isRetried'> {
+    readonly text: string;
+}
+
 const PHASE_TEXT: Readonly<Record<WorkshopRound.Mode, string>> = {
     drawing: 'Drawing',
     running: 'Under way',
@@ -72,7 +77,7 @@ export class WorkshopView implements WorkshopConnection.Events {
     private shownMode: WorkshopRound.Mode | undefined = undefined;
     private shownEpoch: number | undefined = undefined;
     private inkSignature: string | undefined = undefined;
-    private drawingProblem: string | undefined = undefined;
+    private drawingProblem: ShownProblem | undefined = undefined;
     /** True until the round is shown again after a pause, a version mismatch or the first connection. */
     private waiting = true;
 
@@ -115,7 +120,7 @@ export class WorkshopView implements WorkshopConnection.Events {
             return;
         }
         this.followRound(state);
-        this.dropConfirmedStrokes(state);
+        this.showKept(round);
         const changedInk = this.showInk(state);
         const world = this.board.player.world;
         if (state.mode === 'running' && this.isHost && (world === undefined || (recovered && world.result !== ''))) {
@@ -131,18 +136,6 @@ export class WorkshopView implements WorkshopConnection.Events {
         this.pageReload.reloadIfSafe(false);
         if (leftResult) {
             this.pageReload.reloadIfSignalled();
-        }
-    }
-
-    /** A confirmed stroke leaves the overlay; the round is shown again once it holds the stroke. */
-    confirmStroke(strokeId: string, round: WorkshopConnection.Round | undefined): void {
-        const input = this.board.input;
-        if (!input.pending.delete(strokeId)) {
-            return;
-        }
-        input.paint();
-        if (!this.waiting && round !== undefined) {
-            this.showRound(round, true);
         }
     }
 
@@ -166,15 +159,16 @@ export class WorkshopView implements WorkshopConnection.Events {
         board.refresh(false);
     }
 
-    showProblem(message: string, strokeId: string | undefined): boolean {
+    showProblem({ message, strokeId, isRetried }: WorkshopConnection.Problem): boolean {
         const { board } = this;
-        this.drawingProblem = strokeId === undefined ? message : 'Shape not confirmed. ' + message;
+        const text = strokeId === undefined ? message : 'Shape not confirmed. ' + message;
+        this.drawingProblem = { text, isRetried };
         const dropped = strokeId !== undefined && board.input.getReservation()?.strokeId === strokeId;
         if (dropped) {
             board.input.clearPointer();
             board.input.paint();
         }
-        board.page.status.textContent = this.drawingProblem;
+        board.page.status.textContent = text;
         board.refresh(false);
         return dropped;
     }
@@ -205,9 +199,9 @@ export class WorkshopView implements WorkshopConnection.Events {
         board.page.previousBoard.disabled = board.page.nextBoard.disabled = board.page.difficulty.disabled = true;
         board.page.surprise.disabled = true;
         if (board.input.pending.size > 0) {
-            this.drawingProblem = 'Drawing interrupted. Checking the board for your shape.';
-            board.page.status.textContent = this.drawingProblem;
-            board.input.pending.clear();
+            const text = 'Drawing interrupted. Checking the board for your shape.';
+            this.drawingProblem = { text, isRetried: true };
+            board.page.status.textContent = text;
         }
         board.input.reset();
         board.page.roomStatus.textContent = 'Waiting for the host to reconnect…';
@@ -256,15 +250,19 @@ export class WorkshopView implements WorkshopConnection.Events {
         }
     }
 
-    private dropConfirmedStrokes(state: WorkshopRole.State): void {
-        const input = this.board.input;
-        if (input.pending.size === 0) {
-            return;
+    /** The overlay holds the seat's own strokes the round does not hold yet; a problem about them ends with the last. */
+    private showKept({ state, kept }: WorkshopConnection.Round): void {
+        const { pending } = this.board.input;
+        pending.clear();
+        for (const edit of kept) {
+            if (edit.kind === 'finish' && !state.strokes.some((stroke) => stroke.strokeId === edit.strokeId)) {
+                pending.set(edit.strokeId, toBoardStroke(edit));
+            }
         }
-        for (const stroke of state.strokes) {
-            input.pending.delete(stroke.strokeId);
+        this.board.input.paint();
+        if (kept.length === 0 && this.drawingProblem?.isRetried) {
+            this.clearProblem();
         }
-        input.paint();
     }
 
     /** Shows the round's confirmed ink; answers whether it changed. */
@@ -300,7 +298,7 @@ export class WorkshopView implements WorkshopConnection.Events {
     private resolveDrawingStatus(undoing: boolean): string {
         const pending = this.board.input.pending.size;
         if (this.drawingProblem !== undefined) {
-            return this.drawingProblem;
+            return this.drawingProblem.text;
         }
         if (pending > 1) {
             return 'Confirming ' + pending + ' shapes…';
