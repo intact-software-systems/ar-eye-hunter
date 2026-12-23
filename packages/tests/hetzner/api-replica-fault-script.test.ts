@@ -218,6 +218,26 @@ describe('Hetzner api replica fault script', () => {
         }
     );
 
+    // Ubuntu 26.04's date prints %3N without its leading zeros, so 90 ms past the second reads as 900. The stub is wrong
+    // on every call, where that date is wrong on one in ten.
+    it('records the true time of each step when date prints wrong milliseconds', async (context) => {
+        const fixture = await createFaultFixture(context);
+        const datePath = path.join(fixture.binDirectory, 'date');
+        await writeFile(datePath, '#!/usr/bin/env bash\necho "${EPOCHSECONDS}9"\n');
+        await chmod(datePath, 0o755);
+        const launchedAtEpochMs = Date.now();
+
+        await runFault(context, fixture, { args: faultArgs(fixture, stoppedUnit, 1), environment: {} });
+
+        const endedAtEpochMs = Date.now();
+        const record = await readFaultRecord(fixture);
+        const steps = [record.stopRequestedAtEpochMs, record.stoppedAtEpochMs, record.startedAtEpochMs, record.healthyAtEpochMs];
+        for (const stepAtEpochMs of steps) {
+            expect(stepAtEpochMs).toBeGreaterThanOrEqual(launchedAtEpochMs);
+            expect(stepAtEpochMs).toBeLessThanOrEqual(endedAtEpochMs);
+        }
+    });
+
     // A fault script that is told to end during the hold must not leave the fleet a replica short, and a caller
     // that signals again while the replicas are starting must not end that either.
     it.for<InterruptedHold>([
