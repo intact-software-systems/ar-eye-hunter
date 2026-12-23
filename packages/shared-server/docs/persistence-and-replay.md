@@ -220,12 +220,22 @@ it, the new process asks that process to close the socket and learns when it has
   the session id. No row, an ended connection of the same number, and a row an HTTP
   connect wrote are no newer socket and close nothing; so where an HTTP connect
   replaced the row of a newer WebSocket whose claim was lost, the older socket
-  stays open. A statement that fails closes nothing and is made again 15 s later.
+  stays open. The row tells the two connects apart only by what the caller of the
+  HTTP connect says of its connection: `transport` `ws` with a `connectionId` of its
+  own, as the repository's recipes send it, is no socket, but `ws` with a
+  `connectionId` equal to its `generationId` is what a WebSocket connect stores. It
+  is taken for a newer open socket, and the older one closes with
+  `connection-replaced` although no socket took its place.
+  A statement that fails closes nothing and is made again 15 s later.
   The row says whether the newer connection still counts as open, which decides
   the close. It counts a connection as open from its commit, and one of a dead
   process until that process's lease lapses, so in those two windows the older
-  page can be told `connection-replaced` for a socket that is not there; the newer
-  page's own reconnect then has to bring the session back.
+  page can be told `connection-replaced` for a socket that is not there. A newer
+  page that was reconnecting tries again and brings the session back. One that was
+  making its first connect does not: that connect fails and nothing retries it, so
+  no page of the session is connected until its application connects again. Always
+  sending `1012` instead is no way out: run without notices, two live tabs then took
+  the connection from each other, 34 connects in 240 s.
 - **Retention:** each process remembers the newest number it knows of a session
   for 120 s after it last claimed for it or heard its claim, and refuses a
   connect that began longer ago. It answers no claim below that number.
@@ -252,10 +262,11 @@ it, the new process asks that process to close the socket and learns when it has
 - **The process's own lease:** a lapse ends the wait only because the process it
   names serves nothing from then on. A process resumed from a pause can go on
   with other work before it finds itself fenced, so each decision reads its
-  lease deadline (`hasValidLease`). Past it, the route of a connection held here
-  is uncertain, so its live messages are dropped and not redirected; a connect
-  that committed before the pause gets no socket and its disconnect is enqueued;
-  and a claim still closes an older socket but is not answered. That deadline
+  lease deadline (`hasValidLease`). Past it, a connect that committed before the
+  pause gets no socket and its disconnect is enqueued; a claim still closes an older
+  socket but is not answered; and the view answers `uncertain` for a connection held
+  here. No delivery asks the view, so the process still delivers on the sockets it
+  has open until its fence closes them. That deadline
   counts from the send of the last confirmed renewal and the database's expiry
   from its execution, so it passes first, and another process waits 1 s more.
 - **Stopping:** a process whose delivery health failed, or that is stopping,
@@ -263,24 +274,38 @@ it, the new process asks that process to close the socket and learns when it has
   order closes its sockets and enqueues their disconnects, so a session that moved
   elsewhere waits for its disconnect to commit and at most 5 s more, not for the
   lease.
-- **Rolling deployment:** a process of a version without this handover hears no
-  claim and compares nothing. A session that left it keeps its old socket until
-  that process or the client closes it, which a deployment does as it stops the
-  process; the new connection's route is uncertain until that socket's disconnect
-  has committed and at most 5 s more, or until the lease lapses.
+- **Rolling deployment, and the two cases no time bounds:** a process of a version
+  without this handover has no code that hears a claim or compares its sockets with
+  the database. A session that left it for another process keeps its old socket for
+  as long as that process runs and the client leaves it open. In a rolling
+  deployment that is from the reconnect until the old process is stopped, which
+  closes its sockets; the new connection's route is uncertain until that socket's
+  disconnect has committed and at most 5 s more, or until the lease lapses. A session
+  that moves the other way, to the older version, is not claimed: the process it left
+  finds the newer connection by its comparison, within 15 s and one read.
+  The other case needs three things: the newer WebSocket's claim is never heard,
+  because its process ended first or the older socket's process hears no notice; an
+  HTTP connect of the session is stored over that WebSocket's row; and the older
+  socket is still open. The comparison then finds a row that names no socket and
+  closes nothing. In a rolling deployment it can come up as the claiming process
+  ends, and it ends when the older socket's own process is replaced. The client's own
+  close ends either case earlier, and a newer WebSocket connect the second one.
 - **How long two sockets of one session can stay open**, and what ends it:
 
-  | Cause                                                                                | At most                                       | Ended by                         |
-  | ------------------------------------------------------------------------------------ | --------------------------------------------- | -------------------------------- |
-  | None: the claim is heard                                                             | milliseconds                                  | the claim                        |
-  | A claim is lost                                                                      | 1 s, 3 s or 7 s as one, two or three are lost | its repeat                       |
-  | The older socket's process hears no notice, or the newer connection is never claimed | 15 s and one read; 15 s more per failed read  | the comparison with the database |
-  | The older socket's process cannot reach the database                                 | the lease, 2 min                              | its own fence                    |
-  | That process is frozen                                                               | until it resumes or is killed                 | its own fence, which comes first |
-  | That process is of a version without the handover                                    | no bound                                      | its stop, or the client          |
-  | A newer WebSocket's row was replaced by an HTTP connect before its claim was heard   | no bound                                      | the client, or a newer connect   |
+  | Cause                                                                                | At most                                       | Ended by                                 |
+  | ------------------------------------------------------------------------------------ | --------------------------------------------- | ---------------------------------------- |
+  | None: the claim is heard                                                             | milliseconds                                  | the claim                                |
+  | A claim is lost                                                                      | 1 s, 3 s or 7 s as one, two or three are lost | its repeat                               |
+  | The older socket's process hears no notice, or the newer connection is never claimed | 15 s and one read; 15 s more per failed read  | the comparison with the database         |
+  | The older socket's process cannot reach the database                                 | the lease, 2 min                              | its own fence                            |
+  | That process is frozen                                                               | until it resumes or is killed                 | its own fence, which comes first         |
+  | That process is of a version without the handover                                    | no bound                                      | its stop, or the client                  |
+  | A newer WebSocket's row was replaced by an HTTP connect and its claim is never heard | no bound                                      | its stop, the client, or a newer connect |
 
-- **How long the new connection's route stays uncertain**, and what ends it:
+- **How long the new connection's route stays uncertain**, and what ends it. No
+  delivery consults the route yet: messages reach the new connection from its opening
+  on in every case below, and nothing is dropped. The route tells today only for how
+  long a claim is repeated.
 
   | Cause                                                                    | At most                                                                             | Ended by           |
   | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- | ------------------ |

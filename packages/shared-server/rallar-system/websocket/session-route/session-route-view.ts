@@ -22,8 +22,9 @@ export namespace SessionRouteView {
     }
 
     /**
-     * `uncertain` drops: an older connection may still be served elsewhere, or this process's own lease ran out and a
-     * newer one may be. A live message is never redirected, so a connection held here is not answered `elsewhere`.
+     * `uncertain`: an older connection may still be served elsewhere, or this process's own lease ran out and a newer
+     * one may be. A live message is never redirected, so a connection held here is not answered `elsewhere`. No
+     * delivery asks for the route yet.
      */
     export type Route = 'here' | 'elsewhere' | 'uncertain';
 

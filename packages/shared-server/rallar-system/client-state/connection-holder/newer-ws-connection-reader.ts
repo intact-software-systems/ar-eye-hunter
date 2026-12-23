@@ -16,8 +16,10 @@ export interface NewerWsConnection extends HeldWsConnectionVersion {
 export interface NewerWsConnectionReader {
     /**
      * The newest WebSocket connection of each session that has one newer than the version held; no more than
-     * `HELD_WS_CONNECTION_PAGE_LIMIT` sessions a call. A session that has no row, that ended, or whose row an HTTP
-     * connect replaced is not among them: none of those says that a newer socket took its place.
+     * `HELD_WS_CONNECTION_PAGE_LIMIT` sessions a call. One that has ended since is among them, not counted open. A
+     * session that has no row, or whose row an HTTP connect replaced, is not: neither says that a newer socket took
+     * its place. An HTTP connect whose caller names the `ws` transport and its own generation as connection id cannot
+     * be told from a WebSocket connect, and is answered as one that is open.
      */
     readNewerConnections(held: readonly HeldWsConnectionVersion[]): Promise<readonly NewerWsConnection[]>;
 }
