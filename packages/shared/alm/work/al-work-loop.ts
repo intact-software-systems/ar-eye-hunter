@@ -248,6 +248,12 @@ export interface ALWorkBatchDiagnostics {
      */
     readonly lostClaimCount: number;
     /**
+     * The finished claims whose release, written by this loop's renewals where they would have lapsed (D1138), the
+     * store answered since its previous `work-batch`; each keeps its outcome and is in that outcome's count too. A row
+     * taken over before the write is among them: the store refuses it without an answer of its own.
+     */
+    readonly lapseReleasedCount: number;
+    /**
      * The instant the run loop started, after the selection and the reservation: what every claim of
      * this batch receives as `batchStartedAtMs`. `durationMs` and `queueWaitMs` run from the batch's
      * own earlier start.

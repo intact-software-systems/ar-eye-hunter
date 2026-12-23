@@ -10,8 +10,8 @@ export namespace ALWorkBatchReport {
         readonly clock: { nowMs(): number; };
         readonly workerId: string;
         readonly diagnostics: ((event: ALWorkDiagnostics) => void) | undefined;
-        /** The lost claims a batch's end states, taken only when it states one, so none goes unstated. */
-        readonly claimLeases: Pick<ALWorkClaimLeases, 'takeLostCount'>;
+        /** The lost and lapse-released claims a batch's end states, taken only when it states one, so none goes unstated. */
+        readonly claimLeases: Pick<ALWorkClaimLeases, 'takeLostCount' | 'takeLapseReleasedCount'>;
     }
 
     /** What a running batch has accumulated: its outcome counts and the two phases the loop itself times. */
@@ -86,6 +86,7 @@ export class ALWorkBatchReport {
             durationMs: computeALWorkElapsedMs(batchStartedAtMs, clock.nowMs()),
             ...progress,
             lostClaimCount: claimLeases.takeLostCount(),
+            lapseReleasedCount: claimLeases.takeLapseReleasedCount(),
             selectionDurationMs: selection.selectionDurationMs,
             claimDurationMs: selection.claimDurationMs,
             queueWaitMs: computeALWorkQueueWaitMs(selection.earliestDueAtMs, batchStartedAtMs),

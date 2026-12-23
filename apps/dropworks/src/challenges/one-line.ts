@@ -19,6 +19,14 @@ export function withDifficulty(board: string, hard: boolean): string {
     return hard && hasOneLineChallenge(board) ? HARD_PREFIX + board : board;
 }
 
+/** On a one-line board only the pen's holder may draw; every seat may on another board. */
+export function mayDraw(
+    round: { readonly board: string; readonly players: readonly string[]; readonly epoch: number; },
+    seat: string
+): boolean {
+    return !isOneLine(round.board) || penHolder(round.players, round.epoch) === seat;
+}
+
 /** All seats use the host's published roster and attempt number. */
 export function penHolder(players: readonly string[], attempt: number): string | undefined {
     return players[(attempt - 1) % players.length];

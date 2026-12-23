@@ -104,8 +104,8 @@ capture; every real lane run does, so its absence marks an artifact from before 
 The cell also prints one line to the job log:
 
 ```text
-ALM observation ws-smoke: regime=normal perOperation=8.67 ms/op over 15 commits outcome=passed page=normal (2 ms/probe over 34)
-ALM observation ws-smoke: regime=normal (page) perOperation=unmeasured (1 commits) outcome=passed page=normal (1 ms/probe over 52)
+ALM observation ws-smoke: regime=normal perOperation=8.67 ms/op over 15 commits outcome=passed page=normal (2 ms/probe over 34) lapseReleases=0 over 41 drains order=declared seed=none rooms=family
+ALM observation ws-smoke: regime=normal (page) perOperation=unmeasured (1 commits) outcome=passed page=normal (1 ms/probe over 52) lapseReleases=1 over 38 drains (alm-sender-w0 +57.3s) order=declared seed=none rooms=family
 ```
 
 The second shape is a cell with too few durable send commits to measure: `(page)` says the page regime
@@ -513,7 +513,8 @@ records what the runner was doing while the cell ran:
     event recorded before S3a names no lane and is read as `durable`. `drainCount: 0` with every median at `0` means the direction reported admission outcomes
     but no drain — the mirror of `pendingShare`'s `unmeasured` case above. As the diagnostic contract
     explains, the four phases do not sum to `durationMs`, and — since Task 2 of the F2c slice —
-    `releaseMedianMs` is the median of one release flush per batch, not one flush per claim. F2c's
+    `releaseMedianMs` is the median of one release flush per batch, not one flush per claim; a batch whose renewal
+    released a finished claim adds that write and any row read before it (D1138). F2c's
     acceptance figure for the inbound pending share and drain phases is read from this block, not
     from a session script.
   - `claimWaits` — the delivery wait split at its two instants, from the `claim-settled` events on
@@ -571,6 +572,14 @@ records what the runner was doing while the cell ran:
   connection end at that `close`. A send handed over at admission counts in both `dropped` and `handedOver`.
   `{ outcome: 'no-readings' }` when no agent read the counters: an artifact from before the block existed, not an
   uncongested cell. No threshold reads it.
+- `lapseReleases` — the finished claims the outbound renewals released where they would have lapsed (D1138), over the
+  whole family test: `measured` with `releasedCount`, `drainCount` (the outbound `effect-drain` events read) and
+  `releasingDrains`, each drain that stated one with its `agentId` and `endedAfterMs` from the run's first event; or
+  `unmeasured` when no drain states the count, as in an artifact from before it existed. Zero is not proof that the
+  release never ran: a release the store rejected or had not answered, a drain still running at the end, a drain the
+  control server trimmed and every inbound drain are not counted. A row another owner took over before the write is
+  counted, since the store refuses that release without saying so. A count says a release was written, not that it
+  landed or that it caused a failure
 - `snapshotIssues` — non-empty only when the control snapshot could not be decoded at all.
 
 Every fold reads only the events and results the control server retained for the run. The ALM lane's

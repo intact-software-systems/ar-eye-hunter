@@ -48,6 +48,7 @@ describe.each<ALTestQueueStorage>(['memory', 'indexeddb'])('a batch held past it
             claimed: ended.claimedCount,
             completed: ended.completedCount,
             lost: ended.lostClaimCount,
+            lapseReleased: ended.lapseReleasedCount,
             end: ended.end,
             releaseDurationMs: ended.releaseDurationMs,
             recoveryPoints: harness.recoveryPointCount(),
@@ -57,6 +58,7 @@ describe.each<ALTestQueueStorage>(['memory', 'indexeddb'])('a batch held past it
             claimed: 2,
             completed: 1,
             lost: 1,
+            lapseReleased: 1,
             end: 'drained',
             releaseDurationMs: LAPSE_RELEASE_WRITE_MS,
             recoveryPoints: 1,
@@ -167,8 +169,12 @@ describe.each<ALTestQueueStorage>(['memory', 'indexeddb'])('a batch held past it
         const ended = await batch;
 
         expect(atCeiling).toEqual({ a: 'COMPLETED', b: 'COMPLETED', e: 'COMPLETED' });
-        expect({ writes: harness.releaseWrites, completed: ended.completedCount, lost: ended.lostClaimCount })
-            .toEqual({ writes: ['55.0:a,b', '55.0:e', '55.0:y'], completed: 4, lost: 0 });
+        expect({
+            writes: harness.releaseWrites,
+            completed: ended.completedCount,
+            lost: ended.lostClaimCount,
+            lapseReleased: ended.lapseReleasedCount
+        }).toEqual({ writes: ['55.0:a,b', '55.0:e', '55.0:y'], completed: 4, lost: 0, lapseReleased: 3 });
     });
 
     it('releases a claim the renewal was refused for its row\'s end without waiting for the release of the claims past their ceiling, and counts the time both writes share once', async () => {

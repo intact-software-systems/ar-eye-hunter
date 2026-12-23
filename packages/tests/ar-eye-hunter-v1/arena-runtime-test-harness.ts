@@ -1,9 +1,10 @@
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 import '../setup-browser-indexeddb.ts';
-import { act, createElement } from 'react';
+import { act, createElement, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { expect, vi } from 'vitest';
 
+import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
 import type {
     RallarAuthState,
     RallarDirectorStatus,
@@ -42,6 +43,7 @@ export const session: AuthSession = {
 export const arenaRoomRef: GroupRef = { applicationId: 'ar-eye-hunter', workspaceId: 'players', groupId: 'arena-1' };
 
 let authListeners = new AsyncNotifications<RallarAuthState>();
+let socketListeners = new AsyncNotifications<RallarWsLifecycleEvent>();
 const unsubscribe = vi.fn();
 const mockMatch = vi.hoisted(() => ({
     stop: vi.fn(),
@@ -108,6 +110,7 @@ const mockRallar = vi.hoisted(() => ({
         state: vi.fn(),
         onChange: vi.fn(),
         refresh: vi.fn(),
+        leave: vi.fn(() => Promise.resolve()),
         directory: vi.fn(),
         quickJoin: vi.fn<RallarFacade['rooms']['quickJoin']>(),
         create: vi.fn(),
@@ -134,7 +137,7 @@ const mockRallar = vi.hoisted(() => ({
         diagnostics: vi.fn()
     },
     ws: {
-        onLifecycle: () => () => undefined,
+        onLifecycle: vi.fn<RallarFacade['ws']['onLifecycle']>(),
         status: vi.fn()
     },
     subscriptions: vi.fn()
@@ -195,12 +198,15 @@ export namespace ArenaRuntimeTestHarness {
 
 export class ArenaRuntimeTestHarness {
     current: ArenaConnection | undefined;
+    /** Runs when React has committed an arena snapshot and has not yet run that commit's effects. */
+    onSnapshotCommit: ((snapshot: ArenaSnapshot | undefined) => void) | undefined;
     private mounted: ArenaRuntimeTestHarness.Mounted | undefined;
 
     reset(): void {
         arenaRoomEntry.stop();
         arenaRoomEntry.cancel();
         this.current = undefined;
+        this.onSnapshotCommit = undefined;
         vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL) => {
             if (String(input).endsWith('/tournament')) {
                 return Response.json(null);
@@ -227,7 +233,9 @@ export class ArenaRuntimeTestHarness {
         this.mounted = { root, container };
         const owner = this;
         function Harness() {
-            owner.current = useRallarArena();
+            const connection = useRallarArena();
+            owner.current = connection;
+            useLayoutEffect(() => owner.onSnapshotCommit?.(connection.arenaSnapshot), [connection.arenaSnapshot]);
             return null;
         }
         await act(async () => root.render(createElement(Harness)));
@@ -275,6 +283,13 @@ export async function emitAuthState(state: RallarAuthState): Promise<void> {
     mockRallar.session.mockReturnValue(state.session);
     await act(async () => {
         await authListeners.publishSequential(state);
+    });
+}
+
+/** What the page's socket reports to the app, as `rallar.ws.onLifecycle` passes it on. */
+export async function emitSocketLifecycle(event: Pick<RallarWsLifecycleEvent, 'kind' | 'reason'>): Promise<void> {
+    await act(async () => {
+        await socketListeners.publishSequential({ ...event, status: mockRallar.ws.status(), atEpochMs: Date.now() });
     });
 }
 
@@ -416,6 +431,8 @@ function resetArenaRealtimeFixture(): void {
 }
 
 function resetArenaDiagnosticsFixture(): void {
+    socketListeners = new AsyncNotifications<RallarWsLifecycleEvent>();
+    mockRallar.ws.onLifecycle.mockImplementation((listener) => socketListeners.subscribe(listener).unsubscribe);
     mockRallar.ws.status.mockReturnValue({
         connectState: 'connected',
         readyState: 'open',

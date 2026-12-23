@@ -558,13 +558,15 @@ describe('the live claims of a work loop', () => {
             failures: run.failures.map((failure) => failure.message),
             heldAfterRejection,
             taken: { owed: taken.owed.length, lost: taken.lost.length, released: taken.released.length },
-            lost: run.claims.takeLostCount()
+            lost: run.claims.takeLostCount(),
+            lapseReleased: [run.claims.takeLapseReleasedCount(), run.claims.takeLapseReleasedCount()]
         }).toEqual({
             releases: [{ atMs: 55_000, rows: 'a' }, { atMs: 56_000, rows: 'a' }],
             failures: ['The store did not answer the release'],
             heldAfterRejection: true,
             taken: { owed: 0, lost: 0, released: 1 },
-            lost: 0
+            lost: 0,
+            lapseReleased: [1, 0]
         });
     });
 
@@ -606,9 +608,10 @@ describe('the live claims of a work loop', () => {
             expect({
                 taken: { owed: taken.owed.length, lost: taken.lost.length, released: taken.released.length },
                 lost: run.claims.takeLostCount(),
+                lapseReleased: run.claims.takeLapseReleasedCount(),
                 aborted: signal.aborted,
                 newerHeld: run.claims.isHeld(newer)
-            }).toEqual({ taken: expectedTaken, lost, aborted, newerHeld: true });
+            }).toEqual({ taken: expectedTaken, lost, lapseReleased: expectedTaken.released, aborted, newerHeld: true });
         }
     );
 
