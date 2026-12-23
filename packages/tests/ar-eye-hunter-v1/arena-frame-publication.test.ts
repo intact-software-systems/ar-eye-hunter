@@ -25,6 +25,7 @@ import type {
     PlayerHitIntent
 } from '@ar-eye-hunter/arena-contracts.ts';
 import { FALLBACK_ARENA_LAYOUT } from '@ar-eye-hunter/arena-layout.ts';
+import { finishArenaMatchIfDue } from '@ar-eye-hunter/arena-match.ts';
 import {
     createInitialArenaState,
     toArenaSnapshot,
@@ -355,10 +356,12 @@ it('shows the whole total when a tap scores before the first frame in the match'
     await closePage();
     openPage();
     const { runtime } = await mountGuestScene(createArenaInMatch('one'));
-    const onLocalCombatChange = vi.fn();
+    runtime.localPlayer = { ...runtime.localPlayer, combat: { ...runtime.localPlayer.combat, score: 25 } };
+    let shownScore = 0;
+    const onLocalCombatChange = (combat: { score: number; }) => shownScore = combat.score;
     await act(async () => fireLocalShot({ ...frameProps(), onLocalCombatChange, runtime }));
-    expect(runtime.localPlayer.combat.score).toBeGreaterThanOrEqual(191);
-    expect(onLocalCombatChange.mock.calls.at(-1)![0].score).toBe(runtime.localPlayer.combat.score);
+    expect(runtime.localPlayer.combat.score).toBeGreaterThanOrEqual(216);
+    expect(shownScore).toBe(runtime.localPlayer.combat.score);
 });
 
 it.each(['a spectator', 'a tournament player'])('neither adds nor stores totals for %s', async (player) => {
@@ -420,7 +423,6 @@ it('still counts on when it is first shown an earlier match after the reload', a
     openPage();
     const { config, runtime } = await mountGuestScene(createUnmeasuredMatch('earlier'));
     await act(async () => runFrame({ ...frameProps(), runtime }));
-    expect(runtime.localPlayer.combat.score).toBe(0);
     await receiveArena(config, createArenaInMatch('one'));
     await act(async () => runFrame({ ...frameProps(), runtime }));
     expect(runtime.localPlayer.combat.score).toBe(191);
@@ -461,19 +463,17 @@ it('is not counted below zero when it reloads before its page drew a frame of th
     expect(getLastSentPose().score).toBe(191);
 });
 
-it('drops the totals again when it learns that the room plays another match that did not measure it', async () => {
+it('takes no totals into the match of another room, nor into the arena before a room', async () => {
     const first = await mountInMatch('guest', 'one');
     first.runtime.localPlayer = { ...first.runtime.localPlayer, vitals: { ...first.runtime.localPlayer.vitals, kills: 3, deaths: 2 } };
     await showTotals(first.runtime, 191);
-    await closePage();
-    openPage();
-    const { config, runtime } = await mountGuestScene(createInitialArenaState(44, now));
-    await act(async () => runFrame({ ...frameProps(), runtime }));
-    await showTotals(runtime, 216);
-    now += 300;
-    await receiveArena(config, createUnmeasuredMatch('two'));
-    await act(async () => runFrame({ ...frameProps(), runtime }));
-    expect(getLastSentPose()).toMatchObject({ score: 25, vitals: { kills: 0, deaths: 0 } });
+    for (const roomId of ['arena-2', undefined]) {
+        await closePage();
+        openPage();
+        const { runtime } = await mountGuestScene(createInitialArenaState(44, now));
+        await act(async () => runFrame({ ...frameProps(), roomId, runtime }));
+        expect(runtime.localPlayer).toMatchObject({ combat: { score: 0 }, vitals: { kills: 0, deaths: 0 } });
+    }
 });
 
 it('keeps a hit from the last frame before the reload', async () => {
@@ -483,13 +483,15 @@ it('keeps a hit from the last frame before the reload', async () => {
     expect(reloaded.runtime.localPlayer.combat.score).toBe(earned);
 });
 
-it('takes no totals into another match that did not measure it', async () => {
+it('is not credited with its earlier totals in the next match of the room when it did not enter that', async () => {
     await showTotals((await mountInMatch('guest', 'one')).runtime, 191);
     await closePage();
     openPage();
-    const { runtime } = await mountGuestScene(createUnmeasuredMatch('two'));
+    const next = createUnmeasuredMatch('two');
+    const { runtime } = await mountGuestScene(next);
     await act(async () => runFrame({ ...frameProps(), runtime }));
-    expect(runtime.localPlayer.combat.score).toBe(0);
+    const over = finishArenaMatchIfDue(upsertPlayerPose(next, getLastSentPose(), now), now + 60_000);
+    expect(over.match?.results).toEqual([]);
 });
 
 it('counts on after its match ended, as a page that never reloaded, and keeps nothing for the next reload', async () => {
@@ -507,7 +509,9 @@ it('counts on after its match ended, as a page that never reloaded, and keeps no
 it('forgets the totals when their match ends, and not when it is still shown an earlier match', async () => {
     const { config, runtime } = await mountInMatch('guest', 'one');
     await showTotals(runtime, 191);
-    for (const [matchId, kept] of [['earlier', 1], ['one', 0]] as const) {
+    await receiveArena(config, createArenaInMatch('two'));
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    for (const [matchId, kept] of [['one', 1], ['two', 0]] as const) {
         const state = createArenaInMatch(matchId);
         await receiveArena(config, { ...state, match: { ...state.match!, status: 'complete', completedAtEpochMs: now, results: [] } });
         await act(async () => runFrame({ ...frameProps(), runtime }));

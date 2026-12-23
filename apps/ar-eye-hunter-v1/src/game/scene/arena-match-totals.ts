@@ -1,4 +1,3 @@
-import type { ArenaMatchState } from '@ar-eye-hunter/arena-contracts.ts';
 import type { LocalPlayerState } from '@ar-eye-hunter/arena-player-state.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Try } from '@shared/resilience/Either.ts';
@@ -10,16 +9,15 @@ export namespace ArenaMatchTotals {
         readonly tabStorage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
         readonly recentTotals: ArenaRecentTotalsRecorder;
     }
-    export interface Arena {
+    /** Where a scene counts: it is a new scene in another room or for another session. */
+    export interface Place {
+        readonly roomId: string;
         readonly sessionId: string;
-        /** Undefined until the page is shown an arena with a match. */
-        readonly match: ArenaMatchState | undefined;
     }
 }
 
-interface StoredMatchTotals {
+interface StoredMatchTotals extends ArenaMatchTotals.Place {
     readonly matchId: string;
-    readonly sessionId: string;
     readonly recorded: readonly ArenaRecordedTotals[];
 }
 
@@ -33,9 +31,7 @@ const MATCH_TOTALS_KEY = 'ar-eye-hunter.arena.match-totals';
  */
 export class ArenaMatchTotals {
     private readonly input: ArenaMatchTotals.Input;
-    private readSessionId: string | undefined;
-    private earlier: StoredMatchTotals | undefined;
-    private isCountingOn = false;
+    private hasRead = false;
     private stored: StoredMatchTotals | undefined;
 
     constructor(input: ArenaMatchTotals.Input) {
@@ -44,80 +40,54 @@ export class ArenaMatchTotals {
 
     /**
      * Counts on from the first frame, before the page knows the match: a match that ends in between would otherwise
-     * keep the zero the page stated.
+     * keep the zero the page stated. A later match measures the player from their count at its start, as it does for a
+     * page that never reloaded.
      */
-    count(player: LocalPlayerState, arena: ArenaMatchTotals.Arena, nowEpochMs: number): LocalPlayerState {
+    count(player: LocalPlayerState, place: ArenaMatchTotals.Place, nowEpochMs: number): LocalPlayerState {
         const { recentTotals } = this.input;
-        const counted = toKnownKillsAndDeaths(this.countOn(player, arena), recentTotals.getRecorded().at(-1));
+        const counted = toKnownKillsAndDeaths(this.countOn(player, place), recentTotals.getRecorded().at(-1));
         recentTotals.record(counted, nowEpochMs);
-        if (arena.match?.status === 'active') {
-            this.store(arena.match.matchId, arena.sessionId);
-        }
-        else if (arena.match) {
-            this.forget(arena.match.matchId);
-        }
         return counted;
     }
 
-    private countOn(player: LocalPlayerState, arena: ArenaMatchTotals.Arena): LocalPlayerState {
-        if (this.readSessionId !== arena.sessionId) {
-            this.readSessionId = arena.sessionId;
-            this.earlier = this.readStoredTotals(arena.sessionId);
-            this.stored = this.earlier;
+    store(matchId: string, place: ArenaMatchTotals.Place): void {
+        const recorded = this.input.recentTotals.getRecorded();
+        if (this.stored?.matchId === matchId && this.stored.recorded === recorded) {
+            return;
         }
-        const last = this.earlier?.recorded.at(-1);
-        if (!this.earlier || !last || this.isCountingOn === isMeasuredWith(this.earlier, arena)) {
-            return player;
-        }
-        this.isCountingOn = !this.isCountingOn;
-        this.input.recentTotals.continueFrom(this.isCountingOn ? this.earlier.recorded : []);
-        return this.isCountingOn ? toPlayerWithScore(player, last.score) : toPlayerWithout(player, last);
+        this.stored = { ...place, matchId, recorded };
+        Try.compute(() => this.input.tabStorage.setItem(MATCH_TOTALS_KEY, JSON.stringify(this.stored)));
     }
 
     /** Another match's totals stay, as a page can be shown an earlier arena first. */
-    private forget(matchId: string): void {
+    forget(matchId: string): void {
         if (this.stored?.matchId === matchId) {
             this.stored = undefined;
             Try.compute(() => this.input.tabStorage.removeItem(MATCH_TOTALS_KEY));
         }
     }
 
-    private store(matchId: string, sessionId: string): void {
-        const recorded = this.input.recentTotals.getRecorded();
-        if (this.stored?.matchId === matchId && this.stored.recorded === recorded) {
-            return;
+    private countOn(player: LocalPlayerState, place: ArenaMatchTotals.Place): LocalPlayerState {
+        if (this.hasRead) {
+            return player;
         }
-        this.stored = { matchId, sessionId, recorded };
-        Try.compute(() => this.input.tabStorage.setItem(MATCH_TOTALS_KEY, JSON.stringify(this.stored)));
+        this.hasRead = true;
+        this.stored = this.readStoredTotals(place);
+        const last = this.stored?.recorded.at(-1);
+        if (!this.stored || !last) {
+            return player;
+        }
+        this.input.recentTotals.continueFrom(this.stored.recorded);
+        return { ...player, combat: { ...player.combat, score: player.combat.score + last.score } };
     }
 
-    private readStoredTotals(sessionId: string): StoredMatchTotals | undefined {
+    private readStoredTotals({ roomId, sessionId }: ArenaMatchTotals.Place): StoredMatchTotals | undefined {
         const entry = Try.compute(() => {
             const value: ApiJsonValue = JSON.parse(this.input.tabStorage.getItem(MATCH_TOTALS_KEY) ?? 'null');
             return toStoredMatchTotals(value);
         }).fold(() => undefined, (stored) => stored);
-        return entry?.sessionId === sessionId ? entry : undefined;
+        return entry?.roomId === roomId && entry.sessionId === sessionId ? entry : undefined;
     }
-}
-
-/** Another running match without start values for the player measures from zero, so earlier totals must not count. */
-function isMeasuredWith(earlier: StoredMatchTotals, { match, sessionId }: ArenaMatchTotals.Arena): boolean {
-    return match?.status !== 'active' || match.matchId === earlier.matchId || Object.hasOwn(match.baseline, sessionId);
-}
-
-function toPlayerWithScore(player: LocalPlayerState, earlierScore: number): LocalPlayerState {
-    return { ...player, combat: { ...player.combat, score: player.combat.score + earlierScore } };
-}
-
-function toPlayerWithout(player: LocalPlayerState, earlier: ArenaRecordedTotals): LocalPlayerState {
-    return {
-        ...toPlayerWithScore(player, -earlier.score),
-        vitals: {
-            ...player.vitals,
-            kills: Math.max(0, player.vitals.kills - earlier.kills),
-            deaths: Math.max(0, player.vitals.deaths - earlier.deaths)
-        }
-    };
 }
 
 /**
@@ -136,11 +106,11 @@ function toStoredMatchTotals(value: ApiJsonValue): StoredMatchTotals | undefined
     if (!isApiJsonObject(value) || !Array.isArray(value.recorded)) {
         return undefined;
     }
-    const { matchId, sessionId } = value;
+    const { matchId, roomId, sessionId } = value;
     const recorded = value.recorded.flatMap(toRecordedTotals);
-    return typeof matchId === 'string' && typeof sessionId === 'string' &&
+    return typeof matchId === 'string' && typeof roomId === 'string' && typeof sessionId === 'string' &&
             recorded.length === value.recorded.length
-        ? { matchId, sessionId, recorded }
+        ? { matchId, roomId, sessionId, recorded }
         : undefined;
 }
 

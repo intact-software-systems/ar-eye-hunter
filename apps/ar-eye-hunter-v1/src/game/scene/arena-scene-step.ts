@@ -426,16 +426,23 @@ function publishLocalPose(input: ArenaSceneStepInput, nowEpochMs: number): void 
 }
 
 function recordLocalTotals(input: ArenaSceneStepInput, now: number): void {
-    const { runtime, localSessionId } = input;
-    if (!localSessionId) {
+    const { runtime, roomId, localSessionId: sessionId } = input;
+    if (!roomId || !sessionId) {
         runtime.recentTotals.record(runtime.localPlayer, now);
         return;
     }
+    const place = { roomId, sessionId };
     const { score } = runtime.localPlayer.combat;
-    const match = input.getArenaSnapshot()?.match;
-    runtime.localPlayer = runtime.matchTotals.count(runtime.localPlayer, { sessionId: localSessionId, match }, now);
+    runtime.localPlayer = runtime.matchTotals.count(runtime.localPlayer, place, now);
     if (runtime.localPlayer.combat.score !== score) {
         input.onLocalCombatChange(runtime.localPlayer.combat);
+    }
+    const match = input.getArenaSnapshot()?.match;
+    if (match?.status === 'active') {
+        runtime.matchTotals.store(match.matchId, place);
+    }
+    else if (match) {
+        runtime.matchTotals.forget(match.matchId);
     }
 }
 
