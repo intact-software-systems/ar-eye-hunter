@@ -6931,6 +6931,29 @@ option texts were the drafted options with their costs. The shortened wording sh
 >
 > Other options: “Rely on WebSocket connection state” / “Reuse the PostgreSQL server lease for transport health”
 
+### D1191
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D711, which adds the row; D191, whose cap evicts the tracks it names.
+- Question: how to repair the volatile inbound sweep, which refused a row the inbound store itself
+  writes. Once a page held more than 256 ordered streams in its volatile lane, the store wrote one row
+  naming the streams it evicted, and the sweep's list of known rows did not name it. Each sweep, one a
+  minute per carrier lane, then failed before it released an envelope: the page kept the envelopes of
+  finished messages until each expired, logged the error, and could send a gap repair request due in
+  that pass a few seconds late. No message was lost, and the state ended one hour after the last
+  eviction or on a reload.
+- Options: its own small pull request (chosen); into #1254 (rejected: "that PR changes no product
+  code"); state it as a limit.
+- Decision: the sweep accepts the exact evicted-tracks key, still refuses a row it does not know, and
+  leaves the row to its own expiry. By the coordinating session, 2026-12-23, under delegation; not the
+  maintainer, who can overturn it.
+- Reason: "The fault is proven at its own level (256 streams pass, 257 fail), no message is lost, so it
+  is not a 1.0 blocker; one line and two tests are smaller than a stated limit."
+- Code and tests: `packages/shared/alm/inbound/admission/evict-terminal-volatile-inbound-messages.ts`,
+  `packages/tests/shared/alm/inbound/evict-terminal-volatile-inbound-messages.test.ts`.
+- Source: the coordinating session's ruling of 2026-12-23, relayed by it.
+
 ### D1124
 
 - Date: 2026-12-19

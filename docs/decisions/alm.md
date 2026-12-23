@@ -1186,6 +1186,7 @@ sentence, or the question); its status.
 - [D1122](alm/d962-onwards.md#d1122): WebSocket ownership and authorization outside live delivery. Status: In force.
 - [D1167](alm/d962-onwards.md#d1167): How should Grumpy Town's live controls survive the server route after a slow clock sample, and should live positions follow? "1 second in this game (Recommended)" and "1 second too (Recommended)": live frames sent over WS live one second; RTC is unchanged. Status: In force.
 - [D1123](alm/d962-onwards.md#d1123): Replica transport selection and trust. Status: In force.
+- [D1191](alm/d962-onwards.md#d1191): The volatile inbound sweep accepts the evicted-streams row the inbound store writes, so a page past 256 ordered streams still releases finished envelopes. Status: In force.
 - [D1124](alm/d962-onwards.md#d1124): Live delivery qualification and clean replacement. Status: In force.
 - [D1126](alm/d962-onwards.md#d1126): Should an ordered recipient a relay's layout places late get gap repair under a `hop` or `subtree` receipt, which hops may an RTC copy resent during a layout overlap leave unvisited, and should a relay pass a `receiver` or `leader` resend on to a recipient a newer layout places below it? Status: In force; amended by D1161.
 - [D1129](alm/d962-onwards.md#d1129): Pause the browser hop-order sender work (#1211, #1212, #1214, #1215's bound and diagnostics, #1216): only the server sends hop order in production; ordered-delivery slice 3 stays open and is next, slice 6 is paused. Status: In force; amended by D1130, D1131, D1174.
