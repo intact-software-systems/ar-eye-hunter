@@ -3,9 +3,11 @@ import {
     computeRetirementViolations,
     computeSessionOwnershipViolations
 } from './compute-session-ownership-violations.mts';
-import type { SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
+import { readSessionGeneration } from './read-session-generation.mts';
+import { computeFrameCountsByTopic, type SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
 import { SESSION_RETIREMENT_BOUND_MS, type SessionOwnershipScenario } from './session-ownership-scenario.mts';
 import type { SessionOwnershipTrial } from './session-ownership-trial.mts';
+import { toClientStateFramesOfGeneration } from './to-client-state-frames-of-generation.mts';
 import { pauseFor, waitForOutcome } from './wait-for-outcome.mts';
 
 /**
@@ -20,6 +22,9 @@ const UNTOLD_RETIREMENT_BOUND_MS = 20_000;
 const ROUTE_RECOVERY_BOUND_MS = 10_000;
 /** Longer than the 16 s two repeats of one claim are at most apart: a claim still unanswered is heard within it. */
 const CLAIM_SILENCE_MS = 18_000;
+
+/** How many times the moved session renames its principal through B while B still holds its older socket. */
+const UNTOLD_RENAMES = 6;
 
 /** The sender is on A; B, behind the database relay, holds the recipient's socket, and C takes the session over. */
 const PLACEMENT: SessionOwnershipTrial.Placement = { recipientOn: 'B', senderOn: 'A' };
@@ -79,18 +84,41 @@ async function provePlannedRestart(trial: SessionOwnershipTrial): Promise<readon
 /**
  * (j) Every notice to B is lost while its queries and its lease renewals go on, and the recipient connects on C: the
  * claim of C and its repeats never reach B. B must find the newer connection in the database and close its socket, and
- * C, which B never answers, must find that B's record of the old connection is gone.
+ * C, which B never answers, must find that B's record of the old connection is gone. Until B closes it, the socket B
+ * holds is the session's older one. The session renames its principal through B meanwhile: B stores those client-state
+ * rows and its own queue workers send them, and they name the connection on C, so B must write none of them to the
+ * socket it holds (D1154).
  */
 async function proveLostNotices(trial: SessionOwnershipTrial): Promise<readonly string[]> {
     await trial.faults.routeThroughDatabaseRelay('B');
     const parties = await trial.connectParties(PLACEMENT);
+    const earlierGeneration = await readSessionGeneration({
+        trial,
+        session: parties.recipient,
+        readOn: 'B',
+        earlierGeneration: null,
+        deadlineEpochMs: Date.now() + SESSION_RETIREMENT_BOUND_MS
+    });
     trial.faults.loseNotices();
     const successor = await trial.openSocket(parties.recipient, 'C');
     const handoverAtEpochMs = trial.setHandover();
+    const successorGeneration = await readSessionGeneration({
+        trial,
+        session: parties.recipient,
+        readOn: 'C',
+        earlierGeneration,
+        deadlineEpochMs: handoverAtEpochMs + SESSION_RETIREMENT_BOUND_MS
+    });
+    for (let rename = 1; rename <= UNTOLD_RENAMES; rename += 1) {
+        await trial.writePrincipalDisplayName(parties.recipient, 'B', `untold-${rename}`);
+    }
+    assert.ok(parties.predecessor.open, 'The socket B holds is still open after the renames, so it could take them');
     await waitForOutcome(() => parties.predecessor.closedByServer, UNTOLD_RETIREMENT_BOUND_MS);
     setUntoldCloseReadings(trial, parties.predecessor, handoverAtEpochMs);
+    const staleViolations = readStaleClientStateViolations(trial, parties.predecessor, successor, successorGeneration);
     const recovered = await trial.sendUntilWhole(parties, { survivors: [successor], retired: [parties.predecessor] });
     return [
+        ...staleViolations,
         ...await readRouteRecoveryViolations(trial, parties, handoverAtEpochMs),
         ...computeSessionOwnershipViolations({
             handoverAtEpochMs,
@@ -156,6 +184,30 @@ async function proveLateNotices(trial: SessionOwnershipTrial): Promise<readonly 
     });
 }
 
+/**
+ * What the socket B held took of the connection on C while it stayed open untold. The frames C's socket took of its
+ * own connection are the positive control: without them a silent older socket would show nothing.
+ */
+function readStaleClientStateViolations(
+    trial: SessionOwnershipTrial,
+    predecessor: SessionOwnershipProofSocket,
+    successor: SessionOwnershipProofSocket,
+    successorGeneration: string
+): readonly string[] {
+    const stale = toClientStateFramesOfGeneration(predecessor.getFramesSince(0), successorGeneration);
+    const current = toClientStateFramesOfGeneration(successor.getFramesSince(0), successorGeneration);
+    trial.setReadings({
+        staleClientStateFrames: stale.length,
+        staleClientStateFramesByTopic: computeFrameCountsByTopic(stale),
+        successorClientStateFrames: current.length
+    });
+    assert.ok(current.length > 0, 'Client-state frames of the connection on C were committed and reached its socket');
+    return stale.length === 0 ? [] : [
+        `the socket B held took ${stale.length} client-state frames of the session's connection on C ` +
+        `(${JSON.stringify(computeFrameCountsByTopic(stale))}); expected none`
+    ];
+}
+
 function setUntoldCloseReadings(
     trial: SessionOwnershipTrial,
     predecessor: SessionOwnershipProofSocket,
@@ -182,7 +234,8 @@ export const SESSION_RECOVERY_SCENARIOS: readonly SessionOwnershipScenario[] = [
         name: 'lost-notices',
         property:
             'a session moves to C from B, to which every notice is lost: B closes the socket it held within the ' +
-            'reconciliation bound, and C then awaits B no longer than the recovery bound',
+            'reconciliation bound and writes it no client-state frame of the connection on C meanwhile, and C then ' +
+            'awaits B no longer than the recovery bound',
         waitsOutLossBound: false,
         prove: proveLostNotices
     },

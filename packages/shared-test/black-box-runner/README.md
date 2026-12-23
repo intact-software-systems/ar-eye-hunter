@@ -76,9 +76,10 @@ processes and release the run database.
 - `npm run test:api-v1:black-box:postgres:session-ownership` runs
   [single session ownership](./cluster-proofs/session-ownership/session-ownership-cluster-scenario.mts), which states
   what the live-delivery plan's route view must provide (`plans/active/live-delivery.md`, slice 1) while a sender
-  relays batches of RTC signals to a session. One run takes about nine minutes: the three process faults
-  (`pause-past-expiry`, `restart`, `partition`) each wait out the 126 s after which a process's lease is provably
-  lost. The PostgreSQL Release Gate runs the nine others and uploads their artifacts, about two and a half minutes:
+  relays batches of RTC signals to a session. Its `lost-notices` scenario also states that a session's older
+  socket, open on a process nobody told, takes no client-state frame of the session's newer connection (D1154).
+  One run takes about nine minutes: the three process faults (`pause-past-expiry`, `restart`, `partition`) each
+  wait out the 126 s after which a process's lease is provably lost. The PostgreSQL Release Gate runs the nine others and uploads their artifacts, about two and a half minutes:
 
   ```sh
   npm run test:api-v1:black-box:postgres:session-ownership:short

@@ -11,6 +11,7 @@ import { readSessionGeneration } from './read-session-generation.mts';
 import { computeFrameCountsByTopic, type SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
 import { SESSION_RETIREMENT_BOUND_MS, type SessionOwnershipScenario } from './session-ownership-scenario.mts';
 import type { SessionOwnershipTrial } from './session-ownership-trial.mts';
+import { toClientStateFramesOfGeneration } from './to-client-state-frames-of-generation.mts';
 import { pauseFor, waitForOutcome } from './wait-for-outcome.mts';
 
 /** How long a signal sent while a route is uncertain is given to arrive before the counts are read. */
@@ -138,9 +139,7 @@ async function assertConnectFramesArrived(socket: SessionOwnershipProofSocket): 
  * resumed B would show nothing.
  */
 function assertDurableFramesCommitted(successor: SessionOwnershipProofSocket, successorGeneration: string): void {
-    const committed = successor.getFramesSince(0).filter((frame) =>
-        frame.route.topicId.startsWith('client-state.') && JSON.stringify(frame).includes(successorGeneration)
-    );
+    const committed = toClientStateFramesOfGeneration(successor.getFramesSince(0), successorGeneration);
     assert.ok(committed.length > 0, 'Client-state frames of the new generation were committed while B was paused');
 }
 
