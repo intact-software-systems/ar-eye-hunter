@@ -1463,6 +1463,13 @@ and it has no status list.
   would not remove the need for the capture's `released` answer, since a
   publisher can still lapse, be released or be retired between a discovery and
   its capture.
+- One session's older socket on another API instance. When a newer connection of
+  the session commits on one instance, nothing closes an older socket the
+  session has on another, and it still receives messages addressed to the
+  principal: 2 of 2 runs, measured 2026-12-22 on two instances with PostgreSQL,
+  not published. The later fix: the instance holding the older socket closes it
+  when the newer connect commits. Not urgent, frequency not measured (D1137,
+  #1224).
 - A browser cleanup sweep that observes another context's reset of an ALM
   database leaves the next connect's stores reporting `restored`, not
   `storage-reset`. The sweep's open reports the reset under the database name
@@ -1496,10 +1503,3 @@ and it has no status list.
   not on `main`: no reader in the repository, +0.7 KiB in each bundle. Their
   code and tests are on #1215 at `df1fa4f2ff` and `ba84154c61`. Reopens with
   D1129.
-- One session's older socket on another API instance. When a newer connection of
-  the session commits on one instance, nothing closes an older socket the
-  session has on another, and it still receives messages addressed to the
-  principal: 2 of 2 runs, measured 2026-12-22 on two instances with PostgreSQL,
-  not published. The later fix: the instance holding the older socket closes it
-  when the newer connect commits. Not urgent, frequency not measured (D1137,
-  #1224).

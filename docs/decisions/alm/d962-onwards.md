@@ -4530,6 +4530,158 @@ a design in its own pull request, and no write:
 > - "Measure first": Measure on hosted runs how often a message sent over WS never arrives, for example around reconnects, and bring you the numbers before deciding. Cost: one measuring round, and the decision stays open until then.
 > - Answer: "Design it now, own PR (Recommended)".
 
+### D1137
+
+- Date: 2026-12-22 (the first answer 2026-12-21)
+- Status: In force
+- Other entries: D1140 (its `generationVersion` is the number this entry orders by), D1136 (part
+  (a)), D1132 (the live delivery slice that found the misorder).
+- Question, asked in eight parts: which of two connections of one session is the newer one? `main`
+  compared the start times each API process read from its own clock, then the random ids as text.
+  With the old process's clock ahead, or both starts in one millisecond, the newer connection was
+  refused, or the session marked disconnected while connected. Each part below gives its question
+  and options as #1224 records them.
+- **First answer, 2026-12-21, in person; replaced on 2026-12-22.** "What should order the
+  connections?" Options: "Per-session counter (Recommended)": "A counter per session, raised inside
+  the existing AppInbox connect transaction and written into the rows it already writes. Order no
+  longer depends on any clock. Changes the stored shape of those rows. Not measured."; "Database
+  clock stamp"; "Keep it, state the limit". The maintainer: "Per-session counter (Recommended)".
+  Tests then showed that a connect which commits after its replacement takes the higher counter,
+  replaces the live connection, and disconnects the session when it closes; `main`'s clocks were
+  right there when they agreed.
+- **Asked again, 2026-12-22, relayed by the orchestrator.** "What should order a session's
+  connections?" Options: "Order by the connect's inbox row number (Recommended)"; "Database clock
+  stamp on the connect's inbox row"; "Counter as ruled, late connect stated as a limit"; "Keep
+  server clocks, record the limit". The maintainer: "gather evidence and ask me again". No option
+  was chosen.
+- **The order, 2026-12-22, relayed by the orchestrator.** "What should order one session's
+  connections in #1224: option 1, 2, 3, 4 or 5?", with the evidence below. Options:
+  1. "Number given when the ticket is issued (Recommended, with a proof step first)"
+  2. "Connect's inbox row number, sequence one at a time"
+  3. "Database clock stamp on the connect's row only"
+  4. "Counter as ruled, limits stated"
+  5. "Keep clocks, state the limit"
+
+  Asked beside it, for group presence: "Fix it here too" or "Separate PR (Recommended)"; answered
+  under (d). The maintainer: "1224 ticket number", that is option 1. It replaces the answer of
+  2026-12-21.
+- **(a) The number's source, 2026-12-22.** "you ruled that a connection's order number is given when
+  its WebSocket ticket is issued. Where should that number come from? Both options write inside
+  AppInbox only and both passed 6 of 6 in both failure cases on PostgreSQL." Options: "Inbox row
+  number (Recommended)"; "New per-session counter row". The maintainer: "Inbox row number
+  (Recommended)". As #1224 records it, this approves the migration that makes `trans_inbox_seq` hand
+  out one number at a time.
+- **(b) Two tabs sharing one session, 2026-12-22.** "Two tabs sharing one session: fix or state as a
+  limit?" Options: "State as a limit (Recommended)"; "Fix it". The maintainer: "State as a limit
+  (Recommended)".
+- **(c) An HTTP connect, which has no ticket, 2026-12-22.** "How is an HTTP connect without a ticket
+  numbered?" Options: "Own inbox row number (Recommended)"; "Never replaces, keeps stored number".
+  The maintainer: "Own inbox row number (Recommended)".
+- **(d) Group presence, which has the same misorder, 2026-12-22.** #1224 records the options and
+  not the question's text. Options: "Separate pull request (Recommended)"; "Fix it in #1224";
+  "State as a limit". The maintainer: "Separate pull request (Recommended)".
+- **A request stored again over its own expired inbox row, 2026-12-22.** "#1224: a WebSocket ticket
+  or connect request sent again under the same request id, more than a day after it completed (1 h at
+  the lowest setting) and in the roughly 15 seconds before its old inbox row is swept, keeps its old
+  order number and can be refused (409). Shown on PostgreSQL that the number is kept; the refusal is
+  read from the code. No caller in the repository was found that does this; third-party clients were
+  not checked. What should we do?" Options:
+  1. "State as a limit (Recommended)": "Written on the limits page and pinned by a test. No inbox
+     change. The client recovers by sending a new request id."
+  2. "Fresh number on replacement": "Change the shared inbox statement, inside AppInbox, so a
+     replaced row gets a new number. That clause is shared with the APP and WS outbox inserts, and
+     the claim-order and medium-scale gates must be rerun. Only tried as a SQL experiment."
+  3. "Refuse the reuse": "Reject a ticket or connect request that lands on its own expired row, so
+     the client must use a new id. Narrower than option 2, but a new refusal clients can see. Not
+     built or measured."
+
+  The maintainer: "State as a limit (Recommended)".
+- Decision, as built and worded by the implementing sessions, not said by the maintainer: the
+  number is the AppInbox row number of the request that issued the WebSocket ticket. The ticket row
+  stores it as `generationVersion`, and the connect copies it into the session row. A connect
+  replaces the stored connection only when its number is greater. A WebSocket connect that is not
+  ends `inactive` (reason `generation-superseded`): it consumes its ticket, writes nothing else, and
+  the route answers `409` and registers no socket. An HTTP connect uses its own inbox row number.
+  `trans_inbox_seq` hands out one number at a time. Every write stays in the AppInbox transactions
+  that already wrote those rows.
+- Reason, as the evidence put with the questions gives it. LATE is a connect that commits after its
+  replacement; FROZEN is one whose process freezes before it enqueues the connect. Cells passed of
+  6, on PostgreSQL 16.16 except where marked:
+
+  | Order                                               | LATE                                                  | FROZEN   |
+  | --------------------------------------------------- | ----------------------------------------------------- | -------- |
+  | Each process's clock (`main`)                       | 3                                                     | 4        |
+  | Counter raised at the connect's commit              | 4                                                     | 0        |
+  | The connect's inbox row number, one at a time       | 6                                                     | 0        |
+  | Database clock on the connect's row                 | 6                                                     | 0        |
+  | The ticket request's row number, one at a time      | 6                                                     | 6        |
+  | The same, with the sequence in blocks of 100        | 6, or 0 when the later ticket's block was drawn first | the same |
+  | A new per-session counter row, raised at the ticket | 6                                                     | 6        |
+
+  With 15 connections issuing tickets for one session at once, the row number had no order violation
+  in 44,775 ordered pairs and no retry; the counter row had 5,859 conflict retries. One number at a
+  time cost no enqueue time above the run spread, on a host that cannot resolve less than about
+  10 %. How often either case happens in deployment is not measured.
+- Consequences, stated by the implementing sessions:
+  - An HTTP connect always replaces a live WebSocket connection of its session that was ticketed
+    before it, and nothing closes the replaced socket. That socket's later close names its own
+    generation and ends nothing of the new one. The HTTP connect writes no holder record, so the
+    lost-server sweep has none to end it by either: the session stays active until a disconnect names
+    its generation or it expires, by default 24 h after its last heartbeat when the request names no
+    expiry. Read from the code, not run.
+  - Of two tabs of one session, the one ticketed later holds the connection, whichever socket
+    arrives last. Two connects can both commit, in ticket order, and the older one's socket still
+    open last. On one API process that socket is refused by the same rule as the row, greater is
+    newer: the route answers `409` before the upgrade and enqueues the older generation's disconnect,
+    and a socket that reaches registration anyway is closed as `connection-replaced`. The process
+    compares only with a connection it has open, so if the newer one has already closed, the older
+    socket opens although the session row names the newer, disconnected one. On two processes nothing
+    closes the older socket: both stay open, and the session row names the later. The older socket
+    still receives messages addressed to the principal, 2 of 2 runs (measured 2026-12-22 on two
+    instances with PostgreSQL, not published). `plans/backlog.md` holds the later fix. A tab whose
+    first connect is refused stops there; a tab refused at a reconnect asks for a new ticket once and
+    takes the connection. Neither goes on in a loop. Stated in `docs/rallar-alm-limits.md`, as is the
+    reused request id.
+  - Room presence orders its generations by its own rule and is not covered here: after a reconnect
+    across skewed clocks, the session row and room presence can disagree about which connection is
+    current.
+  - The number orders connections of one session; it is not a time, and a row number orders
+    statement completion, not commit.
+  - An API build from before the number cannot decode a ticket that carries it, so a rollback
+    refuses the tickets then outstanding, which live 30 seconds. The deploy meets the reverse: a
+    ticket the old build issued carries no number, and an upgrade that presents it to the new build
+    is answered `500` until the ticket expires, at most 30 seconds later. Read from the code, not run.
+
+- How a connection closes, chosen by the implementing sessions and not asked of the maintainer. A
+  close ends only the connection it names, so closes need no order against each other, and the
+  client-side close guard, which compared start times from process clocks, is gone. Two rows decide a
+  connect. The ticket row decides whether it can still open: the connect deletes that row in its own
+  transaction, so a repeated or late connect finds no ticket and ends `ticket-rejected`. The session
+  row decides which connection is newer. Only the upgrade route can end a connect whose outcome it
+  never saw; it sends an abandon that names the ticket. If the stored ticket, expired or not, is
+  still that ticket, the abandon deletes it, and only one of connect and abandon can commit.
+  Otherwise the abandon is an ordinary disconnect. A repeated ticket request can store the same
+  digest again, so both also compare the ticket's issue time.
+- Why not the number in the close guard, the holder record and the disconnect, as first planned: that
+  was built and measured. Real API processes on PostgreSQL left every disconnect queued at a normal
+  stop, and the new build refused all of them for their old shape, so users who did not return stayed
+  online. The design above keeps `main`'s shapes for disconnects and holder records; the same runs
+  then closed every session.
+- A connect queued by an older build has no issue time and is refused at the deploy. Its socket ended
+  with its process, and the runs left no session active. After a rollback, an older build cannot
+  decode a queued abandon or a new connect; read from the code, not run.
+- Code and tests: `packages/shared-server/rallar-system/client-state/mutation/compute/compute-client-session-connect.ts`,
+  `packages/shared-server/rallar-system/client-state/inbox/client-state-inbox-computation.ts`,
+  `apps/api-v1/prisma/migrations/20261222120000_trans_inbox_seq_single_value/`;
+  `packages/tests/shared-server/integration/postgres/expired-request-generation-order.test.ts`,
+  `apps/api-v1/test/db/pglite-ws-ticket-connect.test.ts` and `apps/api-v1/test/ws-routes.test.ts`
+  (two committed connects whose older socket opens last),
+  `packages/tests/shared-web/websocket/refused-older-tab-connect.test.ts`,
+  `packages/tests/shared-web/connection/browser-transport-cleanup.test.ts`,
+  `packages/shared-test/black-box-runner/tests/api-v1/api-v1-ws-ticket-replay.json`.
+- Source: the maintainer, in person on 2026-12-21 and by question cards on 2026-12-22 relayed by the
+  orchestrator; #1224, "Ruling", "Evidence gathered", "Proof step" and "Rulings".
+
 ### D1107
 
 - Date: 2026-12-11
@@ -7485,158 +7637,6 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: none.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1231.
-
-### D1137
-
-- Date: 2026-12-22 (the first answer 2026-12-21)
-- Status: In force
-- Other entries: D1140 (its `generationVersion` is the number this entry orders by), D1136 (part
-  (a)), D1132 (the live delivery slice that found the misorder).
-- Question, asked in eight parts: which of two connections of one session is the newer one? `main`
-  compared the start times each API process read from its own clock, then the random ids as text.
-  With the old process's clock ahead, or both starts in one millisecond, the newer connection was
-  refused, or the session marked disconnected while connected. Each part below gives its question
-  and options as #1224 records them.
-- **First answer, 2026-12-21, in person; replaced on 2026-12-22.** "What should order the
-  connections?" Options: "Per-session counter (Recommended)": "A counter per session, raised inside
-  the existing AppInbox connect transaction and written into the rows it already writes. Order no
-  longer depends on any clock. Changes the stored shape of those rows. Not measured."; "Database
-  clock stamp"; "Keep it, state the limit". The maintainer: "Per-session counter (Recommended)".
-  Tests then showed that a connect which commits after its replacement takes the higher counter,
-  replaces the live connection, and disconnects the session when it closes; `main`'s clocks were
-  right there when they agreed.
-- **Asked again, 2026-12-22, relayed by the orchestrator.** "What should order a session's
-  connections?" Options: "Order by the connect's inbox row number (Recommended)"; "Database clock
-  stamp on the connect's inbox row"; "Counter as ruled, late connect stated as a limit"; "Keep
-  server clocks, record the limit". The maintainer: "gather evidence and ask me again". No option
-  was chosen.
-- **The order, 2026-12-22, relayed by the orchestrator.** "What should order one session's
-  connections in #1224: option 1, 2, 3, 4 or 5?", with the evidence below. Options:
-  1. "Number given when the ticket is issued (Recommended, with a proof step first)"
-  2. "Connect's inbox row number, sequence one at a time"
-  3. "Database clock stamp on the connect's row only"
-  4. "Counter as ruled, limits stated"
-  5. "Keep clocks, state the limit"
-
-  Asked beside it, for group presence: "Fix it here too" or "Separate PR (Recommended)"; answered
-  under (d). The maintainer: "1224 ticket number", that is option 1. It replaces the answer of
-  2026-12-21.
-- **(a) The number's source, 2026-12-22.** "you ruled that a connection's order number is given when
-  its WebSocket ticket is issued. Where should that number come from? Both options write inside
-  AppInbox only and both passed 6 of 6 in both failure cases on PostgreSQL." Options: "Inbox row
-  number (Recommended)"; "New per-session counter row". The maintainer: "Inbox row number
-  (Recommended)". As #1224 records it, this approves the migration that makes `trans_inbox_seq` hand
-  out one number at a time.
-- **(b) Two tabs sharing one session, 2026-12-22.** "Two tabs sharing one session: fix or state as a
-  limit?" Options: "State as a limit (Recommended)"; "Fix it". The maintainer: "State as a limit
-  (Recommended)".
-- **(c) An HTTP connect, which has no ticket, 2026-12-22.** "How is an HTTP connect without a ticket
-  numbered?" Options: "Own inbox row number (Recommended)"; "Never replaces, keeps stored number".
-  The maintainer: "Own inbox row number (Recommended)".
-- **(d) Group presence, which has the same misorder, 2026-12-22.** #1224 records the options and
-  not the question's text. Options: "Separate pull request (Recommended)"; "Fix it in #1224";
-  "State as a limit". The maintainer: "Separate pull request (Recommended)".
-- **A request stored again over its own expired inbox row, 2026-12-22.** "#1224: a WebSocket ticket
-  or connect request sent again under the same request id, more than a day after it completed (1 h at
-  the lowest setting) and in the roughly 15 seconds before its old inbox row is swept, keeps its old
-  order number and can be refused (409). Shown on PostgreSQL that the number is kept; the refusal is
-  read from the code. No caller in the repository was found that does this; third-party clients were
-  not checked. What should we do?" Options:
-  1. "State as a limit (Recommended)": "Written on the limits page and pinned by a test. No inbox
-     change. The client recovers by sending a new request id."
-  2. "Fresh number on replacement": "Change the shared inbox statement, inside AppInbox, so a
-     replaced row gets a new number. That clause is shared with the APP and WS outbox inserts, and
-     the claim-order and medium-scale gates must be rerun. Only tried as a SQL experiment."
-  3. "Refuse the reuse": "Reject a ticket or connect request that lands on its own expired row, so
-     the client must use a new id. Narrower than option 2, but a new refusal clients can see. Not
-     built or measured."
-
-  The maintainer: "State as a limit (Recommended)".
-- Decision, as built and worded by the implementing sessions, not said by the maintainer: the
-  number is the AppInbox row number of the request that issued the WebSocket ticket. The ticket row
-  stores it as `generationVersion`, and the connect copies it into the session row. A connect
-  replaces the stored connection only when its number is greater. A WebSocket connect that is not
-  ends `inactive` (reason `generation-superseded`): it consumes its ticket, writes nothing else, and
-  the route answers `409` and registers no socket. An HTTP connect uses its own inbox row number.
-  `trans_inbox_seq` hands out one number at a time. Every write stays in the AppInbox transactions
-  that already wrote those rows.
-- Reason, as the evidence put with the questions gives it. LATE is a connect that commits after its
-  replacement; FROZEN is one whose process freezes before it enqueues the connect. Cells passed of
-  6, on PostgreSQL 16.16 except where marked:
-
-  | Order                                               | LATE                                                  | FROZEN   |
-  | --------------------------------------------------- | ----------------------------------------------------- | -------- |
-  | Each process's clock (`main`)                       | 3                                                     | 4        |
-  | Counter raised at the connect's commit              | 4                                                     | 0        |
-  | The connect's inbox row number, one at a time       | 6                                                     | 0        |
-  | Database clock on the connect's row                 | 6                                                     | 0        |
-  | The ticket request's row number, one at a time      | 6                                                     | 6        |
-  | The same, with the sequence in blocks of 100        | 6, or 0 when the later ticket's block was drawn first | the same |
-  | A new per-session counter row, raised at the ticket | 6                                                     | 6        |
-
-  With 15 connections issuing tickets for one session at once, the row number had no order violation
-  in 44,775 ordered pairs and no retry; the counter row had 5,859 conflict retries. One number at a
-  time cost no enqueue time above the run spread, on a host that cannot resolve less than about
-  10 %. How often either case happens in deployment is not measured.
-- Consequences, stated by the implementing sessions:
-  - An HTTP connect always replaces a live WebSocket connection of its session that was ticketed
-    before it, and nothing closes the replaced socket. That socket's later close names its own
-    generation and ends nothing of the new one. The HTTP connect writes no holder record, so the
-    lost-server sweep has none to end it by either: the session stays active until a disconnect names
-    its generation or it expires, by default 24 h after its last heartbeat when the request names no
-    expiry. Read from the code, not run.
-  - Of two tabs of one session, the one ticketed later holds the connection, whichever socket
-    arrives last. Two connects can both commit, in ticket order, and the older one's socket still
-    open last. On one API process that socket is refused by the same rule as the row, greater is
-    newer: the route answers `409` before the upgrade and enqueues the older generation's disconnect,
-    and a socket that reaches registration anyway is closed as `connection-replaced`. The process
-    compares only with a connection it has open, so if the newer one has already closed, the older
-    socket opens although the session row names the newer, disconnected one. On two processes nothing
-    closes the older socket: both stay open, and the session row names the later. The older socket
-    still receives messages addressed to the principal, 2 of 2 runs (measured 2026-12-22 on two
-    instances with PostgreSQL, not published). `plans/backlog.md` holds the later fix. A tab whose
-    first connect is refused stops there; a tab refused at a reconnect asks for a new ticket once and
-    takes the connection. Neither goes on in a loop. Stated in `docs/rallar-alm-limits.md`, as is the
-    reused request id.
-  - Room presence orders its generations by its own rule and is not covered here: after a reconnect
-    across skewed clocks, the session row and room presence can disagree about which connection is
-    current.
-  - The number orders connections of one session; it is not a time, and a row number orders
-    statement completion, not commit.
-  - An API build from before the number cannot decode a ticket that carries it, so a rollback
-    refuses the tickets then outstanding, which live 30 seconds. The deploy meets the reverse: a
-    ticket the old build issued carries no number, and an upgrade that presents it to the new build
-    is answered `500` until the ticket expires, at most 30 seconds later. Read from the code, not run.
-
-- How a connection closes, chosen by the implementing sessions and not asked of the maintainer. A
-  close ends only the connection it names, so closes need no order against each other, and the
-  client-side close guard, which compared start times from process clocks, is gone. Two rows decide a
-  connect. The ticket row decides whether it can still open: the connect deletes that row in its own
-  transaction, so a repeated or late connect finds no ticket and ends `ticket-rejected`. The session
-  row decides which connection is newer. Only the upgrade route can end a connect whose outcome it
-  never saw; it sends an abandon that names the ticket. If the stored ticket, expired or not, is
-  still that ticket, the abandon deletes it, and only one of connect and abandon can commit.
-  Otherwise the abandon is an ordinary disconnect. A repeated ticket request can store the same
-  digest again, so both also compare the ticket's issue time.
-- Why not the number in the close guard, the holder record and the disconnect, as first planned: that
-  was built and measured. Real API processes on PostgreSQL left every disconnect queued at a normal
-  stop, and the new build refused all of them for their old shape, so users who did not return stayed
-  online. The design above keeps `main`'s shapes for disconnects and holder records; the same runs
-  then closed every session.
-- A connect queued by an older build has no issue time and is refused at the deploy. Its socket ended
-  with its process, and the runs left no session active. After a rollback, an older build cannot
-  decode a queued abandon or a new connect; read from the code, not run.
-- Code and tests: `packages/shared-server/rallar-system/client-state/mutation/compute/compute-client-session-connect.ts`,
-  `packages/shared-server/rallar-system/client-state/inbox/client-state-inbox-computation.ts`,
-  `apps/api-v1/prisma/migrations/20261222120000_trans_inbox_seq_single_value/`;
-  `packages/tests/shared-server/integration/postgres/expired-request-generation-order.test.ts`,
-  `apps/api-v1/test/db/pglite-ws-ticket-connect.test.ts` and `apps/api-v1/test/ws-routes.test.ts`
-  (two committed connects whose older socket opens last),
-  `packages/tests/shared-web/websocket/refused-older-tab-connect.test.ts`,
-  `packages/tests/shared-web/connection/browser-transport-cleanup.test.ts`,
-  `packages/shared-test/black-box-runner/tests/api-v1/api-v1-ws-ticket-replay.json`.
-- Source: the maintainer, in person on 2026-12-21 and by question cards on 2026-12-22 relayed by the
-  orchestrator; #1224, "Ruling", "Evidence gathered", "Proof step" and "Rulings".
 
 ### D1147
 
