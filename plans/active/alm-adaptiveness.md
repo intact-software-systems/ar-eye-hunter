@@ -194,6 +194,13 @@ that it does not flap. The level orders what ALM does; the names, the thresholds
 levels are a proposal until the slice that builds them. Slice 2's record decides how many levels
 the observations can tell apart, and fewer than five is an acceptable answer.
 
+Slice 1's estimate has no room in its key: one WebSocket and one peer connection per remote
+session carry every room (section 6). A room's level is therefore derived, not measured: on WS it
+is the connection's, the same for every room of the connect; on RTC it could be taken from the
+peers that room uses, but slice 1 keeps loss and backpressure per carrier, so one bad peer raises
+them for every room. Whether the level is per room, or per carrier and set of peers, is asked
+before the level model is designed (section 9).
+
 | Level           | Meaning                                             | What ALM does                                                                                               |
 | --------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | **nominal**     | The path meets the targets.                         | Every figure is at its target.                                                                              |
@@ -249,9 +256,11 @@ stays a refusal.
    a peer without it fall back with a `downgraded` note. The [upgrade rule](../../docs/rallar-alm-upgrade-rule.md)
    keeps no compatibility window, so the addition needs no migration; the persisted-policy
    validation is updated in the same change.
-2. **Estimators.** One bounded, in-memory estimate per carrier and room or peer: receipt latency
-   and its variation, loss, jitter, backpressure. Pure update functions over settlement
-   observations; only a first attempt's receipt counts as a latency sample. A `hop`, a `subtree`
+2. **Estimators.** One bounded, in-memory estimate per path: receipt latency and its variation
+   per connection on WS and per peer on RTC, loss and backpressure per carrier (slice 1, section
+   6). Inter-arrival jitter per stream is a receiver's figure and is not built yet. Pure update
+   functions over settlement observations; only a first attempt's receipt counts as a latency
+   sample. A `hop`, a `subtree`
    and a `receiver` receipt each time a different path, so a latency estimate is kept per receipt
    mode and never mixed.
 3. **Normalization.** The live stage reads an estimate snapshot and writes the effective figures,
@@ -320,10 +329,19 @@ What the code settled, read on 2026-12-23 (the pull request holds the citations)
   clock's work estimate, which includes each clock sample's own round trip and steps at every
   renewal. The owner of the estimate stamps each observation from an injected monotonic clock.
 - **A first attempt is recognised by its attempt identity.** A receipt names the message, not the
-  attempt. A message is a sample only while every send of it carries the identity `initial`.
-- **An attempt with no receipt is not loss.** Best-effort sends, control sends and relay forwards
-  pass through the same sinks and are never acknowledged. Loss is counted from ACK-timeout
-  resends and spent receipt budgets, per carrier, because a resend names no mode and no peer.
+  attempt. A message is a sample only while every send of it belongs to its first dispatch: the
+  identity `initial` for an immediate send, the queue row's claim for a dequeued one. Over RTC a
+  message one of whose copies was not submitted at its first run is no sample either, because a
+  settlement does not say which copy went to which peer.
+- **An attempt with no receipt is not loss.** Best-effort sends and control sends pass through
+  the same sinks and are never acknowledged. Loss is counted from receipt-timeout resends (the
+  ACK timeout over RTC and for a WS `hop`, the first-hop wait for a WS `receiver`) and spent
+  receipt budgets, per carrier, because a resend names no mode and no peer.
+- **A relay's forwards are measured with the session's own sends.** A forward is acknowledged by
+  its child and resent on its own ACK timeout through the same runtime, and a settlement names no
+  origin. The path is the same peer, so the latency sample is a true one; the loss counts of a
+  relaying session include other origins' traffic. Section 5.5 lets only the sending session
+  adapt, so a mechanism that reads RTC loss says how it treats a relay (section 9).
 - **The stand-ins, named and not built.** The server clock's round trip is the browser-to-server
   hop on the same socket, without ALM's work at either end; samples above 500 ms are refused, so
   it is censored on a slow link. The RTC heartbeat's round trip is the hop to one peer on the same
@@ -438,7 +456,11 @@ None blocks the two slices above. Each is put to the maintainer when its slice i
 7. Whether a server-side adaptive timing figure is wanted. The duplicate copies of the WS live
    resend (section 4) are ruled "Keep 2 s, state the limit". A server figure would reopen that
    ruling, and section 5.5 keeps adaptation in the sending browser session until it is asked.
-8. Whether an RTC relay adapts, or always forwards with the target figures (section 5.5).
+8. Whether an RTC relay adapts, or always forwards with the target figures (section 5.5). Slice 1
+   measures a relay's forwards with the session's own sends; a mechanism that reads RTC loss says
+   whether that is wanted, or whether a settlement must name its origin first.
+9. Whether a room's QoS level is per room, or per carrier and set of peers (section 5.1). Asked
+   with question 4, before the level model is designed.
 
 ## 10. Boundaries
 
