@@ -43,7 +43,7 @@ describe('producer provenance through WS dequeue', () => {
         async (recipient) => {
             const fixture = await createFixture();
             fixture.authentication.principalId = recipient === 'same-principal' ? 'principal' : 'other';
-            const message = newALUnicastMessage(
+            const unicast = newALUnicastMessage(
                 {
                     createdAtEpochMs: Date.now(),
                     senderId: 'server',
@@ -61,6 +61,7 @@ describe('producer provenance through WS dequeue', () => {
                     }
                 }
             );
+            const message: ALMessage = { ...unicast, targets: { mode: 'broadcast', scope: 'principal', principalRef: { ...SCOPE, principalId: 'principal' } } };
             const entry = QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.WS_OUTBOX, Temporal.Now.instant());
             const facts: Omit<WsOutboxProvenance, 'digest'> = {
                 version: 1,
@@ -71,8 +72,7 @@ describe('producer provenance through WS dequeue', () => {
                 senderId: message.id.senderId,
                 expiresAtMs: entry.audit.expiryTs.epochMilliseconds,
                 target: {
-                    kind: 'scoped-principal-unicast',
-                    peerId: 'principal',
+                    kind: 'scoped-principal-broadcast',
                     principalRef: { ...SCOPE, principalId: 'principal' },
                     admittedAudience: ['peer']
                 }
