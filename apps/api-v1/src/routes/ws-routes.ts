@@ -270,7 +270,7 @@ async function registerAuthorisedWebSocket(
         await writeClosedGeneration(input, { connect, reason: CONNECTION_REPLACED_CLOSE.reason });
         return toInactiveGenerationResponse(context);
     }
-    // Bun opens the socket inside the upgrade call, and a row held for it re-checks whose socket it is as it opens.
+    // Bun opens the socket inside the upgrade call, and a row held for it re-checks whose socket it is, and which one.
     rememberAuthorisedWsConnection(connect.expected.id, connect.generation.generationId, {
         connection: toAuthorisedWsClientConnection(connect.enqueue),
         generationVersion

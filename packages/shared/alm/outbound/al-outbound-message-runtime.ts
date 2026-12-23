@@ -165,6 +165,8 @@ export interface ALOutboundRepairRequest {
     readonly admittedAudience?: readonly string[];
     /** The captured generation of each admitted session, carried beside the audience on a granted topic's row. */
     readonly admittedConnectionGenerationIds?: Readonly<Record<string, string>>;
+    /** The connection the producer admitted each named session on: an older socket of that session is sent nothing. */
+    readonly admittedConnections?: ALOutboundCapturedPolicy['admittedConnections'];
     readonly recipientScope?: StateScope;
     readonly principalTargetId?: string;
     readonly sessionInvalidation?: ALSessionInvalidationAuthority;

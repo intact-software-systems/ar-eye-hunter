@@ -1,3 +1,4 @@
+import type { ALOutboundAdmittedConnection } from '@shared/alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import type {
     RallarCrdtAppendResult,
@@ -137,6 +138,8 @@ export interface CrdtMutationRead {
 export interface CrdtMutationPublicationAuthority {
     readonly recipientScope: StateScope;
     readonly admittedAudience: readonly string[];
+    /** The connections the authority's client rows name; absent for a room, whose presence rows number none. */
+    readonly admittedConnections?: Readonly<Record<string, ALOutboundAdmittedConnection>>;
 }
 
 export interface CrdtMutationAuthorityDecision {

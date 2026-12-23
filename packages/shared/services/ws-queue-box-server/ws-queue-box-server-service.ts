@@ -683,7 +683,8 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
         return this.outboundPlanning.planRepairMessage(message, {
             ...narrowed,
             admittedAudience: audience.eligible,
-            audienceJudged: audience.judged
+            audienceJudged: audience.judged,
+            supersededPeerIds: this.liveDelivery.resolveSupersededPeerIds(narrowed)
         });
     }
 
@@ -713,6 +714,9 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             admittedAudience: authority?.admittedAudience,
             admittedConnectionGenerationIds: authority?.admittedConnectionGenerationIds,
             admittedConnections: authority?.admittedConnections,
+            supersededPeerIds: this.liveDelivery.resolveSupersededPeerIds({
+                admittedConnections: authority?.admittedConnections
+            }),
             audienceJudged: authority?.audienceJudged === true,
             recipientScope: authority?.recipientScope,
             principalTargetId: authority?.principalTargetId,
@@ -994,6 +998,10 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
         return this.liveDelivery.sendToTargetsWithResult(input);
     }
 
+    resolveSupersededPeerIds(policy: Pick<ALOutboundCapturedPolicy, 'admittedConnections'>): readonly string[] {
+        return this.liveDelivery.resolveSupersededPeerIds(policy);
+    }
+
     /**
      * Without a cluster publisher the prepared sends reach only sockets already open, so a session whose upgrade
      * committed here but has not opened is held for; with one, the publisher's local send holds instead.
@@ -1008,15 +1016,17 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
         }
         assertWsQueueBoxServerCapturedPolicyAuthorizesRow(message, entry, policy);
         const sentPositions = await this.trackOrder.readSentPositions(message);
+        this.holdForAwaitedRecipients({ message, entry, policy, sentPositions });
+    }
+
+    private holdForAwaitedRecipients(row: WsQueueBoxServerService.HeldRowSend): void {
+        const { message, entry, policy } = row;
         const awaited = this.heldSends.holdForAudience(this.socket.expectedConnections, policy.admittedAudience ?? [], {
             expiresAtEpochMs: entry.audit.expiryTs.epochMilliseconds,
+            refusedIds: this.liveDelivery.resolveSupersededPeerIds(policy),
+            isRefused: (sessionId) => this.liveDelivery.resolveSupersededPeerIds(policy).includes(sessionId),
             send: (sessionId) =>
-                this.sendHeldRow({
-                    message,
-                    entry,
-                    policy: toWsQueueBoxServerHeldSessionPolicy(policy, sessionId),
-                    sentPositions
-                })
+                this.sendHeldRow({ ...row, policy: toWsQueueBoxServerHeldSessionPolicy(policy, sessionId) })
         });
         if (awaited.evictedCount > 0) {
             console.warn('WS outbox hold evicted older rows for awaited sessions', {
@@ -1032,8 +1042,9 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
      * outside.
      */
     private async sendHeldRow(
-        { message, entry, policy, sentPositions }: WsQueueBoxServerService.HeldRowSend
+        row: WsQueueBoxServerService.HeldRowSend
     ): Promise<void> {
+        const { message, entry, policy, sentPositions } = row;
         const audience = await this.dequeueAuthority.readCurrentAudience(message, policy, 'local');
         await this.trackOrder.writeOutsideAudience(message, audience.dropped, 'open-here');
         const sent = this.liveDelivery.sendToTargetsWithResult(toWsQueueBoxServerCapturedSendInput({

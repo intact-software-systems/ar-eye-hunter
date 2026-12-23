@@ -87,11 +87,14 @@ interface OrderedServer {
 }
 
 interface ProducerRowOptions {
+    readonly admittedConnections?: WsOutboxProducerAuthority['admittedConnections'];
     /** Leaves the row's provenance unreadable (`corrupt`), or fails its dequeue for good (`non-retryable`). */
     readonly provenanceFailure?: 'corrupt' | 'non-retryable';
 }
 
 interface OrderedServerOptions {
+    /** The number every socket's connect gave it; absent, the server numbers none. */
+    readonly generationVersion?: number;
     /** Registers a cluster publisher, as every default api-v1 composition does. */
     readonly cluster?: boolean;
     /** Re-checks every frozen audience, and cannot read the one of this message the first time, so its row retries. */
@@ -656,6 +659,23 @@ describe.each([
         expect(observeAtMember(replacement, 'b', 1).status).toBe('omitted');
     });
 
+    it.each([
+        ['nothing to a socket older than the connection the rows name', 10, []],
+        ['the copy again to a socket newer than it', 30, [1, 2, 1]]
+    ])('answers a gap NACK with %s', async (_case, generationVersion, seqs) => {
+        const server = await createOrderedServer({ cluster, generationVersion });
+        const admittedConnections = { b: { generationId: 'generation-named', generationVersion: 20 } };
+        await writeProducerRow(server, producerEvent(1), ['b'], { admittedConnections });
+        await settle(server);
+        await writeProducerRow(server, producerEvent(2), ['b'], { admittedConnections });
+        await settle(server);
+
+        await receiveNack(server, { msgId: 's-event-2', fromPeerId: 'b', reason: 'gap', missingRanges: [{ from: 1, to: 1 }] });
+        await settle(server);
+
+        expect(readSeqs(server.sockets.b)).toEqual(seqs);
+    });
+
     it('never waits for a sequence nobody wrote: 3 then 5 deliver in order with no hold on 4', async () => {
         const server = await createOrderedServer({ cluster });
         await writeProducerRow(server, producerEvent(3), ['b']);
@@ -725,7 +745,11 @@ async function createOrderedServer(options: OrderedServerOptions = {}): Promise<
         forwardsRoomScopedMessages: false,
         readAuthenticatedConnectionScope: (connection) =>
             socketServer.connections.get(connection.id) === connection
-                ? { scope: SCOPE, expiresAtEpochMs: Number.MAX_SAFE_INTEGER }
+                ? {
+                    scope: SCOPE,
+                    expiresAtEpochMs: Number.MAX_SAFE_INTEGER,
+                    ...(options.generationVersion === undefined ? {} : { generationVersion: options.generationVersion })
+                }
                 : undefined,
         outboundStores,
         receiptRecordStores,
@@ -802,7 +826,11 @@ async function writeProducerRow(
     }
     server.producerRows.set(
         message.id.msgId,
-        options.provenanceFailure ?? { admittedAudience: audience, recipientScope: undefined }
+        options.provenanceFailure ?? {
+            admittedAudience: audience,
+            recipientScope: undefined,
+            ...(options.admittedConnections === undefined ? {} : { admittedConnections: options.admittedConnections })
+        }
     );
     const createdAt = Temporal.Instant.fromEpochMilliseconds(server.clock.nowMs);
     await server.outbox.enqueueIfAbsent(QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.WS_OUTBOX, createdAt));

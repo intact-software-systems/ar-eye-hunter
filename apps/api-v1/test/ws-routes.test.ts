@@ -17,7 +17,6 @@ import { registerWsRoutes, toAuthorisedWsClientInput, type RegisterWsRoutesInput
 import {
     hasAuthorisedWsCloseFacts,
     readAuthorisedWsConnectionEligibility,
-    readAuthorisedWsConnectionGenerationVersion,
     releaseAuthorisedWsCloseFacts
 } from '../src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
 import { createActiveClientSession, createClientSnapshot } from './client-state/client-state-route-test-runtime.ts';
@@ -125,7 +124,7 @@ test('websocket route keeps the generation version its written connect gave the 
     });
     try {
         assert.equal(response.status, 101);
-        assert.equal(readAuthorisedWsConnectionGenerationVersion(context), 41);
+        assert.equal(readAuthorisedWsConnectionEligibility(context)?.generationVersion, 41);
         assert.deepEqual(route.ends, []);
     }
     finally {
@@ -310,14 +309,15 @@ test('a written connect that a newer connection of its session overtook is answe
 });
 
 test('a socket is known as it opens, so a row held for it finds its connection', async () => {
-    const known: boolean[] = [];
+    const known: (number | undefined)[] = [];
     const route = createConnectRouteApp({
         writeConnect: (connect, socketServer) => {
             socketServer.expectedConnections.hold('session-1', {
                 expiresAtEpochMs: Number.MAX_SAFE_INTEGER,
+                isRefused: () => false,
                 send: () => {
                     const connection = socketServer.connections.get('session-1');
-                    known.push(connection !== undefined && readAuthorisedWsConnectionEligibility(connection) !== undefined);
+                    known.push(connection && readAuthorisedWsConnectionEligibility(connection)?.generationVersion);
                 }
             });
             return toWrittenConnect(connect);
@@ -331,7 +331,7 @@ test('a socket is known as it opens, so a row held for it finds its connection',
             client.onopen = resolve;
             client.onerror = reject;
         });
-        assert.deepEqual(known, [true]);
+        assert.deepEqual(known, [1]);
         assert.deepEqual(route.ends, []);
     }
     finally {

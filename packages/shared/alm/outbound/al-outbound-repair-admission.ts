@@ -202,6 +202,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
             referenceKey: read.storedMessage?.reference.key,
             admittedAudience: read.plan?.admittedAudience,
             admittedConnectionGenerationIds: read.plan?.admittedConnectionGenerationIds,
+            admittedConnections: read.plan?.admittedConnections,
             recipientScope: read.plan?.recipientScope,
             sessionInvalidation: read.plan?.sessionInvalidation,
             accountView: read.plan?.accountView,

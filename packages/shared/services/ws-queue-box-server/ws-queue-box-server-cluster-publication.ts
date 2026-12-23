@@ -53,6 +53,8 @@ export namespace WsQueueBoxServerClusterPublication {
             committedPolicy: ALOutboundCapturedPolicy | undefined
         ): Promise<ALOutboundCapturedPolicy | undefined>;
         sendToTargetsWithResult(input: WsServerLiveSendInputDto): WsServerLiveSendResult;
+        /** The named sessions whose open socket here is older than the connection the policy names. */
+        resolveSupersededPeerIds(policy: Pick<ALOutboundCapturedPolicy, 'admittedConnections'>): readonly string[];
         requiresFrozenAudience(message: ALMessage): boolean;
         /** The positions the row's first dequeue recorded, from which each local copy takes its entry. */
         readSentPositions(message: ALMessage): Promise<Readonly<Record<string, number>> | null>;

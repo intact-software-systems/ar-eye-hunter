@@ -18,11 +18,6 @@ import {
     type ResourceInboxRetryPolicy
 } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
 import { createDefaultBackgroundTimers, type Timers } from '@shared/resilience/timers.ts';
-import { validateWsQueueBoxServerRecipientAuthority } from '@shared/services/ws-queue-box-server/scope/requires-ws-queue-box-server-recipient-scope.ts';
-import {
-    toWsQueueBoxServerCapturedSendInput,
-    toWsQueueBoxServerHeldSessionPolicy
-} from '@shared/services/ws-queue-box-server/scope/to-ws-queue-box-server-captured-send-input.ts';
 import type { WsQueueBoxServerClusterPublication } from '@shared/services/ws-queue-box-server/ws-queue-box-server-cluster-publication.ts';
 import type {
     WsCapturedRecipientEligibilityFilters,
@@ -49,8 +44,12 @@ import {
     type QueueBoxPubSubMessage,
     type QueueBoxPubSubMessageKey
 } from './queue-box-pub-sub-contracts.ts';
-import { readCapturedSendEligibility, toCapturedSendDrops } from './read-captured-send-eligibility.ts';
 import { requeueRemoteWsOutboxDeliveryFailure } from './requeue-remote-ws-outbox-delivery-failure.ts';
+import {
+    deferAwaitedCapturedRecipients,
+    sendToCapturedLocalTargets,
+    type SendToCapturedLocalTargetsInput
+} from './send-to-captured-local-targets.ts';
 
 /** The WS service the subscription delivers the other instances' rows through, beyond what a publication reaches. */
 export interface QueueBoxPubSubWsService extends WsQueueBoxServerClusterPublication.LocalDelivery {
@@ -165,15 +164,6 @@ interface RequeueFailedRemoteOutboxEntryInput {
     readonly entry: ResourceEntry;
     readonly options: SendRemoteQueueBoxOutboxEntryDependencies;
     readonly result: Pick<WsServerLiveSendResult, 'recipientCount' | 'failedCount'>;
-}
-
-interface SendToCapturedLocalTargetsInput {
-    readonly message: ALMessage;
-    readonly entry: ResourceEntry;
-    readonly policy: ALOutboundCapturedPolicy | undefined;
-    readonly sentPositions: Readonly<Record<string, number>> | null;
-    /** The captured sessions this attempt's dequeue dropped; undefined when no dequeue judged this send. */
-    readonly judgedDrops: readonly string[] | undefined;
 }
 
 interface ObserveCapturedLocalSendInput extends SendToCapturedLocalTargetsInput {
@@ -562,77 +552,6 @@ async function readCapturedPublicationPolicy(
     }
     const policy = await service.readCapturedPolicy(row.message, row.entry, row.committedPolicy);
     return policy === undefined ? { kind: 'expired' } : { kind: 'sendable', policy };
-}
-
-/** A row with failed sends is retried, and its redelivery reaches the awaited session; only a settled row is held. */
-function deferAwaitedCapturedRecipients(
-    input: SendToCapturedLocalTargetsInput,
-    result: Pick<WsServerLiveSendResult, 'failedCount'>,
-    options: Pick<
-        QueueBoxOutboxPublicationOptions,
-        'wsQBoxServerService' | 'capturedRecipientEligibilityFilters' | 'timers' | 'heldSends'
-    >
-): ExpectedConnectionHolds.AudienceHold {
-    const { policy } = input;
-    if (result.failedCount > 0 || policy === undefined) {
-        return { heldCount: 0, evictedCount: 0 };
-    }
-    return options.heldSends.holdForAudience(
-        options.wsQBoxServerService.socket.expectedConnections,
-        policy.admittedAudience ?? [],
-        {
-            expiresAtEpochMs: input.entry.audit.expiryTs.epochMilliseconds,
-            send: async (sessionId) => {
-                await sendToCapturedLocalTargets(
-                    {
-                        ...input,
-                        policy: toWsQueueBoxServerHeldSessionPolicy(policy, sessionId),
-                        judgedDrops: undefined
-                    },
-                    options
-                );
-            }
-        }
-    );
-}
-
-async function sendToCapturedLocalTargets(
-    input: SendToCapturedLocalTargetsInput,
-    options: Pick<
-        QueueBoxOutboxPublicationOptions,
-        'wsQBoxServerService' | 'capturedRecipientEligibilityFilters' | 'timers'
-    >
-): Promise<WsServerLiveSendResult> {
-    const { message, entry, policy } = input;
-    if (
-        (policy?.principalTargetId !== undefined || policy?.accountView !== undefined) &&
-        validateWsQueueBoxServerRecipientAuthority(message, policy, entry.key).length > 0
-    ) {
-        throw new ALAdmissionCorruptionError(
-            JSON.stringify(entry.key),
-            new TypeError('Captured WS recipient authority differs from the publication target')
-        );
-    }
-    const eligibility = await readCapturedSendEligibility({
-        message,
-        key: entry.key,
-        policy,
-        frozen: options.wsQBoxServerService.requiresFrozenAudience(message),
-        judgedDrops: input.judgedDrops
-    }, options);
-    const result = options.wsQBoxServerService.sendToTargetsWithResult(toWsQueueBoxServerCapturedSendInput({
-        message,
-        key: entry.key,
-        policy,
-        eligibleSessionIds: eligibility.eligibleSessionIds,
-        sentPositions: input.sentPositions
-    }));
-    await options.wsQBoxServerService.writeOutsideAudience(
-        message,
-        [...result.belowPositionPeerIds, ...toCapturedSendDrops(policy, eligibility)],
-        'open-here'
-    );
-    return result;
 }
 
 async function resolveResourceEntryFromPubSubMessage(

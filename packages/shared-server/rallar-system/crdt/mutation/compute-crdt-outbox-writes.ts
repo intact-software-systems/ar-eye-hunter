@@ -1,5 +1,6 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { toALOutboundAdmittedConnectionsWithin } from '@shared/alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { DEFAULT_STATE_WORKSPACE_ID } from '@shared/api/state-types.ts';
@@ -36,14 +37,19 @@ export function computeCrdtOutboxWrites(input: ComputeCrdtOutboxWritesInput): re
         }
         const { append, authority } = requireCrdtPublicationAuthority(command, read);
         const message = decodePersistedALMessage(entry.resource);
+        const target = toCrdtOutboxProvenanceTarget(append, message, authority);
         return computeWsOutboxInsert({
             entry,
             admissionNamespace: null,
             provenance: {
                 message,
                 producerKind: 'crdt',
-                target: toCrdtOutboxProvenanceTarget(append, message, authority),
-                expiresAtMs: entry.audit.expiryTs.epochMilliseconds
+                target,
+                expiresAtMs: entry.audit.expiryTs.epochMilliseconds,
+                ...toALOutboundAdmittedConnectionsWithin(
+                    authority.admittedConnections,
+                    'admittedAudience' in target ? target.admittedAudience : undefined
+                )
             }
         });
     });
