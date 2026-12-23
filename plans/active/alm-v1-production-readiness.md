@@ -173,8 +173,8 @@ repeated. No fix's cost is measured, except where the row says so.
   below a former sibling; a relay without a row whose new parent is not the peer it had the message from.
 - Ruled on 2026-12-23, relayed by the coordinating session: the two-step case is a stated limit (D1215), and so are the
   other three with D1126's limits 3 and 4: "State all four as limits (Recommended)" (D1218, which counts two of the
-  cases as one entry). #1267 records both and holds the design and the figures; until it merges, the limits page on
-  `main` still calls these four entries "Stated; not ruled".
+  cases as one entry). Both are on `main` since
+  2026-12-23 (#1267, `4eeefbc9c`), and the limits page prints them as stated limits.
 
 **Three rows added under criterion 2 on 2026-12-22: row 21 is closed, 22 and 23 are open.** Each is ruled and built on its
 own pull request, read on 2026-12-23.
@@ -203,8 +203,20 @@ limit of 2 s on the total uncertainty in place of both bounds is, by the coordin
 2026-12-23 at `a4cf1b614`, the draft holds code and tests beside the evidence (not reviewed here). The 500 ms bound was kept under the overnight instruction of 2026-12-02 and is
 "to be confirmed" below, so the maintainer confirms before #1268 merges.
 
+**What #1233's local runs found for the first rung (section 11 of `plans/active/alm-hosted-chain-preparation.md`; read here, not run).**
+
+- An API process that is stopped cleanly removes its sessions from the room within about 1.1 s, and live messages were
+  lost in 9 of 9 runs, 28 to 118 of about 1,240 each. Killed instead, it lost none in 9 of 9. Fault 1 stops a process
+  cleanly, so its rule "every admitted frame arrives" (D1144) fails on the platform as it is, and a deploy stops
+  processes the same way. #1282 names a platform change ruled as D1225, in its own pull request, before fault 1's hosted
+  parts; that entry is not on `main`.
+- Two layout changes that come close together can lose live messages in two ways (section 11.9). The first is a stated limit (D907);
+  the record says both are with the maintainer.
+- A relay that loses only its API connection leaves the members below it without live messages until the next layout: printed on the limits page as
+  "Stated; not ruled".
+
 The six entries still labelled open for #1210, which merged on 2026-12-20, were corrected by #1240: two
-are ruled limits, and the four that D1126 lists as what its fix leaves were run in #1245 as D1160 asked: two are closed (D1161) and two are ruled stated limits (D1218, recorded in #1267). The entry labelled open for #1222, merged on 2026-12-22, is a ruled limit (D1135).
+are ruled limits, and the four that D1126 lists as what its fix leaves were run in #1245 as D1160 asked: two are closed (D1161) and two are ruled stated limits (D1218). The entry labelled open for #1222, merged on 2026-12-22, is a ruled limit (D1135).
 
 **The eighteen rows**, each against its item's acceptance in section 7:
 
@@ -221,7 +233,7 @@ are ruled limits, and the four that D1126 lists as what its fix leaves were run 
 | 9  | Upgrade reclaim and two-tab check (C2) | Closed in full by #1146 and #1197 (ran: the unit tests; the two-page Playwright spec was not run).                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | 10 | Tab signal and rehearsal               | Signal closed (#1205). Rehearsal: the local script and its record are on `main` (#1221); the hosted row is left (D1133). One follow-up inside D1116's question 8 is recorded as provisional, decided by the analysis session.                                                                                                                                                                                                                                                                                                                       |
 | 11 | Gate `rtc` and the fallback            | Not started. Neither carrier meets D702's rule today (below).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| 12 | Hosted prerequisites                   | Being prepared (#1233, open: the rung's manifests, the workload's changes and the fault script are built locally). The host secret is dropped for the rung (ruled 2026-12-22).                                                                                                                                                                                                                                                                                                                                                                      |
+| 12 | Hosted prerequisites                   | The first part is on `main` (#1233, 2026-12-23, `18fbad70f`): the rung's manifests 26 to 31, ages on the API's clock, the judge step and the one-replica fault script, each proven locally. The second part is #1282 (draft): fault 1's hosted parts, the recorders and manifest 25's principal step. The host secret is dropped for the rung (ruled 2026-12-22).                                                                                                                                                                                   |
 | 13 | Hosted runs                            | Not started. Built first with no hosted run yet (ruled 2026-12-22); no longer waits on the host secret.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | 14 | Fault step and the first rung          | Not started. 16 runs (ruled 2026-12-22). Needs the campaign's go-ahead (section 8, decision 13).                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | 15 | A game consumer per 1.0 mode           | Open. Ruled 2026-12-22 what counts (recorded in #1235); not every lane is built.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -293,11 +305,11 @@ a stated limit under "Carriers", and an application may use the shared part of #
 
 **Rulings of 2026-12-22, made while this block was written.** Each is as the orchestrating session relayed it; the
 pull request named holds the question, every option and the answer word for word, and none was read here beyond its
-title, except D1144 on #1233's branch.
+title, except D1144.
 
 - Row 15 (recorded in #1235): "runs in a game" means "Code path plus a gated lane"; the games that count are "All four",
   Grumpy Town after it has a gated lane; for unicast, "Server peer counts (Recommended)".
-- Rows 12 to 14 and 17 (#1233, open, with code and tests; its D1144 quotes eight rulings and is not on `main`; the first,
+- Rows 12 to 14 and 17 (#1233, on `main` since 2026-12-23; its D1144 quotes eight rulings; the first,
   "Prepare, ask me again (Recommended)", began the preparation): the order is "Build first, no hosted run yet
   (Recommended)", so the two guidance runs of manifests 07 and 09 stay approved and undispatched, and are asked again
   together with the rung's go-ahead once the rung's parts are built and proven locally. Fault leg 2 is "Three
@@ -471,8 +483,8 @@ Waits:
 
 | What                                                           | Waits on                                                                                                                                                                                                                                                                            |
 | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Row 12, hosted prerequisites                                   | Being prepared in #1233. The host secret is dropped for the rung by the ruling of 2026-12-22.                                                                                                                                                                                       |
-| Row 13, hosted runs                                            | The rung's parts built and proven locally (#1233), then the go-ahead: the ruling is to build first, with no hosted run yet.                                                                                                                                                         |
+| Row 12, hosted prerequisites                                   | #1282, the second part; the first is on `main` (#1233). The host secret is dropped for the rung by the ruling of 2026-12-22.                                                                                                                                                        |
+| Row 13, hosted runs                                            | The rest of the rung's parts (#1282), then the go-ahead: the ruling is to build first, with no hosted run yet.                                                                                                                                                                      |
 | Row 14, the fault step and the first rung                      | The fault step: row 13 and item 4's hosted manifest. The rung's runs: the campaign's go-ahead (section 8, decision 13), asked together with the two guidance runs, with the run list of 16 and what a run costs, once the workload family has run hosted and the fault step exists. |
 | Row 17, measured capacity, and A1's                            | Row 14.                                                                                                                                                                                                                                                                             |
 | Row 10 and criterion 7                                         | The maintainer's next real deploy, with an operator page open before it (D1133, D1116 Q5).                                                                                                                                                                                          |
@@ -482,7 +494,7 @@ Waits:
 | D1136 part (a)                                                 | The writer, in a release after #1230's readers.                                                                                                                                                                                                                                     |
 | Whether the findings, #1229's and D1136 part (a) are a 1.0 row | Ruled 2026-12-22 (D1148). Row 19 waits on #1234's merge; row 20 is closed; the two limits entries are printed (#1240).                                                                                                                                                              |
 
-Rows 12 to 14 and 17 are one chain, and it is the longest: its preparation is in #1233 and no hosted run of it has
+Rows 12 to 14 and 17 are one chain, and it is the longest: the first part of its preparation is on `main` (#1233), the second is #1282, and no hosted run of it has
 been made, and criterion 5 and part of criterion 8 stand on it. The deploy for row 10, the lanes for row 15 and
 what is left of row 16 each run beside that chain and beside each other.
 
