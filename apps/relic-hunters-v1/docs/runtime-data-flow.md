@@ -290,8 +290,8 @@ topic with a deterministic provider: it decodes the context, answers
 replying. It admits a request only in a Relic room (the request's room ref is the
 Relic scope's `GroupRef` for its room id), only for the planning schema id and
 version, and sends one reply, `relic.ai.planning-reply.v1`, to the asking session
-alone (not to the hunter's other sessions), through the outbox. The reply carries
-the request's trace. A request that is refused, or whose context cannot be decoded,
+alone, through the outbox. The reply carries the request's trace. The server then
+shows the same suggestion to the hunter's other sessions in the room (below). A request that is refused, or whose context cannot be decoded,
 gets no reply.
 
 The browser accepts a reply only when its result decodes, its `requestId`, schema
@@ -309,12 +309,15 @@ provider, so its suggestions come from the server, and Ask is enabled whenever a
 server peer id is known. An Ollama-backed planner and a typed refusal reply are
 not built.
 
-Accepted suggestions, from the server or the local provider, become RallarAI
-`proposed` envelopes and are sent over Rallar WS on `room.relic.ai.planning` / `relic.ai.planning-proposal.v1` as
-a principal broadcast in the room: only the asking hunter's own sessions in the
-room receive it, and other hunters never do. The panel's one suggestion card
-shows the hunter's newest proposal, whichever of the hunter's sessions asked for
-it. Only the local browser can prime its own suggestion into the existing draft
+The server sends each suggestion it answered as a RallarAI `proposed` envelope on
+`room.relic.ai.planning` / `relic.ai.planning-proposal.v1`, a live-only principal
+broadcast in the room (D162, D1198): the asking hunter's other sessions in the room
+receive it, the asking session and other hunters do not. It is not stored, so a
+session that is away then does not get it later, and a failure to send it does not
+change the answer. A page sends no proposal itself, so a suggestion made by a
+development build's local provider stays in the page that asked. The panel's one
+suggestion card shows the hunter's newest proposal, whichever of the hunter's
+sessions asked for it: "You" for this session's, the hunter's name for another's. Only the local browser can prime its own suggestion into the existing draft
 controls, and the normal Submit Plan command remains the authoritative submission path.
 
 ## Known Data-Flow Gaps

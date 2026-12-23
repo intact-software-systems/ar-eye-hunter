@@ -87,10 +87,8 @@ const provider = createWebLlmRallarAiProvider({
 ## Browser Planning Proposals
 
 For browser-only game helpers, keep AI output as a proposal and let existing
-controls remain authoritative. Relic Hunters uses this shape for planning
-companion notes (`apps/relic-hunters-v1/src/game/ai/useRelicPlanningAi.ts`),
-validating the suggestion against the current context and revision before it
-marks the result `proposed`:
+controls remain authoritative. Validate the suggestion against the current
+context and revision before you mark the result `proposed`:
 
 ```ts
 const result = await ai.generateJson<RelicPlanningAiSuggestion>({
@@ -118,10 +116,16 @@ await ai.broadcastJson({
 
 `scope: 'principal'` with `principalId` sends the proposal to that principal's
 sessions in the room instead of the whole room; `scope` defaults to `'room'`.
-Relic Hunters addresses the asking hunter's own sessions. Receivers should
-display compatible proposals as read-only context. The local browser can use a
-proposal to prime existing controls, but final submission should still go
-through the normal validated command path.
+The server must carry the topic; otherwise the send is rejected as unsupported.
+Receivers should display compatible proposals as read-only context. The local
+browser can use a proposal to prime existing controls, but final submission
+should still go through the normal validated command path.
+
+When a server answers the request, let the server show the proposal, as Relic
+Hunters does (`apps/relic-hunter-server-v1/src/relic-planning-ai-topic.ts`): it
+knows the asking session's account, so no page can name another one. It sends a
+live-only principal broadcast that leaves the asker out. A suggestion made by a
+local provider in a development build is not shared.
 
 ## Server-Side Flow
 

@@ -16,19 +16,31 @@ import {
     type RallarServerAiWebSocketPort
 } from '@shared-server/rallar-ai/install-rallar-server-ai-websocket-topic.ts';
 import type { RallarServerAi } from '@shared-server/rallar-ai/rallar-server-ai-contracts.ts';
-import { readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
+import {
+    newALPrincipalBroadcastMessage,
+    newALRoute,
+    readALTargetGroupRef,
+    type ALMessage
+} from '@shared/al-contracts/al-contract.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import {
     createRallarAiMockProvider,
     RallarAiError,
+    transitionRallarAiResultLifecycle,
     type RallarAiAuthorizationContext,
     type RallarAiJsonRequest
 } from '@shared/rallar-ai/mod.ts';
+import { toError } from '@shared/resilience/to-error.ts';
+
+const RELIC_PLANNING_PROPOSAL_TTL_MS = 30_000;
 
 export interface InstallRelicPlanningAiTopicInput {
     readonly websocket: RallarServerAiWebSocketPort;
     readonly serverSenderId: string;
     readonly canRequestPlanning: (sessionId: string, gameId: string) => Promise<boolean>;
+    /** The account the asking session is signed in to; undefined once that session is gone. */
+    readonly readPrincipalId: (sessionId: string) => Promise<string | undefined>;
 }
 
 export function installRelicPlanningAiTopic(input: InstallRelicPlanningAiTopicInput): () => boolean {
@@ -100,9 +112,48 @@ function toRelicRoomAiWebSocketPort(input: InstallRelicPlanningAiTopicInput): Ra
                     'Only a current expedition participant can receive planning advice.'
                 );
             }
-            return await port.publish(publication);
+            const replied = await port.publish(publication);
+            await showToOtherSessions(input, publication.message, { roomRef, askingSessionId: targets.toPeerId });
+            return replied;
         }
     };
+}
+
+interface RelicPlanningAsk {
+    readonly roomRef: GroupRef;
+    readonly askingSessionId: string;
+}
+
+/** The hunter's other sessions in the room see the suggestion too. The asker has its answer: a failure here only warns. */
+async function showToOtherSessions(
+    input: InstallRelicPlanningAiTopicInput,
+    reply: ALMessage,
+    { roomRef, askingSessionId }: RelicPlanningAsk
+): Promise<void> {
+    try {
+        const principalId = await input.readPrincipalId(askingSessionId);
+        if (principalId === undefined) {
+            return;
+        }
+        const { applicationId, workspaceId, groupId } = roomRef;
+        await input.websocket.publish({
+            message: newALPrincipalBroadcastMessage({
+                senderId: input.serverSenderId,
+                createdAtEpochMs: Date.now(),
+                route: newALRoute(RELIC_TOPICS.aiPlanning, groupId, crypto.randomUUID()),
+                typeId: RELIC_TYPES.aiPlanningProposal,
+                resource: transitionRallarAiResultLifecycle(JSON.parse(reply.payload.resource), 'proposed'),
+                target: { groupRef: roomRef, principalRef: { applicationId, workspaceId, principalId } },
+                options: { ttlMs: RELIC_PLANNING_PROPOSAL_TTL_MS, exceptPeerIds: [askingSessionId] }
+            }),
+            fanout: 'live-only'
+        });
+    }
+    catch (error) {
+        console.warn(
+            `[relic-ai] planning suggestion not shown to the hunter's other sessions: ${toError(error).message}`
+        );
+    }
 }
 
 function isRelicRoomContext(context: RallarServerAiWebSocketMessageContext): boolean {

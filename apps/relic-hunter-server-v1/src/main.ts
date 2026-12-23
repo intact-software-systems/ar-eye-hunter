@@ -82,7 +82,9 @@ installRelicPlanningAiTopic({
     websocket: rallar.ws,
     serverSenderId: rallar.ws.serverPeerId,
     canRequestPlanning: (sessionId, gameId) =>
-        relicServices.relicGameMutations.canRequestPlanning(sessionId, gameId, rallar.ws.serverPeerId)
+        relicServices.relicGameMutations.canRequestPlanning(sessionId, gameId, rallar.ws.serverPeerId),
+    readPrincipalId: async (sessionId) =>
+        (await rallar.runtime.authSessionRepository.findBySessionId(sessionId))?.clientId
 });
 
 installApiHttpMiddleware(app, {
