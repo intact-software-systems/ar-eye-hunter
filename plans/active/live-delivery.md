@@ -188,6 +188,12 @@ receipt and fan-out. Keep a cheap final local generation and eligibility check a
    route uncertain. The predecessor stops accepting and delivering for the old generation before
    acknowledging that specific handover. A late close or stale acknowledgement cannot retire a
    newer connection. The new owner activates only after that acknowledgement or safe expiry.
+   Built: the connect claims the session from every other process that holds a record of it, not only
+   from the direct predecessor; the predecessor closes that socket and then answers; an unanswered
+   claim is repeated with a growing delay until the lease lapses. The details stand in
+   [WebSocket connection holders](../../packages/shared-server/docs/persistence-and-replay.md#handover-between-api-processes).
+   Not built yet: the relay and the receiver do not consult the route, so a signal sent while it is
+   uncertain is still delivered as before.
 3. **Partition.** Safe expiry requires evidence that the old owner cannot still serve. Require a
    local fail-closed deadline checked even on resume from a stalled process, and authoritative
    expiry with the existing safety margin before takeover. If these cannot be established, keep

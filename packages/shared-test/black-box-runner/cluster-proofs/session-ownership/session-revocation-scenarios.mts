@@ -30,8 +30,8 @@ type RevokedSockets = 'only-socket' | 'stale-and-current';
  * frame is written to it, and delivers and relays nothing after that frame. What a peer's socket takes or sends
  * between the 200 and its logout frame is the ruling's stated limit; what it takes is kept as a reading.
  *
- * Once the ownership view closes the stale socket at the handover, it is closed before the logout: the scenario
- * waits the handover bound for that close, records it, and judges the sockets that remain. With every logged-out
+ * The server closes the stale socket at the handover, so before the logout: the scenario waits the handover bound for
+ * that close, records it, and judges the sockets that remain. With every logged-out
  * socket closed none is open to send from: "relay after logout" is then recorded as not exercised.
  */
 async function proveRevocation(trial: SessionOwnershipTrial, held: RevokedSockets): Promise<readonly string[]> {

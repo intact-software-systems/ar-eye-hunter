@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import type { ManagedApiServerPlan } from '../../managed-api/with-managed-api-server-plans.mts';
 import type { ApiV1RtcTopologyProofApi, ProofSession } from '../../topology-replay/api-v1-rtc-topology-proof-api.mts';
 import { SessionOwnershipProcessFaults } from './session-ownership-process-faults.mts';
+import type { SessionOwnershipProofPostgres } from './session-ownership-proof-postgres.mts';
 import { SESSION_OWNERSHIP_PROCESSES, SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
 import { SessionOwnershipSignalBatch } from './session-ownership-signal-batch.mts';
 import { pauseFor, waitForOutcome } from './wait-for-outcome.mts';
@@ -22,6 +23,7 @@ const OPEN_RETRY_MS = 1_000;
 export namespace SessionOwnershipTrial {
     export interface Input extends SessionOwnershipProcessFaults.Input {
         readonly api: ApiV1RtcTopologyProofApi;
+        readonly database: SessionOwnershipProofPostgres;
         /** How long after a process last renewed its lease the others have provably counted it lost. */
         readonly holderLossBoundMs: number;
     }
@@ -96,6 +98,10 @@ export class SessionOwnershipTrial {
     constructor(input: SessionOwnershipTrial.Input) {
         this.#input = input;
         this.faults = new SessionOwnershipProcessFaults(input);
+    }
+
+    get database(): SessionOwnershipProofPostgres {
+        return this.#input.database;
     }
 
     get holderLossBoundMs(): number {

@@ -82,10 +82,13 @@ processes and release the run database.
   the work a production process holds. `SESSION_OWNERSHIP_SCENARIOS=partition,restart` carries out only the named
   scenarios; such a run prints `FILTERED RUN` and marks its evidence `filtered`. The scenarios, in three families:
   - handover (`session-handover-scenarios.mts`): the session reconnects on another process while its earlier socket
-    is open, on two processes at once, and with a late close of the earlier socket. Within a bound the server closes
+    is open, on two processes at once, and with a late disconnect of the earlier socket. Within a bound the server closes
     each socket the session left, no signal arrives twice, and a batch sent after the handover arrives whole, once
     each, on the one remaining socket within a bounded number of attempts; a signal sent during the handover may be
-    dropped. Stale-socket and simultaneous-reconnect fail until the view exists; delayed-close passes.
+    dropped. Before the session route handover, the server closed no socket the session left, and stale-socket and
+    simultaneous-reconnect failed. Delayed-close pauses A while the session connects on B and the proof closes the
+    socket on A, so A enqueues that socket's disconnect only after B owns the session; the holder record of A's
+    generation, read from the run's database, proves that the disconnect was withheld and that it then ran.
   - revocation (`session-revocation-scenarios.mts`): the session is logged out on A holding one socket there, or a
     stale socket on A and a current one on B, and the proof closes none of them, as a client that does not
     cooperate would not. It states the logout ruling D1141, each part a named violation: the server closes each
@@ -95,8 +98,7 @@ processes and release the run database.
     frames (`peer receipt`); no signal is relayed that A's socket sends after the 200 or B's after its
     logout frame (`relay after logout`). What B's socket takes or sends between the 200 and its logout frame is the
     ruling's stated limit; what it takes is recorded as a reading. A stale
-    socket the server closed at the handover, as the ownership view will, is recorded and the remaining sockets are
-    judged. With every logged-out socket closed, none is open to send from, and `relay after logout` is recorded as
+    socket the server closed at the handover is recorded and the remaining sockets are judged. With every logged-out socket closed, none is open to send from, and `relay after logout` is recorded as
     not exercised.
   - process faults (`session-process-fault-scenarios.mts`): process B, holding the session's socket, is paused past
     its lease and resumed, crashed and restarted, or partitioned from the database, and the session moves to C.
@@ -120,8 +122,9 @@ processes and release the run database.
   `session-ownership-cluster-proof.json` records the scenarios expected and, per scenario, its wall time, each
   socket's closes and frames by topic, each batch's deliveries and refusals, the scenario's own readings
   (generations, fault instants, frames after a resume, frames and closes around a logout frame) and any part of the property that
-  was not exercised, which is named and fails nothing. A scenario missing from the results fails the run. Lost or
-  reordered ownership notices are not stated: no such notice exists yet.
+  was not exercised, which is named and fails nothing. A scenario missing from the results fails the run. Lost,
+  duplicated and reordered claim and release notices are not stated here: no managed fault loses or holds back a
+  single notice. `packages/tests/shared-server/rallar-system/websocket/session-route/` states them.
 
 All commands require an available PostgreSQL server. They use the runner's
 local default connection unless `DATABASE_URL` selects another server.

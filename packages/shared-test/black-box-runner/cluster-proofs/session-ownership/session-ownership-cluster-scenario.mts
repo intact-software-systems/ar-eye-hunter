@@ -6,6 +6,7 @@ import type { ManagedClusterProof } from '../run-managed-cluster-proof.mts';
 import { ProofDatabaseRelay } from './proof-database-relay.mts';
 import { readWsConnectionHolderLossBoundMs } from './read-ws-connection-holder-loss-bound-ms.mts';
 import { SESSION_HANDOVER_SCENARIOS } from './session-handover-scenarios.mts';
+import { SessionOwnershipProofPostgres } from './session-ownership-proof-postgres.mts';
 import { SESSION_OWNERSHIP_PROCESSES } from './session-ownership-proof-socket.mts';
 import type { SessionOwnershipScenario } from './session-ownership-scenario.mts';
 import { SessionOwnershipTrial } from './session-ownership-trial.mts';
@@ -46,10 +47,9 @@ export namespace SessionOwnershipClusterScenario {
  * Every process runs the queue workers, as in production. With them on A alone, a paused process resumed past its
  * lease stops within milliseconds and writes nothing, which hides what it writes when it holds work.
  *
- * Lost or reordered ownership notices are not stated here. No process tells another that a session moved, so
- * there is no notice to lose, and the managed faults stop, suspend or cut the database sessions of a whole
- * process: none holds one notice back behind a later one. That needs a seam that holds and releases, per process,
- * the notices the route view will introduce.
+ * Lost, duplicated and reordered ownership notices are not stated here: the managed faults stop, suspend or cut the
+ * database sessions of a whole process, and none loses one notice or holds it back behind a later one. The unit
+ * tests of the session route view and of its handover wiring state them.
  *
  * The partition is not the managed `cut-database-sessions` fault, which terminates the sessions once and does
  * not stop the pool reconnecting; it is a relay of the proof's own between B and PostgreSQL that refuses B until restored.
@@ -70,6 +70,7 @@ export class SessionOwnershipClusterScenario {
         const scenarios = resolveScenarios(process.env[SCENARIO_FILTER_VARIABLE]);
         const results: SessionOwnershipClusterScenario.Result[] = [];
         const databaseRelay = await ProofDatabaseRelay.open(this.#input.databaseUrl);
+        const database = new SessionOwnershipProofPostgres(this.#input.databaseUrl);
         try {
             const holderLossBoundMs = await readWsConnectionHolderLossBoundMs();
             for (const scenario of scenarios) {
@@ -77,6 +78,7 @@ export class SessionOwnershipClusterScenario {
                 const trial = new SessionOwnershipTrial({
                     scenario: scenario.name,
                     api: this.#api,
+                    database,
                     plans,
                     controls,
                     databaseRelay,
@@ -88,7 +90,8 @@ export class SessionOwnershipClusterScenario {
             }
         }
         finally {
-            await this.#writeEvidence(scenarios, results).finally(() => databaseRelay.close());
+            await this.#writeEvidence(scenarios, results)
+                .finally(() => Promise.all([databaseRelay.close(), database.close()]));
         }
         const whole = scenarios.length === SCENARIOS.length;
         const filterNotice = `FILTERED RUN: ${scenarios.length} of ${SCENARIOS.length} scenarios; not the whole proof.`;

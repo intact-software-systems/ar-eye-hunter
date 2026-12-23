@@ -1,26 +1,20 @@
 import assert from 'node:assert/strict';
 import { computeSessionOwnershipViolations } from './compute-session-ownership-violations.mts';
 import { readSessionGeneration } from './read-session-generation.mts';
-import type { SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
 import { SESSION_RETIREMENT_BOUND_MS, type SessionOwnershipScenario } from './session-ownership-scenario.mts';
 import type { SessionOwnershipTrial } from './session-ownership-trial.mts';
 import { pauseFor, waitForOutcome } from './wait-for-outcome.mts';
 
-/** How long the proof's own late close of a socket has to reach the proof as a close event. */
-const LATE_CLOSE_EVENT_TIMEOUT_MS = 5_000;
-/**
- * How long the server has to run the disconnect of the socket the proof closed late. A fixed pause: a disconnect
- * that rightly retires nothing changes no snapshot and sends no frame, so nothing black-box shows that it ran.
- */
-const LATE_CLOSE_SETTLE_MS = 2_000;
+/** How long the late close and its disconnect have to run once A runs again. */
+const LATE_DISCONNECT_TIMEOUT_MS = 10_000;
 
 /** The recipient's first socket and the sender's only socket are both on A. */
 const PLACEMENT: SessionOwnershipTrial.Placement = { recipientOn: 'A', senderOn: 'A' };
 
 /**
  * (a) The recipient connects on B while its socket on A stays open. The handover batch leaves at once and is held
- * only to at-most-once; settled batches leave once the server closed the socket on A, or, as today, once the bound
- * passed without that close, so what the socket on A then still takes is on record. A view that answers the
+ * only to at-most-once; settled batches leave once the server closed the socket on A, or once the bound passed
+ * without that close, so what the socket on A then still takes is on record. A view that answers the
  * sender with a NACK for a signal it drops while the route is uncertain makes the handover batch a setup failure
  * as written: that batch must then allow the sender's refusal.
  */
@@ -77,38 +71,42 @@ async function proveSimultaneousReconnect(trial: SessionOwnershipTrial): Promise
 }
 
 /**
- * (c) The recipient connects on B, and only then closes its socket on A. Once the route view closes the socket on
- * A at the handover, the proof's close finds it closed and the scenario fails its setup, loudly: a late close then
- * needs a server-side disconnect of A that is withheld until B owns the session.
+ * (c) The disconnect of the socket on A runs only once B owns the session. A closes that socket itself at the
+ * handover, so the proof pauses A first (SIGSTOP), connects the session on B, closes the socket on A, and only then
+ * lets A run: A takes the close, or B's claim, whichever it reads first, and either way enqueues the disconnect of a
+ * generation the session left. The pause is far shorter than A's lease. The holder record of A's generation proves
+ * that the disconnect was withheld until B owned the session, and that it then ran.
  */
 async function proveDelayedClose(trial: SessionOwnershipTrial): Promise<readonly string[]> {
-    const parties = await trial.connectParties(PLACEMENT);
+    const parties = await trial.connectParties({ recipientOn: 'A', senderOn: 'C' });
     const { recipient: session, predecessor } = parties;
     const activeGenerationOnPredecessor = await readSessionGeneration({
         trial,
         session,
-        readOn: 'A',
+        readOn: 'B',
         earlierGeneration: null,
         deadlineEpochMs: Date.now() + SESSION_RETIREMENT_BOUND_MS
     });
+    await trial.faults.suspend('A');
+    const pausedAtEpochMs = Date.now();
     const successor = await trial.openSocket(session, 'B');
     const handoverAtEpochMs = trial.setHandover();
     const activeGenerationBeforeClose = await readSessionGeneration({
         trial,
         session,
-        readOn: 'A',
+        readOn: 'B',
         earlierGeneration: activeGenerationOnPredecessor,
         deadlineEpochMs: handoverAtEpochMs + SESSION_RETIREMENT_BOUND_MS
     });
-    await closeLate(predecessor);
+    const lateDisconnectAfterResumeMs = await runLateDisconnect(trial, parties, activeGenerationOnPredecessor);
     const lateClose = {
         activeGenerationOnPredecessor,
         activeGenerationBeforeClose,
-        activeGenerationAfterClose: await trial.readActiveGeneration(session, 'A')
+        activeGenerationAfterClose: await trial.readActiveGeneration(session, 'B')
     };
     const recovered = await trial.sendUntilWhole(parties, { survivors: [successor], retired: [predecessor] });
-    const activeGenerationAfterBatches = await trial.readActiveGeneration(session, 'A');
-    trial.setReadings({ ...lateClose, activeGenerationAfterBatches });
+    const activeGenerationAfterBatches = await trial.readActiveGeneration(session, 'B');
+    trial.setReadings({ ...lateClose, activeGenerationAfterBatches, pausedAtEpochMs, lateDisconnectAfterResumeMs });
     return computeSessionOwnershipViolations({
         handoverAtEpochMs,
         boundMs: SESSION_RETIREMENT_BOUND_MS,
@@ -116,22 +114,39 @@ async function proveDelayedClose(trial: SessionOwnershipTrial): Promise<readonly
         successors: [successor.toState()],
         batches: trial.getBatches(),
         recovered,
-        // The later reading is the one judged: a disconnect that ran after the settle pause still shows in it.
+        // The later reading is the one judged: what the disconnect changed after it ran still shows in it.
         lateClose: { ...lateClose, activeGenerationAfterClose: activeGenerationAfterBatches }
     });
 }
 
-/** The proof's own close of the earlier socket, and the time the server has to run its disconnect. */
-async function closeLate(predecessor: SessionOwnershipProofSocket): Promise<void> {
+/**
+ * The proof's own close of the socket paused A holds, then A's resume. Answers how long after the resume the
+ * disconnect of the socket's generation had run; a disconnect that ran before, or never, judges nothing.
+ */
+async function runLateDisconnect(
+    trial: SessionOwnershipTrial,
+    { recipient, predecessor }: SessionOwnershipTrial.Parties,
+    generationId: string
+): Promise<number> {
     predecessor.close('session-ownership-late-close');
-    const closed = await waitForOutcome(() => predecessor.closes.length > 0, LATE_CLOSE_EVENT_TIMEOUT_MS);
-    assert.ok(closed, 'The late close of the socket on A reaches the proof');
-    assert.deepEqual(
-        predecessor.closes[0]?.closedBy,
-        'proof',
-        'The proof, not the server, closes the socket on A late'
+    assert.ok(
+        await trial.database.hasHolderRecord(recipient.sessionId, generationId),
+        'The disconnect of the socket on A is withheld while B owns the session'
     );
-    await pauseFor(LATE_CLOSE_SETTLE_MS);
+    const resumedAtEpochMs = Date.now();
+    await trial.faults.resume('A');
+    while (await trial.database.hasHolderRecord(recipient.sessionId, generationId)) {
+        assert.ok(
+            Date.now() < resumedAtEpochMs + LATE_DISCONNECT_TIMEOUT_MS,
+            'The late disconnect of the socket on A runs once A runs again'
+        );
+        await pauseFor(25);
+    }
+    const disconnectedAfterResumeMs = Date.now() - resumedAtEpochMs;
+    const closed = await waitForOutcome(() => predecessor.closes.length > 0, LATE_DISCONNECT_TIMEOUT_MS);
+    assert.ok(closed, 'The late close of the socket on A reaches the proof');
+    assert.deepEqual(predecessor.closes[0]?.closedBy, 'proof', 'The proof closed the socket on A before A could');
+    return disconnectedAfterResumeMs;
 }
 
 /** A session that moves between running processes: nothing is faulted, only the client's sockets move. */
@@ -151,7 +166,7 @@ export const SESSION_HANDOVER_SCENARIOS: readonly SessionOwnershipScenario[] = [
     },
     {
         name: 'delayed-close',
-        property: 'the late close of the socket on A leaves the session connected under the generation of its ' +
+        property: 'the late disconnect of the socket on A leaves the session connected under the generation of its ' +
             'socket on B, which stays open and takes a batch whole, each signal once',
         prove: proveDelayedClose
     }
