@@ -77,7 +77,7 @@ jobs:
               running="$(curl -fsS --max-time 10 "https://${host}/api/time" | jq -r '.build.id // "not stated"')" || running='no answer'
               printf -- '- Running on %s before this run: `%s`\n' "${host}" "${running}"
             done
-            printf '\nTo go back, run this workflow again with the commit that ran before.\n\n'
+            printf '\nTo go back, run this workflow with the commit from a "Running on" line above, not the checked-out one.\n\n'
           } | tee -a "${GITHUB_STEP_SUMMARY}"
 
       - name: Copy controller scripts
@@ -87,21 +87,18 @@ jobs:
           user: root
           source-directory: ${{ runner.temp }}/games-source/scripts/hosted-rallar/controller
 
-      # Logs of a public repository are public: the rollout's closing status, which prints the servers' own logs,
-      # stays in the file on the host. tee keeps reading when the connection is lost, so the rollout still finishes.
-      - name: Run controlled rollout
+      - name: Write the rollout settings
         shell: bash
         run: |
           set -euo pipefail
-          ssh -i ~/.ssh/hetzner "${GAMES_SSH}" "bash -s -- ${GAMES_COMMIT}" <<'REMOTE'
-          set -euo pipefail
-          rollout_log="${HOME}/rallar-games-rollout.log"
-          install -m 0600 /dev/null "${rollout_log}"
-          cd "${HOME}/rallar-controller"
-          RALLAR_CONTROLLER_ROLE=games RALLAR_REPO_REF="$1" ./08-rollout-controller.sh </dev/null 2>&1 |
-            tee --output-error=warn-nopipe "${rollout_log}" |
-            sed -u '/^==> Service status$/,$d'
-          REMOTE
+          printf 'RALLAR_CONTROLLER_ROLE=games\nRALLAR_REPO_REF=%s\n' "${GAMES_COMMIT}" > "${RUNNER_TEMP}/rallar-controller-rollout.env"
+
+      - name: Run controlled rollout
+        uses: ./.github/actions/run-hetzner-controller-rollout
+        with:
+          host: relic.rallar.intactss.com
+          user: root
+          settings-file: ${{ runner.temp }}/rallar-controller-rollout.env
 
       - name: Check the public addresses
         shell: bash

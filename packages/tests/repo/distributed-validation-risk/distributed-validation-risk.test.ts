@@ -196,6 +196,18 @@ describe('distributed validation risk classification', () => {
         },
         {
             family: 'deployment-runner',
+            path: '.github/actions/hetzner-ssh/action.yml'
+        },
+        {
+            family: 'deployment-runner',
+            path: '.github/actions/copy-hetzner-controller-scripts/action.yml'
+        },
+        {
+            family: 'deployment-runner',
+            path: '.github/actions/run-hetzner-controller-rollout/action.yml'
+        },
+        {
+            family: 'deployment-runner',
             path: 'scripts/hosted-rallar/controller/08-rollout-controller.sh'
         },
         {

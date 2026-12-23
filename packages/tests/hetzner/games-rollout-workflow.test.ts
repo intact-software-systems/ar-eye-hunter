@@ -41,9 +41,11 @@ const privateKey = 'fixture-private-key';
 const commandPorts = {
     ssh: `printf '%s\\n' "$*" >> "$HOST_HOME/ssh-calls"
 shift 3
-HOME="$HOST_HOME" exec bash -c "$*"`,
-    scp: `source="$4" target="$5"
-cp -r "$source" "$HOST_HOME/\${target#*:~/}"`,
+if [[ -z "\${LOSE_CONNECTION:-}" ]]; then HOME="$HOST_HOME" exec bash -c "$*"; fi
+HOME="$HOST_HOME" bash -c "$*" | head -n 1 >/dev/null || true
+exit 255`,
+    scp: `target="\${!#}"
+cp -r "\${@:$#-1:1}" "$HOST_HOME/\${target#*:~/}"`,
     ln: ':',
     sleep: ':',
     curl: `url="\${!#}"
@@ -56,7 +58,7 @@ esac`
 
 const rolloutScript = `#!/usr/bin/env bash
 set -euo pipefail
-printf 'rollout role=%s commit=%s source=%s summarized=%s\\n' "$RALLAR_CONTROLLER_ROLE" "$RALLAR_REPO_REF" \\
+printf 'rollout role=%s commit=%s source=%s summarized=%s\\n' "\${RALLAR_CONTROLLER_ROLE:-unset}" "$RALLAR_REPO_REF" \\
   "$(cat source-marker)" "$(grep -c 'before this run' "$GITHUB_STEP_SUMMARY")" >> "$HOST_HOME/effects"
 echo '==> Updating git checkout'
 [[ "\${ROLLOUT_EXIT:-0}" == 0 ]] || exit "$ROLLOUT_EXIT"
@@ -144,6 +146,48 @@ function rollOutGames(context: TestContext, host: GamesHost, rollout: GamesRollo
     });
 }
 
+interface ApiRollout {
+    readonly stepNames: readonly string[];
+    readonly environment?: Readonly<Record<string, string>>;
+}
+
+/** The API's rollout of `main` with every other input left at an empty or switched-off value. */
+function rollOutApi(context: TestContext, host: GamesHost, rollout: ApiRollout): Promise<string> {
+    const switches = ['include_caddy', 'install_playwright', 'server_timing', 'preserve_public_settings', 'apply_topology'];
+    const texts = [
+        'rtc_topology_degree_limit',
+        'rtc_topology_tree_min_size',
+        'rtc_topology_mesh_min_size',
+        'rtc_topology_mesh_param_k',
+        'spa_url',
+        'control_url',
+        'api_base_url',
+        'api_cors_origins',
+        'control_cors_origins',
+        'room_id',
+        'runner_agent_prefix',
+        'runner_agent_count',
+        'application_id',
+        'workspace_id'
+    ];
+    return runWorkflowSteps(context, {
+        workflow: 'deploy-hetzner-controller.yml',
+        stepNames: rollout.stepNames,
+        expressions: {
+            'inputs.ref': 'main',
+            ...Object.fromEntries(switches.map((name) => [`inputs.${name}`, 'false'])),
+            ...Object.fromEntries(texts.map((name) => [`inputs.${name}`, ''])),
+            'runner.temp': host.environment.RUNNER_TEMP,
+            'secrets.HETZNER_SSH_PRIVATE_KEY': privateKey,
+            'secrets.HETZNER_KNOWN_HOSTS': 'api.example.test ssh-ed25519 fixture',
+            'secrets.HETZNER_HOST': 'api.example.test',
+            'secrets.HETZNER_USER': 'root'
+        },
+        cwd: host.source,
+        environment: { ...host.environment, ...rollout.environment }
+    });
+}
+
 describe('the games server rollout workflow', () => {
     it('states what ran before, rolls out the commit with its own scripts, and confirms both servers', async (context) => {
         const host = await createGamesHost(context);
@@ -167,7 +211,7 @@ describe('the games server rollout workflow', () => {
         expect(output).not.toContain(privateKey);
         expect(await readFile(path.join(host.hostHome, 'ssh-calls'), 'utf8')).not.toContain(privateKey);
         expect((await stat(path.join(host.runnerHome, '.ssh/hetzner'))).mode & 0o777).toBe(0o600);
-        const hostLog = path.join(host.hostHome, 'rallar-games-rollout.log');
+        const hostLog = path.join(host.hostHome, 'rallar-controller-rollout.log');
         expect(await readFile(hostLog, 'utf8')).toContain('private journal line');
         expect((await stat(hostLog)).mode & 0o777).toBe(0o600);
     });
@@ -207,12 +251,19 @@ describe('the games server rollout workflow', () => {
 
     it('finishes the rollout on the host when the connection is lost', async (context) => {
         const host = await createGamesHost(context);
-        const beforeRollout = ['Accept only a full commit on main', 'Configure SSH', 'Record what runs now', 'Copy controller scripts'];
+        const beforeRollout = [
+            'Accept only a full commit on main',
+            'Configure SSH',
+            'Record what runs now',
+            'Copy controller scripts',
+            'Write the rollout settings'
+        ];
         await rollOutGames(context, host, { commit: host.mainCommit, stepNames: beforeRollout });
-        // sed is what writes to the connection: it ends at once, as it does when nobody reads any more.
-        await writeFile(path.join(path.dirname(host.source), 'bin/sed'), '#!/usr/bin/env bash\nexit 1\n');
-        await chmod(path.join(path.dirname(host.source), 'bin/sed'), 0o755);
-        await expect(rollOutGames(context, host, { commit: host.mainCommit, stepNames: ['Run controlled rollout'] })).rejects.toThrow();
+        await expect(rollOutGames(context, host, {
+            commit: host.mainCommit,
+            stepNames: ['Run controlled rollout'],
+            environment: { LOSE_CONNECTION: '1' }
+        })).rejects.toMatchObject({ code: 255 });
         expect(await readFile(path.join(host.hostHome, 'effects'), 'utf8')).toContain('rollout finished');
     });
 });
@@ -220,21 +271,18 @@ describe('the games server rollout workflow', () => {
 describe('the API controller workflow', () => {
     it('connects and copies through the shared actions, taken from the workflow\'s own commit', async (context) => {
         const host = await createGamesHost(context);
-        await runWorkflowSteps(context, {
-            workflow: 'deploy-hetzner-controller.yml',
-            stepNames: ['Configure SSH', 'Copy controller scripts'],
-            expressions: {
-                'secrets.HETZNER_SSH_PRIVATE_KEY': privateKey,
-                'secrets.HETZNER_KNOWN_HOSTS': 'api.example.test ssh-ed25519 fixture',
-                'secrets.HETZNER_HOST': 'api.example.test',
-                'secrets.HETZNER_USER': 'root'
-            },
-            cwd: host.source,
-            environment: host.environment
-        });
+        await rollOutApi(context, host, { stepNames: ['Configure SSH', 'Copy controller scripts'] });
         expect(await readFile(path.join(host.runnerHome, '.ssh/known_hosts'), 'utf8')).toBe('api.example.test ssh-ed25519 fixture\n');
         expect(await readFile(path.join(host.hostHome, 'ssh-calls'), 'utf8')).toContain('root@api.example.test');
         expect(await readFile(path.join(host.hostHome, 'rallar-controller/source-marker'), 'utf8')).toBe('side');
         expect((await stat(path.join(host.hostHome, 'rallar-controller/08-rollout-controller.sh'))).mode & 0o111).not.toBe(0);
+    });
+
+    it('finishes the rollout on the host when the connection is lost', async (context) => {
+        const host = await createGamesHost(context);
+        await rollOutApi(context, host, { stepNames: ['Configure SSH', 'Copy controller scripts', 'Write the rollout settings'] });
+        await expect(rollOutApi(context, host, { stepNames: ['Run controlled rollout'], environment: { LOSE_CONNECTION: '1' } }))
+            .rejects.toMatchObject({ code: 255 });
+        expect(await readFile(path.join(host.hostHome, 'effects'), 'utf8')).toContain('rollout finished');
     });
 });

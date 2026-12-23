@@ -129,7 +129,7 @@ function resolveValues(values: Readonly<Record<string, string | number | boolean
 }
 
 async function readYaml<T>(file: string, schema: object): Promise<T> {
-    const document: unknown = load(await readFile(path.join(repoRoot, file), 'utf8'));
+    const document = load(await readFile(path.join(repoRoot, file), 'utf8'));
     const validation = validateJsonSchema(schema, document);
     if (!validation.ok) {
         throw new Error(`${file}: ${formatJsonSchemaValidationErrors(validation.errors)}`);

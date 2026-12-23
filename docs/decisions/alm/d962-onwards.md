@@ -10043,14 +10043,15 @@ Card G, a dead tab's message, asked on its own after the six:
   against a workflow of its own.
 - Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "I think we should create github action for
   this". Shaped by the implementing session, not said by the maintainer: a workflow of its own, started by hand, that
-  takes one full commit on `main`; the SSH setup and the script copy are actions it shares with the API's workflow; a
+  takes one full commit on `main`; the SSH setup, the script copy and the rollout call are actions it shares with the API's workflow; a
   key of its own; a concurrency group of its own.
-- Reason, as the implementing session gives it: the API workflow's form has 21 inputs that do not concern the games, and
-  its defaults roll the API out, so a forgotten choice would restart the wrong server. GitHub keeps one waiting run per
+- Reason, as the implementing session gives it: the API workflow's form has 21 inputs, nearly all of which do not concern the
+  games, and its defaults roll the API out, so a forgotten choice would restart the wrong server. GitHub keeps one waiting run per
   concurrency group, so a shared group could drop a waiting API rollout, and the two hosts share no state.
 - Database writes outside AppInbox: none.
 - Code and tests: `.github/workflows/deploy-hetzner-games.yml`, `.github/actions/hetzner-ssh/action.yml`,
   `.github/actions/copy-hetzner-controller-scripts/action.yml`,
+  `.github/actions/run-hetzner-controller-rollout/action.yml`,
   `packages/tests/hetzner/games-rollout-workflow.test.ts`.
 - Source: the maintainer's words of 2026-12-23, relayed by the coordinating session. The id was given by it.
 

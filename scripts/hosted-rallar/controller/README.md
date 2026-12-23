@@ -827,6 +827,11 @@ repo checkout, builds the static `rallar-black-box` SPA, publishes it under
 Caddy, restarts API/control, and writes `/etc/rallar/black-box-spa.env` with
 the public values baked into the bundle.
 
+The rollout goes on when the run is cancelled or loses its connection. The
+services' own log lines are not in the public run; read them, redacted, with
+`action=logs`. The full output of the last rollout is on the VM in
+`~/rallar-controller-rollout.log`.
+
 Required GitHub secrets:
 
 ```text
@@ -1001,6 +1006,11 @@ Run workflow
 commit: the full 40-character commit, which must be on main
 ```
 
+To copy that commit, open the repository's **Code** page, click the number of
+commits above the file list, and click the copy button beside the commit. Use
+the one whose page just went live, normally the newest that **Deploy Web + API**
+has deployed.
+
 It does the following, and stops at the first step that fails:
 
 ```text
@@ -1016,17 +1026,27 @@ Both game servers stop for a moment near the end of the rollout. In local runs
 without a waiting migration that took 2 to 5 seconds, and a Relic match went on
 after its players reconnected; on the server itself it has not been measured.
 Rollouts of the games server wait for each other, not for those of
-the API. The rollout goes on when the run is cancelled or loses its connection,
-so read the game servers' `/api/time` before starting another one.
+the API.
+
+The rollout goes on when the run is cancelled or loses its connection. If
+`/api/time` still shows the old commit, wait some minutes and start the workflow
+again. `Controller mutation already in progress` means that the earlier rollout
+is still running.
 
 Logs of this public repository's workflow runs are public. The game servers' own
 log lines, which the rollout prints last, are therefore left out; the full
-output of the last rollout is on the server in `~/rallar-games-rollout.log`.
+output of the last rollout is on the server in `~/rallar-controller-rollout.log`.
 
-**To go back**, run the workflow with the commit the summary names as running
-before. Database migrations are not undone. A commit from before the servers
+**To go back**, run the workflow with the commit on the summary's "Running on"
+lines before the run. If they name none, use the "after this run" commit of the
+last green run; the checked-out commit can be one whose rollout failed. Database
+migrations are not undone, and going back does not repair a failed one: that
+game stays stopped until someone fixes it on the server. A commit from before the servers
 stated their build answers `not stated`, so a run to such a commit ends red in
 step 5 even when the rollout itself succeeded.
+
+A commit that needs a newer Bun than the server has is refused with nothing
+changed; run that commit's `01-install-runtime.sh` on the server first.
 
 ### Setting it up once
 
@@ -1043,8 +1063,15 @@ API server's: it opens the games server only, and can be withdrawn alone.
 
    ```sh
    ssh-keygen -t ed25519 -N '' -C github-games-rollout -f ~/github-games-rollout
-   { echo; cat ~/github-games-rollout.pub; } >> ~/.ssh/authorized_keys
    ```
+
+   ```sh
+   { echo; printf 'restrict '; cat ~/github-games-rollout.pub; } >> ~/.ssh/authorized_keys
+   ```
+
+   `restrict` gives the key no terminal and no tunnels through the server. It
+   can still run commands as root, which a rollout needs, so treat it as a root
+   key.
 
 3. In GitHub, open the repository, then **Settings**, **Environments**,
    **production**, and under **Environment secrets** click

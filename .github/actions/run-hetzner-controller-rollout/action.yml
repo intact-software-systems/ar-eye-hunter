@@ -1,0 +1,43 @@
+name: Run the Hetzner controller rollout
+description: Run 08-rollout-controller.sh on a host with the given settings. The scripts are copied there first.
+inputs:
+  host:
+    description: Host name to roll out.
+    required: true
+  user:
+    description: User to connect as.
+    required: true
+  settings-file:
+    description: File on the runner with the rollout's RALLAR_* assignments, one shell assignment per line. No secrets.
+    required: true
+runs:
+  using: composite
+  steps:
+    # tee keeps reading when the connection is lost or the run is cancelled; without that, the rollout would die at its
+    # next line of output and could leave the services stopped. The rollout ends by printing the services' own log
+    # lines, and a public repository's workflow logs are public, so that part stays in the file on the host.
+    - name: Run the rollout
+      shell: bash
+      env:
+        HETZNER_HOST: ${{ inputs.host }}
+        HETZNER_USER: ${{ inputs.user }}
+        SETTINGS_FILE: ${{ inputs.settings-file }}
+      run: |
+        set -euo pipefail
+        chmod 600 "${SETTINGS_FILE}"
+        scp -i ~/.ssh/hetzner "${SETTINGS_FILE}" "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller-rollout.env"
+        ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
+          bash -s <<'REMOTE'
+        set -euo pipefail
+        trap 'rm -f "${HOME}/rallar-controller-rollout.env"' EXIT
+        rollout_log="${HOME}/rallar-controller-rollout.log"
+        install -m 0600 /dev/null "${rollout_log}"
+        cd "${HOME}/rallar-controller"
+        set -a
+        # shellcheck disable=SC1091
+        source "${HOME}/rallar-controller-rollout.env"
+        set +a
+        ./08-rollout-controller.sh </dev/null 2>&1 |
+          tee --output-error=warn-nopipe "${rollout_log}" |
+          sed -u '/^==> Service status$/,$d'
+        REMOTE
