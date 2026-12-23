@@ -433,6 +433,9 @@ function createFixture(
     const loop = new CappedFrameLoop({
         driver,
         nowMs: () => driver.nowMs,
+        reportError: (error) => {
+            throw error;
+        },
         renderFrame: () => {
             frames.value += 1;
             return 'ready';

@@ -160,6 +160,7 @@ describe('Relic gameplay render loop', () => {
     });
     afterEach(() => {
         vi.restoreAllMocks();
+        vi.unstubAllGlobals();
     });
 
     it('loses only the frame that failed, reports it and draws the next', () => {
@@ -190,7 +191,6 @@ describe('Relic gameplay render loop', () => {
         expect(reported).toEqual([failure]);
         loop.dispose();
         expect(gpu.liveFences.size).toBe(0);
-        vi.unstubAllGlobals();
     });
 
     it('draws the next frame only once the GPU has executed the previous one', () => {

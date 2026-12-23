@@ -19,9 +19,9 @@ export namespace CappedFrameLoop {
     }
 }
 
-/** Longer than the games' longest scene effect (4.5 s), so a fault that ends with one effect does not end the loop. */
+/** Well above the longest effect a game draws (about 1.7 s), so a fault that ends with one effect does not end the loop. */
 const FAILING_LIMIT_MS = 5_000;
-/** Time alone would end the loop at the second failure when the page was hidden between the two. */
+/** Time alone would end the loop at the second failure when the page was hidden between the first two. */
 const FAILED_FRAMES_IN_A_ROW_MIN = 10;
 
 /**
