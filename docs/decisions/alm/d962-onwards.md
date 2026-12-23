@@ -10192,9 +10192,11 @@ Card G, a dead tab's message, asked on its own after the six:
 - Known limits: the arena cannot tell a reload from a player who left on purpose. A director whose
   scene started after the player left does not know the score, and the player gets 0: its page
   joined or loaded later, came back to the room, or was watching. The same holds for a director
-  that was paused for the player's last 20 s in the arena. A page that takes over holds the score
-  the last director's messages gave it. A pose time it took from a snapshot is by the last
-  director's clock.
+  that holds no pose of the player from the match's last 20 s: after a pause of its own page, or
+  when the player's connection was silent before the room removed them. A page that takes over
+  holds the score the last director's messages gave it. A pose time it took from a snapshot is by
+  the last director's clock, which makes the 20 s longer or shorter by the difference between the
+  two.
 - Code and tests: `finishArenaMatchWithDeparted` in `packages/ar-eye-hunter/arena-match.ts`,
   `ArenaSceneState.advance` in `apps/ar-eye-hunter-v1/src/game/scene/arena-scene-state.ts`;
   `arena-departed-player-score.test.ts` and `arena-frame-publication.test.ts` in
