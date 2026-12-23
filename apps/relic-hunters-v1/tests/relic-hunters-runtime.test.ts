@@ -290,6 +290,57 @@ describe('RelicHuntersRuntime', () => {
         expect(runtime.getState().error).toBeUndefined();
     });
 
+    it.each(['the refusal before the snapshot', 'the snapshot before the refusal'])(
+        'shows why a plan of an ended round was refused throughout the next round: %s',
+        async (order) => {
+            const backend = new RelicRuntimeBackend();
+            const runtime = createRuntime(backend);
+            await runtime.start();
+            const roundOne = { ...relicSnapshot('room-1', 20), phase: 'planning' as const, round: 1 };
+            const roundTwo = { ...roundOne, updatedAtEpochMs: 21, round: 2 };
+            const refusal = { ...refusedPlan(), text: 'That plan was for round 1. The expedition is in round 2 now.' };
+            backend.deliverSnapshot(roundOne);
+            const deliveries = [() => backend.deliverHunterEvent(refusal), () => backend.deliverSnapshot(roundTwo)];
+            for (const deliver of order.startsWith('the refusal') ? deliveries : deliveries.reverse()) {
+                deliver();
+            }
+            expect(runtime.getState()).toMatchObject({ error: refusal.text, snapshot: { round: 2 } });
+            backend.deliverSnapshot({ ...roundTwo, updatedAtEpochMs: 22, submittedPlayerIds: ['bob-session'] });
+            expect(runtime.getState().error).toBe(refusal.text);
+
+            backend.deliverSnapshot({ ...roundTwo, updatedAtEpochMs: 23, phase: 'review' });
+            expect(runtime.getState().error).toBeUndefined();
+        }
+    );
+
+    it('shows why a plan was refused when the snapshot that follows is of a new expedition', async () => {
+        const backend = new RelicRuntimeBackend();
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        const planned = { ...relicSnapshot('room-1', 20), phase: 'planning' as const, round: 1 };
+        backend.deliverSnapshot(planned);
+        backend.deliverHunterEvent(refusedPlan());
+        backend.deliverSnapshot({ ...planned, createdAtEpochMs: 21, updatedAtEpochMs: 21 });
+        expect(runtime.getState()).toMatchObject({ error: refusedPlan().text, snapshot: { createdAtEpochMs: 21 } });
+    });
+
+    it.each(
+        [
+            ['the finale ends the expedition in a later round', 'submit-action', { phase: 'finished', round: 2 }],
+            ['the round it was planned in is revealed', 'submit-action', { phase: 'review' }],
+            ['the next round starts after another command', 'force-resolve-round', { round: 2 }]
+        ] as const
+    )('clears a refusal once %s', async (_case, command, next) => {
+        const backend = new RelicRuntimeBackend();
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        const planned = { ...relicSnapshot('room-1', 20), phase: 'planning' as const, round: 1 };
+        backend.deliverSnapshot(planned);
+        backend.deliverHunterEvent({ ...refusedPlan(), command });
+        backend.deliverSnapshot({ ...planned, updatedAtEpochMs: 21, ...next });
+        expect(runtime.getState().error).toBeUndefined();
+    });
+
     it('shows a rematch refusal while results remain and ignores it after the next expedition starts', async () => {
         const backend = new RelicRuntimeBackend();
         const runtime = createRuntime(backend);
