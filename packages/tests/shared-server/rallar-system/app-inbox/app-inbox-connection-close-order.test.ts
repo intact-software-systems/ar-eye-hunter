@@ -116,7 +116,7 @@ describe('a connect processed after its connection ended', () => {
         const closed = connectionOf(harness, { generationId: 'closed', ticket: 11, clockOffsetMs: 0 });
         await connect(harness, closed);
         await close(harness, closed);
-        const warnings: unknown[][] = [];
+        const warnings: Parameters<typeof console.warn>[] = [];
         vi.spyOn(console, 'warn').mockImplementation((...logged) => void warnings.push(logged));
 
         await releaseEntry(harness.queue, await requireQueuedType(harness.queue, AppInboxType.CLIENT_AUTHORISED_WS_CONNECT));
