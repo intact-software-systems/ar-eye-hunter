@@ -10275,7 +10275,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1235
 
 - Date: 2026-12-23
-- Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026;
+- Status: In progress, see "Open"; decided by the orchestrator under the maintainer's delegation of 22 December 2026;
   the maintainer can change it
 - Other entries: applies D568 and D721 to the room rows their re-check leaves out
 - Question: a room row is judged once, at its dequeue (D568), and D721 hands that judgement to every
@@ -10291,6 +10291,10 @@ Card G, a dead tab's message, asked on its own after the six:
   although its member is still in the room. The room list names the connection each presence belongs to,
   and a reconnected session has another one. A form without the comparison was built, failed that test,
   and was not taken.
+- Open, the condition is not met yet: the send reads the room list as it is at the send, not as it was at
+  the dequeue. When a session's presence is declared again between the two, the list names its open
+  connection, and the copy is left out. The case is in the test file and fails. This form is not to be
+  merged before that is ruled on.
 - Unchanged: a session resolved from no room list, a send with no judgement (a held send, a notice
   published without its drops), and the scoped and granted rows, whose re-check already applies it.
 - Code and tests: `resolveLiveRecipients` in

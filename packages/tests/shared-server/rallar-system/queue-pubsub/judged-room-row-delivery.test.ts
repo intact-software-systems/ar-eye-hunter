@@ -7,7 +7,7 @@ import { createWsServerTargetResolver } from '@shared-server/rallar-system/webso
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
-import type { GroupRef } from '@shared/api/group-types.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import type { WsCapturedRecipientEligibilityFilters, WsServerTargetResolver } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
@@ -56,14 +56,26 @@ describe('the delivery of a judged room row across two processes', () => {
         expect({ old: old.sent.length, reconnected: reconnected.sent.length }).toEqual({ old: 0, reconnected: 1 });
     });
 
-    it('reaches a dropped session whose new connection opens after the send, from a copy held without the judgement', async () => {
+    it('reaches a dropped session whose connection opens after the send, from a copy held without the judgement', async () => {
         const cluster = await createJudgedRoomCluster({ roomList: ['alice', 'bob'], durablyLive: ['alice'] });
         cluster.receiving.expectConnection('bob');
 
         await cluster.deliver({ admitted: ['alice', 'bob'] });
+        const opened = cluster.receiving.connect('bob');
+
+        await expect.poll(() => opened.sent.length).toBe(1);
+    });
+
+    it('reaches a dropped session whose room presence was declared again between the dequeue and the send', async () => {
+        const cluster = await createJudgedRoomCluster({ roomList: ['alice', 'bob'], durablyLive: ['alice'] });
         const reconnected = cluster.receiving.connect('bob', 'newer-connection');
 
-        await expect.poll(() => reconnected.sent.length).toBe(1);
+        await cluster.deliver({
+            admitted: ['alice', 'bob'],
+            beforeNotice: () => cluster.receiving.listPresence('bob', 'newer-connection')
+        });
+
+        expect(reconnected.sent).toHaveLength(1);
     });
 
     it.each(['dequeuing', 'receiving'] as const)(
@@ -115,6 +127,8 @@ interface RoomProcess {
     connect(sessionId: string, connectionGenerationId?: string): TestWebSocket;
     /** The session's connect has been admitted here; its socket is not open yet. */
     expectConnection(sessionId: string): void;
+    /** The process's room list now names this connection for the session, at the room's next presence revision. */
+    listPresence(sessionId: string, connectionGenerationId: string): void;
 }
 
 interface JudgedRoomCluster {
@@ -123,7 +137,13 @@ interface JudgedRoomCluster {
     /** Each eligibility filter the row's delivery asked, in order. */
     readonly reads: readonly (keyof WsCapturedRecipientEligibilityFilters)[];
     /** One process dequeues the room row and sends it to its own sockets; the other receives its cluster notice. */
-    deliver(row: { readonly admitted: readonly string[]; }): Promise<void>;
+    deliver(row: JudgedRoomRow): Promise<void>;
+}
+
+interface JudgedRoomRow {
+    readonly admitted: readonly string[];
+    /** Runs after the dequeue's own sends and before the other process receives the notice. */
+    readonly beforeNotice?: () => void;
 }
 
 interface StartedRoomProcess extends RoomProcess {
@@ -156,6 +176,7 @@ async function createJudgedRoomCluster(input: JudgedRoomClusterInput): Promise<J
             await dequeuing.admit(createRoomMessage(), row.admitted);
             await dequeuing.engine.runOnce();
             await expect.poll(() => dequeuing.bridge.published.length).toBe(1);
+            row.beforeNotice?.();
             await receiving.bridge.deliver(dequeuing.bridge.published[0]!);
         }
     };
@@ -181,6 +202,9 @@ function createRecordingFilters(
 async function startRoomProcess(input: StartRoomProcessInput): Promise<StartedRoomProcess> {
     const { name, stores, filters } = input;
     const socketServer = new JsonWebSocketServer();
+    let roomList = input.roomList === undefined
+        ? undefined
+        : createGroupSnapshot({ ...ROOM, sessionIds: input.roomList, snapshotVersion: 1 });
     const engine = new InboxOutboxEngine();
     const bridge = new ClusterBridge();
     const publisher = createQueueBoxPubSubOutboxPublisher({
@@ -199,7 +223,7 @@ async function startRoomProcess(input: StartRoomProcessInput): Promise<StartedRo
         outbox: stores.workQueue,
         outboundStores: stores,
         queueEngine: engine,
-        targetResolver: createTargetResolver(socketServer, input.roomList)
+        targetResolver: createTargetResolver(socketServer, () => roomList)
     });
     await installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: service });
     onTestFinished(() => service.dispose());
@@ -208,14 +232,28 @@ async function startRoomProcess(input: StartRoomProcessInput): Promise<StartedRo
         bridge,
         engine,
         admit: async (message, audience) => {
-            await service.enqueueOutboxIfAbsent(message, { admittedAudience: audience, recipientScope: undefined });
+            await service.enqueueOutboxIfAbsent(message, {
+                admittedAudience: audience,
+                admittedConnectionGenerationIds: undefined,
+                recipientScope: undefined
+            });
         },
         expectConnection: (sessionId) =>
             socketServer.expectedConnections.expect({
                 id: sessionId,
-                generationId: 'newer-connection',
+                generationId: `ws-generation-${sessionId}`,
                 expiresAtEpochMs: Date.now() + 60_000
             }),
+        listPresence: (sessionId, connectionGenerationId) => {
+            roomList = roomList && {
+                ...roomList,
+                causalRevision: {
+                    ...roomList.causalRevision,
+                    presenceRevision: roomList.causalRevision.presenceRevision + 1
+                },
+                activeSessions: roomList.activeSessions.map((session) => session.sessionId === sessionId ? { ...session, connectionGenerationId } : session)
+            };
+        },
         connect: (sessionId, generationId = `ws-generation-${sessionId}`) => {
             const socket = new TestWebSocket(`ws://${name}/${sessionId}`);
             attachTestWebSocket(
@@ -230,18 +268,17 @@ async function startRoomProcess(input: StartRoomProcessInput): Promise<StartedRo
 
 function createTargetResolver(
     socketServer: JsonWebSocketServer,
-    roomList: JudgedRoomClusterInput['roomList']
+    readRoomList: () => GroupSnapshot | undefined
 ): WsServerTargetResolver {
-    if (roomList === undefined) {
+    if (readRoomList() === undefined) {
         return {
             requiresFrozenAudience: () => false,
             resolveBroadcastRecipients: () => [...socketServer.connections.keys()].map((sessionId) => ({ peerId: sessionId, connectionId: sessionId }))
         };
     }
-    const snapshot = createGroupSnapshot({ ...ROOM, sessionIds: roomList, snapshotVersion: 1 });
     return createWsServerTargetResolver(socketServer, {
         grantedTopics: new WsGrantedTopicSet(),
-        findGroupSnapshotByRef: () => snapshot
+        findGroupSnapshotByRef: readRoomList
     });
 }
 
