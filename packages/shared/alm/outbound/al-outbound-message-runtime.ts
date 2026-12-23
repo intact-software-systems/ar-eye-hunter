@@ -33,7 +33,7 @@ import type { ALStorageReadiness } from '../storage/al-storage-readiness.ts';
 import type { ALStorageRecoveryReporter } from '../storage/al-storage-recovery-reporter.ts';
 import type { ALVolatileSessionBudget, ALVolatileSessionLimit } from '../volatile-budget/al-volatile-session-budget.ts';
 import type { ALDurableWorkOwnership } from '../work/al-durable-work-ownership.ts';
-import type { ALWorkBatchEndKind, ALWorkObservationDeferral } from '../work/al-work-loop.ts';
+import type { ALWorkObservationDeferral } from '../work/al-work-loop.ts';
 import type { ALWorkReadinessProbeCause } from '../work/al-work-readiness-memory.ts';
 import type {
     ALOutboundAdmissionStore,
@@ -43,7 +43,6 @@ import type {
 import type { ALOutboundCapturedPolicy } from './admission/al-outbound-admission-validation.ts';
 import type { ALAccountViewAuthority } from './admission/al-outbound-scope-authority.ts';
 import type { ALSessionInvalidationAuthority } from './admission/al-session-invalidation-authority.ts';
-import type { ALOutboundCommitConflictCount } from './admission/commit-fences/al-outbound-commit-conflicts.ts';
 import { admitALOutboundOrderedTrackRate } from './admission/sequencing/admit-al-outbound-ordered-track-rate.ts';
 import type { ALOrderedTrackRate, ALOrderedTrackRateLimit } from './admission/sequencing/al-ordered-track-rate.ts';
 import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admission.ts';
@@ -68,7 +67,7 @@ import {
 import type { ALOutboundStoreLane } from './lane/al-outbound-store-lane.ts';
 import type { ALOrderingBatchSequences } from './lane/compute-al-outbound-group-sent-positions.ts';
 import { createALOutboundStoreLanes } from './lane/create-al-outbound-store-lanes.ts';
-import type { ALOutboundClaimRun } from './lane/settle-al-outbound-claim.ts';
+import type { ALOutboundEffectDrainDiagnostic } from './lane/to-al-outbound-work-diagnostic.ts';
 import { ALOutboundPageMessageEnds } from './message-end/al-outbound-page-message-ends.ts';
 
 export type { ALOutboundControlAdmission } from './control/al-outbound-control-admission.ts';
@@ -486,38 +485,7 @@ export type ALOutboundRuntimeDiagnosticsEvent =
     | ALOutboundRelayForwardDiagnostic
     | ALOutboundHeldSendExpiredDiagnostic
     | ALOutboundResumedSendDiagnostic
-    | Readonly<{
-        kind: 'effect-drain';
-        lane: ALStoreDurability;
-        workerId: string;
-        durationMs: number;
-        claimedCount: number;
-        completedCount: number;
-        rescheduledCount: number;
-        rejectedCount: number;
-        /** The port's reservation of the batch's rows. */
-        claimDurationMs: number;
-        /** Every claim's own work, summed. */
-        runDurationMs: number;
-        /** The one release flush that ended the batch. */
-        releaseDurationMs: number;
-        /** The claims the lane's renewals found lost since its previous `effect-drain`; each released nothing. */
-        lostClaimCount: number;
-        /** When the batch's run loop started, after its selection and reservation. */
-        startedAtMs: number;
-        /** Each claim whose work decoded, in the order it settled: a slow drain names the claim that made it slow. */
-        claims: readonly ALOutboundClaimRun[];
-        /** The rows `expedite()` named that joined the batch after its selection; `claimedCount` counts them too. */
-        expeditedCount: number;
-        /** How the batch ended: only a `drained` batch reports its storage recovery and its dequeue timing. */
-        end: ALWorkBatchEndKind;
-        /**
-         * Every write of the lane's store that lost since the store was built, by write and fence: the conflicts its
-         * commits return as `conflict` and its control admissions retry in the call, which no other event counts. Two
-         * drains' counts differ by the losses between them.
-         */
-        commitConflicts: readonly ALOutboundCommitConflictCount[];
-    }>
+    | ALOutboundEffectDrainDiagnostic
     | Readonly<{
         /** A drain whose selection is reserved, before its first claim runs; its `effect-drain` states the same `startedAtMs`. */
         kind: 'effect-drain-started';

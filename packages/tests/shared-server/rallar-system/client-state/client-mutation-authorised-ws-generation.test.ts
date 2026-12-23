@@ -29,11 +29,14 @@ it('advances authorised websocket generations with complete receipt delivery and
     expect(scenario.first.result?.event?.eventType).toBe('session-connected');
     expect(scenario.second.result?.event?.eventType).toBe('session-connected');
     expect(scenario.third.result?.event?.eventType).toBe('session-connected');
+    // Rows in order: ticket 1 and its connect, the close, ticket 2 and its connect, ticket 3. A connect holds its ticket's.
+    expect([scenario.first, scenario.second, scenario.third].map((written) => written.result!.snapshot.activeSessions[0]!.generationVersion))
+        .toEqual([1, 4, 6]);
     expect(scenario.staleClose.result?.snapshot.activeSessions).toEqual([
         expect.objectContaining({
             sessionId: scenario.authSession.sessionId,
             generationId: 'ws-generation-3',
-            generationVersion: 3,
+            generationVersion: 6,
             status: 'active'
         })
     ]);
@@ -47,7 +50,7 @@ it('advances authorised websocket generations with complete receipt delivery and
         })
     ).toMatchObject({
         generationId: 'ws-generation-3',
-        generationVersion: 3,
+        generationVersion: 6,
         status: 'active'
     });
     expect(
@@ -61,10 +64,10 @@ it('advances authorised websocket generations with complete receipt delivery and
     await expectGenerationReceiptOutbox(scenario.runtimeRepository, repository);
 });
 
-it('orders websocket generations by their server-owned start tuple and bootstraps the authorised principal', async () => {
+it('orders websocket generations by their versions, not by start time, and bootstraps the authorised principal', async () => {
     const scenario = await runOrderedGenerationScenario(Date.now() + 60_000);
 
-    expect(scenario.newer.result?.snapshot).toMatchObject({
+    expect(scenario.earlierCommit.result?.snapshot).toMatchObject({
         principal: {
             username: 'alice-login',
             displayName: 'Alice Display',
@@ -73,18 +76,23 @@ it('orders websocket generations by their server-owned start tuple and bootstrap
         activeSessions: [
             {
                 generationId: 'generation-b',
+                generationVersion: 1,
                 connectedAtEpochMs: 200
             }
         ]
     });
-    expect(scenario.delayedOlder.result?.event).toBeNull();
-    expect(scenario.delayedOlder.result?.snapshot.activeSessions).toEqual([
+    expect(scenario.laterCommit.result?.event?.eventType).toBe('session-connected');
+    expect(scenario.laterCommit.result?.snapshot.activeSessions).toEqual([
         expect.objectContaining({
-            generationId: 'generation-b',
-            connectedAtEpochMs: 200
+            generationId: 'generation-a',
+            // Row 1 is generation-b's ticket, row 2 its connect, row 3 this connect's ticket.
+            generationVersion: 3,
+            connectedAtEpochMs: 100
         })
     ]);
-    expect(scenario.runtimeRepository.data.size).toBe(scenario.entriesAfterNewer);
+    expect(scenario.superseded.result?.event).toBeNull();
+    expect(scenario.superseded.result?.snapshot).toEqual(scenario.laterCommit.result?.snapshot);
+    expect(scenario.entriesAfterSuperseded).toBe(scenario.entriesBeforeSuperseded);
     await expect(
         scenario.service.registerAuthorisedWsClientSession(scenario.authSession, 'generation-b', {
             applicationId: CLIENT_MUTATION_SERVICE_SCOPE.applicationId,
@@ -94,7 +102,8 @@ it('orders websocket generations by their server-owned start tuple and bootstrap
             expiresAtEpochMs: scenario.expiresAtEpochMs
         })
     ).rejects.toBeInstanceOf(ClientMutationIdempotencyConflictError);
-    const authorisedCommandId = 'authorised-ws:connect:ws-session-ordered:generation-b';
+    // The replacing connect: no later row carries its command id, as its own snapshot page carries the replaced one's.
+    const authorisedCommandId = 'authorised-ws:connect:ws-session-ordered:generation-a';
     const authorisedOutbox = getClientStateTestOutbox(scenario.runtimeRepository).filter((entry) => entry.resource.includes(authorisedCommandId));
     const authorisedReceipt = await createTestClientStateRepository(
         scenario.runtimeRepository
@@ -207,10 +216,12 @@ async function expectGenerationReceiptOutbox(
 
 interface OrderedGenerationScenario {
     readonly authSession: AuthSession;
-    readonly delayedOlder: ClientStateWritten;
-    readonly entriesAfterNewer: number;
+    readonly earlierCommit: ClientStateWritten;
     readonly expiresAtEpochMs: number;
-    readonly newer: ClientStateWritten;
+    readonly laterCommit: ClientStateWritten;
+    readonly superseded: ClientStateWritten;
+    readonly entriesBeforeSuperseded: number;
+    readonly entriesAfterSuperseded: number;
     readonly runtimeRepository: FakeRuntimeStateRepository;
     readonly service: ClientStatePhaseTestDriver;
 }
@@ -229,25 +240,36 @@ async function runOrderedGenerationScenario(expiresAtEpochMs: number): Promise<O
         sessionId: 'ws-session-ordered',
         expiresAtEpochMs: 60_000
     };
-    const newer = await service.registerAuthorisedWsClientSession(authSession, 'generation-b', {
+    const earlierCommit = await service.registerAuthorisedWsClientSession(authSession, 'generation-b', {
         ...CLIENT_MUTATION_SERVICE_SCOPE,
         displayName: 'Alice Display',
         connectedAtEpochMs: 200,
         expiresAtEpochMs
     });
-    const entriesAfterNewer = runtimeRepository.data.size;
-    const delayedOlder = await service.registerAuthorisedWsClientSession(authSession, 'generation-a', {
+    // Another process's clock gives the later connect the earlier start and the id that sorts first.
+    const laterCommit = await service.registerAuthorisedWsClientSession(authSession, 'generation-a', {
         ...CLIENT_MUTATION_SERVICE_SCOPE,
-        displayName: 'Ignored Old Display',
+        displayName: 'Alice Display',
         connectedAtEpochMs: 100,
         expiresAtEpochMs
     });
+    // A ticket issued before both, whose connect runs last with the latest start.
+    const entriesBeforeSuperseded = runtimeRepository.data.size;
+    const superseded = await service.registerAuthorisedWsClientSession(authSession, 'generation-superseded', {
+        ...CLIENT_MUTATION_SERVICE_SCOPE,
+        displayName: 'Ignored Old Display',
+        connectedAtEpochMs: 300,
+        expiresAtEpochMs,
+        ticketGenerationVersion: 1
+    });
     return {
         authSession,
-        delayedOlder,
-        entriesAfterNewer,
+        superseded,
+        entriesBeforeSuperseded,
+        entriesAfterSuperseded: runtimeRepository.data.size,
+        earlierCommit,
         expiresAtEpochMs,
-        newer,
+        laterCommit,
         runtimeRepository,
         service
     };
@@ -260,23 +282,22 @@ async function expectRestGenerationOrdering(scenario: OrderedGenerationScenario)
         expiresAtEpochMs: scenario.expiresAtEpochMs,
         requestId: 'rest-current-connect'
     });
-    const entriesAfterRestCurrent = scenario.runtimeRepository.data.size;
-    const missingOrderedFact = await scenario.service.connectSession(
+    // An HTTP connect is ordered by its own inbox row number, so one that names no start still replaces an older one.
+    const laterWithoutStart = await scenario.service.connectSession(
         CLIENT_MUTATION_SERVICE_SCOPE,
         'alice',
         'alice-rest',
         'rest-session',
         {
-            generationId: 'rest-arbitrary-old-token',
+            generationId: 'rest-later-without-start',
             expiresAtEpochMs: scenario.expiresAtEpochMs,
-            requestId: 'rest-missing-ordered-fact'
+            requestId: 'rest-later-without-start'
         }
     );
-    expect(missingOrderedFact.result?.event).toBeNull();
-    expect(missingOrderedFact.result?.snapshot.activeSessions).toEqual(
+    expect(laterWithoutStart.result?.event?.eventType).toBe('session-connected');
+    expect(laterWithoutStart.result?.snapshot.activeSessions).toEqual(
         expect.arrayContaining([
-            expect.objectContaining({ sessionId: 'rest-session', generationId: 'rest-current' })
+            expect.objectContaining({ sessionId: 'rest-session', generationId: 'rest-later-without-start' })
         ])
     );
-    expect(scenario.runtimeRepository.data.size).toBe(entriesAfterRestCurrent);
 }

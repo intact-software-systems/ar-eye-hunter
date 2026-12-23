@@ -62,7 +62,14 @@ interface ConnectWriteFixture {
     readonly transactions: RallarTimingEvent[];
     /** Runs once, after the next connect's own state read and before its transaction. */
     interfereAfterNextRead(write: () => Promise<void>): void;
-    startConnect(generationId: string, connectedAtEpochMs?: number): Promise<StartedConnect>;
+    startConnect(input: FixtureConnect): Promise<StartedConnect>;
+}
+
+interface FixtureConnect {
+    readonly generationId: string;
+    /** The inbox row number of the issue of the ticket this connect consumes. */
+    readonly ticketGenerationVersion: number;
+    readonly connectedAtEpochMs: number;
 }
 
 interface StartedConnect {
@@ -127,8 +134,7 @@ async function createConnectWriteFixture(sql: PGliteSql): Promise<ConnectWriteFi
         interfereAfterNextRead: (write) => {
             interference = write;
         },
-        startConnect: async (generationId, connectedAtEpochMs = Date.now()) =>
-            await startFixtureConnect({ sql, sessions, client, generationId, connectedAtEpochMs })
+        startConnect: async (input) => await startFixtureConnect({ ...input, sql, sessions, client })
     };
 }
 
@@ -152,10 +158,9 @@ async function dequeueOnce(fixture: ConnectWriteFixture): Promise<void> {
 
 async function connectApplied(
     fixture: ConnectWriteFixture,
-    generationId: string,
-    connectedAtEpochMs = Date.now()
+    input: FixtureConnect
 ): Promise<void> {
-    const started = await fixture.startConnect(generationId, connectedAtEpochMs);
+    const started = await fixture.startConnect(input);
     await dequeueOnce(fixture);
     assert.equal((await started.result)?.status, 'ok');
 }
@@ -192,9 +197,9 @@ test('an applied authorised connect writes its runtime rows, ticket and lifecycl
     await withPGliteSql(async (sql) => {
         const fixture = await createConnectWriteFixture(sql);
 
-        await connectApplied(fixture, 'generation-first');
+        await connectApplied(fixture, { generationId: 'generation-first', ticketGenerationVersion: 1, connectedAtEpochMs: Date.now() });
         const first = readLastTransaction(fixture);
-        await connectApplied(fixture, 'generation-second');
+        await connectApplied(fixture, { generationId: 'generation-second', ticketGenerationVersion: 2, connectedAtEpochMs: Date.now() });
         const second = readLastTransaction(fixture);
 
         console.info(`Authorised connect transaction statements: first ${first.details?.statements}, next ${second.details?.statements}`);
@@ -210,9 +215,7 @@ test('an applied authorised connect writes its runtime rows, ticket and lifecycl
     });
 });
 
-interface GuardConflictCase {
-    readonly generationId: string;
-    readonly connectedAtEpochMs: number;
+interface GuardConflictCase extends FixtureConnect {
     /** The concurrent write that lands between the attempt's read and its transaction. */
     readonly interfere: () => Promise<void>;
 }
@@ -235,7 +238,7 @@ async function runGuardConflict(fixture: ConnectWriteFixture, input: GuardConfli
             afterRollback = await readDurableFootprint(fixture.sql);
         });
     });
-    const started = await fixture.startConnect(input.generationId, input.connectedAtEpochMs);
+    const started = await fixture.startConnect(input);
     let settled = false;
     const retried = started.result.finally(() => {
         settled = true;
@@ -250,10 +253,11 @@ async function runGuardConflict(fixture: ConnectWriteFixture, input: GuardConfli
 test('a stale principal revision rolls the whole connect transaction back as a typed conflict at its first statement', async () => {
     await withPGliteSql(async (sql) => {
         const fixture = await createConnectWriteFixture(sql);
-        await connectApplied(fixture, 'generation-first');
+        await connectApplied(fixture, { generationId: 'generation-first', ticketGenerationVersion: 1, connectedAtEpochMs: Date.now() });
 
         const outcome = await runGuardConflict(fixture, {
             generationId: 'generation-second',
+            ticketGenerationVersion: 2,
             connectedAtEpochMs: Date.now(),
             interfere: async () => {
                 await sql`
@@ -275,12 +279,17 @@ test('a superseded connect whose ticket was spent after its read rolls back on t
     await withPGliteSql(async (sql) => {
         const fixture = await createConnectWriteFixture(sql);
         const newerStartedAtEpochMs = Date.now();
-        await connectApplied(fixture, 'generation-newer', newerStartedAtEpochMs);
+        await connectApplied(fixture, {
+            generationId: 'generation-newer',
+            ticketGenerationVersion: 2,
+            connectedAtEpochMs: newerStartedAtEpochMs
+        });
 
-        // An older generation cannot replace the live one: the principal is not written, so the ticket guards the write.
+        // An older generation, though its start is later, cannot replace the live one: the principal is not written, so the ticket guards the write.
         const outcome = await runGuardConflict(fixture, {
             generationId: 'generation-older',
-            connectedAtEpochMs: newerStartedAtEpochMs - 10_000,
+            ticketGenerationVersion: 1,
+            connectedAtEpochMs: newerStartedAtEpochMs + 10_000,
             interfere: async () => {
                 await sql`delete from runtime_state_store where store_namespace = ${WS_AUTH_TICKETS_NAMESPACE}`;
             }
@@ -369,20 +378,24 @@ test('a live proof under a connect row\'s key rolls the connect\'s guarded batch
     });
 });
 
-interface StartFixtureConnectInput {
+interface StartFixtureConnectInput extends FixtureConnect {
     readonly sql: PGliteSql;
     readonly sessions: AuthSessionRepository;
     readonly client: AppClientInboxService;
-    readonly generationId: string;
-    readonly connectedAtEpochMs: number;
 }
 
-async function startFixtureConnect({ sql, sessions, client, generationId, connectedAtEpochMs }: StartFixtureConnectInput): Promise<StartedConnect> {
-    const ticketDigest = await putAuthorisedWsTestTicket(sessions, SESSION, `${generationId}-ticket`);
+async function startFixtureConnect(
+    { sql, sessions, client, generationId, ticketGenerationVersion, connectedAtEpochMs }: StartFixtureConnectInput
+): Promise<StartedConnect> {
+    const presentedTicket = await putAuthorisedWsTestTicket(sessions, {
+        session: SESSION,
+        ticket: `${generationId}-ticket`,
+        generationVersion: ticketGenerationVersion
+    });
     const result = client.writeAuthorisedWsClientConnect({
         authSession: SESSION,
         generationId,
-        ticketDigest,
+        ...presentedTicket,
         holderId: TEST_WS_CONNECTION_HOLDER_ID,
         traceId: 'trace-pglite-authorised-ws-connect-write',
         input: { applicationId: 'app-1', workspaceId: 'default', connectedAtEpochMs }

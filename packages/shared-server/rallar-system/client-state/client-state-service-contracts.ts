@@ -10,13 +10,14 @@ import type {
 import type { StateEventPage } from '@shared/api/state-event-types.ts';
 
 import type { PSqlSql } from '../../postgres/p-sql-sql.ts';
+import type { RuntimeStateEntryValue } from '../../runtime-state/runtime-state-json-store.ts';
 import type { RuntimeStateOptimisticTransactionalRepositoryLike } from '../../runtime-state/runtime-state-repository.ts';
 import type { PersistedAuthSession } from '../auth/persistence/persisted-auth-session.ts';
+import type { PersistedWebSocketTicket } from '../auth/persistence/persisted-auth-ticket.ts';
 import type { GroupStateMembershipCache } from '../group-state/snapshot/group-state-membership-cache.ts';
 import type { ClientSessionExpiryCandidate } from '../presence/session-expiry.ts';
 import type { ClientStateEventStore } from '../state-events/client-state-event-store.ts';
 import type { StateEventListQuery } from '../state-events/state-event-listing.ts';
-import type { WsSessionGenerationLifecycleService } from '../websocket/ws-session-generation-lifecycle.ts';
 import type { WsConnectionHolderRecordReader } from './connection-holder/ws-connection-holder-record-reader.ts';
 import type {
     ClientAuthorisedWsConnectRead,
@@ -65,9 +66,10 @@ export type ClientStateWritten = Readonly<{
 }>;
 
 export type ClientStateService = Readonly<{
-    sessionGenerationLifecycle: WsSessionGenerationLifecycleService;
     /** The record of which process holds each socket generation, read outside any transaction. */
     connectionHolders: WsConnectionHolderRecordReader;
+    /** The ticket row while it is stored, past its expiry too: only a missing row can no longer admit a connect. */
+    readStoredWsTicket(ticketDigest: string): Promise<RuntimeStateEntryValue<PersistedWebSocketTicket> | null>;
     listSnapshots(scope: ClientScope): Promise<readonly ClientSnapshot[]>;
     readSnapshot(ref: ClientPrincipalRef): Promise<ClientSnapshot | undefined>;
     readPresenceSnapshot(ref: ClientPrincipalRef): Promise<ClientPresenceSnapshot | undefined>;

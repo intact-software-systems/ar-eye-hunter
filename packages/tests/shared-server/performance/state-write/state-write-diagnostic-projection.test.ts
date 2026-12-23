@@ -223,6 +223,7 @@ describe('state-write diagnostic projection', () => {
                 wsOutboundAdmissionNamespace: TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
                 eventId: 'PRIVATE-read-event',
                 attemptCount: 1,
+                inboxRowNumber: 1,
                 expireAtEpochMs: session.expiresAtEpochMs,
                 disconnectedSessionRetentionMs: 60_000
             },

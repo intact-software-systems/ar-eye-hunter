@@ -244,8 +244,8 @@ The browser transport storage and WebSocket owners are feature-colocated:
   disconnect and a lost server clock, when the server closes its socket as
   `connection-replaced` because a later connect of the session took its place
   ([session-connection-lifecycle.ts](./session/session-connection-lifecycle.ts)),
-  so the lock follows the socket to the tab that connected last. The tab it is
-  granted to drains the
+  so the lock follows the socket to the tab whose connection replaced it. The tab
+  it is granted to drains the
   session's durable lanes; every other tab admits and waits, and the next
   tab's lock is granted when the owner's connect ends, whose bootstrap batch
   takes over. Ownership turns true at most once per connect and never back

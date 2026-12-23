@@ -12,11 +12,10 @@ describe('WebSocket session generation lifecycle persisted state', () => {
         );
         const identity = {
             scope: {
-                kind: 'client',
+                kind: 'group',
                 applicationId: 'app-1',
                 workspaceId: 'workspace-1',
-                principalId: 'principal-1',
-                clientInstanceId: 'instance-1'
+                principalId: 'principal-1'
             },
             sessionId: 'session-1'
         } as const;
@@ -76,15 +75,14 @@ describe('WebSocket session generation lifecycle persisted state', () => {
         const lifecycle = createWsSessionGenerationLifecycleService(repository);
         const identity = {
             scope: {
-                kind: 'client',
+                kind: 'group',
                 applicationId: 'app-1',
                 workspaceId: 'workspace-1',
-                principalId: 'principal-1',
-                clientInstanceId: 'instance-1'
+                principalId: 'principal-1'
             },
             sessionId: 'session-1'
         } as const;
-        const key = 'client:app-1:workspace-1:principal-1:instance-1:session-1';
+        const key = 'group:app-1:workspace-1:principal-1:session-1';
         const value = JSON.stringify({
             version: 3,
             status: 'open',
@@ -109,15 +107,14 @@ describe('WebSocket session generation lifecycle persisted state', () => {
         const lifecycle = createWsSessionGenerationLifecycleService(repository);
         const identity = {
             scope: {
-                kind: 'client',
+                kind: 'group',
                 applicationId: 'app-1',
                 workspaceId: 'workspace-1',
-                principalId: 'principal-1',
-                clientInstanceId: 'instance-1'
+                principalId: 'principal-1'
             },
             sessionId: 'session-1'
         } as const;
-        const key = 'client:app-1:workspace-1:principal-1:instance-1:session-1';
+        const key = 'group:app-1:workspace-1:principal-1:session-1';
         const predecessorValue = JSON.stringify({
             version: 2,
             ...identity,

@@ -8,6 +8,8 @@ export interface JsonWebSocketConnectionIdentity {
     readonly id: string;
     readonly generationId: string;
     readonly generationStartedAtEpochMs: number;
+    /** Greater for a newer connection of the id: the server keeps the newest one. */
+    readonly generationVersion: number;
 }
 
 /**
@@ -32,7 +34,7 @@ export function createJsonWebSocketEvents(
     return {
         onOpen: (_event, ws) => {
             connection = toConnection(ws);
-            if (socketServer.registerConnection(connection)) {
+            if (socketServer.registerConnection(connection, identity.generationVersion)) {
                 socketServer.dispatchConnectionOpen(connection);
             }
         },

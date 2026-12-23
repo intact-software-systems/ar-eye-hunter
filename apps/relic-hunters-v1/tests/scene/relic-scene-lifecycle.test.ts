@@ -74,6 +74,33 @@ it('keeps a terminal frame idle across HUD-only focus changes and redraws camera
     }
 });
 
+it('draws nothing while the page is disconnected, so a slow device has its thread for the way back', () => {
+    const fixture = createFixture(() => undefined);
+    const live = {
+        ...fixture.input,
+        snapshot: {
+            ...fixture.input.snapshot,
+            tournament: { ...fixture.input.snapshot.tournament!, status: 'playing' as const },
+            phase: 'planning' as const
+        }
+    };
+    try {
+        fixture.lifecycle.start();
+        fixture.lifecycle.update(live);
+        fixture.driver.advance();
+        expect(fixture.driver.scheduled).toBeDefined();
+        fixture.lifecycle.update({ ...live, connected: false });
+        fixture.driver.advance();
+        fixture.driver.advance();
+        expect(fixture.driver.scheduled).toBeUndefined();
+        fixture.lifecycle.update(live);
+        expect(fixture.driver.scheduled).toBeDefined();
+    }
+    finally {
+        fixture.lifecycle.dispose();
+    }
+});
+
 it('clears a visible nearby pickup when the native attempt becomes cancelled', () => {
     const prompts: (RelicPickupPrompt | undefined)[] = [];
     const fixture = createFixture((prompt) => prompts.push(prompt));
@@ -398,6 +425,7 @@ function createFixture(
         focusRoomId: undefined,
         inputEnabled: true,
         rtcReady: false,
+        connected: true,
         reviewDirector: false,
         onSelectRoom: () => undefined,
         onPrimeAction: () => undefined,

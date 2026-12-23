@@ -6,8 +6,10 @@ import {
     startRejoinAfterSuspension,
     type RejoinAfterSuspension
 } from '@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts';
+import { watchPageInterruption } from '@shared-web/browser/connection/server-clock/watch-page-interruption.ts';
 import type { RallarRoomState } from '@shared-web/browser/rallar.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
+import { isRoomEntryRefused } from '@shared-web/browser/rooms/entry/is-room-entry-refused.ts';
 import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { toError } from '@shared/resilience/to-error.ts';
@@ -141,7 +143,7 @@ function observeArenaTakeovers(input: ArenaConnectionSessionLifecycleInput): () 
  * running, whose failure this end explains.
  */
 function endArenaConnection(input: ArenaConnectionSessionLifecycleInput): void {
-    const refused = isEntryRefused(arenaRoomEntry.getState().failure);
+    const refused = isRoomEntryRefused(arenaRoomEntry.getState().failure);
     const principalId = rallar.session()?.clientId;
     input.bumpNetworkGeneration();
     arenaRoomEntry.stop();
@@ -149,11 +151,6 @@ function endArenaConnection(input: ArenaConnectionSessionLifecycleInput): void {
     if (refused && input.roomIdRef.current && principalId) {
         arenaRoomEntry.returnTo({ ...ARENA_ROOM_SCOPE, groupId: input.roomIdRef.current }, principalId);
     }
-}
-
-/** Another attempt cannot change the answer. */
-function isEntryRefused(failure: RallarRoomEntry.Failure | null): boolean {
-    return failure !== null && failure.kind !== 'transport' && failure.kind !== 'partial';
 }
 
 function showArenaLeft(input: ArenaConnectionSessionLifecycleInput): void {
@@ -180,7 +177,7 @@ async function enterArenaAgain(input: ArenaConnectionSessionLifecycleInput): Pro
         throw new Error('The connection ended before the arena was entered.');
     }
     const failure = start.kind === 'started' ? start.entry.failure : null;
-    if (failure && !isEntryRefused(failure)) {
+    if (failure && !isRoomEntryRefused(failure)) {
         throw new Error(failure.message, { cause: failure.cause });
     }
     // Room entry names an account only for an arena that was entered, not for an invitation.
@@ -209,13 +206,9 @@ async function enterArenaAgain(input: ArenaConnectionSessionLifecycleInput): Pro
 async function connectArenaSession(input: ArenaConnectionSessionLifecycleInput, rejoin: () => void): Promise<void> {
     input.setConnectionState('connecting');
     input.setError(undefined);
-    const activity = new BrowserActivity();
-    let interrupted = !activity.isActive();
-    const stopWatching = activity.onChange(() => {
-        interrupted ||= !activity.isActive();
-    });
+    const watch = watchPageInterruption(new BrowserActivity());
     const start = await startArenaSession(input);
-    stopWatching();
+    const interrupted = watch.stop();
     if (start.kind === 'failed' && interrupted) {
         rejoin();
     }

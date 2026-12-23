@@ -1117,8 +1117,9 @@ run phase began on the controller, each file capped at its last 50 000 lines. Th
 its start and exports both through `17-export-run-journals.sh` when it exits,
 whatever the recipe's outcome. The agents disconnect after the recipe reports
 its terminal state, so the export re-reads the API journal every 5 s until every
-WS connect it logged since the run start has its disconnect, for at most 120 s,
-and reports the balance it exported with. Connects and disconnects count by
+WS connect it logged since the run start has its end, a disconnect or the abandon
+of a connect whose outcome the API never saw, for at most 120 s,
+and reports the balance it exported with. Connects and ends count by
 distinct request id, since a retried or rejected item logs once per attempt. An acceptance run leaves the API
 uninstrumented: the rollout writes `RALLAR_TIMING_LOGS=0` and `RALLAR_APP_INBOX_PHASE_TIMING=false`, since the
 timing lines default on in the API. Such a journal has no handler lines, so the export reports "API

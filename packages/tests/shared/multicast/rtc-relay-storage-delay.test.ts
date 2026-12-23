@@ -162,7 +162,6 @@ describe('RTC relay storage latency at the origin', () => {
         await deliverEach(sent, relay, 'a');
         await drainUntil(async () => (await relay.readSent('c')).length >= 2);
         await deliverEach(await relay.readSent('c'), leaf, 'r');
-        const gapOpenedAtMs = Date.now();
 
         for (const request of [1, 2]) {
             if (request === 2) {
@@ -175,6 +174,9 @@ describe('RTC relay storage latency at the origin', () => {
             const outcome = await origin.manager.acceptControlMessage((await relay.readSent('a')).find(matches)!);
             expect(outcome.kind).toBe('committed');
         }
+
+        // The clock moved on while the deliveries settled; the leaf's first request keeps the time the gap opened.
+        const gapOpenedAtMs = (await leaf.readSent('r')).find((message) => readGapRequestNumber(message, 'c') === 1)!.id.ts;
 
         const release = Promise.withResolvers<void>();
         const blocked = pauseClaimsUntil(backend, release.promise);
