@@ -56,11 +56,6 @@ export function toRtcDeadLinkReportsKeyPrefix(groupRef: GroupRef): string {
     return `${groupStateGroupStorageKey(groupRef)}:`;
 }
 
-/** The prefix of the keys of every place a user has in a room. */
-export function toRtcDeadLinkReportPlacesKeyPrefix(groupRef: GroupRef, reporterPrincipalId: string): string {
-    return `${groupStateChildStorageKey(groupRef, 'principal', reporterPrincipalId)}:`;
-}
-
 /** Inserts into the place only while no report that still counts holds it; a lost race is a conflict. */
 export function computeRtcDeadLinkReportWrite(
     groupRef: GroupRef,

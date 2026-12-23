@@ -10,18 +10,28 @@ import type { RecordedPostgresStatement } from './test-support/record-postgres-s
 
 const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.skip;
 
+/** Each of Alice's two devices is the neighbour of every other player. */
+const ALICE_BESIDE_EVERYONE = [
+    ['phone', 'laptop'],
+    ['phone', 'bob'],
+    ['phone', 'carol'],
+    ['laptop', 'bob'],
+    ['laptop', 'carol']
+] as const;
+
 describe('Postgres dead-link reports', () => {
     postgresIt('give the last place to one of two reports of one user that two servers judge at the same moment', async () => {
         await withDeadLinkPostgresRoom(Date.now(), async (room) => {
             const [first, second] = room.servers;
+            await room.storeNextLayout(ALICE_BESIDE_EVERYONE);
             await first.report({ device: 'phone', reportId: toReportId(1) });
-            await first.report({ device: 'phone', reportId: toReportId(2) });
+            await first.report({ device: 'phone', reportId: toReportId(2), reportedSessionId: room.session('carol') });
 
             const firstHold = first.holdAfterNextRead();
-            const firstReport = first.report({ device: 'phone', reportId: toReportId(3) });
+            const firstReport = first.report({ device: 'phone', reportId: toReportId(3), reportedSessionId: room.session('laptop') });
             await firstHold.reached;
             const secondHold = second.holdAfterNextRead();
-            const secondReport = second.report({ device: 'laptop', reportId: toReportId(1) });
+            const secondReport = second.report({ device: 'laptop', reportId: toReportId(1), reportedSessionId: room.session('phone') });
             await secondHold.reached;
             firstHold.release();
             secondHold.release();
@@ -66,9 +76,10 @@ describe('Postgres dead-link reports', () => {
         });
     }, 60_000);
 
-    postgresIt('are refused without a read of any layout when the session or a place alone decides', async () => {
+    postgresIt('are refused without a read of any layout when the session, the reports about the player or a place alone decide', async () => {
         await withDeadLinkPostgresRoom(Date.now(), async (room) => {
             const [server] = room.servers;
+            await room.storeNextLayout(ALICE_BESIDE_EVERYONE);
             const isLayoutRead = (statement: RecordedPostgresStatement) => /rtc-topology:(?:snapshots|publications)/u.test(JSON.stringify(statement.values));
 
             room.log.statements.length = 0;
@@ -76,11 +87,14 @@ describe('Postgres dead-link reports', () => {
                 .toMatchObject({ reason: 'not-live-in-room' });
             expect(room.log.statements.filter(isLayoutRead)).toEqual([]);
 
-            for (const ordinal of [2, 3, 4]) {
-                expect(await server.report({ device: 'phone', reportId: toReportId(ordinal) })).toMatchObject({ status: 'accepted' });
+            for (const [index, name] of (['bob', 'bob', 'carol'] as const).entries()) {
+                expect(await server.report({ device: 'phone', reportId: toReportId(index + 2), reportedSessionId: room.session(name) }))
+                    .toMatchObject({ status: 'accepted' });
             }
             room.log.statements.length = 0;
-            expect(await server.report({ device: 'phone', reportId: toReportId(5) })).toMatchObject({ reason: 'no-free-place' });
+            expect(await server.report({ device: 'laptop', reportId: toReportId(5) })).toMatchObject({ reason: 'already-reported-twice' });
+            expect(await server.report({ device: 'laptop', reportId: toReportId(6), reportedSessionId: room.session('carol') }))
+                .toMatchObject({ reason: 'no-free-place' });
             expect(room.log.statements.filter(isLayoutRead)).toEqual([]);
         });
     }, 60_000);
@@ -88,8 +102,9 @@ describe('Postgres dead-link reports', () => {
     postgresIt('free their place at their end and are deleted by the sweep of expired runtime state', async () => {
         await withDeadLinkPostgresRoom(Date.now() - 151_000, async (room) => {
             const [server] = room.servers;
-            for (const ordinal of [1, 2, 3]) {
-                await server.report({ device: 'phone', reportId: toReportId(ordinal) });
+            await room.storeNextLayout(ALICE_BESIDE_EVERYONE);
+            for (const [index, name] of (['bob', 'carol', 'laptop'] as const).entries()) {
+                await server.report({ device: 'phone', reportId: toReportId(index + 1), reportedSessionId: room.session(name) });
             }
             expect(await room.readReports()).toHaveLength(3);
 

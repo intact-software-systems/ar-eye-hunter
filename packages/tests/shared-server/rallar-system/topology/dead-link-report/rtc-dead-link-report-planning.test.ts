@@ -112,10 +112,10 @@ describe('the layout of a room with a dead-link report', () => {
 
     it('says that a report ended when the reported player is given another link although one more report about it still counts', async () => {
         const room = await createDeadLinkRoomHarness([STAR]);
+        await room.leave('alice-second-session');
         await room.report({ reporterSessionId: 'carol-session' });
-        await room.report({ reporterSessionId: 'alice-second-session', reportId: toReportId(2) });
         room.clock.nowEpochMs += 60_000;
-        await room.report({ reportId: toReportId(3) });
+        await room.report({});
         await room.runPlanWork();
         const during = await room.readLayout();
 

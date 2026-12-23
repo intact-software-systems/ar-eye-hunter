@@ -14,7 +14,10 @@ import { computeAppOutboxInsert, type AppOutboxInsert } from '../../app-outbox/a
 import { validateComputedProjection } from '../../computed-data-validation.ts';
 import { isLivePairInActiveGroupAt } from '../../rtc-rtt/policy/rtc-rtt-measurement-policy.ts';
 import { computeRtcTopologyDeadLinkReportEntries } from '../mutation/rtc-topology-outbox-entry.ts';
-import type { DeadLinkPlayerPresence } from '../planning/dead-link/resolve-dead-link-reports-in-force.ts';
+import {
+    resolveCountingDeadLinkReports,
+    type DeadLinkPlayerPresence
+} from '../planning/dead-link/resolve-dead-link-reports-in-force.ts';
 import { toRtcDeadLinkReportQueueIdentity, type RtcDeadLinkReportCommand } from './rtc-dead-link-report-command.ts';
 import type { RtcDeadLinkReportRead, RtcDeadLinkReportRoomRead } from './rtc-dead-link-report-repository.ts';
 import {
@@ -26,7 +29,17 @@ import {
 /** Longer than another server takes to close a page that vanished with its own server (about 126 s). */
 export const RTC_DEAD_LINK_REPORT_DURATION_MS = 150_000;
 
-export type RtcDeadLinkReportRefusal = 'not-live-in-room' | 'not-neighbours' | 'no-free-place';
+/**
+ * A reported player already passes nothing on. A player who vanished is hung on one page after another, and without a
+ * limit its reports take the places that those pages need for another link.
+ */
+const MAX_REPORTS_OF_ONE_PLAYER = 2;
+
+export type RtcDeadLinkReportRefusal =
+    | 'not-live-in-room'
+    | 'already-reported-twice'
+    | 'no-free-place'
+    | 'not-neighbours';
 
 /** What AppInbox keeps for the command and answers every copy of it with. */
 export type RtcDeadLinkReportResult =
@@ -88,7 +101,7 @@ export function validateRtcDeadLinkReport(
 
 /**
  * The place a report would take, judged without a layout, so that none is read for a report that is refused anyway.
- * Every report that still counts keeps its place, also after its session left and for a link reported before.
+ * A report keeps its place until its time is over, also after its session left and for a link reported before.
  */
 export function resolveRtcDeadLinkReportPlace(
     { command, read, atEpochMs }: RtcDeadLinkReportPlaceInput
@@ -103,8 +116,18 @@ export function resolveRtcDeadLinkReportPlace(
     ) {
         return Either.ofLeft('not-live-in-room');
     }
+    const { group, reports } = read;
+    const reportsOfPlayer = resolveCountingDeadLinkReports({ reports, group, atEpochMs })
+        .filter((report) => report.reportedSessionId === command.reportedSessionId);
+    if (reportsOfPlayer.length >= MAX_REPORTS_OF_ONE_PLAYER) {
+        return Either.ofLeft('already-reported-twice');
+    }
     const taken = new Set(
-        read.reportsOfUser.filter((report) => report.endsAtEpochMs > atEpochMs).map((report) => report.place)
+        reports
+            .filter((report) =>
+                report.reporterPrincipalId === command.reporterPrincipalId && report.endsAtEpochMs > atEpochMs
+            )
+            .map((report) => report.place)
     );
     return Either.either(() => 'no-free-place', () => RTC_DEAD_LINK_REPORT_PLACES.find((place) => !taken.has(place)));
 }

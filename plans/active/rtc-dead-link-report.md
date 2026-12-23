@@ -197,8 +197,30 @@ It counts from acceptance until 150 s have passed or either player has left. It 
 comes back under the same session id, as after a reload or a lost server connection, starts without it. If the link is
 still dead, the page has to report it again. The report keeps its place until its 150 s are over. A page that vanished
 with its server is closed by another server after about 126 s, so the report outlasts it. A heartbeat does not end it,
-and no page clock is compared with another. Both the start and the end plan the room again: the acceptance writes the work for the end in the
-same transaction, and the reports in force are part of the fingerprint that lets unchanged rooms skip planning.
+and no page clock is compared with another. Both the start and the end plan the room again: the acceptance writes the
+work for the end in the same transaction, and the reports in force are part of the fingerprint that lets unchanged
+rooms skip planning.
+
+**A third report of the same player is refused** while two of them count, whoever sent them: `already-reported-twice`.
+A reported player passes nothing on already, so a third report protects nobody else. A player who vanished is hung on one
+page after another until its session is closed, and each of these pages would report it. That fills the places the pages
+need when another link dies. In a simulation of the planning step, 200 rooms each, some players vanished and a healthy
+link was cut 60 s later. "Cannot report" is the share of rooms where neither end could report that link:
+
+| Players, vanished | Layout | Reports: no limit, limit | Layouts: no limit, limit | Cannot report: no limit, limit |
+| ----------------- | ------ | ------------------------ | ------------------------ | ------------------------------ |
+| 8, three          | tree   | 15.0, 7.8                | 4.5, 3.3                 | 78.5, 1 %                      |
+| 8, three          | mesh   | 15.0, 7.8                | 3.5, 2.6                 | 100, 0 %                       |
+| 15, one           | tree   | 10.8, 4.0                | 8.9, 2.6                 | 0, 0 %                         |
+| 15, five          | tree   | 23.5, 11.6               | 7.1, 3.6                 | 9, 0 %                         |
+| 15, five          | mesh   | 25.4, 11.9               | 6.2, 2.7                 | 18.5, 0 %                      |
+| 30, ten           | tree   | 39.0, 21.3               | 5.5, 3.9                 | 9.5, 1 %                       |
+| 30, ten           | mesh   | 42.0, 21.8               | 4.8, 2.9                 | 8, 1 %                         |
+
+The price: a player who is still there, whom two others reported, can hang on a link that dies too. The player at the
+other end of that link is then refused, but the reported player's own page can report the link and is given another. If
+it cannot, as a guest cannot, it waits until one of the two reports ends or the server finds out as today. Two servers
+that judge at the same moment can accept a third report. That does no harm, so nothing prevents it.
 
 **What players notice at the end.** In a mesh the player gets links like one that joins, so a few neighbours open a new
 connection. In a tree usually nothing: the player keeps its one link, which is what a player that joins a tree gets, and
@@ -241,16 +263,17 @@ The cost: a player who left during the stop stays in the room list for about two
 
 ## What one bad reporter can do at most
 
-| Reporter                                 | At most                                                                                                                                             |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Lies                                     | Three players at a time, for 150 s each, pass nothing on. At most three starts and three ends of a report in that time, each at most one new layout |
-| Uses several tabs, or reconnects         | The same three: the places belong to the user                                                                                                       |
-| Is in several rooms                      | Three in each room                                                                                                                                  |
-| Is itself the broken end                 | The same. Its neighbours report it too, and it loses the role                                                                                       |
-| Sends the same report again              | Nothing: the receipt answers it                                                                                                                     |
-| Draws a new id each time                 | The same three. Each refused report costs an inbox entry, as every refused command does, and no layout is read for it                               |
-| Reports someone who is not its neighbour | No layout change. It costs an inbox entry and the read of two layouts                                                                               |
-| Several users together                   | Three players each. They can take the role from all but those who hold the rest, and nobody is left out                                             |
+| Reporter                                             | At most                                                                                                                                             |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lies                                                 | Three players at a time, for 150 s each, pass nothing on. At most three starts and three ends of a report in that time, each at most one new layout |
+| Uses several tabs, or reconnects                     | The same three: the places belong to the user                                                                                                       |
+| Is in several rooms                                  | Three in each room                                                                                                                                  |
+| Is itself the broken end                             | The same. Its neighbours report it too, and it loses the role                                                                                       |
+| Sends the same report again                          | Nothing: the receipt answers it                                                                                                                     |
+| Draws a new id each time                             | The same three. Each refused report costs an inbox entry, as every refused command does, and no layout is read for it                               |
+| Reports someone who is not its neighbour             | No layout change. It costs an inbox entry and the read of two layouts                                                                               |
+| Several users together                               | Three players each. They can take the role from all but those who hold the rest, and nobody is left out                                             |
+| Reports one player twice, alone or with another user | Nobody else can report that player for up to 150 s, only the player itself can report its links. It costs two places                                |
 
 **What the design does not prevent:** a reported player receives through one player. If that player withholds the
 messages and keeps the connection open, the reported player misses them. A player who passes messages on can do this to
@@ -285,15 +308,15 @@ transaction. The works then run as every topology work does.
 
 **Statements of one report**, counted on PostgreSQL. The queue reader's empty rounds are not counted.
 
-| Statement                                                                                | Accepted | Not live, or no free place | Not a neighbour |
-| ---------------------------------------------------------------------------------------- | -------- | -------------------------- | --------------- |
-| Queue it: read the session, insert the command                                           | 2        | 2                          | 2               |
-| Claim it: one update                                                                     | 1        | 1                          | 1               |
-| Read the session, the room and the user's places                                         | 3        | 3                          | 3               |
-| Read the stored layout                                                                   | 1        | -                          | 1               |
-| Read the layout before it, when the stored one does not name the pair                    | 0 or 1   | -                          | 1               |
-| One transaction: the row and the two works if accepted, the finished command, the result | 4        | 2                          | 2               |
-| **Together**                                                                             | 11 or 12 | 8                          | 10              |
+| Statement                                                                                | Accepted | Not live, reported twice, or no free place | Not a neighbour |
+| ---------------------------------------------------------------------------------------- | -------- | ------------------------------------------ | --------------- |
+| Queue it: read the session, insert the command                                           | 2        | 2                                          | 2               |
+| Claim it: one update                                                                     | 1        | 1                                          | 1               |
+| Read the session, the room and its reports                                               | 3        | 3                                          | 3               |
+| Read the stored layout                                                                   | 1        | -                                          | 1               |
+| Read the layout before it, when the stored one does not name the pair                    | 0 or 1   | -                                          | 1               |
+| One transaction: the row and the two works if accepted, the finished command, the result | 4        | 2                                          | 2               |
+| **Together**                                                                             | 11 or 12 | 8                                          | 10              |
 
 **When two servers take the last place at once**, the loser's insert changes nothing and its transaction ends. One update
 puts the command back into the queue, one claims it again, and the reads and the last transaction are repeated: 15
@@ -341,14 +364,16 @@ same version within 24 hours, and no longer with what one user can do in his own
 
 Settled while building it:
 
-- **The session and the places are judged first.** A layout is read only for a report that would be accepted if the two
-  are neighbours.
+- **The session, the reports about the player and the places are judged first.** A layout is read only for a report
+  that would be accepted if the two are neighbours. One search reads all reports of the room, at most three a user,
+  for the limit of two and for the user's places.
 - **The layout just before the stored one** is not kept as such: the stored row is replaced. It is read from the
   publication of that version, which is kept for 24 hours, and only when the stored layout does not name the pair. A
   layout that was stored without being published is not found, and then the report is refused.
 - **The receipt** is the result AppInbox keeps: at least one hour, 24 hours by default.
 - **A second report of the same link under a new id, while the first still counts**, takes a place of its own, with
-  its own 150 s. The first one keeps its end. So a page that repeats too early only uses up its user's places.
+  its own 150 s, and the first one keeps its end. A third is refused. So a page that repeats too early uses up its
+  user's places and stops others from reporting that player.
 - **The three places are three keys per user and room.** Two servers that both see the last place free insert the same
   key. One is a conflict, reads again and is refused.
 - **Who left is not judged by a time.** The row names the stay of both players in the room: the id that the page draws
