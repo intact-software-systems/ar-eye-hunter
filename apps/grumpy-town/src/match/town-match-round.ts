@@ -1,7 +1,11 @@
+import type { RallarFacade } from '@shared-web/browser/rallar.ts';
+import type { Timers } from '@shared/resilience/timers.ts';
+
 import type { PracticeInput } from '../practice-rules.ts';
 import { TownMatchCheckpoints, type TownCheckpoint, type TownMatchAuthority } from './agreement/match-checkpoints.ts';
 import { TownMatchRecoveryWindow } from './agreement/town-match-recovery-window.ts';
 import type { TownMatchFrame } from './match-protocol.ts';
+import type { TownMatchSeatObservation } from './match-seats.ts';
 import { TownMatchLivePoses } from './realtime/town-match-live-poses.ts';
 import type { TownMatchRoom } from './town-match-room.ts';
 import type { TownMatchSession } from './town-match-session.ts';
@@ -14,6 +18,14 @@ import {
     type TownMatchState
 } from './town-match.ts';
 
+export namespace TownMatchRound {
+    export interface Dependencies {
+        readonly browser: Pick<RallarFacade, 'session'> & TownMatchSeatObservation['clock'];
+        readonly timers: Pick<Timers, 'nowMs'>;
+        readonly newMatchId: () => string;
+    }
+}
+
 export class TownMatchRound {
     readonly livePoses = new TownMatchLivePoses();
     readonly recovery = new TownMatchRecoveryWindow();
@@ -24,16 +36,16 @@ export class TownMatchRound {
     controls: PracticeInput = { x: 0, z: 0, dash: 0 };
     generation = 0;
     private authorityKey = '';
-    private readonly dependencies: TownMatchSession.Dependencies;
-    private readonly room: TownMatchRoom;
+    private readonly dependencies: TownMatchRound.Dependencies;
+    private readonly room: Pick<TownMatchRoom, 'getView'>;
     private readonly signal: AbortSignal;
     intent: { readonly frame: TownMatchFrame; readonly sessionId: string; } | undefined;
     lastProposal: TownMatchFrame | undefined;
     committedProposal: TownMatchFrame | undefined;
 
     constructor(
-        dependencies: TownMatchSession.Dependencies,
-        room: TownMatchRoom,
+        dependencies: TownMatchRound.Dependencies,
+        room: Pick<TownMatchRoom, 'getView'>,
         signal: AbortSignal
     ) {
         this.dependencies = dependencies;
@@ -83,11 +95,13 @@ export class TownMatchRound {
         if (!session) {
             return;
         }
-        // A ready choice may still be in flight when another player joins or leaves.
-        const retryReady = this.intent?.frame.action.kind === 'ready' && working?.phase === 'lobby' &&
-            this.intent.frame.matchId === working.matchId && this.intent.frame.epoch === authority.epoch &&
-            this.intent.sessionId === session.sessionId;
-        if (!retryReady) {
+        // A ready choice or a request for a new round may still be in flight when another player joins or leaves.
+        const choice = this.intent?.frame.action.kind;
+        const stillPossible = (choice === 'ready' && working?.phase === 'lobby') ||
+            (choice === 'rematch' && (working?.phase === 'finished' || working?.phase === 'interrupted'));
+        const retryChoice = stillPossible && this.intent?.frame.matchId === working?.matchId &&
+            this.intent?.frame.epoch === authority.epoch && this.intent.sessionId === session.sessionId;
+        if (!retryChoice) {
             this.intent = undefined;
         }
         this.lastProposal = undefined;
@@ -127,7 +141,8 @@ export class TownMatchRound {
             this.lastProposal = undefined;
             this.committedProposal = undefined;
         }
-        if (this.intent?.frame.action.kind !== 'ready') {
+        const choice = this.intent?.frame.action.kind;
+        if (choice !== 'ready' && choice !== 'rematch') {
             this.intent = undefined;
         }
         this.simulation?.pause(this.dependencies.timers.nowMs());
@@ -184,13 +199,17 @@ export class TownMatchRound {
     }
 
     confirmReplayedFrames(committed: TownCheckpoint | undefined, localId: string | undefined): void {
-        if (!committed) return;
+        if (!committed) {
+            return;
+        }
         if (this.lastProposal?.sequence === committed.sequence) {
             this.committedProposal = this.lastProposal;
             this.lastProposal = undefined;
         }
         const action = this.intent?.frame.action;
-        if (!action) return;
+        if (!action) {
+            return;
+        }
         const state = committed.state;
         const local = state.members.find((member) => member.id === localId);
         if (
