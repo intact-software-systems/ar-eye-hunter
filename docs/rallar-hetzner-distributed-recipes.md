@@ -365,6 +365,11 @@ checkout; the run uses the one at `--ref`):
   the API already has. It fails when the deployed commit is not the ref's as the
   host last fetched it, so it does not notice a branch that has moved since.
 
+A rollback started on GitHub, from `main` with an older commit as `ref`, runs that
+commit's controller scripts, but the rule is always the workflow's own, so it also
+works for a commit from before the rule. An API rolled back to a commit from before
+`room.publication-workload.granted` was declared no longer declares it.
+
 `--dry-run` prints that and every input it would send, and calls no `gh`: it
 dispatches nothing and does not check the secrets.
 

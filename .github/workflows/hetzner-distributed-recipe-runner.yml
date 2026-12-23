@@ -141,6 +141,14 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
+      # The requested ref can be older than this workflow, as in a rollback, so the rule by which the run restarts the API
+      # comes from this workflow's own commit.
+      - name: Checkout the restart rule
+        uses: actions/checkout@v7
+        with:
+          path: .rallar-workflow
+          sparse-checkout: scripts/hosted-rallar/controller
+
       - name: Resolve run identifiers
         id: ids
         shell: bash
@@ -295,8 +303,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # A manifest that names no principal ends this step without a request, a file or an output. The checked-out revision
-      # can be older than the script; its materializer then refuses a manifest that needs principals.
+      # A manifest that names no principal ends this step without a request, a principals file or an output. The script is the
+      # checked-out revision's, as the manifest and the materializer are. A revision without it reads no principals: its
+      # materializer refuses manifest 25, where it has that manifest, and takes every other one as before.
       - name: Read agent principals
         id: agent_principals
         shell: bash
@@ -444,6 +453,8 @@ jobs:
           mkdir -p "${rallar_script_dir}"
           REMOTE
           scp -i ~/.ssh/hetzner -r scripts/hosted-rallar/controller/. \
+            "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller/"
+          scp -i ~/.ssh/hetzner .rallar-workflow/scripts/hosted-rallar/controller/rallar-api-rollout-cause.sh \
             "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller/"
           ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
             bash -s <<'REMOTE'

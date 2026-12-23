@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 
 # Whether a distributed run rolls the API out, which stops and starts every replica. The runner workflow decides by
-# this on the host; dispatch-distributed-recipe.sh states the same decision before the dispatch.
+# this on the host, with the copy of its own commit, since the revision it runs can be older than this file;
+# dispatch-distributed-recipe.sh states the same decision before the dispatch.
 
 RALLAR_API_ENV_FILE="${RALLAR_API_ENV_FILE:-/etc/rallar/api-v1.env}"
 

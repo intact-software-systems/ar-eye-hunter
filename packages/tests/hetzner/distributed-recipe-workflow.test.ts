@@ -2,9 +2,11 @@ import { load } from 'js-yaml';
 import {
     chmod,
     copyFile,
+    cp,
     mkdir,
     mkdtemp,
     readFile,
+    rename,
     rm,
     writeFile
 } from 'node:fs/promises';
@@ -410,7 +412,7 @@ async function readRolloutHostTimings(context: TestContext, inputs: ReadonlyMap<
 async function createRemoteRecipeFixture(context: TestContext): Promise<RemoteRecipeFixture> {
     const directory = await mkdtemp(path.join(tmpdir(), 'rallar-owned-remote-recipe-'));
     context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
-    const controllerDirectory = path.join(directory, 'controller');
+    const controllerDirectory = path.join(directory, 'rallar-controller');
     await mkdir(controllerDirectory);
     const fixture = {
         directory,
@@ -442,6 +444,54 @@ async function createRemoteRecipeFixture(context: TestContext): Promise<RemoteRe
     );
     await chmod(sshPath, 0o755);
     return fixture;
+}
+
+/**
+ * Delivers the controller scripts to the host with the runner's own step, from a checkout of a revision older than the
+ * rule for whether the API restarts. The checkouts beside it hold this repository's files, as the workflow's own commit.
+ */
+async function deliverOlderControllerScripts(context: TestContext, fixture: RemoteRecipeFixture): Promise<void> {
+    const steps = (await readWorkflow(distributedRunnerWorkflowPath)).jobs.run.steps ?? [];
+    const checkout = path.join(fixture.directory, 'checkout');
+    const checkedOutController = path.join(checkout, 'scripts/hosted-rallar/controller');
+    await mkdir(path.dirname(checkedOutController), { recursive: true });
+    await rename(fixture.controllerDirectory, checkedOutController);
+    await rm(path.join(checkedOutController, 'rallar-api-rollout-cause.sh'));
+    for (const step of steps.filter(({ uses, with: input }) => uses?.startsWith('actions/checkout@') && input?.path !== undefined)) {
+        const checkedOutPath = String(step.with?.['sparse-checkout']);
+        await cp(path.join(repoRoot, checkedOutPath), path.join(checkout, String(step.with?.path), checkedOutPath), { recursive: true });
+    }
+    const scpPath = path.join(fixture.directory, 'scp');
+    await writeFile(
+        scpPath,
+        [
+            '#!/usr/bin/env bash',
+            'set -euo pipefail',
+            'destination="${@: -1}"',
+            '[[ "${destination}" != *:~/* ]] || cp -r -- "${@: -2:1}" "${HOME}/${destination#*:\~/}"'
+        ].join('\n')
+    );
+    await chmod(scpPath, 0o755);
+    // The step's one write outside the home directory.
+    const linkPath = path.join(fixture.directory, 'ln');
+    await writeFile(linkPath, '#!/usr/bin/env bash\n');
+    await chmod(linkPath, 0o755);
+    await runOwnedTestProcess(context, {
+        executable: 'bash',
+        args: ['-c', steps.find(({ name }) => name === 'Copy controller scripts and manifest')?.run ?? 'exit 1'],
+        options: {
+            cwd: checkout,
+            env: {
+                PATH: `${fixture.directory}${path.delimiter}${process.env.PATH ?? ''}`,
+                HOME: fixture.directory,
+                HETZNER_USER: 'owned-user',
+                HETZNER_HOST: 'owned-host',
+                MANIFEST_PATH: fixture.manifestPath,
+                OWNED_REMOTE_BODY: path.join(fixture.directory, 'remote-body.sh'),
+                OWNED_REMOTE_BOUNDARIES: '/dev/null'
+            }
+        }
+    });
 }
 
 async function writeRemoteRecipeControllerPorts(fixture: RemoteRecipeFixture): Promise<void> {
@@ -707,6 +757,32 @@ describe('Hetzner workflow contracts and effects', () => {
         const effects = await readFile(fixture.effectsPath, 'utf8').catch(() => '');
         expect(effects.trim().split('\n').filter((line) => line !== '')).toEqual(input.effects);
         expect(JSON.parse(await readFile(fixture.markerPath, 'utf8'))).toMatchObject({ serverTiming: input.requested });
+    });
+
+    // A rollback: the workflow of `main` runs an older ref, whose controller scripts have no such rule.
+    it.for([
+        { rollout: true, applied: 'RALLAR_TIMING_LOGS=0', effects: ['stop', 'rollout||||', 'wait', 'recipe'] },
+        { rollout: false, applied: 'RALLAR_TIMING_LOGS=1', effects: ['stop', 'rollout||||', 'wait', 'recipe'] },
+        { rollout: false, applied: 'RALLAR_TIMING_LOGS=0', effects: ['wait', 'recipe'] }
+    ])('runs a revision older than the restart rule with rollout $rollout on an API with $applied', async ({ rollout, applied, effects }, context) => {
+        const fixture = await createRemoteRecipeFixture(context);
+        await deliverOlderControllerScripts(context, fixture);
+        const apiEnvFile = path.join(fixture.directory, 'api-v1.env');
+        await writeFile(apiEnvFile, `${applied}\n`);
+
+        await runRemoteRecipe(context, fixture, {
+            phase: 'full',
+            agentSource: 'external',
+            rollout,
+            sourceHash: 'owned-source-hash',
+            recipeExit: 0,
+            topology: {},
+            serverTiming: { requested: 'false', apiEnvFile }
+        });
+
+        expect(await readFile(path.join(fixture.directory, 'hetzner-operation.log'), 'utf8')).not.toContain('No such file or directory');
+        expect(await readFile(path.join(fixture.directory, 'run-output.txt'), 'utf8')).toContain('exit_code=0\n');
+        expect((await readFile(fixture.effectsPath, 'utf8')).trim().split('\n')).toEqual([...effects, runJournalExportEffect]);
     });
 
     it('complete remote run body refuses a server timing other than the one its prepare phase applied', async (context) => {
