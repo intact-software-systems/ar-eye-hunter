@@ -11,6 +11,10 @@ Star a game to pin it. **Play again** remembers up to three games after a move a
 setup for confirmation. Favorites, recent choices and saved opponents stay on this browser.
 Anonymous and signed-in libraries are separate. Clearing recent games keeps your favorites.
 
+In Hex, Red connects top to bottom and Blue connects left to right. On the second move,
+Blue can swap the opening stone across the diagonal. Zoom in to inspect a cell or use
+the arrow keys to move and Space to place a stone.
+
 In Morris, select an empty point to place a stone. After placement, select your stone
 and its destination. A mill prompts for a removal before the turn is sent. For example,
 `d6×a7` places at d6 and removes a7. `d2–d3` slides or flies from d2 to d3.

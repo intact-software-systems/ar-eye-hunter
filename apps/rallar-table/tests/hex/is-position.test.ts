@@ -26,6 +26,8 @@ it('replays a lost swap acknowledgement without moving the players or accepting 
     expect(recovered.seats).toEqual(participants);
     expect(recovered.match.revision).toBe(2);
     expect(isTableSnapshot(recovered, hex, isPosition)).toBe(true);
+    const inflated = { ...recovered, match: { ...recovered.match, revision: 55 } };
+    expect(isTableSnapshot(inflated, hex, isPosition)).toBe(false);
     const { history, position } = recovered.match;
     expect(history).toEqual(['D6', 'Swap D6 → F4']);
     expect(isPosition(position, red.match.history)).toBe(false);

@@ -35,6 +35,8 @@ it('requires authenticated readiness, handles duplicate commands and rematches w
     const resigned = send(guest, { ...command, revision: 1, id: 'resign', kind: 'resign' });
     expect(resigned.match.result?.winner).toBe(0);
     expect(isTableSnapshot(resigned, placement, isPlacement)).toBe(true);
+    const missingResignation = { ...resigned, match: { ...resigned.match, revision: 1 } };
+    expect(isTableSnapshot(missingResignation, placement, isPlacement)).toBe(false);
     expect(send(host, { ...command, revision: 2, id: 'vote-host', kind: 'rematch' }).match.id).toBe('1');
     const rematch = send(guest, { ...command, revision: 2, id: 'vote-guest', kind: 'rematch' });
     expect(rematch.match.id).toBe('2');
@@ -84,6 +86,7 @@ it('keeps the same seat through a forced pass and sends a verifiable final score
     expect(final.match.history).toEqual(['a1', 'd1']);
     expect(final.match.result?.winner).toBe(0);
     expect(isTableSnapshot(final, rules, isPosition)).toBe(true);
+    expect(isTableSnapshot({ ...final, match: { ...final.match, revision: 3 } }, rules, isPosition)).toBe(false);
     expect(isTableSnapshot({ ...final, version: 2 }, rules, isPosition)).toBe(false);
     const reopened = { ...final, phase: 'active', match: { ...final.match, result: undefined } };
     expect.soft(isTableSnapshot(reopened, rules, isPosition)).toBe(false);

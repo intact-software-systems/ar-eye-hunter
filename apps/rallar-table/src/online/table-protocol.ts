@@ -118,16 +118,18 @@ function isMatch<P extends TurnState>(value: unknown, isPosition: PositionDecode
         return false;
     }
     const boardResult = value.position.result;
+    const turns = value.history.length;
     if (value.result === undefined) {
-        return boardResult === undefined;
+        return boardResult === undefined && value.revision === turns;
     }
     if (!isOutcome(value.result)) {
         return false;
     }
     if (boardResult) {
-        return value.result.winner === boardResult.winner && value.result.reason === boardResult.reason;
+        return value.revision === turns && value.result.winner === boardResult.winner &&
+            value.result.reason === boardResult.reason;
     }
-    return value.result.reason === resignationReason && value.result.winner !== 'draw';
+    return value.revision === turns + 1 && value.result.reason === resignationReason && value.result.winner !== 'draw';
 }
 
 export function isTableSnapshot<P extends TurnState, A>(
