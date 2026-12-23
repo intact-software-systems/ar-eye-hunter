@@ -346,6 +346,7 @@ class RtcRecoveryOwner {
             createOfferId: crypto.randomUUID.bind(crypto),
             nowEpochMs: () => Date.now(),
             timers: createDefaultTimers(),
+            readServerExpiryEpochMs: () => Date.now(),
             writeRetainedSignalsDueNow: async () => [],
             peerAdmission: UNGATED_TEST_PEER_ADMISSION
         });

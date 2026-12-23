@@ -38,6 +38,7 @@ import { NO_RTC_TOPIC_SUBSCRIPTIONS } from './multicast/rtc-topic-subscription-r
 import { EmptyMediaStream, EmptyRtcTrackEvent } from './rtc-media-test-events.ts';
 import { UNAVAILABLE_PUBLICATION_CRYPTO } from './signature/publication-crypto-fixtures.ts';
 import { DeterministicRtcOfferIds } from './webrtc/deterministic-rtc-offer-ids.ts';
+import { createAgreeingRtcSendClocks } from './webrtc/rtc-send-clocks-fixture.ts';
 
 interface MediaFixture extends MediaPeerFixture {
     readonly service: WebRtcRxStreamerService;
@@ -171,7 +172,12 @@ function createMediaPeerFixture(): MediaPeerFixture {
         isPolite: false,
         connectionGeneration: 1
     }, new DeterministicRtcOfferIds());
-    const channel = new QRtcDataChannel(connection, { faultPort: createPassThroughTransportFaultPort(), peerId: 'peer-1', dataChannelName: 'test' });
+    const channel = new QRtcDataChannel(connection, {
+        faultPort: createPassThroughTransportFaultPort(),
+        clocks: createAgreeingRtcSendClocks(),
+        peerId: 'peer-1',
+        dataChannelName: 'test'
+    });
     const media = new QRtcMediaChannel(connection, { peerId: 'peer-1' });
     const subscription = vi.spyOn(connection, 'onRemoteStreamDo');
     media.connect();

@@ -5396,6 +5396,50 @@ The questions were drafted with a plain explanation, the options and their costs
 `plans/active/alm-tab-signal-upgrade.md`. The maintainer was shown a shortened plain version of each explanation; the
 option texts were the drafted options with their costs. The shortened wording shown is not recorded here.
 
+### D1166
+
+- Date: 2026-12-22
+- Status: In force
+- Question: an RTC message's deadline is made on the server's clock and was compared with the
+  device's own clock in the RTC data channel, so a page whose clock runs fast by a message's
+  lifetime sent nothing over RTC and forwarded nothing for others. When should this be fixed?
+- Options: "Own PR now (Recommended)": "Failing test first, then the check uses the server's clock,
+  relays included. It also covers the fallback mode and searches for other deadlines checked on the
+  device's clock. Counted as open for ALM 1.0 until merged."; "State it as a limit": "The limits
+  page says device clocks must not run fast by more than a message's lifetime. No code; players with
+  a wrong clock stay silent in games."; "Not now": "Recorded in the backlog, not required for 1.0."
+- Decision: "Own PR now (Recommended)".
+- Reason, as the question or the chosen option gives it: the option's own text above.
+- As built, a data channel is given two clocks and has no default for either. A send's deadline is
+  judged by the latest time it can be on the server, the platform's rule for expiry, unchanged: for
+  a new send, for one that waits in the channel's queue, and again before it leaves that queue. A
+  wait's `maxAgeMs` is not a deadline but elapsed time, and stays on the device's clock.
+- As built, without a calibrated server time a send that has a deadline is refused as `closed`,
+  never as `expired`, and one that waits is ended the same way when it is next judged; a send
+  without a deadline is not affected. In a browser the loss of the server time ends the connection.
+- As built, a device clock that jumps while a message waits changes nothing about its deadline. It
+  can still end or prolong a wait that `maxAgeMs` limits.
+- Also corrected here, the same mixing of clocks: a replaced room layout is dated by the server's
+  clock, which its overlap was already judged by (in Chromium, a device 20 s off lost the overlap
+  whole, and one 3 s ahead lost its first 3 s); and `messages.readUsage()` reads the session's memory bound at the server's time (on a
+  fast device the read released admissions that were still held). A replaced layout is dated no
+  earlier than the one recorded before it, since the earliest server time can step back with a less
+  precise sample; the older layout so keeps its open overlap.
+- Not corrected here: a player whose device is ahead by more than what is left of the presence lease
+  (120 s by default) can still go silent in a game match, because the match judges the lease by the
+  device's clock. That gets its own pull request. The other comparisons the search found, in the
+  games and on the server, are listed in the pull request.
+- Unchanged: the page's cached room snapshots live 60 s of elapsed device time, so a device clock
+  that jumps ahead by more than 60 s expires them at once.
+- Code and tests: `packages/shared/webrtc/qrtc-data-channel.ts` (`QRtcDataChannel.Clocks`),
+  `packages/shared/webrtc/rtc-data-channel-send-queue.ts`,
+  `packages/shared-web/browser/connection/initialise-browser-middleware.ts`;
+  `packages/tests/shared/webrtc/rtc-send-deadline-clock.test.ts`,
+  `tests/playwright/rallar-black-box/full-stack-device-clock-skew.spec.ts`
+  (`npm run test:rallar:full-stack:memory`).
+- Source: the maintainer in person, 2026-12-22, by a question card of the coordinating session,
+  relayed by it; #1249.
+
 ### D1117
 
 - Date: 2026-12-18
@@ -7817,6 +7861,15 @@ option texts were the drafted options with their costs. The shortened wording sh
   section 12 of `plans/active/app-inbox-direct-writes-review.md`: made on a shared 4-CPU container
   and not on the quiet machine D831's ruling named; the first asking offered "Quiet-machine run
   first" and the maintainer did not pick it.
+- Correction of the figures, 2026-12-23 (#1250); the questions above keep the figures they were asked
+  with. The measurement ran with PostgreSQL's JIT on, which api-v1 turns off. Measured again without
+  it, on the same shared container, three repetitions: 2.5 to 4.2 times the latency (as the
+  card said), about 8 to 10 ms more a message locally (about 9) and 56 to 58 ms at 5 ms a round trip
+  (about 56), 25 to 42 % of the saturation rate (26 to 41 %). Round trips, transactions and rows are
+  unchanged, and both variants still keep up at 2, 10 and 50 messages a second. The comparison points
+  the same way, so the implementing session does not ask for a new ruling. At 200 messages a second,
+  where neither keeps up, the AppInbox `end`'s median is the lower and its slowest the higher, as in
+  the first run; the card did not mention that cell.
 - Read, not shown by a run: what a rejected `end` stops on the three server-made-ACK entries. On a
   cluster notice and a socket opening the live copies are sent before the record is written, so the
   rejection loses no copy; on a repair control it stops the rest of that repair's plan. The
