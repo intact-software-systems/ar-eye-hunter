@@ -118,8 +118,9 @@ A plan carries the game (`plannedGameId`) and the `round` of the snapshot it was
 at the page's own submit (`toRelicPlannedRound`). A wait, a resend or the REST fallback never changes them. The game is
 the room's `gameId` with the time that game was created, because a reset or a rematch starts another game in the same
 room. The rules refuse a plan for any other game or round, so a plan that arrives late cannot land in the next one. A
-server refuses a plan without either field before AppInbox (`400` over REST, a refused receipt over WS), and ends one
-that was already queued when the server was updated.
+server refuses a plan without either field before AppInbox: `400` over REST; over WS the router answers `no-route`, which
+the page takes as "try again", so the hunter is told only when the retries run out. It ends one that was already queued
+when the server was updated.
 
 ## Expedition Setup Path
 

@@ -1612,7 +1612,10 @@ and it has no status list.
 - The server ends the round of a casual Relic Hunters expedition itself when its time is over.
   Today such a round ends when every plan is in, or when a player presses "Resolve Timed-Out Round". A
   hidden tab sends its plan only after the return (D1209) and a closed tab sends none, so the others
-  wait. For a tournament the server already does it (`relic-tournament-deadline.ts`): start there.
+  wait. For a tournament the server already does it (`relic-tournament-deadline.ts`): start there, but
+  leave time after the deadline. A page sends its plan by itself only when the round is certainly
+  over, and a plan that arrives after the server ended the round is refused. A tournament has that
+  race today; how often a plan is lost in it is not measured.
 - The WebSocket router answers a payload that can never pass (invalid JSON, or refused by its topic's
   check) with `no-route`, which a page treats as "try again". A refused Relic Hunters plan so looked
   like a silent server: the player was told after 32.3 s and 32.4 s (one run each, #1264).
