@@ -10,7 +10,10 @@ import type {
 } from '@shared/api/group-types.ts';
 import { ObservableLoanedRepository } from '@shared/cache/observable/observable-loaned-repository.ts';
 import type { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
-import { isGroupSnapshotLivenessAdvance } from '@shared/repository/group-state-snapshot-revision.ts';
+import {
+    isGroupSnapshotEndedLeaseRemoval,
+    isGroupSnapshotLivenessAdvance
+} from '@shared/repository/group-state-snapshot-revision.ts';
 import {
     findGroupStateSnapshotByRef,
     fromGroupStateSnapshotRepositoryKey,
@@ -149,7 +152,10 @@ export class GroupStateSnapshotReadThroughCache {
         ) {
             observeGroupStateSnapshot(snapshot, manager);
         }
-        else if (isGroupSnapshotLivenessAdvance(held, snapshot)) {
+        else if (
+            isGroupSnapshotLivenessAdvance(held, snapshot) ||
+            isGroupSnapshotEndedLeaseRemoval(held, snapshot, this.now())
+        ) {
             replaceGroupStateSnapshotIfUnchanged(held, snapshot, manager);
         }
     }

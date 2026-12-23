@@ -168,7 +168,7 @@ test('same-tuple authoritative disconnect removes a recipient despite the cached
     }
 });
 
-test('transformed proxy targets and public publishes never inherit room authority', async () => {
+test('a transformed proxy target inherits no room authority, and a public publish without a room list reaches nobody', async () => {
     const snapshot = createGroupSnapshot(2, ['session-1', 'session-2']);
     const runtime = createLiveRoomRuntime(Date.now());
     try {

@@ -686,16 +686,17 @@ function createMiddlewareInboxServiceFactories(
 /** The final WS boundary rechecks producer provenance and the current recipient authority. */
 function createWsDeliveryAuthority(
     input: CreateSharedMiddlewareInput
-): Pick<
-    CreateRallarMiddlewareOptions,
-    | 'readAuthenticatedConnectionScope'
-    | 'readWsOutboxProducerProvenance'
-    | 'findGroupSnapshotByRef'
-    | 'readCurrentGroupSnapshot'
-    | 'findClientSnapshotByRef'
-    | 'grantedTopics'
-    | 'capturedRecipientEligibilityFilters'
-> {
+):
+    & Pick<
+        CreateRallarMiddlewareOptions,
+        | 'readAuthenticatedConnectionScope'
+        | 'readWsOutboxProducerProvenance'
+        | 'findGroupSnapshotByRef'
+        | 'findClientSnapshotByRef'
+        | 'grantedTopics'
+        | 'capturedRecipientEligibilityFilters'
+    >
+    & Required<Pick<CreateRallarMiddlewareOptions, 'readCurrentGroupSnapshot'>> {
     const { mutation } = input;
     const principalSessionReader: PrincipalSessionReader = {
         readClientSnapshot: async (principalRef) =>

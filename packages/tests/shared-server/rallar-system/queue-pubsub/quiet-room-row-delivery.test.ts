@@ -1,24 +1,26 @@
+import { Temporal } from '@js-temporal/polyfill';
 import { describe, expect, it, onTestFinished } from 'vitest';
 
-import { createQueueBoxPubSubOutboxPublisher, installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
+import { createRallarMiddlewareInfrastructure } from '@shared-server/rallar-system/middleware/create-rallar-middleware-infrastructure.ts';
+import type { CreateRallarMiddlewareOptions } from '@shared-server/rallar-system/middleware/rallar-middleware-construction.ts';
 import type { QueueBoxPubSubBridge, QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 import { RoomListRenewal } from '@shared-server/rallar-system/queue-pubsub/room-list-renewal.ts';
-import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
-import { createWsServerTargetResolver } from '@shared-server/rallar-system/websocket/targets/create-ws-server-target-resolver.ts';
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
+import { CircuitBreakerPolicy } from '@shared/resilience/circuit-breaker.ts';
 import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import { WsCapturedAudienceReadDeadlineError } from '@shared/services/ws-queue-box-server/scope/read-ws-queue-box-server-eligible-audience.ts';
 import type { WsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/ws-queue-box-server-outbound-planning.ts';
-import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../shared/websocket/test-web-socket.ts';
+import { createRallarMiddlewareTestRuntime } from '../middleware/rallar-middleware-test-runtime.ts';
 import { createGroupSnapshot } from '../websocket/ws-topic-room-authorizer-fixture.ts';
 
 const ROOM: GroupRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };
@@ -192,35 +194,29 @@ async function createQuietCluster(input: QuietClusterInput): Promise<QuietCluste
 async function startProcess({ name, stores, socketServer, findRoomList, readCurrentRoom }: StartProcessInput) {
     const engine = new InboxOutboxEngine();
     const bridge = new ClusterBridge();
-    const publisher = createQueueBoxPubSubOutboxPublisher({
-        bridge,
-        channel: 'events',
-        publisherId: name,
-        roomListRenewal: new RoomListRenewal({
-            socket: socketServer,
-            findRoomList,
-            readCurrentRoom,
-            timers: createDefaultBackgroundTimers()
-        })
-    });
-    const service = createDefaultWsQueueBoxServerService({
-        clusterPublisher: publisher.publish,
-        inboundVolatileStores: undefined,
-        readAuthenticatedConnectionScope: () => ({ scope: ROOM, expiresAtEpochMs: Date.now() + 60_000 }),
-        name,
-        socket: socketServer,
-        outbox: stores.workQueue,
+    const middleware = createRallarMiddlewareInfrastructure({
+        ...createRallarMiddlewareTestRuntime({
+            resilience: createTestResilience(),
+            outbox: stores.workQueue,
+            wsRuntimeName: name,
+            queuePubSubBridge: { bridge, channel: 'events', publisherId: name }
+        }).options,
+        webSocketServer: socketServer,
         outboundStores: stores,
-        queueEngine: engine,
-        targetResolver: createWsServerTargetResolver(socketServer, {
-            grantedTopics: new WsGrantedTopicSet(),
-            findGroupSnapshotByRef: findRoomList
-        })
-    });
-    await installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: service });
-    onTestFinished(() => service.dispose());
+        readAuthenticatedConnectionScope: () => ({ scope: ROOM, expiresAtEpochMs: Date.now() + 60_000 }),
+        findGroupSnapshotByRef: findRoomList,
+        readCurrentGroupSnapshot: readCurrentRoom
+    }, engine);
+    await middleware.queuePubSubBridgeReadiness;
+    onTestFinished(() => middleware.wsQBoxServerService.dispose());
     onTestFinished(() => engine.stop());
-    return { bridge, engine, service };
+    return { bridge, engine, service: middleware.wsQBoxServerService };
+}
+
+function createTestResilience(): CreateRallarMiddlewareOptions['resilience'] {
+    const duration = Temporal.Duration.from({ seconds: 10 });
+    const resilience = ResourceInboxResilience.createDefault(new CircuitBreakerPolicy(10, duration, duration, duration));
+    return { inbox: resilience, outbox: resilience, appOutbox: resilience };
 }
 
 function connect(socketServer: JsonWebSocketServer, sessionId: string): TestWebSocket {

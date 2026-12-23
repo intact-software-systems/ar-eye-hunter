@@ -165,7 +165,10 @@ export interface CreateRallarMiddlewareOptions {
     readonly rtcTopologyReplay?: RtcTopologyReplayRuntime;
     /** The instance's end of the QueueBox pub/sub bridge: its publisher's options and its subscription's. */
     readonly queuePubSubBridge?:
-        & Omit<CreateQueueBoxPubSubOutboxPublisherOptions, 'receiptObserver' | 'capturedRecipientEligibilityFilters'>
+        & Omit<
+            CreateQueueBoxPubSubOutboxPublisherOptions,
+            'receiptObserver' | 'capturedRecipientEligibilityFilters' | 'roomListRenewal'
+        >
         & Omit<
             InstallQueueBoxPubSubBridgeOptions,
             'publisher' | 'wsQBoxServerService' | 'onSubscribed' | 'wakeQueueEngine'

@@ -63,6 +63,32 @@ describe('the room list of a room in which nothing but heartbeats happens', () =
         expect(room.resolveReceivers()).toEqual(['alice']);
     });
 
+    it('keeps naming the others when one session\'s lease ends and no other lease has moved since', async () => {
+        const room = createQuietRoom(['alice', 'bob']);
+        room.passTime(LEASE_MS / 2);
+        room.renewLeases(['alice']);
+        await room.service.readCurrentSnapshot(room.ref);
+        room.passTime(LEASE_MS / 2 + 1);
+
+        await room.service.readCurrentSnapshot(room.ref);
+
+        expect(room.resolveReceivers()).toEqual(['alice']);
+    });
+
+    it('names a session again when its heartbeats resume at the same revision', async () => {
+        const room = createQuietRoom(['alice', 'bob']);
+        room.passTime(LEASE_MS + 1);
+        room.renewLeases(['alice']);
+        await room.service.readCurrentSnapshot(room.ref);
+        expect(room.resolveReceivers()).toEqual(['alice']);
+        room.passTime(HEARTBEAT_MS);
+        room.renewLeases(['alice', 'bob']);
+
+        await room.service.readCurrentSnapshot(room.ref);
+
+        expect(room.resolveReceivers()).toEqual(['alice', 'bob']);
+    });
+
     it('takes a newer room state that this process was never told of', async () => {
         const room = createQuietRoom(['alice']);
         room.setCurrent(createLeasedRoom(2, ['alice', 'bob'], room.now()));
@@ -117,6 +143,18 @@ describe('a current read that finished late', () => {
         await reading;
 
         expect(room.cache.findByRef(room.ref)).toBe(moved);
+    });
+});
+
+describe('a current read at the held revision in which no lease moved', () => {
+    it('does not drop a session whose held lease is still running', async () => {
+        const room = createQuietRoom(['alice', 'bob']);
+        const held = room.current();
+        room.setCurrent({ ...held, activeSessions: [held.activeSessions[0]!], onlineMemberCount: 1 });
+
+        await room.service.readCurrentSnapshot(room.ref);
+
+        expect(room.resolveReceivers()).toEqual(['alice', 'bob']);
     });
 });
 

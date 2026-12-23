@@ -67,7 +67,7 @@ export function isGroupSnapshotCausalRevisionCovered(
 /** A current authoritative acquisition may advance leases without inventing a causal revision. */
 export function isGroupSnapshotSessionLeaseAdvance(current: GroupSnapshot, acquired: GroupSnapshot): boolean {
     return jsonEquals(toLeaseInsensitiveSnapshot(current), toLeaseInsensitiveSnapshot(acquired)) &&
-        isCommonSessionLeaseAdvance(current, acquired);
+        compareCommonSessionLeases(current, acquired) === 'advanced';
 }
 
 /**
@@ -78,11 +78,26 @@ export function isGroupSnapshotSessionLeaseAdvance(current: GroupSnapshot, acqui
 export function isGroupSnapshotLivenessAdvance(held: GroupSnapshot, read: GroupSnapshot): boolean {
     return (isTuplePreservingGroupLivenessReduction(read, held) ||
         isTuplePreservingGroupLivenessReduction(held, read)) &&
-        isCommonSessionLeaseAdvance(held, read);
+        compareCommonSessionLeases(held, read) === 'advanced';
 }
 
-/** Of the sessions both snapshots show, no lease moved back and at least one moved forward. */
-function isCommonSessionLeaseAdvance(current: GroupSnapshot, acquired: GroupSnapshot): boolean {
+/**
+ * A read of the held causal tuple that differs only by sessions whose held lease has ended. No lease moved, so nothing
+ * orders the two reads, but an older read cannot bring anyone back this way: it only takes ended sessions away.
+ */
+export function isGroupSnapshotEndedLeaseRemoval(held: GroupSnapshot, read: GroupSnapshot, atEpochMs: number): boolean {
+    const readSessionIds = new Set(read.activeSessions.map((session) => session.sessionId));
+    const removed = held.activeSessions.filter((session) => !readSessionIds.has(session.sessionId));
+    return removed.length > 0 && removed.every((session) => session.expiresAtEpochMs <= atEpochMs) &&
+        isTuplePreservingGroupLivenessReduction(read, held) &&
+        compareCommonSessionLeases(held, read) === 'unmoved';
+}
+
+/** The leases of the sessions both snapshots show; `moved-back` when any did, whatever the others did. */
+function compareCommonSessionLeases(
+    current: GroupSnapshot,
+    acquired: GroupSnapshot
+): 'advanced' | 'unmoved' | 'moved-back' {
     const previousSessions = new Map(current.activeSessions.map((session) => [session.sessionId, session]));
     let advanced = false;
     for (const next of acquired.activeSessions) {
@@ -94,12 +109,12 @@ function isCommonSessionLeaseAdvance(current: GroupSnapshot, acquired: GroupSnap
             next.lastHeartbeatAtEpochMs < previous.lastHeartbeatAtEpochMs ||
             next.expiresAtEpochMs < previous.expiresAtEpochMs
         ) {
-            return false;
+            return 'moved-back';
         }
         advanced ||= next.lastHeartbeatAtEpochMs > previous.lastHeartbeatAtEpochMs ||
             next.expiresAtEpochMs > previous.expiresAtEpochMs;
     }
-    return advanced;
+    return advanced ? 'advanced' : 'unmoved';
 }
 
 /**
