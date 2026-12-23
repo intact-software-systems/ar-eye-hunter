@@ -264,8 +264,8 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; receipted room sends.
   - Removed by: Nothing planned.
   - Source: [WS server README, limit 7](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path).
-- **Stated limit for 1.0.** A receipted send that names no deadline is never sent again: its receipt ends one ACK timeout after admission.
-  - Applies to: `ws`; receipted room sends.
+- **Stated limit for 1.0.** A receipted send that names no deadline is never sent again: its receipt ends one ACK timeout after admission. A browser send always names one: 30 s by default.
+  - Applies to: `ws`; receipted room sends from a client that writes its own frames.
   - Removed by: Nothing planned.
   - Source: [WS server README, limit 9](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path).
 - **Stated limit for 1.0.** A send whose origin id and message id together pass 256 UTF-16 code units, or whose sender's member id passes 128, is not scheduled for a resend. Keep ids short.
@@ -453,10 +453,10 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; unicasts that name no room.
   - Removed by: Nothing planned.
   - Source: [WS server README, limit 11](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #990; #997; cluster recipe `api-v1-cluster-room-less-unicast`; lane cell `room-less-unicast-receipt`. Ruled 2026-11-29: "A receipt of one (Recommended)", and its write "Approve, same review (Recommended)". [R21]
-- **Stated limit for 1.0.** A send expected by more than 256 recipients is admitted and gets no receipt. A receipt the control cannot carry opens nothing.
-  - Applies to: `ws`; receipted sends.
+- **Stated limit for 1.0.** A send expected by more than 256 recipients, the sender not counted, is admitted and gets no receipt. A recipient that missed its copy is not sent it again, and the sender's handle ends `failed` (`receipt-exhausted`) although every other recipient has the message. A receipt the control cannot carry opens nothing: with ids of 128 characters that begins above 248 recipients.
+  - Applies to: `ws`; receipted sends. A room can be that large: the server's default is 256 members, a client may ask for more, and spectators and a member's further sessions come on top.
   - Removed by: Nothing planned.
-  - Source: [Receipt record README, "More than 256 recipients"](../packages/shared/alm/receipt-record/README.md#stated-limits).
+  - Source: [Receipt record README, "More than 256 recipients"](../packages/shared/alm/receipt-record/README.md#stated-limits). Run on 2026-12-23 on `main` at `1bd253ead`, server services with fake sockets, not kept: at 255 and 256 recipients a missed copy was sent again after 2 s and the handle read `acknowledged`; at 257 it was not sent again in 45 s and the handle read `failed` after 8 s.
 - **Stated limit for 1.0.** A send with no first-hop wait (retry `none`, or a kept send whose wait the server's `not-yet-in-sync` ended) whose `admitted` frame is lost reads its terminal receipt alone.
   - Applies to: `ws`; receipted sends.
   - Removed by: Nothing planned.
