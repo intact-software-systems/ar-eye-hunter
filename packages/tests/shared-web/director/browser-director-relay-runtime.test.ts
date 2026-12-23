@@ -11,6 +11,7 @@ import { endPageTabSession } from '../session/end-page-tab-session.ts';
 
 import type * as AuthApiModule from '@shared-web/browser/auth/session-http-api.ts';
 import type * as MiddlewareModule from '@shared-web/browser/connection/initialise-browser-middleware.ts';
+import type { BrowserServerClockSession } from '@shared-web/browser/connection/server-clock/browser-server-clock-session.ts';
 import type * as AppointRoomDirectorModule from '@shared-web/browser/director/appoint-room-director.ts';
 import type { RallarMessagePayload } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type * as RoomMutationWorkflowsModule from '@shared-web/browser/rooms/room-group-state-mutation-workflows.ts';
@@ -60,7 +61,7 @@ vi.mock(
         initialiseMiddleware: createInitialiseMiddlewareDouble(async (_session, _topic, options) => ({
             middleware: (await mocks.initialiseApiMiddleware(options)).middleware,
             rtcCaptureReceipt,
-            serverClock: createDefaultBrowserServerClockFixture(),
+            serverClock: openServerClock(),
             checkpoints: []
         }))
     })
@@ -141,6 +142,15 @@ vi.mock(
 );
 
 installFakeBroadcastChannelPerTest();
+
+/** The clock of each connection the page opened, in order. */
+const serverClocks: BrowserServerClockSession.Port[] = [];
+
+function openServerClock(): BrowserServerClockSession.Port {
+    const clock = createDefaultBrowserServerClockFixture();
+    serverClocks.push(clock);
+    return clock;
+}
 
 describe('Rallar director relay', () => {
     beforeEach(async () => {
@@ -885,6 +895,73 @@ describe('Rallar director relay', () => {
         finally {
             vi.useRealTimers();
         }
+    });
+
+    it('hears the next director after an outage ended the page\'s connection and it connected again', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const wsInbox = captureWsInbox();
+        mockGroupSnapshot(createDirectorGroupSnapshot({
+            sessionId: 'session-2',
+            principalId: 'principal-2',
+            epoch: 4,
+            appointedAtEpochMs: Date.now() - 60_000,
+            heartbeatTtlMs: 5_000
+        }));
+        const facade = createRallarFacade();
+        await facade.connect();
+        const relay = facade.director.createRelay<DirectorMove, DirectorAcknowledgement>({
+            roomId: 'room-1',
+            topicId: 'app.game.director',
+            intentTypeId: 'game.intent',
+            outputTypeId: 'game.output',
+            heartbeatTypeId: 'game.heartbeat',
+            heartbeatIntervalMs: 60_000
+        });
+        await serverClocks.at(-1)?.close();
+        await facade.connect();
+        const staleBefore = relay.status().isFresh;
+
+        await wsInbox.deliver(toDirectorCommandAtEpoch('game.heartbeat', { sessionId: 'session-2', epoch: 4 }, 4));
+
+        expect(staleBefore).toBe(false);
+        expect(relay.status().isFresh).toBe(true);
+        relay.stop();
+    });
+
+    it('keeps a director\'s relay silent while an outage left the page no connection, and resumes on the next one', async () => {
+        vi.useFakeTimers();
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const wsMessages = captureWsOutbox();
+        mockGroupSnapshot(createDirectorGroupSnapshot({
+            sessionId: 'session-1',
+            principalId: 'principal-1',
+            epoch: 3,
+            appointedAtEpochMs: Date.now(),
+            heartbeatTtlMs: 60_000
+        }));
+        const facade = createRallarFacade();
+        await facade.connect();
+        mockWebSocketOpen(true);
+        const relay = facade.director.createRelay<DirectorMove, DirectorAcknowledgement>({
+            roomId: 'room-1',
+            topicId: 'app.game.director',
+            intentTypeId: 'game.intent',
+            outputTypeId: 'game.output',
+            heartbeatTypeId: 'game.heartbeat',
+            heartbeatIntervalMs: 1_000
+        });
+        const readHeartbeats = () => wsMessages.filter((message) => message.payload.typeId === 'game.heartbeat').length;
+        await serverClocks.at(-1)?.close();
+        const connectionsBefore = serverClocks.length;
+
+        await vi.advanceTimersByTimeAsync(3_500);
+        const whileOut = { connections: serverClocks.length - connectionsBefore, heartbeats: readHeartbeats() };
+        await facade.connect();
+        await vi.advanceTimersByTimeAsync(2_000);
+
+        expect(whileOut).toEqual({ connections: 0, heartbeats: 0 });
+        expect(readHeartbeats()).toBe(2);
+        relay.stop();
     });
 
     it('stops director relay heartbeats when auth logs out', async () => {

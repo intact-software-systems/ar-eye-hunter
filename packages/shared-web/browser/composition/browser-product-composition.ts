@@ -241,7 +241,8 @@ export function createBrowserDirectorComposition(
         transport: relayTransport,
         messages: input.messaging.messages,
         timers: createDefaultTimers(),
-        readSession: input.session.readSession
+        readSession: input.session.readSession,
+        isConnected: () => input.session.readMiddleware() !== undefined
     });
     const director: RallarDirectorFacade = {
         appoint: async (room, options) => await directorAppointments.appoint(room, options),

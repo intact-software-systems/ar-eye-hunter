@@ -42,6 +42,7 @@ export namespace BrowserDirectorRelaySession {
         readonly outputChannels: BrowserDirectorOutputChannels;
         readonly timers: Timers;
         readSession(): AuthSession | undefined;
+        isConnected(): boolean;
         onStop(stop: () => void): void;
     }
 
@@ -422,7 +423,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
             this.stop();
             return false;
         }
-        return this.status().isDirector;
+        return this.input.isConnected() && this.status().isDirector;
     }
 }
 

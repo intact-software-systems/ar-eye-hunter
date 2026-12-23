@@ -1,4 +1,7 @@
-import { registerBrowserDeliveryLifecycle } from '@shared-web/browser/composition/browser-lifecycle-composition.ts';
+import {
+    registerBrowserDeliveryLifecycle,
+    registerBrowserStateLifecycle
+} from '@shared-web/browser/composition/browser-lifecycle-composition.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import { createRallarLifecycleCoordinator } from '@shared-web/browser/session/rallar-lifecycle-coordinator.ts';
 import { describe, expect, it } from 'vitest';
@@ -52,5 +55,41 @@ describe('registerBrowserDeliveryLifecycle', () => {
 
         expect(handle.lifecycle().state).toBe('submitted');
         registry.releaseAll();
+    });
+});
+
+describe('registerBrowserStateLifecycle', () => {
+    it.each([
+        { end: { kind: 'disconnect' } as const, stops: 1 },
+        { end: { kind: 'connection-replaced' } as const, stops: 1 },
+        { end: { kind: 'server-clock-ended', reason: 'The server clock observation expired.' } as const, stops: 0 }
+    ])('stops the director relays $stops time(s) when the connect ended as $end.kind', ({ end, stops }) => {
+        const lifecycle = createRallarLifecycleCoordinator();
+        const stopped: string[] = [];
+        registerBrowserStateLifecycle({
+            lifecycle,
+            directorRelays: { stopAll: () => stopped.push('relays') },
+            stateStore: { attachCache: () => undefined, detachCache: () => undefined, emit: () => undefined }
+        });
+
+        lifecycle.detach();
+        lifecycle.disconnected(end);
+
+        expect(stopped).toHaveLength(stops);
+    });
+
+    it('stops the director relays when the session disconnects after an outage already ended its connection', () => {
+        const lifecycle = createRallarLifecycleCoordinator();
+        const stopped: string[] = [];
+        registerBrowserStateLifecycle({
+            lifecycle,
+            directorRelays: { stopAll: () => stopped.push('relays') },
+            stateStore: { attachCache: () => undefined, detachCache: () => undefined, emit: () => undefined }
+        });
+        lifecycle.disconnected({ kind: 'server-clock-ended', reason: 'The server clock observation expired.' });
+
+        lifecycle.disconnectRequested();
+
+        expect(stopped).toEqual(['relays']);
     });
 });

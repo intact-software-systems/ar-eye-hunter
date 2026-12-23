@@ -17,8 +17,8 @@ import type { BrowserWebSocketInbox } from '@shared-web/browser/websocket/browse
 
 export interface RegisterBrowserStateLifecycleInput {
     readonly lifecycle: RallarLifecycleCoordinator;
-    readonly directorRelays: BrowserDirectorRelayRuntime;
-    readonly stateStore: RallarStatePort;
+    readonly directorRelays: Pick<BrowserDirectorRelayRuntime, 'stopAll'>;
+    readonly stateStore: Pick<RallarStatePort, 'attachCache' | 'detachCache' | 'emit'>;
 }
 
 export interface RegisterBrowserTransportLifecycleInput {
@@ -49,11 +49,20 @@ export interface RegisterBrowserMediaLifecycleInput {
     readonly remoteMediaStreams: BrowserRemoteMediaStreamRuntime;
 }
 
+/**
+ * A page whose server clock ran out in an outage keeps its rooms (D1177), so the relays it runs in them go on over its
+ * next connection. Every other end leaves the rooms and stops them.
+ */
 export function registerBrowserStateLifecycle(input: RegisterBrowserStateLifecycleInput): void {
     input.lifecycle.register({
         id: 'director-relays',
         order: 10,
-        detach: () => input.directorRelays.stopAll()
+        disconnected: (end) => {
+            if (end.kind !== 'server-clock-ended') {
+                input.directorRelays.stopAll();
+            }
+        },
+        disconnectRequested: () => input.directorRelays.stopAll()
     });
     input.lifecycle.register({
         id: 'state-cache',
