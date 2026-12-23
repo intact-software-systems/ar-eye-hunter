@@ -111,7 +111,8 @@ needing a ruling:
 
 - Outside 1.0 (2): the phone's checkpoint flush; the memory-only server's receipt record.
 - Nothing lost, repeated or stuck (3): an ended message told up to 10 s after its lifetime; which older messages of a
-  `supersedenceKey` arrive, the newest always arriving; a first-hop wait ending one retry early, which its sender is told.
+  `supersedenceKey` arrive, the newest always arriving; a first-hop wait ending one retry early,
+  which its sender is told (measured on 2026-12-23: it can lose a message in a narrow case, so it goes to the maintainer).
 - Needs a ruling (22; 23 since #1240 split the late gap renewal from the repair budget), in the twelve questions below.
   Fifteen are ruled limits since 2026-12-22 (D1160, D1172). R7 (question 4) is one too, since D1179, R18 (question 3) since D1180, and of question 1 the hold (D1173), its other
   entry being closed (D1174). The other four are D1126's (question 6); the note after the table says where each stands.
