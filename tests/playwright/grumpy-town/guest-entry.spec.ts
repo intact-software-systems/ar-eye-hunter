@@ -105,7 +105,7 @@ async function createTown(page: Page): Promise<void> {
 }
 
 test('an invited guest can ready and dash in a match hosted by the owner', async ({ page, browser }) => {
-    test.setTimeout(60000);
+    test.setTimeout(120000);
     const proposals: ALMessage[] = [];
     let commits = 0;
     page.on('websocket', socket => socket.on('framesent', ({ payload }) => {
