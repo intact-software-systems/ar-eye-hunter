@@ -54,6 +54,7 @@ const TRANSFORM_OPERATOR_KEYS = [
     'get',
     'includes',
     'if',
+    'appQueueKey',
     'jsonStringify',
     'jsonParse',
     'urlEncode',

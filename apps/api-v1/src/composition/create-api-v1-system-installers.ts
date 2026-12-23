@@ -13,6 +13,7 @@ import {
 import { GroupConnectTriggerLatchRepository } from '@shared-server/rallar-system/group-state/persistence/group-connect-trigger-latch-repository.ts';
 import type { RallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
 import { installRtcRttSystemTopic } from '@shared-server/rallar-system/rtc-rtt/topic/install-rtc-rtt-system-topic.ts';
+import { installRtcDeadLinkReportTopic } from '@shared-server/rallar-system/topology/dead-link-report/install-rtc-dead-link-report-topic.ts';
 import {
     installTopologyAppOutbox,
     type InstallTopologyAppOutboxOptions
@@ -97,6 +98,7 @@ function installApiV1SystemTopics(
     installRtcRttSystemTopic(runtime.wsQBoxServerService, {
         enqueueMutation: (enqueue) => runtime.rtcRttInboxService.enqueue(enqueue)
     });
+    installRtcDeadLinkReportTopic(runtime.wsQBoxServerService, runtime.rtcDeadLinkReports);
     installApiV1CrdtTopics(input, runtime, ws);
     for (const topic of input.grantedWsTopics) {
         ws.defineTopic({ ...topic, scope: 'room', participation: 'granted' });

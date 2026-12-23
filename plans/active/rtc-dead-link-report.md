@@ -5,8 +5,9 @@ dies, the server learns of it late, and the players behind it miss messages unti
 report a dead neighbour at once. The server then stops using the reported player to pass messages on. The player
 stays in the room and keeps receiving.
 
-Ruled by the maintainer on 2026-12-23 (D1225): "Build it for 1.0 (Recommended)". Slices 1, this design, and 2, the
-planning rule, are done. Nothing makes a report yet, so no room is planned differently.
+Ruled by the maintainer on 2026-12-23 (D1225): "Build it for 1.0 (Recommended)". Slices 1, this design, 2, the
+planning rule, and 3, the report on the server, are done. No page sends a report yet and no plan reads one, so no room
+is planned differently.
 
 ## What was measured
 
@@ -174,6 +175,38 @@ reported all others, nobody else is left, and all of them hang on the liar itsel
 - `leaseMs` can be configured above 150 s. Then a report can end before the vanished page does.
 - Hosted machines are not covered.
 
+## What the server writes for a report
+
+The report travels as an RTT measurement does: a WebSocket message on the topic `rtc-dead-link`, then the AppInbox
+command `RTC_DEAD_LINK_REPORT`, then its transaction. The page gets no answer, as for a measurement. The typed result,
+accepted or refused with a reason, stays in AppInbox.
+
+| Row                                                               | Written by                                                        | Deleted                                                                      |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `runtime_state_store`, namespace `rtc-topology:dead-link-reports` | The AppInbox transaction, only for an accepted report             | After 150 s, by the runtime-state expiry worker, which runs every 60 seconds |
+| `resource_inbox`, one row for the command                         | AppInbox itself: queued, claimed, and finished in the transaction | After the finished retention, by the queue's expiry sweep                    |
+| `resource_inbox_results`, one row with the typed result           | The AppInbox transaction                                          | With the same retention, by the same sweep                                   |
+
+The first row is the only new kind. It needs no table and no migration. Nothing is written outside AppInbox.
+
+**One accepted report is 10 statements**, counted on PostgreSQL: one read and one insert to queue it, one update to
+claim it, four reads (session, room, the user's places, layout), and three writes in one transaction. It is 11 when the
+pair is not in the stored layout and the one before it is read. The queue reader's empty rounds are not counted.
+
+Settled while building it:
+
+- **The layout just before the stored one** is not kept as such: the stored row is replaced. It is read from the
+  publication of that version, which is kept for 24 hours. That read goes through the room's publications of the last
+  24 hours, and only when the stored layout does not name the pair. A layout that was stored without being published is not
+  found, and then the report is refused.
+- **The receipt** is the result AppInbox keeps: at least one hour, 24 hours by default.
+- **A second report of the same link at another layout version** takes a place of its own, with its own 150 s. The first
+  one keeps its end. So a link can count for longer than 150 s, but each time at the price of a place.
+- **The three places are three keys per user and room.** Two servers that both see the last place free insert the same
+  key. One is a conflict, reads again and is refused.
+- **A refusal is kept as long as an acceptance.** The page cannot repeat a refused report of the same layout version;
+  slice 5 has to report each dead link once per version, and only when the server can see both sessions.
+
 ## Slices
 
 Each starts with a failing test, and each is reviewed before the next.
@@ -181,8 +214,8 @@ Each starts with a failing test, and each is reviewed before the next.
 1. This page.
 2. **The planning rule**, pure functions: one link for a reported player, the last resort, the return of the role when
    places run out, the kind and the leader.
-3. **The report on the server:** command, row, places, admission, receipt, with a black-box recipe. Every write is inside
-   the AppInbox transaction, and the pull request lists them: rows and path (D1227).
+3. **The report on the server**, done: command, row, places, admission, receipt, with a black-box recipe
+   (`api-v1-rtc-dead-link-report`). What it writes is below.
 4. **The report in the plan:** the planning read, the fingerprint, and the work at a report's start and end.
    - The read drops a report whose reporter or reported session is gone.
    - The fingerprint covers every field of a report. Without reports it omits the key, so stored digests stay valid.

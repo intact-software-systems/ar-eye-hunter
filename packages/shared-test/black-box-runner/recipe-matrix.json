@@ -1420,6 +1420,32 @@
       "description": "A reconnection that misses the floor at its deadline lands back in ACTIVE rather than parking the series, because the attempt budget is not spent, and the accepted layout the match runs on is byte-identical afterwards."
     },
     {
+      "id": "api-v1-rtc-dead-link-report",
+      "recipe": "tests/api-v1/api-v1-rtc-dead-link-report.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-rtc-dead-link-report",
+      "requires": {
+        "livePreflight": {
+          "timeoutMs": 10000
+        },
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "A page's report that its own link is dead: accepted once, unchanged by a copy, refused for a session that is no neighbour and for a user's fourth report, and ignored when another session sends it."
+    },
+    {
       "id": "api-v1-commanded-replanning",
       "recipe": "tests/api-v1/api-v1-commanded-replanning.json",
       "category": "api-v1-black-box",

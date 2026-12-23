@@ -1,3 +1,6 @@
+import { toAppQueueKey } from '@shared/queuebox/AppQueueIdentity.ts';
+import type { Key } from '@shared/queuebox/ResourceEntry.ts';
+
 import {
     isSafeOutputTransformRecord,
     rejectSafeOutputTransform,
@@ -22,6 +25,7 @@ const DIRECT_TRANSFORM_KEYS = [
     'get',
     'includes',
     'if',
+    'appQueueKey',
     'jsonStringify',
     'jsonParse',
     'urlEncode',
@@ -112,6 +116,8 @@ export function evaluateSafeOutputTransform(
             return evaluateIncludesTransform(spec, input, details);
         case 'if':
             return evaluateIfTransform(spec, input, details);
+        case 'appQueueKey':
+            return evaluateAppQueueKeyTransform(spec, input, details);
         case 'jsonStringify':
         case 'jsonParse':
             return evaluateJsonTransform({ spec, input, details });
@@ -305,6 +311,25 @@ function evaluateIfTransform(
     }
     const condition = toTransformBoolean(evaluateTransformValue(branches.condition, input), details);
     return evaluateTransformValue(condition ? branches.then : branches.else, input);
+}
+
+/** The key a queue row is stored under: a part that is too long for the queue is stored as its hash. */
+function evaluateAppQueueKeyTransform(
+    spec: Record<string, any>,
+    input: SafeOutputTransformEvaluationInput,
+    details: SafeOutputTransformDetails
+): Key {
+    const key = evaluateTransformValue(spec.appQueueKey ?? transformOperand(spec, input), input);
+    if (
+        !isSafeOutputTransformRecord(key) || typeof key.topicId !== 'string' ||
+        typeof key.resourceId !== 'string' || typeof key.contextId !== 'string'
+    ) {
+        return rejectSafeOutputTransform(
+            'appQueueKey transform requires the strings topicId, resourceId and contextId.',
+            { ...details, input: key }
+        );
+    }
+    return toAppQueueKey({ topicId: key.topicId, resourceId: key.resourceId, contextId: key.contextId });
 }
 
 function evaluateJsonTransform(evaluation: TransformOperatorEvaluation): any {

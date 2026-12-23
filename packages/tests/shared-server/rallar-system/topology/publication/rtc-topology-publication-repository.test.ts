@@ -293,6 +293,32 @@ describe('RTC topology publication repository', () => {
 
         expect(entries.map((entry) => entry.value.workId)).toEqual(['work-live']);
     });
+
+    it('finds the newest live publication of a layout version', async () => {
+        const runtimeRepository = new FakeRuntimeStateRepository();
+        const repository = new RtcTopologyPublicationRepository(runtimeRepository);
+        const groupRef = createGroupRef();
+        const live = Date.now() + 60_000;
+        for (
+            const { workId, version, createdAtEpochMs, expireAtTimestamp } of [
+                { workId: 'older', version: 2, createdAtEpochMs: 100, expireAtTimestamp: live },
+                { workId: 'newer', version: 2, createdAtEpochMs: 200, expireAtTimestamp: live },
+                { workId: 'expired', version: 2, createdAtEpochMs: 300, expireAtTimestamp: Date.now() - 1 },
+                { workId: 'other-version', version: 3, createdAtEpochMs: 400, expireAtTimestamp: live }
+            ]
+        ) {
+            const publication = { ...createPublication(createTopologySnapshot(groupRef, version), workId), createdAtEpochMs };
+            await runtimeRepository.upsert({
+                namespace: RTC_TOPOLOGY_PUBLICATIONS_NAMESPACE,
+                key: repository.publicationKey(groupRef, publication.publicationId),
+                value: JSON.stringify(publication),
+                expireAtTimestamp
+            });
+        }
+
+        expect((await repository.findLatestPublicationOfVersion(groupRef, 2))?.workId).toBe('newer');
+        expect(await repository.findLatestPublicationOfVersion(groupRef, 1)).toBeUndefined();
+    });
 });
 
 async function storePublicationsInKeyOrder(

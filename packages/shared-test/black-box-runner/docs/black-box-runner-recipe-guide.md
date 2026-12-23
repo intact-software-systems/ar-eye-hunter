@@ -632,6 +632,8 @@ Stable operators:
 - `get`: read an existing string or numeric property from an array or object
 - `includes`: test array membership with exact equality, or string containment
 - `if`: evaluate a condition and exactly one of the required `then` or `else` branches
+- `appQueueKey`: turn a `topicId`, `resourceId` and `contextId` into the key their queue row is stored under,
+  where a part that is too long is replaced by its hash
 - `jsonStringify` and `jsonParse`
 - `urlEncode`
 - `number`, `string`, and `boolean`

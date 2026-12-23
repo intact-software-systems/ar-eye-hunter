@@ -127,6 +127,24 @@ export class RtcTopologyPublicationRepository extends RuntimeStateJsonStore {
         return live;
     }
 
+    /** The newest live publication of one layout version; a version that no publication carried has none. */
+    async findLatestPublicationOfVersion(
+        groupRef: GroupRef,
+        overlayVersion: number
+    ): Promise<RtcTopologyPublication | undefined> {
+        const [selection] = await this.runtimeRepository.readRuntimeStateBatch([{
+            selectorId: 'publications-of-version',
+            kind: 'prefix-containing',
+            namespace: RTC_TOPOLOGY_PUBLICATIONS_NAMESPACE,
+            keyPrefix: childKeyPrefix(groupRef, 'publication'),
+            storedValueContains: { overlayVersion }
+        }]);
+        const reads = await Promise.all(selection.entries.map((entry) => this.toLivePublicationEntry(entry, groupRef)));
+        return reads
+            .flatMap((read) => read ? [read.value] : [])
+            .toSorted((left, right) => right.createdAtEpochMs - left.createdAtEpochMs)[0];
+    }
+
     publicationKey(groupRef: GroupRef, publicationId: string): string {
         return childKey(groupRef, 'publication', publicationId);
     }

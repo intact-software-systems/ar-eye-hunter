@@ -284,6 +284,11 @@ export function validatePersistedAppInboxResult(
             ? { valid: true, result }
             : invalid(result, 'malformed-rtc-rtt-result');
     }
+    if (input.commandType === 'RTC_DEAD_LINK_REPORT') {
+        return validateRtcDeadLinkReportResult(result, input.commandIds)
+            ? { valid: true, result }
+            : invalid(result, 'malformed-rtc-dead-link-report-result');
+    }
     return invalid(result, 'unsupported-command-result');
 }
 
@@ -359,6 +364,14 @@ function validateRtcRttResult(result: ApiJsonObject, commandIds: readonly string
         result.affectedGroups.every((group) => record(group) !== undefined) &&
         typeof result.updated === 'boolean'
     );
+}
+
+function validateRtcDeadLinkReportResult(result: ApiJsonObject, commandIds: readonly string[]): boolean {
+    const outcomeIsExact = result.status === 'accepted'
+        ? exactKeys(result, ['status', 'requestId', 'endsAtEpochMs']) && Number.isSafeInteger(result.endsAtEpochMs)
+        : exactKeys(result, ['status', 'requestId', 'reason']) && result.status === 'refused' &&
+            nonEmptyString(result.reason) !== undefined;
+    return outcomeIsExact && readMatchingId(result.requestId, commandIds) !== undefined;
 }
 
 function validateReceiptResult(input: ValidateReceiptResultInput): ResultEvidence {

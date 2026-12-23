@@ -151,6 +151,7 @@ import {
     API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT,
     createApiV1WsConnectionHolderLeases
 } from './create-api-v1-ws-connection-holder-leases.ts';
+import { createRtcDeadLinkReportInboxService } from './create-rtc-dead-link-report-inbox-service.ts';
 
 export interface CreateApiV1RuntimeInput {
     readonly roomOwnedAppDataBindings: readonly RoomOwnedAppData.Binding[];
@@ -342,6 +343,14 @@ function startApiV1RuntimeServices(services: StartApiV1RuntimeServicesInput): Ap
         groupCurrentSnapshotCache: mutation.groupCurrentSnapshotCache,
         groupMembershipCache: mutation.groupMembershipCache,
         topologyServices: services.topology,
+        rtcDeadLinkReports: createRtcDeadLinkReportInboxService({
+            runtime,
+            mutation,
+            topology: services.topology,
+            topologyPublicationRepository: services.rtcTopology.publicationRepository,
+            timing: input.timing,
+            nowEpochMs: input.nowEpochMs
+        }),
         backgroundTasks: input.backgroundTasks
     });
 }

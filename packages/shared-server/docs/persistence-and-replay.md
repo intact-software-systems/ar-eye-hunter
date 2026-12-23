@@ -7,25 +7,41 @@ corruption boundary when that shape is invalid.
 
 ## Store map
 
-| Store                          | Current owner                                            | Purpose and authority                                                                                            |
-| ------------------------------ | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `runtime_state_store`          | `runtime-state/postgres/` plus feature codecs            | Revision-fenced runtime state for auth, client/group state, presence, RTC-RTT, and AL runtime namespaces.        |
-| `resource_inbox`               | `queuebox/postgres/`                                     | QueueBox entry identity, status, reservation attempt, retry scheduling, expiry, and serialized current resource. |
-| `resource_inbox_results`       | `queuebox/postgres/resource-inbox-results-repository.ts` | Durable AppInbox success or typed failure result. This is the completion source of truth.                        |
-| `client_state_events`          | `rallar-system/state-events/postgres/`                   | Ordered client state events for snapshot/event reads.                                                            |
-| `group_state_events`           | `rallar-system/state-events/postgres/`                   | Ordered scoped group state events for snapshot/event reads.                                                      |
-| `app_data_store`               | `app-data/postgres/`                                     | Application-owned schema-versioned `JsonWireValue` data.                                                         |
-| `crdt_documents`               | `rallar-system/crdt/persistence/`                        | Current CRDT document metadata and revision authority.                                                           |
-| `crdt_updates`                 | `rallar-system/crdt/persistence/`                        | Durable document update log.                                                                                     |
-| `crdt_snapshots`               | `rallar-system/crdt/persistence/`                        | Durable compacted document snapshots.                                                                            |
-| `rtc_topology_delivery_stream` | `rallar-system/topology/replay/postgres/`                | Per-process publisher/consumer stream HEAD, retained floor, and the process's liveness lease.                    |
-| `rtc_topology_delivery_log`    | `rallar-system/topology/replay/postgres/`                | Immutable per-publisher topology delivery sequence.                                                              |
-| `rtc_topology_replay_cursor`   | `rallar-system/topology/replay/postgres/`                | Last processed sequence for one consumer/publisher pair.                                                         |
+| Store                          | Current owner                                            | Purpose and authority                                                                                               |
+| ------------------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `runtime_state_store`          | `runtime-state/postgres/` plus feature codecs            | Revision-fenced runtime state for auth, client/group state, presence, topology, RTC-RTT, and AL runtime namespaces. |
+| `resource_inbox`               | `queuebox/postgres/`                                     | QueueBox entry identity, status, reservation attempt, retry scheduling, expiry, and serialized current resource.    |
+| `resource_inbox_results`       | `queuebox/postgres/resource-inbox-results-repository.ts` | Durable AppInbox success or typed failure result. This is the completion source of truth.                           |
+| `client_state_events`          | `rallar-system/state-events/postgres/`                   | Ordered client state events for snapshot/event reads.                                                               |
+| `group_state_events`           | `rallar-system/state-events/postgres/`                   | Ordered scoped group state events for snapshot/event reads.                                                         |
+| `app_data_store`               | `app-data/postgres/`                                     | Application-owned schema-versioned `JsonWireValue` data.                                                            |
+| `crdt_documents`               | `rallar-system/crdt/persistence/`                        | Current CRDT document metadata and revision authority.                                                              |
+| `crdt_updates`                 | `rallar-system/crdt/persistence/`                        | Durable document update log.                                                                                        |
+| `crdt_snapshots`               | `rallar-system/crdt/persistence/`                        | Durable compacted document snapshots.                                                                               |
+| `rtc_topology_delivery_stream` | `rallar-system/topology/replay/postgres/`                | Per-process publisher/consumer stream HEAD, retained floor, and the process's liveness lease.                       |
+| `rtc_topology_delivery_log`    | `rallar-system/topology/replay/postgres/`                | Immutable per-publisher topology delivery sequence.                                                                 |
+| `rtc_topology_replay_cursor`   | `rallar-system/topology/replay/postgres/`                | Last processed sequence for one consumer/publisher pair.                                                            |
 
 Feature-owned runtime-state codecs define the namespace, key family, exact
 value, and expiry behavior. Do not use `runtime_state_store` as an untyped
 application-data table. Application data enters through
 `RallarServerAppData.open(...)` and `app_data_store`.
+
+### Dead-link reports
+
+`rtc-topology:dead-link-reports` records which player a page reported as unreachable. Its owner is
+`rallar-system/topology/dead-link-report/`.
+
+- **Key:** the room, then `principal=<user>:place=<n>`, with `n` from 1 to 3. The row is the place: a user has three
+  in a room, over all sessions.
+- **Value:** reporter session, reported session, layout version, and when the report was accepted and ends.
+- **Write:** one conditional insert, only in the AppInbox transaction of the `RTC_DEAD_LINK_REPORT` command. Two
+  reports that both read a place as free insert into the same key, so one of them is a conflict and is tried again
+  with a fresh read. A row is never updated while its report counts.
+- **Lifetime:** 150 seconds. After that the row reads as absent, the next report can take its place, and the
+  runtime-state expiry worker deletes it.
+- **Copies:** the AppInbox result of the command answers them. It is kept for the finished retention, at least one hour
+  and 24 hours by default, so a copy cannot start the time again.
 
 ### WebSocket connection holders
 

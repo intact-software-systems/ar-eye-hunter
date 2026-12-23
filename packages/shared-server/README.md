@@ -211,7 +211,7 @@ See [the counter example](../../examples/server-app-inbox/README.md). Applicatio
 
 `RallarServerWsRouter` owns topic registration, exact ingress decoding,
 authorization, dispatch, proxy behavior, publication, and status. API-v1
-installs topology AppOutbox, chat, RTC signaling, RTC-RTT, CRDT, and finally the
+installs topology AppOutbox, chat, RTC signaling, RTC-RTT, dead-link reports, CRDT, and finally the
 router from `create-api-v1-system-installers.ts`.
 
 State-sync messages are decoded before ordinary user-topic routing. Client,
@@ -232,6 +232,7 @@ disconnect and group-session cleanup through AppInbox.
 | CRDT                     | `rallar-system/crdt/inbox/`, `crdt/mutation/`, `crdt/persistence/`                                                    | Document/update/snapshot rows and outbox                                | `packages/tests/shared-server/rallar-system/crdt/`                                                                          |
 | Topology                 | `rallar-system/topology/inbox/`, `topology/mutation/`, `topology/runtime/`                                            | Config, snapshot, publication, topology work                            | `packages/tests/shared-server/rallar-system/topology/`                                                                      |
 | RTC-RTT                  | `rallar-system/rtc-rtt/inbox/`, `rtc-rtt/mutation/`                                                                   | Measurement, receipt, topology work                                     | `packages/tests/shared-server/rallar-system/rtc-rtt/`                                                                       |
+| Dead-link report         | `rallar-system/topology/dead-link-report/`                                                                            | Report row of a user's place in a room, typed result                    | `packages/tests/shared-server/rallar-system/topology/dead-link-report/`                                                     |
 | Topology replay          | `rallar-system/topology/replay/`                                                                                      | Delivery log, cursor advancement, current-state hydration               | Topology replay test tree and PostgreSQL integration suites                                                                 |
 | State events and sync    | `rallar-system/state-events/`, `state-sync/`                                                                          | Ordered event reads, exact cache hydration, WebSocket state publication | `packages/tests/shared-server/rallar-system/state-events/`, `packages/tests/shared-server/rallar-system/state-sync/`        |
 | WebSocket                | `rallar-system/websocket/router/`, `websocket/targets/`                                                               | Authorized routing and live/outbox delivery                             | `packages/tests/shared-server/rallar-system/websocket/`                                                                     |

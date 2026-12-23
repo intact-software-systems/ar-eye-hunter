@@ -6,6 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+import { toAppQueueKey } from '@shared/queuebox/AppQueueIdentity.ts';
+
 const scenarioCliPath = fileURLToPath(
     new URL('../../shared-test/black-box-runner/scenario-black-box.ts', import.meta.url)
 );
@@ -849,6 +851,13 @@ describe('scenario-black-box CLI', () => {
                                 { path: 'body.firstSessionId' }
                             ]
                         },
+                        queueKey: {
+                            appQueueKey: {
+                                topicId: 'app-inbox.group-state',
+                                resourceId: { path: 'body.firstSessionId' },
+                                contextId: 'app={result.actual.body.secondSessionId}:ws=workspace:group=a-room-with-a-long-name'
+                            }
+                        },
                         templatedToken: {
                             template: 'token={result.actual.body.access_token}',
                             secret: true,
@@ -938,6 +947,11 @@ describe('scenario-black-box CLI', () => {
             fallbackValue: 'fallback-value',
             firstSessionReports: true,
             secondSessionReports: false,
+            queueKey: toAppQueueKey({
+                topicId: 'app-inbox.group-state',
+                resourceId: 'session-a',
+                contextId: 'app=session-b:ws=workspace:group=a-room-with-a-long-name'
+            }),
             templatedToken: 'token=<redacted:accessToken>'
         });
         expect(report.outputs.traceId).toMatch(/^trace-[0-9a-f-]{36}-\d+$/);

@@ -131,15 +131,16 @@ the single `createAppInboxRetryFinalizer` transaction owner.
 
 Domain entry owners are located here:
 
-| Domain          | Queue client and registration owner     | Read/compute/validate/write owner                              |
-| --------------- | --------------------------------------- | -------------------------------------------------------------- |
-| Auth            | `rallar-system/auth/inbox/`             | `auth/mutation/` and `auth/persistence/`                       |
-| Client          | `rallar-system/client-state/inbox/`     | `client-state/mutation/`                                       |
-| Group           | `rallar-system/group-state/inbox/`      | `group-state/mutation/`                                        |
-| CRDT            | `rallar-system/crdt/inbox/`             | `crdt/mutation/` and `crdt/persistence/`                       |
-| Admin           | `rallar-system/admin-operations/inbox/` | named use-case and PostgreSQL owners under `admin-operations/` |
-| Topology config | `rallar-system/topology/inbox/`         | `topology/config/mutation/`                                    |
-| RTC-RTT         | `rallar-system/rtc-rtt/inbox/`          | `rtc-rtt/mutation/`                                            |
+| Domain           | Queue client and registration owner        | Read/compute/validate/write owner                              |
+| ---------------- | ------------------------------------------ | -------------------------------------------------------------- |
+| Auth             | `rallar-system/auth/inbox/`                | `auth/mutation/` and `auth/persistence/`                       |
+| Client           | `rallar-system/client-state/inbox/`        | `client-state/mutation/`                                       |
+| Group            | `rallar-system/group-state/inbox/`         | `group-state/mutation/`                                        |
+| CRDT             | `rallar-system/crdt/inbox/`                | `crdt/mutation/` and `crdt/persistence/`                       |
+| Admin            | `rallar-system/admin-operations/inbox/`    | named use-case and PostgreSQL owners under `admin-operations/` |
+| Topology config  | `rallar-system/topology/inbox/`            | `topology/config/mutation/`                                    |
+| RTC-RTT          | `rallar-system/rtc-rtt/inbox/`             | `rtc-rtt/mutation/`                                            |
+| Dead-link report | `rallar-system/topology/dead-link-report/` | `topology/dead-link-report/`                                   |
 
 ## PostgreSQL queue storage
 
