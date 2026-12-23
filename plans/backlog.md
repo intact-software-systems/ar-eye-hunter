@@ -1482,6 +1482,28 @@ and it has no status list.
   would not remove the need for the capture's `released` answer, since a
   publisher can still lapse, be released or be retired between a discovery and
   its capture.
+- One session's older socket on another API instance. When a newer connection of
+  the session commits on one instance, nothing closes an older socket the
+  session has on another, and it still receives messages addressed to the
+  principal: 2 of 2 runs, measured 2026-12-22 on two instances with PostgreSQL,
+  not published. The later fix: the instance holding the older socket closes it
+  when the newer connect commits. Not urgent, frequency not measured (D1137,
+  #1224).
+- A logout does not end a session connected over HTTP (D1193, #1224). It stays
+  active, in its rooms too, until it expires, 24 h by default; it keeps no
+  access. The fix is one for all three forms of the HTTP connect. Logout knows
+  the client and session id, but client session rows are keyed by application,
+  workspace, principal, instance and session, so it needs a lookup that does not
+  exist. It then needs one disconnect for each row found, inside AppInbox, that
+  names the stored generation, and room presence has to follow. An HTTP connect
+  in flight during the logout needs its own test. The three "active" rows of
+  D1193's table are the red tests. Size not measured.
+- A test wait bounded by a number of polls, not by time. `waitForPGliteQueueRow`
+  in `apps/api-v1/test/db/pglite-app-inbox-test-runtime.ts` gives up after 100
+  polls. In `pglite-auth-failure-atomicity.test.ts` the row waits for a password
+  hash, which takes 44 to 51 of them on an idle machine (6 runs, 2026-12-23), so
+  a slower hash fails it: seen on `main` and on #1224 in one container. The fix:
+  bound the wait by time.
 - A browser cleanup sweep that observes another context's reset of an ALM
   database leaves the next connect's stores reporting `restored`, not
   `storage-reset`. The sweep's open reports the reset under the database name

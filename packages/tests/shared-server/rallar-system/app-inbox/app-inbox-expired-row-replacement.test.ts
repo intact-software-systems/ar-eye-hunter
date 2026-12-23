@@ -75,9 +75,11 @@ describe('AppInbox expired row replacement', () => {
             throw new Error('Expected expired client session replacement');
         }
         expect(replaced).toMatchObject({ revision: expired.revision + 1 });
+        // The two upserts took rows 1 and 2, the seeded connect row 3.
+        expect(readJsonObject(seeded.value, 'Seeded client session')).toMatchObject({ generationVersion: 3 });
         expect(readJsonObject(replaced.value, 'Replaced client session')).toMatchObject({
             generationId: 'generation-2',
-            generationVersion: 1
+            generationVersion: 4
         });
     });
 
@@ -297,7 +299,7 @@ describe('AppInbox expired row replacement', () => {
             if (!groupBeforeExpiry || !summaryBefore) {
                 throw new Error('Expected seeded group and presence summary');
             }
-            const summaryWork = () => [...database.outboxEntries.values()].filter(entry => entry.key.topicId === 'app-outbox.group-presence-summary');
+            const summaryWork = () => [...database.outboxEntries.values()].filter((entry) => entry.key.topicId === 'app-outbox.group-presence-summary');
             const [staleWorkEntry] = summaryWork();
             if (!staleWorkEntry) {
                 throw new Error('Expected seeded presence-summary work');
@@ -398,7 +400,7 @@ describe('AppInbox expired row replacement', () => {
             expect(rollbackPreservedPredecessors).toBe(true);
             expect(database.groupEventStore.events).toHaveLength(2);
             expect(summaryWork()).toHaveLength(2);
-            const accessChanges = [...database.outboxEntries.values()].filter(entry => entry.key.topicId === 'view.invalidated');
+            const accessChanges = [...database.outboxEntries.values()].filter((entry) => entry.key.topicId === 'view.invalidated');
             expect(accessChanges).toHaveLength(2);
             expect(
                 (await queue.readEntries()).some(

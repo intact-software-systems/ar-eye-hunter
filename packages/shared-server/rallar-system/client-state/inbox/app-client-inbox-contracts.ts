@@ -8,6 +8,7 @@ import type {
     UpsertClientPrincipalRequest
 } from '@shared/api/state-types.ts';
 import { AppInboxType } from '../../app-inbox/app-inbox-contracts.ts';
+import type { PresentedWsTicket } from '../../auth/ws-ticket/auth-ws-ticket-consumption.ts';
 import type { RegisterAuthorisedWsClientInput } from '../client-state-service-contracts.ts';
 
 export type ClientPrincipalUpsertAppInboxPayload = Readonly<{
@@ -68,6 +69,8 @@ export type ClientAuthorisedWsSessionConnectAppInboxPayload = Readonly<{
 export type ClientAuthorisedWsTicketConnectAppInboxPayload = Readonly<{
     connection: ClientAuthorisedWsSessionConnectAppInboxPayload;
     ticketDigest: string;
+    /** The issue time of the ticket the route read, which a ticket issued again under the same digest does not have. */
+    ticketIssuedAtEpochMs: number;
     holderId: string;
 }>;
 
@@ -77,6 +80,14 @@ export type ClientAuthorisedWsSessionDisconnectAppInboxPayload = Readonly<{
     reason: string;
 }>;
 
+/**
+ * Ends the connect the upgrade route enqueued and never saw an outcome of. It names the connect's ticket, which is what
+ * an uncommitted connect still needs, so the abandon can end a generation that has no session row yet.
+ */
+export type ClientAuthorisedWsConnectAbandonAppInboxPayload =
+    & ClientAuthorisedWsSessionDisconnectAppInboxPayload
+    & PresentedWsTicket;
+
 export const CLIENT_STATE_INBOX_REGISTRATION_TYPES = [
     AppInboxType.CLIENT_PRINCIPAL_UPSERT,
     AppInboxType.CLIENT_INSTANCE_UPSERT,
@@ -85,5 +96,6 @@ export const CLIENT_STATE_INBOX_REGISTRATION_TYPES = [
     AppInboxType.CLIENT_SESSION_DISCONNECT,
     AppInboxType.CLIENT_AUTHORISED_WS_CONNECT,
     AppInboxType.CLIENT_AUTHORISED_WS_DISCONNECT,
+    AppInboxType.CLIENT_AUTHORISED_WS_CONNECT_ABANDON,
     AppInboxType.CLIENT_EXPIRED_SESSIONS
 ] as const;

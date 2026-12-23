@@ -40,7 +40,7 @@ const ADAPTERS: readonly ReleaseAdapter[] = [
             await queue.enqueue(current);
             return firstValue(
                 await queue.releaseEntries([{
-                    entry: reserved,
+                    entry: { ...reserved, db: { id: '1' } },
                     disposition: {
                         status: EntityStatus.COMPLETED,
                         delayMs: null

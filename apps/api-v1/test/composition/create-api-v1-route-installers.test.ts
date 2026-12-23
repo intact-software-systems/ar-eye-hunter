@@ -28,7 +28,7 @@ import {
 } from '../../src/composition/create-api-v1-route-installers.ts';
 import { releaseAuthorisedWsCloseFacts } from '../../src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
 import { authenticationRequired } from '../../src/services/request-auth-service.ts';
-import { createClientSnapshot } from '../client-state/client-state-route-test-runtime.ts';
+import { createActiveClientSession, createClientSnapshot } from '../client-state/client-state-route-test-runtime.ts';
 import { createGroupStateRouteSnapshotWithMember, TEST_GROUP_SCOPE } from '../group-state/group-state-route-test-runtime.ts';
 import { createTracedApiTestApp } from '../services/create-traced-api-test-app.ts';
 
@@ -189,7 +189,17 @@ test('the installed websocket route answers a socket clock request with the inst
         rtcTopologyDelivery: { publisherStreamId: INSTALLED_HOLDER_ID },
         appClientInboxService: {
             ...input.runtime.appClientInboxService,
-            writeAuthorisedWsClientConnect: async () => Either.ofRight({ status: 'ok', result: { snapshot: createClientSnapshot('player'), event: null } })
+            writeAuthorisedWsClientConnect: async (connect) =>
+                Either.ofRight({
+                    status: 'ok',
+                    result: {
+                        snapshot: {
+                            ...createClientSnapshot('player'),
+                            activeSessions: [createActiveClientSession(connect.authSession.sessionId, connect.generationId)]
+                        },
+                        event: null
+                    }
+                })
         }
     };
     const app = createTracedApiTestApp();
@@ -231,7 +241,7 @@ test('the installed logout route closes the open socket of that session alone, w
     const [loggedOut, other] = ['session-1', 'session-2'].map((id) => {
         const socket = new TestWebSocket(`ws://${id}`);
         socket.open();
-        socketServer.registerConnection(new ConnectionContext({ id, socket }));
+        socketServer.registerConnection(new ConnectionContext({ id, socket }), 1);
         return socket;
     });
     const runtime: ApiV1RouteInstallerRuntime = {
@@ -284,7 +294,8 @@ const TICKETED_WS_OPERATIONS: ApiV1RouteInstallerOperations<ApiV1RouteInstallerR
         sessionId: 'session-1',
         clientId: 'player',
         issuedAtEpochMs: 1,
-        expiresAtEpochMs: Number.MAX_SAFE_INTEGER
+        expiresAtEpochMs: Number.MAX_SAFE_INTEGER,
+        generationVersion: 1
     }),
     readWsConnectSession: async (sessionId) => ({
         clientId: 'player',
@@ -451,6 +462,7 @@ function createInboxRuntime(): Pick<ApiV1RouteInstallerRuntime, 'appClientInboxS
         appClientInboxService: {
             writeAuthorisedWsClientConnect: rejectUnusedOperation,
             enqueueAuthorisedWsClientDisconnect: rejectUnusedOperation,
+            enqueueAuthorisedWsClientConnectAbandon: rejectUnusedOperation,
             writeAuthenticatedEntryUntilCompletion: rejectUnusedOperation
         },
         groupStateInboxService: {
