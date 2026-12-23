@@ -139,7 +139,7 @@ processes and release the run database.
     it back, while B's queries and lease renewals go on. Lost-notices: B hears nothing, closes the socket within 20 s
     all the same, and C stops awaiting B within 10 s of that close. Meanwhile the session renames its principal six
     times through B, and the socket B holds must take no client-state frame (D1154). B hears no notice, so only the
-    rows B takes from the queue itself could reach that socket, and how many it takes varies from run to run (8 to 14
+    rows B takes from the queue itself could reach that socket, and how many it takes varies from run to run (2 to 14
     of the session's rows so far): the scenario reads the count from B's log (`outbox-direct-send`) and is a setup
     failure when it is zero, or when a rename did not reach C's socket while B held the other. It was red with the
     refusal switched off: the socket took 10 frames of the 10 rows B sent. Unclaimed-stale-socket: C is killed before B hears

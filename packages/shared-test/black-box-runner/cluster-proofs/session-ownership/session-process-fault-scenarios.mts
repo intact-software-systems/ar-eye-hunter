@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { assertConnectFramesArrived } from './assert-connect-frames-arrived.mts';
 import {
     computeRetirementViolations,
     computeSessionOwnershipViolations
@@ -9,8 +8,11 @@ import {
     type SessionResumeObservations
 } from './compute-session-resume-violations.mts';
 import { readSessionGeneration } from './read-session-generation.mts';
-import { resolveClientStateFramesNaming } from './resolve-client-state-frames-naming.mts';
-import { computeFrameCountsByTopic, type SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
+import {
+    computeFrameCountsByTopic,
+    resolveClientStateFramesNaming,
+    type SessionOwnershipProofSocket
+} from './session-ownership-proof-socket.mts';
 import { SESSION_RETIREMENT_BOUND_MS, type SessionOwnershipScenario } from './session-ownership-scenario.mts';
 import type { SessionOwnershipTrial } from './session-ownership-trial.mts';
 import { pauseFor, waitForOutcome } from './wait-for-outcome.mts';
@@ -91,7 +93,7 @@ async function provePausePastExpiry(trial: SessionOwnershipTrial): Promise<reado
         earlierGeneration: null,
         deadlineEpochMs: Date.now() + SESSION_RETIREMENT_BOUND_MS
     });
-    await assertConnectFramesArrived(predecessor);
+    await trial.settleConnectFrames(predecessor);
     await trial.faults.suspend('B');
     const pausedAtEpochMs = Date.now();
     const move = await moveSession(trial, parties, pausedAtEpochMs);

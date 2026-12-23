@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
-import { assertConnectFramesArrived } from './assert-connect-frames-arrived.mts';
 import {
     computeRetirementViolations,
     computeSessionOwnershipViolations
 } from './compute-session-ownership-violations.mts';
 import { readOwnClientStateSends } from './read-own-client-state-sends.mts';
-import { resolveClientStateFramesNaming } from './resolve-client-state-frames-naming.mts';
-import { computeFrameCountsByTopic, type SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
+import {
+    computeFrameCountsByTopic,
+    resolveClientStateFramesNaming,
+    type SessionOwnershipProofSocket
+} from './session-ownership-proof-socket.mts';
 import { SESSION_RETIREMENT_BOUND_MS, type SessionOwnershipScenario } from './session-ownership-scenario.mts';
 import type { SessionOwnershipTrial } from './session-ownership-trial.mts';
 import { pauseFor, waitForOutcome } from './wait-for-outcome.mts';
@@ -104,7 +106,7 @@ async function provePlannedRestart(trial: SessionOwnershipTrial): Promise<readon
 async function proveLostNotices(trial: SessionOwnershipTrial): Promise<readonly string[]> {
     await trial.faults.routeThroughDatabaseRelay('B');
     const parties = await trial.connectParties(PLACEMENT);
-    await assertConnectFramesArrived(parties.predecessor);
+    await trial.settleConnectFrames(parties.predecessor);
     trial.faults.loseNotices();
     const successor = await trial.openSocket(parties.recipient, 'C');
     const handoverAtEpochMs = trial.setHandover();
