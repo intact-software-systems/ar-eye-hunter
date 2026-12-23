@@ -10412,6 +10412,9 @@ Card G, a dead tab's message, asked on its own after the six:
   behind it.
 - As built, normal drawing, 2 runs: 0.29 and 0.28 s between sends, 0.31 and 0.30 s between arrivals at the guest, at
   3.5 turns a second. With nothing drawn, 0.101 s as before.
+- As built, on top of #1288: the host's score goes from 191 to 200 about 1.1 s before the host reloads (D1245's case).
+  With the change the guest had 200 after 0.44, 0.48 and 0.59 s. With the old wait 200 never came in two of three
+  rounds, so the match ended at 191, and took 1.39 s in the third.
 - Limit: a value with none staged after it past the boundary, a stream's last one or one the drain budget deferred, still
   waits for the round. A live value lives 1 s by default, so on such a page it usually ends `expired` and is never sent.
 - Found beside it, not changed here: a round's second ask skips a task that ran in its first and has finished since,
