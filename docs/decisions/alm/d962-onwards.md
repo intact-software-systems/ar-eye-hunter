@@ -7651,6 +7651,98 @@ option texts were the drafted options with their costs. The shortened wording sh
   maintainer in person, 2026-12-23, by a question card of the coordinating session, relayed by it, for
   the second; #1264.
 
+### D1229
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: follows from D1212, whose rules refuse the plan this entry is about.
+- Question, by the maintainer's question card, word for word: "Relic Hunters: what should the game do
+  for a hunter who chooses nothing in a round? Today the page sends the hunter's last plan again. If
+  that was a move, the room is now the one they stand in, so the move is refused every time (3 of 3
+  browser runs, 8,160 of 8,160 simulated rounds). Nobody is told: the page says "Waiting on your
+  plan", and the whole party waits until someone presses Resolve. The same happens on main today. An
+  untouched steal can also block the round when nobody is left in the room (158 of 494 simulated)."
+- Options: "Search instead (Recommended)": "Each new round starts from "search", which is always
+  allowed and already is the plan of a hunter who never touches anything. A choice made in the round
+  but not sent stays, and becomes "search" only if it is no longer possible. Page only, own small
+  pull request after #1264."; "Send nothing, tell them": "The hunter is told the choice is no longer
+  possible. The party still waits for them."; "Move to the first room": "The hunter walks to the
+  first possible room, which they did not choose."
+- Decision: "Search instead (Recommended)".
+- As built, `computeRelicGameViewModel` (`apps/relic-hunters-v1/src/game/game-view-model.ts`) names
+  one `selectedAction`: the draft while it is possible, otherwise a search. The page shows that action
+  as selected and sends that action, by hand or at the round's end. Its move and steal targets are the
+  ones the hunter is offered.
+- As built, a choice ends with the round its plan was sent for (`use-relic-turn.ts`), whatever the
+  answer: accepted, refused, failed or none. The ruling keeps only a choice that was not sent. The
+  answer cannot decide it: over the live connection a refusal comes later, as an event, and a refused
+  second copy says nothing about the first, which may have counted. Within the round the choice stays.
+- As built, a choice made after a plan that went out but is not locked is a new, unsent choice and
+  stays for the next round. A choice made while the plan is locked does not. A lock the page sees also
+  ends a choice when another tab on the same session sent the plan, or, in a tournament, another
+  session of the same hunter. Elsewhere another session is another hunter.
+- As built, pressing an action that is not possible here, such as "Escape" away from the exit, changes
+  nothing: the earlier choice stays selected, and the button says why it is not possible.
+- Kept: pressing "Move" selects the room picked on the map when it can be reached, otherwise the first
+  room; pressing "Steal" selects the first hunter. It is visible at once and open to change.
+- Measured by a script outside the repository: 500 seeded games of three hunters, played through the
+  real rules, with each hunter's plan sent by the page's own `useRelicTurn`. Hunters choosing in half
+  of the rounds: automatic plans refused 3,622 before and 0 after, plans that could not be sent 158
+  and 0, rounds left waiting 2,764 of 4,974 and 0 of 4,961. Choosing in the first round only: 4,538
+  and 0 refused, 3,032 of 4,970 and 0 of 4,970 rounds waiting.
+- Source: the maintainer in person, 2026-12-23, by a question card of the coordinating session,
+  relayed by it.
+
+### D1234
+
+- Date: 2026-12-23
+- Status: In force
+- Question: AR Eye Hunter refused a match start that was judged more than 5 s after the host's click,
+  and said nothing. How should a start that has to wait be judged, and what does the host see?
+- Facts, found by reading and by tests on `68127ebd`: a start can wait twice. A new director first asks
+  its players for the room's arena, up to 5 s (D1116 Q9): with one silent player and timers 100 ms late
+  the start was judged after 5,100 ms and refused. In a scheduled room the page then makes two server
+  calls, bounded by 10 s together: at 2.6 s each the start was refused, while the server had already
+  started the session and closed standby. A second click then started the match, with no second session
+  start.
+- Facts, what only the age stopped: a page that slept 180 s inside either wait woke as the director of the
+  same epoch and, without the age check, started the match. Leaving the room, becoming a spectator and a
+  new director epoch were stopped by the other fences. A player who left during the wait was stopped by
+  nothing before either; a match has no minimum number of players and stays open to later ones.
+- Facts, two quick clicks: they started one match but sent two session starts, and the server's refusal
+  of the second was shown as an error.
+- Decision: the age check goes, and the fences stay: the same room, the same connection, still the
+  director in the same epoch, no match in the arena. From the click until the match runs or the start is
+  refused the page shows "Starting…" with the start buttons off. A refusal shows a plain text, and the
+  buttons come back.
+- As built, a start older than 30 s is refused as "The match did not start in time. Start it again.": twice
+  the 15 s that the two waits can take on a page that is awake. The age is read from the device's clock, so
+  a clock put forward by 30 s reads as a page that slept, and the text is true for both. The age is read
+  before the server is asked, and again before the session start is sent, so a page that slept before the
+  session start was sent starts no session. The age stays on the device's wall clock: a clock on elapsed
+  time may stand still while a machine sleeps, and the match clock of D1207 must not take its place.
+- As built, there is no cancel button. An awake page waits 15 s at most: the wait for the players runs on
+  elapsed time, which a device clock set back does not lengthen, and the two server calls have 10 s
+  together. A guest host's reads of this browser's credential store are outside those 10 s. The length
+  cannot be changed meanwhile because the buttons are off.
+- As built, what ends a waiting start: a hidden tab, because the page's suspension ends its connection; and
+  New Arena, Quick Join and leaving the room. None of them takes back a session start already sent: the
+  server's session is started then, and the next click starts the match without a second one. After a
+  hidden tab the page connects again and the text says "Start it again." as soon as its buttons are on.
+- As built, the start buttons are off while the page is not connected.
+- As built, a final refusal of the session start by the server is shown in the server's words where it sends
+  them, otherwise as "the server refused it"; any other failure is "the server did not confirm it". Relic
+  Hunters shows what it showed before.
+- The schedule cannot change once the lobby is open, and a session start that names another revision than
+  the server's is refused.
+- As built, the host can start alone, as before, also when the other players left during the wait. The other
+  players see nothing until the match runs. The arena has no team setting that could change meanwhile.
+- As built, `useArenaMatchStartState` owns the state, and refusals are values with a reason. The scheduled
+  session's own refusal moved from the page's error line to the match panel. The status strip shows
+  "Starting…" too, and with the Ops drawer closed the refusal shows among the squad notices, where a click dismisses it. On a narrow or
+  touch screen the strip hides the match for players, as before, and "Starting…" is under Stats and in Ops.
+- Source: the coordinating session, 2026-12-23, under the maintainer's delegation.
+
 ### D1129
 
 - Date: 2026-12-20
