@@ -44,6 +44,8 @@ export interface RallarWsLifecycleSocketService {
 }
 
 export interface RallarWsLifecycleSocket {
+    /** False once this process stops serving: from then on every socket it closes is one its own stop closes. */
+    readonly isAcceptingConnections: boolean;
     onWebsocketCallbacksDo(id: string, callbacks: WebSocketServerCallbacks): void;
     removeWebsocketCallbackById(id: string): boolean;
 }
@@ -122,6 +124,12 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
         // Every generation's close is written, whatever other closes of its session wait: each ends only the generation
         // it names and is what releases that generation's holder record.
         if (this.pending.has(closeKey(input))) {
+            return;
+        }
+        // Its players reconnect, so a stop ends no session: the holder record stays, as a killed process leaves it, and
+        // a surviving process closes the sessions that do not come back.
+        if (!this.wsQBoxServerService.socket.isAcceptingConnections) {
+            this.release(input);
             return;
         }
         const entry: PendingClose = {

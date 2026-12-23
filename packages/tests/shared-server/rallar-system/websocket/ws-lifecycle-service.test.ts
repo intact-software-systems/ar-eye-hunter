@@ -424,6 +424,7 @@ function createLifecycleSocketService(
 ): RallarWsLifecycleSocketService {
     return {
         socket: {
+            isAcceptingConnections: true,
             onWebsocketCallbacksDo: (id, callback) => {
                 callbacks.set(id, callback);
             },
