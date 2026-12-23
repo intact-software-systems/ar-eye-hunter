@@ -1,6 +1,6 @@
 import { load } from 'js-yaml';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -32,6 +32,8 @@ interface AuthApi {
 interface RunnerStepsInput {
     readonly directory: string;
     readonly apiBaseUrl: string;
+    /** The checked-out revision's tree; this repository when absent. */
+    readonly checkout?: string;
     readonly manifestPath?: string;
     readonly agentSource?: string;
     readonly operatorPhase?: string;
@@ -148,7 +150,7 @@ async function runRunnerSteps(context: TestContext, input: RunnerStepsInput): Pr
             executable: 'bash',
             args: ['-c', step.run ?? 'exit 1'],
             options: {
-                cwd: repoRoot,
+                cwd: input.checkout ?? repoRoot,
                 env: {
                     ...environment,
                     ...(step.name === PRINCIPAL_STEP
@@ -164,6 +166,23 @@ async function runRunnerSteps(context: TestContext, input: RunnerStepsInput): Pr
         log: await readFile(path.join(input.directory, 'hetzner-operation.log'), 'utf8'),
         output
     };
+}
+
+/** A checkout from before the principals: no script that reads them, and a materializer without the option. */
+async function createOlderCheckout(context: TestContext): Promise<string> {
+    const checkout = await createDirectory(context);
+    const actions = path.join(checkout, 'scripts/hosted-rallar/actions');
+    await mkdir(actions, { recursive: true });
+    await symlink(path.join(repoRoot, 'node_modules'), path.join(checkout, 'node_modules'));
+    await writeFile(
+        path.join(actions, 'materialize-hetzner-run-manifest.mjs'),
+        `import { writeFileSync } from 'node:fs';
+        const valueOf = (name) => process.argv[process.argv.indexOf(name) + 1];
+        if (process.argv.includes('--principals')) throw new Error('Unknown option: --principals');
+        writeFileSync(valueOf('--output'), JSON.stringify({ source: valueOf('--source') }));
+        writeFileSync(valueOf('--record-output'), '{}');`
+    );
+    return checkout;
 }
 
 /** The step refuses, writes no manifest, and leaves its reason in the operation log the diagnostics read. */
@@ -226,6 +245,19 @@ describe('a hosted run whose manifest names its agents\' principals', () => {
         expect(await readdir(directory)).not.toContain('rallar-run-principals.json');
     });
 
+    it('leaves a run of an older revision, which knows no principals, as it was', async (context) => {
+        const directory = await createDirectory(context);
+        const checkout = await createOlderCheckout(context);
+        const outcome = await runRunnerSteps(context, {
+            directory,
+            checkout,
+            apiBaseUrl: '',
+            manifestPath: SMOKE_MANIFEST_PATH
+        });
+
+        expect(JSON.parse(outcome.manifestText)).toEqual({ source: SMOKE_MANIFEST_PATH });
+    });
+
     it('names the agent whose existing user has another password', async (context) => {
         const api = await startAuthApi(context);
         api.passwordByUsername.set(readWorkerUsername('controller-03'), 'another');
@@ -237,7 +269,7 @@ describe('a hosted run whose manifest names its agents\' principals', () => {
     });
 
     it('names the agent the API does not answer', async (context) => {
-        await expectRefused(context, { apiBaseUrl: 'http://127.0.0.1:1' }, 'Agent controller-02: the API gave no answer');
+        await expectRefused(context, { apiBaseUrl: 'http://127.0.0.1:1' }, 'Agent controller-02: the API gave no answer (bad port).');
     });
 
     it.for([
@@ -256,7 +288,7 @@ describe('a hosted run whose manifest names its agents\' principals', () => {
         expect(api.requests).toEqual([]);
     });
 
-    it('gives the password to the principal step alone and the API to both GitHub Free runner calls', async () => {
+    it('gives the password to the principal step and not to the materializer, and the API to both GitHub Free runner calls', async () => {
         const { steps = [] } = (await readWorkflowJobs('hetzner-distributed-recipe-runner.yml')).run;
         const principalStep = steps.find(({ name }) => name === PRINCIPAL_STEP);
         expect(principalStep?.env).toMatchObject({

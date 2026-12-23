@@ -81,7 +81,10 @@ export async function readAgentPrincipal(
         return toPrincipal(signedIn, 200, 'its user exists, but the API answered its login');
     }
     catch (error) {
-        return Either.ofLeft(`the API gave no answer (${toError(error).message}).`);
+        // `fetch` says only "fetch failed"; its cause names the refused connection or redirect.
+        const failure = toError(error);
+        const reason = failure.cause instanceof Error ? failure.cause.message : failure.message;
+        return Either.ofLeft(`the API gave no answer (${reason}).`);
     }
 }
 

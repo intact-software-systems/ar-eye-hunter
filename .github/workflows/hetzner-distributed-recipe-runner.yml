@@ -295,7 +295,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # A manifest that names no principal ends this step without a request, a file or an output.
+      # A manifest that names no principal ends this step without a request, a file or an output. The checked-out revision
+      # can be older than the script; its materializer then refuses a manifest that needs principals.
       - name: Read agent principals
         id: agent_principals
         shell: bash
@@ -309,8 +310,12 @@ jobs:
           set -euo pipefail
           operation_log="${RUNNER_TEMP}/hetzner-operation.log"
           principals_path="${RUNNER_TEMP}/rallar-run-principals.json"
+          principals_script="scripts/hosted-rallar/actions/write-hetzner-run-manifest-principals.ts"
           echo "RALLAR_OPERATION_STAGE=manifest-materialization" | tee "${operation_log}"
-          node --import tsx scripts/hosted-rallar/actions/write-hetzner-run-manifest-principals.ts \
+          if [[ ! -f "${principals_script}" ]]; then
+            exit 0
+          fi
+          node --import tsx "${principals_script}" \
             --source "${SOURCE_MANIFEST_PATH}" \
             --output "${principals_path}" \
             --agent-source "${INPUT_AGENT_SOURCE}" \
@@ -339,6 +344,10 @@ jobs:
           operation_log="${RUNNER_TEMP}/hetzner-operation.log"
           manifest_path="${RUNNER_TEMP}/rallar-distributed-manifest.json"
           record_path="${RUNNER_TEMP}/rallar-manifest-materialization.json"
+          principals_option=()
+          if [[ -n "${PRINCIPALS_PATH:-}" ]]; then
+            principals_option=(--principals "${PRINCIPALS_PATH}")
+          fi
           echo "RALLAR_OPERATION_STAGE=manifest-materialization" | tee "${operation_log}"
           node --import tsx scripts/hosted-rallar/actions/materialize-hetzner-run-manifest.mjs \
             --source "${SOURCE_MANIFEST_PATH}" \
@@ -354,7 +363,7 @@ jobs:
             --application-id "${EFFECTIVE_APPLICATION_ID}" \
             --workspace-id "${EFFECTIVE_WORKSPACE_ID}" \
             --room-id "${INPUT_ROOM_ID}" \
-            --principals "${PRINCIPALS_PATH:-}" \
+            "${principals_option[@]}" \
             --rtc-capture-mode "${INPUT_RTC_CAPTURE_MODE:-}" 2>&1 | tee -a "${operation_log}"
           printf 'manifest_path=%s\n' "${manifest_path}" >> "${GITHUB_OUTPUT}"
           printf 'record_path=%s\n' "${record_path}" >> "${GITHUB_OUTPUT}"
