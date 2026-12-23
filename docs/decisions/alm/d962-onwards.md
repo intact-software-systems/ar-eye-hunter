@@ -4628,7 +4628,10 @@ a design in its own pull request, and no write:
     generation and ends nothing of the new one. The HTTP connect writes no holder record, so the
     lost-server sweep has none to end it by either: the session stays active until a disconnect names
     its generation or it expires, by default 24 h after its last heartbeat when the request names no
-    expiry. Read from the code, not run.
+    expiry. After a logout no disconnect can come, because the HTTP disconnect needs the login: the
+    logged-out session then stays active until it expires. A test run, not kept, showed the session
+    active after the old socket's close; the rest is read from the code. No caller of the HTTP
+    connect was found in the browser package or the apps.
   - Of two tabs of one session, the one ticketed later holds the connection, whichever socket
     arrives last. Two connects can both commit, in ticket order, and the older one's socket still
     open last. On one API process that socket is refused by the same rule as the row, greater is

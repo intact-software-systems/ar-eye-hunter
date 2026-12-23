@@ -261,7 +261,6 @@ export class ClientStateInboxHandler {
         { ticketDigest, ticketIssuedAtEpochMs, ...disconnect }: ClientAuthorisedWsConnectAbandonAppInboxPayload,
         context: AppInboxMessageContext<AuthorisedWsClientMutationResult>
     ): Promise<AuthorisedWsClientMutationResult> {
-        const command = this.toAuthorisedWsDisconnectCommand(context, disconnect);
         const storedTicket = await this.dependencies.wsTickets.readStoredWsTicket(ticketDigest);
         if (
             storedTicket === null ||
@@ -271,7 +270,7 @@ export class ClientStateInboxHandler {
         }
         const completionFacts = this.dependencies.transactionWriter.readCompletionFacts(context);
         const computed = this.measureConnectAbandonComputation({
-            command,
+            command: this.toAuthorisedWsDisconnectCommand(context, disconnect),
             connection: disconnect.connection,
             storedTicket,
             completionFacts
