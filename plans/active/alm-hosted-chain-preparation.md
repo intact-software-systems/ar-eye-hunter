@@ -904,8 +904,9 @@ Without the second fix of 11.9 the trial change lost 6 deliveries in the one val
 The last row is a fault the platform already has after a kill: a relay's neighbours see its data channel close within
 0.2 s and stop sending to it, but the server is not told, so everyone behind it gets nothing until the next layout. In
 one killed run eight players got nothing for the 32 s that were left; in another the player who left had nobody behind.
-D1042 accepts a crashed relay as a 1.0 limit; the limits page prints 0.8 to 1.6 s, which was not measured with the
-player's server down.
+D1042 accepts a crashed relay as a 1.0 limit, printed as 0.8 to 1.6 s. Three runs with every server up fit that: updates
+sent up to 0.7, 1.0 and 1.1 s after the relay left were missed, two or three per player. The limits page now names the
+killed server's case beside it.
 
 The maintainer has the question with three options: state the loss as a limit, leave the removals to the lease, or let
 fault 1 kill the server instead. A follow-up in which the neighbour reports the closed peer is being tried locally.
