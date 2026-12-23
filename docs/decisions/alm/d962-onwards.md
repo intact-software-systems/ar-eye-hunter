@@ -4275,6 +4275,44 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   was not tested.
 - Source: #1224.
 
+### D1200
+
+- Date: 2026-12-23
+- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
+  overturned by the maintainer.
+- Other entries: D1177 (the page restores every room it entered), whose room store this uses. D1202
+  covers a page that stays connected and learns late that it lost its room; this entry does not.
+- Question, as the working session put it to the coordinating session: after a reconnect
+  `rooms.onChange` reported no current room, and the same room again 1.6 to 3.4 s after the reconnect.
+  AR Eye Hunter clears its match on that: the guest's match started over in 17 of 25 runs.
+- Options, word for word, in the order shown:
+  - "The platform keeps naming the room while the page is on its way back to it (my recommendation)."
+    "Apps then see "no room" only when the page has really left or was removed. It fits after D1177,
+    whose room store already knows which room the page is returning to. It changes what every app
+    hears from `rooms.onChange`, so Dropworks, Relic Hunters and Grumpy Town need a check."
+  - "The game ignores a short "no room" after a reconnect." "Only AR Eye changes. But the game cannot
+    tell this gap from being removed from the room, so it needs a waiting time, and a removed player
+    would see the old match for that long."
+  - "State it as a limit." "No code. A guest who drops for about 10 s usually loses their local match
+    state, and on `main` 2 of 10 were stuck outside."
+- Decision: the coordinating session, 2026-12-23, "decided by the orchestrator under the maintainer's
+  delegation: option 1, the page keeps naming the room it is a member of while it returns to it;
+  removal, archive, delete, refusal and logout say "no room" at once; while the server keeps failing
+  the room stays named and `onPresenceRestore` says retrying".
+- The rule: the selected room is also current while the page has entered it and not left it, the room is
+  active, and the snapshot the page holds lists the player as an active member. Before, the snapshot had
+  to list the page's own session, which the server drops with the connection. The page still names no
+  other room in its place.
+- What it costs: while the server keeps failing, a page names a room it has no presence in.
+- Relic Hunters takes about a second longer after a long outage (25 s), and that is accepted (the
+  coordinating session under delegation, 2026-12-23): "Submit Plan" could be pressed 3.0 to 3.7 s after
+  the connection opened, against 2.2 to 2.5 s before, 3 runs each. The game checks its current expedition
+  before it enters a room (`change-relic-room.ts`); the moment without a room had skipped that check.
+- Code and tests: `rooms/room-state-store.ts` in `packages/shared-web/browser`;
+  `room-state-store-current-room.test.ts` and `entry/entered-rooms-restore.test.ts`.
+- Source: the coordinating session's message of 2026-12-23 04:04 UTC. The browser figures are in the
+  pull request.
+
 ### D1102
 
 - Date: 2026-12-09

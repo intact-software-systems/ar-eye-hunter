@@ -535,6 +535,15 @@ and the stated limits.
 
 `rooms.current()` returns the current room snapshot.
 
+After a dropped connection the page keeps naming its selected room while it returns to
+it, so an app does not hear "no room" and then the same room again (D1200,
+[`docs/decisions/alm/d962-onwards.md`](decisions/alm/d962-onwards.md#d1200)). This page's own session
+is missing from the snapshot meanwhile: `rooms.current()` says which room the player is
+in, and `rooms.onPresenceRestore` whether the page is back in it. If the return keeps
+failing, the room stays named for as long as the page holds its snapshot, 60 s after the last
+one. A room the player left or was removed from, one that is archived or deleted, a return the server
+answers with `ended`, and a logout read as no room as soon as the page knows.
+
 `rooms.onChange(listener, options?)` subscribes to derived room state.
 
 `rooms.onPresenceRestore(listener)` hears how each restore of this page's presence

@@ -14,6 +14,7 @@ import { toAuthSessionKey } from '../auth/to-auth-session-key.ts';
 import type { StateCacheChangeListener } from '../state-cache/browser-state-cache-lifecycle.ts';
 import type { RallarStateCacheReadPort } from '../state-cache/rallar-state-store.ts';
 import { EnteredRooms } from './entry/entered-rooms.ts';
+import { isActiveMember } from './entry/presence-reconnect.ts';
 import type { RallarRoomState } from './rallar-room-contracts.ts';
 import {
     toRallarRoomState,
@@ -154,7 +155,8 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         if (
             currentRoomSnapshot &&
             isGroupActive(currentRoomSnapshot) &&
-            isSessionInGroup(currentRoomSnapshot, session.sessionId)
+            (isSessionInGroup(currentRoomSnapshot, session.sessionId) ||
+                this.isReturningTo(currentRoomSnapshot, session))
         ) {
             return currentRoomSnapshot.group;
         }
@@ -231,6 +233,13 @@ export class RoomStateStore implements RallarRoomStateStorePort {
     private returningRoom(): GroupRef | undefined {
         const selected = this.selectedRoom();
         return selected && this.isEntered(selected) ? selected : undefined;
+    }
+
+    /** The server drops the page's presence while its socket is away; the player is still a member of the room. */
+    private isReturningTo(snapshot: GroupSnapshot, session: AuthSession): boolean {
+        const returningRoom = this.returningRoom();
+        return returningRoom !== undefined && isSameGroupRef(snapshot.group, returningRoom) &&
+            isActiveMember(snapshot, session);
     }
 
     enteredRooms(): readonly GroupRef[] {

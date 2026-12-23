@@ -1651,3 +1651,21 @@ and it has no status list.
   `online-host-loss.spec.ts` also misses its 14.5 s limit for a new host on this
   machine: 3 of 8 runs on `main`, 2 of 8 with #1263, mean 14.2 and 14.0 s. No CI
   job runs it.
+- A room that lapses from the browser's cache is never reported. `rooms.state()`
+  reads as no room 60 s after the last snapshot (`BROWSER_STATE_CACHE_TTL_MS`),
+  and `rooms.onChange` says nothing until another cache change emits: on `main`
+  an archived room was gone from `state()` at 60.0 s and from `onChange` at
+  72.4 s; after an API restart that ended the page's connection, `onChange` said
+  nothing in the 70 s watched (4 runs, 2026-12-23). The browser caches set no
+  `deleteExpiredIntervalMs` (`initialise-browser-cache-repositories.ts`); the
+  server's do. D1202's trial tries that setting, game by game.
+- AR Eye Hunter holds a guest's shots for some seconds after a reconnect,
+  because the director's state still counts as stale
+  (`use-arena-combat-actions.ts`, `!director.isFresh`). Two runs with D1200:
+  shots at 2.4 and 6.2 to 6.7 s were dropped, the one at 9.9 s was sent; without
+  it, 7.0 s dropped and 10.0 s sent (2026-12-23). The test tries a shot about
+  every 3.5 s. The cause was not looked for.
+- Relic Hunters reads its expedition's snapshot before it re-enters the same
+  room, and decides nothing from it there (`changeFromCheckedRoom` in
+  `change-relic-room.ts`). It is part of the about one second longer that D1200
+  states after a 25 s outage. What leaving it out would save is not measured.

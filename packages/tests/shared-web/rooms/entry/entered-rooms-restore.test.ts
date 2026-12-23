@@ -19,6 +19,7 @@ import {
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
+import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { requireRecord } from '@shared/api/exact-object-decoding.ts';
 import type { GroupPresenceSession, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { GroupMove } from '@shared/api/mutation/group-move.ts';
@@ -186,6 +187,30 @@ describe('the rooms a page returns to when its socket is replaced', { timeout: 2
         await expectRestored(server, page, ['b']);
     });
 
+    it('names the room, and keeps it as the one a reload enters, for as long as the return takes', async () => {
+        const page = await openPage(server);
+        const entry = createRoomEntry(page);
+        onTestFinished(() => entry.stop());
+        entry.start();
+        await page.rooms.join('a', { scope });
+        expect(entry.getState().status).toBe('entered');
+        const named = new Set<string | undefined>();
+        onTestFinished(page.rooms.onChange((state) => void named.add(state.currentRoomRef?.groupId)));
+        server.fail('a', 503);
+
+        server.dropSocket();
+        await publishRoomSnapshots([server.snapshot('a')]);
+        await settle();
+        server.reopenSocket();
+        await vi.waitFor(() => expect(server.requestsSinceDrop()).toContain('GET a'));
+        server.fail('a', undefined);
+        await vi.waitFor(() => expect(server.isPresent('a')).toBe(true), 8_000);
+        await settle();
+
+        expect([...named]).toEqual(['a']);
+        expect(entry.getState()).toMatchObject({ status: 'entered', destination: { roomRef: { groupId: 'a' } } });
+    });
+
     it('leaves the selected room, not another one that came back first', async () => {
         const page = await openPage(server);
         await page.rooms.join('b', { scope });
@@ -195,7 +220,7 @@ describe('the rooms a page returns to when its socket is replaced', { timeout: 2
         server.reopenSocket();
         await vi.waitFor(() => expect(server.isPresent('b')).toBe(true), 8_000);
         expect(page.rooms.selected()?.groupId).toBe('a');
-        expect(page.rooms.current()).toBeUndefined();
+        expect(page.rooms.current()?.group.groupId).toBe('a');
         server.fail('a', undefined);
         await page.rooms.leave();
         expect([server.isMember('a'), server.isMember('b')]).toEqual([false, true]);
@@ -444,6 +469,20 @@ async function expectRestored(server: RoomServer, page: RallarFacade, rooms: rea
     stop();
     expect([...restored].sort()).toEqual([...rooms].sort());
     expect(server.presentRooms()).toEqual([...rooms].sort());
+}
+
+function createRoomEntry(page: RallarFacade): RallarRoomEntry {
+    const saved = new Map<string, string>();
+    return new RallarRoomEntry({
+        auth: { session: () => page.session(), onChange: (listener, options) => page.auth.onChange(listener, options) },
+        rooms: page.rooms,
+        storage: {
+            getItem: (key) => saved.get(key) ?? null,
+            setItem: (key, value) => void saved.set(key, value),
+            removeItem: (key) => void saved.delete(key)
+        },
+        location: { read: () => 'https://game.test/', replace: () => {}, onChange: () => () => {} }
+    }, { scope });
 }
 
 async function settle(): Promise<void> {
