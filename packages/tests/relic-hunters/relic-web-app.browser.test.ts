@@ -566,7 +566,7 @@ it('lets scene clue prompts prime the normal turn-based search action', async ()
     expect(container.textContent).toContain('Look for relics in this room');
 });
 
-it('asks the browser AI companion for a legal planning suggestion and sends it to the hunter\'s own sessions in the room', async () => {
+it('asks the browser AI companion for a legal planning suggestion and sends it to no one', async () => {
     const snapshot = snapshotWithPlayers(1, 'planning');
     writeSession(session());
     rallarMock.roomState = roomState(1);
@@ -580,15 +580,7 @@ it('asks the browser AI companion for a legal planning suggestion and sends it t
 
     await waitFor(() => container.textContent?.includes('Suggestion ready') === true);
     expect(container.textContent).toContain('Move toward Hallway');
-    expect(rallarMock.wsSend).toHaveBeenCalledWith(
-        expect.objectContaining({
-            topicId: 'room.relic.ai.planning',
-            typeId: 'relic.ai.planning-proposal.v1',
-            roomId: 'room-1',
-            scope: 'principal',
-            principalId: 'client-1'
-        })
-    );
+    expect(sentPlanningProposals()).toEqual([]);
 });
 
 it('asks the server\'s planning companion first and treats its suggestion as the local one', async () => {
@@ -610,9 +602,8 @@ it('asks the server\'s planning companion first and treats its suggestion as the
     expect(container.textContent).not.toContain('Move toward Hallway');
     expect(rallarMock.planningRequests).toHaveLength(1);
     expect(rallarMock.planningRequests[0]).not.toHaveProperty('signal');
-    expect(sentPlanningProposals()).toEqual([expect.objectContaining({
-        payload: expect.objectContaining({ value: expect.objectContaining({ headline: SERVER_SUGGESTION.headline }) })
-    })]);
+    // interaction: the server shows the suggestion to the hunter's other sessions; the page sends none.
+    expect(sentPlanningProposals()).toEqual([]);
     await waitFor(() => aiPrimeButton() !== undefined);
     await act(async () => {
         aiPrimeButton()?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -637,7 +628,7 @@ it('answers with the local companion when the server\'s planning reply times out
     await waitFor(() => container.textContent?.includes('Suggestion ready') === true);
     expect(rallarMock.planningRequests).toHaveLength(1);
     expect(container.textContent).toContain('Move toward Hallway');
-    expect(sentPlanningProposals()).toHaveLength(1);
+    expect(sentPlanningProposals()).toEqual([]);
 });
 
 it('publishes nothing and runs no local companion for an ask cancelled while it awaits the server', async () => {
@@ -661,7 +652,7 @@ it('publishes nothing and runs no local companion for an ask cancelled while it 
     await flushBrowserEffects();
 
     expect(sentPlanningProposals()).toEqual([]);
-    // interaction: cancellation must suppress the local provider and its fallback publication.
+    // interaction: cancellation must suppress the local provider.
     expect(rallarMock.localGenerateJson).not.toHaveBeenCalled();
 });
 
@@ -694,7 +685,7 @@ it.each([
     await flushBrowserEffects();
 
     expect(sentPlanningProposals()).toEqual([]);
-    // interaction: cancellation must suppress the local provider and its fallback publication.
+    // interaction: cancellation must suppress the local provider.
     expect(rallarMock.localGenerateJson).not.toHaveBeenCalled();
 });
 
@@ -713,7 +704,7 @@ it('without a local companion: asks the server, which alone answers', async () =
 
     await waitFor(() => container.textContent?.includes('Suggestion ready') === true);
     expect(container.textContent).toContain(SERVER_SUGGESTION.headline);
-    expect(sentPlanningProposals()).toHaveLength(1);
+    expect(sentPlanningProposals()).toEqual([]);
 });
 
 it('without a local companion: reads unavailable and publishes nothing when the server\'s reply times out', async () => {
@@ -797,6 +788,8 @@ it('renders a proposal from another of the hunter\'s own sessions where the loca
     const snapshot = snapshotWithPlayers(1, 'planning');
     writeSession(session());
     rallarMock.roomState = roomState(1);
+    rallarMock.serverPeerId = 'default-qbox-server';
+    rallarMock.answerPlanningRequest = (request) => repliedWith(request, SERVER_SUGGESTION);
     stubSnapshotFetchSequence(snapshot);
 
     await renderApp();
@@ -805,11 +798,16 @@ it('renders a proposal from another of the hunter\'s own sessions where the loca
         aiAskButton()?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     await waitFor(() => container.querySelectorAll('.relic-ai-card.local').length === 1);
-    const sent = rallarMock.wsSend.mock.calls[0]?.[0];
+    const proposal = createRallarAiJsonResult({
+        request: rallarMock.planningRequests[0]!,
+        provider: createRallarAiMockProvider({ providerId: 'relic-planning-deterministic' }),
+        value: SERVER_SUGGESTION,
+        generationId: 'sibling-generation-1'
+    });
     await act(async () => {
         rallarMock.wsAiMessageHandler?.({
-            payload: { ...sent.payload, generationId: 'sibling-generation-1', dedupeKey: 'sibling-dedupe-1' },
-            senderId: 'alice-tablet-session',
+            payload: { ...proposal, dedupeKey: 'sibling-dedupe-1' },
+            senderId: 'default-qbox-server',
             roomId: 'room-1',
             raw: toOwnPrincipalProposal(),
             receivedAtEpochMs: Date.now() + 1_000
@@ -818,7 +816,7 @@ it('renders a proposal from another of the hunter\'s own sessions where the loca
 
     await waitFor(() => container.querySelectorAll('.relic-ai-card.local').length === 0);
     expect(container.querySelectorAll('.relic-ai-card')).toHaveLength(1);
-    expect(container.querySelector('.relic-ai-card-head')?.textContent).toContain('alice-ta');
+    expect(container.querySelector('.relic-ai-card-head')?.textContent).toContain('Alice');
     expect(container.querySelectorAll('.relic-ai-prime')).toHaveLength(0);
     expect(container.textContent).not.toContain('Party Notes');
 });
@@ -1285,7 +1283,7 @@ function toOwnPrincipalProposal() {
     return newALPrincipalBroadcastMessage(
         {
             createdAtEpochMs: Date.now(),
-            senderId: 'alice-tablet-session',
+            senderId: 'default-qbox-server',
             route: newALRoute('room.relic.ai.planning', 'room-1', 'sibling-generation-1'),
             target: { groupRef: { ...scope, groupId: 'room-1' }, principalRef: { ...scope, principalId: 'client-1' } },
             typeId: 'relic.ai.planning-proposal.v1',

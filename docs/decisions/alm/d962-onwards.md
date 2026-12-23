@@ -6090,7 +6090,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1161
 
 - Date: 2026-12-22
-- Status: In force; confirmed by D1175
+- Status: In force; confirmed by D1175, D1218
 - Other entries: amends D1126 (its limits 1 and 2).
 - Question: "When someone joins a room, messages sent in the next second or so can be lost for that
   person. Should this be fixed for ALM 1.0?", with the figures of #1245.
@@ -6145,7 +6145,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1175
 
 - Date: 2026-12-22
-- Status: In force
+- Status: In force; confirmed by D1215
 - Other entries: confirms D1161, put again with its figures corrected.
 - Question: "I gave you a wrong figure when you chose "Fix the relay now" for late joiners. What
   should happen with the case that fix leaves out? The case left out is the "two-step" one: a player
@@ -6170,6 +6170,93 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/shared/multicast/rtc-relay-late-placed-child-receiver-repair.test.ts`.
 - Source: the maintainer in person, 2026-12-22, by a question card of the coordinating session,
   relayed by it; #1245.
+
+### D1215
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: confirms D1175, whose design it rules on. D686 stays unchanged.
+- Question: "In larger groups, players pass messages on to each other. If a player joins late or moves
+  to a new place two steps down that chain, they can miss a message. In the test, that was 10 of 5,879
+  messages (0.17%). Over plain rtc the sender is told. With the WebSocket fallback nothing was lost;
+  those messages arrived 8 to 9.6 seconds late. What should happen for 1.0?"
+- Options:
+  - "State it as a limit (Recommended)": "Nothing is built. The loss is small, the sender knows about
+    it, and the fallback delivers. It goes on the page of known limits."
+  - "A: send again to the next player": "The relay sends the message again to a neighbour that already
+    confirmed it, so it gets passed on. In the test 3 of 5,861 were still lost; the test was too small
+    to prove the gain. Changes the earlier decision D686. No extra traffic seen."
+  - "B: replay to newly placed players": "Each relay keeps the last 10 seconds and sends them to
+    players newly placed below it. In the test 3 of 5,974 were still lost; also not proven. About 6%
+    more confirmation messages. D686 stays."
+  - "A or B, plus the cleanup fix": "Also closes a second gap that caused most of the remaining losses:
+    relays forget messages after 60 seconds. Probably the most complete option, but not measured.
+    Copies are kept about 60 seconds longer."
+- Decision: "State it as a limit (Recommended)". No product code; the entry on the limits page is a
+  stated limit for 1.0.
+- Reason, as the chosen option gives it: "The loss is small, the sender knows about it, and the
+  fallback delivers."
+- Not covered by the answer: D1126's limits 3 and 4; an origin's resend after a relay's 60 s sweep
+  released its copy; and the two rarer placements on the limits page (a member that lost its first
+  copy and moves below a former sibling, and a relay without a row under another new parent). D1218
+  rules on them.
+- What was measured, for whoever takes it up again: 24 browser runs of 90 s, 8 for each arm, 7
+  pages, a join or leave about every 6.5 s, in-memory API, nothing injected. Counts are
+  message-and-recipient pairs. Plain `rtc`, two-step misses: 10 of 5,879 today, 3 of 5,861 with A, 3
+  of 5,974 with B; the chance of such a drop with no real effect is 0.09 and 0.11 (one-sided), so
+  neither gain is shown. Late over WS on the fallback: 11, 4 and 2; lost there: none. Pairs whose
+  member or sender left around the send, about 30 %, are left out by one rule for all arms; joins
+  are not.
+  - A resends to a confirmed child whose subtree holds an unconfirmed recipient: inbound duplicate
+    admission, the RTC multicast manager and the outbound end guard. It needs D686 amended.
+  - B keeps received messages for 10 s in the RTC receive service and admits one again when the layout
+    places a member below the relay. It must check the copy's publication proof.
+  - The sweep was behind 2 of the 3 misses left with A and 2 of the 3 with B. A sweep fix needs a clock
+    in `evict-terminal-volatile-inbound-messages.ts` and an arrival time on the stored row; it was not
+    built.
+  - Neither shape, nor the sweep fix, writes to the server's database.
+- Code and tests: none of its own; the case stays pinned in
+  `packages/tests/shared/multicast/rtc-relay-late-placed-child-receiver-repair.test.ts`.
+- Source: the maintainer in person, 2026-12-23, by a question card of the coordinating session, relayed
+  by it; #1267, whose description holds the full figures.
+
+### D1218
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: confirms D1126 (its limits 3 and 4) and D1161 (what it found and left). D686 stays
+  unchanged. Puts again, for D1126's limits 3 and 4, the question D1160 left until they had been run.
+- Question: "Four more rare ways to miss a message passed on by other players remain. Over plain rtc the
+  sender is told after about 8 seconds; the WebSocket fallback delivers about 8 seconds late. Only one
+  was seen without faults added on purpose: 7 of 5,879 messages (0.12%), when the relay had already
+  cleared its copy after 60 seconds. Two others showed up only in tests that break something on purpose
+  (5 of 5 each), and the fourth never in a browser. Not measured: larger rooms, phones and real networks.
+  What should happen for 1.0?"
+- Options:
+  - "State all four as limits (Recommended)": "Nothing is built. The same reasoning as for the relay gap
+    you just accepted, and the rate is lower."
+  - "Fix the cleared copy only": "Relays keep a copy until the sender's last resend can have arrived. Only
+    in browser memory. Measured before and after first; effect and memory use aren't known yet. The other
+    three become limits."
+  - "Fix one more as well": "In addition, a resend that goes to an old and a new neighbour together is no
+    longer refused as a whole. Looks small in the code, but isn't built, and no natural case has been
+    seen."
+- Decision: "State all four as limits (Recommended)". No product code. The four entries on the limits page
+  are stated limits for 1.0:
+  1. An origin's resend after a relay's 60 s sweep released its copy.
+  2. D1126's limit 3: a relay past its own receipt's end sends one copy and never retries it.
+  3. D1126's limit 4: a resend to an already served child and a newly placed session together is refused
+     whole.
+  4. The two rarer placements, one entry: a member that lost its first copy and moves below a former
+     sibling, and a relay without a row under another new parent.
+- Reason, as the chosen option gives it: "The same reasoning as for the relay gap you just accepted, and the
+  rate is lower." That gap is D1215's.
+- What was measured: the 7 of 5,879 are message-and-recipient pairs of D1215's runs, 1 of them also a
+  two-step miss. Limits 3 and 4 missed 5 of 5 over plain `rtc` with frames dropped or delayed on purpose
+  (#1245). The fourth is pinned by a mesh test and a unit test.
+- Code and tests: none of its own; the entries on the limits page name the tests that pin each case.
+- Source: the maintainer in person, 2026-12-23, by a question card of the coordinating session, relayed by
+  it; #1267.
 
 ### D1119
 
@@ -7006,7 +7093,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1126
 
 - Date: 2026-12-19
-- Status: In force; amended by D1161
+- Status: In force; amended by D1161; confirmed by D1218
 - Other entries: amends D25, D686, D1118; confirms D706.
 - Question: three questions from #1210, the faults #1207 (D1118) left behind relays. First, put to
   the maintainer: under a `hop` or `subtree` receipt, a recipient behind a relay gets no gap
@@ -7704,6 +7791,95 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; #1221.
 
+### D1155
+
+- Date: 2026-12-22
+- Status: In force
+- Question: as the coordinating session put it on a question card: "How should Grumpy Town's
+  timing-sensitive browser tests run on test machines without a graphics card?"
+- Options, word for word, in the order shown:
+  - "Coarser picture in tests (Recommended)": "The test run draws at a lower resolution; game rules,
+    network and time limits stay the same. Runs on today's machines. The full-quality picture is then
+    not tested for speed there."
+  - "Only with a graphics card": "Keeps the real picture, but today's test machines have no card, so
+    these tests would not guard pull requests until such a machine is set up."
+  - "Longer time limits": "Keeps the real picture on today's machines, but a real slowdown in the game
+    would then be noticed later or not at all."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Coarser picture in tests
+  (Recommended)". The Playwright run builds in Vite mode `coarse-picture`, which sets the picture's
+  scale and nothing else, into `dist-coarse-picture`; deployment builds and publishes `dist`.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `apps/grumpy-town/playwright.config.ts`, `apps/grumpy-town/vite.config.ts`,
+  `apps/grumpy-town/src/practice-scene.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1244.
+
+### D1156
+
+- Date: 2026-12-22
+- Status: In force
+- Question: as the coordinating session put it on a question card: "When a Grumpy Town host loses the
+  connection for a moment, must that same player get the host role back?"
+- Options, word for word, in the order shown:
+  - "Any host, same match (Recommended)": "What matters is that the match continues; either the
+    returning host or another player may run it. No game change, the test is corrected to check that
+    the match goes on."
+  - "Reserve the role longer": "The same host nearly always returns, for example with a 2-second
+    reservation. When the host is really gone, everyone waits that much longer for a new one."
+  - "Make return faster": "Keeps the 0.5-second rule and the test, and speeds up how quickly presence
+    comes back. This is platform work, its effort is not measured, and it may not get below 0.5
+    seconds."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Any host, same match
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `tests/playwright/grumpy-town/online-match.spec.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1244, which measured presence back 0.64 to 1.46 s after a drop.
+
+### D1164
+
+- Date: 2026-12-22
+- Status: In force
+- Question: as the coordinating session put it on a question card: "In Grumpy Town, should other
+  players be able to start a match if the owner leaves before ever starting one?"
+- Options, word for word, in the order shown:
+  - "Keep the rule (Recommended)": "Only an organizer opens a room for the first time. No game change.
+    The guest's message is made clearer: that an organizer must start the first match."
+  - "Let guests start": "If the owner is gone for a while, the next player may start the first match.
+    Changes who may take control of a room, including private ones, so it needs its own design and
+    tests."
+  - "Keep it, change nothing": "Rule and message stay as they are; the test already matches."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Keep the rule
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `apps/grumpy-town/src/match/town-host-policy.ts`,
+  `packages/tests/grumpy-town/town-presence.test.ts`,
+  `tests/playwright/grumpy-town/online-responsiveness.spec.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1244.
+
+### D1188
+
+- Date: 2026-12-23
+- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
+  overturned by the maintainer.
+- Question, as the working session put it to the coordinating session: "One Grumpy Town test checks
+  that other players move smoothly between confirmed game states. It also needs 4 confirmations within
+  1.5 seconds, which this slow test machine sometimes misses although the movement is smooth. What
+  should the test do?"
+- Options, word for word, in the order shown:
+  - "Watch until 4 confirmations (Recommended)": "The smoothness check stays the same. The test no
+    longer checks how fast confirmations come."
+  - "Keep 1.5 seconds": "The test also guards the speed of confirmations, and fails now and then on
+    slow machines: 1 of 5 here."
+- Decision: the coordinating session, 2026-12-23, "decided by me under delegation tonight (not the
+  maintainer's own answer [...])": option 1, with a bound: "fail if 4 confirmations do not come within
+  10 s, and print how long they took, so a stall still turns red and the speed stays visible".
+- Reason, as given: "the smoothness is what the case measures, and movement was smooth (88 of 89
+  frames) in the failed run".
+- Code and tests: `tests/playwright/grumpy-town/online-responsiveness.spec.ts`.
+- Source: the coordinating session's message of 2026-12-23 to the working session; #1244.
+
 ### D1134
 
 - Date: 2026-12-21
@@ -8327,6 +8503,27 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it.
 
+### D1203
+
+- Date: 2026-12-23
+- Status: In force
+- Question: the rule that selects distributed validation on a `main` push, and with it the server's
+  rollout, names the folders `websocket/router` and `websocket/targets`, but no file in them was
+  ever selected. Should that be corrected? (A summary, not a card's own words.)
+- Options: not recorded.
+- Decision: the coordinating session, 2026-12-23, under the maintainer's delegation: "fix exactly
+  that (the two folders move to the isWithin list), red test first with one file of each folder, no
+  other widening." Whether every server change should select a rollout stays open in
+  `plans/backlog.md`.
+- Reason: the two entries were compared with a file's name, which holds no folder. The push of #1261
+  changed both folders and was skipped.
+- Effect, measured on the last 60 commits of `main` at 4d15cfb08: the old rule selects 30, the
+  corrected one 31; the one more is #1261. A selected push updates the hosted server and runs its
+  five recipes.
+- Code and tests: `scripts/hosted-rallar/distributed-validation-risk/distributed-validation-risk.mjs`;
+  `packages/tests/repo/distributed-validation-risk/distributed-validation-risk.test.ts`.
+- Source: a message of the coordinating session, 2026-12-23.
+
 ### D1147
 
 - Date: 2026-12-22
@@ -8671,6 +8868,37 @@ option texts were the drafted options with their costs. The shortened wording sh
   `tests/playwright/relic-hunters/full-stack-continuity.spec.ts`.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it.
+
+### D1198
+
+- Date: 2026-12-23
+- Status: In force; decided by the orchestrating session under the maintainer's delegation; the
+  maintainer can change it
+- Other entries: D162 (the suggestion rides a principal broadcast; stands, this entry says who sends
+  it), D1153 (how a live message reaches another server instance).
+- Question, worded by the implementing session: D162 says that the asking hunter's sessions receive
+  their own planning suggestion. The page tried to send it, and its own check against the server's
+  topics refused every one ("The WS server carries no such topic"), so no other session ever showed it.
+  Who shall send it?
+- Alternatives, as the orchestrating session named them:
+  - The server sends it to all sessions of the asking hunter's account.
+  - "the page sends it": rejected, "a write outside AppInbox, and a hunter could send another a
+    suggestion".
+  - "delete it": rejected, "D162 stands".
+- Decision: the orchestrating session, 2026-12-23: the first. The maintainer did not see this question.
+- As built: live only and not stored; the asking session is left out, since it has the reply; nothing is
+  shown when the reply could not be queued; the other session names the hunter, not the server. A
+  suggestion made by a development build's local provider stays in the page that asked.
+- Database writes: the suggestion adds none. The server's reply to the asking session goes through the
+  outbox and writes a `resource_inbox` row, as before this decision; that is unchanged.
+- Evidence, local, headless Chromium: two Relic servers on one PostgreSQL database, the asking session on
+  the first, the hunter's second session and another hunter on the second. In 4 of 4 runs the second
+  session showed the suggestion 2.5 to 3.3 s after Ask, the other hunter received no such message, and
+  triggers on all 13 tables logged the reply's row and no row holding the suggestion's type or id.
+- Code and tests: `apps/relic-hunter-server-v1/src/relic-planning-ai-topic.ts`,
+  `apps/relic-hunter-server-v1/test/relic-planning-ai-topic.test.ts`,
+  `tests/playwright/relic-hunters/full-stack-continuity.spec.ts`.
+- Source: the orchestrating session's message of 2026-12-23, which also gave the id.
 
 ### D1160
 

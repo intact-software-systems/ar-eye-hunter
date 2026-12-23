@@ -30,15 +30,14 @@ and it has no status list.
   was skipped on 2026-12-23, and its server change went out with the next one.
   By reading the rule and running it on the tracked files, not selected:
   - in `packages/shared-server/rallar-system`: `crdt`, `auth`, `client-state`,
-    `app-inbox`, `app-outbox`, nearly all of `group-state`, and most of
-    `websocket`; also `app-data`, `queuebox` and `runtime-state` beside it;
+    `app-inbox`, `app-outbox`, nearly all of `group-state`, and `websocket`
+    outside `outbox`, `router` and `targets`; also `app-data`, `queuebox` and
+    `runtime-state` beside it;
   - in `packages/shared`: `alm`, `al-contracts`, `queuebox`, `resilience`;
   - in `apps/api-v1`: `src/composition`, `src/configuration`, `src/crdt`,
     `src/db`, `src/group-state`, `src/main.ts` and `prisma/`.
 
-  The entries `websocket/router` and `websocket/targets` never match: they are
-  compared with a file's name, which holds no folder. Open: whether a rollout
-  should depend on the test selection at all.
+  Open: whether a rollout should depend on the test selection at all.
 - One group-formation acceptance scenario remains unpinned in
   `docs/rallar-group-formation-architecture.md`: `pacing-sweep`, which needs a
   headless parallelism sweep over `maxConcurrentEdgeSetups`.
@@ -256,22 +255,26 @@ and it has no status list.
 - An RTC `receiver` or `leader` resend does not reach a session a newer layout
   places two hops below a relay, under a child that already confirmed: the relay
   passes it to nobody, and the receipt ends `receipt-exhausted` (#1245, D1161).
+  Ruled a stated limit for 1.0; D1215 keeps two measured shapes of a fix and what
+  the 60 s sweep below adds to it.
 - A resend that reaches a relay after the volatile lane's 60 s sweep released
   the message's envelope is passed to no session a newer layout placed below the
-  relay (#1245, D1161; found, not ruled).
+  relay (#1245, D1161; a stated limit, D1218).
 - A member that lost its own first copy and moves below a former sibling gets
   no resend: the relay's stored first copy names it visited (#1245, D1161;
-  found, not ruled).
+  a stated limit, D1218).
 - A relay without a row opens none on the copy of a new parent that is neither
-  the origin nor the peer it first admitted the message from (#1245, D1161).
+  the origin nor the peer it first admitted the message from (#1245, D1161;
+  a stated limit, D1218).
 - A relay that passes the origin's resend of a message its own receipt already
   ended on to a session a newer layout placed below it sends the copy only: it
   opens no receipt of its own, so it never retries toward that session itself;
-  only the origin's next resend serves it again (#1210, D1126; limits page).
+  only the origin's next resend serves it again (#1210, D1126; a stated
+  limit, D1218).
 - After a relay's own receipt ended with a child unconfirmed, the origin's
   resend that goes to that child and to a session a newer layout placed below
   the relay is refused whole, so the new session misses that resend (#1210,
-  D1126; limits page). Serving only the new session needs one of three
+  D1126; a stated limit, D1218). Serving only the new session needs one of three
   contract changes: a hop per prepared copy in `ALOutboundDispatchPlan`, the
   ended record's hops passed to the relay's planner, or one retransmission per
   hop with its own attempt identity.
