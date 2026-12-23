@@ -3,6 +3,11 @@ import { randomBytes } from 'node:crypto';
 const origin = process.env.TABLE_ORIGIN ?? 'http://127.0.0.1:5181';
 Object.assign(process.env, {
     RALLAR_API_CONFIGURATION_PROFILE: 'prod-in-memory',
+    RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON: JSON.stringify(
+        process.env.TABLE_GAME_NIGHT_API === 'false' ? {} : {
+            'rallar-table': { maximumCourts: 2, defaultCapacity: 6, maximumCapacity: 6 }
+        }
+    ),
     RALLAR_HTTP_HOSTNAME: '127.0.0.1',
     PORT: process.env.TABLE_API_PORT ?? '8080',
     RALLAR_API_BASE_URL: origin,

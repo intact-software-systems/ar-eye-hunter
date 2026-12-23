@@ -20,6 +20,7 @@
 | [RT16](#rt16) | Invite a verified opponent to a fresh table                 | In force |
 | [RT17](#rt17) | Require every seat to agree to a new game                   | In force |
 | [RT18](#rt18) | Score 9×9 Go by agreement with dispute resumption           | In force |
+| [RT19](#rt19) | Opt into guest event hosting per deployment                 | In force |
 
 ### RT1
 
@@ -302,3 +303,17 @@
   bounded its repetition search. Keeping the rules local gives the worker and referee the same deterministic replay.
 - Code and tests: `apps/rallar-table/src/go/`, `apps/rallar-table/tests/go.test.ts`, `apps/rallar-table/browser/go.spec.ts`
 - Source: [Phase 3 Go](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
+
+### RT19
+
+- Date: 2026-12-23
+- Status: In force
+- Question: How should Table host a private evening without enabling anonymous event creation on every Rallar deployment?
+- Options: Change the shared default policy or let each deployment supply its own application policy table.
+- Decision: Use the existing guest event policy decoder with a deployment override. The Table development API allows
+  six participants and two courts. The browser has a separate opt-in for showing Game Night.
+- Reason: Table creation returned 403 where the pickup example succeeded. The temporary room setting did not enable
+  guest events. An explicit setting preserves existing defaults and lets operators limit hosting independently of the UI.
+- Code and tests: `apps/rallar-table/local-api.ts`, `apps/api-v1/src/configuration/read-api-v1-configuration-environment.ts`,
+  `apps/api-v1/test/configuration/guest-event-environment.test.ts`
+- Source: [Game Night](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)

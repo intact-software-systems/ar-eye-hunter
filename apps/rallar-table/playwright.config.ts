@@ -1,5 +1,8 @@
 import { defineConfig } from '@playwright/test';
 
+// Failed invitation flows can leave private links in browser snapshots.
+process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1';
+
 const baseURL = 'http://127.0.0.1:5281';
 const upstream = 'http://127.0.0.1:18281';
 export default defineConfig({
@@ -23,5 +26,9 @@ export default defineConfig({
         command: 'npm run dev:api',
         url: upstream + '/api/config',
         env: { TABLE_ORIGIN: baseURL, TABLE_API_PORT: '18281' }
-    }, { command: 'npm run dev -- --host 127.0.0.1 --port 5281', url: baseURL, env: { TABLE_API_TARGET: upstream } }]
+    }, {
+        command: 'npm run dev -- --host 127.0.0.1 --port 5281',
+        url: baseURL,
+        env: { TABLE_API_TARGET: upstream, VITE_GAME_NIGHT: 'true' }
+    }]
 });
