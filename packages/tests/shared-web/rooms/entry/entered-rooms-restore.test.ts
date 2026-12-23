@@ -20,7 +20,7 @@ import {
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
 import { requireRecord } from '@shared/api/exact-object-decoding.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupPresenceSession, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { GroupMove } from '@shared/api/mutation/group-move.ts';
 import { defaultRepositoryManager } from '@shared/cache/defaultRepositoryManager.ts';
 import {
@@ -58,7 +58,7 @@ const MOVE: GroupMove = {
     admissionFailure: null
 };
 
-const SWITCHES: readonly Readonly<{ name: string; keepsMembership: boolean; run: (page: RallarFacade) => Promise<unknown>; }>[] = [
+const SWITCHES: readonly Readonly<{ name: string; keepsMembership: boolean; run: (page: RallarFacade) => Promise<object>; }>[] = [
     { name: 'join', keepsMembership: false, run: async (page) => await page.rooms.join('b', { scope }) },
     {
         name: 'join keeping the membership',
@@ -491,7 +491,7 @@ function answerRoom(room: ServedRoom, url: string, method: string, init: Request
         return { member: false, snapshot: withPresence(room.snapshot, undefined) };
     }
     if (method === 'PUT') {
-        return { member: true, snapshot: withPresence(room.snapshot, requireRecord(JSON.parse(String(init?.body)), 'Presence')) };
+        return { member: true, snapshot: withPresence(room.snapshot, toPresence(init)) };
     }
     if (url.includes('/disconnect/')) {
         return { ...room, snapshot: withPresence(room.snapshot, undefined) };
@@ -499,7 +499,18 @@ function answerRoom(room: ServedRoom, url: string, method: string, init: Request
     return { ...room, member: true };
 }
 
-function withPresence(snapshot: GroupSnapshot, request: Readonly<Record<string, unknown>> | undefined): GroupSnapshot {
+type PresenceEntry = Pick<GroupPresenceSession, 'generationId' | 'connectionGenerationId' | 'expiresAtEpochMs'>;
+
+function toPresence(init: RequestInit | undefined): PresenceEntry {
+    const body = requireRecord(JSON.parse(String(init?.body)), 'Presence');
+    return {
+        generationId: String(body.generationId),
+        connectionGenerationId: String(body.connectionGenerationId),
+        expiresAtEpochMs: Number(body.expiresAtEpochMs)
+    };
+}
+
+function withPresence(snapshot: GroupSnapshot, presence: PresenceEntry | undefined): GroupSnapshot {
     const others = snapshot.activeSessions.filter((row) => row.sessionId !== 'session-1');
     const [template] = createRoomSnapshot(snapshot.group.groupId, ['session-1']).activeSessions;
     const presenceRevision = snapshot.causalRevision.presenceRevision + 1;
@@ -507,13 +518,11 @@ function withPresence(snapshot: GroupSnapshot, request: Readonly<Record<string, 
         ...snapshot,
         causalRevision: { ...snapshot.causalRevision, presenceRevision },
         group: { ...snapshot.group, presenceVersion: presenceRevision },
-        onlineMemberCount: others.length + (request ? 1 : 0),
-        activeSessions: request
+        onlineMemberCount: others.length + (presence ? 1 : 0),
+        activeSessions: presence
             ? [...others, {
                 ...template,
-                generationId: String(request.generationId),
-                connectionGenerationId: String(request.connectionGenerationId),
-                expiresAtEpochMs: Number(request.expiresAtEpochMs)
+                ...presence
             }]
             : others
     };

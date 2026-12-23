@@ -72,12 +72,12 @@ export async function readRestoreSnapshot(
 }
 
 /** The server refused the request for this member, or has no such room; asking again on this socket changes nothing. */
-export function isRoomRefusal(error: unknown): boolean {
+export function isRoomRefusal(error: Error): boolean {
     return error instanceof ApiHttpError && (error.status === 403 || error.status === 404);
 }
 
 /** A refused read means the server no longer shows the room to this member. A refused write does not. */
-export function toRefusedRoom(error: unknown): undefined {
+export function toRefusedRoom(error: Error): undefined {
     if (isRoomRefusal(error)) {
         return undefined;
     }

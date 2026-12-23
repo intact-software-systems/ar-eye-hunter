@@ -127,7 +127,7 @@ export class EnteredRoomRestore {
         if (this.unconfirmed) {
             await this.confirmPresence(this.unconfirmed).catch((error) => {
                 // A refused write committed nothing, which resolves it too.
-                if (!isRoomRefusal(error)) {
+                if (!isRoomRefusal(toError(error))) {
                     throw error;
                 }
             });
@@ -271,7 +271,7 @@ export class EnteredRoomRestore {
             return outcome;
         }
         catch (error) {
-            if (error instanceof RestoredPresenceExpiredError || isRoomRefusal(error)) {
+            if (error instanceof RestoredPresenceExpiredError || isRoomRefusal(toError(error))) {
                 this.resolveWrite(reconnect);
             }
             throw error;
