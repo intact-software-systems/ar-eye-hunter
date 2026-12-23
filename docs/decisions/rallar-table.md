@@ -24,6 +24,7 @@
 | [RT20](#rt20) | Verify guest players and spectators for each round          | In force |
 | [RT21](#rt21) | Transfer the organizer role independently of play           | In force |
 | [RT22](#rt22) | Verify the evening game before switching court credentials  | In force |
+| [RT23](#rt23) | Swap the Hex opening while keeping Rallar seats fixed       | In force |
 
 ### RT1
 
@@ -370,3 +371,17 @@
 - Code and tests: `apps/rallar-table/server/event-courts.ts`, `apps/rallar-table/server/table-round.ts`,
   `apps/rallar-table/tests/game-night/battleship.test.ts`, `apps/rallar-table/browser/game-night/fleet.spec.ts`
 - Source: [Game Night](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
+
+### RT23
+
+- Date: 2026-12-23
+- Status: In force
+- Question: How should the second player take the first move in Hex?
+- Options: Exchange players’ colors or reflect the opening stone and change its color.
+- Decision: Blue may use its first action to replace the red stone at the transposed coordinate.
+  Red moves next. Both participants retain their seat and edge pair. Reapply the public move list
+  when checking a received position, including the single swap action.
+- Reason: A swap changes the board without granting a different player control of a seat. Replaying
+  the bounded list distinguishes a swapped opening from an illegal first blue move after recovery.
+- Code and tests: `apps/rallar-table/src/hex`, `apps/rallar-table/tests/hex`, `apps/rallar-table/browser/hex.spec.ts`
+- Source: [Advanced classics, Hex rules](https://github.com/intact-software-systems/ar-eye-hunter/blob/59b14c729/plans/active/rallar-table-advanced-classics.md#hex-rules-and-interaction)

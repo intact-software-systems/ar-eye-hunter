@@ -7,3 +7,4 @@ export const chessGame = { id: 'chess', version: 1 } as const;
 export const hnefataflGame = { id: 'hnefatafl', version: 1 } as const;
 export const backgammonGame = { id: 'backgammon', version: 1 } as const;
 export const mancalaGame = { id: 'mancala', version: 1 } as const;
+export const hexGame = { id: 'hex', version: 1 } as const;

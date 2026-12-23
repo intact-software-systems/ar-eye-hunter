@@ -25,9 +25,9 @@ export async function play(page: Page, path: string[]) {
     }
 }
 
-export async function readBoard(page: Page, name = 'Checkers board') {
+export async function readBoard(page: Page, name = 'Checkers board', cellCount = 64) {
     const squares = page.getByRole('group', { name }).getByRole('button');
-    await expect(squares).toHaveCount(64);
+    await expect(squares).toHaveCount(cellCount);
     return squares.evaluateAll((buttons) =>
         buttons.map((button) => button.getAttribute('aria-label')?.replace(/ available$/, '')).sort()
     );
