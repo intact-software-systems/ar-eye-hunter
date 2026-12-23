@@ -808,7 +808,8 @@ is quiet until a later server build or a new tab.
 These ship labelled preview: granted topics and subscriptions, signed receipts through relays,
 ordered subscription entry, and `hop` and `subtree` receipts (ruled 2026-11-27), and the `world`
 broadcast (ruled 2026-11-29, "Preview, both (Recommended)"; the exclusive claim asked with it was
-made a 1.0 mode the same day, "1.0 mode (Recommended)"). Ruled
+made a 1.0 mode the same day, "1.0 mode (Recommended)"), and the durability tiers `local-outbox` and
+`local-inbox` (ruled 2026-12-22, D1169 and D1170). Ruled
 2026-11-27: each is promoted one by one, when it has a consumer, hosted evidence and its open items
 closed. What preview means for
 an application is in the [developer guide](rallar-alm-guide.md#preview-capabilities).
@@ -845,6 +846,10 @@ an application is in the [developer guide](rallar-alm-guide.md#preview-capabilit
   - Applies to: `ws`, `rtc-with-ws-fallback`.
   - Removed by: Promotion: a consumer, hosted evidence, its open items closed.
   - Source: [Carrier matrix](../packages/shared-test/rallar-bb-test/docs/alm-carrier-matrix.md), row `world-broadcast`. Ruled 2026-11-29: "Preview, both (Recommended)".
+- **Preview.** The durability tiers `local-outbox` and `local-inbox` have no consumer in a game. Admitting such a send waits for a chain of IndexedDB results that the page receives only between its frames, so a page with long frames admits it late and its deadline can pass first: measured in Relic Hunters without a GPU, at about 0.4 s a frame, 6 to 12 s, against 9 to 136 ms with the scene not drawing. Not measured with a GPU. Use `local-checkpoint`, whose admission opens no IndexedDB transaction.
+  - Applies to: Every carrier; browser senders. Measured on `ws`.
+  - Removed by: Promotion: a game that needs it, the time measured with a GPU, and the reason found why most of the expired commands were never sent.
+  - Source: [D1169](decisions/alm/d962-onwards.md#d1169), [D1170](decisions/alm/d962-onwards.md#d1170). Ruled 2026-12-22: "Preview, find the cause (Recommended)", "Preview too (Recommended)".
 
 ## Closed
 
