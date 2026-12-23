@@ -104,6 +104,7 @@ export default defineConfig({
                 '**/private-room-entry.spec.ts',
                 '**/room-entry-recovery.spec.ts',
                 '**/quick-join.spec.ts',
+                '**/pickup-claim.spec.ts',
                 '**/move-together.spec.ts',
                 '**/room-moderation.spec.ts',
                 '**/scheduled-sessions.spec.ts',

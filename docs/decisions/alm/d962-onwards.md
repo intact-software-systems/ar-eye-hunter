@@ -9316,6 +9316,46 @@ Card G, a dead tab's message, asked on its own after the six:
 >     measured."
 > - Answer: "Yes, stated limit (Recommended)".
 
+### D1162
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: none.
+- Question: a real-time RTC lane of the page that accepted the data channel can hold its send buffer
+  at the high watermark for good after its first burst (found by #1235's session in AR Eye Hunter).
+  Where and when should it be fixed? The question card was relayed with its options, not with its
+  question's own words.
+- Options, word for word, in the order shown:
+  - "Own PR now (Recommended)": "New session, failing test first. Planned fix: while the channel
+    opens, keep only the newest value for each kind and drop expired ones. It must also show that a
+    burst of different kinds cannot get stuck, and test a visible browser."
+  - "Inside #1235": "Unblocks that lane directly, but puts a platform change into a pull request
+    meant for tests only."
+  - "Not now": "The affected lane stays manual, and ALM 1.0 lacks its gated game proof for exclusive
+    claims. The game keeps the fault."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Own PR now
+  (Recommended)". As built, it is two rules. A lane whose channel this page accepted opens to its
+  senders one task after the channel's own `open` event, or on its first message if that comes
+  sooner. What waited for a lane follows the lane's own rules when its wait ends: on a
+  `replace-by-key` lane a value gives way to a newer one of its key, and a send's max age counts from
+  the call, for room sends and direct sends alike.
+- Reason, as measured in the pull request that carries this entry: Chromium leaves bytes sent inside
+  the task of an accepted channel's `datachannel` and `open` events in `bufferedAmount` until a later
+  send, and a lane at its high watermark makes none. Keeping the newest value of each key does not
+  limit a burst of different keys or one large value. After that task any burst drains, so opening
+  then keeps every burst from leaving the lane stuck, without a timer that looks for a stuck lane.
+- Code and tests: `packages/shared/webrtc/qrtc-data-channel.ts`,
+  `packages/shared/resilience/timing/wait-for-next-task.ts`,
+  `packages/shared-web/browser/realtime/browser-realtime-waiting-sends.ts`,
+  `packages/shared-web/browser/realtime/browser-realtime-send-runtime.ts`,
+  `packages/shared-web/browser/realtime/browser-room-realtime-runtime.ts`,
+  `packages/tests/shared/webrtc/rtc-accepted-channel-open.test.ts`,
+  `packages/tests/shared-web/realtime/browser-realtime-waiting-sends.test.ts`,
+  `packages/tests/shared-web/realtime/browser-room-realtime-runtime.test.ts`,
+  `tests/playwright/rallar-black-box/browser-rtc-accepted-lane-burst.spec.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it.
+
 ### D1165
 
 - Date: 2026-12-22
