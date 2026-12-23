@@ -6838,7 +6838,10 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Not shown: that no run can pass the rate. The pace is the page's; a long stall followed by a fast drain could still
   bunch more than 44 frames. Neither form catches D573's fault when it is put back; its unit test does.
 - Open: in one run of the held form at burst 20 a gap's repair was itself refused, and the 61 messages behind it did not
-  arrive in the 22 s left. The coordinating session made that its own work; nothing in the platform changes here.
+  arrive in the 22 s left. The server had armed no renewal timer for that gap: a WS copy asks only for the send its
+  carrier prior names, and `computeALInboundNewlyMissingRanges` arms timers only above the highest sequence held, so
+  when seq 60 arrived first only 59 got one. The coordinating session made that its own work; nothing in the platform
+  changes here.
 - Code and tests: `scenarios/fairness/buffered-track-drains.ts`, `alm-conformance-fairness.test.ts`; the cause is in
   `alm-lane-flake-causes.json`.
 - Source: the coordinating session, 2026-12-23, on the implementing session's measurements; #1273. The id was given by

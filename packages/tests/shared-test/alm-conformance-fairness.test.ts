@@ -385,7 +385,7 @@ describe('buffered-track-drains', () => {
         // Released together, 64 frames pass the server's burst of 40, and a refused send without a receipt comes back
         // only when a later sequence shows its gap, which the last one never gets.
         const beforeLoop = sender.commands.slice(0, sender.commands.indexOf(loop));
-        const lastTypeFault = beforeLoop.findLast((command) => command.kind === 'fault.inject' && 'typeId' in command.match);
+        const lastTypeFault = beforeLoop.findLast((command) => command.kind === 'fault.inject' && 'match' in command && 'typeId' in command.match);
         expect(lastTypeFault).toMatchObject({ remaining: 0 });
         expect(pausesMs).toHaveLength(BUFFERED_COUNT);
         expect(1_000 / Math.min(...pausesMs)).toBeLessThan(WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender.sendRate.perSecond);
