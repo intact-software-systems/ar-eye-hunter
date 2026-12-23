@@ -10275,7 +10275,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - What was forced: a scratch copy of `hand-over-mid-stream`, in-memory API, three Chromium pages, one run per case. With the sender's RTC work held 12 s, or one send's WS leg held 13 s, both receivers were told `gave-up` once for each late send, refused the copies as stale and got the rest in order. The sender's handle read `expired` with a receipt (`receiver`; for the 12 s hold also `all-logical-recipients`) and `transport-accepted` without. With the work held 5 s everything arrived in order.
 - Not verified: the forced cases on PostgreSQL or a second time, a real disconnect, the `group-leader` receipt, and the artifacts of four more runs, which could not be downloaded; their fallback jobs passed. That no game sends this way was read in the code.
 - Code and tests: none changed. The [limits page](../../rallar-alm-limits.md) states it.
-- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; #1309.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; #1309. The figures and commands are in [#1298](https://github.com/intact-software-systems/ar-eye-hunter/issues/1298), item D2.
 
 ### D1241
 
