@@ -20,7 +20,9 @@ export interface CreateFullStackPageServerInput {
 
 export interface FullStackPageServer {
     readonly command: string;
-    readonly env: { readonly VITE_RALLAR_API_BASE_URL: string; };
+    readonly env: { readonly VITE_RALLAR_API_BASE_URL: string; readonly NODE_ENV?: 'production'; };
+    /** Playwright hides a server's output unless it is piped; the build prints its type errors there. */
+    readonly stdout: 'ignore' | 'pipe';
     readonly url: string;
     readonly reuseExistingServer: boolean;
     readonly timeout: number;
@@ -34,17 +36,30 @@ export function readFullStackPageBuild(env: EnvReader = process.env): FullStackP
     return build;
 }
 
-/** A server already on the port is reused for the development page only: nothing tells which build it serves. */
 export function createFullStackPageServer(input: CreateFullStackPageServerInput): FullStackPageServer {
     const run = `npm --workspace ${input.workspace} run`;
     const port = portFromBaseUrl(input.spaBaseUrl);
+    const url = input.workspace === 'rallar-black-box-headless' ? `${input.spaBaseUrl}/headless/` : input.spaBaseUrl;
+    if (input.build === 'development') {
+        return {
+            command: `cd ../.. && ${run} dev -- --port ${port} --force`,
+            env: { VITE_RALLAR_API_BASE_URL: input.apiBaseUrl },
+            stdout: 'ignore',
+            url,
+            reuseExistingServer: input.reuseExistingServer,
+            timeout: FULL_STACK_SPA_START_TIMEOUT_MS
+        };
+    }
+    // The preview reads its directory at each request, so two runs in one checkout need a directory each.
+    const outDir = `--outDir ../../tmp/full-stack-page/${port}`;
     return {
-        command: input.build === 'production'
-            ? `cd ../.. && ${run} build && ${run} preview -- --host 127.0.0.1 --strictPort --port ${port}`
-            : `cd ../.. && ${run} dev -- --port ${port} --force`,
-        env: { VITE_RALLAR_API_BASE_URL: input.apiBaseUrl },
-        url: input.workspace === 'rallar-black-box-headless' ? `${input.spaBaseUrl}/headless/` : input.spaBaseUrl,
-        reuseExistingServer: input.build === 'development' && input.reuseExistingServer,
+        command: `cd ../.. && ${run} build -- ${outDir} && ` +
+            `${run} preview -- ${outDir} --host 127.0.0.1 --strictPort --port ${port}`,
+        env: { VITE_RALLAR_API_BASE_URL: input.apiBaseUrl, NODE_ENV: 'production' },
+        stdout: 'pipe',
+        url,
+        // Nothing tells which build a server already on the port serves.
+        reuseExistingServer: false,
         timeout: FULL_STACK_SPA_START_TIMEOUT_MS
     };
 }

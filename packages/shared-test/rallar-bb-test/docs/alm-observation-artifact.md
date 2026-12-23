@@ -576,7 +576,8 @@ records what the runner was doing while the cell ran:
 Every fold reads only the events and results the control server retained for the run. The ALM lane's
 scripts set `RALLAR_BLACK_BOX_RUNTIME_RETAIN_EVENTS` and `RALLAR_BLACK_BOX_RUNTIME_RETAIN_RESULTS` to
 `unbounded`, so the server keeps the whole run; a control server started without them, or one the lane
-reused because it was already running, keeps the defaults.
+reused because it was already running, keeps the defaults. The scripts also set `RALLAR_BLACK_BOX_PAGE_BUILD=production`:
+the lane builds the black-box page and serves that build (D1196).
 
 ## Reading a red
 
@@ -585,7 +586,8 @@ reused because it was already running, keeps the defaults.
 > over an `unclassified` reading in the other regime, since a slow page or a slow outbound chain is
 > still slow regardless of whether the other reading cleared the sample floor. The `rtc` cell's two
 > regimes together are the runner's verdict. A red counts only against a green baseline of the
-> same carrier and scope whose two regimes match the red's. A red in a slow page regime, compared
+> same carrier, scope and page build whose two regimes match the red's (the lane runs the page's production build since
+> D1196, and the development build before it slowed down as its event history grew). A red in a slow page regime, compared
 > against a normal-page baseline, is a measurement of the runner, not a verdict on the change.
 > That holds even when the outbound `regime` of both runs is `normal`: the page regime exists
 > because the outbound regime scored `7add928af`'s page `normal`, whose `age-bound` storage-probe
@@ -595,7 +597,7 @@ reused because it was already running, keeps the defaults.
 > in either, leaves the cell unattributed. Re-run it once; a repeat `unclassified` is no evidence.
 
 1. Read `regime` and `pageRegime.regime` in the failing cell's file.
-2. Find the most recent green run of the same carrier and scope, and read the same two fields.
+2. Find the most recent green run of the same carrier, scope and page build, and read the same two fields.
 3. If both cells' `regime` and `pageRegime.regime` are `normal`, the red is a product regression:
    diff the two snapshots.
 4. Otherwise, if either of the red's two regimes is `slow` (in the red or in the baseline), the red

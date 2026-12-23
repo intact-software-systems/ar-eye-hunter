@@ -32,10 +32,28 @@ describe('rallar-black-box full-stack page server', () => {
     it('builds and previews the production page, and never takes a dev server already on the port for it', () => {
         const server = createFullStackPageServer({ ...input, build: 'production' });
         expect(server.command).toBe(
-            'cd ../.. && npm --workspace rallar-black-box run build && ' +
-                'npm --workspace rallar-black-box run preview -- --host 127.0.0.1 --strictPort --port 5177'
+            'cd ../.. && npm --workspace rallar-black-box run build -- --outDir ../../tmp/full-stack-page/5177 && ' +
+                'npm --workspace rallar-black-box run preview -- --outDir ../../tmp/full-stack-page/5177 ' +
+                '--host 127.0.0.1 --strictPort --port 5177'
         );
         expect(server.reuseExistingServer).toBe(false);
+    });
+
+    it('builds React for production whatever NODE_ENV the caller has, and shows why a build failed', () => {
+        const server = createFullStackPageServer({ ...input, build: 'production' });
+        expect(server.env.NODE_ENV).toBe('production');
+        expect(server.stdout).toBe('pipe');
+    });
+
+    it('gives two runs on two ports a built page each', () => {
+        const first = createFullStackPageServer({ ...input, build: 'production' });
+        const second = createFullStackPageServer({
+            ...input,
+            build: 'production',
+            spaBaseUrl: 'http://localhost:5178'
+        });
+        expect(first.command).toContain('/full-stack-page/5177 ');
+        expect(second.command).not.toContain('/full-stack-page/5177 ');
     });
 
     it('waits for the headless page at its own path', () => {
