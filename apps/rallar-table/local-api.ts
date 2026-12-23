@@ -5,7 +5,7 @@ Object.assign(process.env, {
     RALLAR_API_CONFIGURATION_PROFILE: 'prod-in-memory',
     RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON: JSON.stringify(
         process.env.TABLE_GAME_NIGHT_API === 'false' ? {} : {
-            'rallar-table': { maximumCourts: 2, defaultCapacity: 6, maximumCapacity: 6 }
+            'rallar-table': { workspaceId: 'default', maximumCourts: 2, defaultCapacity: 6, maximumCapacity: 6 }
         }
     ),
     RALLAR_HTTP_HOSTNAME: '127.0.0.1',

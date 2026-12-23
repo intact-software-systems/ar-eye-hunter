@@ -22,3 +22,12 @@ test('a deployment can opt an application into guest events with bounded courts 
 test('invalid guest event settings identify the deployment override to correct', () => {
     assert.throws(() => eventPolicies('{"club":{"maximumCourts":0}}'), /RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON/);
 });
+
+test('guest hosting can be restricted to one valid workspace without changing other applications', () => {
+    const policies = eventPolicies(JSON.stringify({ club: { workspaceId: 'league' }, pickup: {} }));
+    assert.equal(policies.club.workspaceId, 'league');
+    assert.equal(policies.pickup.workspaceId, undefined);
+    for (const workspaceId of [null, '', 'league/night', 1, ['league']]) {
+        assert.throws(() => eventPolicies(JSON.stringify({ club: { workspaceId } })), /RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON/);
+    }
+});

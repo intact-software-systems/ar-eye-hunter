@@ -44,6 +44,22 @@ Go, larger tables and private games run in memory outside player browsers. Every
 to rotate seats. Leaving ends the table. Reconnect within one minute of a dropped connection.
 No ranked play, durable saves or mixed computer and human rooms are provided.
 
+## Game Night pilot
+
+Start the local API as above and launch the browser with
+`VITE_GAME_NIGHT=true npm --workspace rallar-table run dev`. Choose **Host Game Night**,
+enter a display name and share the participant QR or copied link. Visitors choose a name
+and tap **Join**. The link admits anyone who has it, so share it privately. Keep the
+hosting browser available. **Back to library** reserves your place and lets you resume
+in that tab. The host can remove a participant or close the evening.
+
+The development API allows six people and up to two tables. Set `TABLE_GAME_NIGHT_API=false`
+when launching that API to exercise disabled hosting. Other deployments must explicitly include
+`"rallar-table":{"workspaceId":"default","defaultCapacity":6,"maximumCapacity":6,"maximumCourts":2}` in their
+complete `RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON` object and restart the API.
+This policy restricts creation to the default workspace. The front-end switch controls visibility, while
+the API controls guest creation. Use trusted HTTPS on a shared network for camera access.
+
 ## Add a game
 
 Define a stable ID and rules version in `src/games.ts` for a host-run game or `src/party/games.ts` for a server-run game. Register lazy setup, rules and friend match views in `src/catalogue.ts`. Keep the game ID

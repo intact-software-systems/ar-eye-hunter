@@ -310,7 +310,7 @@
 - Status: In force
 - Question: How should Table host a private evening without enabling anonymous event creation on every Rallar deployment?
 - Options: Change the shared default policy or let each deployment supply its own application policy table.
-- Decision: Use the existing guest event policy decoder with a deployment override. The Table development API allows
+- Decision: Use the existing guest event policy decoder with a deployment override. Limit the Table development API to the default workspace with
   six participants and two courts. The browser has a separate opt-in for showing Game Night.
 - Reason: Table creation returned 403 where the pickup example succeeded. The temporary room setting did not enable
   guest events. An explicit setting preserves existing defaults and lets operators limit hosting independently of the UI.
