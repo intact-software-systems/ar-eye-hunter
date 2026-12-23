@@ -30,8 +30,9 @@ export default defineConfig({
         timeout: 60000
     }, {
         // D1155: only the picture is coarser; game rules, network and time limits are the deployed build's.
-        command: 'npm run build -- --mode coarse-picture && ' +
-            'npm exec -- vite preview --mode coarse-picture --host 127.0.0.1 --port 5182 --strictPort',
+        // Deployment publishes `dist`, so this build goes to a folder of its own.
+        command: 'npm run build -- --mode coarse-picture --outDir dist-coarse-picture && ' +
+            'npm exec -- vite preview --outDir dist-coarse-picture --host 127.0.0.1 --port 5182 --strictPort',
         url: 'http://127.0.0.1:5182',
         env: { VITE_RALLAR_API_BASE_URL: 'http://localhost:18084' },
         reuseExistingServer: !process.env.CI
