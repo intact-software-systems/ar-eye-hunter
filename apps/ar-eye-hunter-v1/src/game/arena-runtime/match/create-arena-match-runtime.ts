@@ -31,14 +31,14 @@ export interface ArenaMatchRuntimeInput
     readonly nowMs: () => number;
     readonly acceptDirectorOutput: (message: GameRealtimeMessage, isCurrent: () => boolean) => void;
     readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
-    readonly arenaSnapshotRef: RefObject<ArenaSnapshot | undefined>;
+    readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
     /** The answers to this page's open offer, while it directs the room. */
     readonly offerAnswers: ArenaDirectorOfferAnswers;
     readonly stateRecovery: Pick<ArenaDirectorStateRecovery, 'attach' | 'observe' | 'holds' | 'waitForRelease'>;
     readonly isCurrentNetworkGeneration: (generation: number) => boolean;
     readonly roomIdRef: RefObject<string | undefined>;
     readonly setActiveEvent: Dispatch<SetStateAction<ArenaEvent | undefined>>;
-    readonly setArenaSnapshot: Dispatch<SetStateAction<ArenaSnapshot | undefined>>;
+    readonly setArenaSnapshot: (snapshot: ArenaSnapshot | undefined) => void;
     readonly setRemoteEvents: Dispatch<SetStateAction<readonly ArenaEvent[]>>;
 }
 
@@ -112,8 +112,7 @@ function acceptArenaSnapshot(input: ArenaMatchRuntimeInput, isCurrent: () => boo
         ...payload,
         players: payload.players.filter((player) => isCurrentArenaPlayerSession(player.sessionId, input.nowMs()))
     };
-    input.arenaSnapshotRef.current = snapshot;
-    input.setArenaSnapshot((previous) => isCurrent() ? snapshot : previous);
+    input.setArenaSnapshot(snapshot);
     const nowEpochMs = input.nowMs();
     input.setActiveEvent((previous) =>
         isCurrent() ? resolveArenaActiveEvent(previous, payload.activeEvent, nowEpochMs) : previous

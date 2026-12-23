@@ -53,8 +53,13 @@ processes and release the run database.
   directory and records the committed message and admitted audience.
 - `npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:auth-logout`
   runs [auth logout delivery](./cluster-proofs/api-v1-auth-logout-cluster-proof.mts#runLogoutClusterProof).
-  It writes `auth-logout-cluster-proof.json` beneath its artifact directory and
-  records the committed notice while the unrelated C socket stays open.
+  A logs the session out, and the proof requires that the session's socket on B
+  receives the committed notice and is then closed by the server with `1000` and
+  `auth-logout`, while the unrelated C socket stays open. The proof closes no
+  socket before that. It prints the two delays from the logout's `200`, to the
+  notice and to the close on B, and writes them with the committed notice and
+  the close into `auth-logout-cluster-proof.json` beneath its artifact
+  directory; it bounds neither delay below its 10 s socket timeout.
 
 - `npm run test:api-v1:black-box:postgres:view-push` runs
   [private view push and recovery](./cluster-proofs/api-v1-view-push-cluster-proof.mts).
@@ -82,17 +87,16 @@ processes and release the run database.
     each, on the one remaining socket within a bounded number of attempts; a signal sent during the handover may be
     dropped. Stale-socket and simultaneous-reconnect fail until the view exists; delayed-close passes.
   - revocation (`session-revocation-scenarios.mts`): the session is logged out on A holding one socket there, or a
-    stale socket on A and a current one on B, and keeps them open past the `auth.session.logout` frame, as a client
-    that does not cooperate would. It states the maintainer's logout ruling of 2026-12-22, "server closes, plus
-    hook" (its decision entry arrives with the logout pull request), each part a named violation: the server
-    closes each socket (1000, `auth-logout`) within the bound after its logout frame (`close`); A delivers no
-    signal after the logout's 200 (`serving-process receipt`); B delivers none after the socket's logout frame,
-    by the order of the socket's frames (`peer receipt`); a signal a logged-out socket sends after its frame is
-    not relayed (`relay after logout`). What B's socket takes between the 200 and its logout frame is the
-    ruling's stated limit, recorded as a reading. Both scenarios fail until that pull request lands. A stale
-    socket the server closed at the handover, as the ownership view will, takes no logout frame: that close is
-    recorded and the remaining sockets are judged. Once the server closes logged-out sockets, none is open to
-    send from, and `relay after logout` is recorded as not exercised.
+    stale socket on A and a current one on B, and the proof closes none of them, as a client that does not
+    cooperate would not. It states the logout ruling D1141, each part a named violation: the server closes each
+    socket (1000, `auth-logout`) within the bound, on A after the logout's 200 and without a logout frame, on B
+    after the socket's `auth.session.logout` frame (`close`); A delivers no signal after the 200
+    (`serving-process receipt`); B delivers none after the socket's logout frame, by the order of the socket's
+    frames (`peer receipt`); a signal a logged-out socket sends is not relayed (`relay after logout`). What B's
+    socket takes between the 200 and its logout frame is the ruling's stated limit, recorded as a reading. A stale
+    socket the server closed at the handover, as the ownership view will, is recorded and the remaining sockets are
+    judged. With every logged-out socket closed, none is open to send from, and `relay after logout` is recorded as
+    not exercised.
   - process faults (`session-process-fault-scenarios.mts`): process B, holding the session's socket, is paused past
     its lease and resumed, crashed and restarted, or partitioned from the database, and the session moves to C.
     Signals arrive at most once, a batch sent once the loss bound has passed arrives whole on the new socket, and

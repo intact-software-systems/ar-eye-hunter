@@ -406,7 +406,11 @@ paths:
         - $ref: '#/components/parameters/XRequestId'
       tags: [Auth]
       summary: Logout current session
-      description: Revokes the authenticated server-side auth session.
+      description: |
+        Revokes the authenticated server-side auth session and closes its
+        WebSocket with close code `1000` and reason `auth-logout`: at once on
+        the API process that answered, and after the attempt to deliver the
+        session's logout notice on any other process that holds the socket.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -7062,8 +7066,15 @@ components:
       type: object
       description: >-
         The receipts the WS server's receipt aggregation lost in this process since it started, counted in its memory
-        whether or not a receipt observer is wired. None is retried.
-      required: [droppedCounts, expiredOpenReceipts, unstoredTerminalReceipts, absentEndedHeads, abandonedEndedReceipts]
+        whether or not a receipt observer is wired. None is retried by the path that counted it; only a `failedEnds`
+        receipt can still end, by a later `end`.
+      required:
+        - droppedCounts
+        - expiredOpenReceipts
+        - unstoredTerminalReceipts
+        - absentEndedHeads
+        - abandonedEndedReceipts
+        - failedEnds
       properties:
         droppedCounts:
           type: integer
@@ -7104,6 +7115,16 @@ components:
             failed on the row's last attempt (of 20), a lease that ran out on that attempt, or a claim that ended
             non-retryable. An ended row that expires before a claim delivers it, unclaimed or between two attempts, is
             seen by no process and is not counted.
+        failedEnds:
+          type: integer
+          minimum: 0
+          description: >-
+            `end` calls of the receipt record that the receipt aggregation made and that failed, one per call, from
+            every caller in this process: the head stays as it stood, and the failure still reaches the caller. An
+            `end` that answers `conflict`, `head-absent` or `not-due` is not counted. A later `end` may still end the
+            receipt: a re-sent copy or ACK that reads the set complete, the repair planning at a retry window, or the
+            deadline work. It includes an `end` a work row started, which that row's retry may repeat, so one receipt
+            can be counted more than once.
 
     AdminOperationsAlmCapacityCounts:
       type: object

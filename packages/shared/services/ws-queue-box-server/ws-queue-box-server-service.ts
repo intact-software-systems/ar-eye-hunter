@@ -123,7 +123,7 @@ import {
 } from './ws-queue-box-server-dequeue-authority.ts';
 import { WsQueueBoxServerInboundAuthority } from './ws-queue-box-server-inbound-authority.ts';
 import { WsQueueBoxServerInboundDelivery } from './ws-queue-box-server-inbound-delivery.ts';
-import { WsQueueBoxServerLiveDelivery } from './ws-queue-box-server-live-delivery.ts';
+import { closeLoggedOutSessionSocket, WsQueueBoxServerLiveDelivery } from './ws-queue-box-server-live-delivery.ts';
 import {
     WsQueueBoxServerOutboundPlanning,
     type WsQueueBoxServerOutboundPhase,
@@ -712,6 +712,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             hasClusterPublisher: this.clusterPublication.hasPublisher(),
             admittedAudience: authority?.admittedAudience,
             admittedConnectionGenerationIds: authority?.admittedConnectionGenerationIds,
+            admittedConnections: authority?.admittedConnections,
             audienceJudged: authority?.audienceJudged === true,
             recipientScope: authority?.recipientScope,
             principalTargetId: authority?.principalTargetId,
@@ -1161,21 +1162,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             return { status: 'expired', submissionAttempted: false };
         }
         try {
-            const encoded = this.socket.encode(message);
-            if (!this.socket.connections.get(prepared.connectionId)?.isOpen) {
-                return {
-                    status: 'not-ready',
-                    submissionAttempted: false,
-                    retryAfterMs: WsQueueBoxServerService.READINESS_RETRY_AFTER_MS,
-                    reason: 'WS connection is not open before native submission'
-                };
-            }
-            if (!this.isCurrentPreparedRecipient(prepared, message, encoded)) {
-                return { status: 'no-targets', submissionAttempted: false };
-            }
-            this.socket.sendEncoded(prepared.connectionId, encoded, transport);
-            this.recordPreparedRecipientSent(message, encoded.text.length);
-            return { status: 'sent', submissionAttempted: true };
+            return this.writeRecipientFrame({ prepared, message, transport });
         }
         catch (error) {
             const runtimeError = toError(error);
@@ -1186,6 +1173,37 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             });
             throw runtimeError;
         }
+        finally {
+            if (prepared.kind === 'invalidated-session') {
+                closeLoggedOutSessionSocket(this.socket, prepared.sessionInvalidation.sessionId);
+            }
+        }
+    }
+
+    /**
+     * A socket that is not open may yet open, so its copy waits; a logged-out session's socket is closed after this
+     * attempt whatever it did (D1141), so its frame has nothing to wait for and is no target instead.
+     */
+    private writeRecipientFrame(
+        { prepared, message, transport }: Omit<WsQueueBoxServerPreparedRecipientInput, 'lifecycle'>
+    ): ALOutboundSettledSendResult {
+        const encoded = this.socket.encode(message);
+        if (
+            prepared.kind !== 'invalidated-session' && !this.socket.connections.get(prepared.connectionId)?.isOpen
+        ) {
+            return {
+                status: 'not-ready',
+                submissionAttempted: false,
+                retryAfterMs: WsQueueBoxServerService.READINESS_RETRY_AFTER_MS,
+                reason: 'WS connection is not open before native submission'
+            };
+        }
+        if (!this.isCurrentPreparedRecipient(prepared, message, encoded)) {
+            return { status: 'no-targets', submissionAttempted: false };
+        }
+        this.socket.sendEncoded(prepared.connectionId, encoded, transport);
+        this.recordPreparedRecipientSent(message, encoded.text.length);
+        return { status: 'sent', submissionAttempted: true };
     }
 
     /** A recipient whose scope, session or socket no longer takes this copy is no target, not a failed send. */
@@ -1203,7 +1221,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
         if (
             prepared.kind === 'invalidated-session' &&
             (prepared.connectionId !== prepared.sessionInvalidation.sessionId ||
-                this.socket.connections.get(prepared.connectionId)?.generationId !== prepared.generationId)
+                !this.targetResolution.isOpenSessionGeneration(prepared.connectionId, prepared.generationId))
         ) {
             return false;
         }

@@ -121,11 +121,12 @@ export function requireOptionalPersistedALStringArray(
 export function requireOptionalPersistedALUniqueStringArray(
     value: PersistedALValue | undefined,
     label: string
-): void {
+): readonly string[] | undefined {
     const strings = requireOptionalPersistedALStringArray(value, label);
     if (strings && new Set(strings).size !== strings.length) {
         throw new TypeError(`Persisted AL ${label} contains duplicates`);
     }
+    return strings;
 }
 
 function isPersistedALStringArray(value: PersistedALValue): value is readonly string[] {

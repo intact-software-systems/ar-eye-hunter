@@ -4925,6 +4925,38 @@ The question and its options, word for word as put to the maintainer:
 - Source: [PostgreSQL reproduction and recovery in #1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194#issuecomment-7863702654)
   and the maintainer's decision on [PR #1201](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201).
 
+### D1149
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1132 (the lease the handover relies on when no release arrives).
+- Question: as the coordinating session showed it on a question card: "#1229's ownership view needs a
+  notice between API processes when a session reconnects on another process. May it be a PostgreSQL
+  NOTIFY issued from the WebSocket connect path after the connect's AppInbox commit, and from the
+  predecessor when it has closed its socket? It writes no row: NOTIFY inserts, updates and deletes
+  nothing, and check:direct-writes does not see it. I still ask because it is a database statement on
+  an incoming path outside AppInbox and the rule says "database write on an incoming path". Measured
+  on PostgreSQL 16 with three API processes, 25 superseding reconnects per run. Two existing NOTIFYs
+  on incoming paths (the RTC signal relay and the live publication) are recorded nowhere; that they
+  exist is not offered as a reason."
+- Options, word for word, in the order shown:
+  - "NOTIFY only (Recommended)": "2 statements per superseding reconnect, no transaction, no row. Old
+    socket closed at median 2-3 ms, release received at median 3-4 ms (max 6-20). A lost notice is
+    covered by re-publishing the claim until answered and by the lease lapse; lost or reordered
+    notices not yet tested."
+  - "Outbox rows in AppInbox": "Claim row in the connect's AppInbox transaction, release row in the
+    disconnect mutation. 7-8 statements; closed at median 6-7 ms, release at median 45-47 ms (max
+    55-64). It still ends in a NOTIFY for the cross-process leg, as WS outbox rows do today."
+  - "Neither now": "Wait for the later slice that builds server-to-server links. The view, and the
+    stale-socket and simultaneous-reconnect proofs it turns green, wait with it."
+- Decision: the maintainer, 2026-12-22: "NOTIFY only (Recommended)". It covers the claim and release
+  notices only. Worded by the coordinating session, not said by the maintainer: lost and reordered
+  notices are tested before the view is called done.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: none. `plans/active/live-delivery.md`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1229.
+
 ### D1116
 
 - Date: 2026-12-19
@@ -7313,6 +7345,57 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; the third answer on 2026-12-22, relayed by the coordinating session; #1222.
 
+### D1140
+
+- Date: 2026-12-22
+- Status: In force
+- Question: as the coordinating session put it: "#1225 part (a), the send-time connection check: you
+  ruled its new proof field optional. A run showed that a row written by a new process and read by
+  an old one during a rolling deploy fails as corrupt (`unknown fields`), is marked non-retryable
+  and is never delivered. How should (a) handle a rolling deploy?" The earlier question it names,
+  as the coordinating session put it: "For part (a)'s new proof field: optional or required?"
+- Options: three, in the order shown. "Readers first, two steps (Recommended)": "Ship the decoder
+  that accepts the field first; the writer starts writing it in a later release. No row is lost in
+  either deploy. Costs two releases and a note in the upgrade rule." "State as a limit": "One
+  release. Rows a new process writes while old processes still run can be dropped undelivered
+  during the deploy window; written into the limits page and the upgrade rule." "Old decoders
+  ignore unknown fields": "Change the proof decoder to tolerate unknown fields. One release, but it
+  loosens a strict decoder that today treats unknown fields as corruption, for every future field
+  too." For the earlier question, two buttons, "Optional field" and "Required field", under the
+  implementing session's text: "the proof gains a field. "Optional field (Recommended)": old proofs
+  still read; a new proof read by a not-yet-upgraded process is still rejected and its row never
+  delivered (shown), so the writer side must deploy after every reader, or the limit is stated.
+  "Required field": both directions reject during a rolling deploy."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Readers first, two
+  steps (Recommended)". Not picked: "State as a limit", "Old decoders ignore unknown fields". On the
+  earlier question, the same day, the maintainer's own words: "Optional field". Worded by the
+  implementing session, not said by the maintainer: the two stored shapes that will carry the
+  field, the WS outbox producer proof and the captured outbound policy, each decode an optional
+  `admittedConnections` field, a record from a session id of the admitted audience to that
+  session's connection: `generationId`, and `generationVersion`, the client session's connect
+  counter and not group presence's connect time. The proof's digest binds the field when it is
+  present and is unchanged when it is absent. A process of this release carries a field it reads
+  from the proof into the captured policy it stores: each entry unchanged for a session its dequeue
+  re-check keeps, and no field when it keeps none of the named sessions. No part of it acts on the
+  field. The field enters through a proof only, never through an enqueue plan. No producer writes
+  the field until a later release than this one.
+- Reason, as the question or the chosen option gives it: the question's own text above, and the
+  chosen option's "No row is lost in either deploy."
+- Code and tests: `packages/shared/alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.ts`,
+  `packages/shared/alm/outbound/admission/al-outbound-admission-validation.ts`,
+  `packages/shared/alm/outbound/al-outbound-message-effects.ts`,
+  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-dequeue-authority.ts`,
+  `packages/shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts`;
+  `packages/tests/shared/alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.test.ts`,
+  `packages/tests/shared/alm/outbound-admitted-audience.test.ts`,
+  `packages/tests/shared/alm/al-outbound-pending-admission.test.ts`,
+  `packages/tests/shared/services/ws-dequeue-authority.test.ts`,
+  `packages/tests/shared-server/rallar-system/websocket/outbox/ws-outbox-provenance-dequeue.test.ts`,
+  `packages/tests/shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.test.ts`;
+  `docs/rallar-alm-upgrade-rule.md`.
+- Source: the maintainer, 2026-12-22, by two question cards of the coordinating session, relayed by
+  it; D1136 part (a).
+
 ### D1142
 
 - Date: 2026-12-22
@@ -7357,3 +7440,682 @@ option texts were the drafted options with their costs. The shortened wording sh
   prototyped and did not keep, and its runs on PostgreSQL. Those runs measured 8 writes a signal
   and a close about 6 s after the cut, where the question says 7 to 9 and about 9.5 s; the limits
   page carries the measured figures.
+
+### D1145
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D780 (the rule item 24 would have extended from dispatches to four more commits),
+  D1111 (#1200, which removed the fifth), D1129 (the pause of the browser hop-order sender path,
+  where the one measurement was taken).
+- Question: as the coordinating session put it: "Readiness plan row 5 (queue item 24: narrow the
+  sender's version fence so four outbound commits fence on their own message when they read no row
+  the sender's messages share). It was listed as merged but is not built: #1199 was inventory only;
+  #1200 removed one of the five commits; the other four still fence the sender. Building it changes
+  which fence rows commits on incoming control paths write in the approved `alm-outbound-admission`
+  store, so it needs a "writes outside AppInbox" question first. Evidence: no exit criterion names
+  it (a performance narrowing, not loss or duplication); the one measurement found the fence lost a
+  commit in 2 of 40 hold windows and is "not the mechanism of the red gap cells"; the path measured
+  is the browser sender path already paused. Not verified: what the four fenced commits cost on the
+  server today. What should happen to row 5?"
+- Options, word for word:
+  - "Not 1.0 work, state as a limit (Recommended)": "Item 24 leaves the 1.0 rows and the limits
+    page states it as a performance limit. A measurement showing the fence costing a production
+    path reopens it. Row 5 closes that way."
+  - "Measure the server cost first": "A session measures what the four fenced commits cost on the
+    server today (evidence only, no product change), then this question comes back with the
+    figure."
+  - "Prepare the doctrine question": "A session re-reads the four commits in code, fills the two
+    gaps, and the "writes outside AppInbox" question is put to you in the rule's words before any
+    code."
+  - "Leave row 5 open, unqueued".
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Not 1.0 work, state as
+  a limit (Recommended)". Item 24 leaves the readiness plan's 1.0 rows, and row 5 closes that way.
+  The message end, each ACK window, the first-hop wait's commits and a repair hint's follow-up keep
+  the sender's version fence, as `plans/backlog.md` states it; only the message end was read in
+  code. Nothing is built, so no "This writes outside AppInbox" question is put; a session that takes
+  item 24 up again puts it first, in the rule's words. What reopens it: a measurement that shows the
+  fence costing a production path.
+- Reason, as the question gives it: the question's own text above.
+- Code and tests: `packages/shared/alm/outbound/message-end/to-al-outbound-message-end-bundle.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1231.
+
+### D1148
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1141 (the logged-out socket's fix; id to verify at merge, its entry is on #1234's
+  branch), D1142 (#1236), D1136 (part (a)), D1132 (#1229's slice).
+- Question: as the coordinating session put it on a question card: "Should four findings from today
+  count toward ALM 1.0's exit? The criteria's words do not settle it: criterion 2 says "No silent
+  loss or duplication is known" in the 1.0 modes, criterion 6 says "The trust contract is written
+  and true", and "1.0 modes" names neither RTC signalling nor session sockets. The findings: (a) a
+  logged-out session's socket still receives and sends (#1234, draft, red-then-green tests); (b) a
+  relayed signal written 8 times on database loss (#1236, merged today); (c) every signal reaching 2
+  or 3 of one session's sockets (#1229's proofs, draft, no fix built, waits on #1224); (d) state
+  frames to a session's stale socket (ruled, writer not built, waits on #1224 and #1230). Nothing
+  here was re-run by the plan session; it read the pull requests."
+- Options, word for word, in the order shown:
+  - "Split: (a),(b) rows; (c),(d) limits (Recommended)": "(a) under criterion 6 and (b) under
+    criterion 2, each closed by its pull request merged ((b) already is). (c) and (d) are printed on
+    the limits page until #1224's chain lands. 1.0 waits on #1234 only."
+  - "All four are rows": ""1.0 modes" is read to include what the 1.0 carriers stand on. 1.0 waits
+    on #1234, #1229's ownership view and the stale-socket writer; (c) and (d) both stand behind
+    #1224."
+  - "None are rows": "Platform session work beside ALM 1.0. Each closes whenever its pull request
+    merges; the limits page states what is left. 1.0 could be declared with these stated only as
+    limits."
+  - "Amend the criteria": "You name signalling and session sockets in criterion 1's scope, or
+    exclude them, and the rows follow from the new wording. Tell me the wording."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Split: (a),(b) rows;
+  (c),(d) limits (Recommended)". The readiness plan gains row 19 under criterion 6 (the logged-out
+  session's socket; closed when #1234 merges) and row 20 under criterion 2 (the relayed signal
+  written again; closed by #1236, merged at `470e525`). (c) and (d) are not rows and are stated as
+  limits. No criterion's wording changes.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: none.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1231.
+
+### D1147
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D831 (the ruling "Measure first, then decide (Recommended)" this one follows),
+  D770 and D779 (the earlier record of the receipt record's direct writes; D770's `end` is ruled
+  here, its `open` is not).
+- Question: asked three times on 2026-12-22; the third asking is in force and replaces the first
+  two, which are kept below as history. As the coordinating session showed it on a question card:
+  "Receipt record's `end` (D1147, #1232), asked again because my last card offered no AppInbox option, which the registry requires. This writes outside AppInbox; it departs from "AppInbox is mandatory for every incoming database mutation". Rows: the receipt record's head row in `runtime_state_store` (open -> complete or timed-out, conditional on its revision) and one `AL_RECEIPT_ENDED` work row in `resource_inbox`, in one transaction, written by `ALReceiptRecord.end`. Seven incoming entries reach it, each run by a test: (1) a session's ACK that completes the set; (2) an outside-audience NACK; (3) a receipted data frame whose head is open and complete; (4) a re-sent copy; (5) an incoming NACK or repair control whose repair drops a session (also run on PostgreSQL); (6) a cluster notice; (7) a socket opening. In 5 to 7 the server's record of an unsent recipient enters as a server-made ACK. The store `alm-receipt-record` stays under review: the receipt's `open` has no ruling. What AppInbox would cost instead, measured on a shared 4-CPU container: 17 round trips against 7, three transactions against one, 2.5 to 4.2 times the latency (about +9 ms a message locally), 26 to 41 % of the saturation rate. Which do you choose? Your answer replaces both earlier ones."
+- Options: three, in the order shown. "Written exception, all seven (Recommended)": "An exception
+  under the under-review store lists the seven entries. Conditions as built: failed ends counted,
+  the write pinned at one transaction and 7 round trips, every entry run by a test; eight owner
+  functions make a new caller fail check:direct-writes. Not verified: 6 and 7 on PostgreSQL."
+  "Move the end behind AppInbox": "The `end` on all seven incoming entries becomes an AppInbox
+  command. Cost as measured above (17 round trips against 7, 26 to 41 % of the saturation rate). A
+  product change, built test first in #1232 or its own pull request." "Exception for 1 to 5,
+  AppInbox for 6 and 7": "The cluster notice and socket opening, whose counts are still under
+  review and which ran in memory only, end the head through AppInbox; the other five keep the
+  written exception. Cost of the split not measured."
+- Decision: the maintainer, in person, 2026-12-22, by their own pick on the card: "Written
+  exception, all seven (Recommended)". Worded by the implementing session,
+  not said by the maintainer: the receipt record's `end` on its incoming paths stays a direct
+  write, held in `docs/app-inbox-direct-write-registry.md` as the exception
+  `alm-receipt-record/ended-head` under a store that stays `under-review`, because the record's
+  `open` has no ruling of its own, as the question says. Rows: the head row in `runtime_state_store`, rewritten from open to
+  complete or timed-out on the fence of its revision, and its one `AL_RECEIPT_ENDED` work row in
+  `resource_inbox`, in the one transaction `PSqlAdmissionWorkBackend.write` opens. Incoming paths,
+  seven entries into one function, `WsQueueBoxServerReceiptAggregation.endReceipt`: an ACK that
+  reads the set complete; an outside-audience NACK that completes it; a receipted data frame whose
+  opened head is already complete; a re-sent copy that finds the head open and complete; and the
+  three the server's record of an unsent recipient enters as a server-made ACK (an incoming NACK
+  or repair control whose repair drops a session, a cluster notice, a socket opening). The socket opening has two routes: the
+  cluster bridge's held send (`sendToCapturedLocalTargets`), which every api-v1 instance with
+  pub/sub takes, and `WsQueueBoxServerService.sendHeldRow` in an instance with no cluster
+  publisher. Further entries to the same `end` are started by a queue row or a timer and are not
+  incoming. Run by a test: the deadline worker, a server publication at its dequeue, the ACK-window
+  repair of a complete head, repair work whose plan drops a session, a replayed pending admission,
+  and the server's record of an unsent recipient at a row's dequeue or at a claimed send. Read in
+  the code only: a replayed parked control, inbound or outbound, and the dequeuing instance's own
+  local send of a cluster publication. The path-list question's "13 entries" missed four of these;
+  none is incoming. Conditions, all met in #1232: a rejected `end` is
+  counted as `almReceipts.losses.failedEnds`; a PostgreSQL test pins the one transaction on the
+  fence and the 7 round trips; tests run every entry of the path list to a committed `end`, on
+  in-memory stores, and the three server-made-ACK entries also on PostgreSQL (the cluster notice and
+  both routes of the socket opening ran there after the answer, the same day); the registry
+  computes the callers of eight functions on the way to the `end`, so a new direct caller fails
+  `check:direct-writes`. The chosen option says "a new caller", which is more than the check does:
+  a caller through an interface passes, as the cluster bridge's call of
+  `WsQueueBoxServerService.writeOutsideAudience` does (a run with a second such caller passed). It ends if the write widens or if the record's count or open moves behind
+  AppInbox: those two end triggers are from the first asking's answer; the third asking names no
+  end trigger and withdraws none.
+- The counter counts more than the condition names. The condition is "a failed `end` on an
+  incoming path is counted"; `failedEnds` takes every `end` the receipt aggregation asks for that
+  rejects, so also the entries a queue row starts that pass through `endReceipt`, and one receipt
+  can be counted more than once; it does not take the deadline worker's own `end`. The
+  coordinating session told the maintainer; no objection was given, and that is not a ruling.
+- The first asking, replaced: "The receipt record's `end`, after its measurement (#1232). Option A writes outside AppInbox. It departs from the rule "AppInbox is mandatory for every incoming database mutation". Rows written: the receipt record's head row in `runtime_state_store` (open -> complete or timed-out, conditional on its revision) and one `AL_RECEIPT_ENDED` work row in `resource_inbox`, in one transaction that `PSqlAdmissionWorkBackend.write` opens. Paths: an incoming ACK that completes the set (`acceptControlMessage` -> `acceptAck` -> `endReceipt`), an outside-audience NACK that completes it (`writeOutsideAudienceNack`), a receipted data frame or re-sent copy whose head is open and complete (`writeAdmittedReceipt` -> `answerOpened` / `answerCopy`), each -> `ALReceiptRecord.end`; store `alm-receipt-record`. One more call site of `endReceipt` (service.ts:670) is not yet traced. What AppInbox would cost instead, measured on a shared 4-CPU container (not a quiet machine): 17 round trips against 7, three transactions against one, 2.5 to 4.2 times the latency (about +9 ms a message locally, +56 ms at 5 ms a round trip), 26 to 41 % of the saturation rate, two more rows kept a day per ended message; both keep up at 2, 10 and 50 messages a second and at that rate other AppInbox commands were not measurably slowed. Which do you choose?" Options: "Written exception on the transport admission path
+  (Recommended)": "The direct `end` stays, approved in the registry for exactly these rows and
+  paths, with conditions (the session's proposal): a failed `end` on an incoming path is counted
+  like the other receipt losses, a test pins the one-transaction fenced shape and its 7 round
+  trips, and it ends if the write widens or the record's count or open moves behind AppInbox. The
+  untraced call site is traced and shown to you before the registry entry is written." "Behind
+  AppInbox": "The `end` on incoming paths becomes one AppInbox command per message at the measured
+  cost. The deadline worker's `end`, the count and the open stay direct. A port, an operation
+  family and a retention rule are built in a slice of its own. Gains a retry of a failed end."
+  "Quiet-machine run first": "No ruling yet. You or a quiet host run `npm run perf:alm:receipt-end`
+  (about an hour) and the question returns with those figures. The ratios found are 2.5 to 4.2
+  times against a run-to-run spread of at most 1.35." Answer: "Written exception on the
+  transport admission path (Recommended)". Why it was replaced: it named four of the seven
+  incoming entries, and its label placed the write on the transport admission path, which the
+  store, still `under-review`, is not on.
+- A question between the first and the path list, answered on a false premise, which approves
+  nothing: the
+  session's first trace report called the `end` in `WsQueueBoxServerService.planRepairMessage` a
+  fourth incoming path, and the coordinating session asked: "Receipt record's `end` (D1147): the
+  untraced call site is a fourth incoming path, so I show it to you before the registry entry is
+  written. This writes outside AppInbox; it departs from "AppInbox is mandatory for every incoming
+  database mutation", and widens by one the path list you approved today. Rows (unchanged): the
+  receipt record's head row in `runtime_state_store` and one `AL_RECEIPT_ENDED` work row in
+  `resource_inbox`, in the same one transaction. Path: an incoming gap NACK, not-yet-in-sync NACK
+  or repair request about a room send the server relays, whose head the record counted complete
+  and no `end` has ended (`acceptControlMessage` -> `ALOutboundRepairAdmission.readRepairAuthority`
+  -> `WsQueueBoxServerService.planRepairMessage` -> `endReceipt` -> `ALReceiptRecord.end`). It is
+  the repair of a lost `end`. Ran: the frame reaches the function (9 times in the unit suites);
+  that it ends a complete open head on this entry ran in no existing test and is read from the
+  code. AppInbox cost instead: as measured for the `end` (17 round trips against 7). Do you approve
+  this path under the same exception?" Options: "Approve, pinned by a test (Recommended)": "The
+  path joins the approved list under the same conditions, and the session adds a test in which an
+  incoming repair control that finds an open complete head ends it, so the part now only read is
+  run."; "Not from the incoming entry": "The incoming repair control no longer ends the head; only
+  the queue-row entry of the same function does. A lost `end` then waits for the repair row or the
+  receipt's deadline. A product change, built test first."; "Show me the test result first".
+  Answer: "Approve, pinned by a test (Recommended)". The path does not exist as an incoming path:
+  `planRepairMessage` ends a head only when `writeRepairView` answers a view, which it does only
+  for a request whose trigger is `ack-timeout`, and only the server's own `repair-hint` work row
+  carries that trigger; a peer's control becomes a hint whose trigger is `nack` or `repair`. The
+  session's error was to read "the incoming frame reaches the function" as "it can reach the
+  `end`"; its own review found it. That branch is no incoming path, and the test the answer asked
+  for is written the right way round: an incoming control that drops nobody leaves an open
+  complete head open, and the ACK-window repair ends it.
+- The path-list asking, replaced: the tests then found that an incoming NACK or
+  repair control does end a head by another route, and a code search of every caller found two
+  more incoming entries of that route. The coordinating session asked: "Receipt record's `end` (D1147, #1232), before its registry entry: the path list you approved is short by three incoming entries. This writes outside AppInbox; it departs from "AppInbox is mandatory for every incoming database mutation". Rows (unchanged): the head row in `runtime_state_store` and one `AL_RECEIPT_ENDED` work row in `resource_inbox`, in the same one transaction. The server records a recipient it did not send to as a server-made ACK, which enters the same `acceptAck` -> `endReceipt` -> `ALReceiptRecord.end` you approved, and ends the head when that record completes the set (only when a real confirmation was counted before it). Entries not named before: (a) an incoming NACK or repair control whose repair drops a session (`readRepairAuthority` -> `planRepairMessage` -> `writeOutsideAudience`): ran, in memory and on PostgreSQL. (b) a cluster notice (`WsQueueBoxServerService.writeOutsideAudience`) and (c) a socket opening (`sendHeldRow`): ran, in memory only; you ruled both incoming on 2026-11-29 and their counts stay under review. Callers enumerated by code search: 13 entries, 7 incoming. AppInbox cost instead: as measured for the `end` (17 round trips against 7, three transactions against one). Which do you choose?" Options:
+  "Approve all three (Recommended)": "The exception lists (a), (b), (c). (b) and (c) are approved
+  for the `end` only; their counts stay under review. New callers of the three owner functions
+  fail check:direct-writes. Not verified: (b), (c) on PostgreSQL; production frequency."; "Approve
+  (a) only": "(b) and (c) are recorded in the exception as incoming entries not covered, under
+  review with their counts. The exception then stands with known uncovered entries."; "End only on
+  a session's own frame": "The server-made ACK counts but does not end the head; it ends at a
+  later ACK, a repair window or its deadline. A product change, built test first; cost of the
+  longer-open heads not measured." Answer: "Approve all three (Recommended)". Why it was replaced: none of
+  its options names AppInbox as the path, and the registry's rule is that a new incoming path
+  needs its own approval with such an option. The implementing session's review found it and the
+  coordinating session asked the third time, with all seven entries and "Move the end behind
+  AppInbox".
+- Reason, as the question gives it: the question's own text above. The measurement it rests on is
+  section 12 of `plans/active/app-inbox-direct-writes-review.md`: made on a shared 4-CPU container
+  and not on the quiet machine D831's ruling named; the first asking offered "Quiet-machine run
+  first" and the maintainer did not pick it.
+- Read, not shown by a run: what a rejected `end` stops on the three server-made-ACK entries. On a
+  cluster notice and a socket opening the live copies are sent before the record is written, so the
+  rejection loses no copy; on a repair control it stops the rest of that repair's plan. The
+  counter changed none of it: it counts and rethrows.
+- Read, not shown by a run: a `conflict` from `end` does not strictly prove another `end` won. If
+  the head expires between an `end`'s read and its commit and the same message is opened again
+  under a later deadline, the fence fails and a new head is open; that head has its own deadline
+  work row. `failedEnds` does not count it.
+- Code and tests:
+  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts`
+  (`endReceipt`), `packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts`
+  (`recordFailedEnd`), `packages/shared/api/admin-operations-types.ts`
+  (`AdminOperationsAlmReceiptLosses.failedEnds`);
+  `packages/tests/shared/services/ws-queue-box-server-receipt-losses.test.ts`,
+  `packages/tests/shared-server/integration/postgres/al-receipt-record.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-receipt-retransmission.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-receipt-record.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-ordered-repair.test.ts`,
+  `packages/tests/shared-server/integration/postgres/ws-receipt-record-cluster.test.ts`;
+  `docs/app-inbox-direct-write-registry.md` (`alm-receipt-record/ended-head`);
+  the measurement harness
+  `packages/tests/shared-server/integration/postgres/receipt-end-measurement/`
+  (`npm run perf:alm:receipt-end`).
+- Source: the maintainer in person, 2026-12-22, by four question cards of the coordinating session,
+  relayed by it; #1232.
+
+### D1152
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1135 (the first tab follows the same user's newer session), whose consequence this
+  states.
+- Question: as the coordinating session showed it on a question card: "When the same user signs in
+  again in a second tab, "Follow quietly" (D1135, #1222) makes the first tab follow to the new
+  session, so both tabs share one session and only one can be connected at a time. The other shows
+  signed in but receives nothing until the app reconnects it. You accepted one live tab per session
+  on 2026-12-05, but the limits page does not say a second login leads there. In browser runs, AR
+  Eye Hunter's default build is not affected (each tab keeps its own login); the black-box app is,
+  because it shares the login across tabs, which is also the platform's default. Other apps with
+  account login were not checked. Is that consequence intended?"
+- Options, word for word, in the order shown:
+  - "Yes, state it (Recommended)": "One sentence on the limits page, written in the limits pull
+    request that is already starting. No code change."
+  - "Yes, and tell the app": "The sentence, plus a separate pull request so the replaced tab gets a
+    signal apps already listen to. Today only the connection status and lifecycle event show it. Not
+    designed or measured."
+  - "No, keep both tabs live": "A followed tab would keep its own session instead of sharing one.
+    This changes your "Follow quietly" ruling and needs its own design and evidence first."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Yes, state it
+  (Recommended)". The limits page's entry on a tab whose connect another tab of the session replaced
+  says so, under "Delivery and repeats".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: none.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1240.
+
+### D1153
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: none. The maintainer's earlier answer of the same day, for the claim and release
+  notices of #1229 only, is recorded with that pull request.
+- Question: as the coordinating session put it on a question card: "On `main`, two incoming paths
+  already send a PostgreSQL NOTIFY outside AppInbox: the RTC signal relay (when the recipient is
+  connected to another API process) and live WebSocket publications to other processes. NOTIFY writes
+  no row. I checked: neither the direct-write registry, its check, nor the AppInbox service reference
+  mentions NOTIFY, so nothing says whether it is allowed. Today you ruled on it once, for #1229's
+  claim and release notices only ("NOTIFY only"). How should NOTIFY be treated from here?"
+- Options, word for word, in the order shown:
+  - "State the rule once (Recommended)": "Write into the AppInbox service reference that a NOTIFY
+    which writes no row is not a database write under the rule, and list the paths that use it, the
+    two existing ones included. New ones then need no ruling. Documents only, its own small pull
+    request."
+  - "Record, rule each one": "List the two existing paths in the registry as found and keep asking you
+    for every new NOTIFY on an incoming path. The check could be extended to fail on an unlisted one;
+    that cost is not measured."
+  - "Leave it": "No record. #1229's notices stand on their own ruling, and the next NOTIFY raises the
+    same question again."
+- Decision: the maintainer, 2026-12-22: "State the rule once (Recommended)". The rule and the list
+  stand in "Writes outside AppInbox" of the canonical service reference. Worded by the coordinating
+  session, not said by the maintainer: a statement that writes a row and notifies is a database write
+  for its row, and a change that adds a path adds it to the list.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `.agents/skills/rallar-code-writing/references/convergent-service-writing.md`. The
+  list was read from every caller of the notification port in `packages/shared-server` and
+  `apps/api-v1/src`; no code or test changes.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session.
+
+### D1157
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1148 (what counts toward the criteria).
+- Question: as the coordinating session showed it on a question card: "ALM 1.0's second criterion says
+  no silent loss is known in the 1.0 modes, and that every remaining item is "either closed or
+  printed in a limits page an application developer reads". The limits page in #1240 has 30 entries
+  marked "Stated; not ruled": described to developers, but never accepted by you. At least 2 of them
+  are in sections outside 1.0. Do such entries satisfy the criterion? Some are harmless, such as a
+  retry ending one try early. Others describe a message that is lost or held back, for example: an
+  unordered WebSocket send without a receipt that the server refuses for capacity is lost, with only
+  an error on the wire to show it. I read the entries' text; I have not sorted all 30."
+- Options, word for word, in the order shown:
+  - "Printed counts, except losses (Recommended)": "Being printed is enough for entries where nothing
+    is lost or stuck. Any entry that says a 1.0 message can be lost, repeated or held back needs your
+    ruling first. The session sorts them and I bring you that shorter list."
+  - "Printed is enough": "Follows the second sentence as written; no more rulings needed for it. Known
+    losses could then ship without you having accepted each one."
+  - "Every entry needs a ruling": "All that apply to 1.0 come to you, up to 28. Strictest, and the
+    slowest."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Printed counts, except
+  losses (Recommended)". No criterion's wording changes. The sort is in section 1 of
+  `plans/active/alm-v1-production-readiness.md`: of the 30, two were already ruled with A7, one is
+  stated in the API reference and loses nothing, two are outside 1.0, three lose, repeat or hold
+  nothing, and 22 need a ruling.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: none.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1240.
+
+### D1158
+
+- Date: 2026-12-22
+- Status: In force
+- Question: as the coordinating session put it on a question card: "If a player duplicates their AR
+  Eye Hunter tab, the new tab takes over the connection. The old tab keeps showing its arena, score
+  and Quick Join as if nothing happened, with no notice at the top. In a browser run, New Arena in
+  the old tab then made no arena; the only hint was an error further down the panel. Reloading the
+  old tab reconnects it and cuts off the other one. Only one tab being live is a limit you already
+  accepted. The gap is that the app does not say so: by reading, it never updates its connection
+  state after a disconnect. The run used a script to stand in for the browser's Duplicate command.
+  Should this be fixed now?"
+- Options, word for word, in the order shown:
+  - "Own small PR now (Recommended)": "A new session, test first: the app notices it was
+    disconnected and says so, with a way to reconnect in that tab. Game code only, no platform
+    change expected. Cost not measured."
+  - "After the current PRs": "Goes in the backlog with the evidence. Nothing is lost by waiting
+    except that players see the silent state until then."
+  - "Leave it": "No change. The limits page tells developers that only one tab is live; the game
+    shows players nothing."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Own small PR now
+  (Recommended)".
+- Second question, the same day, after a run in a windowed browser showed that a hidden page loses its
+  connection for another reason than a takeover: "How should AR Eye Hunter recover when a player
+  switches to another browser tab and comes back?
+
+  In a real Chrome run on today's main, with only one tab playing, switching away for 10 seconds and
+  returning lost the arena with no message. The platform ends a page's connection as soon as the page
+  is hidden, on purpose. By reading, Dropworks and Grumpy Town already recover by themselves; AR Eye
+  Hunter does not re-enter its room.
+
+  It also changes the duplicate-tab case: the old tab is hidden, so it loses its connection for this
+  reason, and only the tab being looked at is normally connected. The separate "another tab took over"
+  ending appears only when both tabs are visible, such as in two windows."
+- Options, word for word, in the order shown:
+  - "Rejoin automatically (Recommended)": "Looking at the tab again reconnects and re-enters the same
+    room, as the other two games do. The notice with a Reconnect button is kept for a real takeover
+    between two visible tabs, or when rejoining fails. The two-window case must be shown not to pass
+    the connection back and forth."
+  - "Always a button": "What the session is building now: every return shows a notice and the player
+    presses Reconnect once, even with one tab. Never takes a connection without a click."
+  - "Notice only for duplicates": "Only the original case is fixed; a single-tab player still loses
+    the arena silently after switching away."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Rejoin automatically
+  (Recommended)".
+- The way back is a public part of shared-web rather than game code. The coordinating session chose
+  that place for it the same day and relayed a further ruling of the maintainer, D1165, which makes
+  it the way back the platform offers.
+- Reason, as the chosen options give it: the options' own texts above.
+- Code and tests: `packages/shared-web/browser/connection/server-clock/rejoin-after-suspension.ts`,
+  `packages/tests/shared-web/connection/rejoin-after-suspension.test.ts`,
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-connection-session-lifecycle.ts`,
+  `apps/ar-eye-hunter-v1/src/arena-ui/arena-disconnection-notice.tsx`,
+  `packages/tests/ar-eye-hunter-v1/arena-disconnection.test.ts`,
+  `tests/playwright/ar-eye-hunter/disconnected-tab.spec.ts`.
+- Source: the maintainer's answers of 2026-12-22 to two question cards of the coordinating session,
+  relayed by it.
+
+### D1160
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1157 (which entries need a ruling), D1120, D1126, D1129.
+- Question: eight question cards of the coordinating session, each quoted word for word below, on the
+  limits page's entries that can lose, repeat or hold back a 1.0 message.
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session. Every case on the cards
+  is a stated limit for 1.0, fourteen entries in all, except D1126's four: card C was put again with
+  its facts corrected, and the second answer, "Accept (2), prove (1) (Recommended)", replaces the
+  first. Those four stay "Stated; not ruled" until all of them are run end to end, on plain RTC and
+  with the fallback; then the question is put again.
+- Not covered: the two WS-server ordering entries (D1159), R18, R7, and a gap renewal that comes
+  after the first-hop wait ran out, which was on no card and shared an entry with card E's case.
+- What the review of #1240 found on the first card C as the cards were answered: the test it names for
+  the failed departure covers a relay's drain; the failed departure was only read, and its entry
+  states no lost frame. More exactly than the card says, the hand-over to WebSocket is inferred for
+  one of the four cases under (1) and not checked for the other three. Nothing on card F was found
+  wrong.
+- Reason, as each chosen option gives it: its text below.
+- Code and tests: none.
+- Source: the maintainer's answers of 2026-12-22 to eight question cards of the coordinating session,
+  relayed by it; #1240.
+
+Card A, refused for capacity:
+
+> Second ruling. An application sends a WebSocket message without asking for a receipt and without
+> ordering, and the server refuses it because it is over capacity. The transport does not send it
+> again, so the message is lost. The only trace is an "overloaded" reply on the wire that the
+> application is not shown. An ordered message is repaired when the next one arrives, and a message
+> sent with a receiver receipt is not affected. A unit test of the client's retry rules passed
+> today; the loss itself was read from the documentation and that test, not reproduced against an
+> overloaded server. No fix is designed. Is this acceptable for ALM 1.0?
+>
+> - Options:
+>   - "Yes, stated limit (Recommended)": "Sending without a receipt means not being told. The page
+>     already says to ask for a receiver receipt when a message must arrive. No code."
+>   - "Tell the application": "The message stays lost, but the application learns that it was
+>     refused. Needs its own design and pull request; cost not measured."
+>   - "Retry it": "The transport sends it again after a refusal. This adds load to a server that is
+>     already over capacity; cost not measured."
+> - Answer: "Yes, stated limit (Recommended)".
+
+Card B, an outage backlog out of order:
+
+> Next ruling. After an RTC outage, a sender resends its backlog of an ordered conversation out of
+> order. The receiver waits 7 to 10.5 s for each missing message, then skips it and refuses the late
+> copy. The application is told of every skip. In two earlier hosted runs only 12 and 20 of 66
+> messages were delivered; those were not repeated today. Fixes exist in #1214 and #1216 but are
+> paused under D1129, because no production browser sends ordered room messages over RTC today. Is
+> this acceptable for ALM 1.0?
+>
+> - Options:
+>   - "Yes, stated limit (Recommended)": "Stays on the limits page while the pause stands. The
+>     paused fixes are kept, and the limit is removed if they are resumed. The loss is large but
+>     never silent."
+>   - "Resume the fixes for 1.0": "Lifts the pause on this item. First step: bring both up to date
+>     with main and re-measure. Remaining work is not estimated."
+>   - "Re-measure first": "Repeat the outage locally on today's main, then I ask again with current
+>     figures. A local run is not the hosted setup."
+> - Answer: "Yes, stated limit (Recommended)".
+
+Card C, D1126's four and the leaving relay's two:
+
+> Next ruling: messages missed over RTC while a room's layout changes. The member who misses one
+> isn't told. (1) A member newly placed behind a relaying member can miss a message sent around that
+> moment. This applies to sends with a receipt; the sender's receipt runs out, and the "RTC with
+> WebSocket fallback" mode then hands the message to WebSocket. Both are partly inferred, not run.
+> Tests that pin the four cases passed today. (2) A relaying member whose departure fails, or that
+> leaves while the room is still connecting, can cost the members behind it live frames until the
+> next layout. The test for the failed departure passed today; the other case was only read. No fix
+> is written for either, and no cost is measured. Is this acceptable for ALM 1.0?
+>
+> - Options:
+>   - "Yes, stated limits (Recommended)": "A crashing relay already has the same kind of accepted
+>     limit. Someone who must know a message arrived asks for a receipt and reads its result."
+>   - "Accept (2), prove (1)": "Live frames are accepted. For (1), a session runs all four cases end
+>     to end to show that the sender is told and that the fallback delivers; then I ask again."
+>   - "Fix before 1.0": "Needs a design for each case, and possibly storage changes at the relay.
+>     Not estimated. The criterion waits."
+> - Answer: "Yes, stated limits (Recommended)". Replaced by the answer below.
+
+Card C again, with its facts corrected; this answer replaces the first:
+
+> You accepted messages missed during an RTC layout change as stated limits, but my question had
+> facts wrong. Corrected: (1) When a new layout moves an existing member behind a relaying member,
+> it can miss a message that was sent with a receipt. The member isn't told; the sender's receipt
+> runs out in one case by inference. I said the fallback mode then delivers it over WebSocket: that
+> is inferred for one of the four cases and unchecked for the other three. On plain RTC the message
+> is simply missed. Tests pin the four cases themselves. (2) A relaying member that leaves while the
+> room is still connecting can cost members behind it live frames. This was only read. A failed
+> departure loses nothing by itself, and the test I cited does not cover it. Does your answer stand?
+>
+> - Options:
+>   - "Accept (2), prove (1) (Recommended)": "Live frames are accepted as a limit. A session runs
+>     all four cases end to end, on plain RTC and with the fallback, to show what the sender is told
+>     and what is delivered. Then I ask about (1) again. #1240 does not wait."
+>   - "Stands: both are limits": "The page says plainly that delivery through the fallback is not
+>     verified."
+>   - "Fix before 1.0": "Needs a design for each case; not estimated. The criterion waits."
+> - Answer: "Accept (2), prove (1) (Recommended)".
+
+Card D, a copy admitted twice:
+
+> Next ruling: the same message can be handed to an application twice without it being told, in two
+> more cases. (1) A repeated copy arrives marked with a different storage setting than the first.
+> (2) The message uses the memory-only setting, and the repeat reaches another API server or a page
+> that has reloaded. You already accept that delivery is "at least once", and the limits page tells
+> developers to ignore repeats by message id. These two cases come from reading the code; neither
+> was run, and no fix is written. Is this acceptable for ALM 1.0?
+>
+> - Options:
+>   - "Yes, stated limits (Recommended)": "Same rule for developers as every other repeat. A fix for
+>     (2) would mean storing something for messages whose sender chose memory only."
+>   - "Run both first": "A session proves both cases and how often they happen on a normal
+>     reconnect, then I ask again."
+>   - "Fix before 1.0": "Needs a design; cost not measured. The criterion waits."
+> - Answer: "Yes, stated limits (Recommended)".
+
+Card E, one receiver's repair budget:
+
+> Next ruling: one receiver can use up the retries for everyone. When a receiver of an ordered
+> message with receipts asks for a repair more than 4 times (the default), the sender ends the
+> message for all receivers. Another receiver still waiting for a retry can then miss it. The sender
+> is told, with the result "repair-exhausted"; the receiver that missed it isn't told by this
+> ending. This was read in the code, not run, and no fix is written. Is this acceptable for ALM 1.0?
+>
+> - Options:
+>   - "Yes, stated limit (Recommended)": "The sender knows the message did not reach everyone and
+>     can send again. The budget exists so one faulty receiver cannot make a sender resend forever."
+>   - "Run it first": "A session shows how easily one slow or faulty receiver causes this in a room,
+>     and what the others miss; then I ask again."
+>   - "Separate budgets": "End only the receiver that asked too often and keep retrying for the
+>     others. Changes how a message ends; needs a design, cost not measured."
+> - Answer: "Yes, stated limit (Recommended)".
+
+Card F, six rare cases, several could be ticked:
+
+> Last ruling in this set: six rare cases. Tick any that should NOT simply be a stated limit for ALM
+> 1.0; tick nothing but the last option to accept all. No fix has been designed for the first three.
+> For slow releases a direction is named (an ordered read in the store), not measured. By reading,
+> no application uses proxy rules, so I leave that sixth case with the accepted ones: a publication
+> can be allowed or refused differently than such a rule would decide.
+>
+> - Options:
+>   - "Unreadable stored chat": "When a browser's saved conversation record is damaged, held
+>     messages are dropped. The app usually gets a "conversation broken" notice, but in some cases
+>     none. You already ruled the drop itself. Its unit test passed today."
+>   - "Departed member or tab takeover": "A member who left can still send without a word that it
+>     was refused, unless it asked for a receipt. Or a message that did go out reads "expired" after
+>     another tab takes over. The takeover test passed today; the departure was read."
+>   - "Slow or late delivery": "Work from a stopped worker can be picked up one lease late.
+>     Releasing 254 widely spaced held messages took 7 to 8 s in memory; a browser's rate limit
+>     gives about 60 at most, 0.2 to 0.4 s."
+>   - "None: accept all (Recommended)": "All six become stated limits for 1.0. The limits page
+>     already describes each one."
+> - Answer: "None: accept all (Recommended)".
+
+Card G, a dead tab's message, asked on its own after the six:
+
+> One case was missing from the rulings you just gave. A browser tab dies while its application is
+> handling a held message, and no other tab runs until the stored message expires. The next tab then
+> tells the application that the message expired, although the handler may already have run. An
+> application that reacts by asking for or redoing that work can process the message twice. This was
+> read in the code, not run; no fix is written. Is this acceptable for ALM 1.0?
+>
+> - Options:
+>   - "Yes, stated limit (Recommended)": "The page says that "expired" here means the outcome is
+>     unknown, so the handler must tolerate a repeat, as for any other delivery."
+>   - "Run it first": "A session reproduces it in a real browser and shows what the application
+>     sees, then I ask again."
+>   - "Correct the notice": "The next tab says "unknown" instead of "expired" when the message had
+>     been taken by a handler. Whether what is stored allows that is not checked; cost not
+>     measured."
+> - Answer: "Yes, stated limit (Recommended)".
+
+### D1165
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1152 (a second login in a second tab), whose browser run found this; D1135.
+- Question: as the coordinating session relayed it from its question card: "When a user switches to
+  another browser tab and comes back, Rallar has disconnected the page and it is no longer in its
+  room. Is that acceptable for ALM 1.0?" The card gave the run's figures: disconnected in 13 of 13
+  runs, 15 to 80 ms after hiding; the next operation connects in 0.2 to 0.9 s; the first room send
+  after returning lost in 5 of 5 runs, and in 3 of 3 with no second login; joining the room again
+  worked in 5 of 5.
+- Options, word for word, in the order shown:
+  - "State it, offer the part (Recommended)": "The limits page says what happens and what to do. Apps
+    can use the shared part being built, documented as the standard way back, and choose when to
+    rejoin. Nothing changes for apps that do not use it."
+  - "Rejoin automatically": "Rallar itself reconnects and re-enters the room for every app on return.
+    Needs its own design: which room, what if it is gone, and two windows taking turns. Not measured;
+    delays 1.0."
+  - "Stay connected while hidden": "The page would keep receiving in the background. Browsers slow
+    down hidden pages, so the clock and message deadlines need a redesign. Not measured; delays 1.0."
+  - "Only state it": "The limits page explains it; each app writes its own recovery."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "State it, offer the
+  part (Recommended)". The entry stands under "Carriers" on the limits page. It names the shared part
+  as the standard way back once #1246 is on `main`.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: none here; the part is `startRejoinAfterSuspension` of #1246 (D1158). The run's
+  scripts are not kept.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1240.
+
+### D1141
+
+- Date: 2026-12-22
+- Status: In force
+- Question: four, each as the coordinating session showed it on a question card. First: "Logout on
+  main today: a client that ignores the logout frame keeps receiving live frames and can still send
+  signals that get relayed (test with a real API process fails 3 of 3). Both fixes were prototyped
+  and turn the three tests green with no new database write. What should the server do with a
+  logged-out session's open sockets?" Second, on the same day, about the first answer's hook:
+  "Logout (#1234): on the API process that served the logout, how should the immediate stop you
+  ruled work? Evidence: several send paths (clock replies, ACK/NACK controls, ordering reports,
+  topology replay, durable room rows planned earlier) reach an open socket without checking the
+  session's authorisation, read in code; a real process showed the logout row completes at once
+  with no retries when the session has no socket there; no client code reads the logout frame, and
+  its payload is what the close itself carries." Third, on the same day: "Logout (#1234): after the
+  server closes a logged-out session's socket, the page keeps showing the user as logged in until
+  its next session heartbeat is refused: 47 s and 50 s in two real-browser runs; then it shows the
+  login form. It only happens when the session is logged out from outside that browser (raw HTTP or
+  another device with the same token); in four two-tab runs the other tab stopped within 40 ms by
+  itself. In that window the socket is closed, reconnect is off, and any HTTP call gets 401 and ends
+  the session sooner. Should the page end its session at the close?"
+  Fourth, on the same day: "Logout (#1234): a logged-out session's socket on another API process
+  closes only when that process's work queue is next handled. When the serving process is idle that
+  is 3.0 to 6.2 s after the logout's 200 (median 3.4 s, 20 logouts), and meanwhile RTC signals still
+  reach and leave that socket (3 of 3 each way). Should the auth handler wake the queue after its
+  commit, as the group-state and client-state handlers already do? A 4-line prototype brought the
+  idle delay to 28 to 45 ms (median 33 ms, 14 logouts). It writes no row. It also wakes on every
+  login and ticket: about 8 % more database transactions in a login burst; throughput and p95
+  differences were inside the run-to-run spread on a loaded machine, so a cost of up to about 10 %
+  on ticket bursts is neither shown nor excluded."
+- Options: for the first question, four, in the order shown. "Server closes, plus hook
+  (Recommended)": the server stops delivering and closes the session's sockets when the logout
+  frame is written (41 production lines, prototyped), plus an immediate in-memory stop on the
+  process that served the logout, which closes the 59 ms to 6.5 s gap after the HTTP 200 there; the
+  hook is read, not prototyped; a peer process still waits for the frame. "Server closes, no hook":
+  the gap stated as a limit. "Stop delivery, client closes": the server refuses delivery to and
+  from a logged-out socket but leaves it open. "State as a limit". The first question's options
+  are recorded as the coordinating session relayed them: the labels are the card's, and the text
+  after each label is its account of the card, not a quotation. For the second question, two, each
+  quoted as shown.
+  "Close at once (Recommended)": "The serving process closes the session's sockets right after the
+  logout commits, with close code 1000 'auth-logout'. One mechanism, stops every send path, no new
+  state, and the socket cannot get stuck open. A client there gets the close but never the logout
+  frame; a client on a peer process still gets frame then close." "Mute, close at the frame": "The
+  serving process refuses delivery to and from the socket and closes when the logout frame is
+  written, so every client sees frame then close. Needs new registry state; the send paths listed
+  still reach the socket until then; if the logout row is never delivered the socket stays open and
+  mute." For the third question, two, each quoted as shown. "Leave it, state it as a limit
+  (Recommended)": "The limits page says a page logged out from elsewhere shows the login form at
+  its next refused heartbeat, up to about 50 s later. No change to the session code #1222 just
+  merged." "End the session at the close": "The page ends its session as 'unauthorized' when it
+  receives the auth-logout close. Read from code only, not prototyped: a new branch in the session
+  connection lifecycle and a callback into the auth lifecycle; clearing the shared stored session
+  stops sibling tabs as 'replaced'. Built test first, in #1234 or its own pull request."
+  For the fourth question, three, each quoted as shown. "Add it in #1234 (Recommended)": "Built test
+  first before #1234 goes to the gate. The stated limit shrinks from seconds to tens of
+  milliseconds. It does not help a process cut off from the cluster channel. Not measured: a cluster
+  under burst, logout bursts." "Its own pull request": "#1234 goes to the gate now with the delay of
+  up to about 6 s stated as a limit; the wake follows separately, with room for a measurement on a
+  quiet machine." "Leave it": "No wake. The delay stays on the limits page as measured."
+- Decision: the maintainer, 2026-12-22, by their own pick on each card, relayed by the coordinating
+  session: "Server closes, plus hook (Recommended)", then "Close at once (Recommended)", then "Leave it,
+  state it as a limit (Recommended)", then "Add it in #1234 (Recommended)". Worded by
+  the implementing session, not said by the maintainer: a process that handles a session's
+  `auth.session.logout` row closes the socket it holds for that session with `1000 'auth-logout'`
+  after its attempt to write the frame, whether or not the frame was written, and also when the
+  socket is a later one of the same session, which gets no frame; the process that served the logout closes the
+  session's socket with the same code and reason as soon as the AppInbox result of the logout is
+  in hand, without waiting for the frame, so a client connected there receives the close and no
+  logout frame. Neither close writes to the database beyond what every socket close already
+  enqueues through AppInbox.
+  Also worded by the implementing session, the mechanism behind the fourth question: the queue in
+  question is that of the process whose worker runs the logout, not of the process that holds the
+  socket. The logout's transaction stores the session's `WS_OUTBOX` row, and nothing told that
+  process's outbound worker, which may answer "no work" from memory for up to 3 s
+  (`AL_WORK_READINESS_MEMORY_MS`), and after that the read still waits for the engine's next round,
+  up to about 3.6 s apart when idle (`INBOX_OUTBOX_ENGINE_MAX_IDLE_MS` and its jitter); together
+  they cover the measured 3.0 to 6.2 s. The auth handler now wakes the queue after the commit, and
+  only when the commit stored that row. This is narrower than the prototype the question describes:
+  a login, a ticket and a logout of a session that is already gone store no outbound row, so they
+  make no further wake, and the cost measured for them does not arise.
+- Reason, as the question or the chosen option gives it: the four questions' own text and the picked
+  options' text above.
+- Code and tests: `packages/shared/websocket/is-session-invalidation-close.ts`
+  (`SESSION_INVALIDATION_CLOSE`, `isSessionInvalidationClose`),
+  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-live-delivery.ts`
+  (`sendToTargetsWithResult`, `closeLoggedOutSessionSocket`),
+  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts`
+  (`writePreparedRecipient`), `packages/shared/websocket/ws-client-reconnect.ts`,
+  `apps/api-v1/src/routes/auth/register-auth-credential-mutation-routes.ts`,
+  `packages/shared-server/rallar-system/auth/inbox/auth-inbox-handler.ts` (`completeAuthMutation`);
+  `packages/tests/shared-server/rallar-system/auth/auth-logout-cluster-delivery.test.ts`,
+  `apps/api-v1/test/runtime/auth-logout-live-delivery.test.ts`,
+  `apps/api-v1/test/config-route-auth-logout.test.ts`,
+  `apps/api-v1/test/composition/create-api-v1-route-installers.test.ts`,
+  `packages/shared-test/black-box-runner/cluster-proofs/api-v1-auth-logout-cluster-proof.mts`.
+- Source: the maintainer, 2026-12-22, by four question cards of the coordinating session, relayed
+  by it; #1234. The id was given by the coordinating session.

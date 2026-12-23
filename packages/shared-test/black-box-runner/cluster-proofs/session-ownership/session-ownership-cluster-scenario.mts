@@ -40,7 +40,7 @@ export namespace SessionOwnershipClusterScenario {
  * held, and a logged-out session receives nothing. A signal sent while a route is uncertain may be dropped.
  * Every scenario is carried out and recorded, a thrown setup failure included; the run fails afterwards, naming
  * each property that did not hold and each scenario that could not be carried out or is missing from the results.
- * The logout properties are the maintainer's logout ruling of 2026-12-22: the server closes a logged-out session's
+ * The logout properties are the logout ruling D1141: the server closes a logged-out session's
  * sockets and delivers nothing to them.
  *
  * Every process runs the queue workers, as in production. With them on A alone, a paused process resumed past its

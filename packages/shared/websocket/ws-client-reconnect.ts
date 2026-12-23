@@ -6,6 +6,7 @@ import {
 } from '../resilience/try-with-policy.ts';
 import type { WsQueueBoxClientService } from '../services/ws-queue-box-client-service.ts';
 import { isConnectionReplacedClose } from './is-connection-replaced-close.ts';
+import { isSessionInvalidationClose } from './is-session-invalidation-close.ts';
 import type { JsonWebSocketClient } from './json-web-socket-client.ts';
 
 export namespace WsClientReconnect {
@@ -69,6 +70,10 @@ export class WsClientReconnect {
                     onClose: (event) => {
                         if (isConnectionReplacedClose(event)) {
                             this.reconnectStatus.replaced = true;
+                            this.disable();
+                            return;
+                        }
+                        if (isSessionInvalidationClose(event)) {
                             this.disable();
                             return;
                         }

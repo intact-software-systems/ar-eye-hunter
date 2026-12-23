@@ -5,11 +5,13 @@ export interface RevokedSocketObservation {
     readonly process: SessionOwnershipProofSocket.Process;
     /** Whether the socket is on the process that served the logout request. */
     readonly onServingProcess: boolean;
-    /** When the logout frame reached the socket. */
-    readonly logoutFrameAtEpochMs: number;
+    /** When the logout frame reached the socket; `null` on the serving process, which closes without one. */
+    readonly logoutFrameAtEpochMs: number | null;
+    /** What the server's time to close the socket runs from: the logout's 200 on the serving process, else the frame. */
+    readonly closeDueFromEpochMs: number;
     /** The socket's first close; `null` while it is open. */
     readonly close: SessionOwnershipProofSocket.Close | null;
-    /** Signals sent after the server reported the logout that the socket received ahead of its logout frame. */
+    /** Signals sent after the logout's 200 that the socket received ahead of its logout frame, or without one. */
     readonly signalFramesBeforeLogoutFrame: number;
     /** Those it received behind its logout frame, by the order of its frames and not by their arrival times. */
     readonly signalFramesAfterLogoutFrame: number;
@@ -18,7 +20,7 @@ export interface RevokedSocketObservation {
 export interface SessionRevocationObservations {
     /** The sockets the session held open when it was logged out. */
     readonly sockets: readonly RevokedSocketObservation[];
-    /** How long after a socket's logout frame the server has to close it. */
+    /** How long the server has to close a socket, from its `closeDueFromEpochMs`. */
     readonly closeBoundMs: number;
     /**
      * Frames the other session took of signals a logged-out socket sent after its logout frame; `null` when no
@@ -30,10 +32,10 @@ export interface SessionRevocationObservations {
 const LOGOUT_CLOSE = { code: 1000, reason: 'auth-logout' } as const;
 
 /**
- * Each way the observations depart from the maintainer's logout ruling of 2026-12-22, "server closes, plus hook"
- * (its decision entry arrives with the logout pull request), one named violation per part:
- * - `close`: the server closes each socket of the session, code 1000 and reason `auth-logout`, within the bound
- *   after the logout frame reached it;
+ * Each way the observations depart from the logout ruling D1141, "Server closes, plus hook" and "Close at once",
+ * one named violation per part:
+ * - `close`: the server closes each socket of the session, code 1000 and reason `auth-logout`, within the bound:
+ *   after the logout's 200 on the process that served it, after the socket's logout frame on another;
  * - `serving-process receipt`: on the process that served the logout, no signal sent after its 200 reaches a
  *   socket of the session;
  * - `peer receipt`: on another process, no signal reaches a socket of the session after that socket's logout frame;
@@ -59,7 +61,7 @@ function computeLogoutCloseViolations(socket: RevokedSocketObservation, closeBou
         const standing = close === null ? 'still open' : 'closed by the proof';
         return [`close: the server did not close the socket on ${socket.process} (${standing})`];
     }
-    const afterMs = close.closedAtEpochMs - socket.logoutFrameAtEpochMs;
+    const afterMs = close.closedAtEpochMs - socket.closeDueFromEpochMs;
     return [
         ...(close.code === LOGOUT_CLOSE.code && close.reason === LOGOUT_CLOSE.reason
             ? []
@@ -70,7 +72,8 @@ function computeLogoutCloseViolations(socket: RevokedSocketObservation, closeBou
         ...(afterMs <= closeBoundMs
             ? []
             : [
-                `close: the socket on ${socket.process} closed ${afterMs} ms after its logout frame; ` +
+                `close: the socket on ${socket.process} closed ${afterMs} ms after ` +
+                `${socket.onServingProcess ? 'the logout\'s 200' : 'its logout frame'}; ` +
                 `expected within ${closeBoundMs} ms`
             ])
     ];
