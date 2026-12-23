@@ -10765,10 +10765,12 @@ Card G, a dead tab's message, asked on its own after the six:
   read, not a write; changeable)." Later the same day, on when it reads: "agreed, take the changed condition if the runs
   lose nothing."
 - Form: before a send, the process looks at the sessions the message was admitted for whose socket is open there. If its
-  list does not name one of them, it reads the room once and sends to the receivers that read names. The result serves
-  that send only; the list and its rule are as before. Messages that arrive during a read share it, so they keep their
-  order. A read that fails or is too late makes the row retry, as any failed send does, so a session that already had the
-  message on another process can get a second copy.
+  list does not name one of them, it reads the room once and sends to the receivers that read names and to those the list
+  names. The list keeps its say because a member who has just reconnected can be in it before the database names them
+  again, the loss D1235 refused; so the read only adds receivers. The result serves that send only; the list and its rule
+  are as before. Messages that arrive during a read share it, so they keep their order. A read that fails or is too late
+  makes the row retry, as any failed send does: every receiver on that process then waits for the retry, and a session
+  that already had the message on another process can get a second copy.
 - Forms not taken, both built:
   - Read only when the list has expired. It leaves the second case: a list from before the join has not expired.
   - Let the list take the current reads a process already makes. It serves every room, needed a rule for which of two
@@ -10782,13 +10784,16 @@ Card G, a dead tab's message, asked on its own after the six:
     member got nothing in 6 rounds on `main`, and every message in all 10 with this form.
   - Socket clients, 32 members, 29 of them joining in under 6 s, 10 messages a second, two runs: 0 lost of about 9,930
     copies sent at least 1 s after a join.
-- Cost: at most one read per message on each process with an admitted session's socket, 1 to 3 ms in the median and
+- Cost: at most one read per new message on each process with an admitted session's socket, 1 to 3 ms in the median and
   26 ms at most. None while the list names everyone connected there. In a room that stays unchanged the list is not
   renewed, so from about two minutes on every message costs that read.
 - A removed or banned member whose socket stays open got no copy of a message sent after the answer, and caused 1 and 2
   reads in all.
-- Not part of this, seen on `main` too: a message sent within about 70 ms after a join was answered can miss that member.
-  The cause was not looked for.
+- Messages held for a session whose socket is not open yet are sent one by one, each with its own read. A new message can
+  overtake them, on `main` as well.
+- Not part of this, as on `main`:
+  - A message sent within about 70 ms after a join was answered can miss that member. The cause was not looked for.
+  - From reading, not run: a resend after a missing receipt still picks its receivers from the held list.
 - Code and tests: `room-send-receivers.ts`, `queue-box-pub-sub-bridge.ts`; `quiet-room-row-delivery.test.ts`.
 - Why no lane caught it: no lane sends on a declared `outbox` topic to a room that has not changed for two minutes, or
   to a member who joined through another process.

@@ -25,7 +25,6 @@ import { createGroupSnapshot } from '../websocket/ws-topic-room-authorizer-fixtu
 
 const ROOM: GroupRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };
 
-/** The dequeuing process judges the row by a current read; the receiving one gets its notice and reads nothing. */
 describe('a room row that reaches a process whose room list has run out', () => {
     it('is sent to the session with its socket there, after one read of the room', async () => {
         const cluster = await createQuietCluster({ receivingList: undefined, currentRoom: ['alice', 'bob'] });
@@ -93,6 +92,20 @@ describe('a room row that reaches a process whose room list has run out', () => 
         }
     );
 
+    it('still reaches a session the list names while the room does not, as after a reconnect', async () => {
+        const cluster = await createQuietCluster({
+            receivingList: ['alice', 'bob'],
+            currentRoom: ['alice', 'carol'],
+            admittedAudience: ['alice', 'bob', 'carol']
+        });
+        const reconnected = cluster.connectReceiving('bob');
+        const joined = cluster.connectReceiving('carol');
+
+        await cluster.deliver(1);
+
+        expect({ reconnected: reconnected.sent.length, joined: joined.sent.length }).toEqual({ reconnected: 1, joined: 1 });
+    });
+
     it('reads nothing when no admitted session has its socket there', async () => {
         const cluster = await createQuietCluster({ receivingList: undefined, currentRoom: ['alice', 'bob'] });
         cluster.connectReceiving('stranger');
@@ -129,6 +142,29 @@ describe('the read that names the receivers of a send', () => {
         await Promise.all([first, second]);
 
         expect(order).toEqual(['first', 'second']);
+    });
+
+    it('does not hide a session that entered the list while the read ran', async () => {
+        const read = Promise.withResolvers<GroupSnapshot | undefined>();
+        let list = toRoom(['alice']);
+        const receivers = createReceivers({ findRoomList: () => list, readCurrentRoom: () => read.promise });
+        const first = receivers.readReceivers(createRoomMessage(1), ['bob']);
+        list = toRoom(['alice', 'bob']);
+        const second = receivers.readReceivers(createRoomMessage(2), ['bob']);
+        read.resolve(toRoom(['alice']));
+
+        await first;
+
+        expect(await second).toEqual(['alice', 'bob']);
+    });
+
+    it('does not hide the sessions of the list when it finds no room', async () => {
+        const receivers = createReceivers({
+            findRoomList: () => toRoom(['alice']),
+            readCurrentRoom: async () => undefined
+        });
+
+        expect(await receivers.readReceivers(createRoomMessage(1), ['bob'])).toEqual(['alice']);
     });
 
     it('rejects when it does not answer in time, and the next row reads again', async () => {
@@ -177,12 +213,14 @@ interface QuietClusterInput {
     readonly receivingList: readonly [string, ...string[]] | undefined;
     /** The sessions the database names as live in the room. */
     readonly currentRoom: readonly [string, ...string[]];
+    /** The sessions each row is admitted for; alice and bob by default. */
+    readonly admittedAudience?: readonly string[];
 }
 
 interface QuietCluster {
     connectDequeuing(sessionId: string): TestWebSocket;
     connectReceiving(sessionId: string): TestWebSocket;
-    /** Room rows admitted for alice and bob: one process dequeues them, the other receives their notices at once. */
+    /** Room rows: one process dequeues them, the other receives their notices at once. */
     deliver(rowCount: number): Promise<void>;
     roomReads(): number;
 }
@@ -229,7 +267,7 @@ async function createQuietCluster(input: QuietClusterInput): Promise<QuietCluste
         deliver: async (rowCount) => {
             for (let row = 0; row < rowCount; row += 1) {
                 await dequeuing.service.enqueueOutboxIfAbsent(createRoomMessage(deliveredRows + row), {
-                    admittedAudience: ['alice', 'bob'],
+                    admittedAudience: input.admittedAudience ?? ['alice', 'bob'],
                     admittedConnectionGenerationIds: undefined,
                     recipientScope: undefined
                 });
