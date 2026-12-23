@@ -691,6 +691,7 @@ function createWsDeliveryAuthority(
     | 'readAuthenticatedConnectionScope'
     | 'readWsOutboxProducerProvenance'
     | 'findGroupSnapshotByRef'
+    | 'readCurrentGroupSnapshot'
     | 'findClientSnapshotByRef'
     | 'grantedTopics'
     | 'capturedRecipientEligibilityFilters'
@@ -710,6 +711,7 @@ function createWsDeliveryAuthority(
         readAuthenticatedConnectionScope: readAuthorisedWsConnectionEligibility,
         readWsOutboxProducerProvenance: (message, entry) => wsOutboxProvenance.readProducerProvenance(message, entry),
         findGroupSnapshotByRef: (ref) => mutation.groupSnapshotCache.findByRef(ref),
+        readCurrentGroupSnapshot: (ref) => mutation.groupStateService.readCurrentSnapshot(ref),
         findClientSnapshotByRef: (ref) => findCurrentClientSnapshot(mutation.clientSnapshotCache, ref),
         grantedTopics: input.grantedTopics,
         capturedRecipientEligibilityFilters: createCapturedRecipientEligibilityFilters(input)

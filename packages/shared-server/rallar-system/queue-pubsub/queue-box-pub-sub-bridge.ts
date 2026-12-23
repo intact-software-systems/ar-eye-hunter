@@ -51,6 +51,7 @@ import {
 } from './queue-box-pub-sub-contracts.ts';
 import { readCapturedSendEligibility, toCapturedSendDrops } from './read-captured-send-eligibility.ts';
 import { requeueRemoteWsOutboxDeliveryFailure } from './requeue-remote-ws-outbox-delivery-failure.ts';
+import type { RoomListRenewal } from './room-list-renewal.ts';
 
 /** The WS service the subscription delivers the other instances' rows through, beyond what a publication reaches. */
 export interface QueueBoxPubSubWsService extends WsQueueBoxServerClusterPublication.LocalDelivery {
@@ -76,6 +77,8 @@ export interface CreateQueueBoxPubSubOutboxPublisherOptions {
     readonly capturedRecipientEligibilityFilters?: Pick<WsCapturedRecipientEligibilityFilters, 'local' | 'socket'>;
     /** Bounds each re-check's read; background timers by default. */
     readonly timers?: Timers;
+    /** Absent, a room row finds no receivers here once this process's room list has run out. */
+    readonly roomListRenewal?: RoomListRenewal;
 }
 
 /**
@@ -91,6 +94,7 @@ export interface QueueBoxPubSubOutboxPublisher {
     readonly capturedRecipientEligibilityFilters:
         CreateQueueBoxPubSubOutboxPublisherOptions['capturedRecipientEligibilityFilters'];
     readonly timers: Timers;
+    readonly roomListRenewal: RoomListRenewal | undefined;
     /**
      * One session's held sends, run one after the other so they reach it in the order they were held, whether this
      * instance published the row or another did.
@@ -140,6 +144,7 @@ interface ReceiveQueueBoxPubSubMessageDependencies {
     readonly capturedRecipientEligibilityFilters:
         CreateQueueBoxPubSubOutboxPublisherOptions['capturedRecipientEligibilityFilters'];
     readonly timers: Timers;
+    readonly roomListRenewal: RoomListRenewal | undefined;
     /** One session's held sends, run one after the other so they reach it in the order they were held. */
     readonly heldSends: HeldSendChain;
 }
@@ -156,6 +161,7 @@ interface SendRemoteQueueBoxOutboxEntryDependencies {
     readonly capturedRecipientEligibilityFilters:
         CreateQueueBoxPubSubOutboxPublisherOptions['capturedRecipientEligibilityFilters'];
     readonly timers: Timers;
+    readonly roomListRenewal: RoomListRenewal | undefined;
     /** One session's held sends, run one after the other so they reach it in the order they were held. */
     readonly heldSends: HeldSendChain;
 }
@@ -209,6 +215,7 @@ export function createQueueBoxPubSubOutboxPublisher(
         receiptObserver: options.receiptObserver,
         capturedRecipientEligibilityFilters: options.capturedRecipientEligibilityFilters,
         timers: options.timers ?? createDefaultBackgroundTimers(),
+        roomListRenewal: options.roomListRenewal,
         heldSends: new HeldSendChain()
     };
     return {
@@ -249,6 +256,7 @@ export function installQueueBoxPubSubBridge(options: InstallQueueBoxPubSubBridge
                     wakeQueueEngine: options.wakeQueueEngine,
                     capturedRecipientEligibilityFilters: publisher.capturedRecipientEligibilityFilters,
                     timers: publisher.timers,
+                    roomListRenewal: publisher.roomListRenewal,
                     heldSends: publisher.heldSends
                 });
             }, options.onSubscribed);
@@ -442,6 +450,7 @@ async function receiveQueueBoxPubSubMessage(
         wakeQueueEngine: options.wakeQueueEngine,
         capturedRecipientEligibilityFilters: options.capturedRecipientEligibilityFilters,
         timers: options.timers,
+        roomListRenewal: options.roomListRenewal,
         heldSends: options.heldSends
     });
 }
@@ -570,7 +579,7 @@ function deferAwaitedCapturedRecipients(
     result: Pick<WsServerLiveSendResult, 'failedCount'>,
     options: Pick<
         QueueBoxOutboxPublicationOptions,
-        'wsQBoxServerService' | 'capturedRecipientEligibilityFilters' | 'timers' | 'heldSends'
+        'wsQBoxServerService' | 'capturedRecipientEligibilityFilters' | 'timers' | 'roomListRenewal' | 'heldSends'
     >
 ): ExpectedConnectionHolds.AudienceHold {
     const { policy } = input;
@@ -600,7 +609,7 @@ async function sendToCapturedLocalTargets(
     input: SendToCapturedLocalTargetsInput,
     options: Pick<
         QueueBoxOutboxPublicationOptions,
-        'wsQBoxServerService' | 'capturedRecipientEligibilityFilters' | 'timers'
+        'wsQBoxServerService' | 'capturedRecipientEligibilityFilters' | 'timers' | 'roomListRenewal'
     >
 ): Promise<WsServerLiveSendResult> {
     const { message, entry, policy } = input;
@@ -620,6 +629,9 @@ async function sendToCapturedLocalTargets(
         frozen: options.wsQBoxServerService.requiresFrozenAudience(message),
         judgedDrops: input.judgedDrops
     }, options);
+    if (eligibility.eligibleSessionIds === undefined) {
+        await options.roomListRenewal?.renewForSend(message, policy?.admittedAudience ?? []);
+    }
     const result = options.wsQBoxServerService.sendToTargetsWithResult(toWsQueueBoxServerCapturedSendInput({
         message,
         key: entry.key,

@@ -7,6 +7,7 @@ import { AppTopics, EnqueuedType } from '@shared/api/api-config.ts';
 import { isStateSnapshotTopic } from '@shared/api/state-snapshot-page.ts';
 import { hasServerPushedViewTopic } from '@shared/api/views/view-invalidation.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
 import type { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
@@ -30,6 +31,7 @@ import {
     installQueueBoxPubSubBridge,
     type QueueBoxPubSubOutboxPublisher
 } from '../queue-pubsub/queue-box-pub-sub-bridge.ts';
+import { RoomListRenewal } from '../queue-pubsub/room-list-renewal.ts';
 import { createWsServerTargetResolver } from '../websocket/targets/create-ws-server-target-resolver.ts';
 import { initialiseRallarServerCacheRepositories } from './cache-repositories.ts';
 import type {
@@ -93,7 +95,7 @@ export function createRallarMiddlewareInfrastructure(
             now: options.now,
             grantedTopics: options.grantedTopics
         });
-    const queuePubSub = createMiddlewareQueuePubSub(options);
+    const queuePubSub = createMiddlewareQueuePubSub(options, webSocketServer);
     const wsQBoxServerService = createMiddlewareWsQueueBoxServer({
         options,
         queueEngine,
@@ -131,21 +133,40 @@ export function createRallarMiddlewareInfrastructure(
 }
 
 /** The pub/sub bridge's publishing end, built before the WS service that publishes through it. */
-function createMiddlewareQueuePubSub(options: CreateRallarMiddlewareOptions): MiddlewareQueuePubSub | undefined {
+function createMiddlewareQueuePubSub(
+    options: CreateRallarMiddlewareOptions,
+    webSocketServer: JsonWebSocketServer
+): MiddlewareQueuePubSub | undefined {
     const bridgeOptions = options.queuePubSubBridge;
     if (bridgeOptions === undefined) {
         return undefined;
     }
+    const timers = bridgeOptions.timers ?? createDefaultBackgroundTimers();
     const publisher = createQueueBoxPubSubOutboxPublisher({
         bridge: bridgeOptions.bridge,
         channel: bridgeOptions.channel,
         publisherId: bridgeOptions.publisherId,
         timing: bridgeOptions.timing,
-        timers: bridgeOptions.timers,
+        timers,
         receiptObserver: options.wsReceiptObserver,
-        capturedRecipientEligibilityFilters: options.capturedRecipientEligibilityFilters
+        capturedRecipientEligibilityFilters: options.capturedRecipientEligibilityFilters,
+        roomListRenewal: createMiddlewareRoomListRenewal(options, { socket: webSocketServer, timers })
     });
     return { bridgeOptions, publisher };
+}
+
+function createMiddlewareRoomListRenewal(
+    { findGroupSnapshotByRef, readCurrentGroupSnapshot }: CreateRallarMiddlewareOptions,
+    { socket, timers }: Pick<RoomListRenewal.Dependencies, 'socket' | 'timers'>
+): RoomListRenewal | undefined {
+    return findGroupSnapshotByRef === undefined || readCurrentGroupSnapshot === undefined
+        ? undefined
+        : new RoomListRenewal({
+            socket,
+            timers,
+            findRoomList: findGroupSnapshotByRef,
+            readCurrentRoom: readCurrentGroupSnapshot
+        });
 }
 
 function installMiddlewareQueuePubSubBridge(input: InstallMiddlewareQueuePubSubBridgeInput): Promise<void> {
