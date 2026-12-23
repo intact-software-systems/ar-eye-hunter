@@ -215,6 +215,7 @@ the room. Unreceipted messages were lost in 2 of 2 unordered runs.
   - pages or servers on two builds: an unreceipted RTC room send, a cluster notice, a large reply in fragments;
   - ordered messages: a predecessor that never settles, an edge-order stream past its hold caps, a live-only hand-over copy;
   - a page without WebCrypto, and a frame over 128 KiB to a page.
+- **D1281, a stored message dropped because its sender has just left,** is ruled a stated limit (2026-12-23). It is new on the limits page; its findings are in #1298, item B1.
 - **D814's six limits were not found; do not search again.** D814 accepted "the contract of the design's section 9, with six stated limits" and names none of them. Searched on 2026-12-23: the git history of all branches, added and deleted plans, and the texts, comments, reviews and commits of #956, #968, #976, #977 and ten related pull requests. The server README's list first appears at `1a15ac467` with 14 entries, and no source ties the six to it. Older chat sessions were not searched. The maintainer is asked instead.
 - **D1242 needs none, by a reading of the coordinating session (2026-12-23), not ruled:** D1221 covers it, because its question named no carrier. D1221's runs were over `rtc`; D1242 adds what `ws` does.
 

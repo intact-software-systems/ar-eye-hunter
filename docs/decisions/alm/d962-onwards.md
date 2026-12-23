@@ -10310,6 +10310,21 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: none changed. The [limits page](../../rallar-alm-limits.md) states it.
 - Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; #1309. The findings are in [#1311](https://github.com/intact-software-systems/ar-eye-hunter/issues/1311), item 1.
 
+### D1281
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1157, which asks for this ruling.
+- Question: as the coordinating session showed it on a question card: "A player sends a room message, and their connection breaks about 0.02 seconds later. The server has stored the message, but drops it because the sender is gone, and nobody is told. What should ALM 1.0 do? In tests that cut the connection at that moment, 4 of 4 messages were lost. From 0.05 seconds on, 0 of 16 were lost. A slower server widens that gap. If a player signs out right after sending, 4 of 10 messages were lost. How often this happens to real players isn't known."
+- Options, word for word, in the order shown:
+  - "State it as a limit (Recommended)": "Nothing is built. The gap is very short, and the repair wouldn't help Relic Hunters, which checks the player again later and refuses the plan. There the player can submit again. All findings are already in issue #1298, so the repair can be built later."
+  - "Look the sender up": "The server checks the sign-in record once more and delivers the message if the sender is still a member. In a trial, 11 of 12 messages arrived, and removed or banned players stayed blocked in 3 of 3 runs. It only reads from the database. It changes a security check on the server, and its final size isn't known."
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "State it as a limit (Recommended)". No criterion's wording changes.
+- Reason, as the chosen option gives it: the option's own text above.
+- Evidence: [#1298](https://github.com/intact-software-systems/ar-eye-hunter/issues/1298), item B1, with the figures, the cause and the repairs that were tried. One of them, storing the sender's member id with the message, writes outside AppInbox; it was not approved and not built.
+- Code and tests: none changed. The [limits page](../../rallar-alm-limits.md#delivery-and-repeats) states it.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; #1298, #1309.
+
 ### D1242
 
 - Date: 2026-12-23

@@ -405,6 +405,10 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; every deployment; a logout repeated with the same request id after its first request committed without its close, as when the connection was lost before the answer.
   - Removed by: Nothing planned.
   - Source: [D1141](decisions/alm/d962-onwards.md#d1141); "a logout replayed by credential proof names no session, so it closes no socket" in [`config-route-auth-logout.test.ts`](../apps/api-v1/test/config-route-auth-logout.test.ts). The figures: measured on 2026-12-22 by three runs of [`auth-logout-live-delivery.test.ts`](../apps/api-v1/test/runtime/auth-logout-live-delivery.test.ts) with the route's immediate close taken out.
+- **Stated limit for 1.0.** A message sent just before its sender's connection breaks can be dropped after the server stored it. Before the server hands a stored message on, it checks again that the sender may send, and a sender that is no longer in the room fails that check. Without a receipt nobody is told; with one the sender reads `expired` when the lifetime ends. An application that must be sure asks for a receipt and sends again.
+  - Applies to: `ws`. Read, not run: an unordered send takes the same path.
+  - Removed by: Nothing planned.
+  - Source: ruled 2026-12-23: "State it as a limit (Recommended)" ([D1281](decisions/alm/d962-onwards.md#d1281)). Findings: [#1298](https://github.com/intact-software-systems/ar-eye-hunter/issues/1298), item B1. Runs that aim at the gap, on PostgreSQL on the same machine, no rate for real players: the connection closed 14 to 25 ms after the send, 4 of 4 lost; 49 to 257 ms after it, 0 of 16. A slower server widens the gap. A sender that signs out right after sending: 4 of 10 lost.
 
 ## Receipts
 
