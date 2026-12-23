@@ -114,7 +114,7 @@ describe('An older socket nobody claims', () => {
     it('stays open while the database names no newer connection', async () => {
         const { cluster, a } = createProcesses();
         const current = await a.connect(2);
-        const unknown = await a.connect(1, 'session-2');
+        const unlisted = await a.connect(1, 'session-2');
         cluster.connections.splice(0);
         cluster.commit('a', 2);
         cluster.disconnect(2);
@@ -122,7 +122,7 @@ describe('An older socket nobody claims', () => {
         await cluster.timers.advance(60_000);
 
         expect(cluster.heldReads.map(({ atMs }) => atMs)).toEqual([16_000, 31_000, 46_000, 61_000]);
-        expect([current?.closedWith, unknown?.closedWith]).toEqual([undefined, undefined]);
+        expect([current?.closedWith, unlisted?.closedWith]).toEqual([undefined, undefined]);
     });
 
     it('stays open where it opened during the read that found the newer connection', async () => {
