@@ -937,7 +937,7 @@
       }
     },
     {
-      "name": "editNamingTheOwnerIsAnswered",
+      "name": "editNamingTheOwnerIsRefused",
       "type": "ws.send",
       "connection": "wsEditor",
       "request": {
@@ -1003,44 +1003,172 @@
       }
     },
     {
-      "name": "assertEditNamingOwnerAccepted",
+      "name": "assertEditNamingOwnerRefused",
       "type": "assert",
       "actual": {
         "updateId": "{editNamingOwnerReplyBody.requestId}",
         "status": "{editNamingOwnerReplyBody.results.0.status}",
-        "actorId": "{editNamingOwnerReplyBody.results.0.append.actorId}",
-        "sessionId": "{editNamingOwnerReplyBody.results.0.append.sessionId}"
+        "code": "{editNamingOwnerReplyBody.results.0.code}"
       },
       "expect": {
         "body": {
           "updateId": "crdt-room-editNamingOwner-{runId}",
-          "status": "accepted",
-          "actorId": "{editorClientId}",
-          "sessionId": "{editorSessionId}"
+          "status": "rejected",
+          "code": "invalid-update"
         }
       }
     },
     {
-      "name": "ownerReceivesEditNamingOwner",
+      "name": "ownerDoesNotReceiveEditNamingOwner",
       "type": "ws.wait",
       "connection": "wsOwner",
       "expect": {
         "connection": "wsOwner",
-        "withinMs": 20000,
-        "consume": true,
+        "withinMs": 1500,
         "decodeJsonPaths": [
           "payload.resource"
         ],
-        "message": {
-          "route": {
-            "topicId": "room.crdt"
-          },
+        "absent": {
           "payload": {
             "typeId": "rallar.crdt.update.v1",
             "resource": {
               "updateId": "crdt-room-editNamingOwner-{runId}"
             }
           }
+        }
+      }
+    },
+    {
+      "name": "encodeUndoNamingOwner",
+      "type": "set",
+      "output": "undoNamingOwnerResource",
+      "transform": {
+        "jsonStringify": {
+          "protocolVersion": 1,
+          "document": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "scope": "room",
+            "documentType": "black-box-map",
+            "documentId": "crdt-room-doc-{runId}",
+            "roomRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "groupId": "{groupId}"
+            }
+          },
+          "updateId": "crdt-room-undoNamingOwner-{runId}",
+          "replicaId": "replica-undoNamingOwner-{runId}",
+          "actorId": "{editorClientId}",
+          "sessionId": "{editorSessionId}",
+          "lamport": 2,
+          "parents": [],
+          "schemaVersion": 1,
+          "operationVersion": 1,
+          "createdAtEpochMs": "{createdAtEpochMs}",
+          "payload": {
+            "kind": "batch",
+            "operations": [
+              {
+                "jsonParse": {
+                  "concat": [
+                    "{",
+                    "\"kind\":\"register.set\",\"path\":[\"title\"],\"policy\":\"lww\",\"value\":\"undoNamingOwner-{runId}\"",
+                    "}"
+                  ]
+                }
+              }
+            ],
+            "undo": {
+              "actorId": "{ownerClientId}",
+              "targetOperationGroupId": "group-{runId}",
+              "targetUpdateIds": [
+                "crdt-room-memberEdit-{runId}"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "undoNamingTheOwnerIsRefused",
+      "type": "ws.send",
+      "connection": "wsEditor",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "crdt-room-msg-undoNamingOwner-{runId}",
+            "ts": 0,
+            "senderId": "{editorSessionId}",
+            "sessionId": "{editorSessionId}",
+            "traceId": "trace-crdt-room-msg-undoNamingOwner-{runId}"
+          },
+          "route": {
+            "topicId": "room.crdt",
+            "resourceId": "crdt-room-undoNamingOwner-{runId}",
+            "contextId": "{groupId}"
+          },
+          "targets": {
+            "mode": "broadcast",
+            "scope": "room",
+            "groupRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "groupId": "{groupId}"
+            }
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "rallar.crdt.update.v1",
+            "contentType": "application/json",
+            "resource": "{undoNamingOwnerResource}"
+          }
+        },
+        "outputs": {
+          "undoNamingOwnerReply": "matchedMessage.data.payload.resource"
+        }
+      },
+      "expect": {
+        "connection": "wsEditor",
+        "withinMs": 20000,
+        "consume": true,
+        "message": {
+          "route": {
+            "topicId": "room.crdt"
+          },
+          "payload": {
+            "typeId": "rallar.crdt.append-response.v1"
+          }
+        }
+      }
+    },
+    {
+      "name": "parseUndoNamingOwnerReply",
+      "type": "set",
+      "output": "undoNamingOwnerReplyBody",
+      "transform": {
+        "jsonParse": {
+          "path": "outputs.undoNamingOwnerReply"
+        }
+      }
+    },
+    {
+      "name": "assertUndoNamingOwnerRefused",
+      "type": "assert",
+      "actual": {
+        "updateId": "{undoNamingOwnerReplyBody.requestId}",
+        "status": "{undoNamingOwnerReplyBody.results.0.status}",
+        "code": "{undoNamingOwnerReplyBody.results.0.code}"
+      },
+      "expect": {
+        "body": {
+          "updateId": "crdt-room-undoNamingOwner-{runId}",
+          "status": "rejected",
+          "code": "invalid-update"
         }
       }
     },
@@ -1671,10 +1799,6 @@
           {
             "updateId": "{ownerReadBody.page.records.0.update.updateId}",
             "actorId": "{ownerReadBody.page.records.0.append.actorId}"
-          },
-          {
-            "updateId": "{ownerReadBody.page.records.1.update.updateId}",
-            "actorId": "{ownerReadBody.page.records.1.append.actorId}"
           }
         ],
         "lastSequence": "{ownerReadBody.page.lastSequence}",
@@ -1686,13 +1810,9 @@
             {
               "updateId": "crdt-room-memberEdit-{runId}",
               "actorId": "{editorClientId}"
-            },
-            {
-              "updateId": "crdt-room-editNamingOwner-{runId}",
-              "actorId": "{editorClientId}"
             }
           ],
-          "lastSequence": 2,
+          "lastSequence": 1,
           "hasMore": false
         }
       }
