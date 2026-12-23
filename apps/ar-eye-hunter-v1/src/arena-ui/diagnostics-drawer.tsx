@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
+import type { ArenaPageClock } from '../game/arena-page-clock.ts';
 import type { ArenaConnection } from '../game/arena-runtime/arena-connection-contracts.ts';
 import {
     toCapabilityDeliveryLabel,
@@ -13,7 +14,7 @@ import {
 } from './to-arena-labels.ts';
 
 interface DiagnosticsDrawerProps {
-    readonly nowMs: () => number;
+    readonly clock: ArenaPageClock;
     readonly arena: ArenaConnection;
     readonly onClose: () => void;
 }
@@ -25,8 +26,7 @@ interface DiagnosticsJsonProps {
     readonly arena: ArenaConnection;
 }
 
-export function DiagnosticsDrawer({ arena, onClose, nowMs }: DiagnosticsDrawerProps) {
-    const nowEpochMs = nowMs();
+export function DiagnosticsDrawer({ arena, onClose, clock }: DiagnosticsDrawerProps) {
     useEffect(() => {
         if (!arena.networkEnabled) {
             return;
@@ -36,9 +36,9 @@ export function DiagnosticsDrawer({ arena, onClose, nowMs }: DiagnosticsDrawerPr
         return () => window.clearInterval(interval);
     }, [arena.refreshDiagnostics, arena.networkEnabled]);
     const sections = [
-        toDirectorDiagnostics(arena, nowEpochMs),
+        toDirectorDiagnostics(arena, clock.nowMatchEpochMs()),
         toMatchDiagnostics(arena),
-        toTransportDiagnostics(arena, nowEpochMs),
+        toTransportDiagnostics(arena, clock.nowDeviceEpochMs()),
         toHttpDiagnostics(arena),
         {
             title: 'Recent Events',
@@ -208,7 +208,8 @@ function toMatchDiagnostics(arena: ArenaConnection): DiagnosticsSectionView {
         ]
     };
 }
-function toTransportDiagnostics(arena: ArenaConnection, nowEpochMs: number): DiagnosticsSectionView {
+/** The ticket's cooldown was dated by the device. */
+function toTransportDiagnostics(arena: ArenaConnection, nowDeviceEpochMs: number): DiagnosticsSectionView {
     return {
         title: 'RTC / Realtime',
         rows: [
@@ -216,7 +217,7 @@ function toTransportDiagnostics(arena: ArenaConnection, nowEpochMs: number): Dia
             ['Reliable', arena.gameDiagnostics?.egress.reliable ?? 'unknown'],
             ['RTC', arena.gameDiagnostics?.egress.realtime ?? 'unknown'],
             ['WS', arena.transportDiagnostics.ws?.readyState ?? 'unknown'],
-            ['WS ticket', toWsTicketBackoffLabel(arena.transportDiagnostics.wsTicketBackoff, nowEpochMs)],
+            ['WS ticket', toWsTicketBackoffLabel(arena.transportDiagnostics.wsTicketBackoff, nowDeviceEpochMs)],
             [
                 'RTC peers',
                 `${arena.transportDiagnostics.rtc?.readyPeerIds.length ?? 0}/${

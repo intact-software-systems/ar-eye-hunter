@@ -17,7 +17,7 @@ export interface StartDefaultBrowserServerClockSessionInput {
 }
 
 /** A connection is usable only within these explicit clock-rate and monotonic precision assumptions. */
-const BROWSER_SERVER_CLOCK_DEFAULTS = {
+export const BROWSER_SERVER_CLOCK_DEFAULTS = {
     requestTimeoutMs: 2_000,
     policy: {
         maxRoundTripMs: 500,

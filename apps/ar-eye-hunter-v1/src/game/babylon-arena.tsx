@@ -6,12 +6,16 @@ import {
 
 import { createDefaultTabSessionStorage } from '@shared-web/browser/page-reload/create-default-tab-session-storage.ts';
 
+import type { ArenaPageClock } from './arena-page-clock.ts';
 import { ArenaCanvasRuntime } from './scene/arena-canvas-runtime.ts';
 import type { ArenaSceneClock, BabylonArenaProps } from './scene/arena-scene-contracts.ts';
 import { ArenaSceneControls, useArenaSceneControls } from './scene/arena-scene-controls.tsx';
 import type { ArenaSceneRuntime } from './scene/arena-scene-runtime.ts';
+import { toArenaSceneClock } from './scene/to-arena-scene-clock.ts';
 
-interface ArenaCanvasProps extends BabylonArenaProps, Pick<ArenaSceneClock, 'compareDeadline'> {}
+interface ArenaCanvasProps extends BabylonArenaProps, Pick<ArenaSceneClock, 'compareDeadline'> {
+    readonly clock: ArenaPageClock;
+}
 
 interface ArenaCanvasView {
     readonly canvasRef: RefObject<HTMLCanvasElement | null>;
@@ -79,14 +83,21 @@ function useArenaCanvasRuntime(props: ArenaCanvasProps): ArenaCanvasView {
             props: propsRef,
             mobileSettings: controls.mobileSettings,
             audioSettings: controls.audioSettings,
-            clock: {
-                nowEpochMs: Date.now,
-                nowMonotonicMs: () => performance.now(),
+            clock: toArenaSceneClock({
+                page: props.clock,
+                roomId: props.roomId,
                 compareDeadline: (deadlineEpochMs) => propsRef.current.compareDeadline(deadlineEpochMs)
-            },
+            }),
             tabStorage: createDefaultTabSessionStorage()
         });
-    }, [props.localColor, props.localSessionId, props.localUsername, props.roomId, props.spectating]);
+    }, [
+        props.clock,
+        props.localColor,
+        props.localSessionId,
+        props.localUsername,
+        props.roomId,
+        props.spectating
+    ]);
     useEffect(() => {
         runtimeRef.current?.refreshPresentation();
     }, [props]);

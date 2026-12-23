@@ -44,7 +44,8 @@ export function syncRemoteAvatars(
         const rotation = estimate?.rotation ?? pose.rotation;
         const now = runtime.clock.nowEpochMs();
         const avatar = runtime.avatars.get(sessionId) ?? createPeer(runtime, sessionId, pose);
-        const elapsedSeconds = Math.max(0, (now - avatar.observedAtMs) / 1000);
+        const frameMonotonicMs = runtime.clock.nowMonotonicMs();
+        const elapsedSeconds = Math.max(0, (frameMonotonicMs - avatar.observedAtMs) / 1000);
         const previous = avatar.root.position;
         const { speed, direction } = computeModelTravel({
             deltaX: position[0] - previous.x,
@@ -68,7 +69,7 @@ export function syncRemoteAvatars(
             action = 'Interact';
         }
         avatar.explorer.update({ elapsedSeconds, speed, direction, action });
-        avatar.observedAtMs = now;
+        avatar.observedAtMs = frameMonotonicMs;
         avatar.root.position.set(position[0], height, position[2]);
         avatar.root.rotation.y = rotation[1];
         avatar.root.setEnabled(alive);
@@ -171,7 +172,7 @@ function createPeer(runtime: PeerAvatarScene, sessionId: string, pose: PlayerPos
         explorer,
         accentMaterial,
         ...status,
-        observedAtMs: runtime.clock.nowEpochMs(),
+        observedAtMs: runtime.clock.nowMonotonicMs(),
         greeted: false
     };
     runtime.avatars.set(sessionId, avatar);

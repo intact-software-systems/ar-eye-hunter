@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BrowserFacadeRuntimeState } from '@shared-web/browser/composition/browser-facade-runtime-state.ts';
 import { BrowserTransportRuntime } from '@shared-web/browser/connection/browser-transport-runtime.ts';
 import type { BrowserServerClockSession } from '@shared-web/browser/connection/server-clock/browser-server-clock-session.ts';
+import { BROWSER_SERVER_CLOCK_DEFAULTS } from '@shared-web/browser/connection/server-clock/start-default-browser-server-clock-session.ts';
 import type { RallarSessionAuthLifecycle } from '@shared-web/browser/session/session-auth-lifecycle.ts';
 import { createRallarSessionConnectionOperations } from '@shared-web/browser/session/session-connection-operations.ts';
 import { createRallarGameMatchClock } from '@shared-web/game/match/rallar-game-match-clock.ts';
@@ -14,7 +15,14 @@ import { createDefaultApiMiddlewareTestDouble } from './api-middleware-test-doub
 import { QUIET_PAGE_RELOAD } from './page-reload/page-reload-fixtures.ts';
 
 const SERVER_START_EPOCH_MS = 1_800_000_000_000;
-const POLICY = { maxRoundTripMs: 500, maxAgeMs: 30_000, maxRelativeDriftPpm: 1_000, maxMonotonicErrorMs: 2 };
+const { policy: POLICY } = BROWSER_SERVER_CLOCK_DEFAULTS;
+/** The slowest answer a page takes a reading from. */
+const SLOWEST_ROUND_TRIP_MS = POLICY.maxRoundTripMs - 2 * POLICY.maxMonotonicErrorMs;
+const QUICK_ROUND_TRIP_MS = SLOWEST_ROUND_TRIP_MS / 10;
+const SLOW_ROUND_TRIP_MS = SLOWEST_ROUND_TRIP_MS * 0.8;
+const OUTAGE_MS = 2 * POLICY.maxAgeMs;
+/** How far a page's clock can run from the server's between two readings that far apart. */
+const OUTAGE_DRIFT_MS = OUTAGE_MS * POLICY.maxRelativeDriftPpm / 1_000_000;
 
 describe('createRallarGameMatchClock', () => {
     it('reads the device clock until the first server reading, then the server time', () => {
@@ -22,15 +30,15 @@ describe('createRallarGameMatchClock', () => {
         page.advance(1_000);
         expect(page.errorMs()).toBe(20_000);
 
-        page.observe({ roundTripMs: 40 });
+        page.observe({ roundTripMs: QUICK_ROUND_TRIP_MS });
 
         expect(page.errorMs()).toBeGreaterThanOrEqual(0);
-        expect(page.errorMs()).toBeLessThanOrEqual(50);
+        expect(page.errorMs()).toBeLessThanOrEqual(toWidestErrorMs(QUICK_ROUND_TRIP_MS));
     });
 
     it('ignores a device clock that is changed while the match runs', () => {
         const page = createPage({ deviceAheadMs: 0 });
-        page.observe({ roundTripMs: 40 });
+        page.observe({ roundTripMs: QUICK_ROUND_TRIP_MS });
         const before = page.errorMs();
 
         page.moveDeviceClock(-20_000);
@@ -40,53 +48,98 @@ describe('createRallarGameMatchClock', () => {
 
     it('keeps the closest of the readings it has had', () => {
         const page = createPage({ deviceAheadMs: 0 });
-        page.observe({ roundTripMs: 40 });
-        expect(page.errorMs()).toBeLessThanOrEqual(50);
+        page.observe({ roundTripMs: QUICK_ROUND_TRIP_MS });
+        expect(page.errorMs()).toBeLessThanOrEqual(toWidestErrorMs(QUICK_ROUND_TRIP_MS));
         page.advance(1_000);
-        page.observe({ roundTripMs: 400 });
+        page.observe({ roundTripMs: SLOW_ROUND_TRIP_MS });
 
-        expect(page.errorMs()).toBeLessThanOrEqual(50);
+        expect(page.errorMs()).toBeLessThanOrEqual(toWidestErrorMs(QUICK_ROUND_TRIP_MS));
     });
 
     it('runs on without a server reading and takes the next one without a visible step', () => {
         const page = createPage({ deviceAheadMs: -20_000 });
-        page.observe({ roundTripMs: 40 });
+        page.observe({ roundTripMs: QUICK_ROUND_TRIP_MS });
         const before = page.errorMs();
 
         page.loseServerTime();
-        page.advance(60_000);
+        page.advance(OUTAGE_MS);
         expect(page.errorMs()).toBe(before);
 
-        page.observe({ roundTripMs: 40 });
-        expect(Math.abs(page.errorMs() - before)).toBeLessThanOrEqual(50);
+        page.observe({ roundTripMs: QUICK_ROUND_TRIP_MS });
+        expect(Math.abs(page.errorMs() - before)).toBeLessThanOrEqual(toWidestErrorMs(QUICK_ROUND_TRIP_MS));
     });
 
     it('stands still rather than running backwards when a closer reading arrives', () => {
         const page = createPage({ deviceAheadMs: 0 });
-        page.observe({ roundTripMs: 400 });
+        page.observe({ roundTripMs: SLOW_ROUND_TRIP_MS });
         const before = page.now();
 
-        page.observe({ roundTripMs: 40 });
+        page.observe({ roundTripMs: QUICK_ROUND_TRIP_MS });
         expect(page.now()).toBe(before);
 
-        page.advance(400);
-        expect(page.errorMs()).toBeLessThanOrEqual(50);
+        page.advance(SLOW_ROUND_TRIP_MS);
+        expect(page.errorMs()).toBeLessThanOrEqual(toWidestErrorMs(QUICK_ROUND_TRIP_MS));
+    });
+
+    it('steps on at once when the first reading after an outage finds the server ahead', () => {
+        const page = createPage({ deviceAheadMs: 0 });
+        page.observe({ roundTripMs: QUICK_ROUND_TRIP_MS });
+        const before = page.errorMs();
+        page.loseServerTime();
+        page.advance(OUTAGE_MS);
+        page.driftFromServer(-10 * OUTAGE_DRIFT_MS);
+        const held = page.now();
+
+        page.observe({ roundTripMs: SLOWEST_ROUND_TRIP_MS });
+
+        const stepMs = page.now() - held;
+        expect(stepMs).toBeGreaterThanOrEqual(10 * OUTAGE_DRIFT_MS - before);
+        expect(stepMs).toBeLessThanOrEqual(10 * OUTAGE_DRIFT_MS + toWidestErrorMs(SLOWEST_ROUND_TRIP_MS));
+        expect(page.errorMs()).toBeLessThanOrEqual(toWidestErrorMs(SLOWEST_ROUND_TRIP_MS));
+    });
+
+    it('stands still for the difference when the first reading after an outage finds the server behind', () => {
+        const page = createPage({ deviceAheadMs: 0 });
+        page.observe({ roundTripMs: SLOWEST_ROUND_TRIP_MS });
+        expect(page.errorMs()).toBeGreaterThanOrEqual(SLOWEST_ROUND_TRIP_MS);
+        page.loseServerTime();
+        page.advance(OUTAGE_MS);
+        page.driftFromServer(OUTAGE_DRIFT_MS);
+        const held = page.now();
+
+        page.observe({ roundTripMs: QUICK_ROUND_TRIP_MS });
+
+        expect(page.now()).toBe(held);
+        // The widest stand is a whole reading's error and the drift; the closer reading is never earlier than the server.
+        const widestStandMs = toWidestErrorMs(SLOWEST_ROUND_TRIP_MS) + OUTAGE_DRIFT_MS;
+        page.advance(SLOWEST_ROUND_TRIP_MS - QUICK_ROUND_TRIP_MS - 1);
+        expect(page.now()).toBe(held);
+        page.advance(widestStandMs - (SLOWEST_ROUND_TRIP_MS - QUICK_ROUND_TRIP_MS - 1) + 1);
+        expect(page.now()).toBeGreaterThan(held);
+        expect(page.errorMs()).toBeGreaterThanOrEqual(0);
+        expect(page.errorMs()).toBeLessThanOrEqual(toWidestErrorMs(QUICK_ROUND_TRIP_MS) + 1);
     });
 
     it('catches up in one step after a sleep that stopped the monotonic clock', () => {
         const page = createPage({ deviceAheadMs: 0 });
-        page.observe({ roundTripMs: 40 });
-        expect(page.errorMs()).toBeLessThanOrEqual(50);
+        page.observe({ roundTripMs: QUICK_ROUND_TRIP_MS });
+        expect(page.errorMs()).toBeLessThanOrEqual(toWidestErrorMs(QUICK_ROUND_TRIP_MS));
         page.loseServerTime();
         page.sleep(300_000);
         expect(page.errorMs()).toBeLessThan(-299_000);
 
-        page.observe({ roundTripMs: 40 });
+        page.observe({ roundTripMs: QUICK_ROUND_TRIP_MS });
 
         expect(page.errorMs()).toBeGreaterThanOrEqual(0);
-        expect(page.errorMs()).toBeLessThanOrEqual(50);
+        expect(page.errorMs()).toBeLessThanOrEqual(toWidestErrorMs(QUICK_ROUND_TRIP_MS));
     });
 });
+
+/** How late a fresh reading can show the server's time: its whole round trip, the two readings' errors and the rounding. */
+function toWidestErrorMs(roundTripMs: number): number {
+    const intervalErrorMs = 2 * POLICY.maxMonotonicErrorMs;
+    return Math.ceil((roundTripMs + intervalErrorMs) * (1 + POLICY.maxRelativeDriftPpm / 1_000_000) + 1);
+}
 
 interface PageClocks {
     serverEpochMs: number;
@@ -120,6 +173,10 @@ function createPage(input: { readonly deviceAheadMs: number; }) {
         },
         sleep: (elapsedMs: number) => {
             page.serverEpochMs += elapsedMs;
+        },
+        /** The device's monotonic clock has run this much more than the server's; less for a negative one. */
+        driftFromServer: (byMs: number) => {
+            page.serverEpochMs -= byMs;
         },
         moveDeviceClock: (byMs: number) => {
             page.deviceAheadMs += byMs;

@@ -21,12 +21,14 @@ import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 import { createInitialArenaState, toArenaSnapshot } from '@ar-eye-hunter/simulation.ts';
 import { ArenaOperations } from '../../../apps/ar-eye-hunter-v1/src/arena-ui/arena-operations.tsx';
 import type { GameRealtimeMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
+import type { ArenaPageClock } from '../../../apps/ar-eye-hunter-v1/src/game/arena-page-clock.ts';
 import { arenaRecentRooms, arenaRoomEntry } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts';
 import { useRallarArena, type ArenaConnection } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/use-rallar-arena.ts';
 import {
     createArenaRallarGameMatch,
     type ArenaRallarGameMatchHandle
 } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
+import { TRUE_DEVICE_CLOCK } from './page-clock-fixture.ts';
 
 export { mockMatch, mockRallar };
 
@@ -199,6 +201,8 @@ export namespace ArenaRuntimeTestHarness {
 
 export class ArenaRuntimeTestHarness {
     current: ArenaConnection | undefined;
+    /** The page's clocks, taken at `render`. */
+    clock: ArenaPageClock = TRUE_DEVICE_CLOCK;
     /** Runs when React has committed an arena snapshot and has not yet run that commit's effects. */
     onSnapshotCommit: ((snapshot: ArenaSnapshot | undefined) => void) | undefined;
     private mounted: ArenaRuntimeTestHarness.Mounted | undefined;
@@ -207,6 +211,7 @@ export class ArenaRuntimeTestHarness {
         arenaRoomEntry.stop();
         arenaRoomEntry.cancel();
         this.current = undefined;
+        this.clock = TRUE_DEVICE_CLOCK;
         this.onSnapshotCommit = undefined;
         vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL) => {
             if (String(input).endsWith('/tournament')) {
@@ -234,7 +239,7 @@ export class ArenaRuntimeTestHarness {
         this.mounted = { root, container };
         const owner = this;
         function Harness() {
-            const connection = useRallarArena();
+            const connection = useRallarArena(owner.clock);
             owner.current = connection;
             useLayoutEffect(() => owner.onSnapshotCommit?.(connection.arenaSnapshot), [connection.arenaSnapshot]);
             return null;

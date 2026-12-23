@@ -26,6 +26,8 @@ import {
 interface ArenaConnectionSessionLifecycleInput extends ArenaSessionSubscriptionsInput {
     readonly connectionState: ArenaConnectionState;
     readonly currentNetworkSignal: () => AbortSignal;
+    /** Dates this page's notices (`useArenaPresenceLifecycle`). */
+    readonly nowDeviceEpochMs: () => number;
     readonly isCurrentNetworkGeneration: (generation: number) => boolean;
     readonly setConnectionState: Dispatch<SetStateAction<ArenaConnectionState>>;
     readonly setError: Dispatch<SetStateAction<string | undefined>>;
@@ -191,7 +193,7 @@ async function enterArenaAgain(input: ArenaConnectionSessionLifecycleInput): Pro
         if (entered) {
             arenaRoomEntry.cancel();
         }
-        const createdAtEpochMs = input.nowMs();
+        const createdAtEpochMs = input.nowDeviceEpochMs();
         input.setPresenceNotices([{
             id: `rejoin:${createdAtEpochMs}`,
             kind: 'left',

@@ -39,7 +39,10 @@ interface ArenaDirectorAppointmentInput {
     readonly stateRecovery: Pick<ArenaDirectorStateRecovery, 'waitForRelease'>;
     readonly isCurrentNetworkGeneration: (generation: number) => boolean;
     readonly currentNetworkSignal: () => AbortSignal;
+    /** Waits and ages on elapsed time, which a change of the device's clock does not move. */
     readonly timers: Timers;
+    /** Dates an attempt for the diagnostics. */
+    readonly nowDeviceEpochMs: () => number;
     readonly networkGenerationRef: RefObject<number>;
     readonly roomIdRef: RefObject<string | undefined>;
     readonly setDirectorAttempt: Dispatch<SetStateAction<DirectorAttemptState>>;
@@ -86,7 +89,7 @@ class ArenaDirectorAppointment {
     private current: DirectorAppointmentAttempt | undefined;
     private unsubscribeDelivery: RallarUnsubscribe | undefined;
     /** The last capability report and the match it went to; a new match runtime reports again. */
-    private capabilityReport: { readonly match: ArenaRallarGameMatchHandle; readonly atEpochMs: number; } | undefined;
+    private capabilityReport: { readonly match: ArenaRallarGameMatchHandle; readonly atMs: number; } | undefined;
     private readonly succession: ArenaDirectorSuccessionSeat;
     private readonly away: ArenaDirectorAwayWatch;
     private readonly stopOnAbort = () => this.stop();
@@ -209,7 +212,7 @@ class ArenaDirectorAppointment {
         const last = this.capabilityReport;
         if (
             attempt.source === 'auto' && last?.match === match &&
-            nowMs - last.atEpochMs < match.election().capabilityTtlMs / 2
+            nowMs - last.atMs < match.election().capabilityTtlMs / 2
         ) {
             return;
         }
@@ -218,7 +221,7 @@ class ArenaDirectorAppointment {
             return;
         }
         if (report.status === 'sent') {
-            this.capabilityReport = { match, atEpochMs: nowMs };
+            this.capabilityReport = { match, atMs: nowMs };
         }
         this.observeDelivery(attempt, report.ws);
     }
@@ -271,7 +274,7 @@ class ArenaDirectorAppointment {
             generation: this.input.networkGenerationRef.current,
             roomId: this.input.roomIdRef.current,
             match: this.input.arenaMatchRef.current,
-            startedAtEpochMs: this.input.timers.nowMs(),
+            startedAtEpochMs: this.input.nowDeviceEpochMs(),
             signal: this.input.currentNetworkSignal()
         };
         this.current = attempt;
@@ -320,7 +323,7 @@ class ArenaDirectorAppointment {
         if (!this.isCurrent(attempt)) {
             return;
         }
-        const finishedAtEpochMs = this.input.timers.nowMs();
+        const finishedAtEpochMs = this.input.nowDeviceEpochMs();
         this.input.setDirectorAttempt((previous) =>
             this.isCurrent(attempt)
                 ? toDirectorAttemptState({
