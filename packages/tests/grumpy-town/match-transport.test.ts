@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { RallarMessageHandle, RallarTypedWsSendOptions } from '@shared-web/browser/rallar-core.ts';
 import type { RallarRoomRealtimeSendResult } from '@shared-web/browser/rallar-realtime.ts';
 
+import { computeRemoteClockWindow } from '@shared/resilience/remote-clock.ts';
 import { TOWN_MATCH_BUILD, TOWN_MATCH_PROTOCOL, type TownMatchFrame } from '../../../apps/grumpy-town/src/match/match-protocol.ts';
 import { TownMatchTransport } from '../../../apps/grumpy-town/src/match/realtime/town-match-transport.ts';
 import { createMessageDelivery } from '../shared-web/messages/test-message-delivery.ts';
@@ -16,6 +17,7 @@ const frame: TownMatchFrame = {
     sequence: 5,
     action: { kind: 'controls', x: 1, z: 0, dash: 1 }
 };
+const poses: TownMatchFrame = { ...frame, action: { kind: 'poses', tick: 1, players: [] } };
 const ack: TownMatchFrame = { ...frame, action: { kind: 'ack', digest: 'a'.repeat(64), proposalSequence: 4 } };
 const sent: RallarRoomRealtimeSendResult = {
     transport: 'rtc',
@@ -77,11 +79,36 @@ describe('RTC-first game transport with scoped WS fallback', () => {
         await transport.write(frame, ['bob']);
         expect(transport.getLiveSend()).toBe('ws');
         expect(attempts).toEqual([
-            { wire: JSON.stringify(frame), options: { scope: 'room', recipientPeerIds: ['carol'], ttlMs: 250, reliability: 'best-effort', ack: 'none' } },
-            { wire: JSON.stringify(frame), options: { scope: 'room', recipientPeerIds: ['bob'], ttlMs: 250, reliability: 'best-effort', ack: 'none' } }
+            { wire: JSON.stringify(frame), options: { scope: 'room', recipientPeerIds: ['carol'], ttlMs: 1000, reliability: 'best-effort', ack: 'none' } },
+            { wire: JSON.stringify(frame), options: { scope: 'room', recipientPeerIds: ['bob'], ttlMs: 1000, reliability: 'best-effort', ack: 'none' } }
         ]);
         transport.stop();
     });
+
+    it.each([3, 125, 275, 495].flatMap((roundTripMs) => [{ roundTripMs, live: frame }, { roundTripMs, live: poses }]))(
+        'keeps live $live.action.kind sent over WS alive in transit when both ends share a $roundTripMs ms clock sample',
+        async ({ roundTripMs, live }) => {
+            const attempts: WsAttempt[] = [];
+            const transport = new TownMatchTransport({
+                timers: { nowMs: () => 0 },
+                messages: recordWs(attempts, admittedWs),
+                realtime: { on: () => () => {}, send: () => Promise.reject(new Error('RTC closed')) }
+            });
+            await transport.write(live, ['bob']);
+            // A sample's round trip widens the window: creation reads its earliest instant, expiry its latest.
+            const readClock = (nowMonotonicMs: number) =>
+                computeRemoteClockWindow({
+                    observation: { remoteEpochMs: 1_000_000, requestStartedAtMonotonicMs: 0, responseReceivedAtMonotonicMs: roundTripMs },
+                    policy: { maxRoundTripMs: 500, maxAgeMs: 30_000, maxRelativeDriftPpm: 1_000, maxMonotonicErrorMs: 2 },
+                    nowMonotonicMs
+                }).right!;
+            const sentAt = 5_000;
+            const measuredTransitMs = 155;
+            const expiresAt = readClock(sentAt).earliestEpochMs + attempts[0].options!.ttlMs!;
+            expect(expiresAt).toBeGreaterThan(readClock(sentAt + measuredTransitMs).latestEpochMs);
+            transport.stop();
+        }
+    );
 
     it.each(['throw', 'failed'] as const)('surfaces a live frame whose WS copy %s', async (failure) => {
         const transport = new TownMatchTransport({

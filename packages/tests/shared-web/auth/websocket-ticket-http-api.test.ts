@@ -207,6 +207,76 @@ describe('WebSocket ticket HTTP backoff', () => {
         });
     });
 
+    it('keeps asking the server after requests that got no answer', async () => {
+        configureWebSocketTicketCircuitBreaker({
+            maxConsecutiveFailures: 0,
+            resetTimeoutMs: 60_000,
+            halfOpenTimeoutMs: 10_000,
+            slidingWindowMs: 60_000
+        });
+        const ticket = { ticket: 'ticket-after-outage', expiresAtEpochMs: 60_000 };
+        let networkIsDown = true;
+        vi.stubGlobal('fetch', async () => {
+            if (networkIsDown) {
+                throw new TypeError('Failed to fetch');
+            }
+            return Response.json(ticket);
+        });
+
+        for (let attempt = 0; attempt < 3; attempt++) {
+            await expect(createWebSocketTicket({ authSession: null })).rejects.toThrow('Failed to fetch');
+        }
+        networkIsDown = false;
+
+        await expect(createWebSocketTicket({ authSession: null })).resolves.toEqual(ticket);
+    });
+
+    it.each([
+        { ending: 'got no answer', error: new TypeError('Failed to fetch') },
+        { ending: 'its caller aborted', error: new DOMException('The caller left', 'AbortError') }
+    ])('counts server failures across a request that $ending', async ({ error }) => {
+        configureWebSocketTicketCircuitBreaker({
+            maxConsecutiveFailures: 1,
+            resetTimeoutMs: 60_000,
+            halfOpenTimeoutMs: 10_000,
+            slidingWindowMs: 60_000
+        });
+        const fetchMock = vi.fn(async (): Promise<Response> => new Response('server unavailable', { status: 503 }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        await expect(createWebSocketTicket({ authSession: null })).rejects.toThrow(SERVER_UNAVAILABLE_ERROR);
+        fetchMock.mockRejectedValueOnce(error);
+        await expect(createWebSocketTicket({ authSession: null })).rejects.toThrow(error.message);
+        await expect(createWebSocketTicket({ authSession: null })).rejects.toThrow(SERVER_UNAVAILABLE_ERROR);
+
+        await expect(createWebSocketTicket({ authSession: null })).rejects.toThrow(
+            'WebSocket ticket request suppressed by local circuit breaker.'
+        );
+    });
+
+    it('keeps sparing a failed server when the request that probes it gets no answer', async () => {
+        configureWebSocketTicketCircuitBreaker({
+            maxConsecutiveFailures: 0,
+            resetTimeoutMs: 10_000,
+            halfOpenTimeoutMs: 10_000,
+            slidingWindowMs: 10_000
+        });
+        const fetchMock = vi.fn(async (): Promise<Response> => new Response('server unavailable', { status: 503 }));
+        vi.stubGlobal('fetch', fetchMock);
+        await expect(createWebSocketTicket({ authSession: null })).rejects.toThrow(SERVER_UNAVAILABLE_ERROR);
+        vi.advanceTimersByTime(10_001);
+        fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+        await expect(createWebSocketTicket({ authSession: null })).rejects.toThrow('Failed to fetch');
+
+        await expect(createWebSocketTicket({ authSession: null })).rejects.toThrow(
+            'WebSocket ticket request suppressed by local circuit breaker.'
+        );
+
+        vi.advanceTimersByTime(10_001);
+        fetchMock.mockResolvedValueOnce(Response.json({ ticket: 'ticket-after-outage', expiresAtEpochMs: 60_000 }));
+        await expect(createWebSocketTicket({ authSession: null })).resolves.toMatchObject({ ticket: 'ticket-after-outage' });
+    });
+
     it('does not trip the circuit breaker for server 429 cooldown responses', async () => {
         configureWebSocketTicketCircuitBreaker({
             maxConsecutiveFailures: 0,
