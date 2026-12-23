@@ -2,7 +2,15 @@ import type { Page } from '@playwright/test';
 
 import { observeRtcChannels } from '../observe-rtc-channels.ts';
 import { toFrameText, type FrameDirection } from '../page-frame.ts';
-import type { JsonValue } from './director-frame-capture.ts';
+import { isJsonObject, type JsonValue } from './director-frame-capture.ts';
+
+declare global {
+    interface Window {
+        recordArenaLaneOpen(lane: string): Promise<void>;
+        recordArenaPoseFrame(direction: FrameDirection, carrier: string, text: string): Promise<void>;
+        recordArenaSocketClose(reason: string): Promise<void>;
+    }
+}
 
 /** A data channel of the page that opened. */
 export interface ObservedLaneOpening {
@@ -100,9 +108,7 @@ export async function startArenaPlayCapture(page: Page): Promise<readonly ArenaP
 
 /** Runs in the page before the app's code. The browser tells the other side of a close, not this one, its reason. */
 function observeArenaSocketCloses(roomSocketPath: string): void {
-    const { recordArenaSocketClose } = window as unknown as {
-        recordArenaSocketClose: (reason: string) => Promise<void>;
-    };
+    const { recordArenaSocketClose } = window;
     const close = WebSocket.prototype.close;
     WebSocket.prototype.close = function (this: WebSocket, code, reason) {
         if (this.readyState === WebSocket.OPEN && new URL(this.url).pathname.startsWith(roomSocketPath)) {
@@ -114,7 +120,7 @@ function observeArenaSocketCloses(roomSocketPath: string): void {
 
 /** Runs in the page before the app's code. `observeRtcChannels` tells the frames of a channel, not that it opened. */
 function observeArenaLaneOpenings(): void {
-    const { recordArenaLaneOpen } = window as unknown as { recordArenaLaneOpen: (lane: string) => Promise<void>; };
+    const { recordArenaLaneOpen } = window;
     const observe = (channel: RTCDataChannel): void => {
         const record = (): void => void recordArenaLaneOpen(channel.label);
         if (channel.readyState === 'open') {
@@ -140,9 +146,7 @@ function observeArenaLaneOpenings(): void {
 
 /** Runs in the page: the init script carries its source beside `observeRtcChannels` and `toFrameText`. */
 function observeArenaPoseFrames(poseFrameMark: string): void {
-    const { recordArenaPoseFrame } = window as unknown as {
-        recordArenaPoseFrame: (direction: FrameDirection, carrier: string, text: string) => Promise<void>;
-    };
+    const { recordArenaPoseFrame } = window;
     observeRtcChannels((channel, direction, payload) => {
         const text = toFrameText(payload);
         if (text?.includes(poseFrameMark)) {
@@ -159,13 +163,24 @@ function findPoses(value: JsonValue): readonly CarriedPose[] {
     if (typeof value !== 'object' || value === null) {
         return [];
     }
-    if ('kind' in value && value.kind === DIRECTOR_POSE_FRAME_KIND) {
-        return (value.poses as unknown as readonly CarriedPose[]).map((pose) => ({ ...pose, from: 'director' }));
-    }
-    if ('pose' in value) {
-        return [{ ...(value.pose as unknown as CarriedPose), from: 'player' }];
+    if (isJsonObject(value)) {
+        if (value['kind'] === DIRECTOR_POSE_FRAME_KIND && Array.isArray(value['poses'])) {
+            return value['poses'].flatMap((pose) => readCarriedPose(pose, 'director'));
+        }
+        if ('pose' in value) {
+            return readCarriedPose(value['pose'], 'player');
+        }
     }
     return Object.values(value).flatMap(findPoses);
+}
+
+/** Empty when the value is no pose of a named player. */
+function readCarriedPose(value: JsonValue | undefined, from: CarriedPose['from']): readonly CarriedPose[] {
+    if (!isJsonObject(value)) {
+        return [];
+    }
+    const { username, sentAtEpochMs } = value;
+    return typeof username === 'string' && typeof sentAtEpochMs === 'number' ? [{ from, username, sentAtEpochMs }] : [];
 }
 
 /** Null for text that opens like JSON and is not: another part of the app may send such text. */
