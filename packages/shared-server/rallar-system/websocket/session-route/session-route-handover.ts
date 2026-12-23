@@ -126,12 +126,15 @@ export class SessionRouteHandover {
     }
 
     /** Read before the connect is enqueued, so that its age covers the whole wait for its commit. */
-    getConnectStartMs(): number {
+    readConnectStartMs(): number {
         return this.#dependencies.nowMs();
     }
 
     /** After the connect committed: every connection of the session that may still be served beside it. */
-    async readPredecessors(sessionId: string, generationVersion: number): Promise<readonly WsSessionHolderRecord[]> {
+    async rememberCommittedAndReadPredecessors(
+        sessionId: string,
+        generationVersion: number
+    ): Promise<readonly WsSessionHolderRecord[]> {
         this.#dependencies.view.rememberCommitted(sessionId, generationVersion);
         return await this.#dependencies.cluster?.sessionHolders.readSessionHolderRecords(sessionId) ?? [];
     }
@@ -278,11 +281,11 @@ export class SessionRouteHandover {
     }
 
     #isRepeatDue(claim: SessionRouteClaim): boolean {
-        return this.#findRepeats(claim)?.backoff.getRetryAtMs(this.#dependencies.nowMs()) === undefined;
+        return this.#getRepeats(claim)?.backoff.getRetryAtMs(this.#dependencies.nowMs()) === undefined;
     }
 
     #scheduleRepeat(claim: SessionRouteClaim): void {
-        const repeats = this.#findRepeats(claim) ?? {
+        const repeats = this.#getRepeats(claim) ?? {
             generationVersion: claim.generationVersion,
             backoff: new FailureBackoff(CLAIM_REPEAT_BACKOFF)
         };
@@ -290,7 +293,7 @@ export class SessionRouteHandover {
         this.#claimRepeats.set(claim.sessionId, repeats);
     }
 
-    #findRepeats(claim: SessionRouteClaim): ClaimRepeats | undefined {
+    #getRepeats(claim: SessionRouteClaim): ClaimRepeats | undefined {
         const repeats = this.#claimRepeats.get(claim.sessionId);
         return repeats?.generationVersion === claim.generationVersion ? repeats : undefined;
     }

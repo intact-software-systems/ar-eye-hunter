@@ -58,8 +58,8 @@ export interface RegisterWsRoutesInput {
     /** Which process serves each session: a committed connect registers there and claims the session from the others. */
     readonly sessionRoutes: Pick<
         SessionRouteHandover,
-        | 'getConnectStartMs'
-        | 'readPredecessors'
+        | 'readConnectStartMs'
+        | 'rememberCommittedAndReadPredecessors'
         | 'registerConnect'
         | 'publishClaim'
         | 'closeGeneration'
@@ -227,7 +227,7 @@ function createAuthorisedWsConnect(
             generationId: generation.generationId,
             expiresAtEpochMs: generation.generationStartedAtEpochMs + EXPECTED_CONNECTION_TTL_MS
         },
-        startedAtMs: input.sessionRoutes.getConnectStartMs()
+        startedAtMs: input.sessionRoutes.readConnectStartMs()
     };
 }
 
@@ -278,7 +278,7 @@ async function registerAuthorisedWebSocket(
     const { connect, generationVersion } = registering;
     const refuse = async (reason: string) =>
         await writeClosedGenerationResponse(context, input, { connect, generationVersion, reason });
-    const predecessors = await readPredecessors(input, connect.expected.id, generationVersion);
+    const predecessors = await rememberCommittedAndReadPredecessors(input, connect.expected.id, generationVersion);
     if (predecessors === undefined) {
         return await refuse('websocket-predecessors-unread');
     }
@@ -314,13 +314,13 @@ async function registerAuthorisedWebSocket(
 }
 
 /** Undefined when the read failed: the connection could not tell which processes may still serve an older one. */
-async function readPredecessors(
+async function rememberCommittedAndReadPredecessors(
     input: RegisterWsRoutesInput,
     sessionId: string,
     generationVersion: number
 ): Promise<readonly WsSessionHolderRecord[] | undefined> {
     try {
-        return await input.sessionRoutes.readPredecessors(sessionId, generationVersion);
+        return await input.sessionRoutes.rememberCommittedAndReadPredecessors(sessionId, generationVersion);
     }
     catch (error) {
         console.error('WebSocket predecessor holders could not be read after the connect committed', error);

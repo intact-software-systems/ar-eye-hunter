@@ -183,9 +183,9 @@ export class TestProcess {
     }
 
     async register(generationVersion: number, sessionId: string): Promise<SessionRouteView.ConnectResult> {
-        const startedAtMs = this.handover.getConnectStartMs();
+        const startedAtMs = this.handover.readConnectStartMs();
         this.cluster.commit(this.holderId, generationVersion, sessionId);
-        const predecessors = await this.handover.readPredecessors(sessionId, generationVersion);
+        const predecessors = await this.handover.rememberCommittedAndReadPredecessors(sessionId, generationVersion);
         const generationId = `g${generationVersion}`;
         return this.handover.registerConnect({ sessionId, generationId, generationVersion, predecessors, startedAtMs });
     }

@@ -68,7 +68,7 @@ class HandoverModel {
     /** Each move with its share of the steps; the last takes what the others leave of one. */
     readonly getMoves = (): readonly (readonly [share: number, move: () => void])[] => [
         [0.13, () => this.commitConnect()],
-        [0.10, () => this.readPredecessors(this.pickRunning('committed'))],
+        [0.10, () => this.rememberCommittedAndReadPredecessors(this.pickRunning('committed'))],
         [this.registerShare, () => this.register(this.pickRunning('read'))],
         [0.17, () => this.deliver(this.takeInFlight())],
         [0.08, () => this.takeInFlight()],
@@ -171,7 +171,7 @@ class HandoverModel {
         });
     }
 
-    readPredecessors(generation: Generation | undefined): void {
+    rememberCommittedAndReadPredecessors(generation: Generation | undefined): void {
         if (generation) {
             generation.process.view.rememberCommitted(SESSION, generation.generationVersion);
             generation.predecessors = this.generations.filter(({ recorded }) => recorded)
@@ -347,7 +347,7 @@ class HandoverModel {
     settle(notices: 'delivered' | 'lost'): void {
         this.getProcesses('paused').forEach((process) => this.resume(process));
         this.getProcesses('running').filter((process) => !this.isLeaseValid(process)).forEach((process) => this.end(process));
-        this.generations.filter(({ state }) => state === 'committed').forEach((generation) => this.readPredecessors(generation));
+        this.generations.filter(({ state }) => state === 'committed').forEach((generation) => this.rememberCommittedAndReadPredecessors(generation));
         this.generations.filter(({ state }) => state === 'read').forEach((generation) => this.register(generation));
         for (let round = 0; round < SETTLING_ROUNDS; round += 1) {
             this.advanceClock(HEARTBEAT_MS);

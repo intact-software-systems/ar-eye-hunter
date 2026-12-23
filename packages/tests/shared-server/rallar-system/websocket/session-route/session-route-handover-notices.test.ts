@@ -191,7 +191,7 @@ describe('SessionRouteHandover', () => {
 
     it('answers no older claim from the moment it reads its predecessors, before the connect registers', async () => {
         const { cluster, a, b } = createProcesses();
-        const reading = b.handover.readPredecessors(SESSION, 2);
+        const reading = b.handover.rememberCommittedAndReadPredecessors(SESSION, 2);
         cluster.commit('b', 2);
         await a.connect(1);
         await cluster.deliverAll();
@@ -343,7 +343,7 @@ describe('SessionRouteHandover', () => {
         });
         const stop = handover.start();
 
-        expect(await handover.readPredecessors(SESSION, 1)).toEqual([]);
+        expect(await handover.rememberCommittedAndReadPredecessors(SESSION, 1)).toEqual([]);
         expect(handover.registerConnect({ sessionId: SESSION, generationId: 'g1', generationVersion: 1, predecessors: [], startedAtMs: 0 }))
             .toEqual({ status: 'registered', claim: undefined });
         expect(view.resolveRoute(SESSION, 'g1')).toBe('here');

@@ -58,7 +58,7 @@ describe('The end of a claim nobody answers', () => {
         const { cluster, a, b } = createProcesses();
         cluster.commit('b', 2);
         cluster.commit('a', 3);
-        const predecessors = await b.handover.readPredecessors(SESSION, 2);
+        const predecessors = await b.handover.rememberCommittedAndReadPredecessors(SESSION, 2);
         b.handover.registerConnect({ sessionId: SESSION, generationId: 'g2', generationVersion: 2, predecessors, startedAtMs: 1_000 });
         b.handover.closeGeneration(SESSION, 'g2', 2);
         cluster.disconnect(2);

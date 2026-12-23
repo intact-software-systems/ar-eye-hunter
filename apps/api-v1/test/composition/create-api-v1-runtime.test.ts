@@ -180,8 +180,8 @@ test('real runtime closes the socket a newer connection claims and releases it, 
                 sessionId: session.sessionId,
                 generationId: connection.generationId,
                 generationVersion: 1,
-                predecessors: await runtime.sessionRoutes.readPredecessors(session.sessionId, 1),
-                startedAtMs: runtime.sessionRoutes.getConnectStartMs()
+                predecessors: await runtime.sessionRoutes.rememberCommittedAndReadPredecessors(session.sessionId, 1),
+                startedAtMs: runtime.sessionRoutes.readConnectStartMs()
             });
             // The only record is this process's own, so nothing is claimed.
             assert.deepEqual(registered, { status: 'registered', claim: undefined });
@@ -222,7 +222,7 @@ test('real runtime registers no connect once its topology delivery lease is no l
             generationId: connection.generationId,
             generationVersion: 1,
             predecessors: [],
-            startedAtMs: runtime.sessionRoutes.getConnectStartMs()
+            startedAtMs: runtime.sessionRoutes.readConnectStartMs()
         });
         assert.deepEqual(registered, { status: 'lease-lapsed' });
     }
