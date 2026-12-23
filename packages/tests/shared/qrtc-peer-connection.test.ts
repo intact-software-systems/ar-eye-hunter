@@ -1476,8 +1476,7 @@ async function connectReceivingPeer(): Promise<ReceivingPeerFixture> {
                 await fixture.peer.receiveSignal(signal);
             }
         },
-        undefined,
-        'self'
+        { sessionId: 'self' }
     );
     await fixture.peer.receiveSignal(createRemoteOffer('offer-1', REMOTE_GENERATION, 'offer-sdp'));
     return { ...fixture, socket, handed };

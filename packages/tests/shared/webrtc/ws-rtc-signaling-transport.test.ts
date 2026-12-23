@@ -102,8 +102,7 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         });
         const events: RtcSignalingDiagnostics.Event[] = [];
         const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks, {
-            nowEpochMs: Date.now,
-            record: (event) => events.push(event)
+            signalingDiagnostics: { nowEpochMs: Date.now, record: (event) => events.push(event) }
         });
         const payload: QRtcSignalingMessage = {
             channel: QRtcSignalingChannel.RtcSignal,
@@ -181,10 +180,12 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
         const events: RtcSignalingDiagnostics.Event[] = [];
         await openSignalingConnection(transport, createSignalingObservations().callbacks, {
-            nowEpochMs: Date.now,
-            record: (event) => {
-                events.push(event);
-                throw new Error('observer failure');
+            signalingDiagnostics: {
+                nowEpochMs: Date.now,
+                record: (event) => {
+                    events.push(event);
+                    throw new Error('observer failure');
+                }
             }
         });
         const failure = new Error('sensitive context');

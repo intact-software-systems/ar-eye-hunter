@@ -24,12 +24,18 @@ export function createSignalingQueueBox(sessionId = 'session-1'): WsQueueBoxClie
     return service;
 }
 
-/** Connects the transport as `sessionId` and opens its socket; the test must have stubbed `WebSocket` with `TestWebSocket`. */
+/** What a test may choose for a signaling connection beyond its transport and callbacks. */
+export interface OpenSignalingConnectionOptions {
+    readonly signalingDiagnostics?: RtcSignalingDiagnostics;
+    /** The session the transport connects as; `session-1` when absent. */
+    readonly sessionId?: string;
+}
+
+/** Connects the transport and opens its socket; the test must have stubbed `WebSocket` with `TestWebSocket`. */
 export async function openSignalingConnection(
     transport: QRtcSignalingTransport,
     callbacks: QRtcSignalingTransportCallbacks,
-    signalingDiagnostics?: RtcSignalingDiagnostics,
-    sessionId = 'session-1'
+    { signalingDiagnostics, sessionId = 'session-1' }: OpenSignalingConnectionOptions = {}
 ): Promise<TestWebSocket> {
     const connected = transport.connect({ sessionId, token: 'token-1', callbacks, signalingDiagnostics });
     await Promise.resolve();
