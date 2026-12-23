@@ -8,6 +8,8 @@ import {
 } from 'vitest';
 
 import { newALEventRoute, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
+import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
+import { toALOutboundMessage } from '@shared/alm/outbound/to-al-outbound-message.ts';
 import {
     decodeRtcSignalingEnvelope,
     decodeRtcSignalingMessage
@@ -40,8 +42,8 @@ import { DeterministicRtcOfferIds } from './webrtc/deterministic-rtc-offer-ids.t
 import { createSignalingQueueBox, openSignalingConnection } from './webrtc/ws-rtc-signaling-fixture.ts';
 import { TestWebSocket } from './websocket/test-web-socket.ts';
 
-/** How long a candidate is watched waiting behind an earlier one's application: 20 s of the 30 s it lives. */
-const INBOUND_WAIT_OBSERVED_MS = 20_000;
+/** Ample for a free inbound worker to hand on a received candidate, and for a lapsed claim to be handed again. */
+const INBOUND_WORKER_TURN_MS = 5_000;
 /** The remote connection generation the receiving peer has applied an offer of. */
 const REMOTE_GENERATION = 20;
 
@@ -548,29 +550,51 @@ describe('QRtcPeerConnection', () => {
         expect(native.receivedCandidates).toEqual([{ candidate: 'candidate-1' }]);
     });
 
-    it('baseline of the inbound worker path: hands the receiver no later candidate while an earlier one is being applied', async () => {
+    it.each([
+        {
+            outcome: 'applies it once the earlier one returns within its lifetime, and the earlier one, held past its lease, a second time',
+            waitMs: 20_000,
+            appliedOnReturn: ['held', 'behind'],
+            appliedInAll: ['held', 'behind', 'held', 'later']
+        },
+        {
+            outcome: 'never applies it when the earlier one returns after its lifetime',
+            waitMs: 35_000,
+            appliedOnReturn: ['held'],
+            appliedInAll: ['held', 'later']
+        }
+    ])('baseline of the inbound worker path: hands the receiver no later candidate while an earlier one is being applied, and $outcome', async (
+        { waitMs, appliedOnReturn, appliedInAll }
+    ) => {
         vi.useFakeTimers();
         const { native, socket, handed } = await connectReceivingPeer();
         const applied = Promise.withResolvers<void>();
         const addIceCandidate = native.addIceCandidate.bind(native);
         vi.spyOn(native, 'addIceCandidate').mockImplementation(async (candidate) => {
-            if (candidate?.candidate === 'held') {
+            if (candidate?.candidate === 'held' && native.receivedCandidates.length === 0) {
                 await applied.promise;
             }
             await addIceCandidate(candidate);
         });
+        const readApplied = () => native.receivedCandidates.map((candidate) => candidate?.candidate);
         socket.receive(createCandidateFrame('held'));
         await runTurnsUntil(() => handed.length === 1);
 
+        // Each candidate lives 30 s from its creation.
         socket.receive(createCandidateFrame('behind'));
-        await vi.advanceTimersByTimeAsync(INBOUND_WAIT_OBSERVED_MS);
+        await vi.advanceTimersByTimeAsync(waitMs);
 
         expect(handed).toEqual(['held']);
-        expect(native.receivedCandidates).toEqual([]);
+        expect(readApplied()).toEqual([]);
         applied.resolve();
-        await runTurnsUntil(() => native.receivedCandidates.length === 2);
-        expect(handed).toEqual(['held', 'behind']);
-        expect(native.receivedCandidates).toEqual([{ candidate: 'held' }, { candidate: 'behind' }]);
+        await runTurnsUntil(() => native.receivedCandidates.length === appliedOnReturn.length);
+        expect(readApplied()).toEqual(appliedOnReturn);
+        // The worker is free again: a candidate received now is applied, so one still unapplied was dropped, not held.
+        await vi.advanceTimersByTimeAsync(INBOUND_WORKER_TURN_MS);
+        socket.receive(createCandidateFrame('later'));
+        await vi.advanceTimersByTimeAsync(INBOUND_WORKER_TURN_MS);
+        expect(readApplied()).toEqual(appliedInAll);
+        expect(handed).toEqual(appliedInAll);
     });
 
     it('queues ice candidates until a remote description exists and answers remote offers', async () => {
@@ -1484,7 +1508,7 @@ async function connectReceivingPeer(): Promise<ReceivingPeerFixture> {
 
 /** One ICE candidate of the remote peer as the server writes it to this session's socket. */
 function createCandidateFrame(candidate: string): string {
-    return JSON.stringify(newALUnicastMessage({
+    const message = newALUnicastMessage({
         createdAtEpochMs: Date.now(),
         senderId: 'peer-1',
         route: newALEventRoute('rtc', 'self'),
@@ -1499,7 +1523,9 @@ function createCandidateFrame(candidate: string): string {
             token: 'token-1',
             ...createRemoteCandidate(candidate, REMOTE_GENERATION)
         }
-    }));
+    });
+    // The sender's carrier stamps the deadline its outbound admission keeps the signal for: 30 s from its creation.
+    return JSON.stringify(toALOutboundMessage(message, normalizeALQosPolicy(message).effective));
 }
 
 function createRecordingDependencies(events: RtcSignalingDiagnostics.Event[]): QRtcPeerConnection.Dependencies {
