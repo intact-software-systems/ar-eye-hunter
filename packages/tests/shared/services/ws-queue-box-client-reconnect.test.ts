@@ -309,6 +309,30 @@ describe('WsQueueBoxClientService reconnect lifecycle', () => {
         });
     });
 
+    it('opens no socket when its reconnect gets a ticket after the service was closed', async () => {
+        vi.useFakeTimers();
+        let connectionRequests = 0;
+        const lateTicket = Promise.withResolvers<string>();
+        const client = new JsonWebSocketClient(
+            () => ++connectionRequests === 1 ? 'ws://test?ticket=first' : lateTicket.promise,
+            createPassThroughTransportFaultPort()
+        );
+        const service = createDefaultReconnectService(client);
+        const first = await openInitialConnection(client);
+        service.enableReconnect();
+        first.disconnect(1006, 'network-lost');
+        await vi.advanceTimersByTimeAsync(0);
+        expect(service.readHealth().reconnecting).toBe(true);
+
+        await service.close(1000, 'connection-ended');
+        lateTicket.resolve('ws://test?ticket=late');
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(TestWebSocket.instances).toEqual([first]);
+        expect(service.readHealth().reconnecting).toBe(false);
+        expect(connectionRequests).toBe(2);
+    });
+
     it('stops a pending reconnect loop when reconnect is disabled', async () => {
         vi.useFakeTimers();
         let connectionRequests = 0;

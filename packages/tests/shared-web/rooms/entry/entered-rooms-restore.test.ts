@@ -19,6 +19,7 @@ import {
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
+import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { requireRecord } from '@shared/api/exact-object-decoding.ts';
 import type { GroupPresenceSession, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { GroupMove } from '@shared/api/mutation/group-move.ts';
@@ -186,6 +187,270 @@ describe('the rooms a page returns to when its socket is replaced', { timeout: 2
         await expectRestored(server, page, ['b']);
     });
 
+    it('names the room, and keeps it as the one a reload enters, for as long as the return takes', async () => {
+        const page = await openPage(server);
+        const entry = createRoomEntry(page);
+        onTestFinished(() => entry.stop());
+        entry.start();
+        await page.rooms.join('a', { scope });
+        expect(entry.getState().status).toBe('entered');
+        const named = new Set<string | undefined>();
+        onTestFinished(page.rooms.onChange((state) => void named.add(state.currentRoomRef?.groupId)));
+        server.fail('a', 503);
+
+        server.dropSocket();
+        await publishRoomSnapshots([server.snapshot('a')]);
+        await settle();
+        server.reopenSocket();
+        await vi.waitFor(() => expect(server.requestsSinceDrop()).toContain('GET a'));
+        server.fail('a', undefined);
+        await vi.waitFor(() => expect(server.isPresent('a')).toBe(true), 8_000);
+        await settle();
+
+        expect([...named]).toEqual(['a']);
+        expect(entry.getState()).toMatchObject({ status: 'entered', destination: { roomRef: { groupId: 'a' } } });
+    });
+
+    it('names no room once the server refuses its presence there, until a later return succeeds', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        const statuses: string[] = [];
+        onTestFinished(page.rooms.onPresenceRestore((event) => void statuses.push(event.status)));
+        const named: (string | undefined)[] = [];
+        onTestFinished(page.rooms.onChange((state) => void named.push(state.currentRoomRef?.groupId)));
+        server.refusePresence('a', true);
+
+        server.dropSocket();
+        server.reopenSocket();
+        await vi.waitFor(() => expect(statuses).toEqual(['failed']));
+
+        expect(named.at(-1)).toBeUndefined();
+        expect(page.rooms.current()).toBeUndefined();
+        expect(page.rooms.selected()?.groupId).toBe('a');
+
+        server.refusePresence('a', false);
+        await expectRestored(server, page, ['a']);
+        expect(page.rooms.current()?.group.groupId).toBe('a');
+        server.dropSocket();
+        expect(page.rooms.current()?.group.groupId).toBe('a');
+    });
+
+    it.each([
+        { name: 'its presence', refuse: (served: RoomServer) => served.refusePresence('a', true), status: 'failed' },
+        { name: 'the room', refuse: (served: RoomServer) => served.fail('a', 403), status: 'ended' }
+    ])('names no room once the server refuses $name, though the page last saw itself listed there', async ({ refuse, status }) => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        const listed = server.snapshot('a');
+        const statuses: string[] = [];
+        onTestFinished(page.rooms.onPresenceRestore((event) => void statuses.push(event.status)));
+        refuse(server);
+
+        server.dropSocket();
+        seedRoomSnapshots([listed]);
+        server.reopenSocket();
+        await vi.waitFor(() => expect(statuses).toEqual([status]));
+
+        expect(page.rooms.current()).toBeUndefined();
+    });
+
+    it('keeps naming the room when its return fails without the server refusing it', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        const statuses: string[] = [];
+        onTestFinished(page.rooms.onPresenceRestore((event) => void statuses.push(event.status)));
+        server.garble('a');
+
+        server.dropSocket();
+        server.reopenSocket();
+        await vi.waitFor(() => expect(statuses).toEqual(['failed']));
+
+        expect(page.rooms.current()?.group.groupId).toBe('a');
+    });
+
+    it.each([
+        { name: 'joins it', enter: async (page: RallarFacade) => void await page.rooms.join('a', { scope }) },
+        { name: 'accepts an invite to it', enter: async (page: RallarFacade) => void await page.rooms.acceptInvite('a', { scope }) }
+    ])('keeps naming a room that once refused it through the next outage when the player $name again', async ({ enter }) => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        const statuses: string[] = [];
+        onTestFinished(page.rooms.onPresenceRestore((event) => void statuses.push(event.status)));
+        server.refusePresence('a', true);
+        server.dropSocket();
+        server.reopenSocket();
+        await vi.waitFor(() => expect(statuses).toEqual(['failed']));
+        server.refusePresence('a', false);
+
+        await enter(page);
+        expect(page.rooms.current()?.group.groupId).toBe('a');
+        server.dropSocket();
+
+        expect(page.rooms.current()?.group.groupId).toBe('a');
+    });
+
+    it('tells the app that it is in the room again when it accepts an invite there after a refusal', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        const statuses: string[] = [];
+        onTestFinished(page.rooms.onPresenceRestore((event) => void statuses.push(event.status)));
+        server.refusePresence('a', true);
+        server.dropSocket();
+        server.reopenSocket();
+        await vi.waitFor(() => expect(statuses).toEqual(['failed']));
+        server.refusePresence('a', false);
+        const named: (string | undefined)[] = [];
+        onTestFinished(page.rooms.onChange((state) => void named.push(state.currentRoomRef?.groupId)));
+
+        await page.rooms.acceptInvite('a', { scope });
+
+        expect(named.at(0)).toBeUndefined();
+        expect(named.at(-1)).toBe('a');
+    });
+
+    it('tells the app so too when the page created the room and its last snapshot there listed it', async () => {
+        const page = await openPage(server);
+        await page.rooms.createAndSwitch({ displayName: 'a', groupId: 'a', scope });
+        const listed = server.snapshot('a');
+        const statuses: string[] = [];
+        onTestFinished(page.rooms.onPresenceRestore((event) => void statuses.push(event.status)));
+        server.refusePresence('a', true);
+        server.dropSocket();
+        seedRoomSnapshots([listed]);
+        server.reopenSocket();
+        await vi.waitFor(() => expect(statuses).toEqual(['failed']));
+        server.refusePresence('a', false);
+        const named: (string | undefined)[] = [];
+        onTestFinished(page.rooms.onChange((state) => void named.push(state.currentRoomRef?.groupId)));
+
+        await page.rooms.acceptInvite('a', { scope });
+
+        expect(named.at(0)).toBeUndefined();
+        expect(named.at(-1)).toBe('a');
+    });
+
+    it('names no room once it withdrew its presence, though the server kept it a member, and can ask to leave again', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        server.refuseDeparture('a', true);
+        await expect(page.rooms.leave()).rejects.toThrow();
+        expect([server.isMember('a'), server.isPresent('a')]).toEqual([true, false]);
+        expect(page.rooms.current()?.group.groupId).toBe('a');
+
+        await publishRoomSnapshots([server.snapshot('a')]);
+
+        expect(page.rooms.current()).toBeUndefined();
+        server.refuseDeparture('a', false);
+        await page.rooms.leave();
+        expect(server.isMember('a')).toBe(false);
+    });
+
+    it('names no room once it withdrew its presence, though the answer to that was lost', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        server.loseDisconnectAnswers();
+        await expect(page.rooms.leave({ timeoutMs: 1_000 })).rejects.toThrow();
+        expect([server.isMember('a'), server.isPresent('a')]).toEqual([true, false]);
+
+        await publishRoomSnapshots([server.snapshot('a')]);
+
+        expect(page.rooms.current()).toBeUndefined();
+    });
+
+    it('keeps a room that refused the page unnamed when the page then fails to leave it', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        const listed = server.snapshot('a');
+        const statuses: string[] = [];
+        onTestFinished(page.rooms.onPresenceRestore((event) => void statuses.push(event.status)));
+        server.refusePresence('a', true);
+        server.dropSocket();
+        seedRoomSnapshots([listed]);
+        server.reopenSocket();
+        await vi.waitFor(() => expect(statuses).toEqual(['failed']));
+        server.refuseDeparture('a', true);
+
+        await expect(page.rooms.leave()).rejects.toThrow();
+
+        expect(page.rooms.current()).toBeUndefined();
+    });
+
+    it('names the other room it is in at once when the server refuses the selected one', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('b', { scope });
+        await page.rooms.join('a', { scope, leaveCurrent: false });
+        const refused = Promise.withResolvers<void>();
+        onTestFinished(page.rooms.onPresenceRestore((event) => event.status === 'ended' && refused.resolve()));
+        const named: (string | undefined)[] = [];
+        onTestFinished(page.rooms.onChange((state) => void named.push(state.currentRoomRef?.groupId)));
+        const reads = server.hold('a');
+        server.fail('a', 403);
+        server.dropSocket();
+        server.reopenSocket();
+        await vi.waitFor(() => expect(server.isPresent('b')).toBe(true));
+        await settle();
+        reads.resolve();
+        await refused.promise;
+
+        expect(named).not.toContain(undefined);
+        expect(named.at(-1)).toBe('b');
+    });
+
+    it('keeps naming the room in the next outage when its snapshot listed a later presence than the refused one', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        const statuses: string[] = [];
+        onTestFinished(page.rooms.onPresenceRestore((event) => void statuses.push(event.status)));
+        server.dropSocket();
+        server.lagPresence('a', 403);
+        server.reopenSocket();
+        await vi.waitFor(() => expect(statuses).toEqual(['failed']));
+        await publishRoomSnapshots([server.snapshot('a')]);
+        expect(page.rooms.current()?.group.groupId).toBe('a');
+
+        server.dropSocket();
+
+        expect(page.rooms.current()?.group.groupId).toBe('a');
+    });
+
+    it('names the room when only the read that confirms its committed presence failed', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        const statuses: string[] = [];
+        onTestFinished(page.rooms.onPresenceRestore((event) => void statuses.push(event.status)));
+        server.dropSocket();
+        server.lagPresence('a', 409);
+        server.reopenSocket();
+        await vi.waitFor(() => expect(statuses).toEqual(['failed']));
+
+        await publishRoomSnapshots([server.snapshot('a')]);
+
+        expect(server.isPresent('a')).toBe(true);
+        expect(page.rooms.current()?.group.groupId).toBe('a');
+    });
+
+    it.each(SWITCHES.filter((change) => change.keepsMembership))(
+        'names a room all the way through a $name, though the room it goes from still lists it for a while',
+        async ({ run }) => {
+            const page = await openPage(server);
+            await page.rooms.join('a', { scope });
+            const named: (string | undefined)[] = [];
+            onTestFinished(page.rooms.onChange((state) => void named.push(state.currentRoomRef?.groupId)));
+            const listed = server.snapshot('a');
+            server.lagPresence('a', undefined);
+            const reads = server.hold('a');
+
+            const change = run(page);
+            await vi.waitFor(() => expect(server.requestsSinceDrop().at(-1)).toBe('GET a'));
+            await publishRoomSnapshots([listed, createRoomSnapshot('unrelated', ['other'])]);
+            reads.resolve();
+            await change;
+
+            expect(named).not.toContain(undefined);
+            expect(named.at(-1)).toBe('b');
+        }
+    );
+
     it('leaves the selected room, not another one that came back first', async () => {
         const page = await openPage(server);
         await page.rooms.join('b', { scope });
@@ -195,7 +460,7 @@ describe('the rooms a page returns to when its socket is replaced', { timeout: 2
         server.reopenSocket();
         await vi.waitFor(() => expect(server.isPresent('b')).toBe(true), 8_000);
         expect(page.rooms.selected()?.groupId).toBe('a');
-        expect(page.rooms.current()).toBeUndefined();
+        expect(page.rooms.current()?.group.groupId).toBe('a');
         server.fail('a', undefined);
         await page.rooms.leave();
         expect([server.isMember('a'), server.isMember('b')]).toEqual([false, true]);
@@ -456,6 +721,20 @@ async function expectRestored(server: RoomServer, page: RallarFacade, rooms: rea
     expect(server.presentRooms()).toEqual([...rooms].sort());
 }
 
+function createRoomEntry(page: RallarFacade): RallarRoomEntry {
+    const saved = new Map<string, string>();
+    return new RallarRoomEntry({
+        auth: { session: () => page.session(), onChange: (listener, options) => page.auth.onChange(listener, options) },
+        rooms: page.rooms,
+        storage: {
+            getItem: (key) => saved.get(key) ?? null,
+            setItem: (key, value) => void saved.set(key, value),
+            removeItem: (key) => void saved.delete(key)
+        },
+        location: { read: () => 'https://game.test/', replace: () => {}, onChange: () => () => {} }
+    }, { scope });
+}
+
 async function settle(): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 50));
 }
@@ -472,6 +751,11 @@ class RoomServer {
     private sockets = 1;
     private readonly rooms = new Map<string, ServedRoom>();
     private readonly failures = new Map<string, number>();
+    private readonly refusingPresence = new Set<string>();
+    private readonly garbled = new Set<string>();
+    private keeping: string | undefined;
+    private losingDisconnectAnswers = false;
+    private readonly lagging = new Map<string, number | undefined>();
     private readonly held = new Map<string, Promise<void>>();
     private requests: string[] = [];
 
@@ -488,6 +772,35 @@ class RoomServer {
             throw new Error(`The server has no room ${id}.`);
         }
         return room.snapshot;
+    }
+
+    /** The room still lists the member and shows it; only this session's presence is refused, as at a session limit. */
+    refusePresence(room: string, refuse: boolean): void {
+        if (refuse) {
+            this.refusingPresence.add(room);
+        }
+        else {
+            this.refusingPresence.delete(room);
+        }
+    }
+
+    loseDisconnectAnswers(): void {
+        this.losingDisconnectAnswers = true;
+    }
+
+    /** The room lets the session's presence go but keeps the member, as with its last owner. */
+    refuseDeparture(room: string, refuse: boolean): void {
+        this.keeping = refuse ? room : undefined;
+    }
+
+    /** A write's answer still shows the presence from before it; reads after it fail with the status, if one is given. */
+    lagPresence(room: string, status: number | undefined): void {
+        this.lagging.set(room, status);
+    }
+
+    /** The room's reads answer with a body the page cannot read. */
+    garble(room: string): void {
+        this.garbled.add(room);
     }
 
     fail(room: string, status: number | undefined): void {
@@ -565,13 +878,26 @@ class RoomServer {
         if (method === 'GET') {
             await this.held.get(id);
         }
-        const failure = this.failures.get(id);
+        if (this.keeping === id && url.includes('/members/')) {
+            return new Response('failed', { status: 403 });
+        }
+        if (method === 'GET' && this.garbled.has(id)) {
+            return new Response('{}');
+        }
+        const failure = method === 'PUT' && this.refusingPresence.has(id) ? 403 : this.failures.get(id);
         if (failure !== undefined) {
             return new Response('failed', { status: failure });
         }
         const room = this.rooms.get(id) ?? { snapshot: withPresence(createRoomSnapshot(id, ['other', 'session-1']), undefined), member: false };
         const next = answerRoom(room, url, method, init);
         this.rooms.set(id, next);
+        if (this.losingDisconnectAnswers && url.includes('/disconnect/')) {
+            throw new TypeError('Failed to fetch');
+        }
+        if (method !== 'GET' && this.lagging.has(id)) {
+            this.fail(id, this.lagging.get(id));
+            return toResponse(room.snapshot, room.snapshot);
+        }
         return toResponse(next.snapshot, url.includes('/quick-join/') ? { status: 'joined', snapshot: next.snapshot } : next.snapshot);
     }
 }

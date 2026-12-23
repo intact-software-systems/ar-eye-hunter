@@ -9,6 +9,7 @@ import {
     resolveBrowserSessionALInboundRuntimeStores
 } from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
 import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
+import type { BrowserOwnWsConnectionGeneration } from '@shared-web/browser/connection/browser-own-ws-connection-generation.ts';
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import { createBrowserWebSocketQueueBox } from '@shared-web/browser/websocket/create-browser-web-socket-queue-box.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
@@ -34,6 +35,8 @@ export interface OpenRecoveryOwnerInput {
     readonly storage?: ALStorageEventSink;
     /** The scope whose database the session's stores open; absent, the default scope. */
     readonly scope?: StateScope;
+    /** The open socket's generation, as the page knows it. */
+    readonly ownWsConnectionGeneration: Pick<BrowserOwnWsConnectionGeneration, 'readKnown'>;
 }
 
 export interface RecoveryOwner {
@@ -51,7 +54,8 @@ export async function openRecoveryOwner({
     faults,
     beforeOpenDelayMs,
     storage,
-    scope = defaultStateScope()
+    scope = defaultStateScope(),
+    ownWsConnectionGeneration
 }: OpenRecoveryOwnerInput): Promise<RecoveryOwner> {
     configureBrowserALRuntimeStores(sessionId, { scope, diagnosticsPorts: toRallarDiagnosticsPorts({ storage }) });
     const engine = new InboxOutboxEngine();
@@ -68,6 +72,7 @@ export async function openRecoveryOwner({
         newConnectionRequestId: undefined,
         qboxEngine: engine,
         socket: new JsonWebSocketClient('ws://test', faults),
+        ownWsConnectionGeneration,
         clientData: { clientId: principalId, sessionId, isOnline: true },
         serverPeerId: 'server',
         inboundStores: resolveBrowserSessionALInboundRuntimeStores(sessionId),

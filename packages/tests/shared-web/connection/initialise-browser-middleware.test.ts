@@ -460,6 +460,14 @@ describe('the inbound stores a connect hands its two carriers', () => {
     });
 });
 
+describe('the connection generation a room send waits for', () => {
+    it('is the one the connect\'s room presence reads, so a restored presence releases the send', async () => {
+        const { connected, queueBoxInput } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
+
+        expect(queueBoxInput.ownWsConnectionGeneration).toBe(connected.middleware.ownWsConnectionGeneration);
+    });
+});
+
 describe('browser RTC layout adoption composition', () => {
     it('applies an offer the browser held for its layout as soon as the connect adopts that layout', async () => {
         const nativeRuntime = installNativeRtcRuntime();
@@ -538,6 +546,7 @@ describe('the one volatile bound a browser session hands its carriers (D74)', ()
         const ws = toBrowserWebSocketQueueBoxInput(input, {
             qboxEngine,
             socket: new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort()),
+            ownWsConnectionGeneration: { readKnown: () => undefined },
             serverPeerId: 'server'
         });
         const rtc = toRtcOverlayMulticastManagerInput(input, {
@@ -589,6 +598,7 @@ describe('the one ordered-track ledger a browser session hands its carriers (R1)
         const ws = toBrowserWebSocketQueueBoxInput(input, {
             qboxEngine,
             socket: new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort()),
+            ownWsConnectionGeneration: { readKnown: () => undefined },
             serverPeerId: 'server'
         });
         const rtc = toRtcOverlayMulticastManagerInput(input, {
@@ -619,6 +629,7 @@ describe('the ordering counters a connect keeps beside its inbound diagnostics p
         const ws = toBrowserWebSocketQueueBoxInput(input, {
             qboxEngine,
             socket: new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort()),
+            ownWsConnectionGeneration: { readKnown: () => undefined },
             serverPeerId: 'server'
         });
         const middleware = toBrowserMiddleware(input, createDefaultApiMiddlewareTestDouble().middleware);
@@ -665,6 +676,7 @@ describe('the congestion episodes a connect measures across its diagnostics and 
         const ws = toBrowserWebSocketQueueBoxInput(input, {
             qboxEngine,
             socket: new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort()),
+            ownWsConnectionGeneration: { readKnown: () => undefined },
             serverPeerId: 'server'
         });
         const middleware = toBrowserMiddleware(input, createDefaultApiMiddlewareTestDouble().middleware);
@@ -716,6 +728,7 @@ describe('the durable work claim a connect hands its carriers', () => {
         const ws = toBrowserWebSocketQueueBoxInput(input, {
             qboxEngine,
             socket: new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort()),
+            ownWsConnectionGeneration: { readKnown: () => undefined },
             serverPeerId: 'server'
         });
         const rtc = toRtcOverlayMulticastManagerInput(input, {
@@ -795,6 +808,7 @@ describe('the checkpoint stores a connect hands its carriers', () => {
         const ws = toBrowserWebSocketQueueBoxInput(input, {
             qboxEngine,
             socket: new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort()),
+            ownWsConnectionGeneration: { readKnown: () => undefined },
             serverPeerId: 'server'
         });
         const rtc = toRtcOverlayMulticastManagerInput(input, {
@@ -1118,6 +1132,7 @@ interface ConnectedOverCarrierDoubles {
     readonly connected: BrowserConnectedMiddleware;
     /** What the connect built its RTC overlay from. */
     readonly overlayInput: rtcEngine.InitialiseRtcOverlayMulticastManagerInput;
+    readonly queueBoxInput: websocketFactory.CreateBrowserWebSocketQueueBox.Input;
 }
 
 /** A connect that succeeds over carrier doubles and the given advertised policy; the test's end closes it. */
@@ -1146,7 +1161,7 @@ async function connectWithCarrierDoubles(
     });
     vi.spyOn(connectionHttp, 'readIceCandidates').mockResolvedValue({ iceServers: [], expiresAtEpochMs: Date.now() + 600_000 });
     vi.spyOn(JsonWebSocketClient.prototype, 'connect').mockResolvedValue();
-    vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockImplementation(async (input) => {
+    const queueBoxFactory = vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockImplementation(async (input) => {
         const queueBox = createDefaultWsQueueBoxClientService({
             onOrderingSkip: () => {},
             qosProvider: {},
@@ -1173,5 +1188,5 @@ async function connectWithCarrierDoubles(
 
     const connected = await initialiseMiddleware(SESSION, 'rtc', options);
     onTestFinished(() => connected.serverClock.close());
-    return { connected, overlayInput: overlay.mock.calls[0][0] };
+    return { connected, overlayInput: overlay.mock.calls[0][0], queueBoxInput: queueBoxFactory.mock.calls[0][0] };
 }

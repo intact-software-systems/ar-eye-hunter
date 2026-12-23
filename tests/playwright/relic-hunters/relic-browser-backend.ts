@@ -59,8 +59,24 @@ export const session = {
     expiresAtEpochMs: Date.now() + 3_600_000
 };
 
+/** The link to the room `createGroupSnapshot` lists. A page sends into a room only once it entered it on its own connection. */
+export const RELIC_ROOM_LINK =
+    '/#rallar-room?applicationId=rallar-server&workspaceId=default&groupId=room-1&participation=player';
+
 export async function initBrowserTestTransport(page: Page): Promise<void> {
     await page.addInitScript(() => window.localStorage.removeItem('relic.sceneNext.cameraMode'));
+}
+
+/** Opens the expedition's room link and registers. */
+export async function enterRelicExpedition(page: Page): Promise<void> {
+    await initBrowserTestTransport(page);
+    await page.goto(RELIC_ROOM_LINK);
+    await page.getByRole('button', { name: 'Register' }).click();
+    await page.getByLabel('Username', { exact: true }).fill('alice');
+    await page.getByLabel('Display name', { exact: true }).fill('Alice');
+    await page.getByLabel('Password', { exact: true }).fill('test-only-password');
+    await page.getByRole('button', { name: 'Create Hunter' }).click();
+    await expect(page.getByRole('button', { name: /^Relic Hunters Expedition/ })).toBeDisabled({ timeout: 30_000 });
 }
 
 export async function restoreAuthenticatedSession(page: Page): Promise<void> {

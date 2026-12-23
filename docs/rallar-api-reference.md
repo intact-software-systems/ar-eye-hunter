@@ -543,6 +543,25 @@ and the stated limits.
 
 `rooms.current()` returns the current room snapshot.
 
+After a dropped connection the page keeps naming its selected room while it returns to
+it, so an app does not hear "no room" and then the same room again (D1200,
+[`docs/decisions/alm/d962-onwards.md`](decisions/alm/d962-onwards.md#d1200)). This page's own session
+is missing from the snapshot meanwhile: `rooms.current()` says which room the player is
+in, and `rooms.onPresenceRestore` whether the page is back in it. While the return keeps
+failing (`retrying`) the room stays named. It is no longer named as soon as the page knows that the
+player left or was removed, that the room is archived or deleted, that the server refused the return
+(a 403 or 404: `ended` for the room itself, `failed` for the presence write), or that the session
+signed out. `rooms.current()` is then empty, or, unless the refused room is still to be returned to,
+another room this page is present in. After `failed` the room is named again once a later return
+succeeds or the player enters it again. A return that `failed` for another reason, such as a reply the
+page could not read, leaves the room named.
+
+After a leave that failed, the room is no longer named once a snapshot shows this page's presence gone,
+whatever ended it, until the page is back in the room.
+
+A page that hears nothing of the room for 60 s drops its snapshot, and
+`rooms.current()` is then empty too; `rooms.onChange` reports that only with the next change.
+
 `rooms.onChange(listener, options?)` subscribes to derived room state.
 
 `rooms.onPresenceRestore(listener)` hears how each restore of this page's presence
@@ -3434,6 +3453,13 @@ A receiver judges a room send against the room snapshot it holds:
   left owing nobody but recipients that refused, naming every refusal it
   holds. The server's own terminal NACK ends the whole send and names the
   server alone.
+- After a dropped WebSocket reconnects, a room send over WS waits until the
+  room shows the page's presence on the new connection, and then goes out in
+  its own time to live (D1176). A page sends nothing in a room it is not
+  restored to: its sends there wait and end `expired` until the app enters the
+  room again. That includes a page whose own server clock ran out during the
+  outage (`disconnected`, its reason starting with `server-clock-ended:`), and
+  a member removed while it was offline, who cannot enter again.
 - On RTC a sender whose session is absent while its member is present waits as
   `not-yet-in-sync` at its own roster (presence is not the roster) and is fenced
   in a roster beyond its stamp; the WS server, whose presence is its own

@@ -274,6 +274,7 @@ function createLeaveRoomHarness(input: LeaveRoomHarnessInput): LeaveRoomHarness 
                 findGroupSnapshot: () => snapshot,
                 departureRoom: () => ROOM_REF,
                 departRoom: () => false,
+                withdrawPresence: () => {},
                 clearCurrentRoomIfMatches: () => {
                     clearedCurrent = true;
                 },
