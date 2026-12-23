@@ -10662,6 +10662,7 @@ Card G, a dead tab's message, asked on its own after the six:
     outages must be measured first, and it does not help while the other player has an older page open."
 - Decision: "State it as a limit (Recommended)".
 - Reason: not recorded beyond the option's text.
+- Measured after the ruling, by #1295's session: "On main, a return 11 seconds after a crash was slow, at about 17.6 seconds, in 5 of 33 runs, and in 8 of 20 later runs on 2026-12-23 (main at f8f60d4e, Chromium, in-memory API), so in 13 of 53 together."
 - Code and tests: none changed. The limit is under [Carriers](../../rallar-alm-limits.md#carriers); the design
   for a later repair is in
   [`rtc-newer-connection-replaces-old.md`](../../../plans/active/rtc-newer-connection-replaces-old.md).
