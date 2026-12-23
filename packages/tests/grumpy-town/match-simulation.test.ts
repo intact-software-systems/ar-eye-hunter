@@ -166,6 +166,18 @@ describe('director clock and control admission', () => {
         regular.stop();
     });
 
+    it('never lets an older press that arrives late override a newer one', () => {
+        const state = { ...createCountdown().getState(), phase: 'playing' as const, countdownTicks: 0 };
+        const simulation = new TownMatchSimulation(state, 0);
+        simulation.accept(createFrame(3, { kind: 'controls', x: -1, z: 0, dash: 0 }), 'bob-session', 0);
+        simulation.accept(createFrame(2, { kind: 'controls', x: 1, z: 0, dash: 1 }), 'bob-session', 1);
+        simulation.advance(200, state, seatDeadlineClock(200));
+        const bob = simulation.getState().players[1];
+        expect(bob.vx).toBeLessThan(0);
+        expect(bob.pranks).toBe(state.players[1].pranks);
+        simulation.stop();
+    });
+
     it('rejects another session and an old round before they can move a player', () => {
         const countdown = createCountdown().getState();
         const simulation = new TownMatchSimulation({ ...countdown, phase: 'playing', countdownTicks: 0 }, 0);
