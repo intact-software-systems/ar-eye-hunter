@@ -1505,3 +1505,30 @@ and it has no status list.
   639 to 678 s into the lane where it failed and 595 to 684 s where it passed.
   In three of the four `buffered-track-drains` failed in the same job. D1192
   does not cover it. It needs a trace of one failing run before any change.
+- Rate limit answers outside room entry, left as they are by #1258. By reading,
+  not measured, except the presence restore.
+  - These 429 answers state the whole window in `Retry-After`, where a bucket
+    that refills continuously often frees a place far sooner: the blanket
+    `/api/state` limit on client-state writes, parties, friends, tournaments,
+    matchmaking, temporary rooms, sign-in, registration, the WebSocket ticket,
+    and AR Eye Hunter's arena input. The blanket limit's other `/api/state`
+    routes and the ICE route state no wait at all.
+    `RateLimiter.computeWaitMsAt` gives the real one.
+  - These clients repeat a request at once after a 429, whatever wait it states:
+    parties, friends, tournaments, matchmaking, scheduled sessions, the room
+    move requests, AR Eye Hunter's arena input, selected view watches, and the
+    room presence restore after a reconnect. `Command`'s `retryDelayMs` with
+    `computeRateLimitRetryDelayMs` is the wait room operations use.
+  - The presence restore, measured on 2026-12-22 because everyone reconnects
+    together after a server restart: `SelectedRoomRecovery` against one real
+    API process (in-memory, default limits, clients without a socket). All of
+    20 and all of 100 clients in one room sent one presence request each and
+    none was refused, in eight runs. The last was present after 2.3 to 3.8 s
+    with 20 and 20 to 27 s with 100. The room's limit (1,200 a minute, so 20 a
+    second) could not be spent on purpose: that process answered about 12
+    connects a second. If one is refused, by reading, the client sends up to six
+    requests at once and then backs off from 1 s to 30 s with no random part.
+  - AR Eye Hunter's automatic return knows only the refusals it received itself.
+    A join refused on the first connect or through a button, followed by a tab
+    switch within the stated wait (about a second), is repeated at once; shown
+    in a test with a stated wait of 30 s.

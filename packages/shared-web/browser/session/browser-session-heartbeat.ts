@@ -9,7 +9,6 @@ import {
 } from '@shared-web/browser/session/refresh-state-heartbeat.ts';
 import { adoptGroupSnapshotsFromHeartbeat } from '@shared-web/browser/state-cache/group-heartbeat-snapshot-adoption.ts';
 import { BROWSER_STATE_CACHE_TTL_MS } from '@shared-web/browser/state-cache/initialise-browser-cache-repositories.ts';
-import { emitBrowserStateReadDiagnostic } from '@shared-web/browser/state-read/diagnostics.ts';
 import { reconcileCompleteStateSnapshotCollections } from '@shared-web/browser/state-read/reconciliation.ts';
 import { findStateGroup, listStateGroups } from '@shared-web/browser/state-read/state-snapshot-http-api.ts';
 import type { AuthSession, ClientInfo } from '@shared/api/api-config.ts';
@@ -395,19 +394,6 @@ async function writeHeartbeatResult(
     );
 
     adoptGroupSnapshotsFromHeartbeat(joinedGroups, refreshed.groups);
-    for (const missingGroup of refreshed.missingGroups) {
-        const removed = groupStateSnapshotsRepository.removeGroupStateSnapshotIfUnchanged(
-            missingGroup.group,
-            missingGroup
-        );
-        emitBrowserStateReadDiagnostic({
-            name: 'rallar.browser.state-read',
-            feature: 'group',
-            operation: 'heartbeat',
-            result: removed ? 'removed' : 'preserved',
-            durationMs: 0
-        });
-    }
 
     await Promise.all([
         clientStateSnapshotsRepository.waitForClientStateSnapshotChangesIdle(),
