@@ -43,6 +43,7 @@ import type {
     CreateQueueBoxPubSubOutboxPublisherOptions,
     InstallQueueBoxPubSubBridgeOptions
 } from '../queue-pubsub/queue-box-pub-sub-bridge.ts';
+import type { RoomSendReceivers } from '../queue-pubsub/room-send-receivers.ts';
 import type { RtcRttInboxService } from '../rtc-rtt/inbox/rtc-rtt-inbox-service.ts';
 import type { TopologyInboxService } from '../topology/inbox/topology-inbox-service.ts';
 import type { RtcTopologyExecutionRepository } from '../topology/persistence/rtc-topology-execution-repository.ts';
@@ -110,6 +111,8 @@ export interface CreateRallarMiddlewareOptions {
     readonly readWsOutboxProducerProvenance?: WsOutboxProducerProvenanceReader;
     readonly readAuthenticatedConnectionScope: WsServerInboundConnectionScopeReader['readAuthenticatedConnectionScope'];
     readonly findGroupSnapshotByRef?: WsServerTargetResolutionOptions['findGroupSnapshotByRef'];
+    /** Reads the room's current state for a send to an admitted session that `findGroupSnapshotByRef` does not show. */
+    readonly readCurrentGroupSnapshot?: RoomSendReceivers.Dependencies['readCurrentRoom'];
     readonly findClientSnapshotByRef?: WsServerTargetResolutionOptions['findClientSnapshotByRef'];
     readonly now?: WsServerTargetResolutionOptions['now'];
     readonly grantedTopics: WsServerTargetResolutionOptions['grantedTopics'];
@@ -162,7 +165,10 @@ export interface CreateRallarMiddlewareOptions {
     readonly rtcTopologyReplay?: RtcTopologyReplayRuntime;
     /** The instance's end of the QueueBox pub/sub bridge: its publisher's options and its subscription's. */
     readonly queuePubSubBridge?:
-        & Omit<CreateQueueBoxPubSubOutboxPublisherOptions, 'receiptObserver' | 'capturedRecipientEligibilityFilters'>
+        & Omit<
+            CreateQueueBoxPubSubOutboxPublisherOptions,
+            'receiptObserver' | 'capturedRecipientEligibilityFilters' | 'roomSendReceivers'
+        >
         & Omit<
             InstallQueueBoxPubSubBridgeOptions,
             'publisher' | 'wsQBoxServerService' | 'onSubscribed' | 'wakeQueueEngine'

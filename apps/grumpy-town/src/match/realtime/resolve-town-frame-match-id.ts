@@ -20,8 +20,10 @@ export function resolveTownFrameMatchId(
             action.digest === retained.digest) ||
             ((action.kind === 'ack' || action.kind === 'commit') && action.proposalSequence === retained.sequence &&
                 action.digest === retained.digest));
-    const nextLobby = current && (current.phase === 'finished' || current.phase === 'interrupted') &&
-        frame.action.kind === 'proposal';
+    const terminal = current?.phase === 'finished' || current?.phase === 'interrupted';
+    const openedWhileAway = checkpointState?.returning === true && retained !== undefined &&
+        frame.epoch > retained.epoch;
+    const nextLobby = action.kind === 'proposal' && (terminal || openedWhileAway);
     if (recoveryIdentity || retainedIdentity) {
         return frame.matchId;
     }

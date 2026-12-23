@@ -46,9 +46,10 @@ describe.each(['member-banned', 'member-removed'])('%s departure', (code) => {
             groupId: destination.group.groupId
         });
         seedRoomSnapshots([{ ...destination, activeSessions: [], onlineMemberCount: 0 }]);
-        expect(facade.rooms.current()).toBeUndefined();
+        expect(facade.rooms.current()?.group.groupId).toBe('destination');
         expect(facade.rooms.selected()).toEqual(selected);
         await facade.rooms.leave({ roomRef: destination.group });
+        expect(facade.rooms.current()).toBeUndefined();
         expect(facade.rooms.selected()).toBeUndefined();
     });
 

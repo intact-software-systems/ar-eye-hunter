@@ -5,8 +5,9 @@ results, and state live in `rallar-room-contracts.ts`. Start at the concrete fac
 method, then follow its named workflow below.
 
 `rallar.rooms.selected()` reads a defensive copy of this authenticated session's
-explicit room selection. It can remain available while `rooms.current()` has no
-active presence snapshot, allowing an application to retain its paused view.
+explicit room selection. It can remain available while `rooms.current()` is empty:
+after a refused return, or once the room's snapshot has expired in a long outage. While
+the page returns to the room, `rooms.current()` names it too (D1200).
 It is intent, not proof of membership, room existence or permission. Explicit
 departure and observed membership revocation clear selection; session replacement
 cannot inherit it. `entry/entered-room-recovery.ts` restores presence after an
@@ -22,6 +23,7 @@ that cannot be restored, including a missing or inactive room.
 | Join, Watch, Quick Join, Move, and clean up the previous room              | `join-room.ts`                                                                    |
 | Restore presence in every entered room when the socket reopens             | `entry/entered-room-recovery.ts`; one room in `entry/entered-room-restore.ts`     |
 | Remember which rooms this page entered and has not left                    | `entry/entered-rooms.ts`, held by `room-state-store.ts`                           |
+| Remember the rooms no return is assumed to, after a refusal or a leave     | `entry/room-absences.ts`, held by `room-state-store.ts`                           |
 | Wait until a presence write is listed in the room's presence summary       | `room-presence.ts`                                                                |
 | Adopt admitted snapshots and recover conflicting observations              | `adopt-joined-room.ts`                                                            |
 | Leave membership and presence                                              | `leave-room.ts`                                                                   |

@@ -461,6 +461,7 @@ async function connectWsQueueBox(runtime: HoldSenderRuntime, sessionId: string) 
         newConnectionRequestId: undefined,
         qboxEngine: runtime.engine,
         socket: new JsonWebSocketClient('ws://test', runtime.faults),
+        ownWsConnectionGeneration: { readKnown: () => `ws-generation-${sessionId}` },
         clientData: { clientId: sessionId, sessionId, isOnline: true },
         serverPeerId: WS_SERVER_PEER_ID,
         inboundStores: resolveBrowserSessionALInboundRuntimeStores(sessionId),
