@@ -5,7 +5,7 @@ export interface RevokedSocketObservation {
     readonly process: SessionOwnershipProofSocket.Process;
     /** Whether the socket is on the process that served the logout request. */
     readonly onServingProcess: boolean;
-    /** When the logout frame reached the socket; `null` on the serving process, which closes without one. */
+    /** When the logout frame reached the socket; `null` when none did, as on the serving process, which does not wait for it. */
     readonly logoutFrameAtEpochMs: number | null;
     /** What the server's time to close the socket runs from: the logout's 200 on the serving process, else the frame. */
     readonly closeDueFromEpochMs: number;
@@ -39,10 +39,11 @@ const LOGOUT_CLOSE = { code: 1000, reason: 'auth-logout' } as const;
  * - `serving-process receipt`: on the process that served the logout, no signal sent after its 200 reaches a
  *   socket of the session;
  * - `peer receipt`: on another process, no signal reaches a socket of the session after that socket's logout frame;
- * - `relay after logout`: a signal a socket of the session sends after its logout frame is not relayed.
+ * - `relay after logout`: a signal is not relayed that a socket of the session sends after the 200 on the
+ *   process that served the logout, or after its logout frame on another.
  *
- * A signal that reaches a peer's socket between the 200 and that socket's logout frame is the ruling's stated
- * limit: a reading, not a violation.
+ * A signal that a peer's socket takes or sends between the 200 and its logout frame is the ruling's stated limit,
+ * not a violation.
  */
 export function computeSessionRevocationViolations(observed: SessionRevocationObservations): readonly string[] {
     const relayed = observed.relayedFromLoggedOutSocket ?? 0;

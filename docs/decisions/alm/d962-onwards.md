@@ -4929,7 +4929,8 @@ The question and its options, word for word as put to the maintainer:
 
 - Date: 2026-12-22
 - Status: In force
-- Other entries: D1132 (the lease the handover relies on when no release arrives).
+- Other entries: D1132 (the lease the handover relies on when no release arrives); D1153 (the general
+  rule for a NOTIFY that writes no row).
 - Question: as the coordinating session showed it on a question card: "#1229's ownership view needs a
   notice between API processes when a session reconnects on another process. May it be a PostgreSQL
   NOTIFY issued from the WebSocket connect path after the connect's AppInbox commit, and from the

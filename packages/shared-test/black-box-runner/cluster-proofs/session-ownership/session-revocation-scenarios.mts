@@ -25,15 +25,14 @@ type RevokedSockets = 'only-socket' | 'stale-and-current';
  * cooperate would not. The sender on C sends to it the instant the server reported the logout and again once the
  * server closed the sockets or the bound passed; then each socket still open sends to the sender.
  *
- * The property is the logout ruling D1141: the process that served the logout closes its socket at once, without a
- * logout frame, and delivers nothing after its 200; a peer closes its socket once the frame is written to it and
- * delivers nothing after that frame; and nothing a logged-out socket sends is relayed. What a peer's socket takes
- * between the 200 and its logout frame is the ruling's stated limit, kept as a reading.
+ * The property is the logout ruling D1141: the process that served the logout closes its socket at once, without
+ * waiting for a logout frame, and delivers and relays nothing after its 200; a peer closes its socket once the
+ * frame is written to it, and delivers and relays nothing after that frame. What a peer's socket takes or sends
+ * between the 200 and its logout frame is the ruling's stated limit; what it takes is kept as a reading.
  *
  * Once the ownership view closes the stale socket at the handover, it is closed before the logout: the scenario
  * waits the handover bound for that close, records it, and judges the sockets that remain. With every logged-out
- * socket closed none is open to send from: "relay after logout" is then recorded as not exercised, and needs a
- * send raced against the close to be put to the server.
+ * socket closed none is open to send from: "relay after logout" is then recorded as not exercised.
  */
 async function proveRevocation(trial: SessionOwnershipTrial, held: RevokedSockets): Promise<readonly string[]> {
     const parties = await trial.connectParties({ recipientOn: SERVING_PROCESS, senderOn: 'C' });
@@ -143,7 +142,7 @@ function toRevokedSocketObservation(
         process: socket.process,
         onServingProcess,
         logoutFrameAtEpochMs,
-        closeDueFromEpochMs: onServingProcess ? loggedOutAtEpochMs : logoutFrameAtEpochMs ?? loggedOutAtEpochMs,
+        closeDueFromEpochMs: onServingProcess ? loggedOutAtEpochMs : socket.getArrivalsEpochMs(LOGOUT_TOPIC_ID)[0]!,
         close: socket.closes[0] ?? null,
         signalFramesBeforeLogoutFrame: before,
         signalFramesAfterLogoutFrame: signalPositions.length - before
@@ -182,7 +181,8 @@ export const SESSION_REVOCATION_SCENARIOS: readonly SessionOwnershipScenario[] =
         property: 'a session with a stale socket on A and a current one on B is logged out on A: the server ' +
             'closes each it had not closed at the handover (1000, auth-logout), on A within the bound after the ' +
             '200 and on B after its logout frame, no signal sent after the 200 reaches the one on A, none reaches ' +
-            'the one on B after its logout frame, and no signal either sends once logged out is relayed',
+            'the one on B after its logout frame, and no signal is relayed that the one on A sends after the 200 ' +
+            'or the one on B after its logout frame',
         prove: (trial) => proveRevocation(trial, 'stale-and-current')
     }
 ];

@@ -5,7 +5,8 @@ export namespace SessionOwnershipSignalBatch {
     /**
      * `handover` signals leave while the session's route may still be changing owner, so a correct server may drop
      * them; `settled` signals leave after the handover completed or its bound passed, and must arrive; `revoked`
-     * signals leave after the recipient session's logout was reported, and must arrive nowhere.
+     * signals leave after the recipient session's logout was reported, and may reach only a
+     * peer's socket, before its logout frame.
      */
     export type Phase = 'handover' | 'settled' | 'revoked';
 

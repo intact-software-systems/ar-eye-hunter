@@ -89,11 +89,12 @@ processes and release the run database.
   - revocation (`session-revocation-scenarios.mts`): the session is logged out on A holding one socket there, or a
     stale socket on A and a current one on B, and the proof closes none of them, as a client that does not
     cooperate would not. It states the logout ruling D1141, each part a named violation: the server closes each
-    socket (1000, `auth-logout`) within the bound, on A after the logout's 200 and without a logout frame, on B
+    socket (1000, `auth-logout`) within the bound, on A after the logout's 200 and without waiting for a logout frame, on B
     after the socket's `auth.session.logout` frame (`close`); A delivers no signal after the 200
     (`serving-process receipt`); B delivers none after the socket's logout frame, by the order of the socket's
-    frames (`peer receipt`); a signal a logged-out socket sends is not relayed (`relay after logout`). What B's
-    socket takes between the 200 and its logout frame is the ruling's stated limit, recorded as a reading. A stale
+    frames (`peer receipt`); no signal is relayed that A's socket sends after the 200 or B's after its
+    logout frame (`relay after logout`). What B's socket takes or sends between the 200 and its logout frame is the
+    ruling's stated limit; what it takes is recorded as a reading. A stale
     socket the server closed at the handover, as the ownership view will, is recorded and the remaining sockets are
     judged. With every logged-out socket closed, none is open to send from, and `relay after logout` is recorded as
     not exercised.
