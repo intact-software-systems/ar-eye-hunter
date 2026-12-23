@@ -149,7 +149,7 @@ async function requestUpgrade(fixture: WsConnectFixture, ticket: string): Promis
     return await response;
 }
 
-/** `hono/bun` fires the upgrade's open event once the handshake completes; the test fires it after the upgrade. */
+/** `hono/bun` fires the open event inside the upgrade call; this fixture fires it later, to look at the wait before it. */
 function openUpgradedSocket(fixture: WsConnectFixture): void {
     const socket = fixture.upgradedSockets[fixture.upgradedSockets.length - 1];
     const events = fixture.upgradeEvents[fixture.upgradeEvents.length - 1];

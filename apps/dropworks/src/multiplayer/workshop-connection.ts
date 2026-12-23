@@ -7,6 +7,7 @@ import {
     RoomDirectorSuccessionRuntime
 } from '@shared-web/game/director/room-director-succession-runtime.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import { Either } from '@shared/resilience/Either.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import type { RemoteClockDeadlineComparison } from '@shared/resilience/remote-clock.ts';
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
@@ -19,11 +20,13 @@ import {
     DRAWING_CHECKPOINT_MESSAGES,
     isDrawingCheckpointRejection
 } from '../drawing/drawing-checkpoint.ts';
+import type { DrawingContribution } from '../drawing/drawing-event.ts';
 import type { DrawingInk, DrawingStroke } from '../drawing/ink.ts';
 import { WorkshopGuest } from './guest/workshop-guest.ts';
 import { WorkshopHost } from './host/workshop-host.ts';
+import { readWorkshopRestore } from './read-workshop-restore.ts';
 import { TimeSeededCounter } from './time-seeded-counter.ts';
-import type { WorkshopDraft } from './workshop-draft.ts';
+import type { WorkshopDrafts } from './workshop-drafts.ts';
 import { WorkshopDrawing } from './workshop-drawing.ts';
 import { WorkshopEdits } from './workshop-edits.ts';
 import { WorkshopInput } from './workshop-input.ts';
@@ -39,10 +42,18 @@ export namespace WorkshopConnection {
         /** A new appointment: the board waits for its round. */
         showAppointment(isHost: boolean): void;
         /** Answers whether the board dropped the stroke it was drawing, which the other players still preview. */
-        showProblem(message: string, strokeId: string | undefined): boolean;
+        showProblem(problem: Problem): boolean;
         showMotion(motion: WorldMotion): void;
         /** The seat lost its connection or its host: the board waits for the round again. */
         showWaitingForHost(): void;
+    }
+
+    export interface Problem {
+        readonly message: string;
+        /** The stroke it is about, when it is about one. */
+        readonly strokeId: string | undefined;
+        /** What failed is tried again unasked, so the problem ends with a new round that leaves nothing waiting. */
+        readonly isRetried: boolean;
     }
 
     /** The round a seat shows, with what only the connection knows of it. */
@@ -54,6 +65,8 @@ export namespace WorkshopConnection {
         readonly hasIncompatiblePeers: boolean;
         /** The seat's own undo still awaits the host. */
         readonly undoing: boolean;
+        /** The seat's own finished strokes and undos of this attempt that the round does not hold yet. */
+        readonly kept: readonly DrawingContribution[];
     }
 
     /** The room operations the seat uses: the drawing's saves, the director appointment, the roster and re-entry. */
@@ -98,7 +111,7 @@ export namespace WorkshopConnection {
         readonly principalId: string;
         readonly rallar: Rallar;
         readonly transport: Pick<WorkshopTransport, 'listen' | 'sendControl' | 'sendLive'>;
-        readonly drafts: Pick<WorkshopDraft, 'readPending' | 'writePending' | 'clearPending' | 'close'>;
+        readonly drafts: Pick<WorkshopDrafts, 'getAll' | 'append' | 'remove' | 'close'>;
         readonly timers: Timers;
         readonly isOnline: () => boolean;
         /** The board and ink this seat opens an empty room with when it hosts first. */
@@ -121,8 +134,7 @@ const WORKSHOP_EDIT_MESSAGES: Readonly<Record<WorkshopEdits.Rejection, string>> 
     'waiting-for-host': 'Waiting for host',
     'drawing-interrupted': 'Drawing interrupted',
     'attempt-changed': 'Attempt changed',
-    'reservation-unavailable': 'Board full or reservation unavailable',
-    'edit-declined': 'The host declined this drawing edit.'
+    'reservation-unavailable': 'Board full or reservation unavailable'
 };
 
 const HEARTBEAT_MS = 1500;
@@ -173,11 +185,20 @@ export class WorkshopConnection {
             compareDeadline: (deadlineEpochMs) => rallar.compareDeadline(deadlineEpochMs),
             appointed: (director) => this.appoint(director)
         });
-        this.edits = new WorkshopEdits({ own, principalId, drafts, counter: this.counter });
+        this.edits = new WorkshopEdits({
+            own,
+            principalId,
+            drafts,
+            counter: this.counter,
+            refused: (strokeId) => this.showProblem(WORKSHOP_EDIT_MESSAGES['reservation-unavailable'], strokeId),
+            unstored: (message) => this.showProblem(message, undefined)
+        });
         this.receiver = new WorkshopReceiver({ own, session, events: dependencies.events });
         this.input = new WorkshopInput({
-            reserve: (strokeId) => this.toInputOutcome(this.edits.reserveStroke(this.role, strokeId)),
-            settle: (strokeId, ink) => this.toInputOutcome(this.edits.settleStroke(this.role, strokeId, ink)),
+            reserve: (strokeId, queued) => this.toInputOutcome(this.edits.reserveStroke(this.role, strokeId, queued)),
+            keep: (strokeId, ink) => this.edits.keepStroke(this.role, strokeId, ink),
+            getKeptStrokeIds: () => this.edits.getKeptStrokeIds(),
+            settle: (strokeId, kept) => this.toInputOutcome(this.edits.settleStroke(this.role, strokeId, kept)),
             changed: () => this.renderInputChange(),
             problem: (message, strokeId) => this.showProblem(message, strokeId)
         });
@@ -193,12 +214,6 @@ export class WorkshopConnection {
 
     isConnected(): boolean {
         return this.role?.isConnected() ?? false;
-    }
-
-    /** The round this seat shows now, for the board to show it again. */
-    getRound(): WorkshopConnection.Round | undefined {
-        const state = this.role?.getState();
-        return state === undefined ? undefined : this.toRound(state);
     }
 
     /** Joins the room's appointment and drawing; the signal's abort ends the seat's connection. */
@@ -282,6 +297,7 @@ export class WorkshopConnection {
             session,
             transport,
             enqueue: (operation) => this.enqueue(operation),
+            enqueueAction: (operation) => this.queue(operation),
             clock: this.dependencies.timers,
             signal: this.signal,
             rendered: (state, changed) => this.showState(state, changed),
@@ -309,13 +325,11 @@ export class WorkshopConnection {
         const { session, rallar } = this.dependencies;
         const signal = this.signal;
         const join = this.counter.next();
-        await session.refresh({ signal });
-        const claimed = await this.succession.refresh(signal);
-        if (claimed.left !== undefined) {
-            this.showProblem(claimed.left.reason, undefined);
+        const read = await readWorkshopRestore({ session, rooms: rallar.rooms, succession: this.succession, signal });
+        if (read.left !== undefined) {
+            this.showProblem(read.left.reason, undefined);
             return;
         }
-        const saved = await rallar.rooms.readCheckpoint(session.roomRef, { signal });
         // No await between taking the role and attaching it, so an appointment cannot land in between.
         const role = this.role;
         if (role === undefined) {
@@ -323,7 +337,7 @@ export class WorkshopConnection {
         }
         const roomRef = session.roomRef;
         const drawing = new WorkshopDrawing({ rooms: rallar.rooms, roomRef, director: role.director, signal });
-        const restored = drawing.setCheckpoint(saved);
+        const restored = drawing.setCheckpoint(read.right ?? null);
         if (restored.left !== undefined) {
             this.showRejection(restored.left);
             return;
@@ -367,6 +381,8 @@ export class WorkshopConnection {
         }
         else {
             role.beat();
+            // A host whose own save failed gets no state from anyone, so its heartbeat sends what it kept.
+            this.resendKept();
         }
     }
 
@@ -381,9 +397,7 @@ export class WorkshopConnection {
             this.needsRoomConnection = false;
         }
         catch (error) {
-            if (!signal.aborted) {
-                this.showProblem(toError(error).message, undefined);
-            }
+            this.showProblem(toError(error).message, undefined);
         }
     }
 
@@ -396,11 +410,11 @@ export class WorkshopConnection {
     private showState(state: WorkshopRole.State, changed: boolean): void {
         this.events.showRound(this.toRound(state), changed);
         if (!this.renderingInput) {
-            this.resendDraft();
+            this.resendKept();
         }
     }
 
-    /** An input change shows the round again; the draft's own resend must not start another resend. */
+    /** An input change shows the round again; a resend's own changes must not start another resend. */
     private renderInputChange(): void {
         this.renderingInput = true;
         try {
@@ -411,11 +425,19 @@ export class WorkshopConnection {
         }
     }
 
-    /** A kept draft is resent in stroke order, so a stroke begun meanwhile reserves after it (B2). */
-    private resendDraft(): void {
-        const pending = this.dependencies.drafts.readPending();
-        if (pending !== undefined && this.input.pending === null && !this.edits.isSendingDraft()) {
-            void this.input.act('resend', () => this.toInputOutcome(this.edits.sendDraft(this.role, pending)));
+    /**
+     * Kept edits are resent in stroke order, so a stroke begun meanwhile reserves after them (B2). The player was told
+     * when an edit was interrupted, so another interruption of its resend is not told again; a failed save is told as
+     * the problem of the shape it leaves waiting.
+     */
+    private resendKept(): void {
+        if (this.role?.getState() !== undefined && this.input.pending === null && this.edits.getKept().length > 0) {
+            void this.input.act('resend', async () => {
+                await this.edits.resendKept(this.role, []).catch((error) =>
+                    this.showProblem(toError(error).message, this.edits.getKeptStrokeIds()[0])
+                );
+                return Either.ofRight(null);
+            });
         }
     }
 
@@ -430,24 +452,32 @@ export class WorkshopConnection {
         }
     }
 
-    /** Runs one operation after every operation queued before it; a failure is told to the player. */
-    private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    /** Runs one operation after every operation queued before it. */
+    private queue<T>(operation: () => Promise<T>): Promise<T> {
         const signal = this.signal;
-        const queued = this.serial.run('workshop', () => {
+        return this.serial.run('workshop', () => {
             signal.throwIfAborted();
             return operation();
         });
-        queued.catch((error) => {
-            if (!signal.aborted) {
-                this.showProblem(toError(error).message, undefined);
-            }
-        });
+    }
+
+    /** Queues another player's edit or the seat's own upkeep, and tells the player of its failure. */
+    private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+        const queued = this.queue(operation);
+        queued.catch((error) => this.showProblem(toError(error).message, undefined, false));
         return queued;
     }
 
-    /** A stroke the board was still drawing when it failed is cleared from the other players' boards too. */
-    private showProblem(message: string, strokeId: string | undefined): void {
-        if (this.events.showProblem(message, strokeId)) {
+    /**
+     * A stroke the board was still drawing when it failed is cleared from the other players' boards too. A seat that has
+     * left tells nothing.
+     */
+    private showProblem(message: string, strokeId: string | undefined, isAction = this.input.pending !== null): void {
+        if (this.signal.aborted) {
+            return;
+        }
+        const isRetried = this.edits.isRetried(strokeId, isAction);
+        if (this.events.showProblem({ message, strokeId, isRetried })) {
             this.sendPreview(null);
         }
     }
@@ -468,7 +498,8 @@ export class WorkshopConnection {
             state,
             finishedMotion: role instanceof WorkshopHost ? role.getMotion() : null,
             hasIncompatiblePeers: role instanceof WorkshopHost && role.hasIncompatiblePeers(),
-            undoing: this.input.pending?.kind === 'undo'
+            undoing: this.input.pending?.kind === 'undo',
+            kept: this.edits.getKept().filter((kept) => kept.attempt === state.epoch)
         };
     }
 

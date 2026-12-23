@@ -93,23 +93,10 @@ and it has no status list.
   `docs/rallar-alm-limits.md`, "Delivery and repeats". #1185 moves a session
   past it and announces the skip, ruled 2026-12-12: "Yes, in the browser now
   (Recommended)" (its D1109).
-- At the WS server, a track that has delivered waits without bound behind a
-  WS send that never reaches it while the origin keeps sending unreceipted
-  ("holds each later unreceipted copy behind it while their lifetimes last"
-  in `al-inbound-carrier-prior-below-position.test.ts`; the same on `main`;
-  stated in `docs/rallar-alm-limits.md`, "Delivery and repeats"). It ends only
-  when the origin goes quiet past every held copy's deadline, the track holds
-  256 copies, or its lifetime of about 60 minutes without a send ends. Ruled
-  2026-12-16, "Design it now, own PR (Recommended)" (D1106): a red test and a
-  design after #1185, and no write or code before the design is answered.
-- The origin's carrier-prior walk reads at most 32 lower sends
-  (`resolveALOutboundCarrierPriorSeq`): when all 32 ended or were replaced it
-  states 0 though an older send it still awaits lies below, and the WS server
-  passes that send. In a run with a real origin and WS server, `chat-2` lost
-  and newer values of one key following for about 17 s, `chat-36` states 0
-  and 1, 35 and 36 are delivered, on `main` too. Stated in
-  `docs/rallar-alm-limits.md`, "Delivery and repeats". Own PR in the sender
-  track, red test first.
+- At the WS server, an unreceipted hop-ordered track waits behind a send that
+  never arrives for as long as the origin keeps sending. A stated limit for
+  1.0 ("Keep the limit for 1.0 (Recommended)", D1173). Build the bound when a
+  production browser first sends hop order; D1173 holds the measured design.
 - `packages/shared/api/auth.ts` keeps one module-wide session over Web Storage
   (`configuredStorageKind`, `activeStorageKind`, `memorySession`; S9-R2,
   D610). Ruled its own slice (D642): an injected session-store port, its Web

@@ -352,6 +352,26 @@ The two orders are different promises
   where a table says what an app does for each reason).
   The track continues across a sender's reload.
 
+  **Hop order over WebSocket can stop when a message is lost.** The WS server does not give a missing
+  message up as a browser session does. If a send without a receipt never reaches it, it holds every
+  later send of the track for as long as the sender keeps sending, each held message is lost when its
+  lifetime ends (30 s by default), and nobody is told: in one run 145 messages were sent over 85 s and
+  2 arrived. A `receiver` receipt helps in part: the sender is told about 8 s after the lost send and
+  the track moves at its next send, but messages held until then can still expire, and the receiving
+  app is not told. Edge order has no such hold; use it unless you need what only hop order gives. The
+  maintainer ruled on 2026-12-22 "Keep the limit for 1.0 (Recommended)"
+  ([D1173](decisions/alm/d962-onwards.md#d1173)).
+
+  After a connection loss it can also lose almost everything the page sent meanwhile without a
+  receipt, and what it sends afterwards, because the server admits only 2 such sends a second on a
+  track: 42 of 45 sends at a 2 s outage, which leaves the page without a socket for about 15 s
+  ([limits page](rallar-alm-limits.md#delivery-and-repeats)).
+
+  Values that replace each other (`supersedenceKey`) leave their sequences behind on any hop-ordered
+  track: the receiving app is told `gave-up` for replaced values it was never sent, and the newest
+  value can wait about 7 s for them. Send such values without an `orderingKey`. An `orderingKey` of
+  their own only keeps other messages from waiting with them.
+
 One hop-ordered track keeps up at about 2 messages a second at +5 ms of database latency on
 `main`. The maintainer ruled on 2026-11-29 that a hop-ordered track faster than that, sent from a
 browser, is not a 1.0 mode: "State the ceiling in the limits page and refuse a faster ordered track
