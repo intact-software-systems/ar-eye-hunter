@@ -561,7 +561,8 @@ describe('browser group authority retention', () => {
         const renewals: boolean[] = [];
         const unsubscribe = onGroupStateSnapshotChange((change) => {
             renewals.push(
-                change.previous !== undefined && isGroupHeartbeatSnapshotRenewal(change.previous, change.snapshot)
+                change.previous !== undefined && change.snapshot !== undefined &&
+                    isGroupHeartbeatSnapshotRenewal(change.previous, change.snapshot)
             );
         });
 
