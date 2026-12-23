@@ -7043,6 +7043,43 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer's answers of 2026-12-22 to two question cards of the coordinating session,
   relayed by it.
 
+### D1237
+
+- Date: 2026-12-23
+- Status: In force. Decided by the coordinating session under delegation, not by the maintainer.
+- Question: when Grumpy Town's players have no direct (RTC) connection, the server never delivers about 17%
+  of the host's checkpoint messages, and a round can pause although nobody left. What should give way?
+- Cause: the server takes 20 sends a second from one player, with a burst of 40 and a floor of 2 a second
+  for each stream, and drops the rest, whatever they carry. A host that sends its poses over WS too offered
+  about 23 a second. With the rate raised in the test server only, nothing was lost.
+- Decision: while a live frame (poses, controls) needs WS for any recipient, live frames go at most every
+  100 ms; with RTC to everyone they keep the 50 ms cadence. Checkpoint messages are never held back. A
+  guest addresses its controls to the host only, since nobody else uses them. The server's limits stay.
+- Not taken: a higher server limit, which the coordinating session ruled out; a new pacing mechanism, since
+  the shared cadence function that Dropworks uses is enough.
+- Measured, everything over WS, no added delay, `main` at a5148bdd0 without and with the change:
+
+  | Players and length     | Host's checkpoint messages lost, before | After      | Confirmed states a second, before / after |
+  | ---------------------- | --------------------------------------- | ---------- | ----------------------------------------- |
+  | 2, three runs of 1 min | 143 of 858                              | 0 of 1,545 | 1.2 to 1.6 / 3.6 to 3.9                   |
+  | 3, three runs of 1 min | 91 of 887                               | 0 of 1,334 | 1.4 to 1.6 / 3.1 to 3.2                   |
+  | 2, two runs of 3 min   | not run                                 | 1 of 4,273 | not run / 3.9 to 4.0                      |
+
+  Lost counts acknowledgements and commits. One of the three 2-player runs without the change paused, for
+  3.5 s; no run with it did.
+- Known limits:
+  - A checkpoint costs the host three sends, at most 15 a second by its 100 ms exchange, so a fast host can
+    still pass the rate for a while and lives on the burst. The host's acknowledgement of its own proposal
+    says nothing new; leaving it out would save a third, and is a protocol change of its own.
+  - More live frames arrive more than 250 ms after the last one, when a receiver stops using it: 0.3% of
+    them against 0.03%, at most 288 ms. Before the change single gaps reached 2.2 s.
+  - One recipient without RTC lowers the rate for the others too.
+- Code and tests: `apps/grumpy-town/src/match/realtime/town-match-transport.ts`,
+  `apps/grumpy-town/src/match/realtime/to-town-frame-recipients.ts`,
+  `packages/tests/grumpy-town/match-transport.test.ts`,
+  `packages/tests/grumpy-town/to-town-frame-recipients.test.ts`.
+- Source: the coordinating session, 2026-12-23, which gave the id.
+
 ### D1123
 
 - Date: 2026-12-19
@@ -10121,6 +10158,49 @@ Card G, a dead tab's message, asked on its own after the six:
   (D1158, which lists its tests). The run's scripts are not kept.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
+
+### D1247
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: None
+- Question: how is the games server (`relic.rallar.intactss.com`, `ar-eye.rallar.intactss.com`) updated? The game pages
+  go live by themselves after a merge and the server only by hand over SSH, so the two drift apart: on 2026-12-23 the
+  page of #1264 was live and nobody could submit a Relic plan until the server was updated.
+- Options: none were put as a card. The implementing session weighed a games choice in `deploy-hetzner-controller.yml`
+  against a workflow of its own.
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "I think we should create github action for
+  this". Shaped by the implementing session, not said by the maintainer: a workflow of its own, started by hand, that
+  takes one full commit on `main`; the SSH setup, the script copy and the rollout call are actions it shares with the API's workflow; a
+  key of its own; a concurrency group of its own.
+- Reason, as the implementing session gives it: the API workflow's form has 21 inputs, nearly all of which do not concern the
+  games, and its defaults roll the API out, so a forgotten choice would restart the wrong server. GitHub keeps one waiting run per
+  concurrency group, so a shared group could drop a waiting API rollout, and the two hosts share no state.
+- Database writes outside AppInbox: none.
+- Second question, 2026-12-23, word for word: "The button for updating the games server is built (#1308) and in review.
+  Should that server later also update itself after a merge? In the last two weeks, 64 of 132 merges changed code that
+  it runs. An update stopped the games for 2 to 5 seconds in local tests, and a Relic match went on afterwards in 3 of 3
+  runs. Of the live pages, only Relic Hunters uses this server."
+- Its options, word for word:
+  - "Yes, after the page (Recommended)": "The server updates itself right after the new page is live, when its code
+    changed. Page and server then differ only for about as long as an update takes. Expect several short pauses on a
+    busy day. It is built after the button has worked a few times by hand."
+  - "Button only": "Nothing happens unless you press the button. You choose the moment, but it can be forgotten, and then
+    Relic Hunters may stop working, as it did today."
+  - "Yes, before the page": "The server updates first and the page follows. If the server update fails, the page isn't
+    published either, so the two always match. But a problem on the games server then also holds back the Relic Hunters
+    page."
+  - "Only for Relic changes": "The server updates itself only when Relic's own rules or server change: 3 merges in two
+    weeks. There are very few pauses, but fixes in the shared Rallar code reach this server only when you press the
+    button."
+- Its decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Yes, after the page (Recommended)".
+  The coordinating session adds the condition that the button has first worked at least twice by hand on the real server.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `.github/workflows/deploy-hetzner-games.yml`, `.github/actions/hetzner-ssh/action.yml`,
+  `.github/actions/copy-hetzner-controller-scripts/action.yml`,
+  `.github/actions/run-hetzner-controller-rollout/action.yml`,
+  `packages/tests/hetzner/games-rollout-workflow.test.ts`.
+- Source: the maintainer's words and the answer to a question card, both of 2026-12-23, relayed by the coordinating session. The id was given by it.
 
 ### D1172
 
