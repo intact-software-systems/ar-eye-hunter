@@ -40,12 +40,9 @@ export function computeAdjudication(previous: Adjudication, game: Chess, move: M
     const current: Streak[] = [];
     for (const [square, sources] of attacks) {
         const target = origins[square]!;
-        const last = previous.streaks[seat].find((entry) => entry.target === target);
-        const attackers = new Set(last?.attackers);
-        for (const source of sources) {
-            attackers.add(origins[source]!);
-        }
-        current.push({ target, attackers: [...attackers], count: (last?.count ?? 0) + 1, check: move.isCheck });
+        const attackers = sources.map((source) => origins[source]!);
+        const threat = { target, attackers, count: 1, check: move.isCheck };
+        current.push(...computeStreaks(previous.streaks[seat], threat));
     }
 
     const effective: [number, number] = [...previous.effective];
@@ -61,6 +58,25 @@ export function computeAdjudication(previous: Adjudication, game: Chess, move: M
         quietPlies: move.captured || advance ? 0 : previous.quietPlies + 1,
         plies: previous.plies + 1
     };
+}
+
+function computeStreaks(previous: readonly Streak[], threat: Streak): readonly Streak[] {
+    // Runs ending on this turn have nested attacker sets. For each limit the longest
+    // run dominates, but a shorter run with fewer attackers can lose sooner.
+    const longest = new Map([[limit(threat), threat]]);
+    for (const streak of previous) {
+        if (streak.target !== threat.target) {
+            continue;
+        }
+        const attackers = [...new Set([...streak.attackers, ...threat.attackers])];
+        const next = { ...threat, attackers, count: streak.count + 1 };
+        const maximum = limit(next);
+        const existing = longest.get(maximum);
+        if (!existing || next.count > existing.count) {
+            longest.set(maximum, next);
+        }
+    }
+    return [...longest.values()];
 }
 
 // CXQ permits 6, 12 or 18 consecutive threats. Only an opponent already

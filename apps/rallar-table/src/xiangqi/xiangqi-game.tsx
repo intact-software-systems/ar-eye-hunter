@@ -24,8 +24,8 @@ export function XiangqiHelp() {
         <details>
             <summary>How to play</summary>
             <p>
-                Red starts. Select a piece to see its legal destinations. Leave the other general with no legal move to
-                win, even without check.
+                Red starts. Select a piece to see its legal destinations. You win when your opponent has no legal move,
+                even if their general is not in check.
             </p>
             <p>
                 Inside the crossed palace lines, the general (G) steps straight and an advisor (A) steps diagonally. The
@@ -40,8 +40,9 @@ export function XiangqiHelp() {
                 capture. A soldier (S) steps forward and may also step sideways after crossing the river.
             </p>
             <p>
-                Club Xiangqi rules limit continuous checks and chases of the same unprotected piece. A lone offender
-                loses. Checking takes precedence over chasing. Equal violations draw.
+                Club Xiangqi rules limit continuous checks and chases of the same unprotected piece. Even a defended
+                chariot counts as unprotected when a horse or cannon attacks it. A lone offender loses. If one side
+                keeps checking and the other keeps chasing, the checking side loses. Equal violations draw.
             </p>
             <p>
                 One attacker may check or chase six times in succession, two attackers twelve times, and three or more
