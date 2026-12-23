@@ -1,5 +1,4 @@
 import { parseAuthoritativeClientSnapshot } from '@shared/api/authoritative-state-validation.ts';
-import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import assert from 'node:assert/strict';
@@ -242,26 +241,19 @@ export class SessionOwnershipTrial {
         return active?.generationId ?? null;
     }
 
-    /**
-     * Renames the session's principal through one process: a client-state write whose snapshot and event are stored
-     * for every session of the principal, the writing one among them.
-     */
+    /** Renames the session's principal through one process: a client-state write stored for the session itself. */
     async writePrincipalDisplayName(
         session: ProofSession,
         apiProcess: SessionOwnershipProofSocket.Process,
         displayName: string
     ): Promise<void> {
-        const response = await fetch(
-            `${
-                this.#toPlan(apiProcess).baseUrl
-            }/api/state/apps/${this.scope.applicationId}/workspaces/${this.scope.workspaceId}` +
-                toApiMutationRequestPath(`/clients/${session.clientId}/principal`, crypto.randomUUID()),
-            {
-                method: 'PUT',
-                headers: { ...toAuthHeaders(session), 'Content-Type': 'application/json' },
-                body: JSON.stringify({ username: session.principal, displayName })
-            }
-        );
+        const response = await this.#input.api.writePrincipalDisplayName({
+            session,
+            scope: this.scope,
+            displayName,
+            requestId: `session-ownership-${crypto.randomUUID()}`,
+            apiBaseUrl: this.#toPlan(apiProcess).baseUrl
+        });
         assert.deepEqual(response.status, 200, `The server renames the principal of ${session.label} on ${apiProcess}`);
         await response.body?.cancel();
     }

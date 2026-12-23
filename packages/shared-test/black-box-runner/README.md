@@ -77,9 +77,10 @@ processes and release the run database.
   [single session ownership](./cluster-proofs/session-ownership/session-ownership-cluster-scenario.mts), which states
   what the live-delivery plan's route view must provide (`plans/active/live-delivery.md`, slice 1) while a sender
   relays batches of RTC signals to a session. Its `lost-notices` scenario also states that a session's older
-  socket, open on a process nobody told, takes no client-state frame of the session's newer connection (D1154).
-  One run takes about nine minutes: the three process faults (`pause-past-expiry`, `restart`, `partition`) each
-  wait out the 126 s after which a process's lease is provably lost. The PostgreSQL Release Gate runs the nine others and uploads their artifacts, about two and a half minutes:
+  socket, open on a process nobody told, takes no client-state frame once the session has its newer connection
+  (D1154). One run takes about nine minutes: the three process faults (`pause-past-expiry`, `restart`,
+  `partition`) each wait out the 126 s after which a process's lease is provably lost. The PostgreSQL Release
+  Gate runs the nine others and uploads their artifacts, about two and a half minutes:
 
   ```sh
   npm run test:api-v1:black-box:postgres:session-ownership:short
@@ -136,7 +137,12 @@ processes and release the run database.
   - recovery without a notice (`session-recovery-scenarios.mts`): B, behind the same relay, holds the session's socket
     and the session moves to C. The relay knows the connection B listens on by its `LISTEN` and refuses it, or holds
     it back, while B's queries and lease renewals go on. Lost-notices: B hears nothing, closes the socket within 20 s
-    all the same, and C stops awaiting B within 10 s of that close. Unclaimed-stale-socket: C is killed before B hears
+    all the same, and C stops awaiting B within 10 s of that close. Meanwhile the session renames its principal six
+    times through B, and the socket B holds must take no client-state frame (D1154). B hears no notice, so only the
+    rows B takes from the queue itself could reach that socket, and how many it takes varies from run to run (8 to 14
+    of the session's rows so far): the scenario reads the count from B's log (`outbox-direct-send`) and is a setup
+    failure when it is zero, or when a rename did not reach C's socket while B held the other. It was red with the
+    refusal switched off: the socket took 10 frames of the 10 rows B sent. Unclaimed-stale-socket: C is killed before B hears
     of it. Planned-restart: B answers nothing and is stopped with SIGTERM; C stops awaiting it within 10 s, long
     before its lease lapses. Late-notices: the session returns to B before the claim of C reaches it, which must then
     close nothing. How long C awaits B is read from its claims on the notice channel, which it repeats while it does:

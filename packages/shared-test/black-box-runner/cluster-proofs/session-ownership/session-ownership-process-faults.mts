@@ -20,6 +20,7 @@ export namespace SessionOwnershipProcessFaults {
 export class SessionOwnershipProcessFaults {
     readonly #input: SessionOwnershipProcessFaults.Input;
     readonly #faulted = new Set<SessionOwnershipProofSocket.Process>();
+    readonly #logPaths = new Map<SessionOwnershipProofSocket.Process, string>();
 
     constructor(input: SessionOwnershipProcessFaults.Input) {
         this.#input = input;
@@ -105,9 +106,15 @@ export class SessionOwnershipProcessFaults {
         }
     }
 
+    /** The log the process writes now: its own since a fault of this scenario started it, else the run's. */
+    getLogPath(apiProcess: SessionOwnershipProofSocket.Process): string {
+        return this.#logPaths.get(apiProcess) ?? this.#toPlan(apiProcess).logPath;
+    }
+
     async #start(apiProcess: SessionOwnershipProofSocket.Process, env: Record<string, string>): Promise<void> {
         const plan = this.#toPlan(apiProcess);
         const logPath = `${plan.logPath}.${this.#input.scenario}-${crypto.randomUUID().slice(0, 8)}`;
+        this.#logPaths.set(apiProcess, logPath);
         await this.#input.controls.restart(plan.port, { ...plan, env, logPath });
     }
 
