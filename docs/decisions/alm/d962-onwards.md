@@ -7571,17 +7571,23 @@ option texts were the drafted options with their costs. The shortened wording sh
   one `selectedAction`: the draft while it is possible, otherwise a search. The page shows that action
   as selected and sends that action, by hand or at the round's end. Its move and steal targets are the
   ones the hunter is offered.
-- As built, a choice ends with the round its plan went out for (`use-relic-turn.ts`). A plan that the
-  page sent and got no clear answer to counts as sent, because the server may have taken it. A plan
-  that the rules refused, such as one too late for its round, did not count, so its choice stays. A
-  plan from another of the hunter's sessions ends the choice too, once the page has seen it locked.
-- As built, an action that is not possible here, such as "Escape" away from the exit, leaves "Search"
-  selected when it is pressed; its button says why. Before, it was selected and could not be sent.
-- Kept: pressing "Move" or "Steal" selects a first target with it, visible at once and open to change.
-- Measured with 500 seeded games of three hunters through the real rules and the page's own hook, each
-  hunter choosing in half of the rounds: automatic plans refused 3,622 before and 0 after, plans that
-  could not be sent 158 and 0, rounds left waiting 2,764 of 4,974 and 0 of 4,961. Choosing in the
-  first round only: 4,538 and 0 refused, 3,032 of 4,970 and 0 of 4,970 rounds waiting.
+- As built, a choice ends with the round its plan was sent for (`use-relic-turn.ts`), whatever the
+  answer: accepted, refused, failed or none. The ruling keeps only a choice that was not sent. The
+  answer cannot decide it: over the live connection a refusal comes later, as an event, and a refused
+  second copy says nothing about the first, which may have counted. Within the round the choice stays.
+- As built, a choice made after a plan that went out but is not locked is a new, unsent choice and
+  stays for the next round. A choice made while the plan is locked does not. A lock the page sees also
+  ends a choice when another tab on the same session sent the plan, or, in a tournament, another
+  session of the same hunter. Elsewhere another session is another hunter.
+- As built, pressing an action that is not possible here, such as "Escape" away from the exit, changes
+  nothing: the earlier choice stays selected, and the button says why it is not possible.
+- Kept: pressing "Move" selects the room picked on the map when it can be reached, otherwise the first
+  room; pressing "Steal" selects the first hunter. It is visible at once and open to change.
+- Measured by a script outside the repository: 500 seeded games of three hunters, played through the
+  real rules, with each hunter's plan sent by the page's own `useRelicTurn`. Hunters choosing in half
+  of the rounds: automatic plans refused 3,622 before and 0 after, plans that could not be sent 158
+  and 0, rounds left waiting 2,764 of 4,974 and 0 of 4,961. Choosing in the first round only: 4,538
+  and 0 refused, 3,032 of 4,970 and 0 of 4,970 rounds waiting.
 - Source: the maintainer in person, 2026-12-23, by a question card of the coordinating session,
   relayed by it.
 
