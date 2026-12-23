@@ -222,7 +222,7 @@ the end of this list (D1148).**
 
 **A page that is hidden (D1165, 2026-12-22).** Found by the browser run D1152 asked for: a page that is hidden is
 disconnected and out of its room, and does not come back by itself. Ruled "State it, offer the part (Recommended)": it is
-a stated limit under "Carriers", and a shared part an application may use to come back is planned for #1246.
+a stated limit under "Carriers", and an application may use the shared part of #1246, `startRejoinAfterSuspension`, to come back.
 
 **Rulings of 2026-12-22, made while this block was written.** Each is as the orchestrating session relayed it; the
 pull request named holds the question, every option and the answer word for word, and none was read here beyond its

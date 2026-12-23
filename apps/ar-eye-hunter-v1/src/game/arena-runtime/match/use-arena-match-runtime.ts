@@ -71,7 +71,9 @@ function startArenaMatchSession(
     attemptDirectorAppointment: (source: DirectorAttemptSource) => Promise<void>
 ): (() => void) | undefined {
     const previousRoomId = input.activeMatchRoomIdRef.current;
-    const generation = previousRoomId || (input.connectionState === 'connected' && input.roomId)
+    // The end that started a rejoin has ended the match's generation, and the rejoin may be running in the next one.
+    const leaves = previousRoomId !== undefined && input.connectionState !== 'rejoining';
+    const generation = leaves || (input.connectionState === 'connected' && input.roomId)
         ? input.bumpNetworkGeneration()
         : input.networkGenerationRef.current;
     input.arenaMatchRef.current?.stop();
