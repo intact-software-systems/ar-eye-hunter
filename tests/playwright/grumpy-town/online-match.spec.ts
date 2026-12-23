@@ -28,6 +28,9 @@ interface MatchTrafficFrame {
 
 test.use({ actionTimeout: 10000 });
 
+// The pause counts from the last confirmation, and one may still be on its way when the silence starts.
+const PAUSE_SHOWN_WITHIN_MS = TOWN_MATCH_CHECKPOINT_LEAD_MS + TOWN_AGREEMENT_TTL_MS;
+
 test('appointed director starts a shared round with two independently controlled players', async ({ browser }) => {
     test.setTimeout(90000);
     const first = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -403,8 +406,6 @@ test('a lost prepared graphics context revokes readiness and leaves a usable exi
 
 test('a silent backup pauses confirmed play and resumes without replaying controls', async ({ browser }) => {
     test.setTimeout(90000);
-    // The pause counts from the last confirmation, and one may still be on its way when the silence starts.
-    const pauseShownWithinMs = TOWN_MATCH_CHECKPOINT_LEAD_MS + TOWN_AGREEMENT_TTL_MS;
     const first = await browser.newContext();
     const second = await browser.newContext();
     let dropMatchMessages = false;
@@ -426,10 +427,10 @@ test('a silent backup pauses confirmed play and resumes without replaying contro
         dropMatchMessages = true;
         await expect.poll(() => dropped).toBeGreaterThan(0);
         await expect(alice.locator('#round-status')).toContainText('Waiting for confirmed match state', {
-            timeout: pauseShownWithinMs
+            timeout: PAUSE_SHOWN_WITHIN_MS
         });
         await expect(bob.locator('#round-status')).toContainText('Waiting for confirmed match state', {
-            timeout: pauseShownWithinMs
+            timeout: PAUSE_SHOWN_WITHIN_MS
         });
         const clock = await alice.locator('#round-clock').textContent();
         const dashes = await bob.locator('#online-game').getAttribute('data-dashes');
@@ -454,7 +455,7 @@ test('a silent backup pauses confirmed play and resumes without replaying contro
         await bob.keyboard.up('KeyD');
         dropMatchMessages = true;
         await expect(alice.locator('#round-status')).toContainText('Waiting for confirmed match state', {
-            timeout: pauseShownWithinMs
+            timeout: PAUSE_SHOWN_WITHIN_MS
         });
         await expect(alice.getByRole('heading', { name: 'Round interrupted', exact: true })).toBeVisible({
             timeout: 15000
@@ -785,7 +786,9 @@ for (const roomRead of ['stalled', 'missing'] as const) {
                 }
             );
             dropMatchMessages = true;
-            await expect(alice.locator('#round-status')).toContainText('Waiting for confirmed match state');
+            await expect(alice.locator('#round-status')).toContainText('Waiting for confirmed match state', {
+                timeout: PAUSE_SHOWN_WITHIN_MS
+            });
             await expect.poll(() => stalledReads).toBeGreaterThan(0);
             await expect(alice.getByRole('heading', { name: 'Round interrupted', exact: true })).toBeVisible({
                 timeout: 15000

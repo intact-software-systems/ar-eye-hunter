@@ -34,7 +34,7 @@ test('remote movement is rendered between confirmations', async ({ browser }) =>
                     let confirmations = 0;
                     const observe = (): void => {
                         const at = performance.now() - started;
-                        const confirmed = Number(root.getAttribute('data-peer-x'));
+                        const confirmed = Number(root.getAttribute('data-tick'));
                         confirmations += Number(samples.length > 0 && confirmed !== samples.at(-1)!.confirmed);
                         samples.push({ at, confirmed, rendered: Number(root.getAttribute('data-render-peer-x')) });
                         // A slow machine confirms less often; the 10 s bound still turns a stall red (D1188).
@@ -69,6 +69,8 @@ test('remote movement is rendered between confirmations', async ({ browser }) =>
             );
             expect(confirmedChanges).toBeGreaterThan(3);
             expect(renderedChanges).toBeGreaterThan(confirmedChanges * 2);
+            // Over a longer watch, a peer that jerks after each confirmation and then stands still must not count as smooth.
+            expect(renderedChanges).toBeGreaterThan(observations.length * 0.75);
             expect(observations.every((sample) =>
                 Number.isFinite(sample.rendered)
             )).toBe(true);

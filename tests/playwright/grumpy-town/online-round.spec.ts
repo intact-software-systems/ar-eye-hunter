@@ -63,7 +63,7 @@ class MatchBrowser {
                 delay: Math.min(700, Math.max(80, (Math.abs(distance) - 0.2) / 3.6 * 1000))
             });
             // The confirmed state trails the live one; until it has caught up it still shows where this step began.
-            const releasedAt = Number(await this.page.locator('#online-game').getAttribute('data-pose-tick'));
+            const releasedAt = await this.readLiveTick();
             await expect.poll(async () => (await this.readDisplayedState())?.tick, { intervals: [50] })
                 .toBeGreaterThan(releasedAt + 9);
             await expect.poll(async () => {
@@ -72,6 +72,20 @@ class MatchBrowser {
             }, { intervals: [50], timeout: 8000 }).toBeLessThan(0.15);
         }
         expect(Math.abs(destination.value - (await actor())![destination.axis])).toBeLessThan(0.3);
+    }
+
+    private async readLiveTick(): Promise<number> {
+        let tick = 0;
+        // Without a fresh live pose the page repeats the confirmed tick here.
+        await expect.poll(async () => {
+            const [transport, poseTick] = await this.page.locator('#online-game').evaluate((element) => [
+                element.getAttribute('data-pose-transport'),
+                element.getAttribute('data-pose-tick')
+            ]);
+            tick = Number(poseTick);
+            return transport;
+        }, { intervals: [50] }).not.toBe('checkpoint');
+        return tick;
     }
 
     async dashNorth(): Promise<void> {
