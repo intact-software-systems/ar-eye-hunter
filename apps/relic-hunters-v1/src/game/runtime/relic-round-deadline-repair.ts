@@ -1,18 +1,14 @@
 import type { RelicPublicSnapshot } from '@relic-hunters/mod.ts';
+import type { RallarGameDeadlineCountdown } from '@shared-web/game/match/rallar-game-deadline-countdown.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 
-import { readRelicRoundDeadline, type RelicServerClock } from './read-relic-round-clock.ts';
-
-interface RelicRoundRepair {
-    readonly key: string;
-    readonly deadlineEpochMs: number;
-}
+import { readRelicRoundClock, readRelicRoundDeadline } from './read-relic-round-clock.ts';
 
 export namespace RelicRoundDeadlineRepair {
     export interface Dependencies {
         readonly timers: Timers;
-        readonly serverClock: Pick<RelicServerClock, 'deadlineAfter'>;
+        readonly countdown: Pick<RallarGameDeadlineCountdown, 'read'>;
         refresh(): Promise<void>;
     }
     export interface Config {
@@ -34,16 +30,16 @@ export class RelicRoundDeadlineRepair {
     }
 
     observe(snapshot: RelicPublicSnapshot): void {
-        const repair = timedOutRoundRepair(snapshot);
-        if (repair?.key === this.key) {
+        const key = toRoundRepairKey(snapshot);
+        if (key === this.key) {
             return;
         }
         this.clear();
-        if (!repair) {
+        if (!key) {
             return;
         }
-        this.key = repair.key;
-        this.waitForDeadline(repair.deadlineEpochMs, snapshot.roundTimeLimitMs);
+        this.key = key;
+        this.waitForDeadline(snapshot, snapshot.roundTimeLimitMs);
     }
 
     clear(): void {
@@ -55,19 +51,19 @@ export class RelicRoundDeadlineRepair {
     }
 
     /**
-     * Without a server time the round may have just begun, so the wait is at most its whole length; the server time is
-     * asked for again at each repair interval.
+     * A page that never knew the server time in this round may have joined as it began, so the wait is at most its
+     * whole length; the round's clock is asked again at each repair interval.
      */
-    private waitForDeadline(deadlineEpochMs: number, longestWaitMs: number): void {
-        const { serverClock, timers } = this.dependencies;
-        const serverEpochMs = serverClock.deadlineAfter(0);
-        if (serverEpochMs !== undefined || longestWaitMs <= this.config.intervalMs) {
-            const waitMs = serverEpochMs === undefined ? longestWaitMs : Math.max(0, deadlineEpochMs - serverEpochMs);
+    private waitForDeadline(snapshot: RelicPublicSnapshot, longestWaitMs: number): void {
+        const { countdown, timers } = this.dependencies;
+        const { remainingMs } = readRelicRoundClock(snapshot, countdown);
+        if (remainingMs !== null || longestWaitMs <= this.config.intervalMs) {
+            const waitMs = Math.max(0, remainingMs ?? longestWaitMs);
             this.cancelDeadline = timers.schedule(() => this.start(), waitMs);
             return;
         }
         this.cancelDeadline = timers.schedule(
-            () => this.waitForDeadline(deadlineEpochMs, longestWaitMs - this.config.intervalMs),
+            () => this.waitForDeadline(snapshot, longestWaitMs - this.config.intervalMs),
             this.config.intervalMs
         );
     }
@@ -82,7 +78,8 @@ export class RelicRoundDeadlineRepair {
     }
 }
 
-function timedOutRoundRepair(snapshot: RelicPublicSnapshot): RelicRoundRepair | undefined {
+/** Undefined for a round that waits for no plan. */
+function toRoundRepairKey(snapshot: RelicPublicSnapshot): string | undefined {
     const deadlineEpochMs = readRelicRoundDeadline(snapshot);
     if (deadlineEpochMs === undefined) {
         return undefined;
@@ -92,8 +89,5 @@ function timedOutRoundRepair(snapshot: RelicPublicSnapshot): RelicRoundRepair | 
     if (active === 0 || submitted >= active) {
         return undefined;
     }
-    return {
-        key: [snapshot.roomId, snapshot.createdAtEpochMs, snapshot.round, deadlineEpochMs, active, submitted].join(':'),
-        deadlineEpochMs
-    };
+    return [snapshot.roomId, snapshot.createdAtEpochMs, snapshot.round, deadlineEpochMs, active, submitted].join(':');
 }

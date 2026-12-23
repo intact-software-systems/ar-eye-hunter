@@ -61,9 +61,34 @@ describe('Relic round deadline repair', () => {
         repair.owner.clear();
     });
 
+    it('refreshes at once for a round that is over by the time carried on, when another plan arrives', async () => {
+        let known = true;
+        const startedAtMs = 5_000;
+        const repair = createRepair(startedAtMs - ROUND_STARTED_AT_EPOCH_MS - 10_000, {
+            ...NO_SERVER_TIME,
+            deadlineAfter: (durationMs) => known ? serverTime(repair.timers.nowMs() - startedAtMs).deadlineAfter(durationMs) : undefined
+        });
+        const [alice] = createPlanningSnapshot().players;
+        const snapshot = {
+            ...createPlanningSnapshot(),
+            players: ['alice', 'bob', 'carol'].map((playerId) => ({ ...alice!, playerId }))
+        };
+        repair.owner.observe(snapshot);
+        known = false;
+        await repair.timers.advance(61_000);
+        const before = repair.refreshes();
+        expect(before).toBeGreaterThan(0);
+
+        repair.owner.observe({ ...snapshot, submittedPlayerIds: ['bob'] });
+        await repair.timers.advance(1);
+        expect(repair.refreshes()).toBe(before + 1);
+        repair.owner.clear();
+    });
+
     it('plans its wait again by server time once the page holds one', async () => {
         let startedElapsedMs: number | undefined;
         const repair = createRepair(61_000, {
+            ...NO_SERVER_TIME,
             deadlineAfter: (durationMs) =>
                 startedElapsedMs === undefined
                     ? undefined
@@ -99,12 +124,12 @@ function countdown(serverClock: RallarGameDeadlineCountdown.Dependencies['server
     return new RallarGameDeadlineCountdown({ serverClock, nowMonotonicMs: () => 0 });
 }
 
-function createRepair(skewMs: number, serverClock: RelicRoundDeadlineRepair.Dependencies['serverClock']) {
+function createRepair(skewMs: number, serverClock: RallarGameDeadlineCountdown.Dependencies['serverClock']) {
     const timers = createManualTimers(ROUND_STARTED_AT_EPOCH_MS + 10_000 + skewMs);
     let refreshes = 0;
     const owner = new RelicRoundDeadlineRepair({
         timers,
-        serverClock,
+        countdown: new RallarGameDeadlineCountdown({ serverClock, nowMonotonicMs: timers.nowMs }),
         refresh: async () => {
             refreshes += 1;
         }

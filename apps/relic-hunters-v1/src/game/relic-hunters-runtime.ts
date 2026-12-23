@@ -215,9 +215,11 @@ export class RelicHuntersRuntime {
     public constructor(deps: RelicHuntersRuntime.Dependencies) {
         this.deps = deps;
         this.admission = new RelicExpeditionParticipation(deps);
+        // The page's one count of the round, shared by its controls and the repair of a round it saw no end to.
+        const roundCountdown = new RallarGameDeadlineCountdown(deps);
         this.roundRepair = new RelicRoundDeadlineRepair({
             timers: deps.timers,
-            serverClock: deps.serverClock,
+            countdown: roundCountdown,
             refresh: () => this.hydrateRoom('timeout-repair')
         }, { intervalMs: SNAPSHOT_REPAIR_INTERVAL_MS });
         const session = deps.restoreSession();
@@ -226,7 +228,7 @@ export class RelicHuntersRuntime {
             roomEntry: deps.roomEntry,
             recentRooms: deps.recentRooms,
             serverClock: deps.serverClock,
-            roundCountdown: new RallarGameDeadlineCountdown(deps),
+            roundCountdown,
             session,
             playerId: session?.sessionId,
             connectionState: session ? 'connecting' : 'signed-out',
