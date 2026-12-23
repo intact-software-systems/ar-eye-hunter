@@ -112,7 +112,8 @@ needing a ruling:
 - Outside 1.0 (2): the phone's checkpoint flush; the memory-only server's receipt record.
 - Nothing lost, repeated or stuck (3): an ended message told up to 10 s after its lifetime; which older messages of a
   `supersedenceKey` arrive, the newest always arriving; a first-hop wait ending one retry early,
-  which its sender is told (measured on 2026-12-23: it can lose a message in a narrow case, so it goes to the maintainer).
+  which its sender is told (measured on 2026-12-23: it can lose a message in a
+  narrow case; ruled a stated limit, D1222).
 - Needs a ruling (22; 23 since #1240 split the late gap renewal from the repair budget), in the twelve questions below.
   Fifteen are ruled limits since 2026-12-22 (D1160, D1172). R7 (question 4) is one too, since D1179, R18 (question 3) since D1180, and of question 1 the hold (D1173), its other
   entry being closed (D1174). The other four are D1126's (question 6); the note after the table says where each stands.
@@ -214,7 +215,7 @@ are ruled limits, and the four that D1126 lists as what its fix leaves were run 
 | 4  | Lease-end index (item 23)              | Closed by #1197, with one limit printed, ruled (D1160).                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | 5  | Sender's version fence (item 24)       | Closed by ruling, not built (D1145, 2026-12-22: "Not 1.0 work, state as a limit (Recommended)"). #1199 diagnosed it and #1200 (D1111) removed one of five sender-fenced commits; the other four keep the sender's fence as `plans/backlog.md` states it (only the message end was read in code). Printed in the limits page, "Capacity".                                                                                                                                                           |
 | 6  | Two relayed gap cells                  | Paused (D1129), by the analysis session's reading of the ruling, not the maintainer's words. `relayed-gap-renewal` was red in 8 of the last 44 `main` runs of its leg.                                                                                                                                                                                                                                                                                                                             |
-| 7  | Two receipt leftovers (item 11)        | Closed or printed. Item 11 has four leftovers: one fixed (#1198), one answered (#1027, #1178), one closed by #869 and checked on 2026-12-22, and one printed "Stated; not ruled", which D1157 lets count as printed. The limit #1198 kept is printed.                                                                                                                                                                                                                                              |
+| 7  | Two receipt leftovers (item 11)        | Closed or printed. Item 11 has four leftovers: one fixed (#1198), one answered (#1027, #1178), one closed by #869 and checked on 2026-12-22, and one printed as a stated limit (D1222). The limit #1198 kept is printed.                                                                                                                                                                                                                                                                           |
 | 8  | Ordered room track cap (item 38)       | Paused (D1129). What it leaves is printed in the limits page as "Decision deferred": nothing bounds how many hop-ordered room tracks a session opens.                                                                                                                                                                                                                                                                                                                                              |
 | 9  | Upgrade reclaim and two-tab check (C2) | Closed in full by #1146 and #1197 (ran: the unit tests; the two-page Playwright spec was not run).                                                                                                                                                                                                                                                                                                                                                                                                 |
 | 10 | Tab signal and rehearsal               | Signal closed (#1205). Rehearsal: the local script and its record are on `main` (#1221); the hosted row is left (D1133). One follow-up inside D1116's question 8 is recorded as provisional, decided by the analysis session.                                                                                                                                                                                                                                                                      |
@@ -3340,7 +3341,7 @@ Product and receipt behaviour:
 | The archived-room test asserts only that nothing was delivered (`backlog`)                    | read                                      | Closed: #1045                                                        |
 | A conflicted control replays on the generic backoff (`backlog`, D670)                         | read; not proven by a test                | Queued: item 18                                                      |
 | The first-hop `early` branch re-arms under the running timer's id (`backlog`)                 | read; the store's answer not checked      | Queued: item 26                                                      |
-| A first-hop attempt charged with no frame written (`backlog`)                                 | read                                      | Queued: item 11; meanwhile "Stated; not ruled", Receipts             |
+| A first-hop attempt charged with no frame written (`backlog`)                                 | read                                      | Queued: item 11; meanwhile as a stated limit (D1222), Receipts       |
 | A superseded `ack-timeout` row fires as a no-op (`backlog`, D692)                             | read                                      | Built in #NNNN (item 26 (e))                                         |
 | The WS server's room fan-out keeps no wire order (`backlog`)                                  | not checked in code (receipt README)      | Limit: Ordering                                                      |
 | A held retry is charged at every deadline (`backlog`)                                         | read                                      | Limit: Receipts                                                      |
@@ -3450,48 +3451,48 @@ ALM. Overall: 50 queued, 15 limits, 25 dropped, 3 after 1.0 and 2 outside ALM.
 Exit criterion 2, item by item. Every id of section 5 that was a Decide or a Should before the
 triage, with its class now and where it ends:
 
-| Id  | Class  | End state                                                                                                                                                              |
-| --- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R4  | Should | Limit: Delivery and repeats (decision 6)                                                                                                                               |
-| R6  | Should | Built in #1124 (item 27)                                                                                                                                               |
-| R7  | Should | Built: item 29 (D795); a recipient left out of the superseding frame is a stated limit (D1179)                                                                         |
-| R8  | Should | Limit: Delivery and repeats, and the developer guide (decision 7)                                                                                                      |
-| R9  | Should | Limit: Delivery and repeats, the frame half and the cancel (its diagnostic built by #999, decision 9)                                                                  |
-| R10 | Should | Built in #1027 (decision 10); the refused class in the receipt row, ruled 2026-12-03, follows it; of item 11's four leftovers one is left, printed "Stated; not ruled" |
-| R11 | Closed | Closed by ruling as a limit: Delivery and repeats                                                                                                                      |
-| R12 | Closed | Built in #1129 (item 26 (j))                                                                                                                                           |
-| R13 | Closed | Closed by ruling as a limit: Ordering                                                                                                                                  |
-| R14 | Should | Built in #1048; the lost delta is a stated limit, Delivery and repeats                                                                                                 |
-| R16 | Closed | Closed: the repair merged (#956 to #977), and limit 17 printed (#1023)                                                                                                 |
-| R19 | Should | Limit: Receipts (decision 17)                                                                                                                                          |
-| S4  | Closed | Closed as a limit: Receipts (relay-side verification declined)                                                                                                         |
-| S5  | Should | Limit: Carriers and Outside 1.0 (by design; encryption after 1.0)                                                                                                      |
-| S6  | Should | Limit: Carriers (by design)                                                                                                                                            |
-| S8  | Should | Built in #1039 (D793); three open cases in `backlog`                                                                                                                   |
-| P3  | Should | Queued: item 4                                                                                                                                                         |
-| P4  | Should | Queued: items 1 and 18                                                                                                                                                 |
-| P5  | Decide | Ruled deferral to the first rung (decision 11), printed: Outside 1.0                                                                                                   |
-| P6  | Decide | Limit: Capacity (the budget's figures)                                                                                                                                 |
-| P7  | Should | Queued: items 5 and 7                                                                                                                                                  |
-| P8  | Should | Built in #1046; the lease-end order built: item 23                                                                                                                     |
-| P9  | Closed | Closed by the ruling "Accept 340 KiB (Recommended)"                                                                                                                    |
-| P10 | Should | Limit: Outside 1.0 (decision 12); read in item 7                                                                                                                       |
-| P11 | Should | Limit: Outside 1.0 (decision 14)                                                                                                                                       |
-| P12 | Closed | Closed by the ruling "Drift is the contract (Recommended)" (2026-12-03); item 26 (a) built in #1042                                                                    |
-| G3  | Closed | #797 and #799 closed on 2026-12-02; #745 and #896 closed on 2026-12-09 as fixed (#743 and #831; #898, #897 and #899)                                                   |
-| G4  | Should | Queued: item 4                                                                                                                                                         |
-| G5  | Should | Item 8: local script run 2026-12-21 (8 of 8 checks on both pairs, final script); the next deploy's hosted row closes it, D1133                                         |
-| G6  | Should | Queued: item 1                                                                                                                                                         |
-| G8  | Should | Built: item 31 (#1117)                                                                                                                                                 |
-| G9  | Closed | Closed by the runbook's line (#1023)                                                                                                                                   |
-| C4  | Should | Three fields built in #1048, the held row in #1057 and the rest in #1116; which path a delivery took after a cut: `backlog`                                            |
-| C5  | Should | Built in #1121 (item 30); the limits page lists it under Closed                                                                                                        |
-| C6  | Should | Limit: Outside 1.0 ("Stated; not ruled")                                                                                                                               |
-| A3  | Decide | Queued: item 35                                                                                                                                                        |
-| A8  | Should | Built in #1042; `readLane` stays by D611; `auth.ts` outside ALM                                                                                                        |
-| A10 | Decide | Queued: items 17 and 18; the ledger built (item 14, #1123); the `end` ruled (D1147), the `open` not                                                                    |
-| T5  | Should | Built: items 3 and 12 (decision 16); the new lane cell withheld from the hosted manifests (T5-1)                                                                       |
-| T6  | Should | Built in #1173 (item 3, D1104); lane cell not hosted; post-admission ends ruled 1.0 limits, the third under the same ruling                                            |
+| Id  | Class  | End state                                                                                                                                                                    |
+| --- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R4  | Should | Limit: Delivery and repeats (decision 6)                                                                                                                                     |
+| R6  | Should | Built in #1124 (item 27)                                                                                                                                                     |
+| R7  | Should | Built: item 29 (D795); a recipient left out of the superseding frame is a stated limit (D1179)                                                                               |
+| R8  | Should | Limit: Delivery and repeats, and the developer guide (decision 7)                                                                                                            |
+| R9  | Should | Limit: Delivery and repeats, the frame half and the cancel (its diagnostic built by #999, decision 9)                                                                        |
+| R10 | Should | Built in #1027 (decision 10); the refused class in the receipt row, ruled 2026-12-03, follows it; of item 11's four leftovers one is left, printed as a stated limit (D1222) |
+| R11 | Closed | Closed by ruling as a limit: Delivery and repeats                                                                                                                            |
+| R12 | Closed | Built in #1129 (item 26 (j))                                                                                                                                                 |
+| R13 | Closed | Closed by ruling as a limit: Ordering                                                                                                                                        |
+| R14 | Should | Built in #1048; the lost delta is a stated limit, Delivery and repeats                                                                                                       |
+| R16 | Closed | Closed: the repair merged (#956 to #977), and limit 17 printed (#1023)                                                                                                       |
+| R19 | Should | Limit: Receipts (decision 17)                                                                                                                                                |
+| S4  | Closed | Closed as a limit: Receipts (relay-side verification declined)                                                                                                               |
+| S5  | Should | Limit: Carriers and Outside 1.0 (by design; encryption after 1.0)                                                                                                            |
+| S6  | Should | Limit: Carriers (by design)                                                                                                                                                  |
+| S8  | Should | Built in #1039 (D793); three open cases in `backlog`                                                                                                                         |
+| P3  | Should | Queued: item 4                                                                                                                                                               |
+| P4  | Should | Queued: items 1 and 18                                                                                                                                                       |
+| P5  | Decide | Ruled deferral to the first rung (decision 11), printed: Outside 1.0                                                                                                         |
+| P6  | Decide | Limit: Capacity (the budget's figures)                                                                                                                                       |
+| P7  | Should | Queued: items 5 and 7                                                                                                                                                        |
+| P8  | Should | Built in #1046; the lease-end order built: item 23                                                                                                                           |
+| P9  | Closed | Closed by the ruling "Accept 340 KiB (Recommended)"                                                                                                                          |
+| P10 | Should | Limit: Outside 1.0 (decision 12); read in item 7                                                                                                                             |
+| P11 | Should | Limit: Outside 1.0 (decision 14)                                                                                                                                             |
+| P12 | Closed | Closed by the ruling "Drift is the contract (Recommended)" (2026-12-03); item 26 (a) built in #1042                                                                          |
+| G3  | Closed | #797 and #799 closed on 2026-12-02; #745 and #896 closed on 2026-12-09 as fixed (#743 and #831; #898, #897 and #899)                                                         |
+| G4  | Should | Queued: item 4                                                                                                                                                               |
+| G5  | Should | Item 8: local script run 2026-12-21 (8 of 8 checks on both pairs, final script); the next deploy's hosted row closes it, D1133                                               |
+| G6  | Should | Queued: item 1                                                                                                                                                               |
+| G8  | Should | Built: item 31 (#1117)                                                                                                                                                       |
+| G9  | Closed | Closed by the runbook's line (#1023)                                                                                                                                         |
+| C4  | Should | Three fields built in #1048, the held row in #1057 and the rest in #1116; which path a delivery took after a cut: `backlog`                                                  |
+| C5  | Should | Built in #1121 (item 30); the limits page lists it under Closed                                                                                                              |
+| C6  | Should | Limit: Outside 1.0 ("Stated; not ruled")                                                                                                                                     |
+| A3  | Decide | Queued: item 35                                                                                                                                                              |
+| A8  | Should | Built in #1042; `readLane` stays by D611; `auth.ts` outside ALM                                                                                                              |
+| A10 | Decide | Queued: items 17 and 18; the ledger built (item 14, #1123); the `end` ruled (D1147), the `open` not                                                                          |
+| T5  | Should | Built: items 3 and 12 (decision 16); the new lane cell withheld from the hosted manifests (T5-1)                                                                             |
+| T6  | Should | Built in #1173 (item 3, D1104); lane cell not hosted; post-admission ends ruled 1.0 limits, the third under the same ruling                                                  |
 
 Of these 40: 8 closed, 10 ending as limits, 21 queued or built since the triage, and 1 that ends
 in two ways or by a ruled deferral (P5). P12 and R13 are the sixth and seventh closed: #1031

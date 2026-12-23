@@ -9130,3 +9130,18 @@ Card G, a dead tab's message, asked on its own after the six:
 - Checked after the answer, by reading `main` at `d17f12d9d`: the option's last sentence holds. Only the black-box test apps and recipes name an `orderingKey` on a browser's WS send. The server does send hop-ordered messages to pages (Relic's round transitions); these runs did not measure those.
 - Code and tests: none changed. The limits entry "After a connection loss, a hop-ordered WebSocket track" in `docs/rallar-alm-limits.md`; "Ordering" in `docs/rallar-alm-guide.md`.
 - Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; the runs are in the description of #1243.
+
+### D1222
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1157, which asks a ruling for such an entry.
+- Question: as the coordinating session relayed it from its question card: "When a page sends a WebSocket message with a receipt and hears nothing back, it sends up to four copies within 6 seconds. If the page crashes in the 1 to 2 milliseconds between two saves while resending, one of those copies is never sent. The message is then lost only if all the other copies are lost too. The page records the failure, but by the API description an app that has reloaded may not see it. This was tested with simulated crashes, not in a real browser. That moment is about 0.07 % of an 8-second wait for an answer. Should this be a stated limit for 1.0?"
+- Options, word for word, in the order shown:
+  - "Yes, state it as a limit (Recommended)": "Nothing is built. The limits page gets three corrections, because its present text describes this case wrongly."
+  - "Fix it": "The two saves become one, or a restarted page sends the skipped copy. A session designs it first; the size isn't known, and it touches the resend code used by every WebSocket message with a receipt."
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Yes, state it as a limit (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- The three corrections: the send ends at the usual time with one frame fewer, not one retry early; a re-plan that drops silently, named before as a cause, did not occur in 592 re-plans; the second commit failing without a crash is a cause that was not named.
+- Code and tests: none changed; the runs were not kept. The limits entry "A receipted WS send's first-hop wait" in `docs/rallar-alm-limits.md` holds the figures.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it.
