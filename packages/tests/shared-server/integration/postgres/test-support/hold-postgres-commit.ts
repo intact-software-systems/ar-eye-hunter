@@ -19,6 +19,18 @@ export function holdPostgresCommit(source: PSqlSql, hold: WorkerHold): PSqlSql {
     });
 }
 
+/** Holds the first transaction as `holdPostgresCommit` does and lets every later one commit at once. */
+export function holdFirstPostgresCommit(source: PSqlSql, hold: WorkerHold): PSqlSql {
+    const held = holdPostgresCommit(source, hold);
+    let opened = 0;
+    return Object.assign(createPostgresSqlCall(source, source), {
+        begin: async <T>(write: (transaction: PSqlSql) => Promise<T>): Promise<T> => {
+            opened += 1;
+            return opened === 1 ? await held.begin(write) : await source.begin(write);
+        }
+    });
+}
+
 /**
  * Lets every transaction commit, then keeps its caller at the hold: each `begin` returns only once the hold is
  * released, so a test can let several callers' commits all resolve before any of them reads what follows its own.

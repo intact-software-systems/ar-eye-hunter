@@ -212,14 +212,15 @@ is given; API-v1 builds it at its composition root, and its admin realtime read
 reports it as `almReceipts.losses`, process-local. `metrics.reset` does not reset
 it: like the receipt diagnostics beside it, it has no reset category, and a loss
 is a stated limit an operator reads, not a rate to restart. Five of its counts
-are losses nothing retries; the sixth, `failedEnds`, is an `end` this process
-does not retry and a later `end` can still make good.
+are losses nothing retries; the other three, `failedEnds`, `failedOpens` and
+`failedCounts`, are writes the aggregation does not retry and a later attempt
+can still make good.
 
 - `droppedCounts`: dropped attempts, one per `count` or `countAhead` the record
   answers `conflict`, from every caller in the process, not only the
-  confirmation row exception's three paths: a session's ACK and the server's
+  confirmation row exception's paths: a session's ACK and the server's
   own `not-sent` (`acceptAck`, which the excluded not-sent callers reach too:
-  the dequeue, `sendPreparedRecipient`, the cluster notice and `sendHeldRow`),
+  the dequeue and `sendPreparedRecipient`),
   a recipient's outside-audience NACK of a server publication
   (`writeOutsideAudienceNack`), and a retry window's outside confirmations
   (`writeUnrecordedOutside`). An attempt is not retried (the maintainer's
@@ -281,6 +282,28 @@ delivers again counts its loss again.
 
 That count is the one the maintainer's ruling of 2026-12-22 (D1147) asked for:
 "a failed `end` on an incoming path is counted like the other receipt losses".
+
+- `failedOpens`: every `open` of the receipt record the aggregation asks for
+  (`openReceipt`) that rejects, one per call, from every caller in the process:
+  an admitted message (`openAdmittedReceipt`), a copy sent again that finds no
+  head (`answerCopy`), and a server publication at its dequeue or at a retry
+  window (`openOwnReceipt`). The rejection still reaches the caller, so the
+  sender gets no `admitted`. `conflict` and an opening the record refuses are
+  answers and are not counted. A copy the sender sends again opens the receipt
+  when it can; when none can, the receipt is lost, and this count is all that
+  says so. An instance lost before its `open` counts nothing.
+- `failedCounts`: every attempt to count a confirmation that rejects
+  (`countOrRecordFailure`), its reads included, from every caller in the
+  process: `acceptAck`, `writeOutsideAudienceNack` and `writeUnrecordedOutside`.
+  An attempt the record answers `conflict` is in `droppedCounts` instead. A
+  cluster notice's failed count is asked for again with the notice's row; a
+  failed one on an ACK or a socket opening is not. Unless a later attempt
+  writes that recipient, the receipt can end `timed-out` without it, and one
+  recipient can be counted more than once.
+
+Both can over-count: the record reads once more after its commit, and a failure
+there is counted though the row is written. They are the counts the maintainer's
+two rulings of 2026-12-23 (D1214) asked for.
 
 ## Capacity gates
 

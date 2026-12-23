@@ -75,9 +75,10 @@ the instance that answers it.
 
 `almReceipts.losses` counts the receipts the WS server's receipt aggregation lost
 ([`WsQueueBoxServerReceiptLosses`](../packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts)).
-None of them is retried, except that a failed `end` can be made good by a later one (`failedEnds`
-below). Each is a stated limit, and a rise is a sender who saw a receipt that was wrong, late or
-missing; a rise of `failedEnds` is one who at most saw it late. The definitions are in the WS server README's
+The aggregation retries none of them, but a failed `end`, `open` or count can be made good later
+(`failedEnds`, `failedOpens` and `failedCounts` below). Each is a stated limit, and a rise is a
+sender who saw a receipt that was wrong, late or missing; a rise of `failedEnds` alone is one who at
+most saw it late. The definitions are in the WS server README's
 [Receipt losses](../packages/shared/services/ws-queue-box-server/README.md#receipt-losses); the receipt
 record README's
 [The terminal receipt: two steps](../packages/shared/alm/receipt-record/README.md#the-terminal-receipt-two-steps)
@@ -136,6 +137,27 @@ Nothing here can be reset ([Where to read](#where-to-read)). Compare two reads o
     counted more than once. The deadline work's own `end` is not
     counted here.
   - A rising rate means the record's writes fail. Check database availability and latency.
+- **`failedOpens`**: an `open` of the receipt record that failed, so an accepted message may have no
+  receipt.
+  - The user sees: usually nothing. The sender gets no `admitted`, its runtime sends the message
+    again, and that copy opens the receipt. When no copy can, the sender reads no terminal receipt
+    for that send. No copy can for a message with no deadline, with one that ends before the first
+    resend (2 s by default) or more than 30 minutes away, or when each copy's `open` fails too.
+  - Over-counting: each failed copy of one message counts again, a server publication's `open` counts
+    too, and an `open` that fails after its commit is counted though the receipt is open.
+    Under-counting: a server lost before the `open` counts nothing.
+  - A rising rate means the record's writes fail, as for `failedEnds`. The maintainer allowed this
+    direct write on the measured cost of the alternative and an unknown failure rate (D1214), so a
+    rate that is not negligible is worth reporting.
+- **`failedCounts`**: a confirmation, or the server's own record of a recipient it did not send to,
+  whose count failed. A count answered `conflict` is in `droppedCounts` instead.
+  - The user sees: as for `droppedCounts`, unless a later attempt counts that recipient. A count on
+    another server's notice is tried again with the notice's row; on an ACK or on a socket opening it
+    is not.
+  - Over-counting: one recipient can be counted more than once, and a count that fails after its
+    commit is counted though its row is written.
+  - A receipt that ends `timed-out` because of a lost count ends the exception this write stands on
+    (D1033, D1214). Report one.
 
 A loss counter that rises on one instance and not on the others points at that instance: its
 database connection, its clock, or its load. A rise on every instance at once points at the
@@ -424,7 +446,8 @@ A sender reads `timed-out`, naming recipients that did not confirm.
   `almReceipts.losses.droppedCounts`, and `wsLiveResend`.
 - Likely causes, from the WS server README's stated limits:
   - A recipient that really did not get it, or left the room or disconnected (limit 8).
-  - A recipient whose ACK was lost (limit 7) or dropped (`droppedCounts`): it has the message.
+  - A recipient whose ACK was lost (limit 7), dropped (`droppedCounts`) or failed to be counted
+    (`failedCounts`): it has the message.
   - The publishing instance stopped, so its resends died with it (limit 2).
   - No live publication on this API, so nothing is resent (limit 5).
   - A receipted send that names no deadline is never resent (limit 9).
