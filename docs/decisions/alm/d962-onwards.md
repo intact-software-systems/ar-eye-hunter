@@ -10280,11 +10280,15 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1241
 
 - Date: 2026-12-23
-- Status: In force; documents only, ordered by the coordinating session. No question was put to the maintainer, who can change it.
-- Question: over `ws`, an application that states its own `seq` and goes on past a send its track's rate refused stops its stream, untold. The API reference said to send the refused one again with the same `seq`, and not what happens otherwise. What do the documents say?
-- Options: none were listed.
-- Decision: the API reference, the guide and the limits page warn of it. No code changes.
-- Reason: found while the evidence of #1298 was collected; it needs no outage and no loss.
+- Status: In force. Documents only: ordered first by the coordinating session, then ruled by the maintainer the same day.
+- Question at first, not put to the maintainer: over `ws`, an application that states its own `seq` and goes on past a send its track's rate refused stops its stream, untold. The API reference said to send the refused one again with the same `seq`, and not what happens otherwise. What do the documents say?
+- Question put to the maintainer, 2026-12-23, as the coordinating session showed it: "An app can number its own messages instead of letting Rallar do it. If the server refuses one because the app sends too fast, and the app goes on with the next number, the later messages don't arrive while it keeps sending. Without a receipt, neither side is told. What should ALM 1.0 do? In 4 of 4 test runs, 40 messages were sent at 5 a second, 17 or 18 were accepted and only 2 arrived. We searched the code and found no game or Rallar feature that does this. Relic Hunters numbers its messages too, but on its own server."
+- Options, in the order shown:
+  - "State it as a limit (Recommended)": Nothing is built. The documentation already warns about it and names two ways around it: send the refused message again with the same number, or let the page do the numbering.
+  - "Tell the receiver": The receiving app would be told that a number is missing, and could go on with the later messages. Not designed, and its size isn't known. I would first have it sized and then ask you again.
+- Decision: the maintainer, 2026-12-23, typed and relayed by the coordinating session: "State it as a limit but include test findings somewhere. Where? An issue?" The API reference, the guide and the limits page warn of it. No code changes.
+- Where the findings are, the coordinating session's answer: issue #1298, item A2, which holds the figures, the cause and the commands. From now on, findings about ordered messages go to #1298, with a link from the limits entry.
+- Reason: as the chosen option gives it. It was found while the evidence of #1298 was collected; it needs no outage and no loss.
 - Evidence: #1298, item A2, runs of 2026-12-23 at `a5148bdd0`. In the stored track the server stood at 3, held 6 to 20 and asked for 4 to 5 eighteen times. A send that skips numbers states no predecessor (`isALOutboundSequenceSkippingHead` in `packages/shared/alm/outbound/admission/sequencing/to-al-outbound-origin-ordering.ts`), so the server keeps its own gap rule.
 - Database writes outside AppInbox: none.
 - Source: the coordinating session's message of 2026-12-23, which gave the id; #1298.
