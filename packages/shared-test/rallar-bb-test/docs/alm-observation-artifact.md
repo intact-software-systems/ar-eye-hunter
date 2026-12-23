@@ -667,3 +667,20 @@ corpus, read as the median `age-bound` probe `durationMs` from `ALM_OBSERVATION_
 
 The thresholds — outbound and page alike — are constants, not tuning knobs. Widening them to
 absorb a red erases the one signal that separates a slow runner from a regression.
+
+### Causes to recognise at once
+
+Two reds can appear in the full scope for a reason that is known and not repaired. Each still needs its own events read
+before it is called one of these; a cell with neither shape is a new cause.
+
+- **The wait after a reload starts too late** (`hand-over-reload`, `hand-over-reload-checkpoint`; not seen). Their waits
+  `resumed-acknowledged` and `no-resumed-*` read from the cell's first event on the reloaded page, so an event the page
+  records before that is not seen. In eight runs the acknowledgement came 5 to 7.6 s after that first event. It would
+  look like this: `resumed-acknowledged` times out although the page's events hold the acknowledgement, earlier than
+  the first event whose command id starts with the cell's prefix. `edge-order-reload` failed this way once, in run
+  51336451332, and its wait now reads the reloaded page's whole history.
+- **An RTC connection comes back slowly after a page returns** (`checkpoint-recovery` over `rtc`; seen). In 1 of 210
+  returns in the lane on `main` (run 51270685834) the connection formed 18.6 s after the page had connected. The
+  maintainer ruled it a stated limit for 1.0 (D1240, #1295). It looks like this: the returned page's readiness comes 10 s or more after its connect completed, and
+  the message sent into that time ends before the link forms. The ledger's entry `rtc/two-agent/checkpoint-recovery`
+  holds a run read this way.

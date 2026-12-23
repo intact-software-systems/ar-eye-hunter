@@ -60,7 +60,9 @@ validation, and mark ready again. A push while ready still validates its new can
 explicit successful required result is verification; skipped checks and older revisions are not.
 
 The ALM lane's required `full` scope has a stricter rule (D1236): a failed `alm-full` job may be
-re-run only once the cause of that failure is written down, and once per red. Written down means the
+re-run only once the cause of that failure is written down, and once per red. The
+maintainer ruled that the cause must be written down; the rest of this paragraph is how the
+coordinating session reads it. Written down means the
 pull request's description states the run's number, what was read in that run's events, and the cause,
 or the entry in the lane's flake ledger,
 `packages/shared-test/rallar-bb-test/conformance/alm/ledger/alm-lane-flake-causes.json`, that names

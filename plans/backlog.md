@@ -1651,3 +1651,10 @@ and it has no status list.
   `online-host-loss.spec.ts` also misses its 14.5 s limit for a new host on this
   machine: 3 of 8 runs on `main`, 2 of 8 with #1263, mean 14.2 and 14.0 s. No CI
   job runs it.
+- A realtime send ignores three of the options its type admits.
+  `RallarRealtimeSendOptions` takes `expiresAtEpochMs`, `onSettled` and `signal`
+  from `RtcDataChannelSendOptions`, but `browser-realtime-send-runtime.ts` passes
+  on only `key`, `maxAgeMs` and `now`; `signal` stops only a room send that waits
+  for a ready lane. An app that sets the others gets no error. Either they are
+  passed on or the type stops offering them. Read in code on 2026-12-23, after
+  #1248's session named it; not run.
