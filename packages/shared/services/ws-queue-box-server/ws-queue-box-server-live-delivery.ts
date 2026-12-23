@@ -5,6 +5,8 @@ import type { ALOutboundMessageRuntime } from '../../alm/outbound/al-outbound-me
 import type { StateScope } from '../../api/state-types.ts';
 import { hasServerPushedViewTopic } from '../../api/views/view-invalidation.ts';
 import { Either } from '../../resilience/Either.ts';
+import { toError } from '../../resilience/to-error.ts';
+import { SESSION_INVALIDATION_CLOSE } from '../../websocket/is-session-invalidation-close.ts';
 import type { EncodedJsonWebSocketMessage, JsonWebSocketServer } from '../../websocket/json-web-socket-server.ts';
 import { requiresWsQueueBoxServerRecipientScope } from './scope/requires-ws-queue-box-server-recipient-scope.ts';
 import { resolveWsQueueBoxServerProvenScope } from './scope/resolve-ws-queue-box-server-recipient-scope.ts';
@@ -99,7 +101,11 @@ export class WsQueueBoxServerLiveDelivery {
         return this.sendToTargetsWithResult({ message, sentPositions: null }).sentCount;
     }
 
-    /** Unicast scope is recipient policy, not proof that a local recipient exists. */
+    /**
+     * Unicast scope is recipient policy, not proof that a local recipient exists. A send that carries a session
+     * invalidation closes that session's socket after its write attempt, whatever the attempt did (D1141): the
+     * authority is the one just validated, and a refused or expired send has returned before it.
+     */
     sendToTargetsWithResult(input: WsServerLiveSendInputDto): WsServerLiveSendResult {
         const { message } = input;
         if (validateLiveSendAuthority(input).length > 0) {
@@ -110,6 +116,18 @@ export class WsQueueBoxServerLiveDelivery {
         if (expiresAtMs !== undefined && expiresAtMs <= this.#clock.nowMs()) {
             return toLiveSendResult(message, [], { sentCount: 0, failures: [], expired: true });
         }
+        const result = this.sendToLiveRecipients(input, expiresAtMs);
+        if (input.sessionInvalidation !== undefined) {
+            closeLoggedOutSessionSocket(this.#socket, input.sessionInvalidation.sessionId);
+        }
+        return result;
+    }
+
+    private sendToLiveRecipients(
+        input: WsServerLiveSendInputDto,
+        expiresAtMs: number | undefined
+    ): WsServerLiveSendResult {
+        const { message } = input;
         const recipients = input.sessionInvalidation === undefined
             ? this.#recipientSelection.resolveLiveRecipients(input)
             : this.#targetResolution.resolveCapturedSessionRecipients(message, [input.sessionInvalidation.sessionId]);
@@ -267,7 +285,7 @@ export class WsQueueBoxServerLiveDelivery {
             return { encoded: this.#socket.encode(message), failureReason: null };
         }
         catch (error) {
-            const runtimeError = error instanceof Error ? error : new Error(String(error));
+            const runtimeError = toError(error);
             console.error(`Error encoding WS server message ${message.id.msgId}`, runtimeError);
             return { encoded: null, failureReason: runtimeError.message };
         }
@@ -343,7 +361,7 @@ export class WsQueueBoxServerLiveDelivery {
             return undefined;
         }
         catch (error) {
-            const runtimeError = error instanceof Error ? error : new Error(String(error));
+            const runtimeError = toError(error);
             console.error(`Error sending WS server message to ${connectionId}`, runtimeError);
             return { peerId: recipient.peerId, connectionId, reason: runtimeError.message };
         }
@@ -353,11 +371,21 @@ export class WsQueueBoxServerLiveDelivery {
         recipient: WsServerResolvedRecipient,
         input: WsQueueBoxServerLiveDelivery.SendInput
     ): boolean {
-        const connection = this.#socket.connections.get(recipient.connectionId);
         return recipient.connectionId === input.invalidatedSessionId &&
-            connection?.isOpen === true &&
-            connection.generationId === input.generations.get(recipient.connectionId);
+            this.#targetResolution.isOpenSessionGeneration(
+                recipient.connectionId,
+                input.generations.get(recipient.connectionId)
+            );
     }
+}
+
+/**
+ * The one close a logged-out session's socket gets on this process (D1141); a session with no socket here closes
+ * nothing. It checks no authority: its caller holds the session's own logout row, validated against its invalidation,
+ * or the committed result of that session's logout.
+ */
+export function closeLoggedOutSessionSocket(socket: JsonWebSocketServer, sessionId: string): void {
+    socket.closeConnection(sessionId, SESSION_INVALIDATION_CLOSE.code, SESSION_INVALIDATION_CLOSE.reason);
 }
 
 function noRecipientResult(message: ALMessage): WsServerLiveSendResult {

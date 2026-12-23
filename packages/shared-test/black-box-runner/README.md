@@ -53,8 +53,13 @@ processes and release the run database.
   directory and records the committed message and admitted audience.
 - `npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:auth-logout`
   runs [auth logout delivery](./cluster-proofs/api-v1-auth-logout-cluster-proof.mts#runLogoutClusterProof).
-  It writes `auth-logout-cluster-proof.json` beneath its artifact directory and
-  records the committed notice while the unrelated C socket stays open.
+  A logs the session out, and the proof requires that the session's socket on B
+  receives the committed notice and is then closed by the server with `1000` and
+  `auth-logout`, while the unrelated C socket stays open. The proof closes no
+  socket before that. It prints the two delays from the logout's `200`, to the
+  notice and to the close on B, and writes them with the committed notice and
+  the close into `auth-logout-cluster-proof.json` beneath its artifact
+  directory; it bounds neither delay below its 10 s socket timeout.
 
 - `npm run test:api-v1:black-box:postgres:view-push` runs
   [private view push and recovery](./cluster-proofs/api-v1-view-push-cluster-proof.mts).
