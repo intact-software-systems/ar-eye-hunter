@@ -606,7 +606,7 @@ describe('Rallar RTC recovery', () => {
         mocks.webRtcConnectionService.readyPeerIdsForLane.mockReturnValue([]);
         mocks.webRtcConnectionService.readPeer.mockReturnValue(undefined);
 
-        lifecycleCallback?.onDeleted(peer);
+        lifecycleCallback?.onDeleted(peer, 'native-closed');
         await new Promise<void>((resolve) => queueMicrotask(resolve));
 
         expect(lifecycles.at(-1)).toMatchObject({

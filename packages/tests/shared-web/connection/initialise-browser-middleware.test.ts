@@ -45,13 +45,14 @@ import type {
 } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { AL_VOLATILE_SESSION_LIMITS } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
-import type { AuthSession } from '@shared/api/api-config.ts';
+import { AppTopics, type AuthSession } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { decodeRtcDeadLinkReportRequest } from '@shared/rtc/rtc-dead-link-report-request.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import { WebRtcGroupManager } from '@shared/services/web-rtc-group-manager.ts';
@@ -469,6 +470,40 @@ describe('browser RTC layout adoption composition', () => {
             { timeout: 400 }
         );
         expect(readRetriedOfferCount(inboundEvents)).toBe(6);
+    });
+});
+
+describe('browser dead-link report composition', () => {
+    it('reports a neighbour of the page\'s layout a second after its lane closed, until the session ends', async () => {
+        const nativeRuntime = installNativeRtcRuntime();
+        onTestFinished(() => nativeRuntime.dispose());
+        const { connected } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
+        const { webRtcConnectionService, webRtcGroupManager, webSocketQueueBox } = connected.middleware;
+        const reported: string[] = [];
+        vi.spyOn(webSocketQueueBox, 'sendLive').mockImplementation((message) => {
+            if (message.route.topicId === AppTopics.rtcDeadLink) {
+                reported.push(decodeRtcDeadLinkReportRequest(JSON.parse(message.payload.resource)).reportedSessionId);
+            }
+            return 'sent';
+        });
+        const peerIds = ['peer-1', 'peer-2'];
+        const room = createAcceptedGroupSnapshotFixture([SESSION.sessionId, ...peerIds]);
+        groupStateSnapshotsRepository.setGroupStateSnapshot(room);
+        overlaysRepository.setAcceptedOverlayById(toScopedOverlayId(room.group), createAcceptedOverlayFixture(room, 1, peerIds));
+        await webRtcGroupManager.acceptGroupUpdate(room);
+        const channels = peerIds.map((peerId) => {
+            webRtcConnectionService.ensurePeerConnectionStarted(peerId, true);
+            return nativeRuntime.createdConnections.find((native) => native === webRtcConnectionService.readPeer(peerId)!.connection.status.pc)!.channels[0]!;
+        });
+        await Promise.all(channels.map((channel) => channel.open()));
+
+        await channels[0]!.close();
+        await vi.waitFor(() => expect(reported).toEqual(['peer-1']), { timeout: 3_000 });
+
+        await channels[1]!.close();
+        await connected.serverClock.close();
+        await new Promise((resolve) => setTimeout(resolve, 1_200));
+        expect(reported).toEqual(['peer-1']);
     });
 });
 
