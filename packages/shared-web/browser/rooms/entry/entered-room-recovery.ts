@@ -166,6 +166,9 @@ export class EnteredRoomRecovery {
     }
 
     private resumeAll(): void {
+        if (this.restores.size === 0) {
+            return;
+        }
         const entered = this.input.entered();
         for (const [room, restore] of this.restores) {
             if (entered.includes(room)) {
