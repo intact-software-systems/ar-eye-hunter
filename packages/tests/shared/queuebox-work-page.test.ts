@@ -22,7 +22,7 @@ import {
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { toIndexedDbQueueStoreDefinition } from '@shared/queuebox/indexed-db-queue-box-store.ts';
 import { IndexedDbQueueBox } from '@shared/queuebox/indexed-db-queue-box.ts';
-import type { QueueBoxResourceEntryRepository } from '@shared/queuebox/queue-box-types.ts';
+import type { QueueBoxResourceEntryRepository, ResourceInboxWorkPage } from '@shared/queuebox/queue-box-types.ts';
 import {
     EntityStatus,
     NEVER_EXPIRE_TS,
@@ -241,6 +241,119 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('%s QueueBox work page
     });
 });
 
+describe.each(['memory', 'indexeddb', 'pglite'] as const)('%s QueueBox due pages read by cursor', (storage) => {
+    const request = { typeId: 'ordered-work', status: EntityStatus.NEW, maxToRead: 3, order: 'due', cursor: null } as const;
+
+    it('pages a status in due order, each row once, whatever order its keys sort or its rows were written in', async () => {
+        const queue = await createQueue(storage);
+        // Due second by key: neither key order (a..g) nor write order (g..a) follows it.
+        const dueSecondByKey = { a: 4, b: 1, c: 6, d: 0, e: 5, f: 2, g: 3 };
+        for (const [resourceId, dueSecond] of Object.entries(dueSecondByKey).reverse()) {
+            await queue.enqueue(createDueEntry(resourceId, dueSecond));
+        }
+
+        const pages = await readDuePages(queue, request);
+
+        expect(pages.map((page) => page.entries.map((entry) => entry.resource))).toEqual([['d', 'b', 'f'], ['g', 'a', 'e'], ['c']]);
+    });
+
+    it('pages rows due at one instant in the store\'s own tie order, each row once', async () => {
+        const queue = await createQueue(storage);
+        const written = ['e', 'd', 'c', 'b', 'a'];
+        for (const resourceId of written) {
+            await queue.enqueue(createDueEntry(resourceId, 1));
+        }
+
+        const pages = await readDuePages(queue, { ...request, maxToRead: 2 });
+
+        // Memory and PostgreSQL number their rows as they are written; IndexedDB keeps no such number and ties by key.
+        expect(pages.flatMap((page) => page.entries.map((entry) => entry.resource)))
+            .toEqual(storage === 'indexeddb' ? written.toSorted() : written);
+    });
+
+    it('pages rows with and without a next time, each row once', async () => {
+        const queue = await createQueue(storage);
+        for (const resourceId of ['a', 'b', 'c', 'd', 'e']) {
+            await queue.enqueue(resourceId === 'b' || resourceId === 'd' ? createEntry(resourceId) : createDueEntry(resourceId, 1));
+        }
+
+        const pages = await readDuePages(queue, { ...request, maxToRead: 2 });
+
+        expect(pages.flatMap((page) => page.entries.map((entry) => entry.resource)).toSorted()).toEqual(['a', 'b', 'c', 'd', 'e']);
+    });
+
+    it('pages reserved rows by reservation start, each row once', async () => {
+        const queue = await createQueue(storage);
+        const startSecondByKey = { a: 3, b: 0, c: 4, d: 1, e: 2 };
+        for (const [resourceId, startSecond] of Object.entries(startSecondByKey)) {
+            await queue.enqueue({
+                ...createEntry(resourceId),
+                status: EntityStatus.RESERVED,
+                dequeueAudit: { attempts: 1, startTs: DUE_BASE.add({ seconds: startSecond }) }
+            });
+        }
+
+        const pages = await readDuePages(queue, { ...request, status: EntityStatus.RESERVED, maxToRead: 2 });
+
+        expect(pages.map((page) => page.entries.map((entry) => entry.resource))).toEqual([['b', 'd'], ['e', 'a'], ['c']]);
+    });
+
+    it('reads on after its cursor row is gone, reads a row written after the cursor, and leaves one written before it to the next scan', async () => {
+        const queue = await createQueue(storage);
+        for (const [resourceId, dueSecond] of [['a', 10], ['b', 20], ['c', 30], ['d', 40]] as const) {
+            await queue.enqueue(createDueEntry(resourceId, dueSecond));
+        }
+        const first = await queue.readWorkPage({ ...request, maxToRead: 2 });
+        // The cursor names a place in due order, not the row it was read at.
+        await queue.removeItem(first.entries[1].key);
+        await queue.enqueue(createDueEntry('behind-cursor', 15));
+        await queue.enqueue(createDueEntry('ahead-of-cursor', 35));
+
+        const rest = await readDuePages(queue, { ...request, maxToRead: 2, cursor: first.nextCursor });
+        const rescanned = await readDuePages(queue, { ...request, maxToRead: 2 });
+
+        expect({
+            first: first.entries.map((entry) => entry.resource),
+            rest: rest.flatMap((page) => page.entries.map((entry) => entry.resource)),
+            rescanned: rescanned.flatMap((page) => page.entries.map((entry) => entry.resource))
+        }).toEqual({
+            first: ['a', 'b'],
+            rest: ['c', 'ahead-of-cursor', 'd'],
+            rescanned: ['a', 'behind-cursor', 'c', 'ahead-of-cursor', 'd']
+        });
+    });
+
+    it('refuses a cursor of another order or another scope', async () => {
+        const queue = await createQueue(storage);
+        for (const resourceId of ['a', 'b']) {
+            await queue.enqueue(createDueEntry(resourceId, 1));
+        }
+        const keyPage = await queue.readWorkPage({ ...request, order: 'key', maxToRead: 1 });
+        const duePage = await queue.readWorkPage({ ...request, maxToRead: 1 });
+
+        await expect(queue.readWorkPage({ ...request, cursor: keyPage.nextCursor })).rejects.toBeInstanceOf(TypeError);
+        await expect(queue.readWorkPage({ ...request, status: EntityStatus.RETRY, cursor: duePage.nextCursor }))
+            .rejects.toBeInstanceOf(TypeError);
+    });
+});
+
+/** Every page from the request's cursor on, until one names no next cursor. */
+async function readDuePages(
+    queue: QueueBoxResourceEntryRepository,
+    request: ResourceInboxWorkPage.Request
+): Promise<ResourceInboxWorkPage[]> {
+    const pages: ResourceInboxWorkPage[] = [];
+    let cursor = request.cursor;
+    do {
+        const page = await queue.readWorkPage({ ...request, cursor });
+        pages.push(page);
+        cursor = page.nextCursor;
+    }
+    while (cursor !== null && pages.length < 64);
+    // A full last page costs one final empty read to discover the end.
+    return pages.at(-1)?.entries.length === 0 ? pages.slice(0, -1) : pages;
+}
+
 it('keeps IndexedDB page reads readonly and leaves corruption outside the requested page untouched', async () => {
     const { queue, db } = await createIndexedDbQueue();
     await queue.enqueue(createEntry('first'));
@@ -351,6 +464,14 @@ async function createIndexedDbQueue(): Promise<IndexedDbQueueFixture> {
         await readIndexedDbRequest(indexedDB.deleteDatabase(dbName));
     });
     return { db, queue: new IndexedDbQueueBox({ connection, storeName: 'entries', observer: createPassThroughIndexedDbOperationObserver() }) };
+}
+
+const DUE_BASE = Temporal.Instant.from('2026-01-01T12:00:10Z');
+
+/** A new row due `dueSecond` seconds after `DUE_BASE`, created with every other row of the file. */
+function createDueEntry(resourceId: string, dueSecond: number): ResourceEntry {
+    const entry = createEntry(resourceId);
+    return { ...entry, dequeueAudit: { attempts: 0, nextTs: DUE_BASE.add({ seconds: dueSecond }) } };
 }
 
 function createEntry(resourceId: string): ResourceEntry {

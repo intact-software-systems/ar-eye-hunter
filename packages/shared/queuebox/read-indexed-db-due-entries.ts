@@ -34,14 +34,20 @@ export interface IndexedDbDueIndex {
     readonly orderField: 'fairnessDueEpochMs' | 'reservationStartEpochMs';
 }
 
+/** A place in a due index: the order value and key of a row read from it, whether or not it is still stored. */
+export interface IndexedDbDuePosition {
+    readonly orderValue: number;
+    readonly keyString: string;
+}
+
 interface ReadNextIndexedDbDueEntriesInput {
     readonly dueIndex: IndexedDbDueIndex;
     readonly typeId: string;
     readonly status: EntityStatus;
     readonly dueAtOrBeforeEpochMs: number;
     readonly maxToRead: number;
-    /** The last row the caller read; absent, the read starts at the earliest row. */
-    readonly after: StoredResourceEntry | undefined;
+    /** The place of the last row the caller read; absent, the read starts at the earliest row. */
+    readonly after: IndexedDbDuePosition | undefined;
 }
 
 interface ReadIndexedDbDueEntriesInput {
@@ -113,13 +119,16 @@ export async function readNextIndexedDbDueEntries(
 }
 
 function toIndexedDbDueReadLowerBound(input: ReadNextIndexedDbDueEntriesInput): IDBValidKey[] {
-    if (input.after === undefined) {
-        return [input.typeId, input.status, -Infinity];
-    }
-    const { orderField } = input.dueIndex;
-    const afterOrderValue = input.after[orderField];
-    assertIndexedDbDueOrderValue(afterOrderValue, orderField);
-    return [input.typeId, input.status, afterOrderValue, input.after.keyString];
+    return input.after === undefined
+        ? [input.typeId, input.status, -Infinity]
+        : [input.typeId, input.status, input.after.orderValue, input.after.keyString];
+}
+
+/** The place of a row read from `dueIndex`. */
+export function toIndexedDbDuePosition(dueIndex: IndexedDbDueIndex, stored: StoredResourceEntry): IndexedDbDuePosition {
+    const orderValue = stored[dueIndex.orderField];
+    assertIndexedDbDueOrderValue(orderValue, dueIndex.orderField);
+    return { orderValue, keyString: stored.keyString };
 }
 
 /** Every row a due index holds carries the index's order field, so a row read from it has one. */
@@ -177,7 +186,12 @@ async function readIndexedDbDueCombination(
     const isExpired = (stored: StoredResourceEntry) => isStoredQueueEntryExpired(stored, input.now);
     return await readCountedIndexedDbEntries({
         readNext: (after, maxToRead) =>
-            readNextIndexedDbDueEntries({ ...combination, dueAtOrBeforeEpochMs, maxToRead, after }),
+            readNextIndexedDbDueEntries({
+                ...combination,
+                dueAtOrBeforeEpochMs,
+                maxToRead,
+                after: after && toIndexedDbDuePosition(combination.dueIndex, after)
+            }),
         maxToCount: input.maxToReadPerCombination,
         maxToReadFirst: input.maxToReadPerCombination,
         allowedTopicIds: input.allowedTopicIds,
@@ -267,7 +281,7 @@ export async function readIndexedDbFairnessEntries(
                 status: EntityStatus.RETRY,
                 dueAtOrBeforeEpochMs: input.overdueBeforeEpochMs,
                 maxToRead: 1,
-                after
+                after: after && toIndexedDbDuePosition(dueIndex, after)
             });
         const states = await Promise.all(input.typeIds.map(async (typeId) => ({
             typeId,

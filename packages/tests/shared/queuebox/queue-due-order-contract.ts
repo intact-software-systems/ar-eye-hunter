@@ -200,9 +200,10 @@ export function describeQueueDueOrderContract(
                 cursor: null
             });
 
+            // The page is full, so it names where the next one reads on from (D1253).
             const [earliest] = toRuleDueOrder(scope.written, readAt);
-            expect({ first: page.entries[0]?.key.resourceId, nextCursor: page.nextCursor })
-                .toEqual({ first: earliest.key.resourceId, nextCursor: null });
+            expect({ first: page.entries[0]?.key.resourceId, rows: page.entries.length, more: page.nextCursor !== null })
+                .toEqual({ first: earliest.key.resourceId, rows: PAGE_SIZE, more: true });
         });
 
         it('a due page reads past expired rows that are due before a live row', async () => {

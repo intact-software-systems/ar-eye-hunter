@@ -16,9 +16,11 @@ import {
     INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME,
     readCountedIndexedDbEntries,
     readNextIndexedDbDueEntries,
+    toIndexedDbDuePosition,
     toIndexedDbPendingDueIndex,
     toIndexedDbReservedDueIndex,
-    type IndexedDbDueIndex
+    type IndexedDbDueIndex,
+    type IndexedDbDuePosition
 } from './read-indexed-db-due-entries.ts';
 import { isResourceInboxTopicSelected } from './resource-inbox/is-resource-inbox-topic-selected.ts';
 import { toResourceEntryDueInstant } from './resource-inbox/resource-inbox-claim-order.ts';
@@ -56,6 +58,8 @@ interface ReadStoredQueueWorkPagesInput {
 
 export interface StoredQueueWorkPage {
     readonly entries: readonly StoredResourceEntry[];
+    /** The cursor position the next page reads on from; null when no row can follow the page. */
+    readonly nextPosition: string | null;
     /** `ResourceInboxWorkPage.expiredBoundDueTs`. */
     readonly expiredBoundDueTs: Temporal.Instant | null;
 }
@@ -170,10 +174,22 @@ export async function readStoredQueueWorkPages(
         };
         return await Promise.all(requests.map(async (request) =>
             request.order === 'key'
-                ? { entries: await readStoredQueueKeyPage(indexes.key, request), expiredBoundDueTs: null }
+                ? await readStoredQueueKeyOrderPage(indexes.key, request)
                 : await readStoredQueueDuePage(indexes, request, now)
         ));
     });
+}
+
+async function readStoredQueueKeyOrderPage(
+    keyIndex: IDBIndex,
+    request: ResourceInboxWorkPage.Request
+): Promise<StoredQueueWorkPage> {
+    const entries = await readStoredQueueKeyPage(keyIndex, request);
+    return {
+        entries,
+        nextPosition: entries.length === request.maxToRead ? entries[entries.length - 1].keyString : null,
+        expiredBoundDueTs: null
+    };
 }
 
 interface StoredQueueWorkIndexes {
@@ -183,9 +199,10 @@ interface StoredQueueWorkIndexes {
 }
 
 /**
- * A `due` page's live rows: every pending row is in the due index and every reserved row in the reservation-start
- * index; a row of any other status has no next time, so it ties and keeps key order. Only a page of pending rows keeps
- * the bound of expired rows: no claim removes the expired rows of another status.
+ * A `due` page's live rows after the request's cursor: every pending row is in the due index and every reserved row in
+ * the reservation-start index; a row of any other status has no next time, so it ties and keeps key order. Only a page
+ * of pending rows keeps the bound of expired rows: no claim removes the expired rows of another status. A page that is
+ * full or stopped at its bound names the last row it read as its next position.
  */
 async function readStoredQueueDuePage(
     indexes: StoredQueueWorkIndexes,
@@ -196,34 +213,64 @@ async function readStoredQueueDuePage(
     const isLive = (stored: StoredResourceEntry) => !isExpired(stored);
     const isPending = NEW_AND_RETRY_STATUSES.has(request.status);
     const dueIndex = resolveStoredQueueDueIndex(indexes, request.status);
+    const cursor = request.cursor === null ? undefined : decodeStoredQueueDuePosition(request.cursor.position);
+    const readNext = dueIndex === undefined
+        ? (after: StoredResourceEntry | undefined, maxToRead: number) =>
+            readStoredQueueKeyPage(indexes.key, {
+                ...request,
+                maxToRead,
+                cursor: toKeyPageCursor(request, after?.keyString ?? cursor?.keyString)
+            })
+        : (after: StoredResourceEntry | undefined, maxToRead: number) =>
+            readNextIndexedDbDueEntries({
+                dueIndex,
+                typeId: request.typeId,
+                status: request.status,
+                dueAtOrBeforeEpochMs: Infinity,
+                maxToRead,
+                after: after === undefined ? cursor : toIndexedDbDuePosition(dueIndex, after)
+            });
     const read = await readCountedIndexedDbEntries({
-        readNext: (after, maxToRead) =>
-            dueIndex !== undefined
-                ? readNextIndexedDbDueEntries({
-                    dueIndex,
-                    typeId: request.typeId,
-                    status: request.status,
-                    dueAtOrBeforeEpochMs: Infinity,
-                    maxToRead,
-                    after
-                })
-                : readStoredQueueKeyPage(indexes.key, {
-                    ...request,
-                    maxToRead,
-                    cursor: toKeyPageCursor(request, after)
-                }),
+        readNext,
         maxToCount: request.maxToRead,
         maxToReadFirst: request.maxToRead,
         allowedTopicIds: undefined,
         isCounted: isLive,
         isBounded: (stored) => isPending && isExpired(stored)
     });
+    const entries = read.entries.filter(isLive);
+    const last = read.entries.at(-1);
     return {
-        entries: read.entries.filter(isLive),
+        entries,
+        nextPosition: last !== undefined && (entries.length === request.maxToRead || read.boundEntry !== null)
+            ? JSON.stringify([dueIndex === undefined ? 0 : last[dueIndex.orderField], last.keyString])
+            : null,
         expiredBoundDueTs: read.boundEntry === null
             ? null
             : toResourceEntryDueInstant(decodeStoredResourceEntry(read.boundEntry))
     };
+}
+
+/**
+ * A cursor this store did not issue is a caller's mistake. A status no index orders ties every row at one due time, so
+ * its position carries 0 and only its key is read.
+ */
+function decodeStoredQueueDuePosition(position: string): IndexedDbDuePosition {
+    let decoded: unknown;
+    try {
+        decoded = JSON.parse(position);
+    }
+    catch {
+        decoded = undefined;
+    }
+    if (!Array.isArray(decoded) || decoded.length !== 2) {
+        throw new TypeError('IndexedDB queue due cursor requires a due time and a key');
+    }
+    const [orderValue, keyString]: unknown[] = decoded;
+    if (typeof orderValue !== 'number' || !Number.isFinite(orderValue) || typeof keyString !== 'string') {
+        throw new TypeError('IndexedDB queue due cursor requires a due time and a key');
+    }
+    return { orderValue, keyString };
 }
 
 /** The index that keeps a status in due order; undefined for a status no index orders, which keeps key order. */
@@ -247,9 +294,11 @@ async function readStoredQueueKeyPage(
 
 function toKeyPageCursor(
     request: ResourceInboxWorkPage.Request,
-    after: StoredResourceEntry | undefined
+    afterKeyString: string | undefined
 ): ResourceInboxWorkPage.Cursor | null {
-    return after === undefined ? null : { typeId: request.typeId, status: request.status, position: after.keyString };
+    return afterKeyString === undefined
+        ? null
+        : { typeId: request.typeId, status: request.status, position: afterKeyString };
 }
 
 function toStoredQueueWorkPageRange(request: ResourceInboxWorkPage.Request): IDBKeyRange {
@@ -366,7 +415,11 @@ export async function readStoredQueueLeaseSweepEntries(
         return await Promise.all(requests.map((request) =>
             readCountedIndexedDbEntries({
                 readNext: (after, maxToRead) =>
-                    readStoredQueueKeyPage(index, { ...request, maxToRead, cursor: toKeyPageCursor(request, after) }),
+                    readStoredQueueKeyPage(index, {
+                        ...request,
+                        maxToRead,
+                        cursor: toKeyPageCursor(request, after?.keyString)
+                    }),
                 maxToCount: input.maxToCountPerType,
                 maxToReadFirst: input.maxToReadFirst,
                 allowedTopicIds: input.allowedTopicIds,

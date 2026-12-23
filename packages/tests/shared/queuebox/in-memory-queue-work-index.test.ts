@@ -35,7 +35,7 @@ class IndexedRows {
 
     /** The resource ids of the pending rows in due order, read as a `due` page reads them or as a claim at `now`. */
     readDue(nextTimeAtOrBefore: Temporal.Instant | null, statusIds: readonly EntityStatus[] = PENDING_STATUSES): string[] {
-        const read = this.index.readDue({ typeIds: [DUE_TYPE_ID], statusIds, nextTimeAtOrBefore });
+        const read = this.index.readDue({ typeIds: [DUE_TYPE_ID], statusIds, nextTimeAtOrBefore, after: null });
         return [...read].map((placement) => this.held.get(placement.key)!.key.resourceId);
     }
 }

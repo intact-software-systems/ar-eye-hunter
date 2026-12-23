@@ -40,7 +40,10 @@ import {
     type ResourceInboxObservedRelease
 } from './replace-observed-resource-inbox-entry.ts';
 import { requeueObservedResourceInboxDeliveryFailure } from './requeue-observed-resource-inbox-delivery-failure.ts';
-import { resolveResourceInboxWorkPosition } from './resolve-resource-inbox-work-position.ts';
+import {
+    resolveResourceInboxDueWorkPosition,
+    resolveResourceInboxWorkPosition
+} from './resolve-resource-inbox-work-position.ts';
 import {
     parseTemporalPlainDateTime,
     rowsToMap,
@@ -69,6 +72,13 @@ interface ClaimedResourceInboxRow extends ResourceInboxRow {
 export namespace PSqlResourceInboxReservationRepository {
     export interface WorkPosition {
         readonly createdAt: string;
+        readonly rowId: bigint;
+    }
+
+    /** A row's place in the order of a `due` page: its due time, null for a row with none, expiry and identity. */
+    export interface DueWorkPosition {
+        readonly dueAt: string | null;
+        readonly expireAt: string;
         readonly rowId: bigint;
     }
 
@@ -157,21 +167,36 @@ export class PSqlResourceInboxReservationRepository {
 
     /**
      * A reserved page reads by reservation start, in the order of `resource_inbox_reserved_timeout_ix`; any other
-     * status by next time.
+     * status by next time, in the order of `resource_inbox_due_ix`. A cursor reads on after its row's place in that
+     * order, and a full page names its last row as the next cursor.
      */
     private async readDueWorkPage(request: ResourceInboxWorkPage.Request): Promise<ResourceInboxWorkPage> {
-        const orderBy = request.status === EntityStatus.RESERVED
+        const validatedPosition = resolveResourceInboxDueWorkPosition(request.cursor?.position ?? null);
+        if (validatedPosition.left) {
+            throw validatedPosition.left;
+        }
+        const reserved = request.status === EntityStatus.RESERVED;
+        const orderBy = reserved
             ? PSqlFragment.of`start_ts asc, expire_ts asc, ri_row_id asc`
             : PSqlFragment.of`next_ts asc nulls first, ri_row_id asc`;
         const statement = PSqlFragment.of`
             select * from resource_inbox
             where ri_type_id = ${request.typeId} and ri_status = ${request.status}
               and expire_ts > (now() at time zone 'UTC')
+              and ${toDueWorkPageAfterPredicate(validatedPosition.right!, reserved)}
             order by ${orderBy}
             limit ${request.maxToRead}
         `;
         const rows = await this.sql<ResourceInboxRow[]>(...statement.toStatement());
-        return { entries: rows.map(toDomain), nextCursor: null, expiredBoundDueTs: null };
+        const entries = rows.map(toDomain);
+        const last = entries.at(-1);
+        return {
+            entries,
+            nextCursor: entries.length === request.maxToRead && last !== undefined
+                ? { typeId: request.typeId, status: request.status, position: toDueWorkPosition(last, reserved) }
+                : null,
+            expiredBoundDueTs: null
+        };
     }
 
     /**
@@ -621,4 +646,34 @@ function toReleasedEntry(row: ResourceInboxRow, release: ResourceInboxObservedRe
         );
     }
     return released;
+}
+
+/**
+ * The rows after `position` in a `due` page's order. A pending page orders rows with no next time first, a reserved
+ * page rows with no reservation start last, so a row without the time is compared apart from the rows that carry it.
+ */
+function toDueWorkPageAfterPredicate(
+    position: PSqlResourceInboxReservationRepository.DueWorkPosition | null,
+    reserved: boolean
+): PSqlFragment {
+    if (position === null) {
+        return PSqlFragment.of`true`;
+    }
+    const { dueAt, expireAt, rowId } = position;
+    if (reserved) {
+        return dueAt === null
+            ? PSqlFragment.of`(start_ts is null
+                and (expire_ts, ri_row_id) > (${expireAt}::timestamp, ${rowId}::bigint))`
+            : PSqlFragment.of`(start_ts is null
+                or (start_ts, expire_ts, ri_row_id) > (${dueAt}::timestamp, ${expireAt}::timestamp, ${rowId}::bigint))`;
+    }
+    return dueAt === null
+        ? PSqlFragment.of`(next_ts is not null or ri_row_id > ${rowId}::bigint)`
+        : PSqlFragment.of`(next_ts, ri_row_id) > (${dueAt}::timestamp, ${rowId}::bigint)`;
+}
+
+function toDueWorkPosition(entry: ResourceEntry, reserved: boolean): string {
+    const toTimestamp = (instant: Temporal.Instant) => instant.toZonedDateTimeISO('UTC').toPlainDateTime().toString();
+    const dueTs = reserved ? entry.dequeueAudit.startTs : entry.dequeueAudit.nextTs;
+    return `${dueTs === undefined ? '' : toTimestamp(dueTs)}/${toTimestamp(entry.audit.expiryTs)}/${entry.db!.id}`;
 }

@@ -35,36 +35,60 @@ export interface InMemoryQueueDueClaim extends InMemoryQueueDueSelection {
 }
 
 /**
- * A `due` page: the earliest live rows of the request's type and status in due order, due yet or not, as far as the
- * page's bound of expired rows. Only a page of a status a claim reads keeps the bound: no claim removes the expired
- * rows of another.
+ * A `due` page: the earliest live rows of the request's type and status in due order after the request's cursor, due
+ * yet or not, as far as the page's bound of expired rows. Only a page of a status a claim reads keeps the bound: no
+ * claim removes the expired rows of another. A page that is full or stopped at its bound names the last row it read
+ * as its next cursor.
  */
 export function readInMemoryQueueDuePage(
     source: InMemoryQueueDueReadSource,
     request: ResourceInboxWorkPage.Request
 ): ResourceInboxWorkPage {
     const entries: ResourceEntry[] = [];
-    const read = { typeIds: [request.typeId], statusIds: [request.status], nextTimeAtOrBefore: null };
+    const read = {
+        typeIds: [request.typeId],
+        statusIds: [request.status],
+        nextTimeAtOrBefore: null,
+        after: request.cursor === null ? null : decodeInMemoryQueueDuePosition(request.cursor.position)
+    };
     const maxExpiredCount = NEW_AND_RETRY_STATUSES.has(request.status)
         ? RESOURCE_INBOX_MAX_EXPIRED_ROWS_READ_PAST
         : Infinity;
+    const toNextCursor = (last: InMemoryQueueWorkIndex.DuePosition): ResourceInboxWorkPage.Cursor => ({
+        typeId: request.typeId,
+        status: request.status,
+        position: `${last.dueAtEpochNs}/${last.arrival}`
+    });
     let expiredCount = 0;
-    for (const { key } of source.index.readDue(read)) {
-        const entry = source.entries.get(key)!;
+    for (const placement of source.index.readDue(read)) {
+        const entry = source.entries.get(placement.key)!;
         if (isExpiredResourceEntry(entry, source.now)) {
             expiredCount += 1;
             if (expiredCount === maxExpiredCount) {
-                return { entries, nextCursor: null, expiredBoundDueTs: toResourceEntryDueInstant(entry) };
+                return {
+                    entries,
+                    nextCursor: toNextCursor(placement),
+                    expiredBoundDueTs: toResourceEntryDueInstant(entry)
+                };
             }
         }
         else {
             entries.push(toResourceEntrySnapshot(entry));
             if (entries.length === request.maxToRead) {
-                break;
+                return { entries, nextCursor: toNextCursor(placement), expiredBoundDueTs: null };
             }
         }
     }
     return { entries, nextCursor: null, expiredBoundDueTs: null };
+}
+
+/** A cursor this store did not issue is a caller's mistake. */
+function decodeInMemoryQueueDuePosition(position: string): InMemoryQueueWorkIndex.DuePosition {
+    const match = /^(-?\d+)\/(\d+)$/u.exec(position);
+    if (match === null) {
+        throw new TypeError('Memory queue due cursor requires a due instant and an arrival');
+    }
+    return { dueAtEpochNs: BigInt(match[1]), arrival: Number(match[2]) };
 }
 
 /**
@@ -78,7 +102,7 @@ export function* readInMemoryQueueDueClaimEntries(
     claim: InMemoryQueueDueClaim
 ): Generator<ResourceEntry> {
     const expiredCounts = new Map<string, number>();
-    const read = { typeIds: claim.typeIds, statusIds: claim.statusIds, nextTimeAtOrBefore: source.now };
+    const read = { typeIds: claim.typeIds, statusIds: claim.statusIds, nextTimeAtOrBefore: source.now, after: null };
     for (const { key } of source.index.readDue(read)) {
         const entry = source.entries.get(key);
         if (entry === undefined || !isResourceInboxTopicSelected(entry.key.topicId, claim.allowedTopicIds)) {

@@ -158,7 +158,7 @@ export function describeQueueDueOrderStoreCases(storeName: string, createQueueAt
                 .toEqual({ ids: ['c-due', 'a-later'], nextCursor: null, expiredBoundDueTs: null });
         });
 
-        it('refuses a due page request that carries a cursor', async () => {
+        it('refuses a due cursor the store did not issue', async () => {
             const queue = await createQueueAt('due-page-cursor');
 
             await expect(queue.readWorkPage({
@@ -298,6 +298,36 @@ export function describeQueueDueOrderExpiredReadBoundCases(storeName: string, cr
                 page: { ids: [], bound: expiredNextTs(255).toString() },
                 before: { claimed: [], left: 301 },
                 atBound: { claimed: [], left: 45 }
+            });
+        });
+
+        it('a page that stopped at its bound names a cursor, and the page read from it reads on past the expired rows', async () => {
+            // An observed claim removes no expired row it did not observe, so a reader that pages by cursor (ALM's
+            // inbound rotation, D1253) must be able to pass the bound itself, or the live row behind it stays hidden.
+            const queue = await createQueueWithClock('expired-cursor', () => DUE_NOW);
+            for (let index = 0; index < 300; index += 1) {
+                await queue.enqueue(createDueEntry(`a-expired-${String(index).padStart(3, '0')}`, {
+                    nextTs: DUE_NOW.subtract({ seconds: 1_000 - index }),
+                    expiryTs: EXPIRED_AT
+                }));
+            }
+            await queue.enqueue(createDueEntry('b-live', { nextTs: DUE_NOW.subtract({ seconds: 1 }) }));
+
+            const stopped = await readDuePage(queue, EntityStatus.NEW);
+            const readOn = await queue.readWorkPage({
+                typeId: DUE_TYPE_ID,
+                status: EntityStatus.NEW,
+                maxToRead: 16,
+                order: 'due',
+                cursor: stopped.nextCursor
+            });
+
+            expect({
+                stopped: { ids: toResourceIds(stopped.entries), bound: stopped.expiredBoundDueTs !== null, more: stopped.nextCursor !== null },
+                readOn: { ids: toResourceIds(readOn.entries), bound: readOn.expiredBoundDueTs, nextCursor: readOn.nextCursor }
+            }).toEqual({
+                stopped: { ids: [], bound: true, more: true },
+                readOn: { ids: ['b-live'], bound: null, nextCursor: null }
             });
         });
 

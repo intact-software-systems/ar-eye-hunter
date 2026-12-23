@@ -1095,14 +1095,14 @@ function toValidatedWorkPageRequest(input: ResourceInboxWorkPage.Request): Resou
 }
 
 function toResourceInboxWorkPage(
-    { entries: stored, expiredBoundDueTs }: StoredQueueWorkPage,
+    { entries: stored, nextPosition, expiredBoundDueTs }: StoredQueueWorkPage,
     request: ResourceInboxWorkPage.Request
 ): ResourceInboxWorkPage {
     return {
         entries: stored.map(decodeStoredResourceEntry),
-        nextCursor: request.order === 'key' && stored.length === request.maxToRead
-            ? { typeId: request.typeId, status: request.status, position: stored[stored.length - 1].keyString }
-            : null,
+        nextCursor: nextPosition === null
+            ? null
+            : { typeId: request.typeId, status: request.status, position: nextPosition },
         expiredBoundDueTs
     };
 }

@@ -27,13 +27,14 @@ export namespace ResourceInboxWorkPage {
     }
 
     /**
-     * `key` pages a type and status in the store's own order, resumed by cursor. `due` reads the type and status's
-     * earliest live rows in due order, due yet or not, as far as its bound of expired rows (`expiredBoundDueTs`), and
-     * answers `nextCursor: null`; a `due` request that carries a cursor is a programmer error and is refused. Where a
-     * row without a next time falls among dated rows is the store's own (`resource-inbox-claim-order.ts`): IndexedDB
-     * places a pending one at its creation instant (`compareResourceEntriesByDue`). RESERVED reads by reservation
-     * start, the order its leases end in for an owner whose leases are one length. Any other status, whose rows carry
-     * no next time, reads in the store's own order.
+     * `key` pages a type and status in the store's own order. `due` pages the type and status's live rows in due
+     * order, due yet or not, as far as its bound of expired rows (`expiredBoundDueTs`). Either is resumed by the cursor
+     * its last page returned. Rows that tie in due order fall to the store's own order (`resource-inbox-claim-order.ts`),
+     * which a cursor follows. A `due` cursor names a place in due order, not a row: a row whose due time moves behind
+     * the cursor, or that is written due before it, is not read until a read restarts with null. Where a row without a
+     * next time falls among dated rows is the store's own: IndexedDB places a pending one at its creation instant
+     * (`compareResourceEntriesByDue`). RESERVED reads by reservation start, the order its leases end in for an owner
+     * whose leases are one length. Any other status, whose rows carry no next time, reads in the store's own order.
      */
     export type Order = 'key' | 'due';
 
@@ -42,7 +43,10 @@ export namespace ResourceInboxWorkPage {
         readonly status: Resource.EntityStatus;
         readonly maxToRead: number;
         readonly order: Order;
-        /** Restart with null to discover work inserted or moved behind the previous cursor; must be null for `due`. */
+        /**
+         * Restart with null to discover work inserted or moved behind the previous cursor. A cursor is read only in
+         * the order, and by the store, that returned it.
+         */
         readonly cursor: Cursor | null;
     }
 }
@@ -53,15 +57,18 @@ export interface ResourceInboxWorkPage {
      * reading never claims, releases or removes work.
      */
     readonly entries: readonly ResourceEntry[];
-    /** A full page may require one final empty read to discover the end. */
+    /**
+     * Where the next page reads on from: set on a full page, which may require one final empty read to discover the
+     * end, and on a `due` page that stopped at its bound of expired rows, which reads on past them.
+     */
     readonly nextCursor: ResourceInboxWorkPage.Cursor | null;
     /**
      * Set when a `due` page of NEW or RETRY rows stopped at its bound of expired rows
      * (`resource-inbox-claim-order.ts`) before it was full: the due instant of the row it stopped at. The page shows
      * no row behind it, none of which is due earlier, and a claim removes the expired rows in the way once they are
-     * due, so a reader takes the instant as the earliest time the type and status may hold work the page did not
-     * show, and reads again then. Null when the page did not stop there: always on a `key` page, on a page of
-     * another status and on PostgreSQL.
+     * due, so a reader that reads only the head takes the instant as the earliest time the type and status may hold
+     * work the page did not show, and reads again then; a reader that pages reads on from `nextCursor`. Null when
+     * the page did not stop there: always on a `key` page, on a page of another status and on PostgreSQL.
      */
     readonly expiredBoundDueTs: Temporal.Instant | null;
 }

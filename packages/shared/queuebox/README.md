@@ -42,8 +42,12 @@ IndexedDB claim may sweep its own expired candidates, but filters unsupported
 observations before that effect. A due claim on memory or IndexedDB removes
 the expired rows it reads past, and one read passes at most 256 expired rows
 of a type and status: the claim stops there and the next claim reads on, and a
-`due` page stops there and names the instant to read again
-(`resource-inbox/resource-inbox-claim-order.ts`). Browser lifecycle supplies
+`due` page stops there and names the instant to read again and the cursor that
+reads on past them (`resource-inbox/resource-inbox-claim-order.ts`). A `due`
+page is resumed by cursor on every store (D1253): the cursor names a place in
+due order, and rows that tie on their due time follow in the store's own
+order, which is insertion order in memory, row id in PostgreSQL and key order
+in IndexedDB. Browser lifecycle supplies
 the shared `IndexedDbConnection`; connection shutdown belongs to that
 lifecycle, not a per-operation queue close method.
 

@@ -29,11 +29,16 @@ export namespace InMemoryQueueWorkIndex {
         readonly dated: boolean;
     }
 
+    /** A place in due order: a key's due instant and its arrival, whether or not the index still holds the key. */
+    export type DuePosition = Pick<Placement, 'dueAtEpochNs' | 'arrival'>;
+
     export interface DueRead {
         readonly typeIds: Iterable<string>;
         readonly statusIds: Iterable<EntityStatus>;
         /** A row whose next time is later is not read; null reads every row. A row with no next time is always read. */
         readonly nextTimeAtOrBefore: Temporal.Instant | null;
+        /** Only the rows after this place in due order are read; null reads from the earliest row. */
+        readonly after: DuePosition | null;
     }
 }
 
@@ -103,9 +108,10 @@ export class InMemoryQueueWorkIndex {
         const scopes = [...read.typeIds].flatMap((typeId) =>
             statusIds.flatMap((status) => this.scopes.get(toInMemoryQueueWorkScopeId(typeId, status)) ?? [])
         );
+        const locate = read.after === null ? locateFirst : locateDueAfter(read.after);
         return mergeDueOrderedPlacements(scopes.flatMap((scope) => [
-            readDatedPlacements(scope.dated, lastEpochNs),
-            getImmutableOrderedTreeItemsAfter(scope.undated, locateFirst)
+            readDatedPlacements(getImmutableOrderedTreeItemsAfter(scope.dated, locate), lastEpochNs),
+            getImmutableOrderedTreeItemsAfter(scope.undated, locate)
         ]));
     }
 
@@ -207,9 +213,16 @@ function locateDue(
     return (held) => compareDuePlacements(placement, held);
 }
 
+/** The position after `after` in due order, so the read starts at the next row, held or not. */
+function locateDueAfter(
+    after: InMemoryQueueWorkIndex.DuePosition
+): ImmutableOrderedTreeLocate<InMemoryQueueWorkIndex.Placement> {
+    return (held) => compareDuePlacements(after, held) < 0 ? -1 : 1;
+}
+
 function compareDuePlacements(
-    left: InMemoryQueueWorkIndex.Placement,
-    right: InMemoryQueueWorkIndex.Placement
+    left: InMemoryQueueWorkIndex.DuePosition,
+    right: InMemoryQueueWorkIndex.DuePosition
 ): number {
     if (left.dueAtEpochNs === right.dueAtEpochNs) {
         return left.arrival - right.arrival;
@@ -218,10 +231,10 @@ function compareDuePlacements(
 }
 
 function* readDatedPlacements(
-    dated: PlacementTree,
+    dated: Iterable<InMemoryQueueWorkIndex.Placement>,
     lastEpochNs: bigint | undefined
 ): Generator<InMemoryQueueWorkIndex.Placement> {
-    for (const placement of getImmutableOrderedTreeItemsAfter(dated, locateFirst)) {
+    for (const placement of dated) {
         if (lastEpochNs !== undefined && placement.dueAtEpochNs > lastEpochNs) {
             return;
         }
