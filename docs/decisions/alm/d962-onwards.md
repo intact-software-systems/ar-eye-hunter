@@ -9846,7 +9846,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - A network cut reaches the same fault, as the session of #1263 reported on 2026-12-23; this session did not run it.
   In one recorded run a presence send connected without lanes 12 ms after the network returned, and the `start` that
   names six lanes joined that connection at 447 ms; the page did not link in 40 s. That session counted this failure in
-  4 of 14 runs on its branch and 1 of 13 on `main`, and in none of 28 runs with the lanes in the defaults. Those 28 kept
+  4 of 14 runs on its branch and 1 of 13 on `main`, and in none of 30 runs with the lanes in the defaults. Those 30 kept
   the start option too.
 - Evidence for the fix, local runs in software-drawn Chromium, two players:
   - Unforced play at 2eb95672d, before #1248 was on `main`, 4 minutes a run. After a visible page's clock ran out by itself, that player's input
