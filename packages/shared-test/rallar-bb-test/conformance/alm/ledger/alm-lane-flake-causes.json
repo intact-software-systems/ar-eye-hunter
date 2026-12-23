@@ -85,6 +85,11 @@
     "fixedByPullRequest": null
   },
   {
+    "key": "rtc/two-agent/edge-order-late-join",
+    "cause": "Seen on pull request 1265's observation run 51260982843 (job `rtc, two-agent,addressed,same-context`), printed there as `RALLAR_BLACK_BOX_COMMAND_FAILED: no message`. Read from the run's events, the receiver's assert-cancelled-4 expected `cancelled` and read `failed`. The receiver sends message 4 under a hold just before the sender's page reloads and cancels it after the reload. On this run 10.2 s passed between the send and the cancel, and the message's receipt had already ended (`receipt-exhausted`, 3 of 3 retries): its ack timeouts came at 2.3, 4.5, 6.5 and 9.8 s after the send, so part of the budget was charged while the pair had no link. The link formed 1.5 s after the reloaded page began to connect, so this is not checkpoint-recovery's sequence. The cell passes only when the runner reaches the cancel before the receipt's budget ends. Recorded, not changed.",
+    "fixedByPullRequest": null
+  },
+  {
     "key": "ws/four-role/subscription-ordered-entry",
     "cause": "The shared publish loop re-sent an ordered publication after 3 s. Each retry minted a further sequence on the track and left the abandoned attempt to a timer's retransmission, which the no-repair wait counted as a repair; over rtc and the fallback carrier the loops also failed to converge, because acknowledgements were admitted after the 3 s observe and each retry added load to the slow lane. Ordered publications are now published once, the wait asserts that no receiver asked a producer for a repair, and only the unordered readiness probes still retry, each attempt observing for 15 s.",
     "fixedByPullRequest": 882
