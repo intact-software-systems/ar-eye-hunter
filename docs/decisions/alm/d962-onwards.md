@@ -10144,14 +10144,14 @@ Card G, a dead tab's message, asked on its own after the six:
   design kept the totals of a player who left in the arena, where the returning page cannot tell
   whether the entry it reads already includes its own points, and a field there would reach the
   tournament server's strict decoder. The coordinating session agreed to the change the same day.
-- Known limits: closing the tab, or leaving the room in the match, loses the score. Points scored
-  on the new page before it learns of the match are lost if it reloads again within those seconds.
-  A kill or death that the director accepts between the reload and the page's first statement of
-  its totals is lost. A player whose page is still loading when the match ends is not in the
-  director's arena, and the standings give a player who is not there 0. A page that never saw its
-  match end keeps the entry, and a later reload in that room and session counts on from it. If a
-  duplicated tab earns points and the player goes back to the first tab, the first tab's total
-  counts.
+- Known limits: closing the tab loses the score, and so does a match in another room before the
+  player returns. Points scored on the new page before it learns of the match are lost if it
+  reloads again within those seconds. A kill or death that the director accepts between the reload
+  and the page's first statement of its totals is lost. A player whose page is still loading when
+  the match ends is not in the director's arena, and the standings give a player who is not there
+  0. A page that never saw its match end keeps the entry, and a later reload in that room and
+  session counts on from it. If a duplicated tab earns points and the player goes back to the first
+  tab, the first tab's total counts.
 - Code and tests: `ArenaMatchTotals` in
   `apps/ar-eye-hunter-v1/src/game/scene/arena-match-totals.ts`, `ArenaRecentTotalsRecorder` in
   `arena-recent-totals-recorder.ts` and `recordLocalTotals` in `arena-scene-step.ts` beside it;
