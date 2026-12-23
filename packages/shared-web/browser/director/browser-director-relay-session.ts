@@ -208,14 +208,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
     };
 
     private guardSend(): RallarDirectorRelaySendResult | undefined {
-        if (this.stopped) {
-            return authEndedResult();
-        }
-        if (this.hasSessionEnded()) {
-            this.stop();
-            return authEndedResult();
-        }
-        return undefined;
+        return this.hasEnded() ? authEndedResult() : undefined;
     }
 
     private subscribe(): void {
@@ -272,7 +265,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
         const roomRef = this.status().roomRef;
         const commandTypeIds = [this.input.config.intentTypeId, this.syncRequestTypeId];
         if (
-            this.stopped || this.hasSessionEnded() || !roomRef || !input.roomRef ||
+            this.hasEnded() || !roomRef || !input.roomRef ||
             !isSameGroupRef(roomRef, input.roomRef) ||
             !isDirectorRelayEnvelope(input.envelope, this.topicId) ||
             !isAcceptedDirectorRelayEnvelope(this.status(), input.envelope, commandTypeIds)
@@ -423,9 +416,13 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
         });
     }
 
-    private hasSessionEnded(): boolean {
+    /** A relay ends with its auth session, and stops where that is noticed. */
+    private hasEnded(): boolean {
         const current = this.readSessionKey();
-        return !current || (this.owner !== undefined && current !== this.owner);
+        if (!current || current !== (this.owner ?? current)) {
+            this.stop();
+        }
+        return this.stopped;
     }
 
     private readSessionKey(): string | undefined {
@@ -434,14 +431,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
     }
 
     private canSendOnTimer(): boolean {
-        if (this.stopped) {
-            return false;
-        }
-        if (this.hasSessionEnded()) {
-            this.stop();
-            return false;
-        }
-        return this.input.isConnected() && this.status().isDirector;
+        return !this.hasEnded() && this.input.isConnected() && this.status().isDirector;
     }
 }
 
