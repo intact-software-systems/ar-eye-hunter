@@ -384,7 +384,8 @@ production, follow the exact selector and platform-secret guardrails in
 
 `08-rollout-controller.sh` is intended for routine upgrades after the initial
 deploy has already installed system packages, env files, systemd units, Caddy,
-and the checkout.
+and the checkout. For the games server, start it from GitHub: see
+[Games Server Rollout](#github-action-games-server-rollout).
 
 It performs:
 
@@ -986,6 +987,92 @@ non-empty ICE servers.
 The deploy action only configures the SPA defaults. It does not start or resize
 headless browsers. Use the `Manage Hetzner Headless Browsers` action below for
 the actual worker service.
+
+## GitHub Action: Games Server Rollout
+
+The workflow `.github/workflows/deploy-hetzner-games.yml` updates the games
+server (role `games`, both game servers together). It is the routine way to do
+it: the game pages go live by themselves after a merge, the game servers do not.
+
+```text
+Actions
+Deploy Hetzner Games
+Run workflow
+commit: the full 40-character commit, which must be on main
+```
+
+It does the following, and stops at the first step that fails:
+
+```text
+1. Refuse anything but a full commit on main.
+2. Write into the run's summary which commit is checked out on the server and
+   which one each game server states, before anything changes.
+3. Copy that commit's controller scripts to the server.
+4. Run 08-rollout-controller.sh, then 03-smoke-controller.sh, as role games.
+5. Read /api/time on both game hosts, and fail unless `build.id` is the commit.
+```
+
+Both game servers stop for a moment near the end of the rollout. In local runs
+without a waiting migration that took 2 to 5 seconds, and a Relic match went on
+after its players reconnected; on the server itself it has not been measured.
+Rollouts of the games server wait for each other, not for those of
+the API. The rollout goes on when the run is cancelled or loses its connection,
+so read the game servers' `/api/time` before starting another one.
+
+Logs of this public repository's workflow runs are public. The game servers' own
+log lines, which the rollout prints last, are therefore left out; the full
+output of the last rollout is on the server in `~/rallar-games-rollout.log`.
+
+**To go back**, run the workflow with the commit the summary names as running
+before. Database migrations are not undone. A commit from before the servers
+stated their build answers `not stated`, so a run to such a commit ends red in
+step 5 even when the rollout itself succeeded.
+
+### Setting it up once
+
+The workflow needs two secrets. The key is one made for this workflow, not the
+API server's: it opens the games server only, and can be withdrawn alone.
+
+1. Open the terminal and sign in to the games server as usual:
+
+   ```sh
+   ssh root@relic.rallar.intactss.com
+   ```
+
+2. Make the key and allow it on this server:
+
+   ```sh
+   ssh-keygen -t ed25519 -N '' -C github-games-rollout -f ~/github-games-rollout
+   { echo; cat ~/github-games-rollout.pub; } >> ~/.ssh/authorized_keys
+   ```
+
+3. In GitHub, open the repository, then **Settings**, **Environments**,
+   **production**, and under **Environment secrets** click
+   **Add environment secret**. Add these two. For each, run the command on the
+   server and paste all it prints:
+
+   `HETZNER_GAMES_SSH_PRIVATE_KEY`, including the BEGIN and END lines:
+
+   ```sh
+   cat ~/github-games-rollout
+   ```
+
+   `HETZNER_GAMES_KNOWN_HOSTS`, one line. It is how GitHub recognizes the
+   server. Reading it on the server itself is what makes it trustworthy;
+   `ssh-keyscan` would accept whichever machine answers.
+
+   ```sh
+   printf 'relic.rallar.intactss.com %s\n' "$(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"
+   ```
+
+4. Delete the key files from the server; GitHub now holds the only copy:
+
+   ```sh
+   rm ~/github-games-rollout ~/github-games-rollout.pub
+   ```
+
+To withdraw the key, delete the line that ends in `github-games-rollout` from
+`~/.ssh/authorized_keys` on the server.
 
 ## GitHub Action: Headless Browsers
 

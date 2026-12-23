@@ -3,8 +3,11 @@
 Production deployments run from `main`. Feature branches use **Branch Release
 Gate** for repository validation and deploy nothing.
 
-Server hosting is on Hetzner across three controller VMs; the API, control, and
-game servers are rolled out with the **Deploy Hetzner Controller** workflow.
+Server hosting is on Hetzner across three controller VMs. The API server is rolled
+out with the **Deploy Hetzner Controller** workflow and the game servers with
+**Deploy Hetzner Games**. The
+[controller scripts](../scripts/hosted-rallar/controller/README.md) cover every
+server, the control server included.
 The browser apps are Cloudflare Workers that serve static assets, deployed by
 **Deploy Web + API**. Hetzner also serves the black-box SPA at
 `blackbox.rallar.intactss.com`.
@@ -54,4 +57,5 @@ connection was added back; remove it in the Cloudflare dashboard.
 2. Confirm the resulting `main` commit runs **Deploy Web + API**, that each
    `Deploy <worker> to Cloudflare` job ran after its release gate, and that the
    Workers serve the new build.
-3. Roll the servers out on Hetzner from that exact commit SHA.
+3. Roll the servers out on Hetzner from that exact commit SHA. When the merge
+   changes a game server, start **Deploy Hetzner Games** with it.

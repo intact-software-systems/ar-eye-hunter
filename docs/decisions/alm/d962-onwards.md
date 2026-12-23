@@ -10031,6 +10031,29 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
 
+### D1247
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: None
+- Question: how is the games server (`relic.rallar.intactss.com`, `ar-eye.rallar.intactss.com`) updated? The game pages
+  go live by themselves after a merge and the server only by hand over SSH, so the two drift apart: on 2026-12-23 the
+  page of #1264 was live and nobody could submit a Relic plan until the server was updated.
+- Options: none were put as a card. The implementing session weighed a games choice in `deploy-hetzner-controller.yml`
+  against a workflow of its own.
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "I think we should create github action for
+  this". Shaped by the implementing session, not said by the maintainer: a workflow of its own, started by hand, that
+  takes one full commit on `main`; the SSH setup and the script copy are actions it shares with the API's workflow; a
+  key of its own; a concurrency group of its own.
+- Reason, as the implementing session gives it: the API workflow's form has 21 inputs that do not concern the games, and
+  its defaults roll the API out, so a forgotten choice would restart the wrong server. GitHub keeps one waiting run per
+  concurrency group, so a shared group could drop a waiting API rollout, and the two hosts share no state.
+- Database writes outside AppInbox: none.
+- Code and tests: `.github/workflows/deploy-hetzner-games.yml`, `.github/actions/hetzner-ssh/action.yml`,
+  `.github/actions/copy-hetzner-controller-scripts/action.yml`,
+  `packages/tests/hetzner/games-rollout-workflow.test.ts`.
+- Source: the maintainer's words of 2026-12-23, relayed by the coordinating session. The id was given by it.
+
 ### D1172
 
 - Date: 2026-12-22

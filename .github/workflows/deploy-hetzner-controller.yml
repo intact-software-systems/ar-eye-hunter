@@ -108,18 +108,18 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
+      # The requested ref can be older than the shared actions, so they come from this workflow's own commit.
+      - name: Checkout the shared actions
+        uses: actions/checkout@v7
+        with:
+          path: .rallar-workflow
+          sparse-checkout: .github/actions
+
       - name: Configure SSH
-        shell: bash
-        env:
-          HETZNER_SSH_PRIVATE_KEY: ${{ secrets.HETZNER_SSH_PRIVATE_KEY }}
-          HETZNER_KNOWN_HOSTS: ${{ secrets.HETZNER_KNOWN_HOSTS }}
-        run: |
-          set -euo pipefail
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          printf '%s\n' "${HETZNER_SSH_PRIVATE_KEY}" > ~/.ssh/hetzner
-          chmod 600 ~/.ssh/hetzner
-          printf '%s\n' "${HETZNER_KNOWN_HOSTS}" > ~/.ssh/known_hosts
+        uses: ./.rallar-workflow/.github/actions/hetzner-ssh
+        with:
+          private-key: ${{ secrets.HETZNER_SSH_PRIVATE_KEY }}
+          known-hosts: ${{ secrets.HETZNER_KNOWN_HOSTS }}
 
       - name: Inspect reviewed source on controller
         if: inputs.action == 'inspect'
@@ -171,28 +171,11 @@ jobs:
 
       - name: Copy controller scripts
         if: inputs.action == 'rollout'
-        shell: bash
-        env:
-          HETZNER_HOST: ${{ secrets.HETZNER_HOST }}
-          HETZNER_USER: ${{ secrets.HETZNER_USER }}
-        run: |
-          set -euo pipefail
-          ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
-            bash -s <<'REMOTE'
-          set -euo pipefail
-          rallar_script_dir="${HOME}/rallar-controller"
-          rm -rf "${rallar_script_dir}"
-          mkdir -p "${rallar_script_dir}"
-          REMOTE
-          scp -i ~/.ssh/hetzner -r scripts/hosted-rallar/controller/. \
-            "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller/"
-          ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
-            bash -s <<'REMOTE'
-          set -euo pipefail
-          rallar_script_dir="${HOME}/rallar-controller"
-          chmod +x "${rallar_script_dir}"/*.sh
-          ln -sf "${rallar_script_dir}/15-logs.sh" /usr/local/bin/rallar-logs
-          REMOTE
+        uses: ./.rallar-workflow/.github/actions/copy-hetzner-controller-scripts
+        with:
+          host: ${{ secrets.HETZNER_HOST }}
+          user: ${{ secrets.HETZNER_USER }}
+          source-directory: scripts/hosted-rallar/controller
 
       - name: Sync optional Metered TURN secrets
         if: inputs.action == 'rollout'

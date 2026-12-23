@@ -1,0 +1,240 @@
+import { existsSync } from 'node:fs';
+import {
+    chmod,
+    mkdir,
+    mkdtemp,
+    readFile,
+    rm,
+    stat,
+    writeFile
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { TestContext } from 'vitest';
+
+import { runOwnedTestProcess } from './owned-test-process.ts';
+import { runWorkflowSteps } from './run-workflow-steps.ts';
+
+interface GamesHost {
+    readonly source: string;
+    readonly runnerHome: string;
+    readonly hostHome: string;
+    readonly summaryFile: string;
+    readonly previousCommit: string;
+    readonly mainCommit: string;
+    readonly sideCommit: string;
+    readonly environment: Readonly<Record<string, string>>;
+}
+
+interface GamesRollout {
+    readonly commit: string;
+    readonly environment?: Readonly<Record<string, string>>;
+    readonly privateKey?: string;
+    readonly stepNames?: readonly string[];
+}
+
+const privateKey = 'fixture-private-key';
+
+// The host side: ssh and scp act on a folder, 08 and 03 state what they were called with, and curl answers for the
+// servers with the build that 08 last started.
+const commandPorts = {
+    ssh: `printf '%s\\n' "$*" >> "$HOST_HOME/ssh-calls"
+shift 3
+HOME="$HOST_HOME" exec bash -c "$*"`,
+    scp: `source="$4" target="$5"
+cp -r "$source" "$HOST_HOME/\${target#*:~/}"`,
+    ln: ':',
+    sleep: ':',
+    curl: `url="\${!#}"
+case "$url" in
+https://relic.rallar.intactss.com/api/time) cat "$HOST_HOME/relic-time" ;;
+https://ar-eye.rallar.intactss.com/api/time) cat "$HOST_HOME/ar-eye-time" ;;
+*) exit 22 ;;
+esac`
+};
+
+const rolloutScript = `#!/usr/bin/env bash
+set -euo pipefail
+printf 'rollout role=%s commit=%s source=%s summarized=%s\\n' "$RALLAR_CONTROLLER_ROLE" "$RALLAR_REPO_REF" \\
+  "$(cat source-marker)" "$(grep -c 'before this run' "$GITHUB_STEP_SUMMARY")" >> "$HOST_HOME/effects"
+echo '==> Updating git checkout'
+[[ "\${ROLLOUT_EXIT:-0}" == 0 ]] || exit "$ROLLOUT_EXIT"
+printf '{"build":{"id":"%s"}}' "$RALLAR_REPO_REF" > "$HOST_HOME/relic-time"
+printf '{"build":{"id":"%s"}}' "\${AR_EYE_BUILD:-$RALLAR_REPO_REF}" > "$HOST_HOME/ar-eye-time"
+for _ in $(seq 1 2000); do echo 'a line of the npm install, long enough to fill a pipe that nobody reads any more'; done
+echo 'rollout finished' >> "$HOST_HOME/effects"
+echo '==> Service status'
+echo 'private journal line'
+`;
+
+async function createGamesHost(context: TestContext): Promise<GamesHost> {
+    const directory = await mkdtemp(path.join(tmpdir(), 'rallar-games-rollout-'));
+    context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
+    const at = (name: string) => path.join(directory, name);
+    for (const name of ['bin', 'runner-home', 'runner-temp', 'host-home', 'source']) {
+        await mkdir(at(name));
+    }
+    for (const [name, body] of Object.entries(commandPorts)) {
+        await writeFile(at(`bin/${name}`), `#!/usr/bin/env bash\nset -euo pipefail\n${body}\n`);
+        await chmod(at(`bin/${name}`), 0o755);
+    }
+    const git = async (...args: readonly string[]) => {
+        const result = await runOwnedTestProcess(context, {
+            executable: 'git',
+            args: ['-c', 'user.name=Test User', '-c', 'user.email=test@example.com', ...args],
+            options: { cwd: at('source'), env: { PATH: process.env.PATH } }
+        });
+        return result.stdout.trim();
+    };
+    const commit = async (marker: string) => {
+        const scripts = at('source/scripts/hosted-rallar/controller');
+        await mkdir(scripts, { recursive: true });
+        await writeFile(path.join(scripts, 'source-marker'), marker);
+        await writeFile(path.join(scripts, '08-rollout-controller.sh'), rolloutScript);
+        await writeFile(
+            path.join(scripts, '03-smoke-controller.sh'),
+            '#!/usr/bin/env bash\nprintf "smoke role=%s\\n" "$RALLAR_CONTROLLER_ROLE" >> "$HOST_HOME/effects"\n'
+        );
+        await git('add', '.');
+        await git('commit', '--quiet', '-m', marker);
+        return await git('rev-parse', 'HEAD');
+    };
+    await git('init', '--quiet', '--initial-branch=main');
+    const previousCommit = await commit('previous');
+    await runOwnedTestProcess(context, { executable: 'git', args: ['clone', '--quiet', at('source'), at('checkout')], options: {} });
+    const mainCommit = await commit('requested');
+    await commit('newer');
+    await git('update-ref', 'refs/remotes/origin/main', 'main');
+    await git('switch', '--quiet', '--create', 'side');
+    const sideCommit = await commit('side');
+    await writeFile(at('host-home/relic-time'), '{"build":null}');
+    await writeFile(at('host-home/ar-eye-time'), '{"build":null}');
+    return {
+        source: at('source'),
+        runnerHome: at('runner-home'),
+        hostHome: at('host-home'),
+        summaryFile: at('summary'),
+        previousCommit,
+        mainCommit,
+        sideCommit,
+        environment: {
+            PATH: `${at('bin')}:${process.env.PATH}`,
+            HOME: at('runner-home'),
+            HOST_HOME: at('host-home'),
+            RUNNER_TEMP: at('runner-temp'),
+            GITHUB_STEP_SUMMARY: at('summary'),
+            RALLAR_CHECKOUT_DIR: at('checkout')
+        }
+    };
+}
+
+function rollOutGames(context: TestContext, host: GamesHost, rollout: GamesRollout): Promise<string> {
+    return runWorkflowSteps(context, {
+        workflow: 'deploy-hetzner-games.yml',
+        stepNames: rollout.stepNames,
+        expressions: {
+            'inputs.commit': rollout.commit,
+            'secrets.HETZNER_GAMES_SSH_PRIVATE_KEY': rollout.privateKey ?? privateKey,
+            'secrets.HETZNER_GAMES_KNOWN_HOSTS': 'relic.rallar.intactss.com ssh-ed25519 fixture',
+            'runner.temp': host.environment.RUNNER_TEMP
+        },
+        cwd: host.source,
+        environment: { ...host.environment, ...rollout.environment }
+    });
+}
+
+describe('the games server rollout workflow', () => {
+    it('states what ran before, rolls out the commit with its own scripts, and confirms both servers', async (context) => {
+        const host = await createGamesHost(context);
+        const output = await rollOutGames(context, host, { commit: host.mainCommit });
+
+        expect(await readFile(path.join(host.hostHome, 'effects'), 'utf8')).toBe(
+            `rollout role=games commit=${host.mainCommit} source=requested summarized=3\nrollout finished\nsmoke role=games\n`
+        );
+        const summary = await readFile(host.summaryFile, 'utf8');
+        expect(summary).toContain(`Checked out on the server before this run: \`${host.previousCommit}\``);
+        expect(summary).toContain('Running on relic.rallar.intactss.com before this run: `not stated`');
+        expect(summary).toContain(`Running on ar-eye.rallar.intactss.com after this run: \`${host.mainCommit}\``);
+        expect(output).toContain('==> Updating git checkout');
+    });
+
+    it('keeps the private key and the servers\' own logs out of the public log and off every command line', async (context) => {
+        const host = await createGamesHost(context);
+        const output = await rollOutGames(context, host, { commit: host.mainCommit });
+
+        expect(output).not.toContain('private journal line');
+        expect(output).not.toContain(privateKey);
+        expect(await readFile(path.join(host.hostHome, 'ssh-calls'), 'utf8')).not.toContain(privateKey);
+        expect((await stat(path.join(host.runnerHome, '.ssh/hetzner'))).mode & 0o777).toBe(0o600);
+        const hostLog = path.join(host.hostHome, 'rallar-games-rollout.log');
+        expect(await readFile(hostLog, 'utf8')).toContain('private journal line');
+        expect((await stat(hostLog)).mode & 0o777).toBe(0o600);
+    });
+
+    it.for(
+        [
+            { name: 'a branch name', toCommit: () => 'main', message: 'full 40-character commit' },
+            { name: 'a short id', toCommit: (host: GamesHost) => host.mainCommit.slice(0, 9), message: 'full 40-character commit' },
+            { name: 'a commit on another branch', toCommit: (host: GamesHost) => host.sideCommit, message: 'not on main' },
+            { name: 'an unknown commit', toCommit: () => 'f'.repeat(40), message: 'not on main' }
+        ]
+    )('refuses $name before it connects', async ({ toCommit, message }, context) => {
+        const host = await createGamesHost(context);
+        await expect(rollOutGames(context, host, { commit: toCommit(host) })).rejects.toMatchObject({ stderr: expect.stringContaining(message) });
+        expect(existsSync(path.join(host.hostHome, 'ssh-calls'))).toBe(false);
+    });
+
+    it('names the secrets to add when they are missing', async (context) => {
+        const host = await createGamesHost(context);
+        await expect(rollOutGames(context, host, { commit: host.mainCommit, privateKey: '' })).rejects.toMatchObject({
+            stderr: expect.stringContaining('HETZNER_GAMES_SSH_PRIVATE_KEY')
+        });
+        expect(existsSync(path.join(host.hostHome, 'ssh-calls'))).toBe(false);
+    });
+
+    it('fails when the rollout fails', async (context) => {
+        const host = await createGamesHost(context);
+        await expect(rollOutGames(context, host, { commit: host.mainCommit, environment: { ROLLOUT_EXIT: '7' } })).rejects.toMatchObject({ code: 7 });
+        expect(await readFile(path.join(host.hostHome, 'effects'), 'utf8')).not.toContain('smoke');
+    });
+
+    it('fails when one server answers with another build', async (context) => {
+        const host = await createGamesHost(context);
+        await expect(rollOutGames(context, host, { commit: host.mainCommit, environment: { AR_EYE_BUILD: host.previousCommit } }))
+            .rejects.toMatchObject({ stderr: expect.stringContaining('ar-eye.rallar.intactss.com does not run the requested commit') });
+    });
+
+    it('finishes the rollout on the host when the connection is lost', async (context) => {
+        const host = await createGamesHost(context);
+        const beforeRollout = ['Accept only a full commit on main', 'Configure SSH', 'Record what runs now', 'Copy controller scripts'];
+        await rollOutGames(context, host, { commit: host.mainCommit, stepNames: beforeRollout });
+        // sed is what writes to the connection: it ends at once, as it does when nobody reads any more.
+        await writeFile(path.join(path.dirname(host.source), 'bin/sed'), '#!/usr/bin/env bash\nexit 1\n');
+        await chmod(path.join(path.dirname(host.source), 'bin/sed'), 0o755);
+        await expect(rollOutGames(context, host, { commit: host.mainCommit, stepNames: ['Run controlled rollout'] })).rejects.toThrow();
+        expect(await readFile(path.join(host.hostHome, 'effects'), 'utf8')).toContain('rollout finished');
+    });
+});
+
+describe('the API controller workflow', () => {
+    it('connects and copies through the shared actions, taken from the workflow\'s own commit', async (context) => {
+        const host = await createGamesHost(context);
+        await runWorkflowSteps(context, {
+            workflow: 'deploy-hetzner-controller.yml',
+            stepNames: ['Configure SSH', 'Copy controller scripts'],
+            expressions: {
+                'secrets.HETZNER_SSH_PRIVATE_KEY': privateKey,
+                'secrets.HETZNER_KNOWN_HOSTS': 'api.example.test ssh-ed25519 fixture',
+                'secrets.HETZNER_HOST': 'api.example.test',
+                'secrets.HETZNER_USER': 'root'
+            },
+            cwd: host.source,
+            environment: host.environment
+        });
+        expect(await readFile(path.join(host.runnerHome, '.ssh/known_hosts'), 'utf8')).toBe('api.example.test ssh-ed25519 fixture\n');
+        expect(await readFile(path.join(host.hostHome, 'ssh-calls'), 'utf8')).toContain('root@api.example.test');
+        expect(await readFile(path.join(host.hostHome, 'rallar-controller/source-marker'), 'utf8')).toBe('side');
+        expect((await stat(path.join(host.hostHome, 'rallar-controller/08-rollout-controller.sh'))).mode & 0o111).not.toBe(0);
+    });
+});
