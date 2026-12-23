@@ -275,9 +275,8 @@ stays a refusal.
    per connection on WS and per peer on RTC, loss and backpressure per carrier (slice 1, section
    6). Inter-arrival jitter per stream is a receiver's figure and is not built yet. Pure update
    functions over settlement observations; only a first attempt's receipt counts as a latency
-   sample. A `hop`, a `subtree`
-   and a `receiver` receipt each time a different path, so a latency estimate is kept per receipt
-   mode and never mixed.
+   sample. A `hop`, a `subtree`, a `receiver` and a `leader` receipt each time a different
+   path, so a latency estimate is kept per receipt mode and never mixed.
 3. **Normalization.** The live stage reads an estimate snapshot and writes the effective figures,
    each with a note that states target and effective value.
 4. **Admission.** The effective figures are recorded with the admitted message, beside the retry
@@ -477,6 +476,10 @@ None blocks the two slices above. Each is put to the maintainer when its slice i
    whether that is wanted, or whether a settlement must name its origin first.
 9. Whether a room's QoS level is per room, or per carrier and set of peers (section 5.1). Asked
    with question 4, before the level model is designed.
+10. What moves an ACK timeout up. Slice 1's latency is censored at the timeout in force: a resend
+    ends sampling, so a path slower than the timeout gives no sample, and the loss that then
+    rises is per carrier, with no mode and no peer. "Timing follows the path" says in its design
+    which signal raises the timeout, and whether a settlement must name more first.
 
 ## 10. Boundaries
 
