@@ -234,6 +234,19 @@ export class BrowserCrdtDocumentPersistence<
         await this.localStore?.removePendingUpdate(this.options.ref, updateId);
     }
 
+    public isPending(updateId: string): boolean {
+        return this.options.pending.has(updateId);
+    }
+
+    /** The server stored the update: it is no longer pending, nor listed as failed for a reason that could pass. */
+    public async settleAcceptedUpdate(updateId: string): Promise<void> {
+        await this.removePendingUpdate(updateId);
+        if (this.options.failed.get(updateId)?.retryable) {
+            this.options.failed.delete(updateId);
+            await this.localStore?.removeFailedPendingUpdate(this.options.ref, updateId);
+        }
+    }
+
     public async close(): Promise<void> {
         await this.localStore?.close();
         this.localStore = undefined;

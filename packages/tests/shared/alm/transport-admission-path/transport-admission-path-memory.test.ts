@@ -26,6 +26,7 @@ describeTransportAdmissionPathContract({
     test: it,
     withSubject: {
         'alm-inbound-admission': (run) => withMemorySubject('contract:inbound:admission', run),
-        'alm-outbound-admission': (run) => withMemorySubject('contract:outbound:admission', run)
+        'alm-outbound-admission': (run) => withMemorySubject('contract:outbound:admission', run),
+        'alm-receipt-record': (run) => withMemorySubject('contract:receipt:record', run)
     }
 });

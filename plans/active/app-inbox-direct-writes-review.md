@@ -1,14 +1,14 @@
 # Database writes outside AppInbox: what exists, how it came to be built, and what is asked
 
-Status: a review ruled on but for the receipt record's own state. All ten questions of section 11 are answered:
+Status: a review ruled on in full; the receipt record's own state was the last (D1232, section 14). All ten questions of section 11 are answered:
 1, 4, 5, 6, 7, 8, 9 and 10 on 2026-11-29, 2 and 3 on 2026-11-28. The receipt record's `open` and
 `end` were left open by question 2's answer. The `end` was measured on 2026-12-22 on a shared machine,
 not the quiet machine the ruling named, and ruled the same day on that measurement: a written
 exception, D1147 (section 12, whose times and rates were measured again and corrected on 2026-12-23).
 The `open`, and the count a cluster notice or a socket opening writes, were measured on 2026-12-23;
 section 13 holds that evidence, and the maintainer ruled on both the same day: written exceptions,
-D1214. The inbound and
-outbound admission stores are recorded as `approved` on the transport admission path in
+D1214. The inbound and outbound admission stores and, since 2026-12-23, the receipt record are
+recorded as `approved` on the transport admission path in
 `docs/app-inbox-direct-write-registry.md`, and its "Exceptions" lists every written
 exception with its state. It answers nothing on the
 maintainer's behalf.
@@ -47,7 +47,8 @@ those of the exception-candidate review of 2026-11-28, not the R-items of the 1.
    tests pin its invariants, a dropped count is counted, and it ends if the write widens, a receipt
    fails from a lost count, or at ALM feature-complete. Its scope ruling, "Yes, cover all three paths
    (Recommended)": an ACK, an outside-audience NACK of a server publication, and the server's own
-   `not-sent` record. The registry holds it as `alm-receipt-record/confirmation-row`, `approved`:
+   `not-sent` record. Its end at ALM feature-complete was removed on 2026-12-23 (D1232). The registry
+   holds it as `alm-receipt-record/confirmation-row`, `approved`:
    every dropped count is counted in the WS server's memory, observer or not, and the admin realtime
    read reports it as `almReceipts.losses.droppedCounts`.
 2. The parked incoming message (R1a), the `admit-message` work row: asked again with an AppInbox
@@ -1797,7 +1798,8 @@ for the `open`, since the write is made only for a recipient the server did not 
 
 The coordinating session put both questions to the maintainer on two cards, shorter than the texts
 above; the cards' words, every option and the answers stand in the registry, in
-`alm-receipt-record/open-head` and in the last ruling of `alm-receipt-record/confirmation-row`.
+`alm-receipt-record/open-head` and in the ruling "Cluster notice and socket opening
+(D1214)" of `alm-receipt-record/confirmation-row`.
 Question 1: "Allow it as an exception (Recommended)". Question 2: "Add both to the exception
 (Recommended)". Both writes write outside AppInbox and stay as they were: no row, path or statement
 was added.
@@ -1818,4 +1820,34 @@ The conditions, built test first on `main` at `d17f12d`, all `[ran]`:
   and is counted in it. No count was lost in either. With the ahead write switched off, the three
   path tests fail, so they would show a loss.
 
-The store's state is still `under-review`: neither answer rules on it.
+Neither answer rules on the store, which stayed `under-review` until section 14's ruling the same
+day.
+
+## 14. The receipt record's own state (2026-12-23, D1232)
+
+With each write on an incoming path ruled, the store `alm-receipt-record` itself still had no ruling.
+Measured against the path's requirements on `main` at `848efa54a`:
+
+- `[ran]` The path's contract test, with the store added: its five cases pass in memory and on
+  PostgreSQL. The PostgreSQL receipt suites passed beside it, 60 tests.
+- `[read]` Requirements 1 to 3 and 5 to 7 hold. The fourth holds at the backend; the record's `count`
+  re-reads after a lost write and answers `repeated` when it finds a row. That hides one real loss:
+  the server's `not-sent` record that loses to an ACK written ahead by a recipient it never sent,
+  which it would otherwise have replaced. No counter shows it. It is older than this ruling and was
+  shown on PostgreSQL; no path of this repository's server was found that reaches it. The receipt
+  ends `timed-out` either way, and only its outside-audience list lacks the recipient. It is not
+  fixed; `plans/backlog.md` keeps the case. The eighth asks for one implementation behind the one port: the
+  record has one, built on memory and PostgreSQL. Nothing builds it on IndexedDB, since no browser
+  runs it, and it was not run there.
+- `[read]` The path's list of what it may carry did not name a receipt's head and confirmation rows.
+- `[read]` A lost count is neither retried nor parked, unlike a lost write of the other two stores
+  (question 3 states it as a limit).
+
+What AppInbox would cost for each write is measured in sections 12 and 13; moving all three together
+was not measured.
+
+The coordinating session asked the maintainer two questions on two cards; their words, every option
+and the answers stand in the registry, in the store's `review` and in the ruling "The end at
+feature-complete (D1232)" of `alm-receipt-record/confirmation-row`. The store's state: "Approve it, second path (Recommended)".
+The end of the count's exception at ALM's feature-complete: "Remove that end (Recommended)". The
+store writes what it wrote before: no row, path or statement changed.

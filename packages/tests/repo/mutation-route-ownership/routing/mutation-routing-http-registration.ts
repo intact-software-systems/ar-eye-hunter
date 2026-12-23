@@ -1,4 +1,4 @@
-import { createMutationBoundaryLexicalValues, type MutationBoundaryLexicalValues } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
+import { getMutationBoundaryLexicalValues, type MutationBoundaryLexicalValues } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
 import { evaluateStaticTruth } from '../execution/mutation-static-semantics.ts';
 import {
     asTypedMutationAstNode,
@@ -263,7 +263,7 @@ function hasExactGroupTranslatorOperation(
     if (helpers.length !== 1) {
         return false;
     }
-    const result = readLiveReturnObject(helpers[0]!, createMutationBoundaryLexicalValues(program));
+    const result = readLiveReturnObject(helpers[0]!, getMutationBoundaryLexicalValues(program));
     return readObjectMemberPath(result, 'type') === `AppInboxType.${expectedType}`;
 }
 

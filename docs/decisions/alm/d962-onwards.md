@@ -2242,7 +2242,7 @@ Record, verbatim from the source:
 ### D1033
 
 - Date: 2026-11-28
-- Status: In force; amended by D1214
+- Status: In force; amended by D1214, D1232
 - Question: Does the confirmation-row exception cover all three paths: an ACK, a recipient's
   outside-audience NACK of a server publication, and the server's own `not-sent` record?
 - Options: as asked, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), entry `alm-receipt-record/confirmation-row`.
@@ -2323,7 +2323,7 @@ Record, verbatim from the source:
 ### D1037
 
 - Date: 2026-11-29
-- Status: In force; amended by D1214
+- Status: In force; amended by D1214, D1232
 - Question: The two confirmation writes entered by a notice from another instance or by a socket
   opening are incoming: are they covered by the confirmation-row exception?
 - Options: as asked, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), entry `alm-receipt-record/confirmation-row`.
@@ -5659,7 +5659,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1117
 
 - Date: 2026-12-18
-- Status: In force; amended by D1138
+- Status: In force; amended by D1138, D1232
 - Question: Readiness plan item 41 (R28): a handler or a batch that holds a work claim past the
   10 s lease has its row run again, and its own outcome is dropped. How should the ALM work loop
   keep the claims it still holds? Seven questions were put, one at a time, and three more after the
@@ -8151,7 +8151,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1138
 
 - Date: 2026-12-22
-- Status: In force; amended by D1146
+- Status: In force; amended by D1146, D1232
 - Other entries: amends D1117 (rulings 8 to 10, the 60 s hold ceiling and the renewal a row's
   end refuses, now let only a claim still running lapse; a finished claim is released at that
   renewal), D1098 (the batch's end still writes one release; a renewal may write one or two before it)
@@ -8846,10 +8846,49 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Design an answer
   first (Recommended)".
 - Reason, as the chosen option gives it: the option's own text above.
-- Code and tests: `docs/rallar-crdt-guide.md` now says which refusals are answered. The behaviour
-  is unchanged: `compute-crdt-mutation-outcome.ts`.
-- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
-  relayed by it.
+- Second question, 2026-12-23, with the tested proposal: "When the server refuses a shared-document
+  edit because the player may not make it, should the page be told? A tested answer is ready. It goes
+  only to the player who sent the edit and says the same whether or not the document exists."
+- Its options, word for word, in the order shown:
+  - "Answer it (Recommended)": "The page lists the edit as failed and tries again at the next sync.
+    An edit that names another account is refused for good. Room edits by outsiders and spectators
+    still show only as pending."
+  - "Answer it, and show room refusals too": "The same, plus a further change so that the document
+    also lists edits the room check refuses. Not built or measured yet."
+  - "Keep it silent": "Nothing changes. An app can't tell a refused edit from a slow one, and edits
+    that name another account stay accepted."
+- Second decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Answer it
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `compute-crdt-mutation-outcome.ts` answers the refusal without the document's
+  metadata, `compute-crdt-outbox-writes.ts` addresses the answer to the sending session, in the
+  AppInbox transaction; `browser-crdt-durable-catch-up.ts` keeps the edit pending and lists it as
+  failed. Tests: `crdt-command-and-outbox-invariants.test.ts`, `crdt-app-inbox-atomicity.test.ts`,
+  `rallar-crdt.test.ts`; recipe `api-v1-crdt-client-scopes-self-registered`.
+- Source: the maintainer's answers of 2026-12-22 and 2026-12-23 to question cards of the coordinating
+  session, relayed by it.
+
+### D1185
+
+- Date: 2026-12-22
+- Status: In force
+- Question: may a shared-document edit name an account other than its sender in its own text? (A
+  summary, not a card's own words.)
+- Options: not recorded.
+- Decision: the coordinating session, 2026-12-22, under the maintainer's delegation: "refuse an edit
+  whose body names someone other than the authenticated sender, room and app documents, undo/redo's
+  second name included", built together with the answer of D1182. The maintainer's second answer in
+  D1182 covers it: "An edit that names another account is refused for good."
+- Reason: not recorded.
+- Rulings while building it: the refusal is `invalid-update`, which is final, because sending the
+  same edit again can't succeed. An edit may leave its author out. The page now names the signed-in
+  client id in an undo or redo; it named its replica id before, so an undo or redo of a page loaded
+  before the change is refused until that page reloads.
+- Limits: updates that pages send each other over RTC do not pass the server, and a name inside an
+  encrypted edit is not visible to it.
+- Code and tests: `compute-crdt-mutation.ts`; `crdt-command-and-outbox-invariants.test.ts`; recipe
+  `api-v1-crdt-room-self-registered`.
+- Source: a message of the coordinating session, 2026-12-22.
 
 ### D1143
 
@@ -9166,7 +9205,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1147
 
 - Date: 2026-12-22
-- Status: In force
+- Status: In force; amended by D1232
 - Other entries: D831 (the ruling "Measure first, then decide (Recommended)" this one follows),
   D770 and D779 (the earlier record of the receipt record's direct writes; D770's `end` is ruled
   here, its `open` is not).
@@ -9414,7 +9453,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1214
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; amended by D1232
 - Other entries: amends D770, D779, D830 (the `open`, put off there, is ruled here), D833, D1033 and D1037 (the count
   on a cluster notice and on a socket opening joins the confirmation row's exception); supersedes D835, which said what
   followed for the `open` until a ruling.
@@ -9422,7 +9461,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   `open` stay a direct write on its two incoming paths, and may its count be written directly on the two paths that had
   no ruling, a notice from another server and a socket opening?
 - Options: as asked, word for word, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md),
-  entry `alm-receipt-record/open-head` and the last ruling of entry `alm-receipt-record/confirmation-row`.
+  entry `alm-receipt-record/open-head` and the ruling "Cluster notice and socket opening (D1214)" of entry
+  `alm-receipt-record/confirmation-row`.
 - Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Allow it as an exception (Recommended)",
   then "Add both to the exception (Recommended)". Worded by the implementing session, not said by the maintainer: both
   writes stay as they were, outside AppInbox, under a store that stays `under-review`. A failed `open` and a failed
@@ -9445,6 +9485,39 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/shared-server/integration/postgres/ws-receipt-record-cluster.test.ts`.
 - Source: the maintainer's answers of 2026-12-23 to two question cards of the coordinating session, relayed by it. The
   evidence is section 13 of `plans/active/app-inbox-direct-writes-review.md`. The id was given by the coordinating
+  session.
+
+### D1232
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: amends D770 and D779 (the store itself is ruled here), D833, D1033, D1037 and D1214 (the count's
+  exception no longer ends when ALM is feature-complete), and D846, D1117, D1138, D1147 and D1214 (the store they leave
+  `under-review` is `approved`).
+- Question: two, asked the same day on two cards, each as "This writes outside AppInbox": what should the state of the
+  store `alm-receipt-record` be, and, now that it is approved, should the confirmation row's approval still end when ALM
+  is declared feature-complete?
+- Options: as asked, word for word, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md),
+  the `review` of entry `alm-receipt-record` and the ruling "The end at feature-complete (D1232)" of entry
+  `alm-receipt-record/confirmation-row`.
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Approve it, second path (Recommended)",
+  then "Remove that end (Recommended)". Worded by the implementing session, not said by the maintainer: the store is on
+  the transport admission path beside the inbound and outbound admission stores, for the rows and paths its registry
+  entry lists. Its three exceptions stay with their conditions. No production code and no write changed.
+- What the approval brings with it: the path's rule text names a receipt's head and confirmation rows, the contract test
+  runs for the store in memory and on PostgreSQL, and the registry lists where the store departs from AppInbox's rules,
+  each by an answer the maintainer had already given: a lost count is not retried (D834), the ended work row comes before
+  the terminal receipt's outbox row, and results are answered from stored rows. The rule text also says, in the
+  implementing session's words, that the path allows that second intermediate row, that the lost count is the receipt
+  record's alone, and that this store is built on memory and PostgreSQL only, not on IndexedDB.
+- Reason, as the chosen options give it: the options' own text, in the registry.
+- Code and tests:
+  `packages/shared/alm/receipt-record/al-receipt-record.ts`,
+  `packages/tests/shared/alm/transport-admission-path/transport-admission-path-contract.ts`,
+  `packages/tests/shared-server/integration/postgres/transport-admission-path-contract.test.ts`,
+  `packages/tests/repo/direct-write-check/direct-write-registry.test.ts`.
+- Source: the maintainer's answers of 2026-12-23 to two question cards of the coordinating session, relayed by it. The
+  evidence is section 14 of `plans/active/app-inbox-direct-writes-review.md`. The id was given by the coordinating
   session.
 
 ### D1158

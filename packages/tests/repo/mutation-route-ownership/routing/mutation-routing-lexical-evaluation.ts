@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-import { createMutationBoundaryLexicalValues, type MutationBoundaryLexicalValues } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
+import { getMutationBoundaryLexicalValues, type MutationBoundaryLexicalValues } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
 import {
     asMutationAstNode,
     asMutationAstNodes,
@@ -200,7 +200,7 @@ function evaluateExport(
     parent: RoutingLexicalEvaluationContext,
     resolving: Set<string>
 ): RegistrationTypeCollection {
-    const lexical = createMutationBoundaryLexicalValues(program);
+    const lexical = getMutationBoundaryLexicalValues(program);
     const context = { ...parent, program, filePath, lexical };
     const identifier = findExportIdentifier(program, name);
     const local = identifier
