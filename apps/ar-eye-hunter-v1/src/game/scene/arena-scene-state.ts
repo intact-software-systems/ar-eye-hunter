@@ -1,10 +1,12 @@
 import type { ArenaEvent, ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import { type ArenaSimulationState } from '@ar-eye-hunter/arena-contracts.ts';
+import { finishArenaMatchWithDeparted } from '@ar-eye-hunter/arena-match.ts';
 import {
     applyArenaEvent,
     hydrateArenaSnapshot,
     stepArenaDirectorState
 } from '@ar-eye-hunter/simulation.ts';
+import { ArenaDepartedPlayers } from './arena-departed-players.ts';
 
 export namespace ArenaSceneState {
     /** Synchronously commits only against the exact current predecessor; false has no publication effects. */
@@ -31,6 +33,7 @@ export class ArenaSceneState {
     private published: ArenaSnapshot | undefined;
     private authority: ArenaSceneState.Authority | undefined;
     private readonly representedEvents = new Set<string>();
+    private readonly departedPlayers = new ArenaDepartedPlayers();
 
     constructor(initial: ArenaSimulationState) {
         this.initial = initial;
@@ -89,8 +92,16 @@ export class ArenaSceneState {
     }
 
     advance(nowEpochMs: number): void {
+        if (this.observed) {
+            this.departedPlayers.observe(this.observed.players, nowEpochMs);
+        }
         if (this.authority?.roomId === undefined || this.canPublish(nowEpochMs)) {
-            this.simulation = stepArenaDirectorState(this.simulation, nowEpochMs);
+            const finished = finishArenaMatchWithDeparted(
+                this.simulation,
+                this.departedPlayers.getDeparted(),
+                nowEpochMs
+            );
+            this.simulation = stepArenaDirectorState(finished, nowEpochMs);
         }
     }
 

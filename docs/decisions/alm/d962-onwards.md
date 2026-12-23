@@ -10149,16 +10149,48 @@ Card G, a dead tab's message, asked on its own after the six:
   player returns. Points scored on the new page before it learns of the match are lost if it
   reloads again within those seconds. A kill or death that the director accepts between the reload
   and the page's first statement of its totals is lost. A player whose page is still loading when
-  the match ends is not in the director's arena, and the standings give a player who is not there
-  0. A page that never saw its match end keeps the entry, and the player counts on from it when
-  they next enter that room in the same session. That gives a wrong result in one case, found in
-  review and not seen in a browser: every page that held the arena is gone, a director without it
-  starts a new match, and the player comes back only after that start. The new match has no start
-  values for them, so the old points count in it. A rematch is safe, as it leaves out a player it
-  did not measure. If a duplicated tab earns points and the player goes back to the first tab, the
-  first tab's total counts.
+  the match ends is not in the director's arena; D1245 keeps their score. A page that never saw its
+  match end keeps the entry, and the player counts on from it when they next enter that room in the
+  same session. That gives a wrong result in one case, found in review and not seen in a browser:
+  every page that held the arena is gone, a director without it starts a new match, and the player
+  comes back only after that start. The new match has no start values for them, so the old points
+  count in it. A rematch is safe, as it leaves out a player it did not measure. If a duplicated tab
+  earns points and the player goes back to the first tab, the first tab's total counts.
 - Code and tests: `ArenaMatchTotals` in
   `apps/ar-eye-hunter-v1/src/game/scene/arena-match-totals.ts`, `ArenaRecentTotalsRecorder` in
   `arena-recent-totals-recorder.ts` and `recordLocalTotals` in `arena-scene-step.ts` beside it;
   `packages/tests/ar-eye-hunter-v1/arena-frame-publication.test.ts`.
 - Source: messages of the coordinating session of 2026-12-23.
+
+### D1245
+
+- Date: 2026-12-23
+- Status: In force
+- Question: put to the maintainer by the coordinating session: "AR Eye Hunter: what should happen
+  to the score of a player whose page is reloading when the match ends?" Options: "Keep it for 20 s
+  (Recommended): Every page remembers the score of a removed player for 20 s, and the standings use
+  it if the match ends in that time. No server or message change. It has its own pull request. It
+  also changes a rule: someone who leaves on purpose in the last 20 s keeps their score too, and
+  can win. Not built yet; a change of host is still to be tested."; "Keep it for the whole match:
+  The same, without the 20 s. Simpler, but anyone who leaves at any time in the match keeps their
+  score and can win."; "State it as a limit: Nothing is built. A player who reloads in about the
+  last 10 s of a match usually ends with 0, and the documents say so."
+- Decision: the maintainer, 2026-12-23: "Keep it for 20 s (Recommended)".
+- Measured before, in browser runs on one machine: a guest with 191 points who reloaded 2.5 to 7 s
+  before the end got 0 in 7 of 7 runs, about 10 s before it in 2 of 8, and 9 to 13 s before it
+  under load in 4 of 4. The director's arena held the player again 6.5 to 14.2 s after the reload.
+- How: the scene of every page remembers how the room's arena last held each player who left it,
+  and when it saw them gone. The director's scene ends the match with the scores of those it saw
+  gone at most 20 s before the end, unless they are back. They count as players who are present do,
+  so their start values apply. They stay out of the arena. The other pages take the director's
+  standings as before.
+- Reason: every page sees a player leave, so the page that takes over from a director holds the
+  score too, and nothing is added to a message, the arena's shared data or the server.
+- Known limits: the arena cannot tell a reload from a player who left on purpose. A director that
+  joined, or loaded its own page, after the player left does not know the score, and the player
+  gets 0. A page that takes over holds the score the last director's snapshot gave it.
+- Code and tests: `finishArenaMatchWithDeparted` in `packages/ar-eye-hunter/arena-match.ts`,
+  `ArenaDepartedPlayers` in `apps/ar-eye-hunter-v1/src/game/scene/arena-departed-players.ts` and
+  `ArenaSceneState` in `arena-scene-state.ts` beside it;
+  `packages/tests/ar-eye-hunter-v1/arena-departed-player-score.test.ts`.
+- Source: the coordinating session's message of 2026-12-23 with the maintainer's answer.
