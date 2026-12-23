@@ -8334,8 +8334,16 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Who counts as away: a player whose own connection was interrupted, and a host that was replaced. This
   is narrower than "has to catch up" (D1201), which also covers a player whose host went back to the last
   confirmed moment. Such a player keeps a confirmed round start; with the wider rule it could lose it.
-- Cost: the old round leaves the returning page without its own ending; the player who took over saw
-  "Round interrupted" for it.
+- What "later than the one it knew" means in the code: later than the host whose checkpoint the page last
+  confirmed. A page that already follows the new host, but still holds a checkpoint of the old one, joins
+  the new host's lobby too.
+- Costs:
+  - The old round leaves the returning page without its own ending; the player who took over saw "Round
+    interrupted" for it.
+  - A round start that some players confirmed and the new host missed is lost if a player who was away
+    accepts the new host's lobby before its recovery report arrives. Before, that report could bring the
+    new host to the start. Everyone is then in the lobby and gets ready again; no played time is lost.
+    Shown on the checkpoint state machine, not measured in a browser.
 - Code and tests: `apps/grumpy-town/src/match/agreement/checkpoint-policy.ts`,
   `apps/grumpy-town/src/match/agreement/match-checkpoints.ts`,
   `apps/grumpy-town/src/match/realtime/resolve-town-frame-match-id.ts`,

@@ -179,10 +179,36 @@ describe('a host returning after the other player opened a new lobby', () => {
         expect(host.getState().committed?.state).toMatchObject({ phase: 'lobby', matchId: lobby.matchId });
     });
 
-    it('refuses a new round that has already started', () => {
+    it('lets a guest who was away join the lobby of the player who took over', () => {
+        const carol = { id: 'carol', sessionId: 'carol-session', displayName: 'Carol' };
+        const members = [alice, bob, carol];
+        const guest = new TownMatchCheckpoints({ ...firstHost, members }, 'carol-session');
+        const confirmed = toCheckpoint(1, 2, { ...createTownMatch('round', members).right!, phase: 'playing', tick: 108 });
+        guest.propose(confirmed, 'alice-session');
+        for (const member of members) {
+            guest.acknowledge(confirmed, member.sessionId);
+        }
+        guest.commit(confirmed, 'alice-session');
+        guest.interruptTransport();
+        guest.changeAuthority({ ...takeover, members: [bob, carol] });
+        const opened = toCheckpoint(2, 9, createTownMatch('next', [bob, carol]).right!);
+        expect(resolveTownFrameMatchId(toProposalFrame(opened), guest.getState())).toBeUndefined();
+        expect(guest.propose(opened, 'bob-session').right).toBe(true);
+    });
+
+    it('does not drop its round for a lobby of its own when it is appointed again', () => {
         const { host } = loseLastConfirmation(toPlaying(108));
         host.changeAuthority(takeover);
-        const started = toCheckpoint(2, 9, { ...toPlaying(5), matchId: 'next' });
+        host.changeAuthority({ epoch: 3, sessionId: 'alice-session', members: [alice, bob] });
+        expect(host.propose(toCheckpoint(3, 9, nextLobby), 'alice-session').left).toContain('fresh lobby');
+    });
+
+    it.each(['countdown', 'playing'] as const)('refuses a new round that is already in its %s', (phase) => {
+        const { host } = loseLastConfirmation(toPlaying(108));
+        host.changeAuthority(takeover);
+        host.recover('alice-session', toCheckpoint(1, 2, toPlaying(108)), true);
+        host.recover('bob-session', toCheckpoint(1, 2, toPlaying(108)), true);
+        const started = toCheckpoint(2, 9, { ...toPlaying(5), matchId: 'next', phase });
         expect(host.propose(started, 'bob-session').left).toContain('fresh lobby');
     });
 
