@@ -30,6 +30,11 @@
     "fixedByPullRequest": 882
   },
   {
+    "key": "rtc-with-ws-fallback/two-agent/edge-order-reload",
+    "cause": "Seen on main at a5148bdd0, run 51336451332. A race in the lane's own wait, not in the product, read from the run's events: after its reload the sender waits for the room head it must have applied (sender-reload-head-applied, 30 s), and that wait reads only the events after the cell's first command on the page. The reloaded page applied exactly that head 2.5 s after the reload, 0.7 s before the wait began and before the page's first command of the cell, so the wait could not see it, and the room did not change again. The link was up 2.6 s after the reload. Sixteen such waits in four green runs all passed, one of them (run 51320663724, this cell) by two events. The choice is historyFrom 'cell' in toResettleHead (cell/to-alm-cell-resettled-rest.ts), which every carrier's re-settle uses. How often the race is lost is not measured.",
+    "fixedByPullRequest": null
+  },
+  {
     "key": "rtc/four-role/subscription-ordered-entry",
     "cause": "The shared publish loop re-sent an ordered publication after 3 s. Each retry minted a further sequence on the track and left the abandoned attempt to a timer's retransmission, which the no-repair wait counted as a repair; over rtc and the fallback carrier the loops also failed to converge, because acknowledgements were admitted after the 3 s observe and each retry added load to the slow lane. Ordered publications are now published once, the wait asserts that no receiver asked a producer for a repair, and only the unordered readiness probes still retry, each attempt observing for 15 s.",
     "fixedByPullRequest": 882
