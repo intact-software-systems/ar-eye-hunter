@@ -4560,6 +4560,21 @@ moved or changed test.
       }
     },
     {
+      "id": "rtc-topology-dead-link-plan-count-bound",
+      "domain": "RTC topology planning cost",
+      "owner": "Rallar server maintainers",
+      "summary": "Planning a room in which every player is reported makes a number of layouts that grows with the logarithm of the reported players, not with their number.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/planning/dead-link/compute-topology-plan-with-dead-links.test.ts#is planned a few times only, however many players are reported",
+      "coverageRelation": "The test plans a mesh of 200 players with three reports each through the real planning authority, checks that the layout is valid, and counts the layouts that RtcTopologyPlanner.plan made.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "RtcTopologyPlanner.plan, the entry of every full layout calculation",
+        "observableEffect": "Each call calculates a whole layout and blocks the server process for that time; one call for each reported player took minutes for 200 players.",
+        "requiredConstraint": "At most the logarithm to base two of the reported players, rounded up, plus two layouts for one planning request.",
+        "failureRationale": "The resulting layout is valid in either case, and a time limit would depend on the machine; only the count shows that the work is bounded."
+      }
+    },
+    {
       "id": "rtc-topology-incomparable-work-no-transaction-or-commit-observation",
       "domain": "RTC topology queue conflict boundary",
       "owner": "Rallar server maintainers",
@@ -12322,6 +12337,17 @@ moved or changed test.
       "owner": "Shared Test maintainers",
       "rationale": "An error result or missing session record does not independently prove that the page destruction effect was absent.",
       "semanticCoverage": "packages/tests/shared-test/rallar-bb-test-agent-reload.test.ts#refuses an unowned reload continuation before replacing the page"
+    },
+    {
+      "id": "test-structure-coupling-19ccabf678756fc3",
+      "path": "packages/tests/shared-server/rallar-system/topology/planning/dead-link/compute-topology-plan-with-dead-links.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "rtc-topology-dead-link-plan-count-bound",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar server maintainers",
+      "rationale": "The upper bound on RtcTopologyPlanner.plan calls is the requirement itself: the returned layout is valid too when a layout is calculated for every reported player, and a clock would measure the machine.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/planning/dead-link/compute-topology-plan-with-dead-links.test.ts#is planned a few times only, however many players are reported"
     },
     {
       "id": "test-structure-coupling-55b5e9afd2e8d707",
