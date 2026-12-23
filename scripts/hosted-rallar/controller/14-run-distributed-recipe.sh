@@ -316,15 +316,27 @@ control_post_json_to_file() {
 
 # A recorder that fails leaves the run's result alone: it is started beside the run, and its exit code is only logged.
 api_host_recorder_pid=""
+api_host_record_file=""
 start_api_host_recorder() {
-	"${SCRIPT_DIR}/19-record-api-host-figures.sh" --record "${run_artifact_dir}/api-host-figures.json" &
+	api_host_record_file="${run_artifact_dir}/api-host-figures.json"
+	# In a session of its own: `timeout` around this script signals the whole process group, and the recorder then still
+	# finishes its record.
+	setsid "${SCRIPT_DIR}/19-record-api-host-figures.sh" --record "${api_host_record_file}" &
 	api_host_recorder_pid=$!
 }
 
 stop_api_host_recorder() {
+	local exit_code=0
 	kill -TERM "${api_host_recorder_pid}" 2>/dev/null || true
-	wait "${api_host_recorder_pid}" ||
-		echo "The api host figures were not recorded: the recorder exited with code $?." >&2
+	wait "${api_host_recorder_pid}" || exit_code=$?
+	if [[ "${exit_code}" == 0 ]]; then
+		return
+	fi
+	if [[ -f "${api_host_record_file}" ]]; then
+		echo "The api host figures end before the run did: the recorder exited with code ${exit_code}." >&2
+	else
+		echo "The api host figures were not recorded: the recorder exited with code ${exit_code}." >&2
+	fi
 }
 
 terminal_state() {

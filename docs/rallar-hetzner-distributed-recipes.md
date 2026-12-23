@@ -512,19 +512,35 @@ analysis/publication-workload-figures.json   # the same family, where its eviden
 `14-run-distributed-recipe.sh` starts just before it creates the run and ends once the run's final
 state is known. It states figures only and judges nothing:
 
-| Field                                                         | Meaning                                                                                                                                                                                                                                                                                           |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schemaVersion`                                               | `1`                                                                                                                                                                                                                                                                                               |
-| `startedAtEpochMs`, `endedAtEpochMs`                          | When the recorder started and ended, on the api host's clock, as every time in the file. No end: the recorder was killed, or the file was copied while it ran                                                                                                                                     |
-| `endedBy`                                                     | `run-ended`; `runner-gone`: the runner's script was gone; `output-gone`: nobody read the output any more, as after a lost connection; `sample-limit`: 1,440 samples, two hours; `not-an-api-host`; `null` with no end                                                                             |
-| `sampleIntervalSeconds`                                       | The pause between two samples, 5                                                                                                                                                                                                                                                                  |
-| `replicaMemory.samples[]`                                     | `atEpochMs`, and in `replicas`, by unit name, one reading for each API replica                                                                                                                                                                                                                    |
-| `processId`, `residentKiB`                                    | The unit's main process and its resident memory (`VmRSS`), in KiB. Both `null`: the unit had no process, as while a replica is stopped. Another `processId` than before: the replica was restarted                                                                                                |
-| `storeRows.before`, `storeRows.after`                         | `atEpochMs`, and the counts the `inspect` action prints, by the same query: `totalRows` of `runtime_state_store`, its `authUserRows` and its `groupRows`. No other table is counted, the message queue's included. `before` is taken as the run is created, when its agents are already connected |
-| `notRecorded`, in place of a reading, of a count or of memory | The figure could not be read; the text says why                                                                                                                                                                                                                                                   |
+| Field                                                         | Meaning                                                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `schemaVersion`                                               | `1`                                                                                                                                                                                                                                                                                  |
+| `startedAtEpochMs`, `endedAtEpochMs`                          | When the recorder started and ended, on the api host's clock, as every time in the file. No end: the recorder was killed, or the file was copied while it ran                                                                                                                        |
+| `endedBy`                                                     | `run-ended`; `runner-gone`: the runner's script was gone; `output-gone`: nobody read the output any more, as after a lost connection; `sample-limit`: 1,440 samples, two hours; `not-an-api-host`; `null` with no end                                                                |
+| `sampleIntervalSeconds`                                       | The pause between two samples, 5                                                                                                                                                                                                                                                     |
+| `replicaMemory.samples[]`                                     | `atEpochMs`, and in `replicas`, by unit name, one reading for each API replica                                                                                                                                                                                                       |
+| `processId`, `residentKiB`                                    | The unit's main process and its resident memory (`VmRSS`), in KiB. Both `null`: the unit had no process, as while a replica is stopped. Another `processId` than before: the replica was restarted                                                                                   |
+| `storeRows.before`, `storeRows.after`                         | `atEpochMs`, and the rows of one moment: `tableRows`, by table name (below), and `authUserRows` and `groupRows`, the parts of `runtime_state_store` the `inspect` action prints under the same names. `before` is taken as the run is created, when its agents are already connected |
+| `notRecorded`, in place of a reading, of a count or of memory | The figure could not be read; the text says why                                                                                                                                                                                                                                      |
 
-A recorder that fails never fails the run. When it cannot write the file, the run's log says "The api
-host figures were not recorded".
+`tableRows` counts the tables a run adds rows to and leaves them in, so that two runs can be compared at a
+similar store size: `runtime_state_store`, `resource_inbox` (the inbox and every outbox, the ALM work rows
+included), `resource_inbox_results`, `client_state_events`, `group_state_events` and
+`rtc_topology_delivery_log`. Not counted: the topology streams and replay cursors, whose number follows the API
+processes and not the run, and the app data and CRDT tables, which no checked-in Hetzner manifest writes.
+
+A count that was cut off has a `notRecorded` that begins "the row count was cut off" and names the limit:
+2 s of waiting for a lock (another session holds a table, as a migration does), 4 s in the database server
+(the store is too large or too slow to count), or 5 s without any answer. The first two limits are the
+database server's own, so no query of the recorder is left there after it. Compare such a run with no other
+by store size. A run that ends during the first count is not counted again, and its `after` says so.
+
+The run waits for the recorder at its end: well under a second as a rule, about 9 s at worst, when neither
+systemd nor the database server answers.
+
+A recorder that fails never fails the run. The run's log says "The api host figures were not recorded" when
+there is no file, and "The api host figures end before the run did" when the file could not be written any
+more, as on a full disk; it then holds the figures up to that moment, with no end.
 
 When the control server rejects the create request, the runner never gets a
 distributed run: the folder holds `control-post-create-error.json` (the response

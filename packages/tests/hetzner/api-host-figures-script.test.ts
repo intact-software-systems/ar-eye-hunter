@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -12,9 +12,21 @@ const recorderScriptPath = path.join(controllerDirectory, '19-record-api-host-fi
 const recipeScriptPath = path.join(controllerDirectory, '14-run-distributed-recipe.sh');
 const units = ['rallar-api-v1.service', 'rallar-api-v1-2.service', 'rallar-api-v1-3.service'] as const;
 const secret = 'never-record-this';
+const neverAnswers = 'exec sleep 300';
+/** The tables other than runtime_state_store that a run adds rows to, with the stub store's counts. */
+const queueAndEventRows = {
+    resource_inbox: 70,
+    resource_inbox_results: 30,
+    client_state_events: 12,
+    group_state_events: 9,
+    rtc_topology_delivery_log: 5
+};
 
 // Every launch gives the recorder a parent of its own, as the recipe script is on the host, and notes both process ids.
 const launchRecorder = 'echo "$$" >"${OWNED_DIRECTORY}/runner.pid"; bash "$@" & echo "$!" >"${OWNED_DIRECTORY}/recorder.pid"; wait "$!"';
+const launchRecipe = 'exec bash "$@"';
+// The recipe script under `timeout`, whose TERM goes to its whole process group.
+const launchRecipeUnderTimeout = 'echo "$$" >"${OWNED_DIRECTORY}/runner.pid"; exec timeout 60 bash "$@"';
 // The recorder's output is a pipe whose reader has already left, as a dropped SSH session's is.
 const launchRecorderWithoutReader = `exec > >(:) 2>&1; wait "$!"; ${launchRecorder}`;
 
@@ -32,7 +44,7 @@ interface ReplicaReading {
 
 interface StoreRows {
     readonly atEpochMs?: number;
-    readonly totalRows?: number;
+    readonly tableRows?: Readonly<Record<string, number>>;
     readonly authUserRows?: number;
     readonly groupRows?: number;
     readonly notRecorded?: string;
@@ -57,8 +69,9 @@ interface RunnerSummary {
 }
 
 /**
- * Stub `systemctl` answers a unit's MainPID from a file the test writes, with the id of a live process or 0 for a stopped
- * unit, so the memory is a real process's. Stub `runuser` answers the row count query with one row more each time.
+ * Stub `systemctl` answers each unit's MainPID, blank lines between them, from a file the test writes, with the id of a
+ * live process or 0 for a stopped unit, so the memory is a real process's. Stub `runuser` answers the row count query
+ * with one row of runtime_state_store more each time, beside the notice psql gives in a directory it cannot read.
  */
 async function createHostFixture(context: TestContext): Promise<HostFixture> {
     const directory = await mkdtemp(path.join(tmpdir(), 'rallar-api-host-figures-'));
@@ -66,11 +79,14 @@ async function createHostFixture(context: TestContext): Promise<HostFixture> {
     const binDirectory = path.join(directory, 'bin');
     await mkdir(binDirectory);
     const stubs = {
-        systemctl: 'cat "${OWNED_DIRECTORY}/${@: -1}.pid"',
+        systemctl: 'for unit; do [[ "${unit}" != *.service ]] || { cat "${OWNED_DIRECTORY}/${unit}.pid"; echo; }; done',
         runuser: [
             'echo row >>"${OWNED_DIRECTORY}/reads"',
-            'printf \'{"databaseOid":1,"roleOid":2,"runtimeStateTableOid":3,"totalRows":%s,"authUserRows":4,"groupRows":2,"migrations":[],"secret":"%s"}\\n\' ' +
-            `"$((100 + $(wc -l <"\${OWNED_DIRECTORY}/reads")))" "${secret}"`
+            'printf %s "${PGOPTIONS:-}" >"${OWNED_DIRECTORY}/session-options"',
+            'echo "could not change directory to \\"/root\\": Permission denied" >&2',
+            `queue_and_event_rows='${JSON.stringify(queueAndEventRows)}'`,
+            'printf \'{"tableRows":{"runtime_state_store":%s,%s,"authUserRows":4,"groupRows":2,"secret":"%s"}\\n\' ' +
+            `"$((100 + $(wc -l <"\${OWNED_DIRECTORY}/reads")))" "\${queue_and_event_rows:1}" "${secret}"`
         ].join('\n'),
         id: 'echo 0',
         curl: controlServerStub
@@ -123,6 +139,11 @@ async function runRecorder(context: TestContext, fixture: HostFixture, launch: s
     });
 }
 
+async function waitForFirstCount(fixture: HostFixture): Promise<void> {
+    await expect.poll(async () => await readFile(path.join(fixture.directory, 'reads'), 'utf8').catch(() => ''), { timeout: 10_000 })
+        .not.toBe('');
+}
+
 async function readFigures(fixture: HostFixture): Promise<HostFigures> {
     return JSON.parse(await readFile(fixture.recordPath, 'utf8'));
 }
@@ -135,8 +156,12 @@ async function waitForReading(fixture: HostFixture, unit: string, reading: Repli
     ).toEqual(reading);
 }
 
-async function signalProcess(fixture: HostFixture, owner: 'runner' | 'recorder', signal: NodeJS.Signals): Promise<void> {
+async function signalProcess(fixture: HostFixture, owner: 'runner' | 'recorder', signal: NodeJS.Signals | 0): Promise<void> {
     process.kill(Number(await readFile(path.join(fixture.directory, `${owner}.pid`), 'utf8')), signal);
+}
+
+async function waitForRunnerEnd(fixture: HostFixture): Promise<void> {
+    await expect.poll(async () => await signalProcess(fixture, 'runner', 0).then(() => 'running', () => 'ended'), { timeout: 10_000 }).toBe('ended');
 }
 
 function toLiveReading(processId: number): ReplicaReading {
@@ -163,8 +188,8 @@ describe('Hetzner api host figures recorder', { timeout: 30_000 }, () => {
             endedBy: 'run-ended',
             sampleIntervalSeconds: 1,
             storeRows: {
-                before: { totalRows: 101, authUserRows: 4, groupRows: 2 },
-                after: { totalRows: 102, authUserRows: 4, groupRows: 2 }
+                before: { tableRows: { runtime_state_store: 101, ...queueAndEventRows }, authUserRows: 4, groupRows: 2 },
+                after: { tableRows: { runtime_state_store: 102, ...queueAndEventRows }, authUserRows: 4, groupRows: 2 }
             }
         });
         const samples = figures.replicaMemory.samples ?? [];
@@ -181,6 +206,8 @@ describe('Hetzner api host figures recorder', { timeout: 30_000 }, () => {
         ];
         expect(times).toEqual(times.toSorted((left, right) => Number(left) - Number(right)));
         expect(`${stdout}${stderr}${await readFile(fixture.recordPath, 'utf8')}`).not.toContain(secret);
+        // The database server ends the count itself: it goes on with a query whose client is gone.
+        expect(await readFile(path.join(fixture.directory, 'session-options'), 'utf8')).toMatch(/statement_timeout=\d+s .*lock_timeout=\d+s/u);
     });
 
     it('ends by itself when the script that started it is killed, with a whole record', async (context) => {
@@ -192,7 +219,7 @@ describe('Hetzner api host figures recorder', { timeout: 30_000 }, () => {
 
         // The run settles once the recorder has closed the output it shares with the killed script.
         await expect(run).rejects.toMatchObject({ signal: 'SIGKILL' });
-        expect(await readFigures(fixture)).toMatchObject({ endedBy: 'runner-gone', storeRows: { after: { totalRows: 102 } } });
+        expect(await readFigures(fixture)).toMatchObject({ endedBy: 'runner-gone', storeRows: { after: { tableRows: { runtime_state_store: 102 } } } });
     });
 
     it('ends by itself when nobody reads its output any more, as after a lost connection', async (context) => {
@@ -200,7 +227,7 @@ describe('Hetzner api host figures recorder', { timeout: 30_000 }, () => {
 
         await runRecorder(context, fixture, launchRecorderWithoutReader, 'api');
 
-        expect(await readFigures(fixture)).toMatchObject({ endedBy: 'output-gone', storeRows: { after: { totalRows: 102 } } });
+        expect(await readFigures(fixture)).toMatchObject({ endedBy: 'output-gone', storeRows: { after: { tableRows: { runtime_state_store: 102 } } } });
     });
 
     it('says what it could not record and why, and records the rest', async (context) => {
@@ -213,9 +240,57 @@ describe('Hetzner api host figures recorder', { timeout: 30_000 }, () => {
         await signalProcess(fixture, 'recorder', 'SIGTERM');
         await run;
 
-        const unread = { notRecorded: 'the store\'s row counts could not be read (exit code 1)' };
+        const unread = { notRecorded: 'the store\'s row counts could not be read (exit code 8)' };
         expect((await readFigures(fixture)).storeRows).toEqual({ before: unread, after: unread });
         expect(await readFile(fixture.recordPath, 'utf8')).not.toContain(secret);
+    });
+
+    it.for([
+        { refusal: 'echo "ERROR:  55P03" >&2; exit 1', reason: 'the row count was cut off: it waited more than 2 s for a lock on a table' },
+        { refusal: 'echo "ERROR:  57014" >&2; exit 1', reason: 'the row count was cut off: the database server had not finished it after 4 s' },
+        { refusal: 'echo not-counts', reason: 'the store answered without the row counts' }
+    ])('says why no row count was recorded: $reason', async ({ refusal, reason }, context) => {
+        const fixture = await createHostFixture(context);
+        await writeStub(fixture.binDirectory, 'runuser', refusal);
+        const run = runRecorder(context, fixture, launchRecorder, 'api');
+
+        await waitForReading(fixture, units[0], toLiveReading(process.pid));
+        await signalProcess(fixture, 'recorder', 'SIGTERM');
+        await run;
+
+        expect((await readFigures(fixture)).storeRows).toEqual({ before: { notRecorded: reason }, after: { notRecorded: reason } });
+    });
+
+    it('ends within 10 s of the run when neither the store nor systemd answers', async (context) => {
+        const fixture = await createHostFixture(context);
+        await writeStub(fixture.binDirectory, 'systemctl', neverAnswers);
+        await writeStub(fixture.binDirectory, 'runuser', neverAnswers);
+        const run = runRecorder(context, fixture, launchRecorder, 'api');
+
+        await waitForReading(fixture, units[2], { notRecorded: 'systemctl show failed with exit code 124' });
+        const runEndedAtEpochMs = Date.now();
+        await signalProcess(fixture, 'recorder', 'SIGTERM');
+        await run;
+
+        expect(Date.now() - runEndedAtEpochMs).toBeLessThan(10_000);
+        const unread = { notRecorded: 'the row count was cut off: the store gave no answer within 5 s' };
+        expect(await readFigures(fixture)).toMatchObject({ endedBy: 'run-ended', storeRows: { before: unread, after: unread } });
+    });
+
+    it('does not count again when the run ends during the count before it', async (context) => {
+        const fixture = await createHostFixture(context);
+        await writeStub(fixture.binDirectory, 'runuser', `echo row >>"\${OWNED_DIRECTORY}/reads"; ${neverAnswers}`);
+        const run = runRecorder(context, fixture, launchRecorder, 'api');
+
+        await waitForFirstCount(fixture);
+        await signalProcess(fixture, 'recorder', 'SIGTERM');
+        await run;
+
+        expect(await readFigures(fixture)).toMatchObject({
+            endedBy: 'run-ended',
+            replicaMemory: { samples: [] },
+            storeRows: { after: { notRecorded: 'the run ended during the count before it' } }
+        });
     });
 
     it('records nothing on a host of another role, and says so', async (context) => {
@@ -233,13 +308,13 @@ describe('Hetzner api host figures recorder', { timeout: 30_000 }, () => {
 });
 
 describe('Hetzner distributed recipe run with the api host figures recorder', { timeout: 30_000 }, () => {
-    async function runRecipe(context: TestContext, fixture: HostFixture): Promise<OwnedTestProcessOutcome> {
+    async function runRecipe(context: TestContext, fixture: HostFixture, launch: string): Promise<OwnedTestProcessOutcome> {
         const manifestPath = path.join(fixture.directory, 'manifest.json');
         const group = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
         await writeFile(manifestPath, JSON.stringify({ distributedRunId: 'run', controlRunId: 'control', group }));
         return await runOwnedTestProcess(context, {
             executable: 'bash',
-            args: [recipeScriptPath],
+            args: ['-c', launch, 'bash', recipeScriptPath],
             options: {
                 env: {
                     ...toEnvironment(fixture),
@@ -263,7 +338,7 @@ describe('Hetzner distributed recipe run with the api host figures recorder', { 
     it('leaves the record among the run\'s artifacts, ended with the run', async (context) => {
         const fixture = await createHostFixture(context);
         await writeFile(path.join(fixture.directory, 'state'), 'running');
-        const run = runRecipe(context, fixture);
+        const run = runRecipe(context, fixture, launchRecipe);
 
         await waitForReading(fixture, units[0], toLiveReading(process.pid));
         await writeFile(path.join(fixture.directory, 'state'), 'passed');
@@ -272,7 +347,7 @@ describe('Hetzner distributed recipe run with the api host figures recorder', { 
         expect(await readFigures(fixture)).toMatchObject({
             endedBy: 'run-ended',
             sampleIntervalSeconds: 5,
-            storeRows: { before: { totalRows: 101 }, after: { totalRows: 102 } }
+            storeRows: { before: { tableRows: { runtime_state_store: 101 } }, after: { tableRows: { runtime_state_store: 102 } } }
         });
         expect(await readRunnerSummary(fixture)).toMatchObject({ state: 'passed', ok: true });
     });
@@ -281,14 +356,48 @@ describe('Hetzner distributed recipe run with the api host figures recorder', { 
         const fixture = await createHostFixture(context);
         await mkdir(fixture.recordPath);
         await writeFile(path.join(fixture.directory, 'state'), 'running');
-        const run = runRecipe(context, fixture);
+        const run = runRecipe(context, fixture, launchRecipe);
 
-        await expect.poll(async () => await readFile(path.join(fixture.directory, 'reads'), 'utf8').catch(() => ''), { timeout: 10_000 })
-            .not.toBe('');
+        await waitForFirstCount(fixture);
         await writeFile(path.join(fixture.directory, 'state'), 'passed');
         const { stderr } = await run;
 
         expect(await readRunnerSummary(fixture)).toMatchObject({ state: 'passed', ok: true });
         expect(stderr).toContain('The api host figures were not recorded');
+    });
+
+    it('keeps the figures up to a disk that fills up during the run, and logs that they end early', async (context) => {
+        const fixture = await createHostFixture(context);
+        await writeFile(path.join(fixture.directory, 'state'), 'running');
+        const run = runRecipe(context, fixture, launchRecipe);
+
+        await waitForReading(fixture, units[0], toLiveReading(process.pid));
+        await symlink('/dev/full', `${fixture.recordPath}.partial`);
+        await expect.poll(async () => await readdir(path.dirname(fixture.recordPath)), { timeout: 10_000 }).not.toContain('api-host-figures.json.partial');
+        await writeFile(path.join(fixture.directory, 'state'), 'passed');
+        const { stderr } = await run;
+
+        expect(await readRunnerSummary(fixture)).toMatchObject({ state: 'passed', ok: true });
+        expect((await readFigures(fixture)).replicaMemory.samples).not.toEqual([]);
+        expect(stderr).toContain('The api host figures end before the run did');
+    });
+
+    it('leaves a whole record when `timeout` cuts the run off during the first count', async (context) => {
+        const fixture = await createHostFixture(context);
+        const answer = await readFile(path.join(fixture.binDirectory, 'runuser'), 'utf8');
+        await writeStub(fixture.binDirectory, 'runuser', `${answer}\nwhile [[ ! -e "\${OWNED_DIRECTORY}/runner-ended" ]]; do sleep 0.1; done`);
+        await writeFile(path.join(fixture.directory, 'state'), 'running');
+        const run = runRecipe(context, fixture, launchRecipeUnderTimeout);
+
+        await waitForFirstCount(fixture);
+        await signalProcess(fixture, 'runner', 'SIGTERM');
+        await waitForRunnerEnd(fixture);
+        await writeFile(path.join(fixture.directory, 'runner-ended'), '');
+
+        await expect(run).rejects.toMatchObject({ signal: 'SIGTERM' });
+        expect(await readFigures(fixture)).toMatchObject({
+            endedBy: 'runner-gone',
+            storeRows: { before: { tableRows: { runtime_state_store: 101 } }, after: { tableRows: { runtime_state_store: 102 } } }
+        });
     });
 });

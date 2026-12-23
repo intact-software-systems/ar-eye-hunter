@@ -441,7 +441,7 @@ build.
 | Connect time                                         | None found                                                                                  |
 | Browser pairs that could not connect directly        | None found                                                                                  |
 | Regions                                              | A statement only: agents are tagged `github-hosted`                                         |
-| The store's row counts                               | The same file, before and after the run                                                     |
+| The store's row counts                               | The same file, before and after the run: the six tables a run adds rows to (11.5, item 4)   |
 | Send duration, 95th and 99th                         | The recipes' budgets and the run analysis                                                   |
 | ALM per-session counters every 5 s                   | None found: no workflow sets the sampling interval and the family's manifest has no sampler |
 | The same-build pair's band                           | `to-distributed-run-baseline-figures.ts`, local only                                        |
@@ -698,11 +698,14 @@ window.
    the window, the workflow's `always()` restart step, the judge's pass, fail or void.
 4. Built, nothing hosted: `19-record-api-host-figures.sh`, which `14` starts beside every run and ends with it. It leaves
    the memory of each API replica every 5 s and the store's row counts before and after in `api-host-figures.json`, among
-   the run's artifacts; no workflow changed. The counts come from the `inspect` action's own query, so they cover
-   `runtime_state_store` and not the message queue's tables. Ran here with real processes and PostgreSQL 16: about 60 ms
-   of CPU a sample, 1.2 % of one core, without systemd's own answer time; a count over 500,000 rows took 0.1 s. Only a
-   hosted run shows systemd's answers on the api host, the count's time on the real store, and how soon a lost connection
-   is noticed.
+   the run's artifacts; no workflow changed. The counts cover the tables a run adds rows to and leaves them in: the
+   runtime state, the queue (inbox and outboxes) and its results, client and group events, and the topology delivery log.
+   Ran here with real processes and PostgreSQL 16: about 30 ms of CPU a sample, 0.6 % of one core, without systemd's own
+   answer time; the count over 2.2 million rows, 3 GB, took 0.13 s after a vacuum, 1.5 s before one, and 3 s from a cold
+   disk. The database server cuts a count off after 2 s of waiting for a lock or 4 s in all. With a table locked and
+   systemd silent the run waited 2 s for the recorder at its end, where it waited 20 s before (up to 40 s), and no query stayed
+   in the server; 9 s is the worst, with neither answering at all. Only a hosted run shows systemd's answers on the api
+   host, the count's time on the real store, and how soon a lost connection is noticed.
 5. Manifest 25's principal step and topic declaration (3.1).
 6. Built for `dispatch-distributed-recipe.sh`: it prints whether the run WILL, MAY or WILL NOT restart the API, from the
    function the runner itself decides by (`rallar-api-rollout-cause.sh`), and `--dry-run` prints that and the inputs and

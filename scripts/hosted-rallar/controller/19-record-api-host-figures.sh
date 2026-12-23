@@ -12,9 +12,14 @@ DEFAULT_INTERVAL_SECONDS=5
 # Two hours at the default interval: the record stays bounded even under a run that never ends.
 MAX_SAMPLES=1440
 SAMPLES_PER_PROGRESS_LINE=12
-# The run waits for this script at its end, so no command it runs may hang.
-UNIT_READ_TIMEOUT_SECONDS=5
-STORE_READ_TIMEOUT_SECONDS=20
+# The run waits for this script at its end, so no command it runs may hang: at worst for one memory sample and one count,
+# each with a second more when its command ignores TERM.
+UNIT_READ_TIMEOUT_SECONDS=2
+# A database server goes on with a query whose client is gone, so it gets limits of its own, below the client's.
+# 2.2 million rows in six tables, 3 GB, took 3 s from a cold disk and 1.5 s from memory.
+STORE_LOCK_TIMEOUT_SECONDS=2
+STORE_STATEMENT_TIMEOUT_SECONDS=4
+STORE_READ_TIMEOUT_SECONDS=5
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/rallar-controller-role.sh"
@@ -28,7 +33,7 @@ its end, in one JSON file that is whole after every sample. 14-run-distributed-r
 beside the run and ends it with TERM. It also ends by itself when the script that started it is gone,
 when nobody reads its output any more, and after ${MAX_SAMPLES} samples. It reads only: it changes no unit
 and no row. A figure it cannot read is recorded as {"notRecorded": "<reason>"} and exits 0; exit 1
-means the record itself could not be written.
+means the record could not be written, and an earlier whole one stays.
 EOF_USAGE
 }
 
@@ -66,18 +71,10 @@ to_not_recorded() {
 	jq -cn --arg reason "$1" '{notRecorded: $reason}'
 }
 
-# One replica's process id and resident memory now, both null for a unit with no process. Memory alone is null when the
+# One replica's resident memory now. Both figures are null for a unit with no process; memory alone is null when the
 # process ended between the two reads.
 read_replica_memory() {
-	local unit="$1" process_id process_status resident_kib=null
-	process_id="$(timeout --kill-after=1 "${UNIT_READ_TIMEOUT_SECONDS}" systemctl show --property MainPID --value "${unit}" 2>/dev/null)" || {
-		to_not_recorded "systemctl show failed with exit code $?"
-		return
-	}
-	[[ "${process_id}" =~ ^[0-9]+$ ]] || {
-		to_not_recorded "systemctl show gave no process id"
-		return
-	}
+	local process_id="$1" process_status resident_kib=null
 	[[ "${process_id}" != 0 ]] || process_id=null
 	process_status="$(cat "/proc/${process_id}/status" 2>/dev/null)" || true
 	if [[ "${process_status}" =~ VmRSS:[[:space:]]+([0-9]+)\ kB ]]; then
@@ -86,24 +83,62 @@ read_replica_memory() {
 	printf '{"processId":%s,"residentKiB":%s}' "${process_id}" "${resident_kib}"
 }
 
+# One systemctl call for all units: it answers their process ids in the order asked, so the wait for it is one wait.
 read_memory_sample() {
-	local unit replicas=""
+	local index answer exit_code=0 not_recorded="" replicas=""
+	local -a process_ids=()
 	printf '{"atEpochMs":%s,"replicas":{' "$(epoch_ms_now)"
-	for unit in "${RALLAR_ROLE_APP_SERVICES[@]}"; do
-		replicas+="${replicas:+,}\"${unit}\":$(read_replica_memory "${unit}")"
+	answer="$(timeout --kill-after=1 "${UNIT_READ_TIMEOUT_SECONDS}" systemctl show --property MainPID --value "${RALLAR_ROLE_APP_SERVICES[@]}" 2>/dev/null)" || exit_code=$?
+	read -r -d '' -a process_ids <<<"${answer}" || true
+	if [[ "${exit_code}" != 0 ]]; then
+		not_recorded="$(to_not_recorded "systemctl show failed with exit code ${exit_code}")"
+	elif [[ "${#process_ids[@]}" != "${#RALLAR_ROLE_APP_SERVICES[@]}" || "${process_ids[*]}" == *[!0-9\ ]* ]]; then
+		not_recorded="$(to_not_recorded "systemctl show gave no process id for each unit")"
+	fi
+	for index in "${!RALLAR_ROLE_APP_SERVICES[@]}"; do
+		replicas+="${replicas:+,}\"${RALLAR_ROLE_APP_SERVICES[index]}\":${not_recorded:-$(read_replica_memory "${process_ids[index]}")}"
 	done
 	printf '%s}}' "${replicas}"
 }
 
-# The operator inspect's own query, in its read-only transaction.
+# The tables a run adds rows to and leaves them in, all in one statement and so of one moment. The queue table holds the
+# inbox and every outbox. authUserRows and groupRows count what the operator inspect counts under the same names.
+query_store_rows() {
+	PGOPTIONS="-c statement_timeout=${STORE_STATEMENT_TIMEOUT_SECONDS}s -c lock_timeout=${STORE_LOCK_TIMEOUT_SECONDS}s" \
+		timeout --kill-after=1 "${STORE_READ_TIMEOUT_SECONDS}" \
+		runuser -u postgres -- psql --no-psqlrc --quiet -At -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate -d rallar_api_v1 -c "
+BEGIN TRANSACTION READ ONLY;
+SELECT json_build_object(
+  'tableRows', json_build_object(
+    'runtime_state_store', (SELECT count(*) FROM runtime_state_store),
+    'resource_inbox', (SELECT count(*) FROM resource_inbox),
+    'resource_inbox_results', (SELECT count(*) FROM resource_inbox_results),
+    'client_state_events', (SELECT count(*) FROM client_state_events),
+    'group_state_events', (SELECT count(*) FROM group_state_events),
+    'rtc_topology_delivery_log', (SELECT count(*) FROM rtc_topology_delivery_log)),
+  'authUserRows', (SELECT count(*) FROM runtime_state_store WHERE store_namespace = 'auth-users:by-username'),
+  'groupRows', (SELECT count(*) FROM runtime_state_store WHERE store_namespace = 'group-state:groups')
+);
+COMMIT;" 2>&1
+}
+
 read_store_rows() {
-	local at_epoch_ms database
+	local at_epoch_ms answer exit_code=0 rows
 	at_epoch_ms="$(epoch_ms_now)"
-	database="$(timeout --kill-after=1 "${STORE_READ_TIMEOUT_SECONDS}" "${SCRIPT_DIR}/07-status-controller.sh" --inspect-database 2>/dev/null)" || {
-		to_not_recorded "the store's row counts could not be read (exit code $?)"
-		return
-	}
-	jq -c --argjson atEpochMs "${at_epoch_ms}" '{atEpochMs: $atEpochMs, totalRows, authUserRows, groupRows}' <<<"${database}"
+	answer="$(query_store_rows)" || exit_code=$?
+	case "${exit_code}:${answer}" in
+	0:*)
+		# A notice of psql, as about a directory it cannot read, can stand beside the counts.
+		rows="$(jq -cR --argjson atEpochMs "${at_epoch_ms}" \
+			'fromjson? | objects | {atEpochMs: $atEpochMs, tableRows, authUserRows, groupRows} | select(all(.tableRows[]?, .authUserRows, .groupRows; type == "number"))' \
+			<<<"${answer}")" || true
+		printf '%s' "${rows:-$(to_not_recorded "the store answered without the row counts")}"
+		;;
+	*"  55P03"*) to_not_recorded "the row count was cut off: it waited more than ${STORE_LOCK_TIMEOUT_SECONDS} s for a lock on a table" ;;
+	*"  57014"*) to_not_recorded "the row count was cut off: the database server had not finished it after ${STORE_STATEMENT_TIMEOUT_SECONDS} s" ;;
+	124:* | 137:*) to_not_recorded "the row count was cut off: the store gave no answer within ${STORE_READ_TIMEOUT_SECONDS} s" ;;
+	*) to_not_recorded "the store's row counts could not be read (exit code ${exit_code})" ;;
+	esac
 }
 
 # The parent as it is now: it changes when the script that started this one is gone.
@@ -138,6 +173,7 @@ write_record() {
       storeRows: {before: $before, after: $after}
     }' 2>/dev/null >"${record_file}.partial" &&
 		mv -fT -- "${record_file}.partial" "${record_file}" 2>/dev/null || {
+		rm -f -- "${record_file}.partial" 2>/dev/null || true
 		echo "Could not write ${record_file}." >&2 || true
 		exit 1
 	}
@@ -175,11 +211,17 @@ while [[ -z "${ended_by}" ]]; do
 		# script, so it holds no copy of the caller's output.
 		sleep "${interval_seconds}" >/dev/null 2>&1 &
 		pause_pid=$!
-		wait "${pause_pid}" || true
+		# The run can have ended while the sleep was being started, before the trap knew what to end.
+		[[ -n "${ended_by}" ]] || wait "${pause_pid}" || true
 		pause_pid=""
 	fi
 done
 
-rows_after="$(read_store_rows)"
+# A run that ends during the first count waits for that count alone.
+if ((sample_count == 0)); then
+	rows_after="$(to_not_recorded "the run ended during the count before it")"
+else
+	rows_after="$(read_store_rows)"
+fi
 ended_at="$(epoch_ms_now)"
 write_record
