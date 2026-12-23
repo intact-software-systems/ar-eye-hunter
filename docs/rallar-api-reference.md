@@ -3792,10 +3792,12 @@ snapshot's `group`.
 - `failedPendingUpdates()` returns recorded failures, each with
   `failedAtEpochMs`, `retryable` and `reason`: a local persist or send failure
   in `applyLocal` (recorded `retryable: true`, and the update stays pending), a
-  rejected durable append (the server's `retryable`), or an applied update
+  rejected durable append (the server's `retryable`; `true` for
+  `authorization-denied`, and that update stays pending), or an applied update
   whose send the page refused as oversized (`retryable: false`, and the update
   stays pending).
-  Nothing removes an entry, and no later failure of the same update replaces
+  An entry leaves when the server accepts its update. Otherwise nothing removes
+  one, and no later failure of the same update replaces
   an entry listed `retryable: false`.
 - `dependencyBlockedUpdates()` returns updates waiting for missing parents or
   observed IDs.
@@ -3959,7 +3961,8 @@ requests no catch-up; state a strategy to sync. WS is the safest choice. RTC can
 accelerate active peers but does not replace the durable server append log. An
 update leaves `pendingUpdates()` only when a durable append response names it:
 `accepted` or `duplicate` clears it; `rejected` moves it to
-`failedPendingUpdates()` with the server's `reason` and `retryable` flag.
+`failedPendingUpdates()` with the server's `reason` and `retryable` flag,
+except `authorization-denied`, whose update is listed there and stays pending.
 An applied update whose send the page refused as oversized
 ([a refused update](#a-refused-update)) stays pending: the server never sees
 it, so no append response names it. `sync()` requests durable WS catch-up
