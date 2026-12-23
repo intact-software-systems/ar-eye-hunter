@@ -195,6 +195,8 @@ export type CreateRallarBlackBoxBrowserTestRuntimeOptions =
         webSocketFactory?: RallarBlackBoxBrowserWebSocketFactory;
         defaultWsOpenTimeoutMs?: number;
         defaultHttpBodyLimit?: number;
+        /** The page's monotonic clock; omission reads `performance.now()`. */
+        nowMonotonicMs?: () => number;
         readSession?: () => AuthSession | undefined;
         requestId?: () => string;
     }>;

@@ -11,7 +11,10 @@ export interface LoopChildContext {
     readonly index: number;
     readonly iteration: number;
     readonly elapsedMs: number;
-    /** The runtime clock when the child was resolved; `elapsedMs` is derived from this same read. */
+    /**
+     * The runtime clock when the child was resolved, on the API's clock where the loop names a `clockFrom`; `elapsedMs`
+     * is derived from this same read.
+     */
     readonly atEpochMs: number;
     readonly commandIndex: number;
 }

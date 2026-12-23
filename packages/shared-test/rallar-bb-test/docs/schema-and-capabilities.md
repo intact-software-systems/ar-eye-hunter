@@ -1466,9 +1466,34 @@ stamped after it arrived has no age the histogram records: it adds one to `unrec
 never clamped into a bucket, so `ageMs.count + unrecordedSamples` equals `observed`. The reading
 claims nothing and fails no count; a recipe that needs every copy aged asserts `unrecordedSamples`
 itself. The age is taken across two clocks, the sender's and this agent's, so between machines every
-sample also carries their offset, and it covers only the copies that arrived. A `recent` event history
-that evicted a copy has dropped its sample with it. An absence claim asks for no copy: command
-validation refuses `ageFrom` beside `absent: true`.
+sample also carries their offset unless `clockFrom` is named, and it covers only the copies that
+arrived. A `recent` event history that evicted a copy has dropped its sample with it. An absence claim
+asks for no copy: command validation refuses `ageFrom` beside `absent: true`.
+
+`clockFrom`, beside `ageFrom`, is the `commandId` of an earlier `clock.offset` of this agent, for stamps
+that are on the API's clock (a sender's `loop` writes them with its own `clockFrom`). Its `offsetMs` is
+added to each arrival before the age is taken, and `sampleAge` then holds
+`clock: { toleranceMs, zeroedSamples, lowestAgeMs }`. `toleranceMs` is this agent's
+`uncertaintyMs` and 252 ms, the most a sender's can be. An age below zero by no more than that is one the
+offsets cannot tell from 0: it is recorded as 0 and counted in `zeroedSamples`. One further below stays
+unrecorded. `lowestAgeMs` is the lowest age before any was recorded as 0, unrecorded ones included, or
+`null` when no copy held a number. The command fails with `RALLAR_BLACK_BOX_CLOCK_REFERENCE_UNRESOLVED`
+before it waits when no `clock.offset` of that id returned an offset, and command validation refuses
+`clockFrom` without `ageFrom`. A `clockFrom` cannot name a `clock.offset` inside a loop: a loop's child runs
+under an id of its iteration.
+
+`clock.offset` measures this agent's clock against the API's and takes no field of its own: `timeoutMs`
+bounds the whole measurement. It makes eight attempts of at most 1 s each, 100 ms apart, with no session. The
+first reads `GET /api/config` for the identity of the API's clock, and so does each after it until one read
+succeeds; an attempt that knows the identity asks `GET /api/time`. Each answer bounds the offset by its whole
+round trip, and the value is the one of the shortest: `{ reference: 'api-time', offsetMs,
+uncertaintyMs, measuredAtEpochMs }`, the last the agent's own clock at the reading. `offsetMs` is the
+API's clock less the agent's, so a time of the agent plus `offsetMs` is on the API's clock, within
+`uncertaintyMs` either way. An answer whose round trip is over 498 ms, an error answer and an answer of another clock
+identity give no reading. With none at all the command fails with
+`RALLAR_BLACK_BOX_CLOCK_OFFSET_NOT_MEASURED` and no value, its message naming why. An `http.request` of the same route
+could not stand in: no command subtracts one result from another, and one request alone cannot be the
+shortest of several.
 
 `fault.inject` schedules a scripted `drop` for the next `remaining` matching
 frames on the `ws` or `rtc` carrier; `{ delayMs }` and `not-ready` are `ws` only
@@ -2044,7 +2069,12 @@ zero-based position in `commands`), `{loop.elapsedMs}` (milliseconds since the
 loop started) and `{loop.atEpochMs}` (the agent's clock in epoch milliseconds).
 A string that is exactly one placeholder becomes that number; a placeholder
 inside a longer string is written as text. `elapsedMs` and `atEpochMs` come
-from one clock read, taken when the child is resolved. A `wait.timeoutFrom`
+from one clock read, taken when the child is resolved. A loop that names
+`clockFrom`, the `commandId` of an earlier `clock.offset`, writes `atEpochMs` on
+the API's clock instead, by adding that command's `offsetMs`; `elapsedMs`, the
+pacing and every command's own times stay on the agent's. It runs no child and
+fails with `RALLAR_BLACK_BOX_CLOCK_REFERENCE_UNRESOLVED` when no such command
+returned an offset. A `wait.timeoutFrom`
 reference may be keyed by the first four, not by `{loop.atEpochMs}`.
 
 Schema-authoring views and catalog previews should inspect nested child

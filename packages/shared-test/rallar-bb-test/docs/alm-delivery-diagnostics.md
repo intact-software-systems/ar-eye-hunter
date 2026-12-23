@@ -74,9 +74,13 @@ For On, explicitly override the configured value in the same scoped connect:
 
 Explicitly close and reinitialize an active connection before changing its policy. Configure does not
 replace installed recording ports retroactively. Unscoped connections without installed harness ports
-have no applied boolean and cannot certify On or Off. Omission defaults to recording On. Configure
-continues to replace operational options according to its existing semantics; include the boolean in
+have no applied setting and cannot certify On or Off. Omission defaults to recording On. Configure
+continues to replace operational options according to its existing semantics; include the setting in
 later configure commands that need it.
+
+The third value, `"admissions"`, records the inbound rows of kind `admission-outcome`, whatever their
+outcome, and no other ALM row. It is neither On nor Off here: it exists for the publication workload's
+verdict (`alm-publication-workload.md`). Counters read before the setting hold under all three.
 
 ALM recording controls diagnostic evidence only. RTC capture (`rtcCaptureMode`) is independent.
 Delivery, trackers, faults, formation and other diagnostics remain available with recording Off. Full

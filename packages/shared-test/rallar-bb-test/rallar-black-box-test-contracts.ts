@@ -70,6 +70,7 @@ export const RALLAR_BLACK_BOX_TEST_COMMAND_KINDS = [
     'ws.send',
     'ws.close',
     'http.request',
+    'clock.offset',
     'crdt.open',
     'crdt.apply',
     'crdt.read',
@@ -242,6 +243,11 @@ export type RallarBlackBoxTestLoopCommand =
         backoffMultiplier?: number;
         maxCommands?: number;
         thresholds?: RallarBlackBoxTestLoopThresholds;
+        /**
+         * Without it, `{loop.atEpochMs}` is the agent's own clock. With it, the id of an earlier `clock.offset`, whose
+         * offset puts that placeholder on the API's clock; the loop's elapsed time and pacing stay on the agent's.
+         */
+        clockFrom?: string;
     }>;
 
 export interface RallarBlackBoxTestParallelGroup {
@@ -480,6 +486,11 @@ export type RallarBlackBoxTestMessagesReceivedCommand =
          * claim takes none.
          */
         ageFrom?: string;
+        /**
+         * Without it, an age is this agent's clock less the stamp as it stands. With it, beside `ageFrom`, the id of an
+         * earlier `clock.offset`: the stamps are on the API's clock, and each arrival is put on it before the age is taken.
+         */
+        clockFrom?: string;
         windowMs: number;
     }>;
 
@@ -622,6 +633,9 @@ export type RallarBlackBoxTestWsCloseCommand =
         code?: number;
         reason?: string;
     }>;
+
+/** Measures the agent's clock against the API's (`GET /api/time`); `timeoutMs` bounds the whole measurement. */
+export type RallarBlackBoxTestClockOffsetCommand = RallarBlackBoxTestCommandBase<'clock.offset'>;
 
 export type RallarBlackBoxTestHttpRequestCommand =
     & RallarBlackBoxTestCommandBase<'http.request'>
@@ -895,6 +909,7 @@ export type RallarBlackBoxTestCommand =
     | RallarBlackBoxTestWsSendCommand
     | RallarBlackBoxTestWsCloseCommand
     | RallarBlackBoxTestHttpRequestCommand
+    | RallarBlackBoxTestClockOffsetCommand
     | RallarBlackBoxTestCrdtCommand
     | RallarBlackBoxTestDirectorCommand
     | RallarBlackBoxTestFormationCommand

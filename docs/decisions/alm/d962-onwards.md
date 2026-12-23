@@ -8350,6 +8350,219 @@ option texts were the drafted options with their costs. The shortened wording sh
   and a close about 6 s after the cut, where the question says 7 to 9 and about 9.5 s; the limits
   page carries the measured figures.
 
+### D1144
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: for fault 1 on a `live` point, adds a reconnect bound and a void rule to the ruling of 2026-11-27
+  named M2 in the campaign document, which stands for the loss fault; applies the condition of the readiness plan's decision 13 (the rung's go-ahead is asked again
+  "when the workload family runs hosted and the hosted fault step exists") without changing it; settles which of
+  two texts holds for the ruling of 2026-11-27 named M1 in the campaign document.
+- Question: eight questions on ALM 1.0's hosted proof chain (the readiness plan's rows 12, 13, 14 and 17), each put
+  to the maintainer on a question card by the coordinating session and relayed by it, in this order.
+  1. "ALM 1.0's hosted proof chain (rows 12, 13, 14, 17: hosted prerequisites, hosted runs, the fault step and
+     first rung of about 14 hosted runs, measured capacity) is serial and cannot start: row 12 needs a host secret
+     from you to move hosted workers off the API host, and row 14 needs your go-ahead, which you declined on
+     2026-11-27 until the workload family runs hosted. Nothing hosted has run; cost per run is not on record with
+     me. How do you want to proceed on the hosted chain?"
+  2. "Hosted chain (#1233): the first rung cannot be asked yet by decision 13's own condition (the workload family
+     has not run hosted; no script stops one API replica). A hosted run creates no server and runner minutes are
+     unbilled. Ready today are only the two guidance runs of manifests 07 and 09 you approved on 2026-11-13. Shown
+     from scripts and logs: each run restarts the whole production API (about 8 s with no replica up, as every
+     selected main push does) and leaves a topology setting that plans rooms of 16 to 50 sessions as a tree until a
+     clearing rollout (a third restart, or the next selected main push); 100 test users and 2 groups stay in the
+     store. How do you want to proceed?"
+  3. "First rung, the second fault leg (seeded loss): the campaign document's total says it runs on 2 carriers, 4
+     runs, 14 runs in all; your ruling M1 of 2026-11-27, quoted in the same document and in the plan, put `ws` into
+     that leg, which makes 3 carriers, 6 runs, 16 in all. One text is stale. Which holds?"
+  4. "Row 12 says the hosted chain "needs a host secret" to move hosted workers off the API host. Found: the first
+     rung as you ruled it runs its browsers on GitHub-hosted runners and reaches the API host only for a prepare
+     step and an operator poll (a past run's log shows that mode). The secret is needed only for runs whose agents
+     are the Hetzner worker service, and adding it would also require splitting five workflows over two hosts.
+     Should the host secret stay a prerequisite of the rung?"
+  5. "First rung of the hosted chain: which payload size should its messages carry? The rung sends 2 messages a
+     second. The games' real frames, pinned byte for byte by tests: Relic motion 464 bytes (every 33 ms in the
+     game); AR Eye pose 1,867 bytes (20 a second in the game); AR Eye arena snapshot 21,084 bytes for eight players
+     (about once a second). Ran in scratch: the rung's point is accepted with the 464-byte and with the 21,084-byte
+     payload. No game sends pose or motion at 2 a second; the snapshot's rate is the nearest."
+  6. "First rung, topology: how should its 15-agent rooms get their layout? Read in code, none run: a 15-session
+     room is planned as a tree on the API's defaults (tree from 5, mesh from 16). A manifest that carries a
+     topology key forces a full production restart (about 8 s, all three replicas) before every run. Without the
+     key, a run skips the restart only if its server-timing input matches what the last rollout left; and the
+     layout is then whatever the last rollout left (a leftover key from another run would change it). The API has
+     a per-room topology config route the conformance lane already uses, readable and settable by the room owner.
+     Not verified: that the rung's recipe can carry that step and assert a response field."
+  7. "First rung, fault 1 (one API replica stopped for 30 s, over rtc and rtc-with-ws-fallback): which rule judges
+     a run? Read in the texts: the rung's workload sends `live` frames only. Your ruling M2 replaced the 45 s
+     recovery window for `live` with a delivery claim (over rtc, every admitted frame arrives, once) and kept the
+     45 s rule for receipted workloads; it was worded for the loss fault. As written, a fault-1 run then passes
+     with no time by which a dropped session must be back, and passes trivially if no session sat on the stopped
+     replica (about 5 of 15 land on each by chance). Not verified: what a stopped replica does to a room's RTC
+     traffic at all; only the hosted run shows it."
+  8. Correcting 5: "A correction to a card I showed you: you picked "Pose, 1,867 bytes" for the first rung on the
+     statement that the three sizes are "pinned byte for byte by tests". For 1,867 that was false. It is the
+     per-pose event AR Eye's director sent until #1078; the game no longer builds it, and no test pins it (it
+     survives as one literal in a browser spec). What AR Eye sends today, pinned by tests: the lane pose, 1,524
+     bytes; the director's pose frame for six players, 7,137 bytes (one per 100 ms). The other two sizes (464 and
+     21,084) were pinned as stated. Which size should the rung carry?"
+- Options: as shown, in the order shown.
+  1. "Prepare, ask me again (Recommended)", shown as: a session does everything row 12 allows without the secret
+     (the Metered ICE check, runner capacity, the exact secret and steps needed, the run list and cost for rows 13
+     and 14) and brings that back for the go-ahead; "I will add the secret now"; "Not now". The text of the other
+     two options beyond their labels is not recorded here.
+  2. "Build first, no hosted run yet (Recommended)": "Build what the rung needs, each proven locally: the rung's
+     manifests in the catalogue, the fault script with its always-restart guard, the clock-offset figure, the
+     memory and row-count recorders, manifest 25's principal step. No production restart now; the guidance runs
+     and the go-ahead come back to you together." "Guidance runs now, build beside": "The session's
+     recommendation: dispatch 07 and 09 once each at main now, plus a clearing rollout, and build the rest in
+     parallel. Gives make-before-break routing its first hosted read early. Two or three production restarts
+     today; you or I dispatch only with your explicit go for each." "Not now". The coordinating session marked the
+     first option as recommended; the preparing session had recommended the second, and the card said so.
+  3. "Three carriers, 16 runs (Recommended)": "M1 is the later, explicit ruling; the total in section 2.5 is
+     corrected to 16. Two more hosted runs of about 10 minutes each." "Two carriers, 14 runs": "The total stands
+     and M1's addition of `ws` to the leg is withdrawn; `ws` is not run under seeded loss in the rung."
+  4. "Drop it for the rung (Recommended)": "Row 12 is reworded: the secret is needed only for Hetzner-worker runs,
+     not for the first rung. The workflow split is not built now. Not verified: what the operator's once-a-second
+     poll costs the API host's CPU during a run; the session measures it locally first." "Keep it, build the
+     split"; its text beyond the label is not recorded here.
+  5. "Pose, 1,867 bytes (Recommended)": "A mid-sized real frame, the session's recommendation. 16 runs as ruled.
+     Says nothing about large frames." "Snapshot, 21,084 bytes": "The real frame nearest the rung's rate and the
+     heaviest. 16 runs. Stresses size as well as delivery, so a failure is harder to attribute." "Motion, 464
+     bytes": "The smallest real frame; isolates delivery from size. 16 runs." "Pose, plus one snapshot pair": "Pose
+     for the 16 runs, and one extra steady-state pair over rtc with the snapshot as a size reading: 18 runs."
+  6. "Defaults, checked at the start (Recommended)": "No key. The room owner reads the room's effective topology
+     config first and the run fails at once if it is not the stated tree and thresholds. No restart per run; a
+     stale setting left by another run is caught. Measures what a real room gets." "Pin per room": "No key. The
+     owner sets the room's config to a tree as the conformance lane does. No restart and immune to a stale setting,
+     but the rung measures a pinned layout, not what a real room gets by default." "Key in the manifest": "As
+     manifests 10, 12, 19 and 23 do. Pins the result against a future change of the default; costs an 8-second
+     full production restart before each of the 16 runs."
+  7. "Live claim plus a reconnect bound (Recommended)": "Pass when every admitted frame arrives once, AND every
+     session whose socket dropped is connected again within 45 s of the replica being healthy, AND at least one
+     session dropped. A run where none dropped is void and rerun. Needs the browser's reconnect times in the
+     result (to be verified) and the clock offset (planned)." "Live claim only": "As M2 reads: every admitted
+     frame arrives once. Simplest; says nothing about reconnect time and can pass without touching any session."
+     "Add a receipted point": "A new receipted workload point for fault 1 so the 45 s rule applies as originally
+     written. More build before the rung."
+  8. "Lane pose, 1,524 bytes (Recommended)": "The current, pinned frame nearest what you picked. One constant from
+     the pinned table; nothing unpinned in the rung." "Keep 1,867 bytes": "The retired event. Comparable with the
+     family's existing local pose point, which was measured at that size. Pinned by no test." "Director pose
+     frame, 7,137 bytes": "What the director actually publishes to a room today for six players."
+- Decision: the maintainer, 2026-12-22, by their own pick on each card: 1. "Prepare, ask me again (Recommended)".
+  2. "Build first, no hosted run yet (Recommended)". 3. "Three carriers, 16 runs (Recommended)". 4. "Drop it for
+  the rung (Recommended)". 5. "Pose, 1,867 bytes (Recommended)". 6. "Defaults, checked at the start
+  (Recommended)". 7. "Live claim plus a reconnect bound (Recommended)". 8. "Lane pose, 1,524 bytes (Recommended)", which replaces
+  the answer to 5: the false statement on card 5 came from the preparing session's evidence. No hosted run is dispatched under this entry; the rung's go-ahead and the two guidance
+  runs are asked again together once the listed parts are built and proven locally.
+- Reason, as the question or the chosen option gives it: the texts above. For 2, the coordinating session gave the
+  production restarts as its reason for recommending the first option.
+- Code and tests: `playground/alm/alm-first-hosted-campaign-targets.md` (section 2.5, the total of 16);
+  `plans/active/alm-hosted-chain-preparation.md` (the record of what was found, and of what each built part
+  proves); `apps/rallar-black-box/src/hetzner/publication-workload-manifest-entries.ts` and manifests 26 to 31 in
+  `apps/rallar-black-box/manifests/hetzner/` (rulings 3, 6 and 8);
+  `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/topology/` (ruling 6);
+  `scripts/hosted-rallar/controller/18-fault-api-replica.sh` (fault 1's stop; ruling 7's judge is not built);
+  `packages/tests/rallar-black-box/hetzner-publication-workload-first-rung-manifests.test.ts`,
+  `packages/tests/shared-test/alm-publication-workload/publication-workload-topology.test.ts`,
+  `packages/tests/hetzner/api-replica-fault-script.test.ts`.
+- Source: the maintainer, 2026-12-22, by question cards of the coordinating session, relayed by it; #1233.
+
+### D1181
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: names what counts as lost in the hosted rung whose carriers, payload and fault 1 rule D1144 settles;
+  D1144 stands.
+- Question: put to the maintainer by the coordinating session and relayed by it, word for word: "In the later hosted
+  proof run, should a message count as lost when a player skipped it because they already had a newer one? The test
+  sends updates where only the newest matters. Around a layout change, a newer update can overtake an older one. The
+  player then ignores the older one, as designed, and does not pass it on. With the fast-clock fix, most of the losses
+  are gone: with mixed clocks from 39, 47, 17 and 16 of 1,260 down to 0, 0, 0 and 2. A few remain, 0 to 6 per run, even
+  in some runs with correct clocks. Most of those traced were skips of this kind. One loss of 2 messages is
+  unexplained: a player had the message and an open connection, but sent nothing on. It fails the run under both strict
+  answers, and I am having it traced."
+- Options: as shown, in the order shown.
+  1. "List them separately (Recommended)": "A skipped older update is counted and shown on its own, not as a loss. Any
+     other missing message fails the run, and so does one that can't be proven to be a skip."
+  2. "Any missing one fails": "Simplest and strictest. But a run can fail while the platform works as designed, and each
+     rerun on the hosted machines costs money."
+  3. "Allow a small share": "As today: up to 5 % may be missing without a cause. Today's losing runs all passed that
+     way."
+- Decision: ruled by the maintainer, 2026-12-22: "List them separately (Recommended)".
+- Reason: not recorded beyond the option's text.
+- Evidence: 15 Chromium agents on one host, 1,260 deliveries a run. Of the 23 deliveries lost in the runs with the fix
+  of #1249, 15 were refused as superseded by the agent that missed them; 6 got no copy, in runs where another agent had
+  refused the frame, and were not traced to that agent; 2 are the unexplained loss. The table is in section 11.8 of
+  `plans/active/alm-hosted-chain-preparation.md`. No hosted run was made.
+- Source: #1233.
+
+### D1192
+
+- Date: 2026-12-23
+- Status: In force
+- Question: the observation job `rtc, three-agent,same-principal,four-role` fails in `relayed-gap-renewal` far more
+  often on pull requests than on `main`. Why, and what follows for those pull requests?
+- Options: recorded as the hosted chain session's recommendation, not as a card.
+- Decision: the coordinating session, under the maintainer's delegation: no pull request is held for
+  `relayed-gap-renewal` on a slow runner; no platform change; the cell is not loosened. The lane prints the processor
+  model and the time from its start to `receipted-relay-path`; printing only, no verdict depends on it.
+- Reason: the failure follows the runner's speed. 92 runs of 2026-12-20 to 2026-12-23, each once, by the time to reach
+  `receipted-relay-path`, which runs before the failing cell. Under 540 s it failed in 0 of 20 runs on `main` and 0 of
+  30 on pull requests; at 540 s or more in 5 of 6 and 25 of 36. The 540 s was chosen after the data was seen. The cell
+  leaves about 2.5 s between its third gap request and a receiver's give-up. It sends hop order from a browser, which
+  only the server does in production (D1129), and what a late resend does there is a stated limit
+  ([`docs/rallar-alm-limits.md`](../../rallar-alm-limits.md)).
+- Not shown: why pull requests got slow runners more often (36 of 66 runs, `main` 6 of 26); that speed is the cause and
+  not only a match.
+- Widened 2026-12-23, by the coordinating session under the same delegation: no pull request is held for
+  `granted-rtc-ordered-relay` on a slow runner either. Counted over 98 runs of the same job from 2026-12-20 to
+  2026-12-23, split at the same 540 s:
+
+  | Cell                        | `main`, under 540 s | `main`, 540 s or more | Pull requests, under 540 s | Pull requests, 540 s or more |
+  | --------------------------- | ------------------- | --------------------- | -------------------------- | ---------------------------- |
+  | `granted-rtc-ordered-relay` | 0 of 21 failed      | 0 of 7                | 0 of 32                    | 8 of 38                      |
+  | `relayed-gap-renewal`       | 0 of 21             | 6 of 7                | 0 of 32                    | 27 of 38                     |
+
+  In 6 of the 8 both cells failed. On `main` `granted-rtc-ordered-relay` failed twice in the separate job
+  `ALM re-plan exposure (rtc, three-agent)`: 31e0b0c at 680 s and 4fb0362 at 645 s. That job runs with another re-plan
+  age and is not in the table; in it `relayed-gap-renewal` also failed once under 540 s (de8be02, 516 s). The cause is
+  not traced. `edge-order-late-join` is not covered: speed does not separate its failures (`plans/backlog.md`).
+- Limited 2026-12-23, by the coordinating session under the same delegation: this entry applies to runs on the page's
+  development build only, where the 540 s was measured. #1266 moves the lane to the production build. There the
+  limit must be measured again before anyone uses it; until then a red cell on the production build is read as a red
+  cell. The streak of ten that D702 asks for starts at the first `main` run on the production build.
+- Measured 2026-12-23 by the session of #1273, not by this one: the whole three-agent `rtc` family (`full` scope) on
+  one machine, 2 cores, API in memory, `main` at c5968f0bb, two runs a side, the second pair in reverse order. On the
+  development page both runs failed, `relayed-gap-renewal` and `granted-rtc-ordered-relay` in each, and reached
+  `receipted-relay-path` after 1,035 and 928 s. On the production page both passed, after 495 and 501 s. So the page
+  build alone moved one machine across the 540 s limit. Not shown: that no machine is slow enough to fail the
+  production page. Since #1266 (770d2f61d) the lane runs the production page, and a red of these cells there is not
+  excused.
+- Code and tests: `tests/playwright/rallar-black-box/announce-alm-lane-runner-speed.ts`;
+  `packages/tests/rallar-black-box/announce-alm-lane-runner-speed.test.ts`.
+- Source: the coordinating session, 2026-12-23, on job logs of the ALM Conformance Observation workflow; #1233.
+
+### D1221
+
+- Date: 2026-12-23
+- Status: In force
+- Question: "If a player's connection to the server drops for a few seconds, messages sent to the room in the meantime
+  never reach them. The sender still sees 'acknowledged', because everyone who was in the room confirmed. The
+  returning player's app isn't told that it missed anything; it only sees that it was disconnected and is back. In two
+  checked runs, that was the case for all five returning players. What should happen for 1.0?"
+- Options: as shown, in the order shown.
+  1. "State it as a limit (Recommended)": "No code. The guide tells apps to read the current state again after every
+     reconnect. The app can already see its own disconnect and return."
+  2. "Tell the returning app": "A notice that messages were missed, without resending them. Needs its own design and
+     pull request; size not measured. It must tell missed messages apart from ones that were never meant for that
+     player."
+- Decision: the maintainer, 2026-12-23, by their own pick on the card: "State it as a limit (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: none changed. The [limits page](../../rallar-alm-limits.md#carriers) states it, and the
+  [guide](../../rallar-alm-guide.md#receipts) tells an application to read its state again. The two events the guide
+  names were read from a run: a page whose API process stopped got `close`, then `open` about 0.5 s later.
+- Source: the maintainer, 2026-12-23, by a question card of the coordinating session, relayed by it; #1233.
+
 ### D1178
 
 - Date: 2026-12-22
