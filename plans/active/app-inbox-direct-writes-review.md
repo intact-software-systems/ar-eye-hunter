@@ -5,7 +5,9 @@ Status: a review ruled on but for the receipt record. All ten questions of secti
 `end` were left open by question 2's answer: the `open` is still not ruled and follows question 1's
 answer unless the maintainer rules otherwise. The `end` was measured on 2026-12-22 on a shared machine,
 not the quiet machine the ruling named, and ruled the same day on that measurement: a written
-exception, D1147 (section 12). The inbound and
+exception, D1147 (section 12, whose times and rates were measured again and corrected on 2026-12-23).
+The `open`, and the count a cluster notice or a socket opening writes, were measured on 2026-12-23;
+section 13 holds that evidence and a question for each, neither of them asked yet. The inbound and
 outbound admission stores are recorded as `approved` on the transport admission path in
 `docs/app-inbox-direct-write-registry.md`, and two single-row exceptions are recorded there, both
 `approved` since #988 met the parked message's conditions P5 and P6. It answers nothing on the
@@ -1238,11 +1240,44 @@ approved or widened. (A first version of that question wrongly put these writes 
 admission path, which the receipt record is not on; its answer is superseded.) The registry's
 confirmation-row entry now says so in its `excludedPaths`.
 
-## 12. The receipt record's `end`, measured (2026-12-22)
+## 12. The receipt record's `end`, measured (2026-12-22, times and rates corrected 2026-12-23)
 
 The measurement the ruling "Measure first, then decide (Recommended)" ordered (D831; ruling 5 of
 2026-11-28 above). It answers nothing on the maintainer's behalf. Every figure here is `[ran]`
 unless it says `[read]` or `[derived]`.
+
+**The correction.** The run of 2026-12-22, whose figures were on the card D1147 answered, had
+PostgreSQL's JIT compilation on, the server's default. api-v1 turns it off on every connection
+(`apps/api-v1/src/db/api-v1-database-lifecycle.ts`), so the harness did not measure `main` as it
+runs. With JIT on, a repetition whose tables had been analysed spent about 86 to 375 ms compiling one
+batched read whose estimated cost passes the 100 000 threshold; the clearest case was a direct count,
+at about 84 a second where the same cell without JIT makes about 1 700. The harness now opens its
+connections with `jit=off` and refuses to start if the setting did not take. Every time and rate in
+this section is from the run without JIT, on 2026-12-23. Old and new side by side, medians:
+
+| Figure                | +ms | JIT on: direct / AppInbox | AppInbox / direct | JIT off: direct / AppInbox | AppInbox / direct |
+| --------------------- | --- | ------------------------- | ----------------- | -------------------------- | ----------------- |
+| p50 ms, 2 messages/s  | 0   | 3.5 / 12.3                | 3.5               | 3.9 / 11.7                 | 3.0               |
+| p50 ms, 2 messages/s  | 5   | 35.3 / 91.4               | 2.6               | 36.3 / 93.7                | 2.6               |
+| p50 ms, 10 messages/s | 0   | 3.3 / 11.8                | 3.6               | 3.6 / 11.9                 | 3.3               |
+| p50 ms, 10 messages/s | 5   | 34.6 / 89.8               | 2.6               | 34.8 / 90.8                | 2.6               |
+| p50 ms, 50 messages/s | 0   | 3.0 / 11.6                | 3.9               | 3.6 / 13.7                 | 3.8               |
+| p50 ms, 50 messages/s | 5   | 36.1 / 92.2               | 2.6               | 36.3 / 94.8                | 2.6               |
+| `end`s/s, 1 caller    | 0   | 335 / 101                 | 0.30              | 349 / 91.6                 | 0.26              |
+| `end`s/s, 1 caller    | 5   | 27.8 / 10.9               | 0.39              | 27.5 / 10.7                | 0.39              |
+| `end`s/s, 4 callers   | 0   | 923 / 279                 | 0.30              | 828 / 255                  | 0.31              |
+| `end`s/s, 4 callers   | 5   | 113 / 42.9                | 0.38              | 112 / 42.6                 | 0.38              |
+| `end`s/s, 16 callers  | 0   | 1 009 / 409               | 0.41              | 943 / 395                  | 0.42              |
+| `end`s/s, 16 callers  | 5   | 420 / 161                 | 0.38              | 416 / 160                  | 0.39              |
+| `end`s/s, 64 callers  | 0   | 1 364 / 437               | 0.32              | 1 217 / 357                | 0.29              |
+| `end`s/s, 64 callers  | 5   | 916 / 235                 | 0.26              | 904 / 225                  | 0.25              |
+
+**The comparison the maintainer decided on points the same way.** The card said 2.5 to 4.2 times the
+latency, about 9 ms more a message locally and 26 to 41 percent of the saturation rate. Without JIT it
+is 2.5 to 4.3 times, about 8 to 10 ms, and 25 to 42 percent. The round trips (17 against 7), the
+transactions (three against one) and the rows do not depend on JIT and are unchanged. No repetition
+of the old run shows the collapse the count had, so JIT seems not to have struck the `end`'s cells;
+why not was not traced. The old run's brackets are in this file's history (#1232).
 
 **What was open, and how it was read.** The ruling's words are "the one-command-per-message
 AppInbox `end` is measured once on a quiet machine". The question's own text is not kept (D831:
@@ -1254,9 +1289,9 @@ added to find where each variant stops keeping up.
 
 **The machine.** A shared 4-CPU, 15 GB cloud container, **not the quiet machine the ruling asked
 for**: the driver, the three instances and PostgreSQL 16.16 share its four CPUs, and its 1-minute
-load was 0.2 to 2.2 during the main set and up to 6.8 after the 200-a-second cells. The run used
+load was 0.3 to 3.6 during the main set and up to 3.7 in the 200-a-second cells. The run used
 Node 26 and Bun 1.4.5. The quiet-machine run the ruling's words name has not been made. `main` at
-`6979daa70`, which is before #1224's `trans_inbox_seq` migration; that migration touches AppInbox's
+`a1f92938`, which is before #1224's `trans_inbox_seq` migration; that migration touches AppInbox's
 enqueue, so the AppInbox figures predate it.
 
 **The harness.** `packages/tests/shared-server/integration/postgres/receipt-end-measurement/`
@@ -1279,7 +1314,8 @@ product file is changed by the harness and no write outside AppInbox is added.
   row are committed". The terminal receipt's delivery is the worker's later step in both variants
   ("Keep two steps") and is outside the span.
 - Variants back to back, order alternated per repetition, every cell's first repetition before any
-  cell's second. Five repetitions of the main set (121 tests, 32 minutes), three of the added cells.
+  cell's second. Three repetitions of every cell (121 tests in 34 minutes, and 13 in 15 minutes at
+  200 messages a second); the run with JIT on had five of the main set.
   Every repetition ended every message exactly once.
 - Not in the harness: the deadline worker, so no `AL_RECEIPT_ENDED` row is claimed in either
   variant and "last ACK to the terminal receipt at the origin" is not measured; a deadline that
@@ -1312,45 +1348,46 @@ Median of the repetitions' figures, with the lowest and highest repetition in br
 Paced; the workload is the whole receipt (open, 14 counts over 100 ms, `end`) and the span is the
 `end` alone, decided-to-committed, ms:
 
-| Messages/s | +ms     | direct p50       | direct p95       | AppInbox p50     | AppInbox p95        | AppInbox enqueue returns, p50 | Both keep up |
-| ---------- | ------- | ---------------- | ---------------- | ---------------- | ------------------- | ----------------------------- | ------------ |
-| 2          | 0       | 3.5 (3.3–4.4)    | 6.0 (4.5–7.2)    | 12.3 (11.3–15.5) | 14.9 (12.8–21.0)    | 2.2                           | yes          |
-| 2          | 5       | 35.3 (35.1–36.7) | 36.7 (36.0–39.1) | 91.4 (91.0–93.0) | 95.3 (93.9–98.3)    | 18.1                          | yes          |
-| 10         | 0       | 3.3 (3.0–4.0)    | 4.7 (4.5–7.2)    | 11.8 (10.9–12.3) | 14.2 (13.2–17.9)    | 2.1                           | yes          |
-| 10         | 5       | 34.6 (34.4–34.7) | 36.5 (36.4–36.6) | 89.8 (89.2–90.3) | 94.2 (92.5–102.1)   | 17.7                          | yes          |
-| 50         | 0       | 3.0 (2.8–3.6)    | 5.6 (5.5–6.9)    | 11.6 (11.5–13.7) | 18.0 (17.3–20.0)    | 1.8                           | yes          |
-| 50         | 5       | 36.1 (35.7–36.4) | 39.9 (39.3–40.9) | 92.2 (91.2–97.8) | 107.0 (106.5–138.9) | 19.1                          | yes          |
-| 200        | 0 and 5 | seconds          | seconds          | seconds          | seconds             | seconds                       | **neither**  |
+| Messages/s | +ms | direct p50       | direct p95       | AppInbox p50     | AppInbox p95     | AppInbox enqueue returns, p50 | Both keep up |
+| ---------- | --- | ---------------- | ---------------- | ---------------- | ---------------- | ----------------------------- | ------------ |
+| 2          | 0   | 3.9 (3.2–4.0)    | 6.5 (4.4–6.9)    | 11.7 (11.5–14.6) | 17.6 (14.5–18.5) | 2.1                           | yes          |
+| 2          | 5   | 36.3 (35.5–36.3) | 38.1 (37.4–38.7) | 93.7 (91.8–94.0) | 97.5 (95.7–98.0) | 18.6                          | yes          |
+| 10         | 0   | 3.6 (3.4–3.9)    | 5.5 (5.1–5.5)    | 11.9 (11.8–12.2) | 15.5 (14.8–16.8) | 2.2                           | yes          |
+| 10         | 5   | 34.8 (34.8–35.1) | 37.0 (36.9–37.4) | 90.8 (90.4–91.2) | 95.2 (94.8–96.6) | 17.9                          | yes          |
+| 50         | 0   | 3.6 (3.3–3.8)    | 7.6 (6.0–15.9)   | 13.7 (12.3–14.2) | 45.4 (18.1–88.5) | 2.2                           | yes          |
+| 50         | 5   | 36.3 (36.2–36.6) | 41.6 (40.6–44.9) | 94.8 (94.4–95.0) | 117 (114–119)    | 19.6                          | yes          |
+| 200        | 0   | 8.7 s            | 12.2 s           | 4.0 s            | 5.9 s            | 3 993                         | **neither**  |
+| 200        | 5   | 23.5 s           | 28.6 s           | 11.4 s           | 18.7 s           | 10 530                        | **neither**  |
 
-At 200 messages a second (2 800 ACKs a second) the harness completed about 80 messages a second at
-+0 ms and 34 to 39 at +5 ms with either variant: the counts and opens, which are the same direct
-writes in both, overload this machine and its pools before either `end` does, so the cell does not
-compare the two rates. It does show two things about the `end` under overload. The AppInbox
-variant at +5 ms logged about 25 to 30 attempt-deadline failures and several lost reservations a
-repetition, all retried, and its slowest `end` took 120.5, 88 and 38 seconds in the three
-repetitions against the harness's 120-second wait, where the direct variant's slowest took 32 to
-45 seconds and failed nothing. And the AppInbox variant's median was the lower one: 4.3 seconds
-against 9.3 at +0 ms and 11.7 against 25.5 at +5 ms. Why was not traced.
+At 200 messages a second (2 800 ACKs a second) the harness completed 76 to 109 messages a second at
++0 ms and 38 to 43 at +5 ms, about the same with either variant: the counts and opens, which are the
+same direct writes in both, overload this machine and its pools before either `end` does, so the cell
+does not compare the two rates. It is the one place where the medians are the other way round, as they
+were with JIT on: the AppInbox `end`'s median was 4.0 seconds against 8.7 at +0 ms and 11.4 against
+23.5 at +5 ms. Its slowest was the higher one, 25 to 38 seconds against 10 to 14 at +0 ms and 79 to 84
+against 28 to 29 at +5 ms, and at +5 ms it logged timed-out and lost reservations in every
+repetition, all retried, where the direct variant failed nothing. Why the median is lower was not
+traced.
 
 Back to back, `end` only, on messages opened and counted beforehand:
 
 | Callers | +ms | direct ends/s       | AppInbox ends/s  | direct p50 / p95 ms | AppInbox p50 / p95 ms |
 | ------- | --- | ------------------- | ---------------- | ------------------- | --------------------- |
-| 1       | 0   | 335 (303–353)       | 101 (95–109)     | 2.7 / 4.2           | 9.6 / 13.4            |
-| 1       | 5   | 27.8 (27.6–28.0)    | 10.9 (10.8–11.1) | 35.7 / 37.2         | 91.3 / 94.7           |
-| 4       | 0   | 923 (770–1 029)     | 279 (251–292)    | 3.6 / 7.6           | 13.2 / 22.3           |
-| 4       | 5   | 113 (112–113)       | 42.9 (42.2–43.1) | 35.1 / 37.9         | 93.8 / 98.5           |
-| 16      | 0   | 1 009 (924–1 195)   | 409 (345–427)    | 14.3 / 26.2         | 36.2 / 57.5           |
-| 16      | 5   | 420 (416–429)       | 161 (157–163)    | 36.5 / 43.3         | 93.7 / 142.2          |
-| 64      | 0   | 1 364 (1 144–1 450) | 437 (390–481)    | 41.9 / 94.9         | 142.8 / 178.5         |
-| 64      | 5   | 916 (880–977)       | 235 (229–237)    | 63.6 / 92.4         | 265.4 / 289.6         |
+| 1       | 0   | 349 (327–362)       | 91.6 (88.9–104)  | 2.5 / 4.1           | 10.8 / 14.4           |
+| 1       | 5   | 27.5 (27.5–27.6)    | 10.7 (10.7–10.8) | 36.3 / 37.3         | 92.4 / 97.4           |
+| 4       | 0   | 828 (741–867)       | 255 (239–292)    | 4.4 / 8.3           | 14.3 / 24.8           |
+| 4       | 5   | 112 (111–112)       | 42.6 (42.5–42.9) | 35.5 / 38.0         | 94.0 / 100            |
+| 16      | 0   | 943 (913–976)       | 395 (368–432)    | 15.0 / 29.6         | 36.9 / 63.7           |
+| 16      | 5   | 416 (412–418)       | 160 (149–162)    | 37.2 / 43.1         | 95.4 / 135            |
+| 64      | 0   | 1 217 (1 212–1 253) | 357 (352–408)    | 47.6 / 97.4         | 171 / 233             |
+| 64      | 5   | 904 (817–904)       | 225 (220–225)    | 66.1 / 98.4         | 278 / 311             |
 
-So: through AppInbox the `end` takes 2.5 to 4.2 times as long and saturates at 26 to 41 percent of
+So, below that overload: through AppInbox the `end` takes 2.5 to 4.3 times as long and saturates at 25 to 42 percent of
 the direct rate; the AppInbox ceiling at 16 and 64 callers is the lane's K = 4 on three instances.
-At +5 ms the direct latency is its round trips times 5 ms (7 × 5 = 35). The AppInbox 91 ms is
-about 18 waits where the trace shows 17 round trips, 16 of them one after another; the remaining
-6 to 11 ms is not attributed. So the difference is the round trips and not this machine. In
-absolute terms it is about 9 ms more a message at +0 ms and about 56 ms more at +5 ms, and both
+At +5 ms the direct latency is its round trips times 5 ms (7 × 5 = 35). The AppInbox 91 to 95 ms is
+18 to 19 waits where the trace shows 17 round trips, 16 of them one after another; the remaining
+6 to 15 ms is not attributed. So the difference is the round trips and not this machine. In
+absolute terms it is about 8 to 10 ms more a message at +0 ms and 56 to 58 ms more at +5 ms, and both
 variants keep up at 2, 10 and 50 messages a second. `[read]` A receipt's deadline is the message's
 own, else the policy's ACK timeout, whose normalized default for at-least-once is 2 000 ms; what
 the consuming apps set was not read.
@@ -1360,35 +1397,33 @@ the consuming apps set was not read.
 Eight callers send another kind of AppInbox command back to back (a stand-in: one read outside and
 one statement inside its transaction, less than a join or a login does), alone and beside the
 `end`. Three repetitions; the background's own commands a second and enqueue-to-committed p95.
-Each "nothing" row is the baseline its cells ran with: the 64-caller cells ran right after the
-200-a-second cells with the load at 3.5 to 6.8, the 1-caller cells in a later session with the
-load at most 1.9.
+Each "nothing" row is the baseline its cells ran with, in the same run; the load was 1.0 to 3.6.
 
 | Beside               | +ms | Background commands/s | Background p95 ms | `end`s/s beside it |
 | -------------------- | --- | --------------------- | ----------------- | ------------------ |
-| nothing (1-caller)   | 0   | 602 (598–727)         | 19.9              |                    |
-| 1 caller, direct     | 0   | 582 (565–668)         | 19.9              | 150                |
-| 1 caller, AppInbox   | 0   | 608 (546–684)         | 19.0              | 64                 |
-| nothing (64-caller)  | 0   | 576 (513–594)         | 20.9              |                    |
-| 64 callers, direct   | 0   | 107 (95–131)          | 110.6             | 1 056              |
-| 64 callers, AppInbox | 0   | 56 (42–58)            | 172.7             | 413                |
-| nothing (1-caller)   | 5   | 99.2 (98.4–101.6)     | 85.8              |                    |
-| 1 caller, direct     | 5   | 100.3 (99.2–101.2)    | 85.3              | 27.6               |
-| 1 caller, AppInbox   | 5   | 104.5 (104.4–104.5)   | 85.9              | 12.3               |
-| nothing (64-caller)  | 5   | 99.2 (98.4–99.2)      | 86.2              |                    |
-| 64 callers, direct   | 5   | 59.7 (58.0–63.5)      | 164.4             | 729                |
-| 64 callers, AppInbox | 5   | 28.5 (28.2–28.6)      | 303.2             | 213                |
+| nothing (1-caller)   | 0   | 541 (527–544)         | 22.1              |                    |
+| 1 caller, direct     | 0   | 524 (430–542)         | 22.1              | 137                |
+| 1 caller, AppInbox   | 0   | 550 (461–554)         | 21.7              | 58.4               |
+| nothing (64-caller)  | 0   | 541 (540–565)         | 23.0              |                    |
+| 64 callers, direct   | 0   | 97.5 (85.7–97.6)      | 125               | 1 091              |
+| 64 callers, AppInbox | 0   | 51.9 (47.4–52.1)      | 202               | 384                |
+| nothing (1-caller)   | 5   | 98.4 (97.6–100)       | 87.5              |                    |
+| 1 caller, direct     | 5   | 98.8 (98.7–99.1)      | 86.4              | 27.4               |
+| 1 caller, AppInbox   | 5   | 104 (104–105)         | 85.8              | 12.2               |
+| nothing (64-caller)  | 5   | 98.4 (98.4–100)       | 86.8              |                    |
+| 64 callers, direct   | 5   | 61.1 (61.0–62.9)      | 183               | 757                |
+| 64 callers, AppInbox | 5   | 27.6 (27.6–27.7)      | 310               | 209                |
 
 At one caller, which at +5 ms is 12 `end`s a second and so about the record's own five-publisher
 rate, the background is not measurably changed. Under a flood of 64 callers the background slows
 with either variant, since they share the database and the pools, and about twice as much with
-AppInbox, which also takes the lane's slots: at +5 ms it keeps 29 percent of its rate beside
-AppInbox `end`s and 60 percent beside direct ones.
+AppInbox, which also takes the lane's slots: at +5 ms it keeps 28 percent of its rate beside
+AppInbox `end`s and 62 percent beside direct ones.
 
 ### What this setup can and cannot resolve
 
-- Repeats of the same direct cell differ by up to 1.35 times in p50 at +0 ms and by 1.01 to 1.09
-  times at +5 ms. The AppInbox to direct ratios are 2.5 to 4.2. So the direction and rough size of
+- Repeats of the same cell differ by up to 1.33 times in p50 at +0 ms and by at most 1.09 times at
+  +5 ms. The AppInbox to direct ratios are 2.5 to 4.3. So the direction and rough size of
   the difference are resolved; a difference under about a third at +0 ms, or a tenth at +5 ms,
   would not be.
 - The +0 ms throughputs are bound by this machine's four shared CPUs and are not another
@@ -1456,3 +1491,278 @@ AppInbox `end`s and 60 percent beside direct ones.
   cluster notice or a socket opening writes are "Incoming, store stays under review", so the
   receipt record stays `under-review` and criterion 8 cannot be marked on the `end`'s ruling alone. The `open` still follows question 1's
   answer "unless the maintainer rules otherwise", with no ruling of its own.
+
+## 13. The receipt record's `open` and the server-made count, measured (2026-12-23)
+
+Two writes of the store `alm-receipt-record` on incoming paths have no ruling: the record's `open`,
+and the count that a cluster notice or a socket opening writes. This section holds the evidence and
+the question text for each. It answers nothing on the maintainer's behalf, and nothing in the
+product or in the registry's states changes with it. Every figure is `[ran]` unless it says
+`[read]` or `[derived]`.
+
+**What the record says about the `open` today, and where two documents differ.** The registry says
+the `open` has no ruling: on 2026-11-28 the maintainer answered "Decide with the inbound store
+(Recommended)", and the inbound store's approval of 2026-11-29 lists its own rows and not this
+store's. The 1.0 plan says the `open` "follows question 1's answer unless the maintainer rules
+otherwise". Question 1's answer named the transport admission path, and a store is on that path only
+while the registry holds it as `approved`, which it does not for this one. So the question below asks
+for a ruling and does not lean on that sentence.
+
+**The harness, the machine and the cells are section 12's,** as corrected there (JIT off), on `main`
+at `a1f92938`: `RECEIPT_OPERATIONS=open,count npm run perf:alm:receipt-end`, three repetitions,
+242 main-set tests and 26 at 200 messages a second, all passed. The 1-minute load was 0.1 to 3.5 in
+the main set and up to 5.0 at 200 messages a second. Every repetition wrote each message's row
+exactly once. Three things are this section's own:
+
+- In the paced cells the measured `open` is awaited before the message's first ACK is counted. In
+  the product an ACK can overtake the head, and an `open` that takes longer lets more of them do so.
+  That is not modelled.
+- The measured count is the server's `not-sent` record of the last of 14 recipients, made as soon as
+  the head is open.
+- The prototype runs the record's own `open` or `count` for its reads and its computation, as it does
+  for the `end`.
+
+### What each write does today, and through AppInbox
+
+One message with 14 recipients, traced statement by statement. A round trip is a statement, a BEGIN
+or a COMMIT.
+
+|                                        | `open`, direct                                                                                                                                                                                    | `open`, AppInbox     | count, direct                                                                                                                                          | count, AppInbox      |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------- |
+| Round trips                            | 7                                                                                                                                                                                                 | 17                   | 5                                                                                                                                                      | 15                   |
+| Transactions                           | 1                                                                                                                                                                                                 | 3                    | 1                                                                                                                                                      | 3                    |
+| Statements                             | 2 reads outside the transaction (the head, the work row); inside it the head's insert if absent, which is the first guard, and the `AL_RECEIPT_DEADLINE` insert; then a read of the confirmations | 4 inserts, 2 updates | 1 read outside the transaction (the head and the recipient's row); inside it the confirmation row's insert if absent; then a read of the confirmations | 3 inserts, 2 updates |
+| Rows it leaves beyond the record's own | none                                                                                                                                                                                              | 2, kept one day      | none                                                                                                                                                   | 2, kept one day      |
+
+### The `open`: latency and throughput
+
+Paced, the `open` alone, decided-to-committed, ms; median of three repetitions with the lowest and
+highest in brackets:
+
+| Messages/s | +ms | direct p50       | direct p95       | AppInbox p50     | AppInbox p95     | AppInbox enqueue returns, p50 | Both keep up |
+| ---------- | --- | ---------------- | ---------------- | ---------------- | ---------------- | ----------------------------- | ------------ |
+| 2          | 0   | 5.0 (4.9–5.6)    | 9.1 (7.9–10.6)   | 15.3 (15.3–16.8) | 21.2 (19.8–24.4) | 3.7                           | yes          |
+| 2          | 5   | 42.6 (42.5–43.3) | 45.3 (44.7–45.9) | 101 (101–101)    | 107 (105–107)    | 19.7                          | yes          |
+| 10         | 0   | 3.4 (3.2–3.5)    | 5.0 (4.8–5.1)    | 13.2 (13.1–13.2) | 16.3 (16.3–16.7) | 2.5                           | yes          |
+| 10         | 5   | 40.6 (40.4–40.6) | 43.0 (43.0–43.5) | 96.2 (94.8–96.3) | 102 (99.1–103)   | 18.1                          | yes          |
+| 50         | 0   | 3.7 (3.4–4.1)    | 8.0 (7.5–29.6)   | 14.3 (12.7–14.4) | 36.1 (29.5–60.0) | 2.4                           | yes          |
+| 50         | 5   | 42.0 (41.7–42.3) | 47.9 (47.0–50.1) | 94.3 (92.6–99.1) | 120 (116–133)    | 19.7                          | yes          |
+| 200        | 0   | 3.9 s            | 10.8 s           | 11.5 s           | 19.1 s           | 45.4                          | **neither**  |
+| 200        | 5   | 9.5 s            | 20.8 s           | 22.1 s           | 38.8 s           | 82.8                          | **neither**  |
+
+Back to back:
+
+| Callers | +ms | direct opens/s      | AppInbox opens/s | direct p50 / p95 ms | AppInbox p50 / p95 ms |
+| ------- | --- | ------------------- | ---------------- | ------------------- | --------------------- |
+| 1       | 0   | 311 (306–327)       | 86.0 (83.3–91.3) | 3.0 / 4.2           | 11.7 / 15.0           |
+| 1       | 5   | 23.6 (23.6–23.8)    | 10.0 (10.0–10.1) | 42.0 / 43.3         | 99.8 / 104            |
+| 4       | 0   | 1 080 (1 020–1 274) | 264 (260–279)    | 3.0 / 6.7           | 13.9 / 24.2           |
+| 4       | 5   | 97.1 (97.0–97.7)    | 39.6 (39.5–39.7) | 40.9 / 43.3         | 101 / 107             |
+| 16      | 0   | 1 229 (1 104–1 289) | 322 (313–380)    | 10.9 / 27.3         | 47.7 / 69.3           |
+| 16      | 5   | 370 (361–373)       | 138 (134–141)    | 41.7 / 48.0         | 107 / 172             |
+| 64      | 0   | 1 602 (1 528–1 604) | 417 (399–444)    | 34.6 / 80.2         | 149 / 189             |
+| 64      | 5   | 982 (961–982)       | 205 (204–205)    | 60.2 / 89.0         | 306 / 328             |
+
+Through AppInbox the `open` takes 2.2 to 5.1 times as long and saturates at 21 to 42 percent of the
+direct rate. That is about 10 ms more a message at +0 ms and 52 to 58 ms more at +5 ms. Both keep up
+at 2, 10 and 50 messages a second and neither at 200.
+
+Beside eight callers of another AppInbox command:
+
+| Beside               | +ms | Background commands/s | Background p95 ms | `open`s/s beside it |
+| -------------------- | --- | --------------------- | ----------------- | ------------------- |
+| nothing (1-caller)   | 0   | 516 (512–573)         | 22.8              |                     |
+| 1 caller, direct     | 0   | 539 (473–542)         | 22.0              | 125                 |
+| 1 caller, AppInbox   | 0   | 522 (444–536)         | 22.7              | 52.2                |
+| nothing (64-caller)  | 0   | 534 (504–536)         | 23.4              |                     |
+| 64 callers, direct   | 0   | 117 (106–135)         | 102               | 1 171               |
+| 64 callers, AppInbox | 0   | 53.5 (48.1–56.8)      | 196               | 394                 |
+| nothing (1-caller)   | 5   | 99.2 (98.4–99.2)      | 87.0              |                     |
+| 1 caller, direct     | 5   | 98.8 (98.6–99.7)      | 86.8              | 24.1                |
+| 1 caller, AppInbox   | 5   | 104 (103–105)         | 86.8              | 11.3                |
+| nothing (64-caller)  | 5   | 98.4 (97.6–100.0)     | 87.2              |                     |
+| 64 callers, direct   | 5   | 75.6 (71.4–76.0)      | 146               | 840                 |
+| 64 callers, AppInbox | 5   | 25.6 (25.1–26.0)      | 343               | 188                 |
+
+### The server-made count: latency and throughput
+
+Paced, the count alone:
+
+| Messages/s | +ms | direct p50       | direct p95       | AppInbox p50     | AppInbox p95     | AppInbox enqueue returns, p50 | Both keep up |
+| ---------- | --- | ---------------- | ---------------- | ---------------- | ---------------- | ----------------------------- | ------------ |
+| 2          | 0   | 3.1 (3.0–3.4)    | 4.3 (4.0–5.6)    | 11.8 (11.1–12.9) | 15.2 (14.6–16.2) | 2.7                           | yes          |
+| 2          | 5   | 30.1 (29.8–30.4) | 32.4 (31.8–32.8) | 85.3 (84.8–85.4) | 93.1 (91.5–93.4) | 18.6                          | yes          |
+| 10         | 0   | 2.6 (2.5–2.7)    | 3.8 (3.6–3.9)    | 11.2 (10.8–11.6) | 14.3 (13.4–14.7) | 2.2                           | yes          |
+| 10         | 5   | 29.1 (29.1–29.3) | 31.2 (30.9–31.2) | 85.1 (83.8–85.4) | 89.9 (87.2–90.6) | 18.3                          | yes          |
+| 50         | 0   | 2.5 (2.3–2.6)    | 4.5 (4.4–5.6)    | 12.3 (12.1–14.0) | 31.1 (21.6–59.2) | 2.1                           | yes          |
+| 50         | 5   | 30.5 (29.9–30.7) | 35.7 (33.4–37.3) | 86.2 (85.1–91.5) | 119 (104–152)    | 19.6                          | yes          |
+| 200        | 0   | 5.0 s            | 7.5 s            | 23.1 s           | 27.7 s           | 1 826                         | **neither**  |
+| 200        | 5   | 13.5 s           | 18.2 s           | 38.7 s           | 44.3 s           | 4 585                         | **neither**  |
+
+Back to back:
+
+| Callers | +ms | direct counts/s     | AppInbox counts/s | direct p50 / p95 ms | AppInbox p50 / p95 ms |
+| ------- | --- | ------------------- | ----------------- | ------------------- | --------------------- |
+| 1       | 0   | 358 (345–377)       | 98.1 (90.8–98.4)  | 2.5 / 3.9           | 10.0 / 14.3           |
+| 1       | 5   | 33.0 (32.9–33.1)    | 11.5 (11.3–11.5)  | 30.1 / 31.4         | 87.2 / 90.8           |
+| 4       | 0   | 1 176 (1 175–1 221) | 274 (273–284)     | 3.0 / 5.4           | 13.6 / 22.0           |
+| 4       | 5   | 135 (134–135)       | 45.2 (44.3–45.4)  | 29.4 / 31.5         | 88.6 / 94.5           |
+| 16      | 0   | 1 370 (1 191–1 666) | 434 (361–437)     | 10.3 / 24.8         | 35.7 / 55.6           |
+| 16      | 5   | 511 (507–515)       | 172 (169–175)     | 29.9 / 35.6         | 91.1 / 119            |
+| 64      | 0   | 1 712 (1 579–1 921) | 487 (423–501)     | 33.7 / 65.5         | 125 / 169             |
+| 64      | 5   | 1 207 (1 187–1 299) | 252 (250–252)     | 49.0 / 75.2         | 248 / 276             |
+
+Through AppInbox the count takes 2.8 to 5.1 times as long and saturates at 21 to 35 percent of the
+direct rate: about 9 to 10 ms more a count at +0 ms and 55 to 56 ms more at +5 ms. Both keep up at 2,
+10 and 50 messages a second and neither at 200.
+
+Beside eight callers of another AppInbox command:
+
+| Beside               | +ms | Background commands/s | Background p95 ms | `count`s/s beside it |
+| -------------------- | --- | --------------------- | ----------------- | -------------------- |
+| nothing (1-caller)   | 0   | 581 (534–584)         | 21.6              |                      |
+| 1 caller, direct     | 0   | 532 (526–576)         | 22.2              | 148                  |
+| 1 caller, AppInbox   | 0   | 507 (468–518)         | 24.0              | 54.2                 |
+| nothing (64-caller)  | 0   | 564 (528–572)         | 21.2              |                      |
+| 64 callers, direct   | 0   | 111 (97.3–112)        | 131               | 1 544                |
+| 64 callers, AppInbox | 0   | 55.8 (54.3–67.8)      | 194               | 417                  |
+| nothing (1-caller)   | 5   | 98.4 (98.4–99.2)      | 86.6              |                      |
+| 1 caller, direct     | 5   | 99.6 (98.6–99.9)      | 85.9              | 32.6                 |
+| 1 caller, AppInbox   | 5   | 101 (101–103)         | 86.2              | 12.5                 |
+| nothing (64-caller)  | 5   | 97.6 (96.8–97.6)      | 87.3              |                      |
+| 64 callers, direct   | 5   | 65.4 (64.1–71.7)      | 169               | 1 017                |
+| 64 callers, AppInbox | 5   | 29.7 (29.5–29.7)      | 303               | 225                  |
+
+For both writes, one caller does not measurably slow the background, and a flood of 64 callers slows
+it either way, about twice as much or more through AppInbox.
+
+**What the setup resolves.** Repetitions of one cell differ by up to 1.28 times in p50 for the
+`open` and 1.47 for the count at +0 ms, and by at most 1.08 at +5 ms. In every paced cell up to 50
+messages a second and every closed cell the slowest direct repetition is faster than the fastest
+AppInbox one, by 2.1 times at the least. The +0 ms rates are this machine's. How often the server
+makes such a count in production was not measured: it is written once per recipient the server did
+not send to, not once per message.
+
+### The incoming entries to the `open`, each run
+
+`[ran]`, all into `WsQueueBoxServerReceiptAggregation.writeAdmittedReceipt` -> `openReceipt` ->
+`ALReceiptRecord.open`:
+
+1. A receipted data frame, after its admission has committed (`admitAuthorizedMessage` ->
+   `openAdmittedReceipt`): in memory and on PostgreSQL. A client unicast that names no room takes the
+   same route and ran in memory only.
+2. A copy the sender sent again, refused as a duplicate by its own deduplication row, whose head is
+   missing (`answerCopy`): in memory and on PostgreSQL, there as the admitting instance lost between
+   its admission and its `open`.
+
+Not incoming, started by a queue row, `[ran]`: a server publication at its dequeue
+(`openOwnReceipt`), the ACK-window repair of one, and a replayed pending admission.
+
+`[read]` **What a failed `open` costs today.** The `open` is a transaction of its own, after the
+admission's. An `open` that rejects, or an instance lost between the two, leaves an admitted message
+with no head: no terminal receipt can be made, and nothing counts it. Entry 2 is the only repair, and
+it needs the sender to send again while the admission's row and the message's own deadline still
+allow it. AppInbox would retry an `open` that fails after its enqueue; it would not close the gap
+between the admission's commit and the enqueue unless the enqueue joined the admission's transaction,
+which was not built or measured. An AppInbox `open` would also delay the origin's `admitted` answer,
+which is written after the head, by the figures above.
+
+### The incoming entries to the server-made count, each run
+
+`[ran]`, all into `WsQueueBoxServerTrackOrder.writeOutsideAudience` ->
+`WsQueueBoxServerReceiptAggregation.acceptControlMessage` -> `acceptAck` -> `writeConfirmation` ->
+`ALReceiptRecord.count`:
+
+1. A cluster notice: another instance's outbox notice reaches this one, whose local send skips a
+   recipient (`QueueBoxPubSubBridge` -> `WsQueueBoxServerService.writeOutsideAudience`): in memory
+   and on PostgreSQL.
+2. A socket opening, by two routes: the cluster bridge's held send, on PostgreSQL; and
+   `WsQueueBoxServerService.sendHeldRow` in an instance with no cluster publisher, in memory and on
+   PostgreSQL.
+
+`[read]` When the head is absent, both would take `ALReceiptRecord.countAhead`, which writes the same
+row; no test ran that branch from either entry. A count that rejects on a cluster notice reaches the
+bridge's failure path, which puts the `WS_OUTBOX` row back for a retry. A count that answers
+`conflict` is counted as a dropped count, as on the approved paths; one that rejects is not.
+
+`[ran]` This is the row the approved exception `alm-receipt-record/confirmation-row` covers, written
+by the same function with the same guard and the same 5 round trips, which a PostgreSQL test pins.
+The exception's `excludedPaths` names these two entries as not covered. On 2026-11-28 the maintainer
+extended that exception to the server's `not-sent` record on an incoming NACK or repair control.
+
+### Two questions, asked at one sitting
+
+They are two questions and not one: the rows, the entries and the costs differ, and either can be
+answered without the other. They are best put together because the answers meet:
+
+- The approved exception for the `end` (D1147) ends "if the record's count or its open moves behind
+  AppInbox". An AppInbox answer to either question therefore reopens the `end`'s.
+- One AppInbox answer and one exception leave the store with two write paths on its incoming entries.
+- Criterion 8's clause ("behind AppInbox or in the registry with the maintainer's quoted approval")
+  needs both.
+
+`[read]` With both answered, every incoming write the registry lists for this store has a ruling of
+its own. The store's state stays `under-review` until the maintainer rules on the store, and neither
+question asks for that. Whether the clause needs the store's state to move as well is for the plan's
+owner to put.
+
+**Question 1, the `open`.**
+
+> The receipt record's `open`. This writes outside AppInbox; it departs from "AppInbox is mandatory
+> for every incoming database mutation". Rows, for each message that asks for a receipt: its head row
+> in `runtime_state_store` (inserted only if absent) and one `AL_RECEIPT_DEADLINE` work row in
+> `resource_inbox`, in one transaction, written by `ALReceiptRecord.open` after the message's
+> admission has committed. Two incoming entries reach it, each run by a test: (1) a WebSocket data
+> frame that asks for a receipt; (2) a copy the sender sent again, when the first `open` was lost.
+> The write exists today. The store `alm-receipt-record` is under review; on 2026-11-28 you answered
+> "Decide with the inbound store (Recommended)", and the inbound store's approval does not name this
+> write. What AppInbox would cost instead, measured on a shared 4-CPU container: 17 round trips
+> against 7, three transactions against one, 2.2 to 5.1 times the latency (about +10 ms a message
+> locally), 21 to 42 % of the saturation rate, and two more rows kept a day per message. What it would
+> gain: a failed `open` is retried, where today only a copy the sender sends again repairs it and
+> nothing counts the loss. Which do you choose?
+
+- "Written exception, both entries (Recommended)": "The direct `open` stays, as an exception under the
+  under-review store that lists the two entries. Conditions, built test first after your answer: a
+  failed `open` is counted like a failed `end`; a PostgreSQL test pins one transaction and 7 round
+  trips; it ends if the write widens. Not verified: entry 1 for a unicast that names no room ran in
+  memory only."
+- "Move the open behind AppInbox": "The `open` on both incoming entries becomes an AppInbox command,
+  at the cost measured above. A product change in a pull request of its own, built test first. It
+  delays the sender's `admitted` answer, and it triggers the end of the exception you approved for the
+  `end` (D1147), which would be asked again. An instance lost between the admission and the enqueue
+  still loses the `open`."
+
+Why the exception is recommended: the `open` runs once for every message that asks for a receipt, so
+its cost falls on every one of them; the gain is a retry of a rare failure, and it leaves the
+crash between admission and `open` as it is. Counting the failure makes its rate visible, and a rate
+that is not rare is a reason to ask again.
+
+**Question 2, the server-made count.**
+
+> The receipt record's count, when a cluster notice or a socket opening writes it. This writes
+> outside AppInbox; it departs from "AppInbox is mandatory for every incoming database mutation".
+> Rows: one confirmation row in `runtime_state_store` for each recipient the server did not send to
+> (inserted only if absent), in one transaction, written by `ALReceiptRecord.count`. Two incoming
+> entries, each run by a test, in memory and on PostgreSQL: (1) a notice from another server instance,
+> whose local send skips a recipient; (2) a socket opening, for which a held row is sent and skips a
+> recipient. The write exists today. It is the same row and the same function as the exception you
+> approved for a session's ACK and the server's own not-sent record; you ruled these two entries
+> incoming on 2026-11-29 and left them with the store, `alm-receipt-record`, under review. What
+> AppInbox would cost instead, measured on a shared 4-CPU container: 15 round trips against 5, three
+> transactions against one, 2.8 to 5.1 times the latency (about +9 ms a count locally), 21 to 35 % of
+> the saturation rate, and two more rows kept a day per count. Which do you choose?
+
+- "Add both entries to the written exception (Recommended)": "The approved exception for the
+  confirmation row lists these two entries as well, under its existing conditions: a repeat writes
+  nothing, a lost count is counted, and a test pins 5 round trips. It keeps that exception's ends: if
+  the write widens, if a receipt fails because of a lost count, or when ALM is feature-complete. No
+  product change. Not verified: a count that arrives before the receipt's head, from these two
+  entries, was only read in the code."
+- "Move these two counts behind AppInbox": "The count on these two entries becomes an AppInbox
+  command, at the cost measured above; a session's ACK keeps the direct write, so the same row has two
+  write paths. A product change in a pull request of its own, built test first. It triggers the end of
+  the exception you approved for the `end` (D1147), which would be asked again."
+
+Why the exception is recommended: the row, the guard and the function are the ones already approved,
+and moving only these two entries would give one row two write paths.
