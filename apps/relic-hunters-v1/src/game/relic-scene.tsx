@@ -21,6 +21,8 @@ export interface RelicSceneProps {
     readonly primedAction: RelicActionInput | undefined;
     readonly focusRoomId: string | undefined;
     readonly rtcReady: boolean;
+    /** Without its connection the scene draws no more frames; what it shows is what the page last knew. */
+    readonly connected: boolean;
     readonly inputEnabled: boolean;
     readonly reviewDirector: boolean;
     onSelectRoom(roomId: string): void;

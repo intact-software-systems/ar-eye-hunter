@@ -1,5 +1,6 @@
-import { expect, type Page, type Request } from '@playwright/test';
+import { expect, type Locator, type Page, type Request } from '@playwright/test';
 import { observeBrowserWebGlContexts } from '../../../packages/shared-test/observe-browser-web-gl-contexts.ts';
+import { installPageVisibility, setPageVisibility } from '../page-visibility.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
 import { joinRelicHuntersWithKeeper } from '../room-player-journey.ts';
 import { registerRelicHunter, waitForExpeditionScene } from './relic-browser-room-workflow.ts';
@@ -208,9 +209,9 @@ roomBrowserTest(
         await registerRelicHunter(host, 'shared-session');
         // interaction: signing in does not allocate graphics for decorative opening artwork.
         expect(await host.locator('html').getAttribute('data-test-webgl-contexts')).toBeNull();
-        const { link, other } = await openSharedSessionTab(host);
+        const { link, other } = await joinThenOpenSharedSessionTab(host);
         try {
-            await withdrawFromSharedSessionTab(host, other);
+            await withdrawFromSharedSessionTab(other);
             // Open the link in a new document to verify withdrawal independently of either tab's cache.
             await other.goto('about:blank');
             await other.goto(link);
@@ -228,7 +229,7 @@ roomBrowserTest(
     're-enters the room in the same document after a shared-session withdrawal',
     async ({ page: host }) => {
         await registerRelicHunter(host, 'shared-reentry');
-        const { link, other } = await openSharedSessionTab(host);
+        const { link, other } = await joinThenOpenSharedSessionTab(host);
         const roomId = readRoomId(link);
         const isRoomRead = (url: URL) => url.pathname.endsWith(`/groups/${roomId}`);
         // The committed disconnect reaches this tab's room cache only with a later group read; holding those reads
@@ -257,7 +258,7 @@ roomBrowserTest(
         });
         const disconnect = other.waitForRequest(isSessionDisconnect);
         try {
-            await withdrawFromSharedSessionTab(host, other);
+            await withdrawFromSharedSessionTab(other);
             const sessionId = readDisconnectedSessionId(await disconnect);
             other.on('response', async (response) => {
                 if (!releasedRoomReads.has(response.request()) || !response.ok()) {
@@ -288,15 +289,12 @@ roomBrowserTest(
 );
 
 roomBrowserTest(
-    'refuses an implicit room switch after another tab admits the shared hunter',
+    'waits for a Join another tab has in flight, then offers no implicit room switch',
     async ({ page: host }) => {
         await registerRelicHunter(host, 'shared-navigation');
         await host.getByRole('button', { name: 'New unlisted room', exact: true }).click();
         await waitForExpeditionScene(host);
         const link = await host.getByLabel('Room link', { exact: true }).inputValue();
-        const other = await host.context().newPage();
-        await other.goto(link);
-        await waitForExpeditionScene(other, 'shared-context');
         const requested = Promise.withResolvers<void>();
         const release = Promise.withResolvers<void>();
         await host.route('**/commands/requests/*', async (route) => {
@@ -306,17 +304,19 @@ roomBrowserTest(
             }
             await route.continue();
         });
+        const other = await host.context().newPage();
         try {
             await host.getByRole('button', { name: /Join as/ }).click();
             await requested.promise;
-            await other.getByRole('button', { name: 'New Room', exact: true }).click();
+            await other.goto(link);
+            await expect(takenOverNotice(host)).toBeVisible();
+            const newRoom = other.getByRole('button', { name: 'New Room', exact: true });
+            await expect(newRoom).toBeDisabled();
             release.resolve();
-            await expect(
-                other.getByText('Use Leave expedition before entering or watching another expedition.', { exact: true })
-                    .first()
-            ).toBeVisible();
+            await waitForExpeditionScene(other, 'shared-context');
+            await expect(newRoom).toBeDisabled();
             await expect(other.getByLabel('Room link', { exact: true })).toHaveValue(link);
-            await expect(host.locator('.lobby-party-row')).toHaveCount(1);
+            await expect(other.locator('.lobby-party-row')).toHaveCount(1);
         }
         finally {
             release.resolve();
@@ -325,52 +325,93 @@ roomBrowserTest(
     }
 );
 
-/** Opens a new unlisted room and enters it from a second tab of the same session. */
-async function openSharedSessionTab(host: Page): Promise<{ readonly link: string; readonly other: Page; }> {
+roomBrowserTest(
+    'a tab whose expedition was opened in another tab says so and takes the connection back when asked',
+    async ({ page: host, guest }) => {
+        const link = await joinTwoHunters(host, guest);
+        await host.locator('.lobby-begin-btn').click();
+        await expect(host.getByRole('button', { name: 'Submit Plan' })).toBeEnabled();
+        const other = await host.context().newPage();
+        try {
+            await other.goto(link);
+            await waitForExpeditionScene(other, 'shared-context');
+            await expect(takenOverNotice(host)).toBeVisible();
+            await host.keyboard.press('Escape');
+            await expect(takenOverNotice(host)).toBeVisible();
+            await expect(takenOverNotice(other)).toHaveCount(0);
+
+            await host.getByRole('button', { name: 'Reconnect this tab', exact: true }).click();
+            await expect(takenOverNotice(other)).toBeVisible();
+            await expect(host.getByRole('alertdialog')).toHaveCount(0);
+            await expect(host.getByLabel('Room link', { exact: true })).toHaveValue(link);
+            await expect(host.getByRole('button', { name: 'Submit Plan' })).toBeEnabled();
+        }
+        finally {
+            await other.close();
+        }
+    }
+);
+
+roomBrowserTest(
+    'a hidden Keeper returns to the running expedition by itself, as a hunter once another took over',
+    async ({ page: host, guest }) => {
+        await host.addInitScript(installPageVisibility);
+        const link = await joinTwoHunters(host, guest);
+        await host.locator('.lobby-begin-btn').click();
+        await expect(host.getByRole('button', { name: 'Submit Plan' })).toBeEnabled();
+        const takeOver = guest.getByRole('button', { name: 'Take over as Keeper', exact: true });
+
+        await setPageVisibility(host, 'hidden');
+        await expect(host.getByText('Returning to your expedition', { exact: true })).toBeVisible();
+        await expect(takeOver).toBeEnabled();
+        await setPageVisibility(host, 'visible');
+        await expect(host.getByText('Returning to your expedition', { exact: true })).toHaveCount(0);
+        await expect(host.getByLabel('Room link', { exact: true })).toHaveValue(link);
+        await expect(takeOver).toBeDisabled();
+
+        await setPageVisibility(host, 'hidden');
+        await takeOver.click();
+        await expect(takeOver).toHaveCount(0);
+        await setPageVisibility(host, 'visible');
+        await expect(host.getByRole('button', { name: 'Take over as Keeper', exact: true })).toBeDisabled();
+        await expect(host.getByRole('alertdialog')).toHaveCount(0);
+        await host.getByRole('button', { name: 'Submit Plan' }).click();
+        await guest.getByRole('button', { name: 'Submit Plan' }).click();
+        await expect(host.getByRole('region', { name: 'Round review', exact: true })).toBeVisible();
+    }
+);
+
+/** Joins an expedition in a new unlisted room, and opens the room in a second tab, which takes over the connection. */
+async function joinThenOpenSharedSessionTab(host: Page): Promise<{ readonly link: string; readonly other: Page; }> {
     await host.getByRole('button', { name: 'New unlisted room', exact: true }).click();
     await waitForExpeditionScene(host);
     const link = await host.getByLabel('Room link', { exact: true }).inputValue();
+    await host.getByRole('button', { name: /Join as/ }).click();
+    await expect(host.locator('.lobby-party-row')).toHaveCount(1);
     const other = await host.context().newPage();
     await other.addInitScript(observeBrowserWebGlContexts);
     await other.goto(link);
     await waitForExpeditionScene(other, 'shared-context');
     // interaction: direct room recovery allocates only the destination renderer, not a discarded opening context.
     await expect(other.locator('html')).toHaveAttribute('data-test-webgl-contexts', '1');
+    await expect(takenOverNotice(host)).toBeVisible();
     return { link, other };
 }
 
 /** Withdraws the shared hunter from the second tab, whose Leave room is refused for the room's last owner. */
-async function withdrawFromSharedSessionTab(host: Page, other: Page): Promise<void> {
-    const committed = Promise.withResolvers<void>();
-    const response = Promise.withResolvers<void>();
-    await host.route('**/commands/requests/*', async (route) => {
-        if (route.request().postDataJSON()?.kind !== 'join-expedition') {
-            await route.continue();
-            return;
-        }
-        const result = await route.fetch();
-        expect(result.ok()).toBe(true);
-        committed.resolve();
-        await response.promise;
-        await route.fulfill({ response: result });
-    });
-    try {
-        await host.getByRole('button', { name: /Join as/ }).click();
-        await committed.promise;
-        const membershipRemoval = other.waitForResponse((result) =>
-            result.request().method() === 'PUT' && result.url().includes('/members/')
-        );
-        await other.getByRole('button', { name: 'Leave room', exact: true }).click();
-        await expect(other.getByRole('button', { name: 'Leave room', exact: true })).toBeDisabled();
-        response.resolve();
-        await expect(host.getByRole('button', { name: 'Leave expedition', exact: true })).toBeVisible();
-        await expect(other.locator('.lobby-party-row')).toHaveCount(0);
-        // Leaving disconnects this session; the account remains because it is the room's last owner.
-        expect((await membershipRemoval).status()).toBe(403);
-    }
-    finally {
-        response.resolve();
-    }
+async function withdrawFromSharedSessionTab(other: Page): Promise<void> {
+    await expect(other.locator('.lobby-party-row')).toHaveCount(1);
+    const membershipRemoval = other.waitForResponse((result) =>
+        result.request().method() === 'PUT' && result.url().includes('/members/')
+    );
+    await other.getByRole('button', { name: 'Leave room', exact: true }).click();
+    await expect(other.locator('.lobby-party-row')).toHaveCount(0);
+    // Leaving disconnects this session; the account remains because it is the room's last owner.
+    expect((await membershipRemoval).status()).toBe(403);
+}
+
+function takenOverNotice(page: Page): Locator {
+    return page.getByRole('alertdialog', { name: 'Relic Hunters is open in another tab' });
 }
 
 async function expectWithdrawnInRoom(page: Page, link: string): Promise<void> {

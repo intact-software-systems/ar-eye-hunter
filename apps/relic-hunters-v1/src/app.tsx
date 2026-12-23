@@ -15,6 +15,7 @@ import { RelicTimeline } from './game/hud/relic-timeline.tsx';
 import { phaseLabel } from './game/lang.ts';
 import type { RelicHuntersRuntime } from './game/relic-hunters-runtime.ts';
 import { RelicScene } from './game/relic-scene.tsx';
+import { isRelicDisconnected } from './game/runtime/is-relic-disconnected.ts';
 import { playUiSound } from './game/sound.ts';
 import { useRelicHunters } from './game/use-relic-hunters.ts';
 import { useRelicPlayback, type RelicPlayback } from './game/use-relic-playback.ts';
@@ -101,6 +102,7 @@ function RelicGameScene({ game, turn, playback }: RelicGameSceneProps) {
             />
         );
     }
+    const connected = !isRelicDisconnected(game.connectionState);
     const pickup = async (relicId: string) => {
         playUiSound('select');
         await game.pickupRelic(relicId);
@@ -113,7 +115,8 @@ function RelicGameScene({ game, turn, playback }: RelicGameSceneProps) {
             primedAction={turn.selection.primedAction}
             focusRoomId={playback.focusRoomId}
             rtcReady={game.diagnostics.rtcReady}
-            inputEnabled={game.participation === 'player' &&
+            connected={connected}
+            inputEnabled={connected && game.participation === 'player' &&
                 (game.snapshot.phase === 'planning' || game.snapshot.phase === 'finished')}
             reviewDirector={turn.viewModel.isAdmin}
             onSelectRoom={turn.selection.setRoomId}
