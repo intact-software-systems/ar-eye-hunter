@@ -1,3 +1,4 @@
+import type { RallarBlackBoxAlmDiagnostics } from '../../../browser/diagnostic-recording/rallar-black-box-alm-diagnostics.ts';
 import type { RallarBlackBoxDistributedGroupRef } from '../../../distributed-run.ts';
 import {
     createStableRtcLayoutWait,
@@ -38,7 +39,13 @@ export interface AlmCohortSetupInput {
     /** The owner and every member. */
     readonly participantCount: number;
     readonly readyTimeoutMs: number;
-    readonly almDiagnostics: boolean;
+    /**
+     * Added to every role's wait at the group-created barrier, beside `readyTimeoutMs`. A family states here what the
+     * steps it puts between the owner's entry and the gathering may take; one that leaves those steps uncovered
+     * states 0.
+     */
+    readonly groupCreatedExtraWaitMs: number;
+    readonly almDiagnostics: RallarBlackBoxAlmDiagnostics;
     /** The cohort's name: it names the barriers, and with a role's name that role's commands and connection. */
     readonly scope: string;
     readonly roleNames: Readonly<Record<AlmCohortRole, string>>;
@@ -85,7 +92,11 @@ export function createAlmCohortSetupCommands(input: AlmCohortSetupInput, role: A
                 : [])
         ],
         gathering: [
-            createAlmCohortBarrier({ ...barrier, phase: 'group-created', timeoutMs: input.readyTimeoutMs }),
+            createAlmCohortBarrier({
+                ...barrier,
+                phase: 'group-created',
+                timeoutMs: input.readyTimeoutMs + input.groupCreatedExtraWaitMs
+            }),
             ...(role === 'member' ? [memberConnect] : []),
             createAlmCohortBarrier({
                 ...barrier,

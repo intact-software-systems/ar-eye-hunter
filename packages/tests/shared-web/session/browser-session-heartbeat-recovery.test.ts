@@ -52,6 +52,9 @@ class HeartbeatServer {
     readonly groupHeartbeats: JsonWireValue[] = [];
     groups: GroupSnapshot[] = [createJoinedRoomFixture()];
     readGroups: () => Response | Promise<Response> = () => Response.json(this.groups);
+    /** How the server answers each heartbeat of the room `other-room` instead of renewing it. */
+    otherRoomAnswer: { readonly status: number; readonly code: string; } | undefined;
+    readClient: () => ClientSnapshot = () => createClientSnapshotFixture({ ...scope, principalId: 'alice' });
 
     install(): void {
         vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -63,7 +66,11 @@ class HeartbeatServer {
             }
             if (method === 'POST' && path.includes('/clients/alice/')) {
                 this.clientHeartbeats.push(decodeJsonWireText(String(init?.body)));
-                return Response.json(createClientSnapshotFixture({ ...scope, principalId: 'alice' }));
+                return Response.json(this.readClient());
+            }
+            if (this.otherRoomAnswer && path.includes('/groups/other-room/')) {
+                const { status, code } = this.otherRoomAnswer;
+                return Response.json({ code, message: 'Not renewed.' }, { status });
             }
             const group = this.groups.find((snapshot) => path.includes(`/groups/${snapshot.group.groupId}/`));
             if (method === 'POST' && path.includes('/heartbeat/requests/') && group) {
@@ -594,6 +601,75 @@ describe('heartbeat group recovery', () => {
         expect(server.requests.filter((request) => request.method === 'PUT')).toEqual([]);
     });
 
+    it.each([
+        ['is archived', { status: 403, code: 'group-archived' }, 4],
+        ['no longer has its session', { status: 400, code: 'group-mutation-rejected' }, 4],
+        ['is unknown', { status: 404, code: 'not-found' }, 4],
+        // Every attempt after the first comes at the 300 ms retry instead of the 2,500 ms interval.
+        ['cannot be written just now', { status: 503, code: 'unavailable' }, 26]
+    ])('stores the renewal of a room beside one that %s', async (_case, answer, renewals) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const server = new HeartbeatServer();
+        const kept = createJoinedRoomFixture('private-room', 15_000);
+        server.groups = [kept, createJoinedRoomFixture('other-room', 15_000)];
+        server.otherRoomAnswer = answer;
+        server.install();
+        groupSnapshots.setGroupStateSnapshots(server.groups);
+        await initHeartbeat(client, {
+            ...serverTime,
+            publicationKey: null,
+            authSession: session,
+            scope,
+            groupPresence: { leaseMs: 15_000, renewalIntervalMs: 2_500, requestTimeoutMs: 2_500, retryMs: 300 }
+        });
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(groupSnapshots.findGroupStateSnapshotByRef(kept.group)?.activeSessions[0]?.lastHeartbeatAtEpochMs)
+            .toBe(START + 10_000);
+        expect(server.groupHeartbeats).toHaveLength(renewals);
+    });
+
+    it.each([
+        ['names a refused room once a round', 403, 'group-archived', false, 1],
+        ['reports a round to retry once', 503, 'unavailable', false, 1],
+        ['says nothing of a room answered after the stop', 403, 'group-archived', true, 0]
+    ])('%s', async (_case, status, code, stops, warned) => {
+        const warnings: string[] = [];
+        vi.spyOn(console, 'warn').mockImplementation((message: string) => void warnings.push(message));
+        const server = new HeartbeatServer();
+        server.groups = [createJoinedRoomFixture('other-room')];
+        server.otherRoomAnswer = { status, code };
+        server.install();
+        const respond = globalThis.fetch;
+        vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+            if (stops && String(input).includes('/groups/other-room/')) {
+                stopHeartbeat();
+            }
+            return await respond(input, init);
+        });
+        groupSnapshots.setGroupStateSnapshots(server.groups);
+        await initHeartbeat(client, { ...serverTime, publicationKey: null, authSession: session, scope });
+        await vi.advanceTimersByTimeAsync(51_000);
+        expect(warnings).toHaveLength(warned);
+        expect(warnings.join().includes('other-room')).toBe(status === 403 && !stops);
+    });
+
+    it('retries a room failure at the retry interval although the client session was just renewed', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const server = new HeartbeatServer();
+        server.groups = [createJoinedRoomFixture('other-room')];
+        server.otherRoomAnswer = { status: 503, code: 'unavailable' };
+        server.readClient = createRenewedClientSnapshot;
+        server.install();
+        groupSnapshots.setGroupStateSnapshots(server.groups);
+        await initHeartbeat(client, { ...serverTime, publicationKey: null, authSession: session, scope });
+        // The first renewal comes 10 s before the 60 s cache entry lapses, so that one retry still fits.
+        await vi.advanceTimersByTimeAsync(51_000);
+        server.otherRoomAnswer = undefined;
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(groupSnapshots.findGroupStateSnapshotByRef(server.groups[0].group)?.activeSessions[0])
+            .toMatchObject({ lastHeartbeatAtEpochMs: START + 55_000 });
+    });
+
     it('stops and invalidates authentication on a recovery 401', async () => {
         const server = new HeartbeatServer();
         server.readGroups = () => new Response('Unauthorized', { status: 401 });
@@ -648,8 +724,25 @@ function createSocketClientSnapshot(): ClientSnapshot {
     };
 }
 
-function createJoinedRoomFixture(): GroupSnapshot {
-    const snapshot = createGroupSnapshotFixture({ ...scope, groupId: 'private-room', sessionIds: ['alice'] });
+/** The server's answer to a client heartbeat: the page's own session, renewed now. */
+function createRenewedClientSnapshot(): ClientSnapshot {
+    const snapshot = createSocketClientSnapshot();
+    const now = Date.now();
+    return {
+        ...snapshot,
+        stateRevision: now,
+        lastSeenAtEpochMs: now,
+        activeSessions: snapshot.activeSessions.map((active) => ({
+            ...active,
+            connectedAtEpochMs: START,
+            lastHeartbeatAtEpochMs: now,
+            expiresAtEpochMs: now + 120_000
+        }))
+    };
+}
+
+function createJoinedRoomFixture(groupId = 'private-room', leaseMs = 120_000): GroupSnapshot {
+    const snapshot = createGroupSnapshotFixture({ ...scope, groupId, sessionIds: ['alice'] });
     return {
         ...snapshot,
         group: { ...snapshot.group, joinMode: 'invite-only' },
@@ -657,7 +750,7 @@ function createJoinedRoomFixture(): GroupSnapshot {
             ...presence,
             connectedAtEpochMs: START,
             lastHeartbeatAtEpochMs: START,
-            expiresAtEpochMs: START + 120_000
+            expiresAtEpochMs: START + leaseMs
         }))
     };
 }

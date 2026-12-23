@@ -93,6 +93,24 @@ and it has no status list.
   `api-v1-medium-scale-gate.yml`) wait 30 s for the managed API's startup
   marker (`packages/shared-test/black-box-runner/managed-api/api-v1-managed-api-readiness.mts`),
   which a cold Bun cache can outlast (#728).
+- "API v1 formation-large Postgres" fails now and then in
+  `api-v1-idempotency-contract.json`, step `assertDifferentAdminPruneEvidence`
+  (runs 50476989670, 51187495496, 51235025077 and 51242172584 of 19 to 23
+  December, three branches). Three API processes get different prune requests
+  under one request id; one wins, and the step checks that it ran once and left
+  one or two APP_OUTBOX rows. A prune writes one row for each page of expired
+  rows, so the count also depends on what the group-formation recipes before it
+  left behind. In the last two runs the extra pages were nearly all
+  `runtime-state`. Those runs had faster runners (`churn-large` in 140 and 144 s,
+  155 to 169 s in five runs whose formation recipes passed); that the speed
+  decides it is an inference. The step should check the winner without counting
+  pages of other recipes' rows.
+- "API v1 formation-large Postgres" failed once (run 51245534943, 23 December) in
+  `api-v1-group-formation-managed-burst-medium.json`. Step
+  `managerPlansPublication` takes the first layout whose state is `active`. In
+  that run it covered 19 of the 20 sessions, so the later RTT steps that look up
+  client 19 failed. The step should wait for a layout that covers every joined
+  session; the large recipe reads its layout the same way.
 - ALM persistence outcomes the QoS plan keeps outcome-shaped
   (`playground/alm/alm-qos-product-plan.md` §7.6): a durable owner hosted in a
   worker; a per-message persistence barrier; the Temporal polyfill leaving the
@@ -255,22 +273,26 @@ and it has no status list.
 - An RTC `receiver` or `leader` resend does not reach a session a newer layout
   places two hops below a relay, under a child that already confirmed: the relay
   passes it to nobody, and the receipt ends `receipt-exhausted` (#1245, D1161).
+  Ruled a stated limit for 1.0; D1215 keeps two measured shapes of a fix and what
+  the 60 s sweep below adds to it.
 - A resend that reaches a relay after the volatile lane's 60 s sweep released
   the message's envelope is passed to no session a newer layout placed below the
-  relay (#1245, D1161; found, not ruled).
+  relay (#1245, D1161; a stated limit, D1218).
 - A member that lost its own first copy and moves below a former sibling gets
   no resend: the relay's stored first copy names it visited (#1245, D1161;
-  found, not ruled).
+  a stated limit, D1218).
 - A relay without a row opens none on the copy of a new parent that is neither
-  the origin nor the peer it first admitted the message from (#1245, D1161).
+  the origin nor the peer it first admitted the message from (#1245, D1161;
+  a stated limit, D1218).
 - A relay that passes the origin's resend of a message its own receipt already
   ended on to a session a newer layout placed below it sends the copy only: it
   opens no receipt of its own, so it never retries toward that session itself;
-  only the origin's next resend serves it again (#1210, D1126; limits page).
+  only the origin's next resend serves it again (#1210, D1126; a stated
+  limit, D1218).
 - After a relay's own receipt ended with a child unconfirmed, the origin's
   resend that goes to that child and to a session a newer layout placed below
   the relay is refused whole, so the new session misses that resend (#1210,
-  D1126; limits page). Serving only the new session needs one of three
+  D1126; a stated limit, D1218). Serving only the new session needs one of three
   contract changes: a hop per prepared copy in `ALOutboundDispatchPlan`, the
   ended record's hops passed to the relay's planner, or one retransmission per
   hop with its own attempt identity.
@@ -287,6 +309,10 @@ and it has no status list.
   `0` as nothing owed is not to be built, since it would skip a conversation
   the sender has forgotten. The origin's silent refusal of the ask for a
   sequence outside the joiner's audience stays (D1118, D530).
+- AR Eye Hunter and Relic Hunters say nothing when their scene stops drawing
+  for good, after 5 s of failed frames (D1194). The player keeps a still
+  picture while the game goes on. Tell the player, with a way to reload. Relic
+  Hunters already says so when the first frame fails; AR Eye Hunter does not.
 - An AR Eye joiner whose first director output arrives late misses it (Case
   C, found in #1210; shown by a scratch test on the edge-order page fixture,
   not committed): its edge-order stream starts at the later output once the
@@ -301,6 +327,18 @@ and it has no status list.
   inferred), and the "Arena match started" banner is lost
   (`apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/use-arena-director-message-acceptance.ts:103-123`,
   inferred).
+- An AR Eye director can skip an arena snapshot for good. A snapshot held back
+  by the once-a-second limit is sent only if it is still the current one when
+  its timer fires (`sendReliableArenaSnapshot` in
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-network-transport-support.ts`).
+  Every accepted guest pose replaces it without a new revision, so with a guest
+  posing it is dropped, and the other pages get that revision with the next
+  change. Forced on `main` `53d2bc6c0` with the director's scene mounted, as in
+  `packages/tests/ar-eye-hunter-v1/arena-frame-publication.test.ts`: publish one
+  revision, publish the next 50 ms later, let a guest pose twice with score 10,
+  wait 1.3 s. No snapshot is sent. The host still holds the 10 points and the
+  match result gives them, because scores reach it in poses. Start with that
+  case as the red test.
 - The flood of distinct forged statements at a relay (S8-ii, D600, D602): a
   child may send any number of distinct forged statements about a recipient,
   and each is stored, forwarded once and refused at the origin; each retried
@@ -551,10 +589,7 @@ and it has no status list.
   and the `granted-rtc` cells (S2-ii, D505; S3, D521): the cells name each
   role's principal, which a static hosted manifest cannot, so today only the
   local lane runs them.
-- The reopened socket's presence limits (S4-ii, D531): the page restores
-  presence only in its current, explicitly selected room (#785's
-  `SelectedRoomRecovery`), so a retained room it has not selected keeps the
-  closed presence after a reconnect until the page enters it again; and the room
+- The reopened socket's presence limits (S4-ii, D531): the room
   presence connect (`connectPresence`) is refused once its socket's close is
   recorded (D793: a connect the generation policy admits that names the
   generation the session's group close high-water row records is `inactive`
@@ -1508,6 +1543,9 @@ and it has no status list.
   was inside. A leave took 1.3 to 1.8 s, which is the window; opening a link
   within it without holding the leave was not tried. Follow-up: the rule Relic
   Hunters has (D1171), the entry waits for the leave.
+- Relic Hunters: after a short connection loss (2 s measured, 12 of 12 runs, before and after #1265) the page shows
+  "No Expedition" for 0.2 to 0.4 s before the game is back. It should keep showing the last game while it returns.
+  Cause not looked for.
 - The browser's capture fence after missing storage holds on an incidental
   pause, not on anything awaited. In
   `packages/tests/shared-web/connection/browser-rtc-capture-acquisition.test.ts`
@@ -1521,6 +1559,27 @@ and it has no status list.
   `await Promise.resolve()` passes all 45. On `main` too. Either the test
   changes authentication at a real await, as its "unavailable" case does, or the
   downgrade reads the fence after an await on what can change it.
+- The ALM lane cell `edge-order-late-join` fails now and then over `rtc`, on
+  `main` too, with "no message" on both sides. In the
+  observation job `rtc, two-agent,addressed,same-context` from 2026-12-20 to
+  2026-12-23 it failed in 1 of 26 runs on `main` and 3 of 64 on pull requests:
+  jobs 157585569113 (`main`, a890f82), 156325490116, 158124071791 and
+  158214065353. The runner's speed does not separate them: the cell started
+  639 to 678 s into the lane where it failed and 595 to 684 s where it passed.
+  In three of the four `buffered-track-drains` failed in the same job. D1192
+  does not cover it.
+  - Cause, as another session reproduced it on 2026-12-23 (this cell alone, in
+    memory: 1 of 6 runs on `main` 1e13c68, 2 of 6 on #1262): the cell holds send
+    4 back and cancels it at the end. The held send runs out of receipt retries
+    first ("3 of 3"), so `assert-cancelled-4` reads `failed` where it expects
+    `cancelled`. Those three failures came while other work ran on the machine;
+    load was not tested on its own.
+  - Not shown: that the four hosted failures stop at the same step.
+  - The log says "no message" because a reload pair carries its error in
+    `result.error`, and `toControlErrorSummary` in
+    `tests/playwright/rallar-black-box/full-stack-helpers.ts` is given only the
+    top-level `error`. The failing step is in the lane's `alm-rtc-full.json`.
+    Printing the inner error comes first; it would confirm the hosted cause.
 - ALM sending page's main thread, paused with the browser hop-order sender
   work (D1129): on slow hosted runners (38 to 42 ms/op) #1211 measured a
   relayed gap repair leaving 18 to 23 s after the request, with the page's
@@ -1530,6 +1589,11 @@ and it has no status list.
   not on `main`: no reader in the repository, +0.7 KiB in each bundle. Their
   code and tests are on #1215 at `df1fa4f2ff` and `ba84154c61`. Reopens with
   D1129.
+- A Grumpy Town test waits at most one second:
+  `packages/tests/grumpy-town/open-guest-invitation-activation-failure.test.ts`
+  uses `vi.waitFor` with its default limit. It failed once in a whole unit run
+  while other suites used the machine, and passed 3 of 3 alone. Give it a limit
+  that a busy runner meets.
 - Rate limit answers outside room entry, left as they are by #1258. By reading,
   not measured, except the presence restore.
   - These 429 answers state the whole window in `Retry-After`, where a bucket
@@ -1577,3 +1641,13 @@ and it has no status list.
   expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
   was not traced. A repair keeps the row's existing end on a rewrite, and starts
   with a red test.
+- Grumpy Town pauses for the players who stayed when an absent one returns.
+  After the old host's outage ended, the other two pages showed "Connection
+  paused" for 6.2 to 7.8 s at the longest (4 of 4 runs on `main` 2eb95672d, 25 s
+  watched from the network's return, three software-rendered pages on one
+  machine, 2026-12-23). With #1263 it was 3.4 to 3.9 s in three runs and 7.4 s
+  in one. In some runs a page that stayed briefly read a roster without one
+  member just before it paused. The cause was not looked for. The browser case
+  `online-host-loss.spec.ts` also misses its 14.5 s limit for a new host on this
+  machine: 3 of 8 runs on `main`, 2 of 8 with #1263, mean 14.2 and 14.0 s. No CI
+  job runs it.

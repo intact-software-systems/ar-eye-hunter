@@ -3,6 +3,7 @@ import type { ControlCommandEnvelope, ControlResultEnvelope } from '@shared-test
 import {
     RALLAR_BLACK_BOX_TEST_COMMAND_KINDS,
     RALLAR_BLACK_BOX_TEST_RESULT_STATUSES,
+    type RallarBlackBoxTestError,
     type RallarBlackBoxTestResult
 } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import { decodeRecipeExecutionSegment } from '@shared-test/rallar-bb-test/recipe/run-recipe-commands.ts';
@@ -127,6 +128,32 @@ export function toReloadCompletion(
     status: 'ok' | 'failed' | 'cancelled',
     errorCode: string | undefined
 ): ControlRecipeReloadCompletion {
+    return toRootCompletion(read, status, errorCode === undefined ? undefined : toReloadError(errorCode));
+}
+
+/** The root ends for the result that stopped it: one of its own children, its peer's child, or its peer's root. */
+export function toStoppedReloadCompletion(
+    read: ControlRecipeReloadRead,
+    stoppedBy: ControlResultEnvelope
+): ControlRecipeReloadCompletion {
+    const error = toReloadError('RALLAR_BLACK_BOX_RECIPE_FAILED');
+    const cause = stoppedBy.error ?? stoppedBy.result?.error;
+    return toRootCompletion(
+        read,
+        stoppedBy.result?.status === 'cancelled' ? 'cancelled' : 'failed',
+        cause === undefined ? error : { ...error, details: cause }
+    );
+}
+
+function toReloadError(code: string): RallarBlackBoxTestError {
+    return { code, message: 'ALM reload recipe stopped before successful completion.' };
+}
+
+function toRootCompletion(
+    read: ControlRecipeReloadRead,
+    status: 'ok' | 'failed' | 'cancelled',
+    error: RallarBlackBoxTestError | undefined
+): ControlRecipeReloadCompletion {
     const root = read.root.envelope;
     const results = isControlRecipeReloadRoot(root) ? toActualReloadResults(root, read.run) : [];
     const startedAtEpochMs = read.root.dispatchedAtEpochMs ?? read.root.queuedAtEpochMs;
@@ -140,6 +167,7 @@ export function toReloadCompletion(
             agentId: root.agentId!,
             commandId: root.commandId,
             ok: status === 'ok',
+            error,
             result: {
                 commandId: root.commandId,
                 kind: 'recipe.run',
@@ -152,9 +180,7 @@ export function toReloadCompletion(
                     recipeId: root.command.kind === 'recipe.run' ? root.command.recipe?.recipeId : undefined,
                     results
                 },
-                error: errorCode
-                    ? { code: errorCode, message: 'ALM reload recipe stopped before successful completion.' }
-                    : undefined
+                error
             }
         }
     };

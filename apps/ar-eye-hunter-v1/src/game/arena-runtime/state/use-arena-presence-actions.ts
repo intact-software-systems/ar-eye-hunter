@@ -4,7 +4,7 @@ import { useCallback } from 'react';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { shouldSendRallarMotionSample } from '@shared/rallar-motion/mod.ts';
 
-import { GAME_PROTOCOL } from '@ar-eye-hunter/arena-contracts.ts';
+import { GAME_PROTOCOL, type ArenaRecentTotals } from '@ar-eye-hunter/arena-contracts.ts';
 import { GAME_MOTION_LANE_ID, type GameRealtimeMessage, type PlayerPose } from '../../arena-contracts.ts';
 import type { AvatarProfile } from '../../avatarProfile.ts';
 import { createDeterministicAvatarProfile } from '../../avatarProfile.ts';
@@ -32,7 +32,10 @@ export function useArenaPresenceActions(
     input: ArenaPresenceActionsInput
 ): Pick<ArenaConnection, 'sendPose'> {
     const sendPose = useCallback(
-        (pose: Omit<PlayerPose, 'sessionId' | 'username' | 'color'>) => sendArenaPose(input, pose),
+        (
+            pose: Omit<PlayerPose, 'sessionId' | 'username' | 'color'>,
+            recentTotals?: readonly ArenaRecentTotals[]
+        ) => sendArenaPose(input, pose, recentTotals),
         [input.isNetworkEnabled, input.runBestEffortNetworkTask, input.nowMs]
     );
     return { sendPose };
@@ -40,7 +43,8 @@ export function useArenaPresenceActions(
 
 function sendArenaPose(
     input: ArenaPresenceActionsInput,
-    pose: Omit<PlayerPose, 'sessionId' | 'username' | 'color'>
+    pose: Omit<PlayerPose, 'sessionId' | 'username' | 'color'>,
+    recentTotals?: readonly ArenaRecentTotals[]
 ): void {
     const currentSession = input.sessionRef.current;
     const currentRoomId = input.roomIdRef.current;
@@ -69,7 +73,8 @@ function sendArenaPose(
     const poseIntent: GameRealtimeMessage = {
         protocol: GAME_PROTOCOL,
         kind: 'player-pose-intent',
-        pose: fullPose
+        pose: fullPose,
+        ...(recentTotals ? { recentTotals } : {})
     };
     const presence: GameRealtimeMessage = {
         protocol: GAME_PROTOCOL,

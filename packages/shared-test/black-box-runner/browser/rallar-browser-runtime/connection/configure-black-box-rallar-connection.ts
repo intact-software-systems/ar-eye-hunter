@@ -1,3 +1,4 @@
+import type { RallarBlackBoxAlmDiagnostics } from '@shared-test/rallar-bb-test/browser/diagnostic-recording/rallar-black-box-alm-diagnostics.ts';
 import { checkRtcCaptureCompatibility } from '@shared-web/browser/connection/rallar-rtc-capture-connection-required-error.ts';
 import type { RallarDefaults } from '@shared-web/browser/rallar-connection-facade.ts';
 import { setBrowserStateReadDiagnosticsSink } from '@shared-web/browser/state-read/diagnostics.ts';
@@ -28,7 +29,7 @@ export interface ConfigureBlackBoxRallarConnectionInput {
 
 export interface ConfiguredBlackBoxRallarConnection {
     readonly defaults: RallarDefaults | undefined;
-    readonly almDiagnostics: boolean;
+    readonly almDiagnostics: RallarBlackBoxAlmDiagnostics;
 }
 
 /**
@@ -75,7 +76,10 @@ export function configureBlackBoxRallarConnection(
 }
 
 /** A live or pending middleware keeps its original ports until an explicit lifecycle boundary. */
-function toAlmRecordingCompatibilityRejection(current: boolean | undefined, requested: boolean): Error | undefined {
+function toAlmRecordingCompatibilityRejection(
+    current: RallarBlackBoxAlmDiagnostics | undefined,
+    requested: RallarBlackBoxAlmDiagnostics
+): Error | undefined {
     if (current === undefined) {
         return new Error(
             'ALM recording policy is unverified for the active SDK connection; close and reinitialize before configuring.'
