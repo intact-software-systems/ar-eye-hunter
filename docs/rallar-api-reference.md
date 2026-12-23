@@ -3910,7 +3910,8 @@ update leaves `pendingUpdates()` only when a durable append response names it:
 An applied update whose send the page refused as oversized
 ([a refused update](#a-refused-update)) stays pending: the server never sees
 it, so no append response names it. `sync()` requests durable WS catch-up
-when the selected strategy includes WS, then keeps peer catch-up as a
+when the selected strategy includes WS, page by page from the last stored update
+the page has read without a gap, then keeps peer catch-up as a
 development/live-repair fallback. The shared `rallar` facade configures no HTTP
 catch-up. Pass `durableCatchUp` per document, or build a facade with
 `createRallarCrdtFacade({ ..., readDurableCatchUp })`, using
@@ -3925,9 +3926,9 @@ accepted updates to `crdt_updates`, sends append responses, and fans out
 accepted updates.
 
 Principal documents fan out live to the principal's live sessions. The AppInbox
-append writes the fan-out as a `WS_OUTBOX` unicast to the principal ID, and the
-WS target resolver expands it through the middleware option
-`findClientSnapshotByRef`; without that option the fan-out reaches no session.
+append writes the fan-out as a `WS_OUTBOX` principal broadcast that leaves out the
+sending session. Its audience is fixed by the append, and only sessions signed in
+as that principal receive it. The principal's other open pages apply it live.
 The durable append log remains the source of truth.
 
 Authenticated durable catch-up is available over HTTP:
@@ -4426,7 +4427,7 @@ It supports:
 - Direct peer routing by open websocket connection ID.
 - Group routing through scoped group snapshots and active group presence sessions.
 - Broadcast routing to the room, narrowed to the principal's sessions for a principal broadcast that names its room and to the listed sessions for a room broadcast with `recipientPeerIds`; to state-sync recipients; or to all open sockets, from which a client's `world` broadcast reaches only the sender's authenticated scope.
-- CRDT principal routing, and a principal broadcast that names no room, through the live sessions of the principal's client snapshot; to nobody when `findClientSnapshotByRef` returns none.
+- A principal broadcast that names no room, through the live sessions of the principal's client snapshot; to nobody when `findClientSnapshotByRef` returns none.
 - Overlay topology broadcasts to the open sockets of their recorded `recipientPeerIds`.
 
 A topic in `options.grantedTopics` resolves no recipients on any branch:

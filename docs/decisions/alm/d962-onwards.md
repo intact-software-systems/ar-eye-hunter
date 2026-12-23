@@ -8115,6 +8115,31 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it.
 
+### D1187
+
+- Date: 2026-12-22
+- Status: In force
+- Question: an account's other open page drops the live copy of an edit of its own document, because
+  the copy is addressed to the account and a page accepts only its own session. How should it get it?
+  (A summary, not the card's own words.)
+- Options: not recorded, except the one chosen.
+- Decision: the coordinating session, 2026-12-22, under the maintainer's delegation: "option 1, its
+  own pull request", the copy as a principal broadcast, after the pull request of D1178. The same
+  pull request covers a page whose later `sync()` missed another device's edit.
+- Reason: a page already accepts a broadcast; no page-side exception for account addresses is needed.
+- Rulings while building it: the send checks that each session is signed in as the account
+  (`principalTargetId`), for shared documents only. The client-state broadcast with the same target
+  also carries an account's view to its co-members, so the check cannot be general. The page keeps
+  its own catch-up position, which an acknowledged edit moves only when it is the next in sequence.
+  It asks for the next page while the server holds more and the position moves. A copy that an older
+  server process queued under the removed target kind is not delivered by a new one; pages dropped
+  those copies before, and the edit stays in the durable log.
+- Code and tests: `create-crdt-mutation-outbox.ts` addresses the copy, `ws-outbox-provenance.ts`
+  carries the account to the send, `browser-crdt-durable-catch-up.ts` holds the position. Tests:
+  `crdt-command-and-outbox-invariants.test.ts`, `ws-outbox-provenance-dequeue.test.ts`,
+  `rallar-crdt.test.ts`; recipe `api-v1-crdt-client-scopes-self-registered`.
+- Source: a message of the coordinating session, 2026-12-22.
+
 ### D1147
 
 - Date: 2026-12-22
