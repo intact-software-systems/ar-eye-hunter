@@ -10,11 +10,13 @@ import type {
 } from '@shared/api/group-types.ts';
 import { ObservableLoanedRepository } from '@shared/cache/observable/observable-loaned-repository.ts';
 import type { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
+import { isGroupSnapshotLivenessAdvance } from '@shared/repository/group-state-snapshot-revision.ts';
 import {
     findGroupStateSnapshotByRef,
     fromGroupStateSnapshotRepositoryKey,
     observeGroupStateSnapshot,
     removeGroupStateSnapshotIfUnchanged,
+    replaceGroupStateSnapshotIfUnchanged,
     toGroupStateSnapshotRepositoryKey
 } from '@shared/repository/group-state-snapshots-repository.ts';
 import type { StateSnapshotObservation } from '@shared/repository/state-snapshot-revision.ts';
@@ -129,6 +131,27 @@ export class GroupStateSnapshotReadThroughCache {
 
     public observe(snapshot: GroupSnapshot): StateSnapshotObservation {
         return observeGroupStateSnapshot(snapshot, this.options.manager);
+    }
+
+    /**
+     * Takes a current read the process made anyway. A heartbeat moves leases without a new causal revision, so nothing
+     * else renews them here, and the snapshot is served only while its leases run (D1243).
+     */
+    public observeCurrent(snapshot: GroupSnapshot): void {
+        const { manager } = this.options;
+        const held = findGroupStateSnapshotByRef(snapshot.group, manager);
+        if (held === snapshot) {
+            return;
+        }
+        if (
+            held === undefined ||
+            compareGroupCausalRevision(readGroupCausalRevision(snapshot), readGroupCausalRevision(held)) === 'dominates'
+        ) {
+            observeGroupStateSnapshot(snapshot, manager);
+        }
+        else if (isGroupSnapshotLivenessAdvance(held, snapshot)) {
+            replaceGroupStateSnapshotIfUnchanged(held, snapshot, manager);
+        }
     }
 
     private async loadByRef(ref: GroupRef, forceRefresh = false): Promise<GroupSnapshot | undefined> {

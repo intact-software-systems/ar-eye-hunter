@@ -41,7 +41,7 @@ describe('group mutation route authorization with stale cached membership', () =
 
         expect(updated.result.snapshot.group.displayName).toBe('Admin updated immediately');
         expect((await harness.repository.readSnapshot(ref))?.group.displayName).toBe('Admin updated immediately');
-        expect(await cached.service.readSnapshot(ref)).toEqual(before);
+        expect(await cached.service.readSnapshot(ref)).toEqual(granted.result.snapshot);
     });
 
     it('rejects a revoked admin despite a cached admin role and preserves domain rejection', async () => {
@@ -67,7 +67,7 @@ describe('group mutation route authorization with stale cached membership', () =
         expect(denied.left).toMatchObject({ code: 'forbidden-role', status: 403 });
         expect(await harness.repository.readSnapshot(ref)).toEqual(revoked.result.snapshot);
         expect(await harness.repository.listEvents(ref)).toEqual(eventsBefore);
-        expect(await cached.service.readSnapshot(ref)).toEqual(before);
+        expect(await cached.service.readSnapshot(ref)).toEqual(revoked.result.snapshot);
     });
 });
 

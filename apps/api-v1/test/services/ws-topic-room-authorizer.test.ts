@@ -204,7 +204,8 @@ test('API room authorization observes remote bans and deletion across warm serve
         await putRoomSnapshot(serverA.repository, bannedSnapshot);
         serverA.cache.observe(bannedSnapshot);
         assertDenied(await authorizer(roomChatInput(snapshot)));
-        assert.deepEqual(serverB.cache.findByRef(snapshot.group), snapshot);
+        assert.deepEqual(serverB.cache.findByRef(snapshot.group)?.members, bannedSnapshot.members);
+        assert.deepEqual(serverB.cache.findByRef(snapshot.group)?.activeSessions, []);
         serverA.runtimeRepository.data.clear();
         assert.equal(await authorizer(roomChatInput(snapshot)), false);
         assert.equal(serverB.reads.revisions, 0);

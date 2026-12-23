@@ -54,7 +54,7 @@ for (const cacheState of ['cold', 'older-empty', 'same-tuple-expired'] as const)
             assert.ok(runtime.sent.every((send) => send.encoded === JSON.stringify(message)));
             assert.equal(runtime.reads.snapshots, 1);
             assert.equal(runtime.reads.revisions, 0);
-            assert.deepEqual(findGroupStateSnapshotByRef(snapshot.group, runtime.manager), cached);
+            assert.deepEqual(findGroupStateSnapshotByRef(snapshot.group, runtime.manager), snapshot);
         }
         finally {
             runtime.service.dispose();
@@ -193,6 +193,9 @@ test('transformed proxy targets and public publishes never inherit room authorit
             })
         );
         runtime.sent.length = 0;
+        const roomList = findGroupStateSnapshotByRef(snapshot.group, runtime.manager);
+        assert.ok(roomList);
+        assert.equal(runtime.cache.evictIfUnchanged(snapshot.group, roomList), true);
         assert.equal(
             (await runtime.router.publish({ message })).status,
             'no-recipients'

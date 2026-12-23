@@ -2,6 +2,7 @@ import { newALMulticastMessage } from '@shared/al-contracts/al-contract.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
+import { createGroupSnapshot } from '../../../packages/tests/shared-server/rallar-system/group-state/snapshot/group-state-snapshot-test-fixtures.ts';
 import { allowsGuestRoomFrame } from '../src/runtime/room-guest-frame-policy.ts';
 import { createGroupStateRouteSnapshotWithMember, TEST_GROUP_SCOPE } from './group-state/group-state-route-test-runtime.ts';
 
@@ -248,6 +249,40 @@ test('room changes during a read run one follow-up read after it, and a waiting 
         assert.equal(scripted.reads.length, 3);
         assert.equal(transport.send(createRoomEventFrame()), 1);
         assert.deepEqual(closes, []);
+    }
+    finally {
+        socket.close();
+    }
+});
+
+test('a room change that only moves presence leases is taken without another room read', async () => {
+    const { RoomGuestSocket } = await import('../src/runtime/room-guest-socket.ts');
+    const { configureGroupStateSnapshotRepository, replaceGroupStateSnapshotIfUnchanged, setGroupStateSnapshot, waitForGroupStateSnapshotChangesIdle } =
+        await import('@shared/repository/group-state-snapshots-repository.ts');
+    configureGroupStateSnapshotRepository({ ttlMs: 100_000 });
+    const guestSessions = createGroupSnapshot(1, [MARKET_GUEST.sessionId]).activeSessions.map((session) => ({
+        ...session,
+        principalId: MARKET_GUEST.clientId
+    }));
+    const room = { ...createLeasedGuestRoom(1), activeSessions: guestSessions, onlineMemberCount: 1 };
+    setGroupStateSnapshot(room);
+    await waitForGroupStateSnapshotChangesIdle();
+    const scripted = createScriptedGuestRoomReads();
+    const socket = new RoomGuestSocket({ guest: MARKET_GUEST, readSnapshot: scripted.readSnapshot, now: () => 100, serverPeerId: 'server' });
+    const upgrade = socket.authorizeUpgrade();
+    scripted.reads[0].resolve(room);
+    assert.equal(await upgrade, true);
+    const transport = socket.wrap({ readyState: 1, send: () => 1, close: () => {} });
+    try {
+        const renewed = {
+            ...room,
+            activeSessions: room.activeSessions.map((session) => ({ ...session, expiresAtEpochMs: session.expiresAtEpochMs + 1 }))
+        };
+        assert.equal(replaceGroupStateSnapshotIfUnchanged(room, renewed), true);
+        await waitForGroupStateSnapshotChangesIdle();
+
+        assert.equal(scripted.reads.length, 1);
+        assert.equal(transport.send(createRoomEventFrame()), 1);
     }
     finally {
         socket.close();

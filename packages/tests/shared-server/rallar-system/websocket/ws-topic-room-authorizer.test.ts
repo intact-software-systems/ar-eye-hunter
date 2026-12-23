@@ -583,7 +583,8 @@ describe('createGroupRoomWsAuthorizer', () => {
             durable: durableService,
             cache: {
                 findOrLoadByRef: (ref, options) => readThroughCache.findOrLoadByRef(ref, options),
-                observe: (snapshot) => readThroughCache.observe(snapshot)
+                observe: (snapshot) => readThroughCache.observe(snapshot),
+                observeCurrent: (snapshot) => readThroughCache.observeCurrent(snapshot)
             },
             current: durableService,
             principalGroups: createTestPrincipalGroupList(groupRepository)
