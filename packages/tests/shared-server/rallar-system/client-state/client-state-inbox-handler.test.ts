@@ -12,22 +12,28 @@ import {
     type AppInboxMessageContext
 } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import { encodeAppInboxResult } from '@shared-server/rallar-system/app-inbox/app-inbox-registration-codecs.ts';
+import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import { authTicketDigestKey, WS_AUTH_TICKETS_NAMESPACE } from '@shared-server/rallar-system/auth/persistence/auth-storage-keys.ts';
 import type { PersistedAuthSession } from '@shared-server/rallar-system/auth/persistence/persisted-auth-session.ts';
 import type { PersistedWebSocketTicket } from '@shared-server/rallar-system/auth/persistence/persisted-auth-ticket.ts';
-import type { AuthWsTicketConsumptionRead } from '@shared-server/rallar-system/auth/ws-ticket/auth-ws-ticket-consumption.ts';
+import type { AuthWsTicketConsumptionRead, PresentedWsTicket } from '@shared-server/rallar-system/auth/ws-ticket/auth-ws-ticket-consumption.ts';
 import {
     CLIENT_EXPIRED_SESSION_PAGE_SIZE,
     type ClientExpiredSessionPageInput,
     type ClientStateWritten
 } from '@shared-server/rallar-system/client-state/client-state-service-contracts.ts';
 import type { WsConnectionHolderLease } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-lease.ts';
-import { decodeWsConnectionHolderRecordEntry } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record.ts';
+import {
+    decodeWsConnectionHolderRecordEntry,
+    type WsConnectionHolderRecordEntry
+} from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record.ts';
 import type {
+    ClientAuthorisedWsConnectAbandonAppInboxPayload,
     ClientAuthorisedWsSessionDisconnectAppInboxPayload
 } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
 import {
+    toAuthorisedWsClientConnectAbandonEnqueue,
     toAuthorisedWsClientConnectEnqueue,
     toAuthorisedWsClientConnection,
     toAuthorisedWsClientDisconnectEnqueue
@@ -36,7 +42,8 @@ import {
     assertAuthorisedWsConnectOperation,
     assertClientMutationOperation,
     computeAuthorisedWsConnectOperation,
-    computeClientMutationOperation
+    computeClientMutationOperation,
+    type AuthorisedWsConnectOperationComputed
 } from '@shared-server/rallar-system/client-state/inbox/client-state-inbox-computation.ts';
 import {
     ClientStateInboxHandler
@@ -56,11 +63,6 @@ import { computeClientMutation } from '@shared-server/rallar-system/client-state
 import { ClientStateRepositoryInvariantCorruptionError } from '@shared-server/rallar-system/client-state/persistence/client-state-persistence-contracts.ts';
 import { CLIENT_STATE_SESSIONS_NAMESPACE } from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
 import type { ClientSessionExpiryCandidate } from '@shared-server/rallar-system/presence/session-expiry.ts';
-import {
-    toWsSessionLifecycleKey,
-    type WsSessionGenerationLifecycleRead,
-    type WsSessionHighWaterIdentity
-} from '@shared-server/rallar-system/websocket/ws-session-generation-computation.ts';
 import { RuntimeStateWriteConflictError } from '@shared-server/runtime-state/optimistic-runtime-state-write.ts';
 import type { RuntimeStateEntryValue } from '@shared-server/runtime-state/runtime-state-json-store.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
@@ -79,6 +81,7 @@ import {
     NEVER_EXPIRE_TS,
     type ResourceEntry
 } from '@shared/queuebox/ResourceEntry.ts';
+import { resourceInboxRetryExpiryAtEpochMs } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
 
 import { FakeRuntimeStateRepository } from '../../runtime-state/test-support/fake-runtime-state-repository.ts';
 import { TestResourceInbox, TestResourceInboxResults } from '../app-inbox/test-support/app-inbox-resource-fixtures.ts';
@@ -122,7 +125,24 @@ const CONNECTION = toAuthorisedWsClientConnection({
     }
 });
 const TICKET_DIGEST = 'alice-ticket-digest';
+const PRESENTED_TICKET: PresentedWsTicket = { ticketDigest: TICKET_DIGEST, ticketIssuedAtEpochMs: SESSION.issuedAtEpochMs };
+const TICKET_GENERATION_VERSION = 41;
+const ABANDON: ClientAuthorisedWsConnectAbandonAppInboxPayload = {
+    connection: CONNECTION,
+    ...PRESENTED_TICKET,
+    disconnectedAtEpochMs: 800,
+    reason: 'websocket-connect-failed'
+};
 const FAR_FUTURE_EPOCH_MS = Date.parse('9999-12-31T23:59:59.999Z');
+const STORED_TICKET: PersistedWebSocketTicket = {
+    ticketDigest: TICKET_DIGEST,
+    accessTokenDigest: 'alice-access-digest',
+    sessionId: SESSION.sessionId,
+    clientId: SESSION.clientId,
+    issuedAtEpochMs: PRESENTED_TICKET.ticketIssuedAtEpochMs,
+    expiresAtEpochMs: FAR_FUTURE_EPOCH_MS,
+    generationVersion: TICKET_GENERATION_VERSION
+};
 const CURRENT_AUDIT: AuditStamp = {
     atEpochMs: 500,
     actor: { kind: 'service', serviceId: SERVICE_ID },
@@ -132,7 +152,7 @@ const CURRENT_AUDIT: AuditStamp = {
 };
 
 describe('ClientStateInboxHandler phases', () => {
-    it('rejects a disconnect candidate whose lifecycle write is missing', () => {
+    it('rejects a disconnect candidate that leaves out the release of the holder record it read', () => {
         const connectedCommand = connectCommand();
         const connected = requireWrite(
             computeClientMutation({ command: connectedCommand, read: emptyRead(connectedCommand) })
@@ -141,86 +161,42 @@ describe('ClientStateInboxHandler phases', () => {
         const read = readAfterWrite(command, connected);
         const context = createContext<ClientStateWritten>({
             type: AppInboxType.CLIENT_SESSION_DISCONNECT,
-            resourceId: 'missing-lifecycle-write',
+            resourceId: 'missing-holder-release',
             contextId: 'client-handler-test',
             data: {}
         });
-        const lifecycle = {
-            facts: {
-                scope: {
-                    kind: 'client',
-                    ...SCOPE,
-                    principalId: 'alice',
-                    clientInstanceId: 'browser'
-                },
-                sessionId: 'session-1',
-                generationId: 'generation-1',
-                generationStartedAtEpochMs: 2_000,
-                disconnectedAtEpochMs: 4_000,
-                reason: 'closed',
-                expireAtEpochMs: 8_000
-            },
-            read: lifecycleRead({
-                scope: {
-                    kind: 'client',
-                    ...SCOPE,
-                    principalId: 'alice',
-                    clientInstanceId: 'browser'
-                },
-                sessionId: 'session-1'
-            }, false),
-            holderRead: null
-        } as const;
         const completionFacts = { entry: context.entry, completedAtEpochMs: 4_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS };
-        const computed = computeClientMutationOperation({
-            command,
-            read,
-            completionFacts,
-            lifecycle
-        });
+        const holderRead = recordedHolder(computeAuthorisedWsConnectOperation(authorisedConnectOperationInput()));
+        const input = { command, read, completionFacts, holderRead };
+        const computed = computeClientMutationOperation(input);
         if (computed.outcome !== 'completed') {
             throw new TypeError('Expected a completed disconnect computation');
         }
 
-        expect(() =>
-            assertClientMutationOperation({
-                command,
-                read,
-                completionFacts,
-                lifecycle,
-                computed: { ...computed, lifecycleComputed: undefined }
-            })
-        ).toThrow(/lifecycleComputed/);
+        expect(() => assertClientMutationOperation({ ...input, computed: { ...computed, holderRelease: null } }))
+            .toThrow(/holderRelease/);
     });
 
-    it('records the holder as one effect after the lifecycle row, nothing over the same record, and refuses another', () => {
+    it('records the holder as one effect after the ticket, nothing over the same record, and refuses another', () => {
         const input = authorisedConnectOperationInput();
         const recorded = computeAuthorisedWsConnectOperation(input);
         const effects = recorded.outcome === 'completed' ? recorded.runtimeBatch.effects : [];
-        const holderIndex = effects.findIndex((effect) => effect.effectId === 'ws-connection-holder');
-        const holder = effects[holderIndex];
-        if (holder === undefined || holder.operation !== 'insert') {
-            throw new Error('Expected the connect to insert its holder record');
-        }
-        const stored = decodeWsConnectionHolderRecordEntry({
-            key: holder.key,
-            value: holder.value,
-            expireAtTimestamp: holder.expireAtTimestamp,
-            updatedTimestamp: '2026-08-05T12:00:00.000Z',
-            revision: 0
-        });
+        const stored = recordedHolder(recorded);
         const replay = computeAuthorisedWsConnectOperation({ ...input, holderRead: stored });
         const otherConnection = { ...stored.record.connection, displayName: 'Mallory' };
 
-        expect(effects[holderIndex - 1]?.effectId).toBe('ws-session-lifecycle');
+        expect(effects.slice(0, 2).map((effect) => effect.effectId)).toEqual(['ws-ticket', 'ws-connection-holder']);
         expect(stored.record).toEqual({
             version: 1,
             holderId: input.holderId,
             connection: input.connection,
-            expireAtEpochMs: holder.expireAtTimestamp
+            expireAtEpochMs: resourceInboxRetryExpiryAtEpochMs(
+                input.connection.generationStartedAtEpochMs,
+                input.connection.expiresAtEpochMs
+            )
         });
         expect(replay.outcome === 'completed' ? replay.runtimeBatch.effects.map((effect) => effect.effectId) : [])
-            .toEqual(effects.filter((effect) => effect !== holder).map((effect) => effect.effectId));
+            .toEqual(effects.map((effect) => effect.effectId).filter((effectId) => effectId !== 'ws-connection-holder'));
         expect(() =>
             computeAuthorisedWsConnectOperation({
                 ...input,
@@ -250,38 +226,32 @@ describe('ClientStateInboxHandler phases', () => {
 
     it.each(
         [
-            { generationClosed: false, ticketPresent: true, holderLease: 'live', label: 'active', status: 'ok' },
-            { generationClosed: true, ticketPresent: true, holderLease: 'live', label: 'inactive', status: 'inactive' },
+            { ticketPresent: true, holderLease: 'live', label: 'active', status: 'ok' },
             {
-                generationClosed: false,
                 ticketPresent: true,
                 holderLease: 'lapsing',
                 label: 'lapsing-holder inactive',
                 status: 'inactive'
             },
             {
-                generationClosed: false,
                 ticketPresent: true,
                 holderLease: 'lapsed',
                 label: 'lost-holder inactive',
                 status: 'inactive'
             },
             {
-                generationClosed: false,
                 ticketPresent: true,
                 holderLease: 'absent',
                 label: 'unregistered-holder inactive',
                 status: 'inactive'
             },
             {
-                generationClosed: false,
                 ticketPresent: false,
                 holderLease: 'live',
                 label: 'ticket-rejected',
                 status: 'ticket-rejected'
             },
             {
-                generationClosed: false,
                 ticketPresent: false,
                 holderLease: 'lapsed',
                 label: 'lost-holder ticket-rejected',
@@ -289,17 +259,16 @@ describe('ClientStateInboxHandler phases', () => {
             }
         ] as const
     )('keeps every authorised connect $label path read-compute-validate-write ordered', async ({
-        generationClosed,
         ticketPresent,
         holderLease,
         status
     }) => {
-        const fixture = createHandlerFixture({ generationClosed, sessionPresent: true, ticketPresent, holderLease });
+        const fixture = createHandlerFixture({ sessionPresent: true, ticketPresent, holderLease });
         const context = createContext<AuthorisedWsClientMutationResult>(
             toAuthorisedWsClientConnectEnqueue({
                 authSession: SESSION,
                 generationId: CONNECTION.generationId,
-                ticketDigest: TICKET_DIGEST,
+                ...PRESENTED_TICKET,
                 holderId: TEST_WS_CONNECTION_HOLDER_ID,
                 traceId: 'trace-client-state-inbox-handler',
                 input: {
@@ -312,7 +281,7 @@ describe('ClientStateInboxHandler phases', () => {
         );
 
         const result = await fixture.handler.writeQueuedAuthorisedWsConnect(
-            { connection: CONNECTION, ticketDigest: TICKET_DIGEST, holderId: TEST_WS_CONNECTION_HOLDER_ID },
+            { connection: CONNECTION, ...PRESENTED_TICKET, holderId: TEST_WS_CONNECTION_HOLDER_ID },
             context
         );
 
@@ -344,7 +313,7 @@ describe('ClientStateInboxHandler phases', () => {
         // The guarded delete is the transaction's first write for every connect that presented a live ticket.
         expect(await fixture.runtimeRepository.findEntry(WS_AUTH_TICKETS_NAMESPACE, authTicketDigestKey(TICKET_DIGEST)))
             .toBeUndefined();
-        // An active connect writes its lifecycle and client rows in the ticket's guarded batch, not through the ports.
+        // An active connect writes its client rows in the ticket's guarded batch, not through the ports.
         expect((await fixture.runtimeRepository.findAllEntries(CLIENT_STATE_SESSIONS_NAMESPACE)).length)
             .toBe(status === 'ok' ? 1 : 0);
     });
@@ -356,7 +325,7 @@ describe('ClientStateInboxHandler phases', () => {
         sessionPresent,
         writesDomain
     }) => {
-        const fixture = createHandlerFixture({ generationClosed: false, sessionPresent });
+        const fixture = createHandlerFixture({ sessionPresent });
         const input: ClientAuthorisedWsSessionDisconnectAppInboxPayload = {
             connection: CONNECTION,
             disconnectedAtEpochMs: 800,
@@ -372,13 +341,11 @@ describe('ClientStateInboxHandler phases', () => {
             writesDomain
                 ? [
                     'completion.read',
-                    'lifecycle.read',
                     'holder.read',
                     'domain.read',
                     'mutation.compute',
                     'mutation.validate',
                     'transaction',
-                    'lifecycle.write',
                     'domain.write',
                     'commit',
                     'mutation.write',
@@ -386,22 +353,96 @@ describe('ClientStateInboxHandler phases', () => {
                 ]
                 : [
                     'completion.read',
-                    'lifecycle.read',
                     'holder.read',
                     'domain.read',
                     'mutation.compute',
                     'mutation.validate',
                     'transaction',
-                    'lifecycle.write',
                     'commit'
                 ]
         );
     });
 
+    it.each([
+        { ticket: 'live', expireAtEpochMs: FAR_FUTURE_EPOCH_MS },
+        { ticket: 'expired but not yet swept', expireAtEpochMs: NOW_EPOCH_MS - 1 }
+    ])('abandons a connect whose ticket row is $ticket by deleting that row, and reads no session', async ({ expireAtEpochMs }) => {
+        const fixture = createHandlerFixture({ sessionPresent: true });
+        const key = authTicketDigestKey(TICKET_DIGEST);
+        await storeHandlerTicket(fixture.runtimeRepository, STORED_TICKET, expireAtEpochMs);
+
+        const result = await fixture.handler.writeQueuedAuthorisedWsConnectAbandon(ABANDON, createAbandonContext());
+
+        expect(result).toEqual({ status: 'inactive', sessionId: SESSION.sessionId, generationId: CONNECTION.generationId });
+        expect(await fixture.runtimeRepository.findEntry(WS_AUTH_TICKETS_NAMESPACE, key)).toBeUndefined();
+        expect(fixture.actions).toEqual([
+            'ticket.read',
+            'completion.read',
+            'mutation.compute',
+            'mutation.validate',
+            'transaction',
+            'commit'
+        ]);
+    });
+
+    it.each([
+        { differs: 'session', stored: { sessionId: 'mallory-session' } },
+        { differs: 'client', stored: { clientId: 'mallory' } }
+    ])('spends no ticket whose $differs is not the abandoned connection\'s', async ({ stored }) => {
+        const fixture = createHandlerFixture({ sessionPresent: true });
+        await storeHandlerTicket(fixture.runtimeRepository, { ...STORED_TICKET, ...stored }, FAR_FUTURE_EPOCH_MS);
+
+        await expect(fixture.handler.writeQueuedAuthorisedWsConnectAbandon(ABANDON, createAbandonContext()))
+            .rejects.toMatchObject({ code: 'client-mutation-rejected', status: 400 });
+
+        expect(await fixture.runtimeRepository.findEntry(WS_AUTH_TICKETS_NAMESPACE, authTicketDigestKey(TICKET_DIGEST))).toBeDefined();
+        expect(fixture.actions).not.toContain('transaction');
+    });
+
+    it('spends no ticket for an abandon whose authority names another session', async () => {
+        const fixture = createHandlerFixture({ sessionPresent: true });
+        await storeHandlerTicket(fixture.runtimeRepository, STORED_TICKET, FAR_FUTURE_EPOCH_MS);
+        const context = createContext<AuthorisedWsClientMutationResult>({
+            ...toAuthorisedWsClientConnectAbandonEnqueue(ABANDON),
+            authority: toClientMutationIssuedSessionAuthority(
+                { ...SESSION, sessionId: 'mallory-session' },
+                SCOPE,
+                'disconnectAuthorisedWsSession'
+            )
+        });
+
+        await expect(fixture.handler.writeQueuedAuthorisedWsConnectAbandon(ABANDON, context))
+            .rejects.toMatchObject({ code: 'client-mutation-rejected', status: 400 });
+
+        expect(fixture.actions).not.toContain('transaction');
+    });
+
+    it('closes the generation of an abandoned connect whose ticket row is gone, reading the ticket before the session', async () => {
+        const fixture = createHandlerFixture({ sessionPresent: true });
+
+        const result = await fixture.handler.writeQueuedAuthorisedWsConnectAbandon(ABANDON, createAbandonContext());
+
+        expect(result.status).toBe('ok');
+        expect(fixture.actions.slice(0, 4)).toEqual(['ticket.read', 'completion.read', 'holder.read', 'domain.read']);
+        expect(fixture.actions).toContain('domain.write');
+    });
+
+    it('leaves a ticket issued again to its own connect and closes the generation of the abandoned one', async () => {
+        const fixture = createHandlerFixture({ sessionPresent: true });
+        const issuedAgain = { ...STORED_TICKET, issuedAtEpochMs: STORED_TICKET.issuedAtEpochMs + 3_600_000 };
+        await storeHandlerTicket(fixture.runtimeRepository, issuedAgain, FAR_FUTURE_EPOCH_MS);
+
+        const result = await fixture.handler.writeQueuedAuthorisedWsConnectAbandon(ABANDON, createAbandonContext());
+
+        expect(result.status).toBe('ok');
+        expect(await fixture.runtimeRepository.findEntry(WS_AUTH_TICKETS_NAMESPACE, authTicketDigestKey(TICKET_DIGEST))).toBeDefined();
+        expect(fixture.actions.slice(0, 4)).toEqual(['ticket.read', 'completion.read', 'holder.read', 'domain.read']);
+        expect(fixture.actions).toContain('domain.write');
+    });
+
     it('reads every expiry candidate before computing and validates the aggregate before writing', async () => {
         const candidates = [expiryCandidate('session-1'), expiryCandidate('session-2')];
         const fixture = createHandlerFixture({
-            generationClosed: false,
             sessionPresent: true,
             expiryCandidates: candidates
         });
@@ -439,7 +480,6 @@ describe('ClientStateInboxHandler phases', () => {
 
     it('wakes the owning queue after an expiry page that writes its successor', async () => {
         const fixture = createHandlerFixture({
-            generationClosed: false,
             sessionPresent: true,
             expiryCandidates: [expiryCandidate('session-1')],
             nextAfterKey: 'next-session-page'
@@ -463,7 +503,6 @@ describe('ClientStateInboxHandler phases', () => {
     it('bounds expiry writes per outer attempt and performs no inner conflict retry', async () => {
         const pageSize = CLIENT_EXPIRED_SESSION_PAGE_SIZE;
         const fixture = createHandlerFixture({
-            generationClosed: false,
             sessionPresent: true,
             expiryCandidates: Array.from(
                 { length: pageSize },
@@ -518,7 +557,7 @@ describe('ClientStateInboxHandler phases', () => {
     });
 
     it('keeps the ordinary command path read-compute-validate-write ordered', async () => {
-        const fixture = createHandlerFixture({ generationClosed: false, sessionPresent: true });
+        const fixture = createHandlerFixture({ sessionPresent: true });
         const context = createContext<ClientStateWritten>({
             type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
             resourceId: 'upsert-alice',
@@ -569,7 +608,7 @@ describe('ClientStateInboxHandler phases', () => {
             message: 'Client mutation actor session differs from durable authority.'
         }
     ])('rejects $path at the handler policy boundary before writing', async ({ actorPrincipalId, actorSessionId, message }) => {
-        const fixture = createHandlerFixture({ generationClosed: false, sessionPresent: false });
+        const fixture = createHandlerFixture({ sessionPresent: false });
         const original = connectCommand('rejected-actor');
         if (original.operation !== 'connectSession') {
             throw new Error('Expected a connect command');
@@ -594,7 +633,6 @@ describe('ClientStateInboxHandler phases', () => {
     it('does not enter the transaction when mutation policy validation returns issues', async () => {
         const fixture = createHandlerFixture({
             authoritySessionClientId: 'mallory',
-            generationClosed: false,
             sessionPresent: true
         });
         const context = createContext<ClientStateWritten>({
@@ -637,7 +675,6 @@ interface HandlerFixtureOptions {
     readonly ticketPresent?: boolean;
     readonly expiryCandidates?: readonly ClientSessionExpiryCandidate[];
     readonly failFirstExpiryTransactionAtWrite?: number;
-    readonly generationClosed: boolean;
     /** The state of the connect's holder lease; every holder reads live unless the case names the fence. */
     readonly holderLease?: WsConnectionHolderLease['state'];
     readonly nextAfterKey?: string | null;
@@ -676,13 +713,10 @@ function createHandlerFixture(options: HandlerFixtureOptions): ClientHandlerFixt
                 return holderIds.map((holderId) => toTestWsConnectionHolderLease(holderId, options.holderLease ?? 'live'));
             }
         },
-        sessionGenerationLifecycle: {
-            read: async (identity) => {
-                actions.push('lifecycle.read');
-                return lifecycleRead(identity, options.generationClosed);
-            },
-            write: async () => {
-                actions.push('lifecycle.write');
+        wsTickets: {
+            readStoredWsTicket: async (ticketDigest) => {
+                actions.push('ticket.read');
+                return await new AuthSessionRepository(runtimeRepository).readStoredWebSocketTicketByDigestEntry(ticketDigest);
             }
         },
         expiryCandidates: {
@@ -759,11 +793,11 @@ function createHandlerMutationService(
             actions.push('domain.read');
             return readMutation(command);
         },
-        readAuthorisedWsConnect: async ({ command, ticketClaim, lifecycle }) => {
+        readAuthorisedWsConnect: async ({ command, ticketClaim }) => {
             actions.push('connect.read');
+            const ticket = await readHandlerTicket(runtimeRepository, ticketClaim.ticketDigest, options.ticketPresent ?? true);
             return {
-                ticket: await readHandlerTicket(runtimeRepository, ticketClaim.ticketDigest, options.ticketPresent ?? true),
-                lifecycle: lifecycleRead(lifecycle, options.generationClosed),
+                ticket,
                 holder: null,
                 mutation: readMutation(command)
             };
@@ -790,14 +824,7 @@ async function readHandlerTicket(
     ticketDigest: string,
     ticketPresent: boolean
 ): Promise<AuthWsTicketConsumptionRead> {
-    const ticket: PersistedWebSocketTicket = {
-        ticketDigest: TICKET_DIGEST,
-        accessTokenDigest: 'alice-access-digest',
-        sessionId: SESSION.sessionId,
-        clientId: SESSION.clientId,
-        issuedAtEpochMs: SESSION.issuedAtEpochMs,
-        expiresAtEpochMs: FAR_FUTURE_EPOCH_MS
-    };
+    const ticket = STORED_TICKET;
     const session: PersistedAuthSession = {
         clientId: SESSION.clientId,
         username: SESSION.username,
@@ -820,9 +847,22 @@ async function readHandlerTicket(
         return { ticket: null, session: storedSession };
     }
     const key = authTicketDigestKey(ticketDigest);
-    await runtimeRepository.upsert({ namespace: WS_AUTH_TICKETS_NAMESPACE, key, value: JSON.stringify(ticket), expireAtTimestamp: FAR_FUTURE_EPOCH_MS });
+    await storeHandlerTicket(runtimeRepository, ticket, FAR_FUTURE_EPOCH_MS);
     const entry = await runtimeRepository.findEntry(WS_AUTH_TICKETS_NAMESPACE, key);
     return { ticket: entry === undefined ? null : { entry, value: ticket }, session: storedSession };
+}
+
+async function storeHandlerTicket(
+    runtimeRepository: FakeRuntimeStateRepository,
+    ticket: PersistedWebSocketTicket,
+    expireAtTimestamp: number
+): Promise<void> {
+    await runtimeRepository.upsert({
+        namespace: WS_AUTH_TICKETS_NAMESPACE,
+        key: authTicketDigestKey(ticket.ticketDigest),
+        value: JSON.stringify(ticket),
+        expireAtTimestamp
+    });
 }
 
 function createHandlerTransactionWriter(
@@ -1005,28 +1045,25 @@ function persistedSession(command: ClientMutationCommand): PersistedAuthSession 
     };
 }
 
-function lifecycleRead(
-    identity: WsSessionHighWaterIdentity,
-    generationClosed: boolean
-): WsSessionGenerationLifecycleRead {
-    return {
-        identity,
-        key: toWsSessionLifecycleKey(identity),
-        revision: generationClosed ? 0 : null,
-        persistedExpireAtEpochMs: generationClosed ? CONNECTION.expiresAtEpochMs : null,
-        state: generationClosed
-            ? {
-                version: 3,
-                status: 'closed',
-                ...identity,
-                generationId: CONNECTION.generationId,
-                generationStartedAtEpochMs: CONNECTION.generationStartedAtEpochMs,
-                disconnectedAtEpochMs: 800,
-                reason: 'already-closed',
-                expireAtEpochMs: CONNECTION.expiresAtEpochMs
-            }
-            : null
-    };
+function createAbandonContext(): AppInboxMessageContext<AuthorisedWsClientMutationResult> {
+    return createContext<AuthorisedWsClientMutationResult>(toAuthorisedWsClientConnectAbandonEnqueue(ABANDON));
+}
+
+/** The holder record a completed connect inserts, as the next read of its row finds it. */
+function recordedHolder(connected: AuthorisedWsConnectOperationComputed): WsConnectionHolderRecordEntry {
+    const holder = connected.outcome === 'completed'
+        ? connected.runtimeBatch.effects.find((effect) => effect.effectId === 'ws-connection-holder')
+        : undefined;
+    if (holder?.operation !== 'insert') {
+        throw new Error('Expected the connect to insert its holder record');
+    }
+    return decodeWsConnectionHolderRecordEntry({
+        key: holder.key,
+        value: holder.value,
+        expireAtTimestamp: holder.expireAtTimestamp,
+        updatedTimestamp: '2026-08-05T12:00:00.000Z',
+        revision: 0
+    });
 }
 
 function expiryCandidate(sessionId: string): ClientSessionExpiryCandidate {
@@ -1060,7 +1097,8 @@ function createContext<Result>(
             expiryTs: NEVER_EXPIRE_TS
         },
         status: EntityStatus.RESERVED,
-        dequeueAudit: { attempts: 1 }
+        dequeueAudit: { attempts: 1 },
+        db: { id: '1' }
     };
     return {
         enqueue,

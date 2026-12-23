@@ -182,8 +182,8 @@ receipt and fan-out. Keep a cheap final local generation and eligibility check a
 1. **Startup.** Discover peers and build each view from authoritative snapshots. Subscribe and
    reconcile across the snapshot boundary so concurrent changes cannot be lost. Keep affected
    routes unavailable until coverage is known. Apply committed changes monotonically using the
-   order of one session's connections that #1224 adds and authoritative revisions, never lexical
-   ID or arrival order. The existing generation comparator is wrong across processes.
+   order of one session's connections (`generationVersion`, D1137) and authoritative revisions, never
+   lexical ID or arrival order. Room presence still orders its generations by process clocks.
 2. **Handover.** Serialize competing claims at the existing authority boundary. Mark the affected
    route uncertain. The predecessor stops accepting and delivering for the old generation before
    acknowledging that specific handover. A late close or stale acknowledgement cannot retire a
@@ -313,11 +313,11 @@ Still to be asked, each when its slice has the evidence:
   fence. The send-time connection check, D1136's part (a), is two pull requests (the maintainer,
   2026-12-22: "Split 1225", then "Readers first, two steps (Recommended)", D1140). First the
   readers: the WS outbox producer proof and the captured outbound policy accept an optional
-  `admittedConnections` field that nothing writes. Then, after #1224's per-session counter is on
-  `main` and the readers are released, the writer and the refusal. The refusal planned from the
+  `admittedConnections` field that nothing writes. Then, with #1224's connection
+  number (D1137) in place and the readers released, the writer and the refusal. The refusal planned from the
   runs in #1225 is "only when the socket's connection is older than the one the row names":
   plain equality lost rows in three of the four cases run there. Not ruled yet: which producers
-  write the field first (room producers hold group presence's connect time, not the counter), and
+  write the field first (room producers hold group presence's connect time, not the number), and
   what holds a row whose connection has not opened. Until the refusal lands, a frame written
   between a frozen process's resume and its fence is not refused.
 - **#1236, a relay that fails after its local send (D1142).** A copy the lane hands again after a
@@ -370,9 +370,10 @@ another machine.
 ownership view is built on both rather than repeating either:
 
 - The order of one session's connections across processes
-  ([#1224](https://github.com/intact-software-systems/ar-eye-hunter/pull/1224)). The existing
-  generation comparator orders by each process's own clock, and unit tests in #1224 show it wrong
-  across processes. The view applies changes by that order, so it needs the order fixed first.
+  ([#1224](https://github.com/intact-software-systems/ar-eye-hunter/pull/1224), D1137). A client
+  session's connections are ordered by the number its ticket was issued with, not by a process's
+  clock. The view applies changes by that order. Group presence has the same misorder and gets its
+  own pull request.
 - A fenced process must be silent
   ([#1225](https://github.com/intact-software-systems/ar-eye-hunter/pull/1225)). A process resumed
   past its lease wrote frames to its old sockets after fencing itself. Safe expiry may activate a
@@ -383,7 +384,8 @@ lands as the record it is (this plan, D1132 and the baseline), and the three-pro
 scenarios start on a separate branch as the first commit of the implementation pull request, "so
 they exist and fail for the right reason when the view arrives". The question and all four options
 are in #1219's description. The view itself is not built before the order of connections that
-#1224 adds and the close-before-queue-work sequence that #1225 adds are on `main`.
+#1224 adds and the close-before-queue-work sequence that #1225 adds are on `main`; with #1224
+merged, both are.
 
 Start with the [stale-socket regression](../../packages/tests/shared-server/rallar-system/communication/rtc-signaling-cluster-delivery.test.ts),
 the [authorized socket registry](../../apps/api-v1/src/runtime/rtc-topology/authorised-ws-connection-registry.ts)

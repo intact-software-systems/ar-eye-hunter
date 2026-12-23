@@ -10,6 +10,18 @@ import type {
 } from './auth-mutation-contracts.ts';
 import { deriveAuthMutationId } from './derive-auth-mutation-id.ts';
 
+/** What one handling attempt knows of its own AppInbox row before it reads state. */
+export interface AuthMutationAttempt {
+    readonly traceId: string;
+    /** The row number the inbox gave this request; a WebSocket ticket issue stores it as the ticket's version. */
+    readonly inboxRowNumber: number;
+}
+
+interface AuthMutationCommandFacts {
+    readonly capturedAtEpochMs: number;
+    readonly inboxRowNumber: number;
+}
+
 interface AuthMutationAttemptRead {
     readonly command: AuthMutationCommand;
     readonly facts: AuthMutationFacts;
@@ -18,29 +30,28 @@ interface AuthMutationAttemptRead {
 
 export async function readAuthMutationAttempt(
     intent: AuthMutationIntent,
-    traceId: string,
+    attempt: AuthMutationAttempt,
     dependencies: Readonly<{
         credentialIssuer: AuthCredentialIssuer;
         mutationService: Pick<AuthMutationService, 'read' | 'serviceId'>;
         nowEpochMs: () => number;
     }>
 ): Promise<AuthMutationAttemptRead> {
-    const capturedAtEpochMs = dependencies.nowEpochMs();
     const command = await readAuthMutationCommand(
         intent,
-        capturedAtEpochMs,
+        { capturedAtEpochMs: dependencies.nowEpochMs(), inboxRowNumber: attempt.inboxRowNumber },
         dependencies.credentialIssuer
     );
     return {
         command,
-        facts: { kind: command.kind, serviceId: dependencies.mutationService.serviceId, traceId },
+        facts: { kind: command.kind, serviceId: dependencies.mutationService.serviceId, traceId: attempt.traceId },
         authoritativeState: await dependencies.mutationService.read(command)
     };
 }
 
 async function readAuthMutationCommand(
     intent: AuthMutationIntent,
-    capturedAtEpochMs: number,
+    { capturedAtEpochMs, inboxRowNumber }: AuthMutationCommandFacts,
     credentialIssuer: AuthCredentialIssuer
 ): Promise<AuthMutationCommand> {
     switch (intent.kind) {
@@ -114,7 +125,8 @@ async function readAuthMutationCommand(
                     sessionId: intent.authority.sessionId,
                     clientId: intent.authority.clientId,
                     issuedAtEpochMs: capturedAtEpochMs,
-                    expiresAtEpochMs: capturedAtEpochMs + intent.ttlMs
+                    expiresAtEpochMs: capturedAtEpochMs + intent.ttlMs,
+                    generationVersion: inboxRowNumber
                 }
             };
         }

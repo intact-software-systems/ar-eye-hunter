@@ -103,6 +103,8 @@ export class JsonWebSocketServer {
     private readonly webSocketServerCallbacks = new Map<string, WebSocketServerCallbacks>();
     private readonly onMessageCallbacks = new Map<string, WebSocketServerOnMessageCallback>();
     private lastGenerationStartedAtEpochMs = -1;
+    /** The generation version each registered connection came with, by connection id. */
+    private readonly generationVersions = new Map<string, number>();
     private refusal: { readonly code: number; readonly reason: string; } | undefined;
 
     public readonly connections = new Map<string, ConnectionContext>();
@@ -179,15 +181,31 @@ export class JsonWebSocketServer {
         }
     }
 
-    /** Returns false, after closing the socket, once shutdown has begun. */
-    registerConnection(ctx: ConnectionContext): boolean {
+    /** Whether the connection registered under this id is as new as this generation version, or newer. */
+    isOvertaken(id: string, generationVersion: number): boolean {
+        const registered = this.generationVersions.get(id);
+        return registered !== undefined && generationVersion <= registered;
+    }
+
+    /**
+     * Keeps the newest connection of an id, whichever socket opens last: a greater `generationVersion` is newer.
+     * The caller numbers the connections; a connection that is alone under its id may carry any number. Returns
+     * false, after closing the socket, for a connection that is not newer than the registered one and once shutdown
+     * has begun.
+     */
+    registerConnection(ctx: ConnectionContext, generationVersion: number): boolean {
         if (this.refusal !== undefined) {
             this.closeContext(ctx, this.refusal.code, this.refusal.reason);
             return false;
         }
+        if (this.isOvertaken(ctx.id, generationVersion)) {
+            this.closeContext(ctx, CONNECTION_REPLACED_CLOSE.code, CONNECTION_REPLACED_CLOSE.reason);
+            return false;
+        }
         const existing = this.connections.get(ctx.id);
         this.connections.set(ctx.id, ctx);
-        if (existing && existing !== ctx) {
+        this.generationVersions.set(ctx.id, generationVersion);
+        if (existing) {
             this.closeContext(existing, CONNECTION_REPLACED_CLOSE.code, CONNECTION_REPLACED_CLOSE.reason);
         }
         return true;
@@ -216,6 +234,7 @@ export class JsonWebSocketServer {
     private dispatchCloseEvent(ctx: ConnectionContext, ev: CloseEvent): void {
         if (this.connections.get(ctx.id) === ctx) {
             this.connections.delete(ctx.id);
+            this.generationVersions.delete(ctx.id);
         }
         this.expectedConnections.release({ id: ctx.id, generationId: ctx.generationId });
 
@@ -387,7 +406,9 @@ export class JsonWebSocketServer {
 
     private trySendText(ctx: ConnectionContext, text: string): boolean {
         try {
-            if (ctx.socket.acceptsOutbound?.(text) === false) return false;
+            if (ctx.socket.acceptsOutbound?.(text) === false) {
+                return false;
+            }
             if (ctx.socket.send(text) === DROPPED_FRAME) {
                 console.error(`WebSocket frame dropped for ${ctx.id}`);
                 return false;

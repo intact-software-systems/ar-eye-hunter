@@ -43,6 +43,14 @@
     "wsFresh": {
       "type": "ws",
       "timeoutMs": 15000
+    },
+    "wsNewer": {
+      "type": "ws",
+      "timeoutMs": 15000
+    },
+    "wsLatest": {
+      "type": "ws",
+      "timeoutMs": 15000
     }
   },
   "steps": [
@@ -399,6 +407,556 @@
       }
     },
     {
+      "name": "issueOlderWebSocketTicket",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/ws-ticket/requests/bb-ws-ticket-replay-ticket-0007-{runId}",
+        "headers": {
+          "Authorization": "{replayAuthHeader}",
+          "x-client-id": "{replayClientId}"
+        },
+        "outputs": {
+          "olderWsTicket": {
+            "path": "body.ticket",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ticket": "string",
+          "sessionId": "{replaySessionId}"
+        }
+      }
+    },
+    {
+      "name": "issueNewerWebSocketTicket",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/ws-ticket/requests/bb-ws-ticket-replay-ticket-0008-{runId}",
+        "headers": {
+          "Authorization": "{replayAuthHeader}",
+          "x-client-id": "{replayClientId}"
+        },
+        "outputs": {
+          "newerWsTicket": {
+            "path": "body.ticket",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ticket": "string",
+          "sessionId": "{replaySessionId}"
+        }
+      }
+    },
+    {
+      "name": "deriveNewerWebSocketUrl",
+      "type": "set",
+      "output": "newerWsUrl",
+      "secret": true,
+      "redactAs": "newerWsUrl",
+      "transform": {
+        "concat": [
+          {
+            "path": "variables.rallarWsBaseUrl"
+          },
+          "/api/ws/",
+          {
+            "path": "outputs.replaySessionId"
+          },
+          "?ticket=",
+          {
+            "urlEncode": {
+              "path": "outputs.newerWsTicket"
+            }
+          },
+          "&applicationId=",
+          {
+            "urlEncode": "{applicationId}"
+          },
+          "&workspaceId=",
+          {
+            "urlEncode": "{workspaceId}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "deriveOlderUpgradePath",
+      "type": "set",
+      "output": "olderUpgradePath",
+      "secret": true,
+      "redactAs": "olderUpgradePath",
+      "transform": {
+        "concat": [
+          "api/ws/",
+          {
+            "path": "outputs.replaySessionId"
+          },
+          "?ticket=",
+          {
+            "urlEncode": {
+              "path": "outputs.olderWsTicket"
+            }
+          },
+          "&applicationId=",
+          {
+            "urlEncode": "{applicationId}"
+          },
+          "&workspaceId=",
+          {
+            "urlEncode": "{workspaceId}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "newerTicketConnectsFirst",
+      "type": "ws.open",
+      "connection": "wsNewer",
+      "request": {
+        "url": "{newerWsUrl}",
+        "snapshotScope": {
+          "applicationId": "{applicationId}",
+          "workspaceId": "{workspaceId}"
+        }
+      }
+    },
+    {
+      "name": "newerSocketReceivesItsConnectSnapshot",
+      "type": "ws.wait",
+      "connection": "wsNewer",
+      "expect": {
+        "connection": "wsNewer",
+        "withinMs": 15000,
+        "consume": true,
+        "messages": [
+          {
+            "completedSnapshot": {
+              "route": {
+                "topicId": "client-state.snapshot"
+              },
+              "typeId": "client-state.snapshot"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "readConnectionOfTheNewerTicket",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{replayClientId}",
+        "headers": {
+          "Authorization": "{replayAuthHeader}",
+          "x-client-id": "{replayClientId}"
+        },
+        "outputs": {
+          "newerGenerationId": "body.activeSessions.0.generationId",
+          "newerGenerationVersion": "body.activeSessions.0.generationVersion"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "isOnline": true,
+          "activeSessions": [
+            {
+              "sessionId": "{replaySessionId}",
+              "status": "active"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "olderTicketIsRefusedAfterTheNewerOneConnected",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "{olderUpgradePath}",
+        "headers": {
+          "Upgrade": "websocket"
+        }
+      },
+      "expect": {
+        "status": 409,
+        "body": {
+          "error": "WebSocket generation is no longer active"
+        }
+      }
+    },
+    {
+      "name": "refusedOlderTicketIsSpent",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "{olderUpgradePath}",
+        "headers": {
+          "Upgrade": "websocket"
+        }
+      },
+      "expect": {
+        "status": 401,
+        "body": {
+          "error": "Unauthorized: Invalid or expired websocket auth ticket"
+        }
+      }
+    },
+    {
+      "name": "newerConnectionStaysCurrentAfterTheOlderConnect",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{replayClientId}",
+        "headers": {
+          "Authorization": "{replayAuthHeader}",
+          "x-client-id": "{replayClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "isOnline": true,
+          "activeSessions": [
+            {
+              "sessionId": "{replaySessionId}",
+              "status": "active",
+              "generationId": "{newerGenerationId}",
+              "generationVersion": "{newerGenerationVersion}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "upsertInstanceAfterTheOlderConnect",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{replayClientId}/instances/{replayClientId}/requests/bb-ws-ticket-replay-instance-0009-{runId}",
+        "headers": {
+          "Authorization": "{replayAuthHeader}",
+          "x-client-id": "{replayClientId}"
+        },
+        "body": {
+          "status": "active",
+          "platform": "server",
+          "deviceLabel": "WS ticket order",
+          "appVersion": "black-box-{runId}",
+          "capabilities": [
+            "http",
+            "ws"
+          ]
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "principal": {
+            "principalId": "{replayClientId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "newerSocketStillReceivesAfterTheOlderConnect",
+      "type": "ws.wait",
+      "connection": "wsNewer",
+      "expect": {
+        "connection": "wsNewer",
+        "withinMs": 15000,
+        "consume": true,
+        "messages": [
+          {
+            "completedSnapshot": {
+              "route": {
+                "topicId": "client-state.snapshot"
+              },
+              "typeId": "client-state.snapshot"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "issueLatestWebSocketTicket",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/ws-ticket/requests/bb-ws-ticket-replay-ticket-0010-{runId}",
+        "headers": {
+          "Authorization": "{replayAuthHeader}",
+          "x-client-id": "{replayClientId}"
+        },
+        "outputs": {
+          "latestWsTicket": {
+            "path": "body.ticket",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ticket": "string",
+          "sessionId": "{replaySessionId}"
+        }
+      }
+    },
+    {
+      "name": "deriveLatestWebSocketUrl",
+      "type": "set",
+      "output": "latestWsUrl",
+      "secret": true,
+      "redactAs": "latestWsUrl",
+      "transform": {
+        "concat": [
+          {
+            "path": "variables.rallarWsBaseUrl"
+          },
+          "/api/ws/",
+          {
+            "path": "outputs.replaySessionId"
+          },
+          "?ticket=",
+          {
+            "urlEncode": {
+              "path": "outputs.latestWsTicket"
+            }
+          },
+          "&applicationId=",
+          {
+            "urlEncode": "{applicationId}"
+          },
+          "&workspaceId=",
+          {
+            "urlEncode": "{workspaceId}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "latestTicketReplacesTheNewerConnection",
+      "type": "ws.open",
+      "connection": "wsLatest",
+      "request": {
+        "url": "{latestWsUrl}",
+        "snapshotScope": {
+          "applicationId": "{applicationId}",
+          "workspaceId": "{workspaceId}"
+        }
+      }
+    },
+    {
+      "name": "latestSocketReceivesItsConnectSnapshot",
+      "type": "ws.wait",
+      "connection": "wsLatest",
+      "expect": {
+        "connection": "wsLatest",
+        "withinMs": 15000,
+        "consume": true,
+        "messages": [
+          {
+            "completedSnapshot": {
+              "route": {
+                "topicId": "client-state.snapshot"
+              },
+              "typeId": "client-state.snapshot"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "readConnectionOfTheLatestTicket",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{replayClientId}",
+        "headers": {
+          "Authorization": "{replayAuthHeader}",
+          "x-client-id": "{replayClientId}"
+        },
+        "outputs": {
+          "latestGenerationVersion": "body.activeSessions.0.generationVersion"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "isOnline": true,
+          "activeSessions": [
+            {
+              "sessionId": "{replaySessionId}",
+              "status": "active"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "latestConnectionIsNumberedAfterTheNewerOne",
+      "type": "assert",
+      "actual": {
+        "latest": "{latestGenerationVersion}"
+      },
+      "expect": {
+        "comparators": [
+          {
+            "path": "latest",
+            "gt": "{newerGenerationVersion}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "issueWebSocketTicketBeforeTheHttpConnect",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/ws-ticket/requests/bb-ws-ticket-replay-ticket-0011-{runId}",
+        "headers": {
+          "Authorization": "{replayAuthHeader}",
+          "x-client-id": "{replayClientId}"
+        },
+        "outputs": {
+          "ticketBeforeHttpConnect": {
+            "path": "body.ticket",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ticket": "string",
+          "sessionId": "{replaySessionId}"
+        }
+      }
+    },
+    {
+      "name": "deriveUpgradePathOlderThanTheHttpConnect",
+      "type": "set",
+      "output": "upgradePathOlderThanHttpConnect",
+      "secret": true,
+      "redactAs": "upgradePathOlderThanHttpConnect",
+      "transform": {
+        "concat": [
+          "api/ws/",
+          {
+            "path": "outputs.replaySessionId"
+          },
+          "?ticket=",
+          {
+            "urlEncode": {
+              "path": "outputs.ticketBeforeHttpConnect"
+            }
+          },
+          "&applicationId=",
+          {
+            "urlEncode": "{applicationId}"
+          },
+          "&workspaceId=",
+          {
+            "urlEncode": "{workspaceId}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "httpConnectReplacesTheLatestConnection",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{replayClientId}/instances/{replayClientId}/sessions/{replaySessionId}/requests/bb-ws-ticket-replay-http-connect-0012-{runId}",
+        "headers": {
+          "Authorization": "{replayAuthHeader}",
+          "x-client-id": "{replayClientId}"
+        },
+        "body": {
+          "generationId": "ws-ticket-replay-http-{runId}",
+          "presenceState": "online",
+          "transport": "ws",
+          "connectionId": "ws-ticket-replay-http-connection-{runId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "activeSessions": [
+            {
+              "sessionId": "{replaySessionId}",
+              "generationId": "ws-ticket-replay-http-{runId}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "ticketIssuedBeforeTheHttpConnectIsRefused",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "{upgradePathOlderThanHttpConnect}",
+        "headers": {
+          "Upgrade": "websocket"
+        }
+      },
+      "expect": {
+        "status": 409,
+        "body": {
+          "error": "WebSocket generation is no longer active"
+        }
+      }
+    },
+    {
+      "name": "httpConnectionStaysCurrentAfterTheOlderTicket",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{replayClientId}",
+        "headers": {
+          "Authorization": "{replayAuthHeader}",
+          "x-client-id": "{replayClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "isOnline": true,
+          "activeSessions": [
+            {
+              "sessionId": "{replaySessionId}",
+              "status": "active",
+              "generationId": "ws-ticket-replay-http-{runId}"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "logoutReplayUser",
       "type": "http",
       "connection": "api",
@@ -420,7 +978,7 @@
     {
       "name": "logoutClosesTheSessionSocket",
       "type": "ws.wait",
-      "connection": "wsFresh",
+      "connection": "wsLatest",
       "expect": {
         "withinMs": 15000,
         "close": {

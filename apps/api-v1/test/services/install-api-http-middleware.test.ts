@@ -64,7 +64,8 @@ function createTimedApp(events: RallarTimingEvent[]): Hono {
         socketServer: new JsonWebSocketServer(),
         appClientInboxService: {
             writeAuthorisedWsClientConnect: rejectUnusedDependency,
-            enqueueAuthorisedWsClientDisconnect: rejectUnusedDependency
+            enqueueAuthorisedWsClientDisconnect: rejectUnusedDependency,
+            enqueueAuthorisedWsClientConnectAbandon: rejectUnusedDependency
         },
         readWsConnectTicket: rejectUnusedDependency,
         readWsConnectSession: rejectUnusedDependency,
