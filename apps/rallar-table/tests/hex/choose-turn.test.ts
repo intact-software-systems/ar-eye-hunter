@@ -16,16 +16,18 @@ it.each(levels)('%s fills the only gap to connect or stop the other side', (leve
     expect(chooseTurn(createPosition([...fillers, 11], horizontal, 1), level, 0.999)).toBe(60);
 });
 
-it.each(levels)('%s responds to a central opening with a legal placement or swap', (level) => {
+it('Beginner places a stone after a central opening even when Easy samples the swap', () => {
     const opening = hex.apply(hex.initial(), 60).right!;
-    const action = chooseTurn(opening, level, 0.25);
-    if (level === 'Beginner' || level === 'Easy') {
-        expect(action).toBeTypeOf('number');
-        expect(hex.apply(opening, action!).right).toBeDefined();
-    }
-    else {
-        expect(action).toBe('swap');
-    }
+    const sample = 1 - Number.EPSILON;
+    expect(chooseTurn(opening, 'Easy', sample)).toBe('swap');
+    const placement = chooseTurn(opening, 'Beginner', sample);
+    expect(placement).toBeTypeOf('number');
+    expect(hex.apply(opening, placement!).right).toBeDefined();
+});
+
+it.each(['Medium', 'Hard', 'Expert'] as const)('%s swaps a central opening', (level) => {
+    const opening = hex.apply(hex.initial(), 60).right!;
+    expect(chooseTurn(opening, level, 0.25)).toBe('swap');
 });
 
 it.each(levels)('%s fills the contested gap on the bottom edge and stops after winning', (level) => {

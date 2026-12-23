@@ -1,5 +1,14 @@
-import { useState, type ComponentType, type ReactNode } from 'react';
-import { ComputerMatch, type ComputerMatchProps, type Difficulty } from './computer-match.tsx';
+import {
+    useState,
+    type ComponentType,
+    type ReactNode
+} from 'react';
+
+import {
+    ComputerMatch,
+    type ComputerMatchProps,
+    type Difficulty
+} from './computer-match.tsx';
 import { levelsFor } from './library/difficulty.ts';
 import type { SavedSetup } from './library/library-preferences.ts';
 import { useLibraryOwner } from './library/library-store.ts';

@@ -1,4 +1,9 @@
-import { checkersGame, fourInARowGame, hexGame, reversiGame } from '../games.ts';
+import {
+    checkersGame,
+    fourInARowGame,
+    hexGame,
+    reversiGame
+} from '../games.ts';
 
 const standardLevels = ['Easy', 'Medium', 'Hard'] as const;
 export const extendedLevels = ['Beginner', ...standardLevels, 'Expert'] as const;
