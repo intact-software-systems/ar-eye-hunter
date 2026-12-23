@@ -8304,7 +8304,7 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-23
 - Status: In force; decided under delegation, so the maintainer can change it
-- Other entries: D1143 (what "runs in a game" means; stands), D1129 and D1130 (the ordered tracks that
+- Other entries: D1143 (what "runs in a game" means; stands; its entry comes with #1235, open), D1129 and D1130 (the ordered tracks that
   reach a page).
 - Question: as the implementing session put it to the coordinating session: "The 1.0 mode 'Ordering with
   gap repair': what must a game prove?"
@@ -8331,6 +8331,13 @@ Card G, a dead tab's message, asked on its own after the six:
     the test's socket routing. No game shows these events, and after a forced reconnect the page did not
     ask for the one it missed.
 - Code and tests: no new code. The ordered send: the member who enters during a round, in
-  `tests/playwright/relic-hunters/full-stack-propagation.spec.ts` (#1235). The repair: the ALM
+  `tests/playwright/relic-hunters/full-stack-propagation.spec.ts` (#1235, open). The repair: the ALM
   conformance lane's `ordering-gap-repair` cell.
+- What that cell covers, added in review after the decision: over `ws`, the lane's required carrier, it
+  shows the server asking the sending page. On the tracks that reach a game's page the page asks the
+  server. No lane cell read for this entry shows that direction. Unit tests cover its halves: the
+  receiver that asks, in `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.test.ts`,
+  and the server that answers, in
+  `packages/tests/shared/services/ws-queue-box-server-ordered-repair.test.ts`. The browser runs above
+  showed both together and are not in the repository.
 - Source: the coordinating session's message of 2026-12-23; #1252. The id was given by it.

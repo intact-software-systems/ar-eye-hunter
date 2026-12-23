@@ -48,10 +48,6 @@ Every entry states `main` as of #1011, except an entry whose source names a late
 
 ## Ordering
 
-No 1.0 game relies on gap repair today. Relic Hunters sends an ordered track and a gated game lane proves
-it; the repair itself is proven by the ALM conformance lane, not in a game
-([D1197](decisions/alm/d962-onwards.md#d1197)).
-
 - **Stated limit for 1.0.** One hop-ordered track held about 2 messages a second at +5 ms of database latency on `main` (2 runs of 3, on a loaded host), and a browser session refuses a hop-ordered send past that figure: 2 sends a second on its track, with a burst of 2. A track is one sender session's sends on one `orderingKey` in one room, or in none for a world broadcast; an RTC room send that states `seq` alone is on the room's key. A send past the rate ends `rejected` with `evidence.failure` `{ kind: 'refused', reason: 'capacity', limit: 'ordered-track-rate' }`, before any carrier attempt and with no fallback, on every carrier. It took no sequence: send it again once the track has refilled, and a send that stated `seq` keeps that `seq`. `rallar.messages.readUsage().orderedTrackRate` states the figures. For a faster ordered stream, use edge order (`order: 'edge'`), which kept up at 5 and 10 a second from one sender at +0 and +5 ms.
   - Applies to: Browser sessions on every carrier (`ws`, `rtc`, `rtc-with-ws-fallback`, `ws-then-rtc`); sends that name an ordering key. Unordered and edge-ordered sends are never charged.
   - Removed by: Nothing planned.
@@ -121,6 +117,10 @@ it; the repair itself is proven by the ALM conformance lane, not in a game
   - Applies to: Every carrier; edge-ordered room channels, at a receiving page.
   - Removed by: Nothing planned.
   - Source: [API reference, Edge Order](rallar-api-reference.md#edge-order) ("A release timer that runs late", "What remains"); "a release wake that runs late" in `edge-order-receiver.test.ts`; "a disconnect while a release wake is due", "counts page work that runs between a stream's turns" and "keeps a stream's timeline until $otherStreams other streams' turns end after its own" in `edge-order-independent-streams.test.ts`; the clock ends on `visibilitychange` to hidden, `freeze` and `pagehide` in [`browser-server-clock-session.ts`](../packages/shared-web/browser/connection/server-clock/browser-server-clock-session.ts). Ruled 2026-12-18, asked "On an edge-ordered channel, may the app be handed a message after its own deadline (ttl) when the only reason is that the release timer ran late?": "Yes, timer lateness only (Recommended)".
+- **Stated limit for 1.0.** No game's test shows a missing ordered message being asked for and repaired. The one ordered track whose content a game shows, Relic Hunters' round transitions, starts at the next message when its first one is lost, and asks for nothing.
+  - Applies to: `ws`; the games in this repository.
+  - Removed by: Nothing planned.
+  - Source: [D1197](decisions/alm/d962-onwards.md#d1197), which names the tests that cover the repair outside a game.
 
 The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
 
