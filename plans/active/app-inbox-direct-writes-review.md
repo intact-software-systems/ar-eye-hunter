@@ -1614,7 +1614,7 @@ Back to back:
 
 Through AppInbox the count takes 2.8 to 5.0 times as long and saturates at 21 to 35 percent of the
 direct rate: about 9 to 10 ms more a count at +0 ms and 55 to 56 ms more at +5 ms. Both keep up
-at 2, 10 and 50 messages a second and neither at 200. The upper end is both the 64-caller cell and the 50-a-second one at +0 ms.
+at 2, 10 and 50 messages a second and neither at 200. The upper ends are the 64-caller cell at +5 ms and the 50-a-second one at +0 ms.
 
 Beside eight callers of another AppInbox command:
 
@@ -1667,7 +1667,8 @@ only when the admission's row committed, the message names its own deadline with
 younger than the window. The browser's message sender names one by
 default: 30 seconds for a lane send and for the channel purposes that ask for a receipt
 (`packages/shared-web/browser/messages/browser-rallar-message-sender.ts`,
-`DEFAULT_MESSAGE_TTL_MS`). So the usual lost `open` is repaired by the first resend. It is never repaired
+`DEFAULT_MESSAGE_TTL_MS`, and
+`packages/shared/al-contracts/resolve-al-channel-send-defaults.ts`, `AL_CHANNEL_SEND_DEFAULTS`). So the usual lost `open` is repaired by the first resend. It is never repaired
 for a message with no deadline, with one that ends before the first resend or beyond the 30-minute
 window, or when every resend's `open` fails too.
 
