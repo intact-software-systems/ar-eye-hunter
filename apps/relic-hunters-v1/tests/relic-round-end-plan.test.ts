@@ -40,7 +40,7 @@ vi.mock('../src/game/relic-hunters-browser.ts', () => ({ browserRelicRuntimeDeps
 describe('The plan a page sends when its round ends', () => {
     beforeEach(() => {
         vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-        vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: ROUND_STARTED_AT_EPOCH_MS });
+        vi.useFakeTimers({ toFake: ['Date', 'performance', 'setInterval', 'clearInterval'], now: ROUND_STARTED_AT_EPOCH_MS });
     });
 
     afterEach(() => {
@@ -76,6 +76,23 @@ describe('The plan a page sends when its round ends', () => {
         page.learnServerTime();
         await page.pass(250);
         expect(page.sentPlans()).toEqual([{ round: 1, action: chosen }]);
+    });
+
+    it.each([
+        ['set back one hour', -3_600_000],
+        ['set ahead one hour', 3_600_000]
+    ])('sends a plan again 5 s after it failed, on a device clock %s meanwhile', async (_case, changeMs) => {
+        const page = await openPlanningPage();
+        await page.chooseMove();
+        page.failSends();
+        await page.pass(60_000);
+        expect(page.sentPlans()).toHaveLength(1);
+        vi.setSystemTime(Date.now() + changeMs);
+
+        await page.pass(4_750);
+        expect(page.sentPlans()).toHaveLength(1);
+        await page.pass(250);
+        expect(page.sentPlans()).toHaveLength(2);
     });
 
     it('sends the plan while the game cannot be read', async () => {
@@ -145,6 +162,12 @@ async function openPlanningPage() {
         },
         learnServerTime: () => {
             known = true;
+        },
+        failSends: () => {
+            backend.sendRestCommand = async ({ gameId, command }) => {
+                backend.commands.push({ transport: 'rest', roomId: gameId, command });
+                throw new Error('network');
+            };
         },
         failReads: () => {
             backend.fetchSnapshot = async () => {

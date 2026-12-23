@@ -43,7 +43,7 @@ describe('a hunter turn while an earlier command is pending', () => {
     let turn: RelicTurn | undefined;
     beforeEach(() => {
         vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-        vi.useFakeTimers({ now: START, toFake: ['Date', 'setInterval', 'clearInterval'] });
+        vi.useFakeTimers({ now: START, toFake: ['Date', 'performance', 'setInterval', 'clearInterval'] });
         root = createRoot(document.createElement('div'));
         backend = new RelicRuntimeBackend();
         backend.nowEpochMs = () => Date.now();
@@ -269,6 +269,18 @@ describe('a hunter turn while an earlier command is pending', () => {
         expect(sentKinds()).toEqual(['continue-review']);
         await act(async () => await turn?.actions.continueReview());
         expect(sentKinds()).toEqual(['continue-review']);
+    });
+
+    it('continues a review again 5 s after an accepted request, on a device clock set back one hour meanwhile', async () => {
+        await play(expedition('review'));
+        await act(async () => await turn?.actions.continueReview());
+        vi.setSystemTime(Date.now() - 3_600_000);
+        await pass(COMMAND_ECHO_MS - 1);
+        await act(async () => await turn?.actions.continueReview());
+        expect(sentKinds()).toEqual(['continue-review']);
+        await pass(1);
+        await act(async () => await turn?.actions.continueReview());
+        expect(sentKinds()).toEqual(['continue-review', 'continue-review']);
     });
 
     it('submits a plan once when the round runs out before a snapshot shows the submission', async () => {

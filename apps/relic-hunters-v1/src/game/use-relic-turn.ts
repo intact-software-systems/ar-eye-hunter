@@ -142,7 +142,7 @@ interface RelicTurnActionsInput {
 
 function useRelicTurnActions({ game, selection, viewModel, enableAmbient }: RelicTurnActionsInput): RelicTurnActions {
     const [lockedAction, setLockedAction] = useState<RelicActionInput | undefined>();
-    const answeredAtEpochMs = useRef(0);
+    const answeredAtMonotonicMs = useRef<number | undefined>(undefined);
     const endedRound = useRef<string | undefined>(undefined);
     const continueReview = useRelicReviewContinuation(game, viewModel.isAdmin);
     useEffect(() => {
@@ -159,7 +159,7 @@ function useRelicTurnActions({ game, selection, viewModel, enableAmbient }: Reli
         // A submission cut off by a disconnection has no answer, and the round clock sends it again.
         const result = await game.submitAction(action, game.snapshot.round);
         if (result !== 'interrupted') {
-            answeredAtEpochMs.current = Date.now();
+            answeredAtMonotonicMs.current = performance.now();
         }
         return result;
     };
@@ -169,7 +169,7 @@ function useRelicTurnActions({ game, selection, viewModel, enableAmbient }: Reli
         submitAtRoundEnd: async () => {
             const { snapshot } = game;
             const round = snapshot && toRelicRoundKey(snapshot);
-            if (endedRound.current === round || Date.now() - answeredAtEpochMs.current < COMMAND_ECHO_MS) {
+            if (endedRound.current === round || isWithinCommandEcho(answeredAtMonotonicMs.current)) {
                 return;
             }
             const result = await submit();
@@ -183,6 +183,11 @@ function useRelicTurnActions({ game, selection, viewModel, enableAmbient }: Reli
         selectSteal: (targetPlayerId) => selection.prime({ kind: 'steal', targetPlayerId }),
         cycleTarget: (direction) => cycleRelicTarget(selection, viewModel, direction)
     };
+}
+
+/** By elapsed time, which a change of the device's clock does not move. */
+function isWithinCommandEcho(answeredAtMonotonicMs: number | undefined): boolean {
+    return answeredAtMonotonicMs !== undefined && performance.now() - answeredAtMonotonicMs < COMMAND_ECHO_MS;
 }
 
 function toSelectedRelicAction(
@@ -230,7 +235,7 @@ function cycleRelicTarget(
 
 /** The playback asks once, so a request that cannot be sent now, or is interrupted, waits. */
 function useRelicReviewContinuation(game: RelicHuntersRuntime.Connection, isAdmin: boolean): () => Promise<void> {
-    const accepted = useRef<{ readonly key: string; readonly atEpochMs: number; } | undefined>(undefined);
+    const accepted = useRef<{ readonly key: string; readonly atMonotonicMs: number; } | undefined>(undefined);
     const unanswered = useRef<string | undefined>(undefined);
     const [waiting, setWaiting] = useState<string | undefined>();
     const snapshot = game.snapshot;
@@ -239,7 +244,7 @@ function useRelicReviewContinuation(game: RelicHuntersRuntime.Connection, isAdmi
         : undefined;
     const continueReview = async () => {
         const { current } = accepted;
-        if (key === undefined || current?.key === key && Date.now() - current.atEpochMs < COMMAND_ECHO_MS) {
+        if (key === undefined || current?.key === key && isWithinCommandEcho(current.atMonotonicMs)) {
             return;
         }
         if (!game.canCommand) {
@@ -253,7 +258,7 @@ function useRelicReviewContinuation(game: RelicHuntersRuntime.Connection, isAdmi
         const result = await game.continueReview();
         unanswered.current = undefined;
         if (result === 'accepted') {
-            accepted.current = { key, atEpochMs: Date.now() };
+            accepted.current = { key, atMonotonicMs: performance.now() };
         }
         else if (result === 'interrupted') {
             setWaiting(key);
