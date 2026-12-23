@@ -394,12 +394,20 @@ Settled while building it:
 - **A frozen room:** where only a command moves the layout, or in a frozen stage, a report changes nothing. A layout that
   was planned with a report before the room was frozen keeps it, and the room's status says that the layout is out of
   date (`layoutStale`). The next command gives the links back.
-- **Old and new processes together:** a process without this code cannot read the two works of a report or, while a report
-  counts, the row with the planning inputs. It tries each work up to 20 times, about five minutes, and then the work has
-  failed for good, unless a new process takes one of the tries. Until the reports have ended it cannot plan that room
-  either. So no page may send a report before every server process has this code: the server part goes out one release
-  before the pages report. D1140 rules the same order, readers first, for another row. The rows of a room without a report
-  are the same as before.
+- **Old and new processes:** a process without this code cannot read the two works of a report. It tries each up to 20
+  times, about five minutes, and then the work has failed for good, unless a new process takes one of the tries. It also
+  cannot read a row with the planning inputs that names reports, so it cannot plan that room or answer its formation
+  view. That ends only when a new process plans the room after its last report has ended, and so writes the row without
+  reports. The row itself never expires, and nothing deletes it.
+- **The hosted rollout stops every API process before it starts the first new one** (`08-rollout-controller.sh`), so the
+  two do not run at once. One gap: the checkout changes before the stop, so a process that crashes in between restarts
+  from the new files.
+- **A rollback is the same rollout with an older ref, and it keeps the store.** Then no new process is left, and a room
+  whose row names reports is not planned again until a build with this code runs. So no page may send a report until the
+  build that a rollback would return to can read these rows: the server part goes out one release before the pages
+  report. D1140 rules the same order, readers first, for another row. If a rollback goes further back, delete the rows of
+  `rtc-topology:input-fingerprints` that name `deadLinkReports` while the API is stopped. An old process then plans such a
+  room as one without a stored fingerprint. The rows of a room without a report are the same as before.
 - **Session ids** in a report have at most 128 characters, as other identifiers do.
 
 ## Slices
