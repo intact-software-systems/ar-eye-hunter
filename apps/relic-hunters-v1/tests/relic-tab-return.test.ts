@@ -1,10 +1,17 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { RelicPublicSnapshot } from '@relic-hunters/mod.ts';
+import {
+    applyRelicCommand,
+    createRelicGame,
+    RELIC_PROTOCOL_VERSION,
+    toPublicRelicSnapshot,
+    type RelicPublicSnapshot
+} from '@relic-hunters/mod.ts';
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { BrowserActivity } from '@shared-web/browser/browser-activity.ts';
 
+import { requireRelicCommandApplied } from '../../../packages/tests/relic-hunters/require-relic-command-applied.ts';
 import type { RelicHuntersRuntime } from '../src/game/relic-hunters-runtime.ts';
 import { isRelicReloadSafePoint } from '../src/is-relic-reload-safe-point.ts';
 import { createRuntime, RelicRuntimeBackend, relicSnapshot } from './relic-runtime-backend.ts';
@@ -268,12 +275,226 @@ describe('a Relic Hunters tab the platform disconnected', () => {
         expect(entries).toEqual(['room-1', 'room-1']);
     });
 
+    function chooseRoom(groupId: string, intent: 'join' | 'preview-session' = 'join'): void {
+        backend.roomEntry.enter({ intent, roomRef: { ...ROOM_SCOPE, groupId }, joinCode: null, participation: 'preserve' });
+    }
+
+    /** An expedition its player has joined, which only Leave expedition ends. */
+    async function startInUnfinishedExpedition(): Promise<RelicHuntersRuntime> {
+        backend.deliverSnapshot(joinedExpedition('room-1', 'alice-session'));
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        expect(runtime.getState().snapshot?.players).toHaveLength(1);
+        return runtime;
+    }
+
+    it('returns to its own room after another room could not be reached', async () => {
+        const runtime = await startInExpedition();
+        const admitted = backend.enterRoom;
+        const attempts = failEntries(new Error('The server is away.'));
+        chooseRoom('room-2');
+        await vi.waitFor(() => expect(backend.roomEntry.getState().status).toBe('failed'));
+        attempts.length = 0;
+        backend.enterRoom = async (roomId) => {
+            attempts.push(roomId);
+            return await admitted(roomId);
+        };
+        hidePage();
+        setVisibility('visible');
+        await waitUntilBack(runtime);
+        expect(attempts).toEqual(['room-1']);
+    });
+
+    it('returns to its expedition when a scheduled session is open beside it', async () => {
+        const runtime = await startInExpedition();
+        chooseRoom('scheduled-session', 'preview-session');
+        await vi.waitFor(() => expect(backend.roomEntry.getState().status).toBe('preview'));
+        hidePage();
+        setVisibility('visible');
+        await waitUntilBack(runtime);
+    });
+
+    it.each(['while hidden', 'while it returns'])('keeps an unfinished expedition when another room is chosen %s', async (moment) => {
+        const runtime = await startInUnfinishedExpedition();
+        const admitted = backend.enterRoom;
+        const stalled = Promise.withResolvers<void>();
+        const entries: string[] = [];
+        backend.enterRoom = async (roomId) => {
+            entries.push(roomId);
+            if (moment === 'while it returns' && entries.length === 1) {
+                await stalled.promise;
+            }
+            return await admitted(roomId);
+        };
+        hidePage();
+        if (moment === 'while hidden') {
+            chooseRoom('room-2');
+        }
+        setVisibility('visible');
+        if (moment === 'while it returns') {
+            await vi.waitFor(() => expect(entries).toEqual(['room-1']));
+            chooseRoom('room-2');
+            stalled.resolve();
+        }
+        await vi.waitFor(() =>
+            expect(runtime.getState().error).toBe(
+                'Use Leave expedition before entering or watching another expedition.'
+            )
+        );
+        expect(runtime.getState()).toMatchObject({ roomId: 'room-1', diagnostics: { middlewareConnected: true } });
+        expect(entries).not.toContain('room-2');
+    });
+
+    it('goes to another room chosen while hidden when nothing keeps its player', async () => {
+        const runtime = await startInExpedition();
+        hidePage();
+        chooseRoom('room-2');
+        setVisibility('visible');
+        await vi.waitFor(() => expect(runtime.getState()).toMatchObject({ roomId: 'room-2', connectionState: 'ready' }));
+    });
+
+    it('returns to the room its player was joining from the lobby', async () => {
+        const runtime = await startInExpedition();
+        backend.joinRoom = () => new Promise<void>(() => undefined);
+        void runtime.getState().joinRoom('room-2');
+        await vi.waitFor(() => expect(runtime.getState().connectionState).toBe('joining-room'));
+        hidePage();
+        setVisibility('visible');
+        await vi.waitFor(() => expect(runtime.getState()).toMatchObject({ roomId: 'room-2', connectionState: 'ready' }));
+    });
+
+    it('returns to the room it could not leave', async () => {
+        const runtime = await startInExpedition();
+        backend.leaveRoom = async () => {
+            throw new Error('Cannot remove the last owner');
+        };
+        await runtime.getState().leaveRoom();
+        hidePage();
+        setVisibility('visible');
+        await waitUntilBack(runtime);
+    });
+
+    it('returns to its room after its player signed out during an earlier leave', async () => {
+        const runtime = await startInExpedition();
+        const session = backend.session!;
+        backend.leaveRoom = () => new Promise<void>(() => undefined);
+        void runtime.getState().leaveRoom();
+        await vi.waitFor(() => expect(runtime.getState().diagnostics.commandInFlight).toBe('leave-expedition'));
+        await runtime.getState().logout();
+        backend.signIn(session);
+        await waitUntilBack(runtime);
+        hidePage();
+        setVisibility('visible');
+        await waitUntilBack(runtime);
+    });
+
+    it('plays on as the newer session when its user signed in again in another tab', async () => {
+        const runtime = await startInExpedition();
+        hidePage();
+        backend.session = { ...backend.session!, sessionId: 'alice-newer-session' };
+        setVisibility('visible');
+        await waitUntilBack(runtime);
+        await runtime.getState().takeKeeper();
+        expect(runtime.getState().session?.sessionId).toBe('alice-newer-session');
+        expect(backend.commands).toHaveLength(1);
+    });
+
+    it('tries again when its user signs in again in another tab during an attempt', async () => {
+        const runtime = await startInExpedition();
+        const start = backend.start.bind(backend);
+        backend.start = async () => {
+            backend.start = start;
+            backend.session = { ...backend.session!, sessionId: 'alice-newer-session' };
+            return await start();
+        };
+        hidePage();
+        setVisibility('visible');
+        await waitUntilBack(runtime);
+        expect(runtime.getState().session?.sessionId).toBe('alice-newer-session');
+    });
+
+    it('stays connected when what it reads after returning takes longer than an attempt may', async () => {
+        const runtime = await startInExpedition();
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        backend.initializeGame = () => new Promise(() => undefined);
+        backend.fetchSnapshot = () => new Promise(() => undefined);
+        hidePage();
+        setVisibility('visible');
+        await vi.advanceTimersByTimeAsync(100);
+        const phases: string[] = [];
+        expect(runtime.getState().connectionState).toBe('connected');
+        runtime.subscribe(() => phases.push(runtime.getState().connectionState));
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(phases).not.toContain('rejoining');
+        expect(runtime.getState().connectionState).toBe('connected');
+    });
+
+    it('leaves the connection to a tab that takes it while this one returns', async () => {
+        const runtime = await startInExpedition();
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        const attempts = failEntries(new Error('The network is unreachable.'));
+        hidePage();
+        setVisibility('visible');
+        await vi.waitFor(() => expect(attempts).toHaveLength(1));
+        backend.disconnect(REPLACED);
+        await vi.advanceTimersByTimeAsync(ALL_ATTEMPTS_MS);
+        expect(attempts).toHaveLength(1);
+        expect(runtime.getState().connectionState).toBe('replaced');
+    });
+
+    it('enters the room of a link opened after its player signed out while it was away', async () => {
+        const runtime = await startInExpedition();
+        const session = backend.session!;
+        hidePage();
+        backend.signOut();
+        expect(runtime.getState().connectionState).toBe('signed-out');
+        backend.openLink('room-2');
+        setVisibility('visible');
+        backend.signIn(session);
+        await vi.waitFor(() => expect(runtime.getState()).toMatchObject({ roomId: 'room-2', connectionState: 'ready' }));
+    });
+
+    it('keeps the expedition on screen while the platform reports no room before the room is entered', async () => {
+        const runtime = await startInExpedition();
+        const start = backend.start.bind(backend);
+        const entry = Promise.withResolvers<void>();
+        const admitted = backend.enterRoom;
+        backend.start = async () => {
+            const started = await start();
+            queueMicrotask(() => backend.setRooms({ rooms: [], members: [] }));
+            return started;
+        };
+        backend.enterRoom = async (roomId) => {
+            backend.setRooms({ rooms: [], members: [] });
+            await entry.promise;
+            return await admitted(roomId);
+        };
+        hidePage();
+        setVisibility('visible');
+        await vi.waitFor(() => expect(backend.roomEntry.getState().status).toBe('joining'));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(runtime.getState()).toMatchObject({ roomId: 'room-1', snapshot: { updatedAtEpochMs: 20 } });
+        entry.resolve();
+        await waitUntilBack(runtime);
+    });
+
     it.each(['rejoining', 'replaced', 'rejoin-failed'] as const)('does not reload itself while %s', (connectionState) => {
         expect(isRelicReloadSafePoint({ snapshot: undefined, playerId: undefined, connectionState })).toBe(false);
     });
 });
 
-/** A started expedition of its Keeper and one hunter. */
+/** An expedition of its Keeper and one hunter. */
 function expedition(roomId: string, keeperId: string, atEpochMs: number): RelicPublicSnapshot {
     return { ...relicSnapshot(roomId, 20), adminPlayerId: keeperId, updatedAtEpochMs: atEpochMs };
+}
+
+function joinedExpedition(roomId: string, playerId: string): RelicPublicSnapshot {
+    return toPublicRelicSnapshot(
+        requireRelicCommandApplied(applyRelicCommand(createRelicGame(roomId, roomId, 1), {
+            protocolVersion: RELIC_PROTOCOL_VERSION,
+            gameId: roomId,
+            username: 'Alice',
+            kind: 'join-expedition'
+        }, { senderId: playerId, now: 30, presentPlayerIds: [playerId] })).state
+    );
 }

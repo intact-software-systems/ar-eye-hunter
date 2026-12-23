@@ -100,6 +100,8 @@ export class RelicRuntimeBackend implements RelicHuntersRuntime.Dependencies {
     };
     /** The room operation of the page's room entry; the lobby's own actions do not use it. */
     public enterRoom = async (roomId: string): Promise<GroupSnapshot> => this.admit(roomId);
+    private url = 'http://localhost/';
+    private readonly locationListeners = new SynchronousNotifications<void>(reportListenerFailure);
     private readonly socketListeners = new SynchronousNotifications<RallarWsLifecycleEvent>(reportListenerFailure);
     private readonly authListeners = new SynchronousNotifications<RallarAuthState>(reportListenerFailure);
     private readonly roomListeners = new SynchronousNotifications<RallarRoomState>(reportListenerFailure);
@@ -157,7 +159,13 @@ export class RelicRuntimeBackend implements RelicHuntersRuntime.Dependencies {
                     storage.delete(key);
                 }
             },
-            location: { read: () => 'http://localhost/', replace: () => undefined, onChange: () => () => undefined }
+            location: {
+                read: () => this.url,
+                replace: (url) => {
+                    this.url = url;
+                },
+                onChange: (listener) => this.locationListeners.subscribe(listener).unsubscribe
+            }
         }, { scope: { applicationId: 'rallar-server', workspaceId: 'default' } });
         const data = createRallarDataFacade({ manager: new RepositoryManager(), resolveScopeKey: (scope) => scope });
         const dbName = `relic-recent-rooms-${crypto.randomUUID()}`;
@@ -178,6 +186,12 @@ export class RelicRuntimeBackend implements RelicHuntersRuntime.Dependencies {
             ...input,
             ws: { onLifecycle: (listener) => this.onSocketLifecycle((event) => void listener(event)) }
         });
+    }
+    /** A room link opened in this page's own document. */
+    public openLink(groupId: string): void {
+        const room = new URLSearchParams({ ...this.roomScope, groupId, participation: 'preserve' });
+        this.url = `http://localhost/#rallar-room?${room}`;
+        this.locationListeners.publishLatest(undefined);
     }
     /** The platform's end of the page's connection: the event, then a room state without the room. */
     public disconnect(reason: string): void {

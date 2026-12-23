@@ -311,7 +311,10 @@ roomBrowserTest(
             await other.goto(link);
             await expect(takenOverNotice(host)).toBeVisible();
             const newRoom = other.getByRole('button', { name: 'New Room', exact: true });
-            await expect(newRoom).toBeDisabled();
+            await expect(other.getByText(`Entered ${readRoomId(link)}.`, { exact: true })).toBeVisible();
+            // Inside, and without the expedition for as long as the first tab holds the hunter's lock.
+            await other.waitForTimeout(3_000);
+            await expect(other.locator('canvas.relic-scene')).toHaveCount(0);
             release.resolve();
             await waitForExpeditionScene(other, 'shared-context');
             await expect(newRoom).toBeDisabled();

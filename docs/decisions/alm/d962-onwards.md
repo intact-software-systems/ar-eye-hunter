@@ -8107,8 +8107,9 @@ Card G, a dead tab's message, asked on its own after the six:
 - Worded by the implementing session, not said by the maintainer: a Keeper who returns is still
   Keeper unless another hunter took over meanwhile; then they return as a hunter. A leave that was
   running when the page was hidden stays a leave. While the page is disconnected its scene draws no
-  frames: a software-rendered frame held the thread for about 250 ms, so every clock request of
-  the reconnect exceeded the 500 ms it is allowed, and none of the attempts seen succeeded.
+  frames: in the headless browser tests a software-rendered frame held the thread for about 250 ms,
+  the clock requests of the reconnect exceeded the 500 ms they are allowed, and no attempt there
+  succeeded. An unfinished expedition is not left for a room chosen while the page returns.
 - The coordinating session added a second fault to the same pull request: a room link opened while a
   leave is still finishing was dropped. The entry now waits for the leave.
 - Reason, as the chosen option gives it: the option's own text above.

@@ -44,7 +44,12 @@ export default function App({ pageReload }: AppProps) {
                     onToggleHelp={() => preferences.setHelpVisible(!preferences.helpVisible)}
                 />
             }
-            side={<RelicSidePanel game={game} turn={turn} preferences={preferences} playback={playback} />}
+            side={
+                // The panels' own reads can connect the page again, so a disconnection closes them.
+                showsDisconnectionNotice(game)
+                    ? null
+                    : <RelicSidePanel game={game} turn={turn} preferences={preferences} playback={playback} />
+            }
             bottom={
                 <RelicTimeline
                     snapshot={game.snapshot}
@@ -70,8 +75,12 @@ function toRelicStatusPhase({ connectionState, snapshot }: RelicHuntersRuntime.C
 }
 
 /** A page that returns by itself shows none. */
+function showsDisconnectionNotice({ connectionState }: RelicHuntersRuntime.Connection): boolean {
+    return connectionState === 'replaced' || connectionState === 'rejoin-failed';
+}
+
 function RelicDisconnectionNotice({ game }: { readonly game: RelicHuntersRuntime.Connection; }) {
-    if (game.connectionState !== 'replaced' && game.connectionState !== 'rejoin-failed') {
+    if (!showsDisconnectionNotice(game)) {
         return null;
     }
     return (
