@@ -59,10 +59,13 @@ export async function installLiveWsNoticeBusSubscriber(
     });
 }
 
-export async function connectRtcSignalingReceiver(fixture: ServerIngressFixture): Promise<SimulatedWebSocket> {
-    const receiver = new SimulatedWebSocket('ws://receiver');
+export async function connectRtcSignalingReceiver(
+    fixture: ServerIngressFixture,
+    sessionId = 'receiver'
+): Promise<SimulatedWebSocket> {
+    const receiver = new SimulatedWebSocket(`ws://${sessionId}`);
     await receiver.open();
-    attachTestWebSocket(fixture.server, new ConnectionContext({ id: 'receiver', socket: receiver }));
+    attachTestWebSocket(fixture.server, new ConnectionContext({ id: sessionId, socket: receiver }));
     return receiver;
 }
 
