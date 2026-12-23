@@ -110,6 +110,12 @@ judgement reaches the cluster publisher's send as `Handoff.judgedDrops` and ever
 other instance's send as the notice's `droppedSessionIds`, so a granted cluster
 row reads its snapshot once per attempt, or twice at a dequeue whose route left
 frozen recipients out.
+Every other room row resolves its recipients from the room list this instance
+holds in memory, and its send leaves out a session the dequeue dropped while its
+open socket is the connection its listed presence names (D1235). On another
+connection the session has reconnected and its page has not declared its room
+presence again, which the dequeue cannot see, so it is still sent to. The
+comparison reads nothing.
 A dequeue that passed the captured audience through (no filters wired, a session
 invalidation, a row admitted to no audience) hands no judgement: the authority's
 `audienceJudged` carries that one decision from `readCurrentAudience`.

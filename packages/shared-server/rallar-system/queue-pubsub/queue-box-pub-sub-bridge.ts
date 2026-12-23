@@ -625,6 +625,7 @@ async function sendToCapturedLocalTargets(
         key: entry.key,
         policy,
         eligibleSessionIds: eligibility.eligibleSessionIds,
+        judgedDrops: input.judgedDrops,
         sentPositions: input.sentPositions
     }));
     await options.wsQBoxServerService.writeOutsideAudience(

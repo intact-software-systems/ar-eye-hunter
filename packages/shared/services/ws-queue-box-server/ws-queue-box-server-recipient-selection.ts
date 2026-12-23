@@ -50,9 +50,13 @@ export class WsQueueBoxServerRecipientSelection {
             ? this.#targetResolution.resolveOutboundRecipients(message)
             : this.#targetResolution.resolveCapturedSessionRecipients(message, frozenSessionIds);
         const admitted = admittedPeerIds === undefined ? undefined : new Set(admittedPeerIds);
+        const dropped = new Set(input.judgedDrops);
         const captured = input.roomSessionGenerations;
         const admittedRecipients = currentRecipients.filter((recipient) => {
             if (admitted !== undefined && !admitted.has(recipient.peerId)) {
+                return false;
+            }
+            if (dropped.has(recipient.peerId) && this.isOnListedConnection(recipient)) {
                 return false;
             }
             if (captured === undefined) {
@@ -71,6 +75,13 @@ export class WsQueueBoxServerRecipientSelection {
             : admittedRecipients.filter((recipient) =>
                 requiredScope !== null && this.isCurrentAuthorized(recipient, requiredScope, recipientPrincipalId)
             );
+    }
+
+    /** Whether the session's open socket is the connection its listed presence names: the one a dequeue can judge. */
+    private isOnListedConnection(recipient: WsServerResolvedRecipient): boolean {
+        const listed = recipient.presenceConnectionGenerationId;
+        return listed !== undefined &&
+            this.#targetResolution.getConnectionGeneration(recipient.connectionId) === listed;
     }
 
     /** A subscriber cannot reject the publisher's completed NOTIFY. Reopening repairs from canonical state. */

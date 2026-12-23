@@ -96,15 +96,22 @@ function resolveLiveGroupSessions(
     const targets = message.targets;
     const nowEpochMs = input.options.now?.() ?? Date.now();
     const narrowing = toALAudienceNarrowing(targets);
-    const liveSessionIds = snapshot.activeSessions
-        .filter((session) =>
-            isALAudienceSession(session, narrowing) &&
-            isGroupSnapshotSessionLive(session, nowEpochMs) &&
-            input.webSocketServer.connections.get(session.sessionId)?.isOpen
-        )
-        .map((session) => session.sessionId);
+    const presenceConnections = new Map(
+        snapshot.activeSessions
+            .filter((session) =>
+                isALAudienceSession(session, narrowing) &&
+                isGroupSnapshotSessionLive(session, nowEpochMs) &&
+                input.webSocketServer.connections.get(session.sessionId)?.isOpen
+            )
+            .map((session) => [session.sessionId, session.connectionGenerationId])
+    );
+    const liveSessionIds = [...presenceConnections.keys()];
     return (targets === undefined
         ? liveSessionIds
         : filterLiveWsRoomRecipientSessionIds(targets, message.id.senderId, liveSessionIds))
-        .map((sessionId) => ({ peerId: sessionId, connectionId: sessionId }));
+        .map((sessionId) => ({
+            peerId: sessionId,
+            connectionId: sessionId,
+            presenceConnectionGenerationId: presenceConnections.get(sessionId)
+        }));
 }
