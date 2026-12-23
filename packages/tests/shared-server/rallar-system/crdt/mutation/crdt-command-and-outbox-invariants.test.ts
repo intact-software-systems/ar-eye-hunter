@@ -137,7 +137,7 @@ describe('CRDT command and outbox invariants', () => {
             return [proof.target.kind, proof.admittedConnections];
         })).toEqual(expect.arrayContaining([
             ['scoped-unicast', { 'session-1': admittedConnections['session-1'] }],
-            ['scoped-principal-unicast', admittedConnections]
+            ['scoped-principal-broadcast', admittedConnections]
         ]));
     });
 
