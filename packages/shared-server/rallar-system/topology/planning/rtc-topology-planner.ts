@@ -141,15 +141,8 @@ export namespace RtcTopologyPlanner {
         readonly previous: RallarOverlayTopologySnapshot | undefined;
         readonly updateOptions: RallarRtcTopologyUpdateOptions;
         readonly nowEpochMs: number;
-        /** Set when `group` is only the players that pass messages on; absent when it is the whole room. */
-        readonly relaysOf?: RelayedRoom;
-    }
-
-    /** The whole room around a plan of its relays: its size selects the kind, whoever only receives. */
-    export interface RelayedRoom {
-        readonly group: GroupSnapshot;
-        /** The leader, or the player a leader that only receives hangs on. */
-        readonly rootSessionId: string | undefined;
+        /** Set when `group` is only the players that pass messages on: the kind follows the size of the whole room. */
+        readonly wholeRoom?: GroupSnapshot;
     }
 
     export interface ActivePlanningInput {
@@ -162,7 +155,7 @@ export namespace RtcTopologyPlanner {
         readonly previous: RallarOverlayTopologySnapshot | undefined;
         readonly updateOptions: RallarRtcTopologyUpdateOptions;
         readonly nowEpochMs: number;
-        readonly relaysOf?: RelayedRoom;
+        readonly wholeRoom?: GroupSnapshot;
     }
 
     export interface PublicDispatch {
@@ -311,7 +304,10 @@ export class RtcTopologyPlanner {
         const topologyOptions = this.readTopologyOptions(input.updateOptions);
         const selected = this.selectPlanTopology(
             {
-                ...toSelectionRoom(input),
+                group: input.wholeRoom ?? input.group,
+                activeSize: input.wholeRoom === undefined
+                    ? input.activeSessionIds.length
+                    : readGroupMemberSessionIds(input.wholeRoom).length,
                 topologyOptions,
                 previous: input.previous,
                 reshape,
@@ -321,9 +317,7 @@ export class RtcTopologyPlanner {
         );
         const plan: RtcTopologyPlanInput = {
             group: input.group,
-            leaderSessionId: input.relaysOf === undefined
-                ? resolveRallarGroupLeaderSessionId(input.group)
-                : input.relaysOf.rootSessionId,
+            leaderSessionId: resolveRallarGroupLeaderSessionId(input.group),
             activeSessionIds: input.activeSessionIds,
             relevantRttMeasurements: input.relevantRttMeasurements,
             topology: selected.topology,
@@ -333,7 +327,7 @@ export class RtcTopologyPlanner {
                 ? input.updateOptions.planningIntent ?? 'full-rebuild'
                 : 'membership-delta',
             reshape,
-            keepsRoot: input.relaysOf !== undefined
+            keepsRoot: input.wholeRoom !== undefined
         };
         const evolved = resolveHeldTopologyFallback(heldFallback, selected.topology) ??
             this.computeEvolvedNextHops(plan);
@@ -646,15 +640,6 @@ export class RtcTopologyPlanner {
     private readMeshMinSize(options: RallarRtcTopologyServiceOptions): number {
         return options.meshMinSize ?? DEFAULT_MESH_MIN_SIZE;
     }
-}
-
-function toSelectionRoom(
-    input: RtcTopologyPlanner.CanonicalPlanInput
-): Pick<PlanTopologySelectionInput, 'group' | 'activeSize'> {
-    const { relaysOf } = input;
-    return relaysOf === undefined
-        ? { group: input.group, activeSize: input.activeSessionIds.length }
-        : { group: relaysOf.group, activeSize: readGroupMemberSessionIds(relaysOf.group).length };
 }
 
 function resolveRtcTopologyPlanDerivation(

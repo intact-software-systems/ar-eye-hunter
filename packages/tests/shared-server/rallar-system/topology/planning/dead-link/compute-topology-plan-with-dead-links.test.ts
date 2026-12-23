@@ -1,15 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { RtcDeadLinkReport } from '@shared-server/rallar-system/topology/planning/dead-link/rtc-dead-link-report.ts';
+import { RtcTopologyPlanner } from '@shared-server/rallar-system/topology/planning/rtc-topology-planner.ts';
 import type { GroupTopologyConfigPatch } from '@shared/api/graph-topology-management-types.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
+import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 
-import {
-    computeRtcTopologyHopEccentricity,
-    createRtcTopologyMemberIds,
-    toRtcTopologyGroupWithDirector
-} from '../../rtc-topology-test-fixtures.ts';
+import { createRtcTopologyMemberIds, toRtcTopologyGroupWithDirector } from '../../rtc-topology-test-fixtures.ts';
 import {
     createRtcTopologyFixtureReportedRttMeasurements,
     createRtcTopologyFixtureRttMeasurements
@@ -121,38 +119,94 @@ describe('a reported player in the topology plan', () => {
     });
 });
 
-describe('a room without a place for every reported player', () => {
-    it('gives a player its role back when only its reporter is left, so the layout is the one without reports', () => {
+describe('a player that everyone who could take it reported', () => {
+    it('keeps its link to the only other player', () => {
         const group = createDeadLinkFixtureRoom(2);
         const previous = formRoom(group);
+
+        expect(computeDeadLinkFixturePlan({ group, previous, reports: [createDeadLinkFixtureReport('peer-1', 'peer-2')] }).snapshot).toBe(previous);
+    });
+
+    it.each([3, 4, 5, 6])('was the only neighbour of all: the others are connected without it, in a room of %i', (memberCount) => {
+        const group = createDeadLinkFixtureRoom(memberCount);
+        const others = createRtcTopologyMemberIds(memberCount).slice(1);
+        const previous = withLinks(formRoom(group, TREE), others.map((other) => ['peer-1', other] as const));
 
         const planned = computeDeadLinkFixturePlan({
             group,
             previous,
-            reports: [createDeadLinkFixtureReport('peer-1', 'peer-2')]
+            config: TREE,
+            reports: others.map((other) => createDeadLinkFixtureReport(other, 'peer-1'))
         });
 
-        expect(planned.changed).toBe(false);
-        expect(planned.snapshot).toBe(previous);
+        expect(readLayoutFaults(planned.snapshot, group)).toEqual([]);
+        expect(readNextHops(planned.snapshot, 'peer-1')).toHaveLength(1);
     });
 
-    it.each([
-        { order: 'the older report', peer2AcceptedAt: 200, peer3AcceptedAt: 100, restored: 'peer-3', receiver: 'peer-2' },
-        { order: 'the lower session id of two equally old reports', peer2AcceptedAt: 100, peer3AcceptedAt: 100, restored: 'peer-2', receiver: 'peer-3' }
-    ])('gives the role back by $order first', ({ peer2AcceptedAt, peer3AcceptedAt, restored, receiver }) => {
+    it('is hung on the third when two in a room of three report each other', () => {
         const group = createDeadLinkFixtureRoom(3);
-
         const planned = computeDeadLinkFixturePlan({
             group,
             previous: formRoom(group),
-            reports: [
-                createDeadLinkFixtureReport('peer-1', 'peer-2', peer2AcceptedAt),
-                createDeadLinkFixtureReport('peer-1', 'peer-3', peer3AcceptedAt)
-            ]
+            reports: [createDeadLinkFixtureReport('peer-1', 'peer-2'), createDeadLinkFixtureReport('peer-2', 'peer-1')]
         });
 
-        expect(readNextHops(planned.snapshot, restored)).toEqual(['peer-1', receiver].sort());
-        expect(readNextHops(planned.snapshot, receiver)).toEqual([restored]);
+        expect(planned.snapshot.nextHopsBySessionId).toEqual({ 'peer-1': ['peer-3'], 'peer-2': ['peer-3'], 'peer-3': ['peer-1', 'peer-2'] });
+    });
+
+    it('chooses after one with fewer players left to choose from, so nobody hangs on its reporter without need', () => {
+        const group = createDeadLinkFixtureRoom(5);
+        const config = { ...TREE, degreeLimit: 3 };
+        const links = [['peer-4', 'peer-3'], ['peer-2', 'peer-4'], ['peer-2', 'peer-5']] as const;
+
+        const planned = computeDeadLinkFixturePlan({
+            group,
+            previous: formRoom(group, config),
+            config,
+            reports: links.map(([reporter, reported]) => createDeadLinkFixtureReport(reporter, reported))
+        });
+
+        expect(readLayoutFaults(planned.snapshot, group)).toEqual([]);
+        expect(planned.snapshot.nextHopsBySessionId).toMatchObject({ 'peer-3': ['peer-2'], 'peer-4': ['peer-1'], 'peer-5': ['peer-1'] });
+    });
+});
+
+describe('a room without a place for every reported player', () => {
+    it('is planned a few times only, however many players are reported', () => {
+        const memberCount = 200;
+        const config = { ...MESH, degreeLimit: 3 };
+        const group = createDeadLinkFixtureRoom(memberCount);
+        const sessionIds = createRtcTopologyMemberIds(memberCount);
+        const reports = sessionIds.flatMap((reporter, index) =>
+            [1, 2, 3].map((step) => createDeadLinkFixtureReport(reporter, sessionIds[(index + step) % memberCount], index))
+        );
+        const previous = formRoom(group, config);
+        const plans = vi.spyOn(RtcTopologyPlanner.prototype, 'plan');
+
+        const planned = computeDeadLinkFixturePlan({ group, previous, config, reports });
+
+        expect(readLayoutFaults(planned.snapshot, group)).toEqual([]);
+        expect(plans.mock.calls.length).toBeLessThanOrEqual(Math.ceil(Math.log2(memberCount)) + 2);
+        plans.mockRestore();
+    });
+
+    it.each([
+        { order: 'the older report', acceptedAt: [300, 100, 200], restored: 'peer-4' },
+        { order: 'the lower session id of equally old reports', acceptedAt: [100, 100, 100], restored: 'peer-3' }
+    ])('gives the role back by $order first', ({ acceptedAt, restored }) => {
+        // Two links at most: two players have two free places between them, and three are reported.
+        const group = createDeadLinkFixtureRoom(5);
+        const receivers = ['peer-3', 'peer-4', 'peer-5'];
+
+        const planned = computeDeadLinkFixturePlan({
+            group,
+            previous: formRoom(group, TWO_LINK_TREE),
+            config: TWO_LINK_TREE,
+            reports: receivers.map((reported, index) => createDeadLinkFixtureReport('peer-1', reported, acceptedAt[index]))
+        });
+
+        expect(readLayoutFaults(planned.snapshot, group)).toEqual([]);
+        expect(receivers.filter((receiver) => readNextHops(planned.snapshot, receiver).length > 1)).toEqual([restored]);
     });
 
     it('stays a valid layout of everyone when every player is reported by every other', () => {
@@ -186,67 +240,41 @@ describe('the kind and the leader of a room with a reported player', () => {
             expect(readNextHops(planned.snapshot, 'peer-2')).toHaveLength(1);
         }
     });
-
-    it('players that join are placed near a reported leader, as near an unreported one', () => {
-        const formed = toRtcTopologyGroupWithDirector(createDeadLinkFixtureRoom(6), 'peer-1');
-        const grown = toRtcTopologyGroupWithDirector(createDeadLinkFixtureRoom(24), 'peer-1');
-        const previous = formRoom(formed, TREE);
-        const [reporter] = readNextHops(previous, 'peer-1') as [string];
-        const reports = [createDeadLinkFixtureReport(reporter, 'peer-1')];
-
-        const reported = computeDeadLinkFixturePlan({ group: formed, previous, config: TREE, reports });
-        const joined = computeDeadLinkFixturePlan({ group: grown, previous: reported.snapshot, config: TREE, reports });
-        const unreported = computeDeadLinkFixturePlan({ group: grown, previous, config: TREE, reports: [] });
-
-        expect(readNextHops(joined.snapshot, 'peer-1')).toHaveLength(1);
-        expect(readLayoutFaults(joined.snapshot, grown)).toEqual([]);
-        expect(computeRtcTopologyHopEccentricity(joined.snapshot.nextHopsBySessionId, 'peer-1'))
-            .toBeLessThanOrEqual(computeRtcTopologyHopEccentricity(unreported.snapshot.nextHopsBySessionId, 'peer-1') + 1);
-    });
 });
 
 describe('an unchanged set of reports', () => {
-    const rooms = [
-        { room: 'star of 4', memberCount: 4, config: STAR },
-        { room: 'tree of 8', memberCount: 8, config: TREE },
-        { room: 'tree of 15', memberCount: 15, config: TREE },
-        { room: 'tree of 15 with two links each', memberCount: 15, config: TWO_LINK_TREE },
-        { room: 'mesh of 15', memberCount: 15, config: MESH },
-        { room: 'mesh of 30', memberCount: 30, config: MESH }
-    ];
+    it('keeps the tree of a reported leader, however often the room is rebuilt', () => {
+        const group = toRtcTopologyGroupWithDirector(createDeadLinkFixtureRoom(15), 'peer-1');
+        const config = { ...TREE, degreeLimit: 3, meshParamK: 1 };
+        const formed = formRoom(group, config);
+        const [reporter] = readNextHops(formed, 'peer-1') as [string];
+        const planning = { group, config, intent: 'full-rebuild', reports: [createDeadLinkFixtureReport(reporter, 'peer-1')] } as const;
 
-    it.each(rooms)('keeps the layout, led or not, with the reshape gate open or closed: $room', ({ memberCount, config }) => {
-        const leaderless = createDeadLinkFixtureRoom(memberCount);
-        for (const group of [leaderless, toRtcTopologyGroupWithDirector(leaderless, 'peer-1')]) {
-            const formed = formRoom(group, config);
-            for (const reported of formed.activeSessionIds) {
-                const [reporter] = readNextHops(formed, reported) as [string];
-                const reports = [createDeadLinkFixtureReport(reporter, reported)];
-                const first = computeDeadLinkFixturePlan({ group, previous: formed, config, reports });
-                for (const reshape of [{ reshape: 'allowed', wantedReasons: [] }, { reshape: 'held' }] as const) {
-                    const again = computeDeadLinkFixturePlan({ group, previous: first.snapshot, config, reports, reshape });
-                    expect(again.changed, `${reported} reported`).toBe(false);
-                    expect(again.snapshot).toBe(first.snapshot);
-                    expect(again.heldReshapeReasons).toEqual([]);
-                }
-            }
-        }
+        const first = computeDeadLinkFixturePlan({ ...planning, previous: formed });
+        const again = computeDeadLinkFixturePlan({ ...planning, previous: first.snapshot });
+
+        expect(readNextHops(first.snapshot, 'peer-1')).toHaveLength(1);
+        expect(again.snapshot).toBe(first.snapshot);
     });
 
-    it.each(
-        [
-            { room: 'tree of 5', memberCount: 5, config: TWO_LINK_TREE, links: [['peer-1', 'peer-4'], ['peer-3', 'peer-5']] },
-            { room: 'mesh of 6', memberCount: 6, config: { ...MESH, degreeLimit: 3 }, links: [['peer-5', 'peer-6'], ['peer-1', 'peer-2']] }
-        ] as const
-    )('keeps the layout in which a player got its role back: $room', ({ memberCount, config, links }) => {
-        const group = createDeadLinkFixtureRoom(memberCount);
-        const reports = links.map(([reporter, reported], index) => createDeadLinkFixtureReport(reporter, reported, index));
+    it('keeps the layout where every reported player has a place, whatever the room and the plan', () => {
+        const random = createSeededRandom(1225);
+        for (let room = 0; room < 150; room += 1) {
+            const planning = createRandomPlanning(random);
+            const { group, reports } = planning;
+            const formed = formRoom(group, planning.config);
+            const first = computeDeadLinkFixturePlan({ ...planning, previous: formed }).snapshot;
+            // A rebuild weighs the measurements of the layout it starts from, so with measurements it can change once more.
+            const settled = planning.intent === 'full-rebuild' && planning.rttMeasurements.length > 0
+                ? computeDeadLinkFixturePlan({ ...planning, previous: first }).snapshot
+                : first;
+            const again = computeDeadLinkFixturePlan({ ...planning, previous: settled }).snapshot;
+            const description = JSON.stringify({ ...planning, group: group.activeSessions.length, rttMeasurements: planning.rttMeasurements.length });
 
-        const first = computeDeadLinkFixturePlan({ group, previous: formRoom(group, config), config, reports });
-        const again = computeDeadLinkFixturePlan({ group, previous: first.snapshot, config, reports });
-
-        expect(readLayoutFaults(first.snapshot, group)).toEqual([]);
-        expect(again.snapshot).toBe(first.snapshot);
+            expect(readLayoutFaults(settled, group), description).toEqual([]);
+            expect(reports.filter((report) => readNextHops(settled, report.reportedSessionId).length !== 1), description).toEqual([]);
+            expect(again, description).toBe(settled);
+        }
     });
 
     it.each([{ config: TREE }, { config: MESH }])('leaves the layout in place when a report ends: $config.topologyKind', ({ config }) => {
@@ -278,15 +306,16 @@ describe('every way a room is planned', () => {
             { plan: 'a rebuild without measurements', intent: 'full-rebuild', measured: false, reshape: { reshape: 'allowed', wantedReasons: [] } },
             { plan: 'a closed reshape gate', intent: 'membership-delta', measured: true, reshape: { reshape: 'held' } }
         ] as const
-    )('leaves the reported player one link, and again when nothing changed: $plan', ({ intent, measured, reshape }) => {
+    )('leaves the reported player one link: $plan', ({ intent, measured, reshape }) => {
         for (const config of [TREE, MESH]) {
             const group = createDeadLinkFixtureRoom(15);
             const previous = formRoom(group, config);
             const relay = findRelay(previous);
             const [reporter] = readNextHops(previous, relay) as [string];
 
-            const planning = {
+            const planned = computeDeadLinkFixturePlan({
                 group,
+                previous,
                 config,
                 intent,
                 reshape,
@@ -295,13 +324,11 @@ describe('every way a room is planned', () => {
                     ? createRtcTopologyFixtureRttMeasurements(createRtcTopologyMemberIds(15), (from, to) => from === relay || to === relay ? 1 : 100)
                     : [],
                 reports: [createDeadLinkFixtureReport(reporter, relay)]
-            };
-            const planned = computeDeadLinkFixturePlan({ ...planning, previous });
+            });
 
             expect(readLayoutFaults(planned.snapshot, group)).toEqual([]);
             expect(readNextHops(planned.snapshot, relay)).toHaveLength(1);
             expect(readNextHops(planned.snapshot, relay)).not.toContain(reporter);
-            expect(computeDeadLinkFixturePlan({ ...planning, previous: planned.snapshot }).changed).toBe(false);
         }
     });
 });
@@ -363,6 +390,28 @@ describe('one lying player with three reports in force', () => {
         return cutOff + [...reported].filter((sessionId) => readNextHops(layout, sessionId).length === 1).length;
     }
 });
+
+/** A room of 4 to 24 players, led or not, with places enough for one to three reports, and one way to plan it. */
+function createRandomPlanning(random: () => number) {
+    const pick = <T>(values: readonly T[]): T => values[Math.floor(random() * values.length)];
+    const memberCount = 4 + Math.floor(random() * 21);
+    const sessionIds = createRtcTopologyMemberIds(memberCount);
+    const leaderless = createDeadLinkFixtureRoom(memberCount);
+    const group = pick([leaderless, toRtcTopologyGroupWithDirector(leaderless, pick(sessionIds))]);
+    const config = pick([{}, TREE, { ...TREE, degreeLimit: 3 }, MESH]);
+    const formed = formRoom(group, config);
+    return {
+        group,
+        config,
+        intent: pick(['full-rebuild', 'membership-delta'] as const),
+        reshape: pick([{ reshape: 'allowed', wantedReasons: [] }, { reshape: 'held' }] as const),
+        rttMeasurements: pick([[], createRtcTopologyFixtureRttMeasurements(sessionIds, () => 1 + Math.floor(random() * 200))]),
+        reports: Array.from({ length: pick([1, 2, 3]) }, () => {
+            const reported = pick(sessionIds);
+            return createDeadLinkFixtureReport(pick(readNextHops(formed, reported)), reported);
+        })
+    };
+}
 
 function formRoom(group: GroupSnapshot, config?: GroupTopologyConfigPatch): RallarOverlayTopologySnapshot {
     return computeDeadLinkFixturePlan({ group, previous: undefined, reports: [], config }).snapshot;

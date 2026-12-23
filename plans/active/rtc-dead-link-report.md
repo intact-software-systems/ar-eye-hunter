@@ -38,11 +38,12 @@ The trial also showed what must not be copied from it:
 ### A report has its own row
 
 A page reports the player at the other end of a dead link, for one room, through its own AppInbox command into its own
-row. RTT measurements keep their own row and their own count, so finding 2 above cannot happen.
+row. RTT measurements keep their own row and their own count, so one end's report no longer replaces the other's, and
+no measurement is refused because of a report. A cut link that both ends report still gives two layouts, one for each
+report.
 
-This is a new kind of row. It is written in the AppInbox transaction like every other mutation, so nothing leaves
-AppInbox. The ruling's question said "there is no new kind of database write", which was true of the trial and is not
-true of this design.
+This is a new kind of row. The maintainer approved it on 2026-12-23 (D1227): "Yes, own rows (Recommended)". The
+conditions are in slices 3 and 7.
 
 The command's identity is the room, the reporter, the reported player and the layout version the page saw. Its receipt
 outlives the report, so a late copy of the same command cannot start the time again.
@@ -65,6 +66,18 @@ still cut off after three rounds of reports:
 | 30, mesh | 130    | 7       | 1        | 0        | 0        | 0                                    |
 | 30, tree | 199    | 111     | 27       | 9        | 1        | 98                                   |
 
+**Two reports needed was compared and not chosen.** In the same simulation, 200 rooms each with a third of the players
+gone at once, this many rooms still had a player cut off after three rounds:
+
+| Room               | One report is enough | Two are needed |
+| ------------------ | -------------------- | -------------- |
+| 8                  | 0                    | 13             |
+| 15                 | 0                    | 19             |
+| 30, mesh           | 0                    | 0              |
+| 30, tree by choice | 9                    | 63             |
+
+With two needed, one liar could do nothing, but two together still could.
+
 ### Which links a page reports
 
 1. A lane to a neighbour that closed, or an open connection that was removed, and that stayed so for a second.
@@ -78,22 +91,38 @@ and the first report can already have changed the layout.
 
 ### What the server does with it
 
-The planner plans without the reported players and then hangs each on one player with a free place: first on one of its
-neighbours that did not report it and belongs to another user than the reporter, otherwise on any other player that did
-not report it, another user than the reporter before one of its other tabs. Reported players receive and send through
-that one player and pass nothing on.
+A **reported player** is one that a report in force names. The planner first makes a layout of all other players. Then
+it gives each reported player one link to one of them. The reported player receives and sends through that one player
+and passes nothing on. Which player it is, best first:
 
-- **Nobody is left out for lack of a place.** When places run out, reported players get their role back, the oldest
-  report first, and the plan is made again. Which places are free depends on the layout a plan starts from, so such a
-  plan is repeated on its own result until that stands; otherwise an unchanged room would get another layout later.
-- **The kind of layout** follows the full number of players, so a report cannot turn a tree of five into a star. The
-  leader stays the leader when reported: the tree is rooted at the player it hangs on.
+1. one that did not report it and belongs to another user than its reporters;
+2. another tab of a reporter's user;
+3. as a last resort, one that did report it.
+
+Within each group a neighbour it already had comes first, then the player with the fewest links. Reported players with
+the fewest others to choose from choose first.
+
+- **When everyone reported the player**, the last resort counts. If one player was everybody's only neighbour and
+  vanished, all of them report it. They are then linked to each other without it, and it hangs on one of them.
+- **Nobody is left out for lack of a place.** When places run out, half of the reported players pass messages on again,
+  those with the oldest reports first, and the layout is made again, until all fit. So 200 players take ten layouts at
+  most, not two hundred. The order of choosing is simple, not the best possible: a player can hang on its reporter, or
+  get its role back, although another distribution would have fitted.
+- **The same room keeps its layout.** While every reported player has a place, planning it again with nothing changed
+  gives the same layout. There are two exceptions. A rebuild that uses RTT measurements can move links once or twice
+  more, because the layout decides which measurements count; that is so without reports too. And when places have run
+  out, a later plan can move some links. The server skips planning when nothing changed, so this needs another cause.
+- **The kind of layout** follows the full number of players, so a report cannot turn a tree of five into a star.
+- **A reported leader stays the leader, but the tree is not built around it** while the report counts. Messages from it
+  take more steps: in simulated trees of 15 and 30 players six instead of four, eight after a rebuild of the 30, and
+  seven instead of three when a room grew from 6 to 24 meanwhile. This lasts 150 s at most. A tree built around the
+  player the leader hangs on was tried: every rebuild chose another such player and moved seven links, without end.
 - **It does not wait for the reshape gate.** The gate holds back complete rebuilds, and a report changes part of the
   layout, like a player who leaves. As with players who leave, more than two at once, and more than a quarter of the
   room, are a rebuild when the gate is open; when it is closed the layout is still changed in place.
-- **The tree is not re-rooted while a report counts.** The repair can leave the leader deeper than a new tree would. In
-  a plan with no member change today's rule would then rebuild the tree, though nothing had changed. The price: a
-  leader appointed while a report counts can wait for its new tree until the reports end.
+- **A tree is not rebuilt around its leader while any report counts.** The repair can leave the leader deeper than a new
+  tree would, and today's rule would then rebuild the tree at the next plan, though nothing had changed. The price: a
+  leader appointed meanwhile can wait for its new tree until the reports end.
 - **It is automatic work.** In a room whose application moves the layout only on command, or in a frozen stage, a
   report changes nothing, and the players behind a dead link wait as long as today. Counting it as commanded, as a
   drain is, would let one page move a layout that the application holds still.
@@ -105,9 +134,11 @@ closed by another server after about 126 s, so the report outlasts it. A heartbe
 compared with another. Both the start and the end plan the room again: the acceptance writes the work for the end in the
 same transaction, and the reports in force are part of the fingerprint that lets unchanged rooms skip planning.
 
-The end changes little. In a tree or a mesh the player keeps its one link, and passes messages on again once a later
-change gives it a second. A star links everyone again. In a tree with a leader, the first plan without reports can owe
-the leader a new root, as the plan after a leave does today; that is a rebuild, and the reshape gate counts or holds it.
+**What players notice at the end.** In a tree or a mesh usually nothing: the player keeps its one link and passes
+messages on again only when a later change gives it a second. A star links everyone again. A tree with a leader is
+different: the first plan after the last report can rebuild it around the leader. So one link cut for a moment can cause
+a rebuild of the room 150 s later. Players whose neighbours change then open new connections, and messages can be late
+while they do. The reshape gate counts this rebuild or holds it back.
 
 ### A server that stops cleanly leaves its players in the room
 
@@ -131,11 +162,12 @@ The cost: a player who left during the stop stays in the room list for about two
 
 **What the design does not prevent:** a reported player receives through one player. If that player withholds the
 messages and keeps the connection open, the reported player misses them. A player who passes messages on can do this to
-those behind it today, without any report.
+those behind it today, without any report. In a room of up to four players the liar can choose this place: when it has
+reported all others, nobody else is left, and all of them hang on the liar itself for 150 s.
 
 ## Not known yet
 
-- Both ends of a cut link are healthy, and both can lose the role for 150 s.
+- Both ends of a cut link are healthy, and both can lose the role for 150 s. What that costs is not measured.
 - Room sizes 8 and 30, mesh and star, a killed server in the final form, two neighbours lost at once and the end of a
   report are not measured. 30 players may be too many for one machine; then the page will say so.
 - The simulation covers the planning step only, not the time the reports take.
@@ -147,13 +179,27 @@ those behind it today, without any report.
 Each starts with a failing test, and each is reviewed before the next.
 
 1. This page.
-2. **The planning rule**, pure functions: receive only, the choice of the one neighbour, the return of the role when
+2. **The planning rule**, pure functions: one link for a reported player, the last resort, the return of the role when
    places run out, the kind and the leader.
-3. **The report on the server:** command, row, places, admission, receipt, with a black-box recipe.
-4. **The report in the plan:** the planning read, the fingerprint, and the work at a report's start and end. The plan
-   record too: today it would call a report's start an `attach` without a cause.
-5. **The page:** the two cases it reports.
+3. **The report on the server:** command, row, places, admission, receipt, with a black-box recipe. Every write is inside
+   the AppInbox transaction, and the pull request lists them: rows and path (D1227).
+4. **The report in the plan:** the planning read, the fingerprint, and the work at a report's start and end.
+   - The read drops a report whose reporter or reported session is gone.
+   - The fingerprint covers every field of a report. Without reports it omits the key, so stored digests stay valid.
+   - The plan record gets a cause and a change kind for a report. Today it would call a report's start an `attach`
+     without a cause.
+5. **The page:** the two cases it reports. Two questions must be settled here:
+   - A player who vanished can be hung on someone who did not report it. That lane never opens, so this player reports it
+     too, and it moves on: one report place and one new layout each time, until its session is closed.
+   - A relay that loses only its connection to the server, and is back within seconds, has just had its old lanes closed
+     for a good reason. They must not be reported as dead.
 6. **The stopping server.** After slice 5, because it relies on the reports.
-7. **The figures:** cut link, clean stop, killed server, two neighbours lost at once, and a cut that outlasts the
-   report; three runs each with 8, 15 and 30 players, tree, and mesh and star where they apply. The simulations again on
-   the finished code. Then the limits page and D1225.
+7. **The figures**, in the final form and before the merge (D1227), three runs each:
+   - recovery times in rooms of 8, 15 and 30 players, tree, and mesh and star where they apply: a cut link, a clean stop,
+     a killed server, two neighbours lost at once, and a cut that lasts longer than 150 s;
+   - the database load of one report: statements, rows, and how the rows are deleted;
+   - a lying reporter in a real room;
+   - what 150 s without the role costs the two healthy players after a cut link;
+   - how often a vanished player moves on before its session is closed, and the places and layouts that takes.
+
+   The simulations again on the finished code. Then the limits page, D1225 and D1227.
