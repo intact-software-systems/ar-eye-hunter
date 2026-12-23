@@ -476,7 +476,14 @@ analysis/analysis.json
 analysis/summary.md
 analysis/fix-proposal.md      # failed runs
 analysis/performance.md       # whenever control-run.json was analyzed, passed or failed
+analysis/publication-workload-verdict.json   # manifests of the publication workload family
+analysis/publication-workload-verdict.md     # the same, for a reader
+analysis/publication-workload-figures.json   # the same family, where its evidence is whole
 ```
+
+`results.jsonl` and `events.jsonl` are the control server's recorder files, whole. Its
+`RALLAR_BLACK_BOX_RUNTIME_RETAIN_*` limits trim only what it holds in memory, and so
+`control-run.json` and the artifact bundles.
 
 When the control server rejects the create request, the runner never gets a
 distributed run: the folder holds `control-post-create-error.json` (the response
@@ -492,6 +499,16 @@ body. It writes no `performance.md`, because no run exists to measure.
 The recipe step is allowed to fail while the workflow continues long enough to
 copy artifacts and run analysis. The final workflow step fails the job if the
 distributed run did not pass.
+
+A manifest of the publication workload family (25 to 31) is judged once more, by the
+`Judge publication workload run` step. Its recipes pass a subscriber that got 95 % of the
+frames; the step fails the job unless every admitted frame reached every subscriber
+exactly once or is proven overtaken by a newer one, and also when the artifacts are
+missing or cut. A run that itself failed is judged failed, with what its logs lack so far
+and who was not compared. A run that has not ended is unusable evidence.
+With no verdict written, the step exits 2 and the reason is in its log. Read
+`analysis/publication-workload-verdict.md`, which is in the step summary too. "The verdict" in
+`packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md` states the rule.
 
 For failed runs, start with:
 
