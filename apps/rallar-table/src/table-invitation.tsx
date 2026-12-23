@@ -10,18 +10,10 @@ export function TableInvitation(
     { invitation, count = 2 }: { readonly invitation: Invitation; readonly count?: number; }
 ) {
     const [revealed, setRevealed] = useState(false);
-    const { hostname } = new URL(invitation.link);
-    const local = /^(?:127\.\d+\.\d+\.\d+|(?:.*\.)?localhost\.?|\[::1\])$/.test(hostname);
-
     return (
         <>
             <h2>Share with {count === 2 ? 'one friend' : (count - 1) + ' friends'}</h2>
-            {local && (
-                <p className="invitation-local">
-                    This link works only on this device. To invite a phone, open Rallar Table at a shared HTTPS address
-                    on your Wi-Fi and create a new table there.
-                </p>
-            )}
+            <LocalLinkNotice link={invitation.link} />
             <div className="invitation">
                 <InvitationQr link={invitation.link} />
                 <div className="invitation-fields">
@@ -70,5 +62,57 @@ function InvitationQr({ link }: { readonly link: string; }) {
                 {large ? 'Reduce QR code' : 'Enlarge QR code'}
             </button>
         </div>
+    );
+}
+
+export function GameNightShare({ link }: { readonly link: string; }) {
+    const [status, setStatus] = useState<'copied' | 'manual'>();
+    async function copy() {
+        try {
+            await navigator.clipboard.writeText(link);
+            setStatus('copied');
+        }
+        catch {
+            setStatus('manual');
+        }
+    }
+    return (
+        <>
+            <h2>Invite friends</h2>
+            <LocalLinkNotice link={link} />
+            <div className="invitation">
+                <InvitationQr link={link} />
+                <div className="invitation-fields">
+                    <p>Scan the code or send the private link to friends. Anyone with it can join.</p>
+                    <button onClick={copy}>Copy link</button>
+                    {status === 'copied' && <p role="status">Link copied.</p>}
+                    {status === 'manual' && (
+                        <label>
+                            Game Night link<input
+                                readOnly
+                                onFocus={(event) => event.currentTarget.select()}
+                                value={link}
+                            />
+                        </label>
+                    )}
+                </div>
+            </div>
+        </>
+    );
+}
+
+function LocalLinkNotice({ link }: { readonly link: string; }) {
+    const { hostname } = new URL(link);
+    const local = /^(?:127\.\d+\.\d+\.\d+|(?:.*\.)?localhost\.?|\[::1\])$/.test(hostname);
+
+    return (
+        <>
+            {local && (
+                <p className="invitation-local">
+                    This link works only on this device. To invite a phone, open Rallar Table at a shared HTTPS address
+                    on your Wi-Fi and create a new table there.
+                </p>
+            )}
+        </>
     );
 }

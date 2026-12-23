@@ -1,0 +1,179 @@
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
+import { browserCredentialStore } from '@shared-web/browser/auth/browser-credential-store.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
+import { GuestRoomRequests } from '@shared-web/browser/rooms/entry/guest-room-requests.ts';
+import { redeemRoomGuestInvitation } from '@shared-web/browser/rooms/entry/redeem-guest-invitation.ts';
+import {
+    previewRoomGuestInvitation,
+    TemporaryRoomCreation
+} from '@shared-web/browser/rooms/entry/temporary-room-creation.ts';
+import { saveEventGuestAccess } from '@shared-web/browser/rooms/events/guest-event-access.ts';
+import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
+import { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
+import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
+import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
+import { isGuestInvitationVerifier, isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
+
+import { readGameNightInvitation, type GameNightInvitation } from '../read-invitation.ts';
+import { scope } from '../table-participants.ts';
+
+export type GameNightEntry =
+    | { readonly kind: 'host'; }
+    | { readonly kind: 'join'; readonly invitation: GameNightInvitation; readonly host: string; }
+    | { readonly kind: 'unavailable'; readonly message: string; }
+    | { readonly kind: 'active'; readonly event: RallarRoomEvent; readonly visit: GameNightVisit; };
+
+export interface GameNightVisit extends GameNightInvitation {
+    readonly displayName: string;
+}
+
+export async function openGameNight(link: string, signal: AbortSignal): Promise<GameNightEntry> {
+    const invitation = link && readGameNightInvitation(link);
+    if (link && !invitation) {
+        return { kind: 'unavailable', message: 'Invalid Game Night invitation. Ask the host for a new link.' };
+    }
+    await rallar.setup({
+        ...scope,
+        apiBaseUrl: location.origin,
+        start: {
+            restoreSession: false,
+            connect: false,
+            refreshRooms: false,
+            refreshPeople: false,
+            signal
+        }
+    });
+    const groupId = invitation ? invitation.lobby.groupId : history.state?.gameNight;
+    if (typeof groupId !== 'string' || !validateRallarRouteId(groupId).ok) {
+        return { kind: 'host' };
+    }
+
+    const lobby = { ...scope, groupId };
+    const guest = new GuestRoomRequests(lobby, 'room');
+    const raw = await browserCredentialStore.read(guest.key + '.table-visit');
+    if (raw) {
+        const saved: ApiJsonValue = JSON.parse(raw);
+        if (
+            isApiJsonObject(saved) && isRoomGuestDisplayName(saved.displayName) &&
+            isGuestInvitationVerifier(saved.invitationSecret) &&
+            (!invitation || saved.invitationSecret === invitation.invitationSecret)
+        ) {
+            return enterGameNight(
+                { lobby, displayName: saved.displayName, invitationSecret: saved.invitationSecret },
+                signal
+            );
+        }
+    }
+
+    if (!invitation) {
+        return { kind: 'unavailable', message: 'Reopen your Game Night invitation to join again.' };
+    }
+    const preview = await previewRoomGuestInvitation(lobby, invitation.invitationSecret, signal);
+    return preview.availableSeats === 0
+        ? { kind: 'unavailable', message: 'This Game Night is full.' }
+        : { kind: 'join', invitation, host: preview.displayName };
+}
+
+export async function hostGameNight(displayName: string, signal: AbortSignal) {
+    const creation = new TemporaryRoomCreation(scope);
+    const { room, invitationSecret } = await creation.startEvent(
+        { displayName, capacity: 6, courtCapacities: [2] },
+        signal
+    );
+    const visit = { lobby: room, invitationSecret, displayName };
+    await saveVisit(visit, signal);
+    await creation.clear();
+    return connectGameNight(visit, signal);
+}
+
+async function saveVisit({ lobby, displayName, invitationSecret }: GameNightVisit, signal: AbortSignal) {
+    const guest = new GuestRoomRequests(lobby, 'room');
+    signal.throwIfAborted();
+    await browserCredentialStore.write(guest.key + '.table-visit', JSON.stringify({ displayName, invitationSecret }));
+    signal.throwIfAborted();
+    history.replaceState({ gameNight: lobby.groupId }, '', location.pathname);
+}
+
+export async function enterGameNight(visit: GameNightVisit, signal: AbortSignal): Promise<GameNightEntry> {
+    await saveVisit(visit, signal);
+    return connectGameNight(visit, signal);
+}
+
+async function connectGameNight(visit: GameNightVisit, signal: AbortSignal): Promise<GameNightEntry> {
+    const { lobby, displayName } = visit;
+    const saved = await new GuestEventTransfer(lobby).savedAccess();
+    const access = saved ?? await redeemInvitation(visit, signal);
+    signal.throwIfAborted();
+    await rallar.auth.activateGuest({ room: lobby, access, username: displayName });
+    signal.throwIfAborted();
+    await rallar.connect({ signal });
+    signal.throwIfAborted();
+    await rallar.rooms.join(lobby, { signal, presenceOnly: true, preserveCurrentMembership: true });
+    signal.throwIfAborted();
+    const event = new RallarRoomEvent(rallar, lobby);
+    // Losing lobby access can close the socket before it delivers the event revision.
+    const unsubscribe = rallar.ws.onLifecycle((change) => {
+        if (change.kind === 'close' && !change.intentional && change.code === 1008) {
+            void event.refresh();
+        }
+    }, { emitCurrent: false });
+    signal.addEventListener('abort', () => {
+        unsubscribe();
+        event.stop();
+    }, { once: true });
+    await event.start();
+    return { kind: 'active', event, visit };
+}
+
+// The high-level transfer join omits displayName. Keep its proof and grant store for named admissions.
+async function redeemInvitation({ lobby, displayName, invitationSecret }: GameNightVisit, signal: AbortSignal) {
+    const guest = new GuestRoomRequests(lobby, 'room');
+    const guestSecret = await guest.proof();
+    const { requestId } = await guest.decide('.table-join', 'join', '', displayName);
+    signal.throwIfAborted();
+    const access = await redeemRoomGuestInvitation(lobby, { guestSecret, displayName, invitationSecret }, {
+        requestId,
+        signal
+    });
+    await saveEventGuestAccess(guest.key, access);
+    return access;
+}
+
+export function followMembers(visit: GameNightVisit, refresh: () => Promise<void>) {
+    return rallar.rooms.onEvent(refresh, {
+        roomRef: visit.lobby,
+        eventTypes: ['member-joined', 'member-left', 'member-banned']
+    });
+}
+
+export function pauseGameNight() {
+    history.replaceState({ pausedGameNight: history.state.gameNight }, '', location.pathname);
+    location.reload();
+}
+
+export function backToLibrary() {
+    // Guests run in memory. A fresh page restores the stored friend login without ending either account.
+    history.replaceState(null, '', location.pathname);
+    location.reload();
+}
+
+export function stopGameNight() {
+    if (rallar.session()?.guestRoom) {
+        void rallar.disconnect();
+    }
+}
+
+export function gameNightFailure(error: Error) {
+    if (error instanceof ApiHttpError) {
+        if (error.status === 403 && error.path.includes('/guest-events/')) {
+            return 'Game Night hosting is disabled on this server.';
+        }
+        if (error.policyError?.code === 'group-full') {
+            return 'This Game Night is full.';
+        }
+        if ([401, 403, 404, 410].includes(error.status)) {
+            return 'This Game Night is closed or the invitation is invalid or expired.';
+        }
+    }
+    return 'Could not connect to Game Night. Check your connection and try again.';
+}

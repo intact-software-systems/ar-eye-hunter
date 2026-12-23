@@ -1,0 +1,46 @@
+.night {
+    overflow-wrap: anywhere;
+}
+.night > button {
+    margin: 12px 8px 0 0;
+}
+.night > .back {
+    margin: 0 0 24px;
+}
+.night .night-table {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px;
+    background: var(--ink);
+    color: #fffaf0;
+    padding: 18px;
+    margin-top: 22px;
+    border-radius: 12px;
+}
+.night ul {
+    list-style: none;
+    padding: 0;
+}
+.night .invitation {
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 18px;
+    margin-bottom: 12px;
+}
+
+.night li {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:8px;
+    min-height:52px;
+}
+.night li button {
+    min-height:44px;
+    padding:6px 14px;
+    margin:4px;
+}
+.night > p {
+    margin-block:10px;
+}

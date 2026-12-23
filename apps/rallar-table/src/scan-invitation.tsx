@@ -1,5 +1,5 @@
 import { QrScanner } from './qr-scanner.tsx';
-import { readInvitation } from './read-invitation.ts';
+import { readGameNightInvitation, readInvitation } from './read-invitation.ts';
 
 interface ScanProps {
     readonly cancel: () => void;
@@ -8,7 +8,7 @@ interface ScanProps {
 
 export function ScanInvitation({ cancel, open }: ScanProps) {
     function onLink(link: string) {
-        if (!readInvitation(link)) {
+        if (!readGameNightInvitation(link) && !readInvitation(link)) {
             return false;
         }
         open(link);

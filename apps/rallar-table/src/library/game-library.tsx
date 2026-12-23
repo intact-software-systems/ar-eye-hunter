@@ -1,17 +1,23 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import {
+    useEffect,
+    useState,
+    type ReactNode
+} from 'react';
+
 import { catalogue, playerCounts } from '../catalogue.ts';
 import { type LibraryPreferences, type SavedSetup } from './library-preferences.ts';
 import { library, useLibraryOwner } from './library-store.ts';
 import './library.css';
 
 interface GameLibraryProps {
+    readonly host: (() => void) | undefined;
     scan(): void;
     join(): void;
     open(game: typeof catalogue[number], previous?: SavedSetup): void;
     readonly children?: ReactNode;
 }
 
-export function GameLibrary({ scan, join, open, children }: GameLibraryProps) {
+export function GameLibrary({ scan, join, open, children, host }: GameLibraryProps) {
     const owner = useLibraryOwner();
     return (
         <main className="page library">
@@ -21,6 +27,7 @@ export function GameLibrary({ scan, join, open, children }: GameLibraryProps) {
                     <button onClick={scan}>Scan QR code</button>
                     <button onClick={join}>Join with code</button>
                     {children}
+                    {host && <button onClick={host}>Host Game Night</button>}
                 </div>
             </div>
             <Collection key={owner} owner={owner} open={open} />
