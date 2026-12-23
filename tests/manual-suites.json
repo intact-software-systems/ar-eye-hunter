@@ -1,5 +1,11 @@
 [
   {
+    "paths": ["tests/playwright/ar-eye-hunter/slow-clock.spec.ts"],
+    "owner": "Knut-Helge Vik",
+    "command": "RALLAR_ARENA_FULL_STACK=1 npx playwright test --config apps/ar-eye-hunter-v1/playwright.slow-clock.config.ts",
+    "reason": "Evidence for D1199, not a gate: it records what two AR Eye players see while clock answers, the whole network or the page itself is slow, and takes about half an hour."
+  },
+  {
     "paths": ["tests/playwright/game-assets"],
     "owner": "Knut-Helge Vik",
     "command": "npx playwright test --config tests/playwright/game-assets/playwright.config.ts",
