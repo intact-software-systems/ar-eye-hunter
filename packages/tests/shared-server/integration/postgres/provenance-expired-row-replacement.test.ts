@@ -60,8 +60,7 @@ const PRODUCERS: readonly (readonly [string, ToProducerFacts])[] = [
         'CRDT',
         (entry) =>
             toFacts(entry, 'crdt', {
-                kind: 'scoped-principal-unicast',
-                peerId: PRINCIPAL.principalId,
+                kind: 'scoped-principal-broadcast',
                 principalRef: PRINCIPAL,
                 admittedAudience: ['session-1']
             })

@@ -22,12 +22,6 @@ export function validateWsOutboxProvenanceTarget(
     if (target.kind === 'scoped-world-broadcast') {
         return validateWorldTarget(message, target);
     }
-    if (target.kind === 'scoped-principal-unicast') {
-        return targets?.mode === 'unicast' && targets.toPeerId === target.peerId &&
-                message.route.contextId === target.principalRef.principalId
-            ? []
-            : ['WS provenance target differs from scoped principal identity'];
-    }
     if (target.kind === 'scoped-room-broadcast') {
         return targets?.mode === 'broadcast' && targets.scope === 'room' && targets.groupRef &&
                 isSameGroupRef(targets.groupRef, target.groupRef)

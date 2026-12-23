@@ -180,7 +180,7 @@ describe('row-bound WS producer provenance', () => {
     });
 
     it('binds a CRDT principal fanout to its logical principal and frozen sessions', async () => {
-        const message = newALUnicastMessage(
+        const unicast = newALUnicastMessage(
             {
                 createdAtEpochMs: Date.now(),
                 senderId: 'server',
@@ -195,6 +195,10 @@ describe('row-bound WS producer provenance', () => {
                 options: { ttlMs: 30_000 }
             }
         );
+        const message: ALMessage = {
+            ...unicast,
+            targets: { mode: 'broadcast', scope: 'principal', principalRef: { applicationId: 'app', workspaceId: 'workspace', principalId: 'alice' } }
+        };
         const entry = QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.WS_OUTBOX, Temporal.Now.instant());
         const facts = {
             version: 1 as const,
@@ -205,8 +209,7 @@ describe('row-bound WS producer provenance', () => {
             senderId: message.id.senderId,
             expiresAtMs: entry.audit.expiryTs.epochMilliseconds,
             target: {
-                kind: 'scoped-principal-unicast' as const,
-                peerId: 'alice',
+                kind: 'scoped-principal-broadcast' as const,
                 principalRef: { applicationId: 'app', workspaceId: 'workspace', principalId: 'alice' },
                 admittedAudience: ['alice-session']
             }

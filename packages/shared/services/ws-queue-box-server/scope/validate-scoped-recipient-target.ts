@@ -1,5 +1,6 @@
 import { type ALMessage } from '../../../al-contracts/al-contract.ts';
 import { isALWorldBroadcast } from '../../../al-contracts/is-al-world-broadcast.ts';
+import { readALPrincipalBroadcastTarget } from '../../../al-contracts/read-al-principal-broadcast-target.ts';
 import type { StateScope } from '../../../api/state-types.ts';
 import { hasViewInvalidatedTopic } from '../../../api/views/view-invalidation.ts';
 import type { Key } from '../../../queuebox/ResourceEntry.ts';
@@ -32,7 +33,8 @@ export function validateScopedRecipientTarget(input: ScopedRecipientTargetInput)
         const targetScope = readWsQueueBoxServerScopedTargetScope(message);
         return !targetScope || scope.applicationId !== targetScope.applicationId ||
                 scope.workspaceId !== targetScope.workspaceId || !addressesItsConnection ||
-                principalTargetId !== undefined
+                (principalTargetId !== undefined &&
+                    principalTargetId !== readALPrincipalBroadcastTarget(message)?.principalId)
             ? ['Persisted scoped recipient differs from direct broadcast target']
             : [];
     }
@@ -48,14 +50,7 @@ export function validateScopedRecipientTarget(input: ScopedRecipientTargetInput)
             : [];
     }
     const targets = message.targets;
-    if (principalTargetId !== undefined) {
-        return referenceKey.topicId === 'AL_OUTBOUND_MESSAGE' || targets?.mode !== 'unicast' ||
-                targets.toPeerId !== principalTargetId || message.route.contextId !== principalTargetId ||
-                !addressesItsConnection
-            ? ['Persisted scoped recipient differs from direct principal target']
-            : [];
-    }
-    return targets?.mode !== 'unicast' || input.peerId !== targets.toPeerId
+    return principalTargetId !== undefined || targets?.mode !== 'unicast' || input.peerId !== targets.toPeerId
         ? ['Persisted scoped recipient differs from unicast target']
         : [];
 }

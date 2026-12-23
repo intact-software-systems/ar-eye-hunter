@@ -10,7 +10,7 @@ import { ClientStateRepository } from '@shared-server/rallar-system/client-state
 import { createClientStateSnapshotReadThroughCache } from '@shared-server/rallar-system/client-state/snapshot/client-state-snapshot-read-through-cache.ts';
 import { createWsServerTargetResolver } from '@shared-server/rallar-system/websocket/targets/create-ws-server-target-resolver.ts';
 import { createTestClientStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
-import { newALRoute, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
     type AuditStamp,
     type ClientInstance,
@@ -36,10 +36,9 @@ import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-we
 import { FakeRuntimeStateRepository } from '../../../runtime-state/test-support/fake-runtime-state-repository.ts';
 
 const NOW = Date.now();
-const COLD_CACHE_FANOUT_BEHAVIOR = 'fails closed while cold, then expands omitted-workspace ' + 'principal to all current sessions';
 
 describe('CRDT principal fanout from a cold cache', () => {
-    it(COLD_CACHE_FANOUT_BEHAVIOR, async () => {
+    it('fails closed while cold, then reaches all current sessions of the principal', async () => {
         configureTestCacheRepositories();
         const repository = createTestClientStateRepository(new FakeRuntimeStateRepository());
         const snapshot = clientSnapshot();
@@ -74,7 +73,11 @@ describe('CRDT principal fanout from a cold cache', () => {
                     candidate.sessionId === connection.id && candidate.generationId === connection.generationId
                 );
                 return session && webSocketServer.connections.get(connection.id) === connection
-                    ? { scope: { applicationId: session.applicationId, workspaceId: session.workspaceId }, expiresAtEpochMs: session.expiresAtEpochMs }
+                    ? {
+                        principalId: session.principalId,
+                        scope: { applicationId: session.applicationId, workspaceId: session.workspaceId },
+                        expiresAtEpochMs: session.expiresAtEpochMs
+                    }
                     : undefined;
             },
             targetResolver: createWsServerTargetResolver(webSocketServer, {
@@ -86,7 +89,7 @@ describe('CRDT principal fanout from a cold cache', () => {
         onTestFinished(() => service.dispose());
         const message = principalMessage();
 
-        expect(service.sendToTargetsWithResult({ message, sentPositions: null, inboundScope: scope }).sentCount).toBe(0);
+        expect(service.sendToTargetsWithResult({ message, sentPositions: null, recipientScope: scope, recipientPrincipalId: 'alice' }).sentCount).toBe(0);
         expect(sockets.get('alice')).toEqual([]);
 
         await cache.findOrLoadByRef({
@@ -95,7 +98,7 @@ describe('CRDT principal fanout from a cold cache', () => {
             principalId: 'alice'
         });
 
-        expect(service.sendToTargetsWithResult({ message, sentPositions: null, inboundScope: scope }).recipients).toEqual([
+        expect(service.sendToTargetsWithResult({ message, sentPositions: null, recipientScope: scope, recipientPrincipalId: 'alice' }).recipients).toEqual([
             { peerId: 'session-a', connectionId: 'session-a' },
             { peerId: 'session-b', connectionId: 'session-b' }
         ]);
@@ -105,14 +108,14 @@ describe('CRDT principal fanout from a cold cache', () => {
 
         const replacementSends: string[] = [];
         attachTestWebSocket(webSocketServer, new ConnectionContext({ id: 'session-a', socket: new RecordingWebSocket(replacementSends) }));
-        expect(service.sendToTargetsWithResult({ message, sentPositions: null, inboundScope: scope }).recipients).toEqual([
+        expect(service.sendToTargetsWithResult({ message, sentPositions: null, recipientScope: scope, recipientPrincipalId: 'alice' }).recipients).toEqual([
             { peerId: 'session-b', connectionId: 'session-b' }
         ]);
         expect(replacementSends).toEqual([]);
     });
 });
 
-function principalMessage() {
+function principalMessage(): ALMessage {
     const document: RallarCrdtDocumentRef = {
         applicationId: 'app-1',
         scope: 'principal',
@@ -142,7 +145,7 @@ function principalMessage() {
             ]
         }
     };
-    return newALUnicastMessage(
+    const unicast = newALUnicastMessage(
         {
             createdAtEpochMs: Date.now(),
             senderId: 'server-1',
@@ -152,6 +155,14 @@ function principalMessage() {
             resource: update
         }
     );
+    return {
+        ...unicast,
+        targets: {
+            mode: 'broadcast',
+            scope: 'principal',
+            principalRef: { applicationId: 'app-1', workspaceId: DEFAULT_STATE_WORKSPACE_ID, principalId: 'alice' }
+        }
+    };
 }
 
 async function putSnapshot(repository: ClientStateRepository, snapshot: ClientSnapshot): Promise<void> {
