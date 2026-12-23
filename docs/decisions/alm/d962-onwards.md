@@ -7526,6 +7526,28 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/hetzner/api-replica-fault-script.test.ts`.
 - Source: the maintainer, 2026-12-22, by question cards of the coordinating session, relayed by it; #1233.
 
+### D1192
+
+- Date: 2026-12-23
+- Status: In force
+- Question: the observation job `rtc, three-agent,same-principal,four-role` fails in `relayed-gap-renewal` far more
+  often on pull requests than on `main`. Why, and what follows for those pull requests?
+- Options: recorded as the hosted chain session's recommendation, not as a card.
+- Decision: the coordinating session, under the maintainer's delegation: no pull request is held for
+  `relayed-gap-renewal` on a slow runner; no platform change; the cell is not loosened. The lane prints the processor
+  model and the time from its start to `receipted-relay-path`; printing only, no verdict depends on it.
+- Reason: the failure follows the runner's speed. 92 runs of 2026-12-20 to 2026-12-23, each once, by the time to reach
+  `receipted-relay-path`, which runs before the failing cell. Under 540 s it failed in 0 of 20 runs on `main` and 0 of
+  30 on pull requests; at 540 s or more in 5 of 6 and 25 of 36. The 540 s was chosen after the data was seen. The cell
+  leaves about 2.5 s between its third gap request and a receiver's give-up. It sends hop order from a browser, which
+  only the server does in production (D1129), and what a late resend does there is a stated limit
+  ([`docs/rallar-alm-limits.md`](../../rallar-alm-limits.md)).
+- Not shown: why pull requests got slow runners more often (36 of 66 runs, `main` 6 of 26); that speed is the cause and
+  not only a match.
+- Code and tests: `tests/playwright/rallar-black-box/announce-alm-lane-runner-speed.ts`;
+  `packages/tests/rallar-black-box/announce-alm-lane-runner-speed.test.ts`.
+- Source: the coordinating session, 2026-12-23, on job logs of the ALM Conformance Observation workflow; #1233.
+
 ### D1145
 
 - Date: 2026-12-22
