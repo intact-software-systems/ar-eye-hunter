@@ -81,7 +81,10 @@ class HeartbeatServer {
                     }))
                 });
             }
-            return new Response('Presence not found', { status: 404 });
+            return Response.json({
+                code: 'group-mutation-rejected',
+                message: 'Group presence session not found: alice'
+            }, { status: 400 });
         });
     }
 }
@@ -562,11 +565,14 @@ describe('heartbeat group recovery', () => {
         expect(groupSnapshots.findGroupStateSnapshotByRef(server.groups[0].group)).toBe(recovered);
     });
 
-    it('does not restore presence removed between recovery and renewal', async () => {
+    it('keeps a room removed between recovery and renewal until the next room list, which drops it', async () => {
         const server = new HeartbeatServer();
         const joined = server.groups[0];
+        const readCached = () => groupSnapshots.findGroupStateSnapshotByRef(joined.group);
+        const nextList = Promise.withResolvers<Response>();
         server.readGroups = () => {
             server.groups = [];
+            server.readGroups = () => nextList.promise;
             return Response.json([joined]);
         };
         server.install();
@@ -574,7 +580,18 @@ describe('heartbeat group recovery', () => {
         await deliverDelayedFirstHeartbeat();
         expect(server.requests.filter((request) => request.path.includes('/groups/private-room/sessions/')))
             .toHaveLength(1);
-        expect(groupSnapshots.findGroupStateSnapshotByRef(joined.group)).toBeUndefined();
+
+        const countLists = () => server.requests.filter((request) => request.method === 'GET').length;
+        for (let second = 0; countLists() < 2 && second < 120; second += 1) {
+            await vi.advanceTimersByTimeAsync(1_000);
+        }
+        // Still cached when the list is asked for, so its answer drops the room and not the cache's own expiry.
+        expect(countLists()).toBe(2);
+        expect(readCached()).toBeDefined();
+        nextList.resolve(Response.json([]));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(readCached()).toBeUndefined();
+        expect(server.requests.filter((request) => request.method === 'PUT')).toEqual([]);
     });
 
     it('stops and invalidates authentication on a recovery 401', async () => {

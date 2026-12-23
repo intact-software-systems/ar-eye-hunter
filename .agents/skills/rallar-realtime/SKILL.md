@@ -146,7 +146,7 @@ rg -n "GroupRef|groupRef|groupId|roomId|createAndSwitch|createAndJoin|joinRoom|w
   exhaustion as `failed` with reason `rtc-connect-attempt-budget-exhausted`.
 - Keep `rooms.refresh()` and people refresh on complete durable collections,
   but use one exact group point read for a room session refresh. Capture the
-  current object identity before targeted, heartbeat, or collection repair and
+  current object identity before targeted or collection repair and
   remove only that unchanged observation after authoritative absence.
 - Conditional snapshot removal is a race fence, not a causal tombstone. Test
   that a newer in-memory observation survives cleanup, and do not claim that

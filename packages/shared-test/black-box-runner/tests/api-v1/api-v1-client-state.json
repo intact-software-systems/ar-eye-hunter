@@ -227,6 +227,32 @@
       }
     },
     {
+      "name": "rejectHeartbeatOfMissingClientSession",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{aliceClientId}/instances/{clientInstanceId}/sessions/{aliceSessionId}/heartbeat/requests/heartbeat-missing-scope-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "generationId": "{clientGenerationId}",
+          "presenceState": "online"
+        }
+      },
+      "expect": {
+        "status": 400,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "client-mutation-rejected",
+          "status": 400
+        }
+      }
+    },
+    {
       "name": "connectAliceClientSession",
       "type": "http",
       "connection": "api",
