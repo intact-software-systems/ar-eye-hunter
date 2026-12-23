@@ -126,6 +126,19 @@ describe('match checkpoint agreement', () => {
         expect(checkpoints.propose({ ...current, sequence: 10 }, 'alice-session').left).toBeDefined();
     });
 
+    it('keeps a disconnected host\'s outstanding proposal so its appointment can still confirm it', () => {
+        const checkpoints = new TownMatchCheckpoints(authority, 'alice-session');
+        checkpoints.propose(proposal, 'alice-session');
+        checkpoints.acknowledge(proposal, 'alice-session');
+        checkpoints.commit(proposal, 'alice-session');
+        checkpoints.interruptTransport();
+        expect(checkpoints.getState().pending?.checkpoint).toMatchObject(proposal);
+        checkpoints.acknowledge(proposal, 'bob-session');
+        expect(checkpoints.getState().committed).toBeUndefined();
+        checkpoints.acknowledge(proposal, 'carol-session');
+        expect(checkpoints.getState().committed?.sequence).toBe(1);
+    });
+
     it('retains a verified proposal across socket loss for a surviving commit witness', () => {
         const checkpoints = new TownMatchCheckpoints(authority, 'carol-session');
         checkpoints.propose(proposal, 'alice-session');

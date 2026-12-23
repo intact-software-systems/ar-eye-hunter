@@ -27,7 +27,6 @@ export const RELIC_PLANNING_AI_PROPOSAL_TTL_MS = 5 * 60_000;
 
 export type RelicPlanningAiProposal = Readonly<{
     result: RallarAiJsonResult<RelicPlanningAiSuggestion>;
-    senderId?: string;
     receivedAtEpochMs: number;
     local: boolean;
 }>;
@@ -262,7 +261,6 @@ export function createRelicPlanningAiMockProvider(): RallarAiJsonProvider {
 export function addRelicPlanningAiProposal({
     proposals,
     result,
-    senderId,
     receivedAtEpochMs,
     local,
     messageRoomId,
@@ -272,7 +270,6 @@ export function addRelicPlanningAiProposal({
 }: Readonly<{
     proposals: readonly RelicPlanningAiProposal[];
     result: RallarAiJsonResult<RelicPlanningAiSuggestion>;
-    senderId?: string;
     receivedAtEpochMs: number;
     local: boolean;
     messageRoomId?: string;
@@ -306,7 +303,6 @@ export function addRelicPlanningAiProposal({
     return [
         {
             result,
-            senderId,
             receivedAtEpochMs,
             local
         },

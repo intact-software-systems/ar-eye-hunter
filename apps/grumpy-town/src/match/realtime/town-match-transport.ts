@@ -9,6 +9,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
+import { TOWN_AGREEMENT_TTL_MS } from '../agreement/town-match-recovery-window.ts';
 import { decodeTownMatchFrame, type TownMatchFrame } from '../match-protocol.ts';
 
 /**
@@ -169,7 +170,7 @@ export class TownMatchTransport {
     private sendAgreement(wire: string, recipientPeerIds: readonly string[]): Promise<RallarMessageHandle> {
         return this.dependencies.messages.sendWs(wire, {
             recipientPeerIds,
-            ttlMs: 2000,
+            ttlMs: TOWN_AGREEMENT_TTL_MS,
             reliability: 'best-effort',
             ack: 'none'
         });

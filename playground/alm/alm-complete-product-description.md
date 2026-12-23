@@ -1602,11 +1602,11 @@ a typed room channel whose recovery owner re-reads the game over REST, and the
 UI's live round cues follow that stream in order while the snapshot stays the
 game's state (D152). A browser that joins during a round sees that round's state
 from the snapshot and its cues from the next round (D155). **CURRENT — A1, AI
-suggestions on a principal audience:** a hunter's planning suggestion, generated
-in the browser, shows in the asking browser at once and is sent as a principal
-broadcast in the room over WS (`ai.broadcastJson` with `scope: 'principal'` and
-the hunter's principal id), so the hunter's other sessions in the room receive
-it and no other hunter does; the receiver keeps its room and revision checks
+suggestions on a principal audience:** a hunter's planning suggestion comes
+from the server, which answers the asking session and shows the same suggestion
+to the hunter's other sessions in the room with a live-only principal broadcast
+over WS, so no other hunter receives it (D1198);
+the receiver keeps its room and revision checks
 (D162). **CURRENT — A2a, the hunter's private event:** the server publishes
 `relic.hunter.v1` on `room.relic.hunter` as a principal broadcast to the acting
 hunter's sessions in the room (`newALPrincipalBroadcastMessage` with the room's
