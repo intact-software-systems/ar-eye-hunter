@@ -4,7 +4,7 @@ import {
     type Page
 } from '@playwright/test';
 
-import { register } from '../players.ts';
+import { checkersTitle, register } from '../players.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 
@@ -16,6 +16,150 @@ if (process.env.TABLE_GAME_NIGHT_API === 'false') {
     });
 }
 else {
+    test('a malformed fragment cannot replace a newly created lobby on reload', async ({ page }) => {
+        await createGameNight(page);
+        await expect(page.getByText(/You are hosting/)).toBeVisible();
+        await page.evaluate(() => location.assign('#rallar-event?groupId=missing-scope'));
+        await expect.poll(() => new URL(page.url()).hash === '').toBe(true);
+        await page.reload();
+        await expect(page.getByText(/You are hosting/)).toBeVisible();
+    });
+
+    test('a host cannot submit creation twice while the first request is pending', async ({ page }) => {
+        const release = Promise.withResolvers<void>();
+        const path = '**/guest-events/requests/*';
+        await page.route(path, async (route) => {
+            await release.promise;
+            await route.continue();
+        });
+        const sent = page.waitForRequest(path);
+        await createGameNight(page);
+        await sent;
+        try {
+            await expect(page.getByRole('button', { name: /^Create/ })).toBeDisabled();
+        }
+        finally {
+            release.resolve();
+        }
+        await expect(page.getByText(/You are hosting/)).toBeVisible();
+    });
+
+    test('a malformed fragment is scrubbed without leaving a computer game', async ({ page }) => {
+        await page.goto('/');
+        await page.getByRole('button', { name: checkersTitle }).click();
+        await page.getByRole('button', { name: 'Easy' }).click();
+        await page.getByRole('button', { name: /Start game/ }).click();
+        await expect(page.getByText('Your turn')).toBeVisible();
+        await page.evaluate(() => location.assign('#rallar-event?groupId=missing-scope'));
+        await expect.poll(() => new URL(page.url()).hash === '').toBe(true);
+        await expect(page.getByText('Your turn')).toBeVisible();
+    });
+
+    test('a pasted invitation in the library opens privately even on repeat visits', async ({ page, browser }) => {
+        await createGameNight(page);
+        const link = await copyInvitation(page);
+        const guest = await browser.newPage();
+        await guest.goto('/');
+        await expect(guest.getByRole('heading', { name: 'Game library' })).toBeVisible();
+        await guest.evaluate((invitation) => location.assign(invitation), link);
+        await expect.poll(() => new URL(guest.url()).hash === '').toBe(true);
+        await expectPrivateInvitation(guest, link);
+        await join(guest, 'Bea');
+        await expectVisitor(guest);
+        await returnToLibrary(guest);
+        await guest.evaluate((invitation) => location.assign(invitation), link);
+        await expectVisitor(guest);
+        await expectPrivateInvitation(guest, link);
+        await guest.close();
+    });
+
+    test('a canceled host form and a malformed invitation preserve a paused lobby', async ({ page }) => {
+        await createGameNight(page);
+        await expect(page.getByText(/You are hosting/)).toBeVisible();
+        await returnToLibrary(page);
+        await page.getByRole('button', { name: 'Host Game Night' }).click();
+        await expect(page.getByLabel('Display name')).toBeVisible();
+        await returnToLibrary(page);
+        const resume = page.getByRole('button', { name: 'Resume Game Night' });
+        await expect(resume).toBeVisible();
+        await page.evaluate(() => location.assign('#rallar-event?groupId=missing-scope'));
+        await expect(page.getByRole('alert')).toContainText(/invalid/i);
+        await returnToLibrary(page);
+        await resume.click();
+        await expect(page.getByText(/You are hosting/)).toBeVisible();
+    });
+
+    test('a closed event is explained when the visitor submits an earlier preview', async ({ page, browser }) => {
+        await createGameNight(page);
+        const guest = await browser.newPage();
+        await openInvitation(guest, await copyInvitation(page));
+        await expect(guest.getByLabel('Display name')).toBeVisible();
+        await page.getByRole('button', { name: 'Close Game Night' }).click();
+        await page.getByRole('button', { name: 'Confirm close' }).click();
+        await expect(page.getByText(/closed/i)).toBeVisible();
+        await join(guest, 'Bea');
+        await expect(guest.getByRole('alert')).toContainText(/closed|expired/i);
+        await expect(guest.getByRole('button', { name: 'Join', exact: true })).toBeHidden();
+        await returnToLibrary(guest);
+        await guest.close();
+    });
+
+    test('a pending close blocks removal and identifies the action to retry', async ({ page, browser }) => {
+        await createGameNight(page);
+        const guest = await browser.newPage();
+        await openInvitation(guest, await copyInvitation(page));
+        await join(guest, 'Bea');
+        await expectVisitor(guest);
+        await page.getByRole('button', { name: 'Remove Bea' }).click();
+        const remove = page.getByRole('button', { name: 'Confirm remove' });
+        await expect(remove).toBeEnabled();
+        const release = Promise.withResolvers<void>();
+        await page.route('**/event/requests/*', async (route) => {
+            await release.promise;
+            await route.abort('failed');
+        });
+        await page.getByRole('button', { name: 'Close Game Night' }).click();
+        const sent = page.waitForRequest('**/event/requests/*');
+        await page.getByRole('button', { name: 'Confirm close' }).click();
+        await sent;
+        try {
+            await expect(remove).toBeDisabled();
+        }
+        finally {
+            release.resolve();
+        }
+        const retry = page.getByRole('button', { name: /retry.*clos/i });
+        await expect(retry).toBeEnabled();
+        await expect(remove).toBeDisabled();
+        await page.unroute('**/event/requests/*');
+        await retry.click();
+        await expect(guest.getByText(/closed/i)).toBeVisible();
+        await guest.close();
+    });
+
+    for (const recover of ['retry', 'resume']) {
+        test('a host can ' + recover + ' the original event after lost presence', async ({ page }) => {
+            const presence = '**/groups/*/sessions/*/requests/*';
+            await page.route(presence, (route) => route.abort('failed'));
+            const sent = page.waitForRequest(presence);
+            await createGameNight(page);
+            const first = await sent;
+            await expect(page.getByRole('alert')).toContainText(/connection/i);
+            await page.unroute(presence);
+            if (recover === 'retry') {
+                await page.getByRole('button', { name: /Retry/ }).click();
+            }
+            else {
+                await returnToLibrary(page);
+                await page.getByRole('button', { name: 'Resume Game Night' }).click();
+            }
+            await expect(page.getByText(/You are hosting/)).toBeVisible();
+            const link = await copyInvitation(page);
+            const room = new URLSearchParams(new URL(link).hash.split('?')[1]).get('groupId');
+            expect(first.url().includes('/groups/' + room + '/')).toBe(true);
+        });
+    }
+
     test('a signed-out host welcomes three visitors through one Game Night invitation', async ({ browser, page }) => {
         test.setTimeout(90000);
         await createGameNight(page);
