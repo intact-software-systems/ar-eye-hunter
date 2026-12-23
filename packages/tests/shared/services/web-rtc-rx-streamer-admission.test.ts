@@ -33,6 +33,7 @@ import { KEYLESS_PUBLICATION_VERIFIER } from '../multicast/rtc-publication-proof
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../multicast/rtc-topic-subscription-reader-fixtures.ts';
 import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../signature/publication-crypto-fixtures.ts';
 import { DeterministicRtcOfferIds } from '../webrtc/deterministic-rtc-offer-ids.ts';
+import { createAgreeingRtcSendClocks } from '../webrtc/rtc-send-clocks-fixture.ts';
 
 interface ReceivingEndpoint {
     readonly wire: RecordingDataChannel;
@@ -190,6 +191,7 @@ function createReceivingEndpoint(
     );
     const channel = new QRtcDataChannel(connection, {
         faultPort: createPassThroughTransportFaultPort(),
+        clocks: createAgreeingRtcSendClocks(),
         peerId: 'peer-1',
         dataChannelName: 'rtc-test'
     });

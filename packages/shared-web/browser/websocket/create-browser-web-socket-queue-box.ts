@@ -1,4 +1,5 @@
 import { resolveBrowserWsClientALOutboundRuntimeStores } from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
+import { isUnansweredWebSocketTicketRequest } from '@shared-web/browser/auth/websocket-ticket-http-api.ts';
 import type { BrowserOwnWsConnectionGeneration } from '@shared-web/browser/connection/browser-own-ws-connection-generation.ts';
 import { reportBrowserConnectionCleanupFailure } from '@shared-web/browser/connection/close-browser-transport-resources.ts';
 import { readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
@@ -146,6 +147,7 @@ function createBrowserWebSocketQueueBoxService(
         newConnectionRequestId: input.newConnectionRequestId,
         reconnect: {
             ...DEFAULT_WS_QUEUE_BOX_CLIENT_RECONNECT_OPTIONS,
+            isUnanswered: isUnansweredWebSocketTicketRequest,
             canReconnect: () => readSession()?.sessionId === clientData.sessionId
         }
     });

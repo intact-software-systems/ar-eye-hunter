@@ -88,6 +88,7 @@ const SESSION: AuthSession = {
 const TRANSPORT_DEPENDENCIES: BrowserTransportDependencies = {
     rttCreationNowEpochMs: Date.now,
     nowEpochMs: Date.now,
+    readServerExpiryEpochMs: Date.now,
     workNowEpochMs: Date.now,
     publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
@@ -253,6 +254,57 @@ describe('server clock startup gate', () => {
     });
 });
 
+describe('the server time bounds a connect hands its RTC channels and its layout history (D1166)', () => {
+    const SERVER_EPOCH_MS = 10_000_000;
+    const EARLIEST_EPOCH_MS = SERVER_EPOCH_MS - 1;
+    const LATEST_EPOCH_MS = SERVER_EPOCH_MS + 6;
+    let monotonicNowMs: number;
+
+    beforeEach(() => {
+        monotonicNowMs = 0;
+        // The device is 20 s ahead, so a time read from its clock shows.
+        vi.spyOn(Date, 'now').mockReturnValue(SERVER_EPOCH_MS + 20_000);
+        vi.spyOn(performance, 'now').mockImplementation(() => monotonicNowMs);
+        vi.stubGlobal('fetch', async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: SERVER_EPOCH_MS, build: null }));
+    });
+
+    it('judges a send deadline by the latest bound, and refuses it as closed without throwing once the clock ended', async () => {
+        const nativeRuntime = installNativeRtcRuntime();
+        onTestFinished(() => nativeRuntime.dispose());
+        const { connected } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
+        const { webRtcConnectionService, webRtcGroupManager } = connected.middleware;
+        const room = createAcceptedGroupSnapshotFixture([SESSION.sessionId, 'peer']);
+        groupStateSnapshotsRepository.setGroupStateSnapshot(room);
+        await webRtcGroupManager.acceptGroupUpdate(room);
+        overlaysRepository.setAcceptedOverlayById(toScopedOverlayId(room.group), createAcceptedOverlayFixture(room, 1, ['peer']));
+        await webRtcGroupManager.notifyOverlayTopologyChanged();
+        expect(webRtcConnectionService.ensurePeerConnectionStarted('peer', true).left).toBeUndefined();
+        await Promise.all(nativeRuntime.createdConnections[0]!.channels.map((native) => native.open()));
+        const channel = webRtcConnectionService.readPeerChannel('peer')!;
+
+        expect(channel.sendRaw('elapsed', { expiresAtEpochMs: LATEST_EPOCH_MS }).status).toBe('expired');
+        expect(channel.sendRaw('live', { expiresAtEpochMs: LATEST_EPOCH_MS + 1 }).status).toBe('sent');
+        monotonicNowMs = 31_000;
+        expect(channel.sendRaw('unjudged', { expiresAtEpochMs: Number.MAX_SAFE_INTEGER }).status).toBe('closed');
+    });
+
+    it('dates a replaced layout by the earliest bound, and by the last work time once the clock ended', async () => {
+        await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
+        const room = createAcceptedGroupSnapshotFixture([SESSION.sessionId, 'peer']);
+        const overlayId = toScopedOverlayId(room.group);
+        const acceptLayout = (version: number) =>
+            overlaysRepository.setCurrentAcceptedServerOverlayById(overlayId, createAcceptedOverlayFixture(room, version, ['peer']));
+
+        acceptLayout(1);
+        acceptLayout(2);
+        monotonicNowMs = 31_000;
+        acceptLayout(3);
+
+        const transitions = overlaysRepository.readableLayoutTransitionsCache().read(overlayId);
+        expect(transitions?.map(({ replacedAtEpochMs }) => replacedAtEpochMs)).toEqual([LATEST_EPOCH_MS, EARLIEST_EPOCH_MS]);
+    });
+});
+
 describe('native observation handoff cleanup', () => {
     it.each(['rtc-transport', 'middleware'] as const)('disposes the original diagnostic scope on %s handoff failure', async (boundary) => {
         onTestFinished(() => {
@@ -277,6 +329,7 @@ describe('native observation handoff cleanup', () => {
             createOfferId: () => 'offer',
             faultPort: createPassThroughTransportFaultPort(),
             signalingDiagnostics: capture.diagnostics,
+            readServerExpiryEpochMs: () => Date.now(),
             writeRetainedSignalsDueNow: async () => [],
             peerAdmission: UNGATED_TEST_PEER_ADMISSION
         });
@@ -337,6 +390,7 @@ describe('the inbound stores a connect hands its two carriers', () => {
             timers: { ...createDefaultTimers(), nowMs: () => 1 },
             createOfferId: () => 'offer',
             faultPort: createPassThroughTransportFaultPort(),
+            readServerExpiryEpochMs: () => Date.now(),
             writeRetainedSignalsDueNow: async () => [],
             peerAdmission: UNGATED_TEST_PEER_ADMISSION
         });
@@ -796,6 +850,7 @@ function createConnectionService(): WebRtcConnectionService {
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         nowEpochMs: () => Date.now(),
         timers: createDefaultTimers(),
+        readServerExpiryEpochMs: () => Date.now(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });

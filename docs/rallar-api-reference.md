@@ -237,7 +237,8 @@ The platform disconnects a page as soon as it is hidden, frozen or left, and whe
 
 - **`suspended()`** is called at once when the page is disconnected this way, and by `resume()`. The app stops sending until `rejoin` resolves.
 - **`rejoin(signal)`** is called once the page is both visible and online. It must connect and enter the page's room, and reject when it could not. If the room is gone, the app shows that and resolves. The signal aborts when the attempt no longer counts, because another tab took the connection, the page was suspended again, 30 seconds passed, or `stop()` was called. The next attempt can start while an aborted one still runs, so the aborted one must change nothing more.
-- **`failed(error)`** is called with the last failure after six attempts, spread over 15.5 s of waiting, or at once after an `ApiHttpError` of 401, 403 or 404. Nothing more is attempted; offer the player a button that calls `resume()`. An attempt that fails while the page is hidden or offline is not counted.
+- **After a 429** the next attempt waits at least as long as its `Retry-After` states, plus a random part, so that pages refused together do not return together. A page suspended again meanwhile still waits; `resume()` does not: it starts afresh. An app that throws its own error passes the refusal on as that error's `cause`; `RallarRoomEntry.Failure` has it as `cause`.
+- **`failed(error)`** is called with the last failure after six attempts, spread over at least 15.5 s of waiting, or at once after an `ApiHttpError` of 401, 403 or 404. Nothing more is attempted; offer the player a button that calls `resume()`. An attempt that fails while the page is hidden or offline is not counted.
 
 A page hidden while it connects for the first time fails that connect and hears no `disconnected` event. An app that wants the same way back calls `resume()` when a connect failed and the page was hidden meanwhile.
 
@@ -1125,6 +1126,13 @@ track no receipt unless the send states `ack` (or `qos.ack`); without one,
 `transport-accepted` is terminal. Opt in to browser storage with
 `qos: { durability: { algo: 'local-outbox' } }`, or to a checkpointed memory
 send with `qos: { durability: { algo: 'local-checkpoint' } }`.
+
+A message's deadline (`ttlMs`, or the default lifetime) is a time on the server's
+clock, which the page keeps by its own calibration, so a device whose clock is
+wrong neither shortens nor prolongs it. It is judged by the latest time it can be
+on the server, so a send loses the uncertainty of that calibration from its
+lifetime. Without a calibrated server time, an RTC send that has a deadline is
+refused, not called expired (D1166).
 
 A room send's `contextId` is its room id, which is also its default. The
 browser refuses a room send whose `contextId` names anything else at the call,
@@ -2592,8 +2600,11 @@ the time the stream's release timers ran late, plus the page's own sorting work
 at the decision, as long as the connect's clock keeps pace with the page's own
 from the turn's decision on. A refresh that steps the connect's clock forward
 meanwhile adds that step; a step back never does. An application that must not
-act on a message past its deadline compares
-`message.raw.constraints.expiresAtMs` with its own clock in its listener.
+act on a message past its deadline calls
+`rallar.compareDeadline(message.raw.constraints.expiresAtMs)` in its listener and
+acts only on `before`. The deadline is a time on the server's clock, so
+`Date.now()` gives a wrong answer on a device whose clock is wrong (D1166);
+`unavailable` means the page holds no server time to compare with.
 
 What remains. Run time and waits are measured on the page's own clock, so page
 work that runs while a stream's listener is awaiting, or between two of its
@@ -2719,7 +2730,7 @@ forwards without ordering.
 |                         | Unordered (the default) | Edge order (`order: 'edge'`)                                    | Hop order (`orderingKey`)                                         |
 | ----------------------- | ----------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------- |
 | Who orders              | nobody                  | the sender's and each receiver's page, in memory                | the sender, the RTC origin or the WS server, and each receiver    |
-| Order the app sees      | arrival order           | the sender's send order, per sender page                        | the sender's send order, per sender session                       |
+| Order the app sees      | arrival order           | the sender's send order, per sender page                        | the order the sender's session admitted the sends (see below)     |
 | Across a sender reload  | not applicable          | a new stream starts                                             | the track continues                                               |
 | A missing message       | not noticed             | waited for while it can still arrive, then skipped and reported | NACK and repair; then `resync-required`, and the track ends       |
 | Late joiner             | gets what arrives       | starts at the first message it gets                             | enters at a recorded position                                     |
@@ -2730,6 +2741,26 @@ forwards without ordering.
 At the WS server, a hop-ordered track does not end on a missing message whose
 position the track passed and of which no copy is stored: it is skipped,
 unannounced ([limits page](./rallar-alm-limits.md#delivery-and-repeats)).
+
+**A lost message can stop a hop-ordered track at the WS server.** A send without
+a receipt that never reaches the server holds every later send of its track
+there for as long as the sender keeps sending. Each held message is lost when
+its own lifetime ends (30 s by default), and neither app is told. In one run 145
+messages were sent over 85 s and 2 arrived. With `ack: 'receiver'` the sender is
+told about 8 s after the lost send and the track moves at its next send; held
+messages can still expire first, and the receiving app is not told. Edge order
+has no such hold. A stated limit for 1.0
+([D1173](decisions/alm/d962-onwards.md#d1173)).
+
+After a connection loss, such a track can also lose almost everything the page
+sent meanwhile without a receipt, and what it sends afterwards: the server admits 2 sends a second on it and refuses most of the
+waiting batch ([limits page](./rallar-alm-limits.md#delivery-and-repeats)).
+
+Values that replace each other (`qos.supersedence`) leave their sequences behind
+on any hop-ordered track: the receiving app is told `gave-up` for replaced
+values it was never sent, and the newest value can wait about 7 s for them. Send
+such values without an `orderingKey`. An `orderingKey` of their own only keeps
+other messages from waiting with them.
 
 Use edge order for a stream where "what this sender did, in order" matters and
 the receivers are pages: chat, one player's moves and commands, collaborative
@@ -2823,6 +2854,26 @@ fixed. An RTC room send that states `seq` without a key orders on the room's
 default key; a WS send states its key beside a `seq` (`missing-ordering-key`),
 and a WS send outside a room, which no outbound sequences, states both or
 neither (`missing-seq`).
+
+**The order of two sends.** A track is numbered in the order its sends are
+admitted, which is not always the order of the calls. A send whose storage
+commit loses to other work three times is set aside and admitted later, and the
+next send on the track can be admitted before it. Its receivers then deliver the
+two in reverse, and with a `supersedenceKey` the newer value can lose to the
+older one. Awaiting `send(...)` does not prevent it, since the handle returns
+before admission. When order matters, wait for each send's admission before you
+call the next one on its track:
+
+```ts
+const first = await channel.sendRtc(one, { orderingKey: 'moves' });
+const outcome = await first.wait({ until: AL_DELIVERY_ADMITTED_STATES, timeoutMs: 10_000 });
+if (isALDeliveryAdmitted(outcome.lifecycle)) {
+    await channel.sendRtc(two, { orderingKey: 'moves' });
+}
+```
+
+A wait that times out leaves the first send still to be admitted, so a send
+called then can overtake it (see the ALM limits page, Ordering).
 
 **Rate of one track.** A browser session admits a hop-ordered track at 2
 sends a second, with a burst of 2 (`AL_ORDERED_TRACK_RATE_LIMITS`). A track
@@ -3420,6 +3471,8 @@ shared service exposes `WebRtcConnectionService.PeerLaneOpenStatus: 'exhausted'`
 `ws.onStatus(listener, options?)` subscribes to status snapshots.
 
 `ws.onLifecycle(listener, options?)` subscribes to events such as `open`, `close`, `error`, `connected`, and `disconnected`. A `disconnected` event's `reason` names why the connection ended: `rallar-disconnect` for the session's own disconnect, or `server-clock-ended: <cause>` when its server clock's lifetime ended it outside any command (the page was hidden, frozen or left, or the clock could no longer be calibrated). The clock renews at half its 30 s maximum age; each failed renewal attempt reaches the `serverClockDiagnostics` diagnostics port (`RallarDiagnosticsPortsInput.serverClockDiagnostics`) with its failure `code`, the measured `roundTripMs` when a sample answered, and the `remainingAgeMs` the observation had left.
+
+After a dropped connection the page reconnects by itself. It tries at once. While its ticket requests get no answer, it tries again after about 0.5, 1 and 2 s and then about every 2.5 s, each wait changed at random by up to half so that pages that lost the same server do not return together (D1186). After a try that the server answered, or that hung until its 10 s timeout, the waits double from 0.5 s up to 20 s. The page stops after 55 tries, which is about two minutes without any answer, or after about four minutes, and `ws.status()` then reads `reconnectExhausted`; its server clock usually ends the connection first. A ticket request the server refuses with 429 holds the next one until its `retry-after`, and three answers of 500 or above within 10 s hold them for 10 s.
 
 `ws.waitForOpen(options?)` waits until the websocket is open or returns a non-open status.
 
@@ -4380,7 +4433,7 @@ It supports:
 - Direct peer routing by open websocket connection ID.
 - Group routing through scoped group snapshots and active group presence sessions.
 - Broadcast routing to the room, narrowed to the principal's sessions for a principal broadcast that names its room and to the listed sessions for a room broadcast with `recipientPeerIds`; to state-sync recipients; or to all open sockets, from which a client's `world` broadcast reaches only the sender's authenticated scope.
-- CRDT principal routing through the principal's live client sessions.
+- CRDT principal routing, and a principal broadcast that names no room, through the live sessions of the principal's client snapshot; to nobody when `findClientSnapshotByRef` returns none.
 - Overlay topology broadcasts to the open sockets of their recorded `recipientPeerIds`.
 
 A topic in `options.grantedTopics` resolves no recipients on any branch:
