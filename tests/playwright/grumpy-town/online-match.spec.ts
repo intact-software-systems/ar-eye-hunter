@@ -14,6 +14,7 @@ import {
     TOWN_ROOM_REFRESH_TIMEOUT_MS
 } from '../../../apps/grumpy-town/src/match/agreement/town-match-recovery-window.ts';
 import type { TownMatchFrame } from '../../../apps/grumpy-town/src/match/match-protocol.ts';
+import { SOCKET_CLOCK_REPLY_PREFIX } from '../../../packages/shared/websocket/socket-clock.ts';
 import {
     decodeMatchWire,
     registerPlayer,
@@ -390,6 +391,7 @@ for (const missed of ['the opening of a new round', 'that nobody else saw the ro
         let startSequence: number | undefined;
         let blackhole = false;
         let recovered = false;
+        let clockRenewed = false;
         await contexts[0].routeWebSocket(/\/api\/ws\//, (socket) => {
             const server = socket.connectToServer();
             socket.onMessage((message) => {
@@ -407,12 +409,16 @@ for (const missed of ['the opening of a new round', 'that nobody else saw the ro
                 }
             });
             server.onMessage((message) => {
+                clockRenewed ||= recovered && message.toString().startsWith(SOCKET_CLOCK_REPLY_PREFIX);
                 if (!blackhole) {
                     socket.send(message);
                 }
             });
         });
         await contexts[0].route('**/api/**', (route) => blackhole ? route.abort() : route.continue());
+        alice.on('response', (response) => {
+            clockRenewed ||= recovered && response.ok() && new URL(response.url()).pathname.endsWith('/api/time');
+        });
         pages.forEach((page, index) => recordMatchTraffic(page, index, traffic));
         try {
             const bothPlaying = startTownMatch(pages).then(() => true, () => false);
@@ -436,6 +442,8 @@ for (const missed of ['the opening of a new round', 'that nobody else saw the ro
             blackhole = false;
             await expect(alice.getByRole('button', { name: 'Ready', exact: true })).toBeEnabled({ timeout: 20000 });
             await expect(alice.getByRole('button', { name: 'Start round', exact: true })).toBeHidden();
+            // An outage this long can use up the server clock; the reconnection that follows takes back a confirmed Ready.
+            await expect.poll(() => clockRenewed, { timeout: 15000 }).toBe(true);
             await alice.getByRole('button', { name: 'Ready', exact: true }).click();
             if (!cutAtStart) {
                 await bob.getByRole('button', { name: 'Ready', exact: true }).click();
