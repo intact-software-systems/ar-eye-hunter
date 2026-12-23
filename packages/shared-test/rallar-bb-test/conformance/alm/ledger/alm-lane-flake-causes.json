@@ -96,8 +96,8 @@
   },
   {
     "key": "rtc/two-agent/edge-order-late-join",
-    "cause": "Seen on pull request 1265's observation run 51260982843 (job `rtc, two-agent,addressed,same-context`), printed there as `RALLAR_BLACK_BOX_COMMAND_FAILED: no message`. Read from the run's events, the receiver's assert-cancelled-4 expected `cancelled` and read `failed`. The receiver sends message 4 under a hold just before the sender's page reloads and cancels it after the reload. On this run 10.2 s passed between the send and the cancel, and the message's receipt had already ended (`receipt-exhausted`, 3 of 3 retries): its ack timeouts came at 2.3, 4.5, 6.5 and 9.8 s after the send, so part of the budget was charged while the pair had no link. The link formed 1.5 s after the reloaded page began to connect, so this is not checkpoint-recovery's sequence. The cell passes only when the runner reaches the cancel before the receipt's budget ends. Recorded, not changed.",
-    "fixedByPullRequest": null
+    "cause": "Seen on pull request 1265's observation run 51260982843 (job `rtc, two-agent,addressed,same-context`), printed there as `RALLAR_BLACK_BOX_COMMAND_FAILED: no message`. Read from the run's events, the receiver's assert-cancelled-4 expected `cancelled` and read `failed`. The receiver sends message 4 under a hold just before the sender's page reloads and cancels it after the reload. On this run 10.2 s passed between the send and the cancel, and the message's receipt had already ended (`receipt-exhausted`, 3 of 3 retries): its ack timeouts came at 2.3, 4.5, 6.5 and 9.8 s after the send, so part of the budget was charged while the pair had no link. The link formed 1.5 s after the reloaded page began to connect, so this is not checkpoint-recovery's sequence. A deadline that passes while the peer is away is charged as a retry, so the cell read cancelled only where the runner was quick enough. Message 4 is now sent after the reload, still held and before 5, so no deadline of it passes while the peer is away.",
+    "fixedByPullRequest": 1302
   },
   {
     "key": "ws/four-role/subscription-ordered-entry",

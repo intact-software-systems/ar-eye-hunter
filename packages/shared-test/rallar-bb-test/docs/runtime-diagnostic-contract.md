@@ -412,8 +412,7 @@ re-settle, to the run budget of every role recipe of a barriered cell
 (`computeAlmCellResettlesBudgetMs`), a departed role's included: its recipe can go on after its
 departure, as a sibling whose socket reopens does, and then waits through the re-settle too. A cell whose timing must outlast the re-settle adds it too:
 `edge-order-reload` lengthens its held send's lifetime by it, and with it every role's run budget,
-whether or not the cell re-settles; `edge-order-late-join` its open send's, which it cancels, so
-no run grows for it; and `subscription-revoke-disconnected` its sibling's `rows-revoked` phase by
+whether or not the cell re-settles; and `subscription-revoke-disconnected` its sibling's `rows-revoked` phase by
 the `left` re-settle's budget and the leave's proof.
 
 **The two wait selectors.** Both are fields of a wait's `match`:

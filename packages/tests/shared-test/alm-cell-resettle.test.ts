@@ -156,7 +156,7 @@ const RESETTLED_CELLS: readonly ResettledCell[] = [
         replans: true,
         reloaded: 'sender',
         joinsAfter: { sender: 'reconnect', receiver: 'health-during-reload' },
-        nextSend: { role: 'receiver', name: 'send-5' }
+        nextSend: { role: 'receiver', name: 'send-4' }
     },
     {
         scenarioKey: 'subscription-ordered-reconnect',
@@ -540,16 +540,15 @@ describe('alm-conformance mid-cell re-settle', () => {
         }
     });
 
-    it('edge-order-late-join\'s open send lives the browser\'s default lifetime and the reload re-settle\'s budget, whether or not the cell re-settles', () => {
-        for (const barriered of [true, false]) {
-            const scenario = toScenario({ scenarioKey: 'edge-order-late-join', carrier: 'rtc' }, barriered);
-            const send4 = toNestedCommands(toRecipe(scenario, 'receiver').commands)
-                .find((command) => command.commandId === 'alm-rtc-edge-order-late-join-receiver-send-4');
+    it('edge-order-late-join\'s open send leaves after the reload\'s re-settle, so its lifetime states nothing of the re-settle', () => {
+        const scenario = toBarrieredScenario({ scenarioKey: 'edge-order-late-join', carrier: 'rtc' });
+        const commands = toNestedCommands(toRecipe(scenario, 'receiver').commands);
+        const placeOf = (name: string) => commands.findIndex((command) => command.commandId === `alm-rtc-edge-order-late-join-receiver-${name}`);
 
-            // The stream's sender arrives last at `reload-changed`; the open send must still be able to arrive at send 5.
-            expect(send4, `${barriered}`).toMatchObject({ kind: 'messages.send', ttlMs: 30_000 + RELOAD_RESETTLE_BUDGET_MS });
-            expect(RELOAD_RESETTLE_BUDGET_MS).toBe(105_000);
-        }
+        expect(placeOf('reload-applied')).toBeGreaterThan(-1);
+        expect(placeOf('hold-rtc')).toBeGreaterThan(placeOf('reload-applied'));
+        expect(placeOf('send-4')).toBeGreaterThan(placeOf('hold-rtc'));
+        expect(commands[placeOf('send-4')]).not.toHaveProperty('ttlMs');
     });
 
     it('every role recipe of a re-settled barriered cell runs each re-settle\'s budget past its own, and an unsettled one none of it', () => {
