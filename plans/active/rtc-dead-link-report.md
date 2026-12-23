@@ -46,10 +46,13 @@ report.
 This is a new kind of row. The maintainer approved it on 2026-12-23 (D1227): "Yes, own rows (Recommended)". The
 conditions are in slices 3 and 7.
 
-The page numbers its reports of one player: 1, 2, 3. The command's identity is the room, the reporter, the reported
-player and this number. A repeated copy has the same number, and its receipt answers it. The receipt outlives the
-report, so a late copy cannot start the time again. A new number is a new report, and it needs a free place. So the
-places, not the identity, limit a liar.
+The page draws an id at random for each report, in the form of a mutation's request id: 20 to 128 letters, digits,
+underscores and hyphens. The command's identity is the room, the reporter, the reported player and this id. A repeated
+copy has the same id, and its receipt answers it. The receipt outlives the report, so a late copy cannot start the time
+again. A new id is a new report, and it needs a free place. So the places, not the identity, limit a liar.
+
+The id was a count at first: 1, 2, 3. A session outlives a reload, and tabs of one browser can share it, so a page that
+starts at 1 again would get the receipts of old reports, and its true reports would be lost for a day.
 
 The layout version was part of the identity at first, and that lost true reports: a refusal stayed for a day although
 a place was free after 150 s, and a link that was still dead at the end of its report could not be reported again
@@ -102,10 +105,10 @@ and the first report can already have changed the layout.
 The page gets no answer, so it cannot tell a refusal from an acceptance. One rule covers both:
 
 - **As long as the link is dead and the page's layout still names the player as its neighbour, the page reports it again
-  under the next number, at the earliest 150 s after its last report of this player**, plus a margin for the way to the
+  under a new id, at the earliest 150 s after its last report of this player**, plus a margin for the way to the
   server. An accepted report has then ended, so one link never holds two places. A place that was taken when the report
   was refused is free again by then too, unless another report of the same user took it.
-- **A message that the page only sends again**, because it may not have arrived, keeps its number.
+- **A message that the page only sends again**, because it may not have arrived, keeps its id.
 
 The price: a true report that was refused waits up to 150 s for its next chance. An answer to the page would shorten
 that, for one more message with every report.
@@ -208,7 +211,7 @@ The cost: a player who left during the stop stays in the room list for about two
 | Is in several rooms                      | Three in each room                                                                                                                                  |
 | Is itself the broken end                 | The same. Its neighbours report it too, and it loses the role                                                                                       |
 | Sends the same report again              | Nothing: the receipt answers it                                                                                                                     |
-| Counts on and on                         | The same three. Each refused report costs an inbox entry, as every refused command does, and no layout is read for it                               |
+| Draws a new id each time                 | The same three. Each refused report costs an inbox entry, as every refused command does, and no layout is read for it                               |
 | Reports someone who is not its neighbour | No layout change. It costs an inbox entry and the read of two layouts                                                                               |
 | Several users together                   | Three players each. They can take the role from all but those who hold the rest, and nobody is left out                                             |
 
@@ -277,7 +280,7 @@ Settled while building it:
   publication of that version, which is kept for 24 hours, and only when the stored layout does not name the pair. A
   layout that was stored without being published is not found, and then the report is refused.
 - **The receipt** is the result AppInbox keeps: at least one hour, 24 hours by default.
-- **A second report of the same link under a new number, while the first still counts**, takes a place of its own, with
+- **A second report of the same link under a new id, while the first still counts**, takes a place of its own, with
   its own 150 s. The first one keeps its end. So a page that repeats too early only uses up its user's places.
 - **The three places are three keys per user and room.** Two servers that both see the last place free insert the same
   key. One is a conflict, reads again and is refused.
@@ -300,12 +303,8 @@ Each starts with a failing test, and each is reviewed before the next.
    - The fingerprint covers every field of a report. Without reports it omits the key, so stored digests stay valid.
    - The plan record gets a cause and a change kind for a report. Today it would call a report's start an `attach`
      without a cause.
-5. **The page:** the two cases it reports, and the repeated report ("What a page does while the link stays dead"). Three
+5. **The page:** the two cases it reports, and the repeated report ("What a page does while the link stays dead"). Two
    questions must be settled here:
-   - **The count must outlive a reload.** The page keeps its session over a reload, and tabs of one browser can share it.
-     A page that starts at 1 again gets the old receipts for its first reports, and true reports are lost for a day.
-     Either the count is stored with the session, or the number becomes an id drawn at random for each report, which
-     needs no storage and is limited by the places in the same way.
    - A player who vanished can be hung on someone who did not report it. That lane never opens, so this player reports it
      too, and it moves on: one report place and one new layout each time, until its session is closed.
    - A relay that loses only its connection to the server, and is back within seconds, has just had its old lanes closed

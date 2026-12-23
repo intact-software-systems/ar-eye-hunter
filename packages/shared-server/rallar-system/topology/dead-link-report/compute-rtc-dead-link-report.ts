@@ -59,7 +59,7 @@ export function computeRtcDeadLinkReport(input: RtcDeadLinkReportInput): RtcDead
                 reporterPrincipalId: command.reporterPrincipalId,
                 reporterSessionId: command.reporterSessionId,
                 reportedSessionId: command.reportedSessionId,
-                reportNumber: command.reportNumber,
+                reportId: command.reportId,
                 acceptedAtEpochMs,
                 endsAtEpochMs
             }),

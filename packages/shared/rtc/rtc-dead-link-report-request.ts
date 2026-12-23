@@ -1,10 +1,10 @@
 import {
     requireExactKeys,
-    requirePositiveInteger,
     requireRecord,
     requireString
 } from '../api/exact-object-decoding.ts';
 import type { GroupRef } from '../api/group-types.ts';
+import { isApiMutationRequestId } from '../api/mutation/api-mutation-request.ts';
 import { RALLAR_ROUTE_ID_MAX_LENGTH } from '../api/rallar-validation.ts';
 import { decodeExactGroupRef } from '../encoding/decode-exact-group-ref.ts';
 
@@ -15,17 +15,17 @@ export interface RtcDeadLinkReportRequest {
     readonly reporterSessionId: string;
     readonly reportedSessionId: string;
     /**
-     * Which report of this link by this session it is, counted from one. A repeated message keeps its number and is a
-     * copy; a new number is a new report, which needs a free place of its own.
+     * The page draws it at random for each report, as it draws the request id of a mutation. A repeated message keeps
+     * its id and is a copy; a new id is a new report, which needs a free place of its own.
      */
-    readonly reportNumber: number;
+    readonly reportId: string;
 }
 
 const RTC_DEAD_LINK_REPORT_REQUEST_KEYS = [
     'groupRef',
     'reporterSessionId',
     'reportedSessionId',
-    'reportNumber'
+    'reportId'
 ] as const satisfies readonly (keyof RtcDeadLinkReportRequest)[];
 
 /** Throws a TypeError unless the value holds exactly the fields of a report. */
@@ -34,13 +34,20 @@ export function decodeRtcDeadLinkReportRequest(value: unknown): RtcDeadLinkRepor
     requireExactKeys(request, RTC_DEAD_LINK_REPORT_REQUEST_KEYS, 'RTC dead-link report');
     requireSessionId(request.reporterSessionId, 'RTC dead-link reporterSessionId');
     requireSessionId(request.reportedSessionId, 'RTC dead-link reportedSessionId');
-    requirePositiveInteger(request.reportNumber, 'RTC dead-link reportNumber');
+    requireRtcDeadLinkReportId(request.reportId, 'RTC dead-link reportId');
     return {
         groupRef: decodeExactGroupRef(request.groupRef, 'RTC dead-link report'),
         reporterSessionId: request.reporterSessionId,
         reportedSessionId: request.reportedSessionId,
-        reportNumber: request.reportNumber
+        reportId: request.reportId
     };
+}
+
+export function requireRtcDeadLinkReportId(value: unknown, label: string): asserts value is string {
+    requireString(value, label);
+    if (!isApiMutationRequestId(value)) {
+        throw new TypeError(`${label} must have the form of a mutation request id`);
+    }
 }
 
 function requireSessionId(value: unknown, label: string): asserts value is string {

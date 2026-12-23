@@ -6,6 +6,7 @@ import {
     requireString
 } from '@shared/api/exact-object-decoding.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import { requireRtcDeadLinkReportId } from '@shared/rtc/rtc-dead-link-report-request.ts';
 
 import {
     computeRuntimeStateConditionalWrite,
@@ -28,14 +29,14 @@ export const RTC_DEAD_LINK_REPORT_PLACES = [1, 2, 3] as const;
 /** A report in one of its user's places in the room. The row is the place: it is free when the row has ended. */
 export interface StoredRtcDeadLinkReport extends RtcDeadLinkReport {
     readonly place: number;
-    readonly reportNumber: number;
+    readonly reportId: string;
     readonly endsAtEpochMs: number;
 }
 
 const STORED_REPORT_KEYS = [
     'reporterSessionId',
     'reportedSessionId',
-    'reportNumber',
+    'reportId',
     'acceptedAtEpochMs',
     'endsAtEpochMs'
 ] as const satisfies readonly (keyof StoredRtcDeadLinkReport)[];
@@ -75,7 +76,7 @@ export function decodeStoredRtcDeadLinkReport(
         requireExactKeys(stored, STORED_REPORT_KEYS, 'Stored RTC dead-link report');
         requireString(stored.reporterSessionId, 'Stored RTC dead-link reporterSessionId');
         requireString(stored.reportedSessionId, 'Stored RTC dead-link reportedSessionId');
-        requirePositiveInteger(stored.reportNumber, 'Stored RTC dead-link reportNumber');
+        requireRtcDeadLinkReportId(stored.reportId, 'Stored RTC dead-link reportId');
         requireEpoch(stored.acceptedAtEpochMs, 'Stored RTC dead-link acceptedAtEpochMs');
         requireEpoch(stored.endsAtEpochMs, 'Stored RTC dead-link endsAtEpochMs');
         return {
@@ -83,7 +84,7 @@ export function decodeStoredRtcDeadLinkReport(
             reporterPrincipalId,
             reporterSessionId: stored.reporterSessionId,
             reportedSessionId: stored.reportedSessionId,
-            reportNumber: stored.reportNumber,
+            reportId: stored.reportId,
             acceptedAtEpochMs: stored.acceptedAtEpochMs,
             endsAtEpochMs: stored.endsAtEpochMs
         };

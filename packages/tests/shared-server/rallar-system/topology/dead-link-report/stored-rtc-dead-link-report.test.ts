@@ -7,13 +7,15 @@ import {
 } from '@shared-server/rallar-system/topology/dead-link-report/stored-rtc-dead-link-report.ts';
 import { RtcTopologyRepositoryInvariantCorruptionError } from '@shared-server/rallar-system/topology/persistence/rtc-topology-errors.ts';
 
+import { toReportId } from './rtc-dead-link-report-test-fixtures.ts';
+
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 const REPORT = {
     place: 2,
     reporterPrincipalId: 'alice:one',
     reporterSessionId: 'alice-session',
     reportedSessionId: 'bob-session',
-    reportNumber: 7,
+    reportId: toReportId(7),
     acceptedAtEpochMs: 1_000,
     endsAtEpochMs: 151_000
 };
@@ -36,7 +38,7 @@ describe('a stored dead-link report', () => {
     it.each([
         ['an unknown field', { extra: true }],
         ['no end', { endsAtEpochMs: undefined }],
-        ['a number that no page counts', { reportNumber: 0 }]
+        ['an id that no page draws', { reportId: 'too-short' }]
     ])('is reported as corrupt with %s', (_name, change) => {
         const { key, value } = computeRtcDeadLinkReportWrite(ROOM, REPORT);
 

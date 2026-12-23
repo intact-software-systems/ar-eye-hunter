@@ -16,12 +16,13 @@ import type { RtcDeadLinkReportRequest } from '@shared/rtc/rtc-dead-link-report-
 
 import { SimulatedWebSocket } from '../../../../shared/native-websocket-fixture.ts';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
+import { toReportId } from './rtc-dead-link-report-test-fixtures.ts';
 
 const REPORT: RtcDeadLinkReportRequest = {
     groupRef: { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' },
     reporterSessionId: 'session-a',
     reportedSessionId: 'session-b',
-    reportNumber: 1
+    reportId: toReportId(1)
 };
 
 describe('the dead-link topic of a page\'s WebSocket', () => {
@@ -37,8 +38,10 @@ describe('the dead-link topic of a page\'s WebSocket', () => {
 
     it.each([
         ['an unknown field', { ...REPORT, atEpochMs: 1 }],
-        ['no number', { ...REPORT, reportNumber: undefined }],
-        ['number zero', { ...REPORT, reportNumber: 0 }],
+        ['no id', { ...REPORT, reportId: undefined }],
+        ['an id too short to be drawn at random', { ...REPORT, reportId: 'r'.repeat(19) }],
+        ['an id longer than any request id', { ...REPORT, reportId: 'r'.repeat(129) }],
+        ['an id with a character no request id has', { ...REPORT, reportId: `${toReportId(1)}:1` }],
         ['a room without its application', { ...REPORT, groupRef: { groupId: 'room-1' } }],
         ['no reported session', { ...REPORT, reportedSessionId: '' }],
         ['a reported session longer than any session id', { ...REPORT, reportedSessionId: 's'.repeat(129) }]

@@ -1,5 +1,5 @@
 {
-  "description": "A page's report that its own link is dead, against a pinned three-player tree where Carol hangs on one of Alice and Bob; the other one is the reporter. The page gets no answer, so each outcome is read from the report's own AppInbox item. That view shows the keys and the size of a result, not its values: an accepted result carries endsAtEpochMs, and a refused one has the size of the result with exactly the expected reason, which differs in length for each reason. The report of the neighbour is accepted. One of Carol, who is no neighbour, is refused as such. A report that the neighbour's socket sends in the reporter's name leaves no item, which the neighbour's own accepted report sent after it on the same socket proves was not merely late, and the reporter can still make that report itself. With the third number every place of the user in the room is taken, and the fourth report is refused for lack of a place. A copy of the first report changes neither its item nor its result.",
+  "description": "A page's report that its own link is dead, against a pinned three-player tree where Carol hangs on one of Alice and Bob; the other one is the reporter. The page gets no answer, so each outcome is read from the report's own AppInbox item. That view shows the keys and the size of a result, not its values: an accepted result carries endsAtEpochMs, and a refused one has the size of the result with exactly the expected reason, which differs in length for each reason. The report of the neighbour is accepted. One of Carol, who is no neighbour, is refused as such. A report that the neighbour's socket sends in the reporter's name leaves no item, which the neighbour's own accepted report sent after it on the same socket proves was not merely late, and the reporter can still make that report itself. With the third id every place of the user in the room is taken, and the fourth report is refused for lack of a place. A copy of the first report changes neither its item nor its result.",
   "variables": {
     "rallarApiBaseUrl": {
       "env": "RALLAR_API_BASE_URL",
@@ -830,7 +830,7 @@
           },
           "reporterSessionId": "{reporter.sessionId}",
           "reportedSessionId": "{neighbour.sessionId}",
-          "reportNumber": 1
+          "reportId": "dead-link-report-1-{runId}"
         }
       }
     },
@@ -872,7 +872,7 @@
       "transform": {
         "appQueueKey": {
           "topicId": "app-inbox.group-state",
-          "resourceId": "dead-link:reporter={reporter.sessionId}:reported={neighbour.sessionId}:number=1",
+          "resourceId": "dead-link:reporter={reporter.sessionId}:reported={neighbour.sessionId}:id=dead-link-report-1-{runId}",
           "contextId": "app={applicationId}:ws={workspaceId}:group={groupId}"
         }
       }
@@ -937,7 +937,7 @@
           },
           "reporterSessionId": "{reporter.sessionId}",
           "reportedSessionId": "{carolSessionId}",
-          "reportNumber": 1
+          "reportId": "dead-link-report-1-{runId}"
         }
       }
     },
@@ -979,7 +979,7 @@
       "transform": {
         "appQueueKey": {
           "topicId": "app-inbox.group-state",
-          "resourceId": "dead-link:reporter={reporter.sessionId}:reported={carolSessionId}:number=1",
+          "resourceId": "dead-link:reporter={reporter.sessionId}:reported={carolSessionId}:id=dead-link-report-1-{runId}",
           "contextId": "app={applicationId}:ws={workspaceId}:group={groupId}"
         }
       }
@@ -992,7 +992,7 @@
         "utf8ByteLength": {
           "jsonStringify": {
             "status": "refused",
-            "requestId": "dead-link:reporter={reporter.sessionId}:reported={carolSessionId}:number=1",
+            "requestId": "dead-link:reporter={reporter.sessionId}:reported={carolSessionId}:id=dead-link-report-1-{runId}",
             "reason": "not-neighbours"
           }
         }
@@ -1055,7 +1055,7 @@
           },
           "reporterSessionId": "{reporter.sessionId}",
           "reportedSessionId": "{neighbour.sessionId}",
-          "reportNumber": 2
+          "reportId": "dead-link-report-2-{runId}"
         }
       }
     },
@@ -1097,7 +1097,7 @@
       "transform": {
         "appQueueKey": {
           "topicId": "app-inbox.group-state",
-          "resourceId": "dead-link:reporter={reporter.sessionId}:reported={neighbour.sessionId}:number=2",
+          "resourceId": "dead-link:reporter={reporter.sessionId}:reported={neighbour.sessionId}:id=dead-link-report-2-{runId}",
           "contextId": "app={applicationId}:ws={workspaceId}:group={groupId}"
         }
       }
@@ -1115,7 +1115,7 @@
           },
           "reporterSessionId": "{neighbour.sessionId}",
           "reportedSessionId": "{reporter.sessionId}",
-          "reportNumber": 1
+          "reportId": "dead-link-report-1-{runId}"
         }
       }
     },
@@ -1157,7 +1157,7 @@
       "transform": {
         "appQueueKey": {
           "topicId": "app-inbox.group-state",
-          "resourceId": "dead-link:reporter={neighbour.sessionId}:reported={reporter.sessionId}:number=1",
+          "resourceId": "dead-link:reporter={neighbour.sessionId}:reported={reporter.sessionId}:id=dead-link-report-1-{runId}",
           "contextId": "app={applicationId}:ws={workspaceId}:group={groupId}"
         }
       }
@@ -1255,7 +1255,7 @@
           },
           "reporterSessionId": "{reporter.sessionId}",
           "reportedSessionId": "{neighbour.sessionId}",
-          "reportNumber": 1
+          "reportId": "dead-link-report-1-{runId}"
         }
       }
     },
@@ -1303,7 +1303,7 @@
           },
           "reporterSessionId": "{reporter.sessionId}",
           "reportedSessionId": "{neighbour.sessionId}",
-          "reportNumber": 2
+          "reportId": "dead-link-report-2-{runId}"
         }
       }
     },
@@ -1394,7 +1394,7 @@
           },
           "reporterSessionId": "{reporter.sessionId}",
           "reportedSessionId": "{neighbour.sessionId}",
-          "reportNumber": 3
+          "reportId": "dead-link-report-3-{runId}"
         }
       }
     },
@@ -1436,7 +1436,7 @@
       "transform": {
         "appQueueKey": {
           "topicId": "app-inbox.group-state",
-          "resourceId": "dead-link:reporter={reporter.sessionId}:reported={neighbour.sessionId}:number=3",
+          "resourceId": "dead-link:reporter={reporter.sessionId}:reported={neighbour.sessionId}:id=dead-link-report-3-{runId}",
           "contextId": "app={applicationId}:ws={workspaceId}:group={groupId}"
         }
       }
@@ -1497,7 +1497,7 @@
           },
           "reporterSessionId": "{reporter.sessionId}",
           "reportedSessionId": "{neighbour.sessionId}",
-          "reportNumber": 4
+          "reportId": "dead-link-report-4-{runId}"
         }
       }
     },
@@ -1539,7 +1539,7 @@
       "transform": {
         "appQueueKey": {
           "topicId": "app-inbox.group-state",
-          "resourceId": "dead-link:reporter={reporter.sessionId}:reported={neighbour.sessionId}:number=4",
+          "resourceId": "dead-link:reporter={reporter.sessionId}:reported={neighbour.sessionId}:id=dead-link-report-4-{runId}",
           "contextId": "app={applicationId}:ws={workspaceId}:group={groupId}"
         }
       }
@@ -1552,7 +1552,7 @@
         "utf8ByteLength": {
           "jsonStringify": {
             "status": "refused",
-            "requestId": "dead-link:reporter={reporter.sessionId}:reported={neighbour.sessionId}:number=4",
+            "requestId": "dead-link:reporter={reporter.sessionId}:reported={neighbour.sessionId}:id=dead-link-report-4-{runId}",
             "reason": "no-free-place"
           }
         }

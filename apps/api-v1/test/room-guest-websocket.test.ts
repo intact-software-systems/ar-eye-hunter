@@ -43,7 +43,7 @@ test('a guest cannot report a dead link, not even its own', () => {
         groupRef: guest.roomRef,
         route: { topicId: AppTopics.rtcDeadLink, resourceId: 'report-1', contextId: 'market' },
         typeId: AppTopics.rtcDeadLink,
-        resource: { groupRef: guest.roomRef, reporterSessionId: guest.sessionId, reportedSessionId: 'member-session', reportNumber: 1 }
+        resource: { groupRef: guest.roomRef, reporterSessionId: guest.sessionId, reportedSessionId: 'member-session', reportId: 'dead-link-report-0001' }
     });
     assert.equal(allowsGuestRoomFrame(report, { direction: 'inbound', guest, snapshot, now: 100 }), false);
 });

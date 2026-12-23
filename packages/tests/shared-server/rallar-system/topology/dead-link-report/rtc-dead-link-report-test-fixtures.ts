@@ -24,6 +24,11 @@ interface SeedDeadLinkRoomInput {
     readonly nowEpochMs: number;
 }
 
+/** The id a page would draw for its report, the same for the same ordinal. */
+export function toReportId(ordinal: number): string {
+    return `dead-link-report-${String(ordinal).padStart(4, '0')}`;
+}
+
 /** A room in which every player is live. */
 export async function seedDeadLinkRoom(input: SeedDeadLinkRoomInput): Promise<void> {
     const { groups, groupRef, players, nowEpochMs } = input;
