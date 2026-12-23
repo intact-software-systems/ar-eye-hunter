@@ -125,7 +125,8 @@ function RelicExpeditionAdmission(props: RelicExpeditionAdmissionProps) {
                             type="button"
                             className="primary lobby-ready-btn"
                             disabled={!game.snapshot || game.snapshot.players.length >= 4 ||
-                                game.participation !== 'player'}
+                                game.participation !== 'player' ||
+                                game.diagnostics.commandInFlight !== undefined}
                             onClick={() => void join()}
                         >
                             {lang === 'no' ? 'Bli med som' : 'Join as'} {findRelicCharacter(characterId).name}
@@ -165,6 +166,7 @@ function RelicKeeperControls({ game, preferences, startBlocker }: RelicKeeperCon
                                 key={ms}
                                 type="button"
                                 className={game.snapshot?.roundTimeLimitMs === ms ? 'active' : ''}
+                                disabled={!game.canCommand}
                                 onClick={() => void game.setRoundLimit(ms)}
                             >
                                 {ms / 60_000} min
@@ -177,7 +179,7 @@ function RelicKeeperControls({ game, preferences, startBlocker }: RelicKeeperCon
                 type="button"
                 className="primary lobby-begin-btn"
                 onClick={() => void start()}
-                disabled={!!startBlocker}
+                disabled={!!startBlocker || !game.canCommand}
                 title={startBlocker}
             >
                 {UI[preferences.lang].beginTheHunt}
@@ -339,6 +341,7 @@ function LobbyPartyPanel({
 interface PartyChangePromptProps {
     readonly expeditionPlayers: number;
     readonly onlinePlayers: number;
+    readonly canReset: boolean;
     onReset(): void;
     onContinue(): void;
 }
@@ -346,6 +349,7 @@ interface PartyChangePromptProps {
 export function PartyChangePrompt({
     expeditionPlayers,
     onlinePlayers,
+    canReset,
     onReset,
     onContinue
 }: PartyChangePromptProps) {
@@ -364,7 +368,7 @@ export function PartyChangePrompt({
             </div>
             <p>{detail}</p>
             <div className="button-grid">
-                <button type="button" className="primary" onClick={onReset}>
+                <button type="button" className="primary" disabled={!canReset} onClick={onReset}>
                     Start Over
                 </button>
                 <button type="button" onClick={onContinue}>

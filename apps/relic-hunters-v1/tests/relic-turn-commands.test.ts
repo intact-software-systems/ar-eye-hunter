@@ -1,0 +1,158 @@
+// @vitest-environment happy-dom
+import { act, createElement, useSyncExternalStore } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+    applyRelicCommand,
+    createRelicGame,
+    RELIC_PROTOCOL_VERSION,
+    toPublicRelicSnapshot,
+    type RelicCommand,
+    type RelicPublicSnapshot
+} from '@relic-hunters/mod.ts';
+
+import { requireRelicCommandApplied } from '../../../packages/tests/relic-hunters/require-relic-command-applied.ts';
+import type { RelicHuntersRuntime } from '../src/game/relic-hunters-runtime.ts';
+import type { RelicPreferences } from '../src/game/use-relic-preferences.ts';
+import { useRelicTurn, type RelicTurn } from '../src/game/use-relic-turn.ts';
+import { createRuntime, RelicRuntimeBackend } from './relic-runtime-backend.ts';
+
+const START = 1_800_000_000_000;
+const PLAYER = 'alice-session';
+const ROUND_ENDED_MS = 400_000;
+const preferences = {
+    lang: 'en',
+    enableAmbient: () => undefined,
+    setHelpVisible: () => undefined
+} as unknown as RelicPreferences;
+
+describe('a hunter turn while an earlier command is pending', () => {
+    let root: Root;
+    let backend: RelicRuntimeBackend;
+    let turn: RelicTurn | undefined;
+    beforeEach(() => {
+        vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+        vi.useFakeTimers({ now: START, toFake: ['Date', 'setInterval', 'clearInterval'] });
+        root = createRoot(document.createElement('div'));
+        backend = new RelicRuntimeBackend();
+    });
+    afterEach(async () => {
+        await act(async () => root.unmount());
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+    });
+
+    async function play(snapshot: RelicPublicSnapshot): Promise<RelicHuntersRuntime> {
+        backend.deliverSnapshot(snapshot);
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        const Turn = () => {
+            turn = useRelicTurn(useSyncExternalStore(runtime.subscribe, runtime.getState), preferences, []);
+            return null;
+        };
+        await act(async () => root.render(createElement(Turn)));
+        expect(runtime.getState()).toMatchObject({ connectionState: 'ready', canCommand: true });
+        return runtime;
+    }
+
+    /** The server's answer to the next command waits for the returned release. */
+    function holdNextAnswer(snapshot: RelicPublicSnapshot): () => Promise<void> {
+        const answer = Promise.withResolvers<RelicPublicSnapshot>();
+        const send = backend.sendRestCommand.bind(backend);
+        backend.sendRestCommand = async (request) => {
+            backend.sendRestCommand = send;
+            return await answer.promise;
+        };
+        return async () => {
+            await act(async () => {
+                answer.resolve(snapshot);
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            });
+        };
+    }
+
+    async function pass(milliseconds: number): Promise<void> {
+        await act(async () => await vi.advanceTimersByTimeAsync(milliseconds));
+    }
+
+    function sentKinds(): readonly RelicCommand['kind'][] {
+        return backend.commands.map(({ command }) => command.kind);
+    }
+
+    it('offers no submission, by button or by key, until the command has ended', async () => {
+        const planning = expedition('planning');
+        const runtime = await play(planning);
+        const release = holdNextAnswer(planning);
+        await act(async () => void runtime.getState().takeKeeper());
+        expect(turn?.viewModel.turnStatus.canSubmit).toBe(false);
+        await act(async () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+        expect(turn?.actions.lockedAction).toBeUndefined();
+        await release();
+        expect(turn?.viewModel.turnStatus.canSubmit).toBe(true);
+        expect(sentKinds()).toEqual([]);
+    });
+
+    it('submits the plan of a round that ran out meanwhile once the command has ended', async () => {
+        const planning = expedition('planning');
+        const runtime = await play(planning);
+        const release = holdNextAnswer(planning);
+        await act(async () => void runtime.getState().takeKeeper());
+        await pass(ROUND_ENDED_MS);
+        expect(turn?.timeRemainingMs).toBeLessThanOrEqual(0);
+        expect(sentKinds()).toEqual([]);
+        expect(turn?.actions.lockedAction).toBeUndefined();
+        await release();
+        await pass(1_000);
+        expect(sentKinds()).toEqual(['submit-action']);
+    });
+
+    it('submits the plan of a round that ran out while the page was disconnected once it is back', async () => {
+        await play(expedition('planning'));
+        const start = backend.start.bind(backend);
+        const connected = Promise.withResolvers<void>();
+        backend.start = async () => {
+            await connected.promise;
+            return await start();
+        };
+        await act(async () => backend.disconnect('server-clock-ended: The page was hidden.'));
+        await pass(ROUND_ENDED_MS);
+        expect(turn?.actions.lockedAction).toBeUndefined();
+        await act(async () => {
+            connected.resolve();
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        });
+        await pass(1_000);
+        expect(sentKinds()).toEqual(['submit-action']);
+    });
+
+    it('continues a review whose playback ended meanwhile once the command has ended', async () => {
+        const review = expedition('review');
+        const runtime = await play(review);
+        const release = holdNextAnswer(review);
+        await act(async () => void runtime.getState().setRoundLimit(60_000));
+        await act(async () => await turn?.actions.continueReview());
+        expect(sentKinds()).toEqual([]);
+        await release();
+        await pass(1_000);
+        expect(sentKinds()).toEqual(['continue-review']);
+        await act(async () => await turn?.actions.continueReview());
+        expect(sentKinds()).toEqual(['continue-review']);
+    });
+});
+
+function expedition(phase: 'planning' | 'review'): RelicPublicSnapshot {
+    const kinds = ['join-expedition', 'start-expedition', 'submit-action'] as const;
+    let state = createRelicGame('room-1', 'room-1', START);
+    for (const kind of kinds.slice(0, phase === 'planning' ? 2 : 3)) {
+        const identity = { protocolVersion: RELIC_PROTOCOL_VERSION, gameId: 'room-1', username: 'Alice' } as const;
+        const command: RelicCommand = kind === 'submit-action'
+            ? { ...identity, kind, action: { kind: 'search' } }
+            : { ...identity, kind };
+        state = requireRelicCommandApplied(
+            applyRelicCommand(state, command, { presentPlayerIds: [PLAYER], senderId: PLAYER, now: START })
+        ).state;
+    }
+    expect(state.phase).toBe(phase);
+    return toPublicRelicSnapshot(state);
+}

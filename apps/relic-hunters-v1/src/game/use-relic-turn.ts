@@ -61,6 +61,7 @@ export function useRelicTurn(
     const viewModel = computeRelicGameViewModel({
         snapshot: game.snapshot,
         localPlayerId: game.participation === 'player' ? game.playerId : undefined,
+        canCommand: game.canCommand,
         draft: selection.draft,
         lang: preferences.lang,
         revealedEvents
@@ -197,16 +198,21 @@ function cycleRelicTarget(
     }
 }
 
+/** The playback asks once, so a request that meets a pending command waits for it. */
 function useRelicReviewContinuation(game: RelicHuntersRuntime.Connection, isAdmin: boolean): () => Promise<void> {
     const inFlight = useRef<string | undefined>(undefined);
     const sent = useRef<string | undefined>(undefined);
-    return async () => {
-        const snapshot = game.snapshot;
-        if (!snapshot || snapshot.phase !== 'review' || !isAdmin) {
+    const [waiting, setWaiting] = useState<string | undefined>();
+    const snapshot = game.snapshot;
+    const key = snapshot?.phase === 'review' && isAdmin
+        ? `${snapshot.gameId}:${snapshot.createdAtEpochMs}:${snapshot.round}`
+        : undefined;
+    const continueReview = async () => {
+        if (key === undefined || inFlight.current === key || sent.current === key) {
             return;
         }
-        const key = `${snapshot.gameId}:${snapshot.round}:${snapshot.updatedAtEpochMs}`;
-        if (inFlight.current === key || sent.current === key) {
+        if (!game.canCommand) {
+            setWaiting(key);
             return;
         }
         inFlight.current = key;
@@ -221,6 +227,16 @@ function useRelicReviewContinuation(game: RelicHuntersRuntime.Connection, isAdmi
             }
         }
     };
+    const continueWaiting = useEffectEvent(() => {
+        if (waiting !== undefined && game.canCommand) {
+            setWaiting(undefined);
+            if (waiting === key) {
+                void continueReview();
+            }
+        }
+    });
+    useEffect(continueWaiting, [waiting, game.canCommand]);
+    return continueReview;
 }
 
 function useRelicRoundClock(

@@ -13,6 +13,8 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import { BoundedConcurrencyAdmission } from '@shared/resilience/bounded-concurrency-admission.ts';
 
 import { RelicCommandRefusedError, type RelicCommandRequest } from '../api.ts';
+import type { RelicHuntersRuntime } from '../relic-hunters-runtime.ts';
+import { isRelicDisconnected } from './is-relic-disconnected.ts';
 
 interface PendingAdmission {
     readonly requestId: string;
@@ -61,6 +63,13 @@ export class RelicExpeditionParticipation {
 
     hasPending(roomId: string | undefined, sessionId: string | undefined): boolean {
         return !!roomId && !!sessionId && this.pending.get(JSON.stringify([roomId, sessionId])) !== false;
+    }
+
+    canCommand(
+        { roomId, session, participation, connectionState, diagnostics }: RelicHuntersRuntime.Connection
+    ): boolean {
+        return !!roomId && participation === 'player' && !isRelicDisconnected(connectionState) &&
+            diagnostics.commandInFlight === undefined && !this.hasPending(roomId, session?.sessionId);
     }
 
     blocksDeparture(

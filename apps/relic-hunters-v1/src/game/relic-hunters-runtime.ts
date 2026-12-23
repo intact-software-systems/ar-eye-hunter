@@ -149,6 +149,8 @@ export namespace RelicHuntersRuntime {
         readonly session: AuthSession | undefined;
         readonly playerId: string | undefined;
         readonly connectionState: RelicHuntersRuntimePhase;
+        /** A command sent now reaches the server; one at a time, and none while the page is disconnected. */
+        readonly canCommand: boolean;
         readonly diagnostics: RelicRuntimeDiagnostics;
         readonly error: string | undefined;
         readonly roomId: string | undefined;
@@ -238,6 +240,7 @@ export class RelicHuntersRuntime {
             session,
             playerId: session?.sessionId,
             connectionState: session ? 'connecting' : 'signed-out',
+            canCommand: false,
             diagnostics: createInitialRelicRuntimeDiagnostics(session),
             error: undefined,
             ...NO_EXPEDITION,
@@ -337,6 +340,7 @@ export class RelicHuntersRuntime {
         const next = { ...this.connection, ...patch };
         this.connection = {
             ...next,
+            canCommand: this.admission.canCommand(next),
             playerId: next.session ? relicPlayerId(next.snapshot?.tournament?.binding ?? null, next.session) : undefined
         };
         this.notifications.publishLatest(undefined);
@@ -1179,11 +1183,9 @@ export class RelicHuntersRuntime {
         const attempt = this.connectedAttempt();
         if (
             !attempt?.roomId || this.connection.participation !== 'player' ||
-            this.connection.diagnostics.commandInFlight !== undefined
+            this.connection.diagnostics.commandInFlight !== undefined ||
+            input.kind !== 'join-expedition' && this.admission.hasPending(attempt.roomId, attempt.session.sessionId)
         ) {
-            return;
-        }
-        if (input.kind !== 'join-expedition' && this.admission.hasPending(attempt.roomId, attempt.session.sessionId)) {
             return;
         }
         this.publish({

@@ -223,7 +223,7 @@ function RelicCurrentRoomActions({ game }: RelicSessionProps) {
                     {game.snapshot?.adminPlayerId !== game.playerId && (
                         <button
                             type="button"
-                            disabled={keeperPresent}
+                            disabled={keeperPresent || !game.canCommand}
                             onClick={() => void game.takeKeeper()}
                         >
                             Take over as Keeper
