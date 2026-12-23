@@ -52,7 +52,8 @@ it('answers the next durable send as superseded, and both stores state it, when 
         principalId: sessionId,
         faults: createScriptedTransportFaultPort(),
         beforeOpenDelayMs: 0,
-        storage: (event) => events.push(event)
+        storage: (event) => events.push(event),
+        ownWsConnectionGeneration: { readKnown: () => `ws-generation-${sessionId}` }
     });
     const before = await owner.service.enqueueOutboxIfAbsent(createDurableMessage(sessionId, 'before')).then((sent) => sent.verdict, toFailure);
     await owner.drain();

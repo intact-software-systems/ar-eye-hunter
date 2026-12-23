@@ -111,6 +111,7 @@ async function openBufferedTrackReceiver(): Promise<BufferedTrackReceiver> {
         newConnectionRequestId: undefined,
         qboxEngine,
         socket,
+        ownWsConnectionGeneration: { readKnown: () => `ws-generation-${clientData.sessionId}` },
         clientData,
         serverPeerId: 'server',
         inboundStores: resolveBrowserSessionALInboundRuntimeStores(clientData.sessionId),
