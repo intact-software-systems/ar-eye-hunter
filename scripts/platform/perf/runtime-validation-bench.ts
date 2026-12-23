@@ -714,8 +714,8 @@ function makeAuditStamp(): AuditStamp {
 
 function makeWsServer(connectionIds: readonly string[]): JsonWebSocketServer {
     const server = new JsonWebSocketServer();
-    for (const id of connectionIds) {
-        server.registerConnection(new ConnectionContext({ id, socket: new BenchmarkSocket() }));
+    for (const [index, id] of connectionIds.entries()) {
+        server.registerConnection(new ConnectionContext({ id, socket: new BenchmarkSocket() }), index);
     }
     return server;
 }

@@ -9,7 +9,15 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
+import { TOWN_AGREEMENT_TTL_MS } from '../agreement/town-match-recovery-window.ts';
 import { decodeTownMatchFrame, type TownMatchFrame } from '../match-protocol.ts';
+
+/**
+ * The sender stamps the earliest server time its clock sample allows and the receiver judges expiry by the latest its
+ * own sample allows, so the error of each sample (up to its round trip, at most 500 ms) comes out of this lifetime.
+ * Receivers still refuse an older sequence and hold a frame for at most 250 ms (D1167).
+ */
+const LIVE_WS_TTL_MS = 1_000;
 
 export namespace TownMatchTransport {
     export interface Dependencies {
@@ -82,7 +90,7 @@ export class TownMatchTransport {
             recipientPeerIds,
             rtcKey: JSON.stringify([frame.roomRef, frame.epoch, frame.matchId, frame.action.kind]),
             rtcMaxAgeMs: 100,
-            wsTtlMs: 250,
+            wsTtlMs: LIVE_WS_TTL_MS,
             signal: this.lifetime.signal
         });
         if (this.lifetime.signal.aborted) {
@@ -162,7 +170,7 @@ export class TownMatchTransport {
     private sendAgreement(wire: string, recipientPeerIds: readonly string[]): Promise<RallarMessageHandle> {
         return this.dependencies.messages.sendWs(wire, {
             recipientPeerIds,
-            ttlMs: 2000,
+            ttlMs: TOWN_AGREEMENT_TTL_MS,
             reliability: 'best-effort',
             ack: 'none'
         });

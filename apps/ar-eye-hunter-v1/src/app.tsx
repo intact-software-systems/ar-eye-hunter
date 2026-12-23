@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 
+import { TabDisconnectionNotice } from '@shared-react/disconnection/tab-disconnection-notice.tsx';
 import { usePageReloadAtSafePoint } from '@shared-react/page-reload/use-page-reload-at-safe-point.ts';
 import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 
-import { ArenaDisconnectionNotice } from './arena-ui/arena-disconnection-notice.tsx';
 import { ArenaOperations } from './arena-ui/arena-operations.tsx';
 import {
     ArenaHud,
@@ -66,8 +66,10 @@ export default function App({ pageReload }: AppProps) {
             {/* The panels' own reads connect when the page is shown again, so a disconnection closes them. */}
             {disconnection
                 ? (
-                    <ArenaDisconnectionNotice
-                        disconnection={disconnection}
+                    <TabDisconnectionNotice
+                        takenOver={disconnection === 'replaced'}
+                        gameName="AR Eye Hunter"
+                        roomNoun="arena"
                         error={arena.error}
                         onReconnect={arena.reconnect}
                     />

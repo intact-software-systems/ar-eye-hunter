@@ -7,7 +7,7 @@
 CREATE SEQUENCE IF NOT EXISTS trans_inbox_seq
     START WITH 1000
     INCREMENT BY 1
-    CACHE 100;
+    CACHE 1;
 
 CREATE TABLE IF NOT EXISTS resource_inbox
 (

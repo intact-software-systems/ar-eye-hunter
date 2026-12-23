@@ -439,10 +439,9 @@ identities do not rewind during a temporary pause. An authority generation chang
 instead rebases the dash counter to the restored checkpoint, discarding unconfirmed
 pre-loss actions. `TownMatchControls` owns that translation independently of rendering.
 
-Static inspection also found that the browser's default room-presence lease is
-120 seconds. The appointment policy refuses fallback while an owner/admin session
-remains active. A socket-close cleanup may remove that presence sooner; a suspended
-page with a live socket is a different failure. Do not substitute the four-second
+Grumpy Town renews an 11-second room-presence lease every second. The server records a host's loss when
+its socket closes or that lease ends; 500 ms later any present non-spectator may claim the role, even
+while an owner is online. A suspended page with a live socket is a different failure. Do not substitute the four-second
 director heartbeat timeout for server authorization, shorten leases through an
 app-local heartbeat loop, or claim background-host recovery from the temporary
 message-loss test. The socket-close path is now verified below; the live-socket
@@ -788,9 +787,9 @@ Fixed offsets do not cover clock jumps or drift.
 A bounded wire probe confirmed fresh, active director status in both browsers.
 The clock-behind host sent one hundred observed match frames whose absolute
 expiry was already four to eight milliseconds before the test machine observed
-them; the peer received no match frames. Grumpy Town currently gives agreement messages
+them; the peer received no match frames. At that time Grumpy Town gave agreement messages
 a two-second transport lifetime and controls 250 milliseconds, while the message
-builder stamps absolute expiry from the sender's wall clock. This evidence
+builder stamped absolute expiry from the sender's wall clock. This evidence
 identifies cross-clock expiry as the next investigation boundary. Temporary
 instrumentation was removed; runtime deadlines were not widened.
 
@@ -801,6 +800,12 @@ cases and normal-clock recovery suite. Do not merely increase transport lifetime
 or narrow the skew test to hide the failure. The probe also emitted an RTC RTT
 measurement-guard error; its relationship to skew needs separate classification
 before claiming that all realtime timing paths are qualified.
+
+Expiry is now stamped from the estimated server clock. Live controls and live
+positions sent over WS last one second by the maintainer's ruling D1167, because
+the error of the two clock samples comes out of that lifetime; agreement messages
+still last two seconds. Two slow samples with opposite delays can still use up the
+second until a sample renews.
 
 ### Server clock foundation
 

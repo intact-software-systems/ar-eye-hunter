@@ -17,20 +17,29 @@ import {
 
 type ConnectCommand = Extract<ClientMutationCommand, { operation: 'connectSession' | 'connectAuthorisedWsSession'; }>;
 
-export function computeClientSessionConnect(
-    input: Readonly<{ command: ConnectCommand; read: ClientMutationRead; }>
-): ClientMutationComputed {
-    const { command, read } = input;
+interface ComputeClientSessionConnectInput {
+    readonly command: ConnectCommand;
+    readonly read: ClientMutationRead;
+    /**
+     * The number that orders this connect among its session's connections: an HTTP connect's own inbox row number, and
+     * for an authorised WebSocket connect the version of the ticket it consumes, given when that ticket was issued.
+     * Both are AppInbox row numbers, so one scale orders them on every API process.
+     */
+    readonly generationVersion: number;
+}
+
+export function computeClientSessionConnect(input: ComputeClientSessionConnectInput): ClientMutationComputed {
+    const { command, read, generationVersion } = input;
     const existing = read.session?.value;
     if (existing?.generationId === command.input.generationId) {
         return computeClientMutationNoOp({ command, read });
     }
-    if (existing && !canReplaceClientSessionGeneration(command, existing)) {
+    if (existing && !isNewerClientSessionGeneration(generationVersion, existing)) {
         return computeClientMutationNoOp({ command, read, persistIdempotency: false });
     }
     const principal = read.principal?.value ?? toDefaultClientPrincipal(command);
     const instance = read.instance?.value ?? toDefaultClientInstance(command, principal);
-    const session = toActiveClientSession(command, principal, existing);
+    const session = toActiveClientSession(command, principal, generationVersion);
     const nextPrincipal = read.principal
         ? bumpClientPrincipal({
             principal,
@@ -53,42 +62,9 @@ export function computeClientSessionConnect(
     });
 }
 
-function canReplaceClientSessionGeneration(
-    command: ConnectCommand,
-    existing: ClientSession
-): boolean {
-    // An HTTP connect without an ordered generation-start fact may
-    // create an absent session, but it cannot replace a distinct generation.
-    if (command.input.connectedAtEpochMs === null) {
-        return false;
-    }
-    return (
-        compareGenerationTuple({
-            leftStartedAtEpochMs: command.input.connectedAtEpochMs,
-            leftGenerationId: command.input.generationId,
-            rightStartedAtEpochMs: existing.connectedAtEpochMs,
-            rightGenerationId: existing.generationId
-        }) > 0
-    );
-}
-
-function compareGenerationTuple(
-    input: Readonly<{
-        leftStartedAtEpochMs: number;
-        leftGenerationId: string;
-        rightStartedAtEpochMs: number;
-        rightGenerationId: string;
-    }>
-): number {
-    // Starts are process-monotonic. Across servers, wall-clock time is the
-    // primary order and the opaque generation id deterministically breaks ties.
-    if (input.leftStartedAtEpochMs !== input.rightStartedAtEpochMs) {
-        return input.leftStartedAtEpochMs < input.rightStartedAtEpochMs ? -1 : 1;
-    }
-    if (input.leftGenerationId === input.rightGenerationId) {
-        return 0;
-    }
-    return input.leftGenerationId < input.rightGenerationId ? -1 : 1;
+/** A connect replaces the stored generation only with a greater number: larger is newer, whatever any clock says. */
+export function isNewerClientSessionGeneration(generationVersion: number, stored: ClientSession): boolean {
+    return generationVersion > stored.generationVersion;
 }
 
 function toDefaultClientInstance(
@@ -118,7 +94,7 @@ function toDefaultClientInstance(
 function toActiveClientSession(
     command: ConnectCommand,
     principal: ClientPrincipal,
-    existing: ClientSession | undefined
+    generationVersion: number
 ): ClientSession {
     const nowEpochMs = command.facts.nowEpochMs;
     const connectedAt = command.input.connectedAtEpochMs ?? nowEpochMs;
@@ -136,7 +112,7 @@ function toActiveClientSession(
         clientInstanceId: command.clientInstanceId,
         sessionId: command.sessionId,
         generationId: command.input.generationId,
-        generationVersion: (existing?.generationVersion ?? 0) + 1,
+        generationVersion,
         status: 'active',
         presenceState: command.input.presenceState ?? 'online',
         transport: command.input.transport ?? 'unknown',

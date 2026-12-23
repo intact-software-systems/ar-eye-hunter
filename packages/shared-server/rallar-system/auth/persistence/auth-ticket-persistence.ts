@@ -50,7 +50,8 @@ export class AuthTicketPersistence extends RuntimeStateJsonStore {
             sessionId: ticket.sessionId,
             clientId: ticket.clientId,
             issuedAtEpochMs: ticket.issuedAtEpochMs,
-            expiresAtEpochMs: ticket.expiresAtEpochMs
+            expiresAtEpochMs: ticket.expiresAtEpochMs,
+            generationVersion: ticket.generationVersion
         });
         await this.putValue(
             {
@@ -146,6 +147,22 @@ export class AuthTicketPersistence extends RuntimeStateJsonStore {
             : { value: undefined, expiredEntry: read.expiredEntry };
     }
 
+    /** The ticket while its row is stored, past its expiry too; null once no row is left under the digest. */
+    async readStoredWebSocketTicketByDigestEntry(
+        ticketDigest: string
+    ): Promise<RuntimeStateEntryValue<PersistedWebSocketTicket> | null> {
+        const { value, expiredEntry } = await this.readWebSocketTicketByDigestEntry(ticketDigest);
+        if (value !== undefined) {
+            return value;
+        }
+        return expiredEntry === undefined
+            ? null
+            : decodeWebSocketTicketByDigestEntry(ticketDigest, {
+                entry: expiredEntry,
+                value: JSON.parse(expiredEntry.value)
+            });
+    }
+
     async deleteWebSocketTicketIfRevision(
         ticketDigest: string,
         expectedRevision: number
@@ -239,7 +256,7 @@ export class AuthTicketPersistence extends RuntimeStateJsonStore {
     }
 
     private async readTicketSession(
-        issuedTicket: Pick<PersistedWebSocketTicket, 'sessionId' | 'clientId'>
+        issuedTicket: Pick<PersistedAgentSessionTicket, 'sessionId' | 'clientId'>
     ): Promise<PersistedAuthSession | undefined> {
         const session = await this.findSessionById(issuedTicket.sessionId);
         return session?.clientId === issuedTicket.clientId ? session : undefined;

@@ -15,9 +15,21 @@ export type ClientStateTestMutationWriter = (
     inputFactory: () => Parameters<typeof toClientMutationCommand>[0]
 ) => Promise<ClientStateWritten>;
 
+/** The one fact of a WebSocket ticket a ticketless test's connect takes from it. */
+export interface TestWsTicket {
+    readonly generationVersion: number;
+}
+
 export interface ClientStateTestOperationContext {
     readonly service: ClientStateService;
     readonly writeMutation: ClientStateTestMutationWriter;
+    /** Writes an authorised WebSocket connect, ordered by the version of the ticket it consumes. */
+    readonly writeAuthorisedWsConnectMutation: (
+        inputFactory: Parameters<ClientStateTestMutationWriter>[0],
+        ticket: TestWsTicket
+    ) => Promise<ClientStateWritten>;
+    /** Issues the ticket of a connect whose test names none: the next inbox row, after every ticket before it. */
+    readonly issueTicketGenerationVersion: () => number;
     readonly nextId: () => string;
 }
 
@@ -194,7 +206,8 @@ async function writeAuthorisedWsConnect(
         workspaceId: input.workspaceId ?? 'default'
     };
     const principalId = input.principalId ?? auth.clientId;
-    return await context.writeMutation(() =>
+    const ticket = { generationVersion: input.ticketGenerationVersion ?? context.issueTicketGenerationVersion() };
+    return await context.writeAuthorisedWsConnectMutation(() =>
         toConnectClientSessionMutationInput({
             operation: 'connectAuthorisedWsSession',
             scope,
@@ -211,8 +224,7 @@ async function writeAuthorisedWsConnect(
                 principalDisplayName: input.displayName ?? auth.username,
                 principalRoles: ['member']
             }
-        })
-    );
+        }), ticket);
 }
 
 function toAuthorisedWsConnectRequest(

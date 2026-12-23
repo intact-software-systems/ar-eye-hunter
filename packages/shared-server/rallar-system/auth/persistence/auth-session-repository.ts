@@ -52,6 +52,12 @@ export class AuthSessionRepository extends AuthSessionPersistence {
         return await this.tickets.readWebSocketTicketByDigestEntry(ticketDigest);
     }
 
+    async readStoredWebSocketTicketByDigestEntry(
+        ticketDigest: string
+    ): Promise<RuntimeStateEntryValue<PersistedWebSocketTicket> | null> {
+        return await this.tickets.readStoredWebSocketTicketByDigestEntry(ticketDigest);
+    }
+
     async deleteWebSocketTicketIfRevision(
         ticketDigest: string,
         expectedRevision: number

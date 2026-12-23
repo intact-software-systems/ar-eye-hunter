@@ -3951,7 +3951,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 ### D1098
 
 - Date: 2026-12-11
-- Status: In force
+- Status: In force; amended by D1138
 - Other entries: amends D671.
 - Question: T25: `hand-over-mid-stream` over `rtc-with-ws-fallback` stalls (`received-10` or the sender's
   `acknowledged-4`): a send held on RTC is claimed once and not again before the cell's deadline, so it never reaches
@@ -4087,6 +4087,193 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 >     would have turned away 97 of 100 plans sent right after a presence answer; waiting adds 14-35
 >     ms normally and up to 0.8 s under load. Neither closes the `connect` way in.
 > - Answer: "Keep it, document it (Recommended)".
+
+### D1137
+
+- Date: 2026-12-22 (the first answer 2026-12-21)
+- Status: In force
+- Other entries: D1140 (its `generationVersion` is the number this entry orders by), D1136 (part
+  (a)), D1132 (the live delivery slice that found the misorder).
+- Question, asked in eight parts: which of two connections of one session is the newer one? `main`
+  compared the start times each API process read from its own clock, then the random ids as text.
+  With the old process's clock ahead, or both starts in one millisecond, the newer connection was
+  refused, or the session marked disconnected while connected. Each part below gives its question
+  and options as #1224 records them.
+- **First answer, 2026-12-21, in person; replaced on 2026-12-22.** "What should order the
+  connections?" Options: "Per-session counter (Recommended)": "A counter per session, raised inside
+  the existing AppInbox connect transaction and written into the rows it already writes. Order no
+  longer depends on any clock. Changes the stored shape of those rows. Not measured."; "Database
+  clock stamp"; "Keep it, state the limit". The maintainer: "Per-session counter (Recommended)".
+  Tests then showed that a connect which commits after its replacement takes the higher counter,
+  replaces the live connection, and disconnects the session when it closes; `main`'s clocks were
+  right there when they agreed.
+- **Asked again, 2026-12-22, relayed by the orchestrator.** "What should order a session's
+  connections?" Options: "Order by the connect's inbox row number (Recommended)"; "Database clock
+  stamp on the connect's inbox row"; "Counter as ruled, late connect stated as a limit"; "Keep
+  server clocks, record the limit". The maintainer: "gather evidence and ask me again". No option
+  was chosen.
+- **The order, 2026-12-22, relayed by the orchestrator.** "What should order one session's
+  connections in #1224: option 1, 2, 3, 4 or 5?", with the evidence below. Options:
+  1. "Number given when the ticket is issued (Recommended, with a proof step first)"
+  2. "Connect's inbox row number, sequence one at a time"
+  3. "Database clock stamp on the connect's row only"
+  4. "Counter as ruled, limits stated"
+  5. "Keep clocks, state the limit"
+
+  Asked beside it, for group presence: "Fix it here too" or "Separate PR (Recommended)"; answered
+  under (d). The maintainer: "1224 ticket number", that is option 1. It replaces the answer of
+  2026-12-21.
+- **(a) The number's source, 2026-12-22.** "you ruled that a connection's order number is given when
+  its WebSocket ticket is issued. Where should that number come from? Both options write inside
+  AppInbox only and both passed 6 of 6 in both failure cases on PostgreSQL." Options: "Inbox row
+  number (Recommended)"; "New per-session counter row". The maintainer: "Inbox row number
+  (Recommended)". As #1224 records it, this approves the migration that makes `trans_inbox_seq` hand
+  out one number at a time.
+- **(b) Two tabs sharing one session, 2026-12-22.** "Two tabs sharing one session: fix or state as a
+  limit?" Options: "State as a limit (Recommended)"; "Fix it". The maintainer: "State as a limit
+  (Recommended)".
+- **(c) An HTTP connect, which has no ticket, 2026-12-22.** "How is an HTTP connect without a ticket
+  numbered?" Options: "Own inbox row number (Recommended)"; "Never replaces, keeps stored number".
+  The maintainer: "Own inbox row number (Recommended)".
+- **(d) Group presence, which has the same misorder, 2026-12-22.** #1224 records the options and
+  not the question's text. Options: "Separate pull request (Recommended)"; "Fix it in #1224";
+  "State as a limit". The maintainer: "Separate pull request (Recommended)".
+- **A request stored again over its own expired inbox row, 2026-12-22.** "#1224: a WebSocket ticket
+  or connect request sent again under the same request id, more than a day after it completed (1 h at
+  the lowest setting) and in the roughly 15 seconds before its old inbox row is swept, keeps its old
+  order number and can be refused (409). Shown on PostgreSQL that the number is kept; the refusal is
+  read from the code. No caller in the repository was found that does this; third-party clients were
+  not checked. What should we do?" Options:
+  1. "State as a limit (Recommended)": "Written on the limits page and pinned by a test. No inbox
+     change. The client recovers by sending a new request id."
+  2. "Fresh number on replacement": "Change the shared inbox statement, inside AppInbox, so a
+     replaced row gets a new number. That clause is shared with the APP and WS outbox inserts, and
+     the claim-order and medium-scale gates must be rerun. Only tried as a SQL experiment."
+  3. "Refuse the reuse": "Reject a ticket or connect request that lands on its own expired row, so
+     the client must use a new id. Narrower than option 2, but a new refusal clients can see. Not
+     built or measured."
+
+  The maintainer: "State as a limit (Recommended)".
+- Decision, as built and worded by the implementing sessions, not said by the maintainer: the
+  number is the AppInbox row number of the request that issued the WebSocket ticket. The ticket row
+  stores it as `generationVersion`, and the connect copies it into the session row. A connect
+  replaces the stored connection only when its number is greater. A WebSocket connect that is not
+  ends `inactive` (reason `generation-superseded`): it consumes its ticket, writes nothing else, and
+  the route answers `409` and registers no socket. An HTTP connect uses its own inbox row number.
+  `trans_inbox_seq` hands out one number at a time. Every write stays in the AppInbox transactions
+  that already wrote those rows.
+- Reason, as the evidence put with the questions gives it. LATE is a connect that commits after its
+  replacement; FROZEN is one whose process freezes before it enqueues the connect. Cells passed of
+  6, on PostgreSQL 16.16 except where marked:
+
+  | Order                                               | LATE                                                  | FROZEN   |
+  | --------------------------------------------------- | ----------------------------------------------------- | -------- |
+  | Each process's clock (`main`)                       | 3                                                     | 4        |
+  | Counter raised at the connect's commit              | 4                                                     | 0        |
+  | The connect's inbox row number, one at a time       | 6                                                     | 0        |
+  | Database clock on the connect's row                 | 6                                                     | 0        |
+  | The ticket request's row number, one at a time      | 6                                                     | 6        |
+  | The same, with the sequence in blocks of 100        | 6, or 0 when the later ticket's block was drawn first | the same |
+  | A new per-session counter row, raised at the ticket | 6                                                     | 6        |
+
+  With 15 connections issuing tickets for one session at once, the row number had no order violation
+  in 44,775 ordered pairs and no retry; the counter row had 5,859 conflict retries. One number at a
+  time cost no enqueue time above the run spread, on a host that cannot resolve less than about
+  10 %. How often either case happens in deployment is not measured.
+- Consequences, stated by the implementing sessions:
+  - An HTTP connect always replaces a live WebSocket connection of its session that was ticketed
+    before it, and nothing closes the replaced socket. That socket's later close names its own
+    generation and ends nothing of the new one. The HTTP connect writes no holder record, so the
+    lost-server sweep has none to end it by either: the session stays active until a disconnect names
+    its generation or it expires, by default 24 h after its last heartbeat when the request names no
+    expiry. After a logout no disconnect can come, because the HTTP disconnect needs the login: the
+    logged-out session then stays active, in its room too, until it expires. It keeps no access: its
+    token is refused and its socket closed. `main` had this for an HTTP connect alone and for one
+    that sends a start time; this order adds the one that sends none. Run once per case on
+    2026-12-23 against one API process on PostgreSQL, not kept. No caller of the HTTP connect was
+    found in the browser package or the apps. Left as it is by D1193.
+  - Of two tabs of one session, the one ticketed later holds the connection, whichever socket
+    arrives last. Two connects can both commit, in ticket order, and the older one's socket still
+    open last. On one API process that socket is refused by the same rule as the row, greater is
+    newer: the route answers `409` before the upgrade and enqueues the older generation's disconnect,
+    and a socket that reaches registration anyway is closed as `connection-replaced`. The process
+    compares only with a connection it has open, so if the newer one has already closed, the older
+    socket opens although the session row names the newer, disconnected one. On two processes nothing
+    closes the older socket: both stay open, and the session row names the later. The older socket
+    still receives messages addressed to the principal, 2 of 2 runs (measured 2026-12-22 on two
+    instances with PostgreSQL, not published). `plans/backlog.md` holds the later fix. A tab whose
+    first connect is refused stops there; a tab refused at a reconnect asks for a new ticket once and
+    takes the connection. Neither goes on in a loop. Stated in `docs/rallar-alm-limits.md`, as is the
+    reused request id.
+  - Room presence orders its generations by its own rule and is not covered here: after a reconnect
+    across skewed clocks, the session row and room presence can disagree about which connection is
+    current.
+  - The number orders connections of one session; it is not a time, and a row number orders
+    statement completion, not commit.
+  - An API build from before the number cannot decode a ticket that carries it, so a rollback
+    refuses the tickets then outstanding, which live 30 seconds. The deploy meets the reverse: a
+    ticket the old build issued carries no number, and an upgrade that presents it to the new build
+    is answered `500` until the ticket expires, at most 30 seconds later. Read from the code, not run.
+
+- How a connection closes, chosen by the implementing sessions and not asked of the maintainer. A
+  close ends only the connection it names, so closes need no order against each other, and the
+  client-side close guard, which compared start times from process clocks, is gone. Two rows decide a
+  connect. The ticket row decides whether it can still open: the connect deletes that row in its own
+  transaction, so a repeated or late connect finds no ticket and ends `ticket-rejected`. The session
+  row decides which connection is newer. Only the upgrade route can end a connect whose outcome it
+  never saw; it sends an abandon that names the ticket. If the stored ticket, expired or not, is
+  still that ticket, the abandon deletes it, and only one of connect and abandon can commit.
+  Otherwise the abandon is an ordinary disconnect. A repeated ticket request can store the same
+  digest again, so both also compare the ticket's issue time.
+- Why not the number in the close guard, the holder record and the disconnect, as first planned: that
+  was built and measured. Real API processes on PostgreSQL left every disconnect queued at a normal
+  stop, and the new build refused all of them for their old shape, so users who did not return stayed
+  online. The design above keeps `main`'s shapes for disconnects and holder records; the same runs
+  then closed every session.
+- A connect queued by an older build has no issue time and is refused at the deploy. Its socket ended
+  with its process, and the runs left no session active. After a rollback, an older build cannot
+  decode a queued abandon or a new connect; read from the code, not run.
+- Code and tests: `packages/shared-server/rallar-system/client-state/mutation/compute/compute-client-session-connect.ts`,
+  `packages/shared-server/rallar-system/client-state/inbox/client-state-inbox-computation.ts`,
+  `apps/api-v1/prisma/migrations/20261222120000_trans_inbox_seq_single_value/`;
+  `packages/tests/shared-server/integration/postgres/expired-request-generation-order.test.ts`,
+  `apps/api-v1/test/db/pglite-ws-ticket-connect.test.ts` and `apps/api-v1/test/ws-routes.test.ts`
+  (two committed connects whose older socket opens last),
+  `packages/tests/shared-web/websocket/refused-older-tab-connect.test.ts`,
+  `packages/tests/shared-web/connection/browser-transport-cleanup.test.ts`,
+  `packages/shared-test/black-box-runner/tests/api-v1/api-v1-ws-ticket-replay.json`.
+- Source: the maintainer, in person on 2026-12-21 and by question cards on 2026-12-22 relayed by the
+  orchestrator; #1224, "Ruling", "Evidence gathered", "Proof step" and "Rulings".
+
+### D1193
+
+- Date: 2026-12-23
+- Status: In force. The maintainer can change it: this is not the maintainer's own ruling.
+- Other entries: D1137 (its HTTP connect takes its own number), D1141 (logout closes a session's
+  sockets).
+- Question, put to the coordinating session by #1224: a session whose connection came from an HTTP
+  connect stays active after its logout until it expires. Does #1224 end it at the logout, or is it
+  separate work?
+- Decision: the coordinating session, under delegation from the maintainer, 2026-12-23: "the case
+  stays out of #1224". #1224 states the limit and records the later work in `plans/backlog.md`.
+- Reason, as that session gave it: "presence only, no access (401 in all 8 cases), main has it in
+  two of three forms, no caller found in the browser package or the apps, and the fix needs a lookup
+  that does not exist".
+- Evidence: one real API process for each tree on PostgreSQL, `main` at `53d2bc6` and #1224 at
+  `f8997e4`, one run per case, read 4 s after the logout by a second user in the room; not kept.
+  "Active" is with 24 h left.
+
+  | Connection before the logout                      | `main` | #1224  |
+  | ------------------------------------------------- | ------ | ------ |
+  | WebSocket only                                    | gone   | gone   |
+  | HTTP connect only                                 | active | active |
+  | WebSocket, then HTTP connect with a start time    | active | active |
+  | WebSocket, then HTTP connect without a start time | gone   | active |
+
+  In all eight cases the old token was answered `401`, a ticket issued before the logout opened no
+  socket, and an open WebSocket was closed with 1000 `auth-logout`. A socket on a second API process
+  was not tested.
+- Source: #1224.
 
 ### D1102
 
@@ -5443,7 +5630,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1117
 
 - Date: 2026-12-18
-- Status: In force
+- Status: In force; amended by D1138
 - Question: Readiness plan item 41 (R28): a handler or a batch that holds a work claim past the
   10 s lease has its row run again, and its own outcome is dropped. How should the ALM work loop
   keep the claims it still holds? Seven questions were put, one at a time, and three more after the
@@ -6544,6 +6731,63 @@ option texts were the drafted options with their costs. The shortened wording sh
 >
 > Other options: “Unsigned immediate RTC sends” / “Immediate mode on WebSocket only”
 
+### D1196
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: amends D702 (where a streak starts); D1129 (stays paused); D1131. D1146 and D1192 are on the branches
+  of #1237 and #1233.
+- Question: how does the ALM conformance lane run its test page? It opened React's development build of the black-box
+  page, which slows down as the page's event history grows.
+- Options: not put as a question card. Measured: the development build, the same build with its redraw limited to one
+  in 5 s, and the production build.
+- Decision: the coordinating session, under the maintainer's delegation: the lane runs the production build. For the
+  ALM lane's two scripts only; the other suites keep the page server they had, and several of them, such as
+  `full-stack-shared-deadline-poll`, need the development server to load source files. Conditions: the build runs in the lane's own job and counts against its time limit; the
+  lane fails when the build is missing or another server holds the page's port; no second, test-only variant of the
+  page; the page is built from the source of the commit under test.
+- Reason: it removes a wait that grows with the page's event history, and under the load below a run costs a third of the
+  processor time (API, browsers and runner together). The page keeps
+  every event and redraws at most every 100 ms. At each redraw React's development build compares every changed input,
+  the whole event history among them. Median wait of a `local-outbox` send from stored to first attempt, 5 sends a
+  second over `rtc`, API in memory, 2 cores, two runs each (the first development run failed, its second phase not finishing in time):
+
+  | Page                               | First phase | Second phase   | Third phase       | Processor time a run |
+  | ---------------------------------- | ----------- | -------------- | ----------------- | -------------------- |
+  | Development build                  | 165 / 35 ms | 3,397 / 973 ms | 13,675 / 5,731 ms | 422 / 417 s          |
+  | Development build, redraw each 5 s | 22 / 160 ms | 25 / 21 ms     | 22 / 23 ms        | 183 / 187 s          |
+  | Production build                   | 27 / 22 ms  | 20 / 21 ms     | 21 / 18 ms        | 133 / 139 s          |
+
+- Not shown: that the page causes the lane's red cells. Each cell run alone on a fresh page, failed of 4 runs a side:
+
+  | Cell                        | Carrier                | Cores | Development build | Redraw limited |
+  | --------------------------- | ---------------------- | ----- | ----------------- | -------------- |
+  | `hand-over-mid-stream`      | `rtc-with-ws-fallback` | 2     | 1                 | 0              |
+  | `hand-over-mid-stream`      | `rtc-with-ws-fallback` | 1.75  | 0                 | 0              |
+  | `relayed-gap-renewal`       | `rtc`                  | 2     | 0                 | 0              |
+  | `granted-rtc-ordered-relay` | `rtc`                  | 2     | 0                 | 0              |
+  | `buffered-track-drains`     | `rtc`                  | 2     | 1                 | 0              |
+
+  At 1.5 cores `hand-over-mid-stream` failed 2 of 2 on the development build and 1 of 2 with the redraw limited, so the
+  page is at most a part of its cause. Earlier the same night it failed 17 of 18 at 2 cores on the development build;
+  the container was restarted in between, and the later machine was probably faster, so the two sets do not compare.
+- D1129 stays paused: nothing here meets its conditions for reopening. The measurements behind D1129's "does not pay for itself" were taken on the development build, so they are taken again if it is ever reopened.
+- What follows: the lane's times, its milliseconds an operation and its failure rates from before and after this change
+  do not compare. Waits measured late in the life of the development page do not measure how long a player's page
+  waits; a defect they exposed (D1131, D1146) stands on its own tests. D1192's 540 s and its counts describe the
+  development page only. The lane also no longer runs the messaging beside a page that starves it by accident.
+- Also decided by the coordinating session under the same delegation: a carrier's ten green counted runs (D702) start
+  at the first `main` run on the production page and never span the change, which is the stricter reading of D702;
+  older failures still need a recorded cause. The ledger does not know the page build, so runs before the change are
+  left out by the reader.
+- D1146's fix (#1237) also bears on `rtc`. If both land close together, a greener `rtc` can come from either; the
+  commits of the `main` runs tell them apart.
+- Code and tests: `apps/rallar-black-box/playwright-full-stack-page-server.ts`,
+  `packages/tests/rallar-black-box/full-stack-page-server.test.ts`; `RALLAR_BLACK_BOX_PAGE_BUILD` in the two
+  `test:rallar:full-stack:*:alm` scripts.
+- Source: the coordinating session, 2026-12-23, on the implementing session's measurements; #1266. The id was given by
+  the coordinating session.
+
 ### D1122
 
 - Date: 2026-12-19
@@ -6590,6 +6834,37 @@ option texts were the drafted options with their costs. The shortened wording sh
 > Selected: “Maintain authorization at both endpoints (recommended)”
 >
 > Other options: “Authorize only when establishing the peer connection” / “Restrict immediate room delivery to WebSocket”
+
+### D1167
+
+- Date: 2026-12-22
+- Status: In force
+- Question 1: as the coordinating session put it on a question card: "Grumpy Town players can lose
+  their controls when the direct connection is blocked and the game uses the server route instead. How
+  should it be fixed?"
+- Options, word for word, in the order shown:
+  - "1 second in this game (Recommended)": "Only the server-route controls in Grumpy Town live longer.
+    Small change, failing test first; it must also show that an older press never overrides a newer
+    one."
+  - "Better clock check": "After a slow check the platform checks again soon, so short lifetimes keep
+    working in every app. Changes the platform; not built or measured."
+  - "Both": "The game fix now, and the clock check as its own measured platform work afterwards."
+  - "Accept it": "Stated as a limit of play without a direct connection."
+- Question 2: "In Grumpy Town, should the live positions of other players over the server route also be
+  valid for 1 second, like the controls?"
+- Options, word for word, in the order shown:
+  - "1 second too (Recommended)": "Other players keep moving on a slow connection, at worst shown about
+    1 second late. Same small pull request, failing test first."
+  - "Keep 250 ms": "Players on a slow connection see others move in steps. The browser test is changed
+    to accept that."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "1 second in this game
+  (Recommended)" and "1 second too (Recommended)". RTC is unchanged.
+- Reason, as the chosen options give it: the options' own text above.
+- Code and tests: `apps/grumpy-town/src/match/realtime/town-match-transport.ts`,
+  `packages/tests/grumpy-town/match-transport.test.ts`,
+  `packages/tests/grumpy-town/match-simulation.test.ts`.
+- Source: the maintainer's answers of 2026-12-22 to two question cards of the coordinating session,
+  relayed by it.
 
 ### D1123
 
@@ -6655,6 +6930,29 @@ option texts were the drafted options with their costs. The shortened wording sh
 > Selected: “Independent transport heartbeats (recommended)”
 >
 > Other options: “Rely on WebSocket connection state” / “Reuse the PostgreSQL server lease for transport health”
+
+### D1191
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D711, which adds the row; D191, whose cap evicts the tracks it names.
+- Question: how to repair the volatile inbound sweep, which refused a row the inbound store itself
+  writes. Once a page held more than 256 ordered streams in its volatile lane, the store wrote one row
+  naming the streams it evicted, and the sweep's list of known rows did not name it. Each sweep, one a
+  minute per carrier lane, then failed before it released an envelope: the page kept the envelopes of
+  finished messages until each expired, logged the error, and could send a gap repair request due in
+  that pass a few seconds late. No message was lost, and the state ended one hour after the last
+  eviction or on a reload.
+- Options: its own small pull request (chosen); into #1254 (rejected: "that PR changes no product
+  code"); state it as a limit.
+- Decision: the sweep accepts the exact evicted-tracks key, still refuses a row it does not know, and
+  leaves the row to its own expiry. By the coordinating session, 2026-12-23, under delegation; not the
+  maintainer, who can overturn it.
+- Reason: "The fault is proven at its own level (256 streams pass, 257 fail), no message is lost, so it
+  is not a 1.0 blocker; one line and two tests are smaller than a stated limit."
+- Code and tests: `packages/shared/alm/inbound/admission/evict-terminal-volatile-inbound-messages.ts`,
+  `packages/tests/shared/alm/inbound/evict-terminal-volatile-inbound-messages.test.ts`.
+- Source: the coordinating session's ruling of 2026-12-23, relayed by it.
 
 ### D1124
 
@@ -7251,7 +7549,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1131
 
 - Date: 2026-12-21
-- Status: In force
+- Status: In force; amended by D1138
 - Other entries: amends D1129 (its note on run 50666729901, "why they were not ready is not
   determined", is answered here; and its note that the cause of the relayed cells' failure was
   undetermined gains the `relayed-gap-renewal` finding below, for its reopen condition).
@@ -7279,8 +7577,14 @@ option texts were the drafted options with their costs. The shortened wording sh
   batch held past the renewal at which its claims lapse, about 50 to 55 s after its reservation
   (no renewal carries a lease past the 60 s hold ceiling), sends a claim it already finished
   again, on `main` alike (#1227); this change can widen that, since a send it no longer refuses
-  is then exposed too (not measured). The findings that led to it, read from the run's artifacts
-  and from the code at `7463ca0023`.
+  is then exposed too (not measured). Corrected on 2026-12-22 by #1227: measured, and closed by
+  D1138. In a fake-timer model over the real outbound lane on memory stores (23 scenarios, one
+  run each on the merge base `13d5219701` and on #1220's head `21973e3a26`), batches were no
+  longer with this change, and more sends repeated in a batch over 50 s: a send that reaches its
+  carrier 11 s into a batch then held 70 s went out once before and twice with it, and of 16
+  sends in a batch of 55 to 56 s, 1 to 2 went out twice or more before and 10 to 15 with it;
+  under 50 s nothing repeated on either. The findings that led to it, read from the run's
+  artifacts and from the code at `7463ca0023`.
   Times count from each cell's first command (`buffered-track-drains` 1797794536367,
   `relayed-gap-renewal` 1797794160835, epoch ms), so they run about 0.5 s earlier than D1129's
   figures for the same run.
@@ -7398,6 +7702,95 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; #1221.
 
+### D1155
+
+- Date: 2026-12-22
+- Status: In force
+- Question: as the coordinating session put it on a question card: "How should Grumpy Town's
+  timing-sensitive browser tests run on test machines without a graphics card?"
+- Options, word for word, in the order shown:
+  - "Coarser picture in tests (Recommended)": "The test run draws at a lower resolution; game rules,
+    network and time limits stay the same. Runs on today's machines. The full-quality picture is then
+    not tested for speed there."
+  - "Only with a graphics card": "Keeps the real picture, but today's test machines have no card, so
+    these tests would not guard pull requests until such a machine is set up."
+  - "Longer time limits": "Keeps the real picture on today's machines, but a real slowdown in the game
+    would then be noticed later or not at all."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Coarser picture in tests
+  (Recommended)". The Playwright run builds in Vite mode `coarse-picture`, which sets the picture's
+  scale and nothing else, into `dist-coarse-picture`; deployment builds and publishes `dist`.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `apps/grumpy-town/playwright.config.ts`, `apps/grumpy-town/vite.config.ts`,
+  `apps/grumpy-town/src/practice-scene.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1244.
+
+### D1156
+
+- Date: 2026-12-22
+- Status: In force
+- Question: as the coordinating session put it on a question card: "When a Grumpy Town host loses the
+  connection for a moment, must that same player get the host role back?"
+- Options, word for word, in the order shown:
+  - "Any host, same match (Recommended)": "What matters is that the match continues; either the
+    returning host or another player may run it. No game change, the test is corrected to check that
+    the match goes on."
+  - "Reserve the role longer": "The same host nearly always returns, for example with a 2-second
+    reservation. When the host is really gone, everyone waits that much longer for a new one."
+  - "Make return faster": "Keeps the 0.5-second rule and the test, and speeds up how quickly presence
+    comes back. This is platform work, its effort is not measured, and it may not get below 0.5
+    seconds."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Any host, same match
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `tests/playwright/grumpy-town/online-match.spec.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1244, which measured presence back 0.64 to 1.46 s after a drop.
+
+### D1164
+
+- Date: 2026-12-22
+- Status: In force
+- Question: as the coordinating session put it on a question card: "In Grumpy Town, should other
+  players be able to start a match if the owner leaves before ever starting one?"
+- Options, word for word, in the order shown:
+  - "Keep the rule (Recommended)": "Only an organizer opens a room for the first time. No game change.
+    The guest's message is made clearer: that an organizer must start the first match."
+  - "Let guests start": "If the owner is gone for a while, the next player may start the first match.
+    Changes who may take control of a room, including private ones, so it needs its own design and
+    tests."
+  - "Keep it, change nothing": "Rule and message stay as they are; the test already matches."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Keep the rule
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `apps/grumpy-town/src/match/town-host-policy.ts`,
+  `packages/tests/grumpy-town/town-presence.test.ts`,
+  `tests/playwright/grumpy-town/online-responsiveness.spec.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1244.
+
+### D1188
+
+- Date: 2026-12-23
+- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
+  overturned by the maintainer.
+- Question, as the working session put it to the coordinating session: "One Grumpy Town test checks
+  that other players move smoothly between confirmed game states. It also needs 4 confirmations within
+  1.5 seconds, which this slow test machine sometimes misses although the movement is smooth. What
+  should the test do?"
+- Options, word for word, in the order shown:
+  - "Watch until 4 confirmations (Recommended)": "The smoothness check stays the same. The test no
+    longer checks how fast confirmations come."
+  - "Keep 1.5 seconds": "The test also guards the speed of confirmations, and fails now and then on
+    slow machines: 1 of 5 here."
+- Decision: the coordinating session, 2026-12-23, "decided by me under delegation tonight (not the
+  maintainer's own answer [...])": option 1, with a bound: "fail if 4 confirmations do not come within
+  10 s, and print how long they took, so a stall still turns red and the speed stays visible".
+- Reason, as given: "the smoothness is what the case measures, and movement was smooth (88 of 89
+  frames) in the failed run".
+- Code and tests: `tests/playwright/grumpy-town/online-responsiveness.spec.ts`.
+- Source: the coordinating session's message of 2026-12-23 to the working session; #1244.
+
 ### D1176
 
 - Date: 2026-12-22
@@ -7462,6 +7855,84 @@ option texts were the drafted options with their costs. The shortened wording sh
   `plans/active/alm-tab-signal-upgrade.md`.
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; #1223.
+
+### D1138
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: amends D1117 (rulings 8 to 10, the 60 s hold ceiling and the renewal a row's
+  end refuses, now let only a claim still running lapse; a finished claim is released at that
+  renewal), D1098 (the batch's end still writes one release; a renewal may write one or two before it)
+  and D1131 (its "(not measured)" is measured, and the repeat it names is closed).
+- Question: an AppInbox ruling, so the question, every option and the answer are word for word in
+  [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), in the `rows` of
+  its three stores' entries ("The release of a finished claim at the renewal that would let it
+  lapse (D1138)"). In short: a work-loop batch releases the claims it finished only when the
+  batch ends, so a batch held longer than about 50 s lost the claims it finished early and a
+  later batch, or another server instance, ran them again; what should close it?
+- Options, by their labels: "1a. Release a finished claim at the renewal that would lapse it, at
+  the ceiling and at the row's end (Recommended)"; "1b. The same, at the ceiling only"; "2.
+  Release a finished claim when it finishes"; "3. Exempt finished claims from the lapse"; "4.
+  State it as a limit". The card showed 1a, 1b, 2 and 4; option 3 was in the coordinating
+  session's earlier chat presentations of the question and not on the card.
+- Decision: "1a (Recommended)", the maintainer's own pick on the card, 2026-12-22. As the
+  coordinating session relayed it, this approves the changed frequency of the release write
+  outside AppInbox as disclosed, with the direct-write registry updated only if the check or its
+  rules call for it. As built:
+  - The work loop states a claim's finished outcome to `ALWorkClaimLeases` (`owe`) where it keeps
+    the release for the batch's write; a grouped claim's is stated when its attempt settles. A
+    renewal that would let such a claim lapse writes its release instead, each naming its row as
+    last renewed: the claims past their hold ceiling in one `releaseAll` before the renewal is
+    asked, since their last lease has half a lease left and does not wait for the store's answer,
+    and the claims the store refused in one `releaseAll` after its answer. The batch's end writes
+    the rest in its one write and writes none twice. A claim still running lapses as before. A
+    row this loop reserves again while its release is in flight is counted released, not lost.
+  - The count question the option left open: the store can tell a row's end from a takeover, by a
+    read. A renewal's answer only leaves a row out. For a finished claim it left out, the leases
+    read the row back (`readEntry`): still reserved exactly as last renewed, it was refused for
+    its row's end and is released and counted completed; anything else, it is lost and counted
+    lost, with no write. The diagnostics test the option named is unchanged.
+  - Where the build differs from the first question's words "no new row, caller or path": the
+    write is the same `releaseAll` of the same rows, and its caller is a new function,
+    `ALWorkClaimLeases.releaseLapsing`, which `npm run check:direct-writes` reported unregistered.
+    That was put to the maintainer as a second question the same day, by the coordinating session
+    on a card; the registry rows hold it word for word with its three options ("Approve the caller
+    as built (Recommended)", "Keep the loop as the only release caller", "Withdraw the write").
+    The maintainer's answer: "Approve the caller as built (Recommended)". The registry gained one
+    `downstream-work` caller entry and its review pin for it, beside `ALWorkClaimLeases.renew`; no
+    store's review changed, and `alm-receipt-record` stays `under-review`. The read-back is a
+    read.
+  - Not spelled out by the ruling and built so: a release the store does not answer at a renewal
+    leaves the claims held, is reported, and is written again a tenth of a lease later, each
+    time, until it lands or the batch's end writes it; a grouped claim whose attempt threw is owed the
+    failure outcome its turn gives it; `releaseDurationMs` counts these writes with the reads
+    before them, time two of them share once, and a read that leaves nothing to release not at
+    all. The two releases of one renewal do not wait for each other, and nothing is written when
+    no refused claim is still held.
+  - What stays exposed: a claim still running past the ceiling or its row's end lapses and its
+    row runs again (D1117). The release has the claim's last half lease (5 s) to land: a store
+    that answers it later than that, a renewal tick that comes late (a throttled page, a blocked
+    event loop), or a store that keeps rejecting it lets another owner take the row, and the work
+    repeats. A release written after such a takeover is refused by the store without an answer
+    and the claim is still counted completed. Claims with their own reservation time (expedited,
+    successor and finalization claims) reach their own ceiling, so a long batch can write one
+    release for each such time. At the ceiling no row is read back, and a row taken over between a
+    read-back and its release is refused by the store without an answer; in both the claim is
+    counted completed, as the batch's own release counts it.
+- Reason, as the question gives it: "closes the repeat on every lane and on grouped claims; the
+  60 s ceiling, the lapse of a claim still running, and rulings 9 and 10 stay as ruled."
+- Code and tests: `packages/shared/alm/work/al-work-claim-leases.ts`,
+  `packages/shared/alm/work/read-al-work-leases-held.ts`, `packages/shared/alm/work/al-work-loop.ts`;
+  `packages/tests/shared/alm/work/al-work-claim-lapse-release.test.ts` and
+  `al-work-claim-lapse-release-contract.ts` (memory, IndexedDB, PGlite, PostgreSQL),
+  `packages/tests/shared/alm/outbound/lane/al-outbound-grouped-claim-hold-ceiling.test.ts`,
+  `packages/tests/shared/multicast/rtc-outbound-hold-ceiling-send-once.test.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-hold-ceiling-dispatch-once.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-hold-ceiling-hand-over.test.ts`;
+  `docs/app-inbox-direct-write-registry.md`, `docs/rallar-alm-limits.md`.
+- Source: the maintainer in person, 2026-12-22, by a question card of the coordinating session,
+  relayed by it; #1227, whose body holds the evidence and the three earlier rounds of the
+  question.
 
 ### D1136
 
@@ -7799,6 +8270,82 @@ option texts were the drafted options with their costs. The shortened wording sh
   and a close about 6 s after the cut, where the question says 7 to 9 and about 9.5 s; the limits
   page carries the measured figures.
 
+### D1178
+
+- Date: 2026-12-22
+- Status: In force
+- Question: "Shared document (CRDT) edits in a room are never saved for players who registered their
+  own account. Fix it now, in its own small pull request? In 5 of 5 runs, with no connection
+  trouble, the server refused the edit and sent the page no answer. The server looks the member up
+  by username, while rooms list members by their client id. Your own draft #1181 (Fjordfall) already
+  contains a fix: two lines in the same file, one of them for room documents. But #1181 is a large
+  draft, so main keeps the fault until it merges."
+- Options, word for word, in the order shown:
+  - "Own pull request now (Recommended)": "The same change as in #1181, taken out on its own, with a
+    test that fails first and a check that others cannot edit. #1181 is not touched; identical lines
+    should merge cleanly later."
+  - "Leave it to #1181": "No extra work. Self-registered players' shared edits stay unsaved on main
+    until Fjordfall merges."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Own pull request now
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `apps/api-v1/src/crdt/create-api-crdt-document-authorizer.ts` finds the room
+  member by the session's client id. `apps/api-v1/test/crdt/inbox/crdt-document-authority.test.ts`
+  and the black-box recipe `api-v1-crdt-room-self-registered` failed before the change.
+- Second question, the same day: "The fix for self-registered players' lost shared edits: how much
+  of your draft #1181 should it take? The fault is confirmed on real servers with PostgreSQL.
+  Self-registered players' room edits were stored in 0 of 5 runs, and in 5 of 5 with the first of
+  #1181's two lines. Outsiders and removed members stay refused. You approved taking both lines,
+  but the second one, for shared documents outside a room, isn't safe alone. In 5 of 5 runs, edits
+  to a player's own document were let in and then failed inside the server, with nothing stored.
+  It needs further changes that are only in #1181. One more line there is needed for rooms: when
+  the page has to read a room document over plain HTTP, self-registered members are refused too (5
+  of 5)."
+- Its options, word for word, in the order shown:
+  - "Room edits and room reads (Recommended)": "The first line plus the HTTP read line.
+    Self-registered players can edit and read shared room documents. Documents outside a room stay
+    refused as today, until #1181 merges."
+  - "Room edits only": "The HTTP read stays refused for them. The page tries its live connection
+    first, which works."
+  - "Also outside rooms": "Takes both lines plus another file from #1181. App-wide documents from
+    our own browser code would still be refused until #1181 merges."
+- Second decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Do all
+  necessary changes including if anything is needed from 1181. Do not wait for merge."
+- Reason: not recorded.
+- Code and tests for it: `create-api-crdt-document-authorizer.ts` matches every scope by the
+  session's client id; `create-crdt-mutation-outbox.ts` fans a principal document out to its own
+  principal; `browser-crdt-transport.ts` names the application as an app document's context. All
+  three come from #1181. Its HTTP read line is in the pull request of D1184. The black-box recipe
+  `api-v1-crdt-client-scopes-self-registered` failed before the change.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it.
+
+### D1182
+
+- Date: 2026-12-22
+- Status: In force
+- Question: "When the server refuses a shared-document edit because the player isn't allowed to
+  make it, should the page be told? Today the server stays silent on purpose for this kind of
+  refusal, while other refusals are answered. The edit then stays "pending" in the page with no
+  error (5 of 5 runs). Our own guide says the opposite: "Rejected updates are acknowledged as
+  rejected". That silence is part of why the lost edits went unnoticed. I found no recorded reason
+  for it, and I haven't checked whether an answer could reveal something to an outsider."
+- Options, word for word, in the order shown:
+  - "Design an answer first (Recommended)": "Find out why it is silent and who could receive an
+    answer, and check it reveals nothing to outsiders. Then I ask you again with a tested
+    proposal, in its own pull request. The guide is corrected now."
+  - "Keep it silent": "Only the guide is corrected. An app can't tell a refused edit from a slow
+    one."
+  - "Answer it now": "The page is told "rejected" for every refusal, as the guide says. Built
+    without checking first what it may reveal."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Design an answer
+  first (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `docs/rallar-crdt-guide.md` now says which refusals are answered. The behaviour
+  is unchanged: `compute-crdt-mutation-outcome.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it.
+
 ### D1145
 
 - Date: 2026-12-22
@@ -7887,12 +8434,42 @@ option texts were the drafted options with their costs. The shortened wording sh
   session decided, under the maintainer's delegation, that a principal document's peer sync frames
   go to that principal's own sessions, in the same pull request.
 - Reason, as the chosen option gives it: the option's own text above.
+- What was wrong, written after the server ran the fix (31ea89171, 2026-12-23 04:01 UTC): over the
+  live connection any signed-in account that knew a principal document's owner, type and id could
+  read its stored edits (5 of 5 runs on the code before the change, where HTTP answered 403), a
+  session of another application could read an app document, and a signed-out session whose
+  connection was still open could read its own document. A principal document's peer sync frames,
+  which can carry unsent edits, reached every session in the application (3 of 3 runs). Room
+  documents refused non-members throughout. The runs were on a local server. Shared documents are
+  off for every document type in the default configuration; whether anyone read another account's
+  document on a deployed server was not examined.
 - Code and tests: `apps/api-v1/src/crdt/create-api-crdt-document-read-authorizer.ts` holds the one
   read rule, by client id; `install-rallar-crdt-ws-topics.ts` relays the peer frames;
   `resolve-ws-crdt-principal-target.ts` finds a principal's sockets by session id. The black-box
   recipe is `api-v1-crdt-live-read-access`.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it.
+
+### D1203
+
+- Date: 2026-12-23
+- Status: In force
+- Question: the rule that selects distributed validation on a `main` push, and with it the server's
+  rollout, names the folders `websocket/router` and `websocket/targets`, but no file in them was
+  ever selected. Should that be corrected? (A summary, not a card's own words.)
+- Options: not recorded.
+- Decision: the coordinating session, 2026-12-23, under the maintainer's delegation: "fix exactly
+  that (the two folders move to the isWithin list), red test first with one file of each folder, no
+  other widening." Whether every server change should select a rollout stays open in
+  `plans/backlog.md`.
+- Reason: the two entries were compared with a file's name, which holds no folder. The push of #1261
+  changed both folders and was skipped.
+- Effect, measured on the last 60 commits of `main` at 4d15cfb08: the old rule selects 30, the
+  corrected one 31; the one more is #1261. A selected push updates the hosted server and runs its
+  five recipes.
+- Code and tests: `scripts/hosted-rallar/distributed-validation-risk/distributed-validation-risk.mjs`;
+  `packages/tests/repo/distributed-validation-risk/distributed-validation-risk.test.ts`.
+- Source: a message of the coordinating session, 2026-12-23.
 
 ### D1147
 
@@ -8194,10 +8771,49 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: `packages/shared-web/browser/connection/server-clock/rejoin-after-suspension.ts`,
   `packages/tests/shared-web/connection/rejoin-after-suspension.test.ts`,
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-connection-session-lifecycle.ts`,
-  `apps/ar-eye-hunter-v1/src/arena-ui/arena-disconnection-notice.tsx`,
+  `packages/shared-react/disconnection/tab-disconnection-notice.tsx`,
   `packages/tests/ar-eye-hunter-v1/arena-disconnection.test.ts`,
   `tests/playwright/ar-eye-hunter/disconnected-tab.spec.ts`.
 - Source: the maintainer's answers of 2026-12-22 to two question cards of the coordinating session,
+  relayed by it.
+
+### D1171
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1158 (the same for AR Eye Hunter), D1165 (the way back the platform offers).
+- Question: as the coordinating session put it on a question card: "Relic Hunters has the same fault as
+  AR Eye Hunter: a player who switches to another browser tab for a moment loses their expedition,
+  with no message. Should it be fixed the same way?"
+- Options, word for word, in the order shown:
+  - "Rejoin automatically (Recommended)": "Own small pull request after AR Eye Hunter's is merged,
+    using the same shared part. It also tests when the room's leader switches away. A notice with a
+    button only for a real takeover or a failed return."
+  - "Show a message with a button": "The player is told and rejoins by hand; nothing automatic."
+  - "Not now": "Backlog. Switching tabs keeps losing the expedition."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Rejoin automatically
+  (Recommended)".
+- Worded by the implementing session, not said by the maintainer: a Keeper who returns is still
+  Keeper unless another hunter took over meanwhile; then they return as a hunter. A leave that was
+  running when the page was hidden stays a leave. While the page is disconnected its scene draws no
+  frames: in the headless browser tests a software-rendered frame held the thread for about 250 ms,
+  the clock requests of the reconnect exceeded the 500 ms they are allowed, and no attempt there
+  succeeded. An unfinished expedition is not left for a room chosen while the page returns.
+- The coordinating session added a second fault to the same pull request: a room link opened while a
+  leave is still finishing was dropped. The entry now waits for the leave.
+- It added a third: Begin, Submit Plan and other controls dropped a click while an earlier command was
+  pending. They now wait disabled, and offer nothing until the page has read the game after a
+  connection. A round that runs out meanwhile, or while the page is disconnected, still submits the
+  player's plan afterwards.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `apps/relic-hunters-v1/src/game/relic-hunters-runtime.ts`,
+  `apps/relic-hunters-v1/src/game/scene/neon/relic-scene-lifecycle.ts`,
+  `packages/shared-react/disconnection/tab-disconnection-notice.tsx`,
+  `apps/relic-hunters-v1/tests/relic-tab-return.test.ts`,
+  `apps/relic-hunters-v1/tests/relic-turn-commands.test.ts`,
+  `apps/relic-hunters-v1/tests/relic-room-entry-recovery.test.ts`,
+  `tests/playwright/relic-hunters/full-stack-continuity.spec.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it.
 
 ### D1160

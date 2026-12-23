@@ -89,7 +89,7 @@ export async function createClientMutationTransactionBoundaryFixture(
             actions,
             computedSnapshots
         }),
-        sessionGenerationLifecycle: durable.sessionGenerationLifecycle,
+        wsTickets: durable,
         connectionHolders: durable.connectionHolders,
         holderLeases: LIVE_WS_CONNECTION_HOLDER_LEASES,
         expiryCandidates: durable,
@@ -190,7 +190,8 @@ function createReservedClientContext(
             expiryTs: NEVER_EXPIRE_TS
         },
         status: EntityStatus.RESERVED,
-        dequeueAudit: { attempts: 1 }
+        dequeueAudit: { attempts: 1 },
+        db: { id: '1' }
     };
     return {
         enqueue,
