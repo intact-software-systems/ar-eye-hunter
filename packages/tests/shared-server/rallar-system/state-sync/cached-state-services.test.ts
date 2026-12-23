@@ -140,8 +140,7 @@ describe('cached state services', () => {
             durable,
             cache: {
                 findOrLoadByRef: rejectUnexpectedCacheAccess,
-                observe: rejectUnexpectedCacheAccess,
-                observeCurrent: rejectUnexpectedCacheAccess
+                observe: rejectUnexpectedCacheAccess
             }
         });
 
