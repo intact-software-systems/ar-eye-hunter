@@ -49,7 +49,7 @@ secrets ... a separate follow-up PR").
 
 | Workflow                                               | Where it reads them                                                                          |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| `hetzner-distributed-recipe-runner.yml` (job `run`)    | key and known hosts `:370-378`; host and user `:390-412`, `:526-544`, `:758-792`, `:975-979` |
+| `hetzner-distributed-recipe-runner.yml` (job `run`)    | key and known hosts `:370-378`; host and user `:390-412`, `:526-544`, `:757-791`, `:975-979` |
 | `hetzner-headless-browsers.yml` (job `manage`)         | `:180-213`, `:368-383`                                                                       |
 | `deploy-hetzner-controller.yml` (job `deploy`)         | `:114-129`, `:149-338`                                                                       |
 | `github-free-distributed-recipe.yml` (job `mixed-rtc`) | `:237-253`; its `prepare-hetzner` and `operator` jobs call the runner                        |
@@ -67,7 +67,7 @@ every workflow above that is taught to use it.
 - No workflow sets `RALLAR_CONTROLLER_ROLE`, so every script runs as `api` (`rallar-controller-role.sh:54`).
 - The runner's one SSH session mixes work that belongs on the api host (the rollout `08`, reading
   `/etc/rallar/api-v1.env` at `:583-595`, the journal export `17` at `:694-699`) with worker work (`09` and `10` at
-  `:723-738`, and the `Stop headless browsers` step at `:971-980`). Moving the workers means splitting those steps
+  `:722-737`, and the `Stop headless browsers` step at `:971-980`). Moving the workers means splitting those steps
   over two hosts and copying the scripts and the run environment to the second (`:386-412`, `:522-531`).
 - The control host needs its own rollout at the run's ref, as role `control`, before a worker can start there:
   `09` needs a checkout that holds `apps/rallar-black-box` (`:229-232`), and `08` updates the checkout and runs
