@@ -10937,6 +10937,24 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: none changed. The [limits page](../../rallar-alm-limits.md) states it.
 - Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; #1309, #1311.
 
+### D1253
+
+- Date: 2026-12-23
+- Status: In force. Replaces an answer of the same day, see "Earlier answer".
+- Other entries: none that rules the hand-on order of unordered messages was found. The number is from the live delivery work's range.
+- Question: "You told the live delivery session to repair the mixed order of messages: "yes, fix it, hand on in arrival order". New tests show the repair is bigger than you were told. Do you want to keep that choice? It's about messages sent without asking for an order, when the receiving page is busy. Tested: the order then changes in 20 of 20 runs. In ordinary play it changed for 50 of about 14,700 game messages, and no visible fault was traced to it in the four games. New: with the real database, 8 messages sent at once were mixed up in 20 of 20 runs, although you were told the database keeps the order. A trial repair didn't cover that, and it made new messages wait longer when many others were waiting to be retried."
+- Options, word for word, in the order shown:
+  1. "Promise no order (Recommended)": "The repair is stopped. The documentation says clearly that such messages have no fixed order, and that an app which needs one must ask for it. That already works today. One rare risk stays: if two connection messages for a camera or a call are swapped, the connection can fail. That only happened when it was forced, never in the games."
+  2. "Repair the browser part": "The live delivery session goes on, but must first solve the longer waiting. The order is then usually right, but isn't promised, because the database server can still mix messages sent at the same moment."
+  3. "Repair it everywhere": "As above, plus the database server, so that the order can be promised. The size of that part isn't known yet, and it would need its own design first."
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Promise no order (Recommended)". No criterion's wording changes.
+- Reason, as the chosen option gives it: the option's own text above.
+- Earlier answer: given the same day in the live delivery session, "yes, fix it, hand on in arrival order, continue", to the option "Fix it: hand on in arrival order on every store". It was asked again because the runs after it showed two things that question did not say: a PostgreSQL server mixes messages sent at once (20 of 20 runs), so repairing the page alone does not give the order; and the trial repair had a side effect, a new message was claimed in batch 5 instead of batch 1 beside 40 waiting rows that were not yet due.
+- Evidence: [#1298](https://github.com/intact-software-systems/ar-eye-hunter/issues/1298), item C4, on `main` at `8d866fba7`; run by other sessions, not repeated here.
+- Not verified: which step of the PostgreSQL server changes the order; whether the layers above recover a connection after two swapped descriptions.
+- Code and tests: none changed; the trial repair was not kept. The [limits page](../../rallar-alm-limits.md), the [API reference](../../rallar-api-reference.md#edge-order) and the browser README no longer say "arrival order".
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, word for word in [#1301](https://github.com/intact-software-systems/ar-eye-hunter/issues/1301#issuecomment-8011802028); #1309, #1298.
+
 ### D1242
 
 - Date: 2026-12-23

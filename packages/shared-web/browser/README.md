@@ -594,7 +594,7 @@ Message ownership is concentrated under [`messages/`](./messages/):
     `qos.supersedence` that is not latest-wins with a `supersedenceKey` and no `replacesMsgId`; a
     `qos.durability` other than `volatile`; and the `ws-then-rtc` strategy. After the connect: a `peerId` that is the server's.
   - **Limits.** Both ends must declare the channel: a receiver that did not is given the wrapped payload in
-    arrival order, and a receiver that did drops a message without a stamp. The declaration, and with it
+    no promised order, and a receiver that did drops a message without a stamp. The declaration, and with it
     `onOrderGap`, is per topic and type on a page, for every room; a gap report names its room and its stream, and
     a stream is kept per channel, sender and room, so one stream id in two rooms is two streams. A hole is closed
     by a later message that states it: when the sender sends nothing more, a receiver waits for a missing message until
