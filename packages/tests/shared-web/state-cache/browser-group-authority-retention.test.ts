@@ -498,7 +498,11 @@ describe('browser group authority retention', () => {
         const removed = withCausalRevision(
             {
                 ...withActiveSessions(observed, [observed.activeSessions[1]!]),
-                members: observed.members.map((member) => member.principalId === 'origin' ? { ...member, status: 'removed' as const } : member)
+                members: observed.members.map((member) =>
+                    member.principalId === 'origin'
+                        ? { ...member, status: 'removed' as const, left: null, removed: member.updated, banned: null }
+                        : member
+                )
             },
             2
         );
@@ -557,7 +561,7 @@ describe('browser group authority retention', () => {
         const renewals: boolean[] = [];
         const unsubscribe = onGroupStateSnapshotChange((change) => {
             renewals.push(
-                change.kind === 'updated' && isGroupHeartbeatSnapshotRenewal(change.previous, change.snapshot)
+                change.previous !== undefined && isGroupHeartbeatSnapshotRenewal(change.previous, change.snapshot)
             );
         });
 
