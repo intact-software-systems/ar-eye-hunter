@@ -51,7 +51,7 @@ export function encodeSessionRouteNotice(
     return bytes < MAX_LIVE_WS_NOTICE_BYTES ? Either.ofRight(wire) : Either.ofLeft({ code: 'oversize', bytes });
 }
 
-/** A session route notice on the expected channel; anything else is not one. */
+/** A session route notice on the expected channel; anything else is not one. Its transport has dropped an oversize payload. */
 export function decodeSessionRouteNotice(value: unknown, expectedChannel: string): SessionRouteWireNotice | undefined {
     let wire: JsonWireValue;
     try {
@@ -64,7 +64,7 @@ export function decodeSessionRouteNotice(value: unknown, expectedChannel: string
         return undefined;
     }
     const notice = toSessionRouteNotice(wire);
-    return notice && encodeSessionRouteNotice(notice, expectedChannel).right;
+    return notice && { ...notice, version: 1, channel: expectedChannel };
 }
 
 function toSessionRouteNotice(wire: JsonWireObject): SessionRouteNotice | undefined {

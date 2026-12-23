@@ -74,13 +74,12 @@ describe('session route notices', () => {
             .toEqual([undefined, undefined, undefined, undefined, undefined]);
     });
 
-    it('fits a notice below the 8000 bytes of a PostgreSQL NOTIFY, counted in UTF-8, both ways', () => {
+    it('fits a notice below the 8000 bytes of a PostgreSQL NOTIFY, counted in UTF-8', () => {
         const room = 7_999 - JSON.stringify({ ...CLAIM, sessionId: '', version: 1, channel: 'c' }).length;
         const largest = { ...CLAIM, sessionId: 'x'.repeat(room) };
         const oversize = { ...CLAIM, sessionId: `${'x'.repeat(room - 1)}é` };
 
         expect(decodeSessionRouteNotice(encodeSessionRouteNotice(largest, 'c').right, 'c')).toBeDefined();
         expect(encodeSessionRouteNotice(oversize, 'c').left).toEqual({ code: 'oversize', bytes: 8_000 });
-        expect(decodeSessionRouteNotice({ ...oversize, version: 1, channel: 'c' }, 'c')).toBeUndefined();
     });
 });
