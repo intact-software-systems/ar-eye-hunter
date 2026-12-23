@@ -223,7 +223,7 @@ describe('untouched arena preview', () => {
             fixture.runtime.input.fire = true;
             fixture.frames(2);
             expect(fixture.runtime.shotSeqRef.current).toBeGreaterThan(0);
-            expect(fixture.runtime.simulation.canPublish(fixture.now)).toBe(false);
+            expect(fixture.runtime.simulation.canPublish()).toBe(false);
         }
         finally {
             fixture.dispose();
