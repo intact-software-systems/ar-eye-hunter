@@ -23,6 +23,7 @@ import type {
     RallarServerWsMessage,
     RallarServerWsMessageContext,
     RallarServerWsPayload,
+    RallarServerWsProxyRule,
     RallarServerWsTopicDefinition
 } from '../../websocket/router/rallar-server-ws-router-contracts.ts';
 import {
@@ -57,6 +58,8 @@ type RallarCrdtAcceptedEnvelopeByKind<K extends RallarCrdtServerEnvelopeKind> = 
     RallarCrdtAcceptedEnvelope<K> :
     never;
 
+const PEER_ENVELOPE_KINDS = ['sync-request', 'sync-response', 'catch-up-response'] as const;
+
 export function installRallarCrdtWsTopics(
     ws: RallarCrdtServerWsTopicInstaller,
     options: RallarCrdtServerTopicBridgeOptions = {}
@@ -74,6 +77,7 @@ export function installRallarCrdtWsTopics(
         createRallarCrdtTopicDefinition({ kind: 'catch-up-response', topicScope: 'app', options })
     ];
     definitions.forEach((definition) => ws.defineTopic(definition));
+    PEER_ENVELOPE_KINDS.forEach((kind) => ws.proxy(createPrincipalPeerRelayRule(kind, options)));
 
     const shouldInstallHandlers = options.onAcceptedEnvelope || options.logRepository || options.mutationIngress;
     if (shouldInstallHandlers) {
@@ -139,6 +143,35 @@ function createRallarCrdtTopicDefinition(
                     options: input.options
                 })
             : undefined
+    };
+}
+
+/** A principal document's peer frames go to its principal's sessions; the topic admits them from that principal alone. */
+function createPrincipalPeerRelayRule(
+    kind: typeof PEER_ENVELOPE_KINDS[number],
+    options: RallarCrdtServerTopicBridgeOptions
+): RallarServerWsProxyRule<JsonWireValue> {
+    return {
+        from: { topicId: RALLAR_CRDT_APP_TOPIC_ID, typeId: toTypeId(kind) },
+        authorize: (message, context) =>
+            toAcceptedEnvelope(kind, message, context).envelope.document.scope === 'principal',
+        targets: async (message, context) => {
+            const { envelope, trusted } = toAcceptedEnvelope(kind, message, context);
+            const principalId = await options.readSenderPrincipalId?.(trusted);
+            if (
+                context.authenticatedScope === undefined || principalId === undefined ||
+                principalId !== envelope.document.principalId
+            ) {
+                throw new TypeError('The principal of a relayed CRDT document is not its sender.');
+            }
+            return {
+                mode: 'broadcast',
+                scope: 'principal',
+                principalRef: { ...context.authenticatedScope, principalId },
+                exceptPeerIds: [trusted.senderId]
+            };
+        },
+        suppressDefaultFanout: true
     };
 }
 
@@ -241,7 +274,7 @@ async function authorizeAcceptedEnvelope(input: AuthorizeAcceptedEnvelopeInput):
         return false;
     }
 
-    return await Promise.resolve(
+    const documentAuthorized = await Promise.resolve(
         input.options.authorizeDocument?.({
             kind: input.kind,
             document,
@@ -250,6 +283,14 @@ async function authorizeAcceptedEnvelope(input: AuthorizeAcceptedEnvelopeInput):
             raw: accepted.raw
         }) ?? true
     );
+    if (!documentAuthorized || document.scope !== 'principal' || !isPeerEnvelopeKind(input.kind)) {
+        return documentAuthorized;
+    }
+    return await input.options.readSenderPrincipalId?.(accepted.trusted) === document.principalId;
+}
+
+function isPeerEnvelopeKind(kind: RallarCrdtServerEnvelopeKind): boolean {
+    return PEER_ENVELOPE_KINDS.some((peerKind) => peerKind === kind);
 }
 
 function toAcceptedEnvelope<K extends RallarCrdtServerEnvelopeKind>(

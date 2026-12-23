@@ -1,11 +1,12 @@
 import type { Either } from '@shared/resilience/Either.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import type { DrawingContribution } from '../drawing/drawing-event.ts';
 import { MAX_SHAPES } from '../drawing/ink.ts';
 import type { DrawingInk } from '../drawing/ink.ts';
 
 export namespace WorkshopInput {
-    /** `resend` delivers the edit a draft kept; like an undo, a new stroke may queue behind it. */
+    /** `resend` delivers the edits kept through a lost connection; like an undo, a new stroke may queue behind it. */
     export type ActionKind = 'undo' | 'resend' | 'ready' | 'edit' | 'board';
 
     /** The seat's one pending edit. */
@@ -24,9 +25,14 @@ export namespace WorkshopInput {
     export type Outcome = Either<string, null>;
 
     export interface Dependencies {
-        reserve(strokeId: string): Promise<Outcome>;
-        /** Ink is null when the pointer ended without a shape, so only the reservation is released. */
-        settle(strokeId: string, ink: DrawingInk | null): Promise<Outcome>;
+        /** `queued` names every stroke of this input, this one included: the others wait for their own turn. */
+        reserve(strokeId: string, queued: readonly string[]): Promise<Outcome>;
+        /** The player lifted the pen: the drawing is kept from now on, whatever happens to its reservation. */
+        keep(strokeId: string, ink: DrawingInk): DrawingContribution;
+        /** The strokes kept until the host confirms or refuses them, those of an earlier connection included. */
+        getKeptStrokeIds(): readonly string[];
+        /** Null when the pointer ended without a shape, so only the reservation is released. */
+        settle(strokeId: string, kept: DrawingContribution | null): Promise<Outcome>;
         changed(): void;
         problem(message: string, strokeId: string | undefined): void;
     }
@@ -45,7 +51,7 @@ interface PendingStroke extends WorkshopInput.Stroke {
 }
 
 // Capture pointers immediately, while serializing one seat's reservations and
-// edits. A queued stroke can follow an undo or a resent draft, but Ready waits for every edit.
+// edits. A queued stroke can follow an undo or a resend, but Ready waits for every edit.
 export class WorkshopInput {
     private readonly dependencies: WorkshopInput.Dependencies;
     private readonly strokes = new Map<string, PendingStroke>();
@@ -59,7 +65,7 @@ export class WorkshopInput {
         return this.current;
     }
 
-    /** Drops every stroke and the pending action. */
+    /** Forgets every stroke and the pending action, so none is sent on a later connection; a kept drawing is resent. */
     reset(): void {
         this.clearStrokes();
         this.current = null;
@@ -81,7 +87,7 @@ export class WorkshopInput {
         if (previous && !isStrokeOrdered(previous.kind)) {
             return undefined;
         }
-        if (this.strokes.size >= MAX_SHAPES) {
+        if (new Set([...this.strokes.keys(), ...this.dependencies.getKeptStrokeIds()]).size >= MAX_SHAPES) {
             this.dependencies.problem(
                 MAX_SHAPES + ' shapes are already awaiting confirmation. Wait for one to finish.',
                 undefined
@@ -113,10 +119,11 @@ export class WorkshopInput {
             return;
         }
         pending.ending = ink === null ? 'cancelled' : 'ended';
+        const kept = ink === null ? null : this.dependencies.keep(strokeId, ink);
         try {
             const granted = await pending.granted;
             const settled = granted && this.isTracked(pending)
-                ? await this.dependencies.settle(pending.strokeId, ink)
+                ? await this.dependencies.settle(pending.strokeId, kept)
                 : undefined;
             if (settled?.left !== undefined && this.isTracked(pending)) {
                 this.dependencies.problem(settled.left, pending.strokeId);
@@ -163,7 +170,7 @@ export class WorkshopInput {
         if (!this.isTracked(stroke) || stroke.ending === 'cancelled') {
             return false;
         }
-        const reserved = await this.dependencies.reserve(stroke.strokeId);
+        const reserved = await this.dependencies.reserve(stroke.strokeId, [...this.strokes.keys()]);
         if (reserved.left !== undefined) {
             this.failStroke(stroke, reserved.left);
             return false;
