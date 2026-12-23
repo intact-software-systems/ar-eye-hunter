@@ -8299,3 +8299,38 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared-test/black-box-runner/cluster-proofs/api-v1-auth-logout-cluster-proof.mts`.
 - Source: the maintainer, 2026-12-22, by four question cards of the coordinating session, relayed
   by it; #1234. The id was given by the coordinating session.
+
+### D1196
+
+- Date: 2026-12-23
+- Status: In force
+- Question: how does the ALM conformance lane run its test page? It opened React's development build of the black-box
+  page, which slows down the longer it stays open.
+- Options: not put as a question card. Measured: the development build, the same build with its redraw limited to one
+  in 5 s, and the production build.
+- Decision: the coordinating session, under the maintainer's delegation: the lane runs the production build. For the
+  ALM lane only; every other full-stack suite keeps the development server, which `full-stack-shared-deadline-poll`
+  needs to load source files. Conditions: the build runs in the lane's own job and counts against its time limit; the
+  lane fails when the build is missing or another server holds the page's port; no second, test-only variant of the
+  page; the page is built from the source of the commit under test.
+- Reason: it removes a wait that grows with the page's age, and it costs a third of the processor time. The page keeps
+  every event and redraws at most every 100 ms. At each redraw React's development build compares every changed input,
+  the whole event history among them. Median wait of a `local-outbox` send from stored to first attempt, 5 sends a
+  second over `rtc`, API in memory, 2 cores, two runs each:
+
+  | Page                               | First phase | Second phase   | Third phase       | Processor time a run |
+  | ---------------------------------- | ----------- | -------------- | ----------------- | -------------------- |
+  | Development build                  | 165 / 35 ms | 3,397 / 973 ms | 13,675 / 5,731 ms | 422 / 417 s          |
+  | Development build, redraw each 5 s | 22 / 160 ms | 25 / 21 ms     | 22 / 23 ms        | 183 / 187 s          |
+  | Production build                   | 27 / 22 ms  | 20 / 21 ms     | 21 / 18 ms        | 133 / 139 s          |
+
+- Not shown: that the page causes the lane's red cells. Run alone on a fresh page at 2 cores, the development build
+  failed `relayed-gap-renewal` and `granted-rtc-ordered-relay` in 0 of 4 runs each and `buffered-track-drains` in 1 of
+  4; with the redraw limited none of the three failed in 4 runs.
+- What follows: times and failure rates of the lane from before and after this change do not compare. Waits measured
+  late in the life of this page, in this record or elsewhere, say nothing of a player's page.
+- Code and tests: `apps/rallar-black-box/playwright-full-stack-page-server.ts`,
+  `packages/tests/rallar-black-box/full-stack-page-server.test.ts`; `RALLAR_BLACK_BOX_PAGE_BUILD` in the two
+  `test:rallar:full-stack:*:alm` scripts.
+- Source: the coordinating session, 2026-12-23, on the implementing session's measurements; #1266. The id was given by
+  the coordinating session.
