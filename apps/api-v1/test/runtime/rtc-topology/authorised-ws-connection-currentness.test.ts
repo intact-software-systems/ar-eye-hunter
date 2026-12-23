@@ -8,6 +8,7 @@ import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 import { TestWebSocket } from '../../../../../packages/tests/shared/websocket/test-web-socket.ts';
 import {
     readAuthorisedWsConnectionCurrentness,
+    readAuthorisedWsConnectionGenerationVersion,
     releaseAuthorisedWsCloseFacts,
     rememberAuthorisedWsConnection
 } from '../../../src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
@@ -36,6 +37,31 @@ test('a socket is current only while its session entry names its own connection 
     }
 });
 
+test('the registry keeps the generation version a socket was registered with', () => {
+    const connection = rememberConnection('session-versioned', 'generation-1', 41);
+    const restarted = new ConnectionContext({
+        id: 'session-versioned',
+        socket: connection.socket,
+        generationId: 'generation-1',
+        generationStartedAtEpochMs: 101
+    });
+    const closeFacts = {
+        sessionId: 'session-versioned',
+        generationId: 'generation-1',
+        generationStartedAtEpochMs: 100,
+        disconnectedAtEpochMs: 200,
+        reason: 'test'
+    };
+    try {
+        assert.equal(readAuthorisedWsConnectionGenerationVersion(connection), 41);
+        assert.equal(readAuthorisedWsConnectionGenerationVersion(restarted), undefined);
+    }
+    finally {
+        releaseAuthorisedWsCloseFacts(closeFacts);
+    }
+    assert.equal(readAuthorisedWsConnectionGenerationVersion(connection), undefined);
+});
+
 test('a socket without authorised connection facts is never current', async () => {
     const socket = new TestWebSocket('ws://unregistered');
     socket.open();
@@ -50,7 +76,7 @@ test('a socket without authorised connection facts is never current', async () =
     );
 });
 
-function rememberConnection(sessionId: string, generationId: string): ConnectionContext {
+function rememberConnection(sessionId: string, generationId: string, generationVersion = 1): ConnectionContext {
     const socket = new TestWebSocket('ws://currentness');
     socket.open();
     const facts: ClientAuthorisedWsSessionConnectAppInboxPayload = {
@@ -72,7 +98,7 @@ function rememberConnection(sessionId: string, generationId: string): Connection
         capabilities: [],
         expiresAtEpochMs: 1_800_000_000_000
     };
-    rememberAuthorisedWsConnection(sessionId, generationId, facts);
+    rememberAuthorisedWsConnection(sessionId, generationId, { connection: facts, generationVersion });
     return new ConnectionContext({ id: sessionId, socket, generationId, generationStartedAtEpochMs: 100 });
 }
 

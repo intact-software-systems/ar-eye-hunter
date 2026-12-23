@@ -22,7 +22,6 @@ import { toExpireClientSessionMutationInput } from '@shared-server/rallar-system
 import { toHeartbeatClientSessionMutationInput } from '@shared-server/rallar-system/client-state/mutation/command-input/to-heartbeat-client-session-mutation-input.ts';
 import { toUpsertClientInstanceMutationInput } from '@shared-server/rallar-system/client-state/mutation/command-input/to-upsert-client-instance-mutation-input.ts';
 import { toUpsertClientPrincipalMutationInput } from '@shared-server/rallar-system/client-state/mutation/command-input/to-upsert-client-principal-mutation-input.ts';
-import { toWsSessionLifecycleKey } from '@shared-server/rallar-system/websocket/ws-session-generation-computation.ts';
 import type { RuntimeStateEntryValue } from '@shared-server/runtime-state/runtime-state-json-store.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import type {
@@ -169,6 +168,10 @@ export function expiryCommand(
     return command({ ...input, commandId, requestId: commandId }, 8_000);
 }
 
+/** The ticket of the fixture's authorised connect was issued by inbox row 7; the connect itself is row 9. */
+export const AUTHORISED_CONNECT_TICKET_GENERATION_VERSION = 7;
+const AUTHORISED_CONNECT_INBOX_ROW_NUMBER = 9;
+
 const authorisedConnectSession: IssuedAuthSession = {
     clientId: 'alice',
     username: 'alice',
@@ -211,6 +214,7 @@ function authorisedConnectCommand(
             wsOutboundAdmissionNamespace: TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
             eventId: `event:${requestId}`,
             attemptCount: 1,
+            inboxRowNumber: AUTHORISED_CONNECT_INBOX_ROW_NUMBER,
             expireAtEpochMs: 20_000,
             disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
         },
@@ -226,17 +230,14 @@ export function authorisedConnectOperationInput(): ComputeAuthorisedWsConnectOpe
         input: { ...TEST_SCOPE, clientInstanceId: 'browser', connectedAtEpochMs: 2_000, expiresAtEpochMs: 8_000 }
     });
     const command = authorisedConnectCommand(connection, authSession);
-    const identity = {
-        scope: { kind: 'client', ...TEST_SCOPE, principalId: 'alice', clientInstanceId: 'browser' },
-        sessionId: authSession.sessionId
-    } as const;
     const ticket = {
         ticketDigest: 'alice-ticket-digest',
         accessTokenDigest: 'alice-access-digest',
         sessionId: authSession.sessionId,
         clientId: authSession.clientId,
         issuedAtEpochMs: 1_500,
-        expiresAtEpochMs: 9_000
+        expiresAtEpochMs: 9_000,
+        generationVersion: AUTHORISED_CONNECT_TICKET_GENERATION_VERSION
     };
     const session = {
         clientId: authSession.clientId,
@@ -250,6 +251,7 @@ export function authorisedConnectOperationInput(): ComputeAuthorisedWsConnectOpe
         connection,
         ticketClaim: {
             ticketDigest: ticket.ticketDigest,
+            ticketIssuedAtEpochMs: ticket.issuedAtEpochMs,
             clientId: authSession.clientId,
             sessionId: authSession.sessionId,
             sessionIssuedAtEpochMs: authSession.issuedAtEpochMs,
@@ -262,18 +264,6 @@ export function authorisedConnectOperationInput(): ComputeAuthorisedWsConnectOpe
         },
         command,
         read: emptyRead(command),
-        lifecycleFacts: {
-            ...identity,
-            generationId: connection.generationId,
-            generationStartedAtEpochMs: connection.generationStartedAtEpochMs
-        },
-        lifecycleRead: {
-            identity,
-            key: toWsSessionLifecycleKey(identity),
-            revision: null,
-            persistedExpireAtEpochMs: null,
-            state: null
-        },
         holderId: TEST_WS_CONNECTION_HOLDER_ID,
         holderLease: { holderId: TEST_WS_CONNECTION_HOLDER_ID, state: 'live' },
         holderRead: null,
@@ -363,6 +353,14 @@ export function sessionFrom(computed: ClientMutationComputedAppliedWrite): Clien
     return computed.session.value;
 }
 
+/** The same command as the inbox row a test names; a fixture command is row 1. A greater number is a later row. */
+export function withInboxRowNumber<Command extends ClientMutationCommand>(
+    command: Command,
+    inboxRowNumber: number
+): Command {
+    return { ...command, facts: { ...command.facts, inboxRowNumber } };
+}
+
 function command(
     input: ClientMutationCommandInput,
     nowEpochMs = 1_000
@@ -390,6 +388,7 @@ function command(
             wsOutboundAdmissionNamespace: TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
             eventId: `event:${input.commandId}`,
             attemptCount: 1,
+            inboxRowNumber: 1,
             expireAtEpochMs: 20_000,
             disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
         },

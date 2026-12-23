@@ -63,13 +63,16 @@ export class ArenaTournamentClusterNode {
             })
         });
         const app = new Hono();
+        let upgrades = 0;
         app.get('/:id/:generationId', async (context) => {
+            upgrades += 1;
             await upgradeWebSocket(
                 context,
                 createJsonWebSocketEvents(this.socket, {
                     id: context.req.param('id'),
                     generationId: context.req.param('generationId'),
-                    generationStartedAtEpochMs: Date.now()
+                    generationStartedAtEpochMs: Date.now(),
+                    generationVersion: upgrades
                 }, { serverPeerId: this.id, build: null, nowEpochMs: Date.now })
             );
             return new Response(null, { status: 101 });

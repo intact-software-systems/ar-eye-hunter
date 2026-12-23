@@ -52,9 +52,9 @@ import {
 } from './api-v1-state-write-command-codecs.ts';
 import type { ApiV1StateWriteEvidenceQuery } from './api-v1-state-write-evidence-contracts.ts';
 import type { PublicResultReceiptIdentity } from './api-v1-state-write-group-causal-evidence.ts';
-import { computeRoomAccessEvidenceIdentity, type RoomAccessEvidenceIdentity } from './room-access-effect-evidence.ts';
 import { toAuthoritativeReceiptEvidence } from './api-v1-state-write-receipt-projection.ts';
 import type { AuthoritativeTopologyReceipt, ReceiptEffectIdentityKind } from './api-v1-state-write-result-evidence.ts';
+import { computeRoomAccessEvidenceIdentity, type RoomAccessEvidenceIdentity } from './room-access-effect-evidence.ts';
 
 export interface AuthoritativeReceiptEvidence extends PublicResultReceiptIdentity {
     readonly appInboxResourceId: string;
@@ -215,7 +215,8 @@ async function readMutationReceiptEvidence({
     }
     if (
         commandType === AppInboxType.CLIENT_AUTHORISED_WS_CONNECT ||
-        commandType === AppInboxType.CLIENT_AUTHORISED_WS_DISCONNECT
+        commandType === AppInboxType.CLIENT_AUTHORISED_WS_DISCONNECT ||
+        commandType === AppInboxType.CLIENT_AUTHORISED_WS_CONNECT_ABANDON
     ) {
         return await readAuthorisedWsClientReceipt({ runtime, row, data: command.data, commandType });
     }
@@ -305,17 +306,27 @@ interface ReadAuthorisedWsClientReceiptInput {
     readonly runtime: RuntimeStateRepositoryLike;
     readonly row: InboxCommandRow;
     readonly data: JsonWireValue;
-    readonly commandType: AppInboxType;
+    readonly commandType: keyof typeof AUTHORISED_WS_COMMAND_KEYS;
 }
 
+const DISCONNECT_KEYS = ['connection', 'disconnectedAtEpochMs', 'reason'] as const;
+const TICKET_KEYS = ['ticketDigest', 'ticketIssuedAtEpochMs'] as const;
+const AUTHORISED_WS_COMMAND_KEYS = {
+    [AppInboxType.CLIENT_AUTHORISED_WS_CONNECT]: ['connection', ...TICKET_KEYS, 'holderId'],
+    [AppInboxType.CLIENT_AUTHORISED_WS_DISCONNECT]: DISCONNECT_KEYS,
+    [AppInboxType.CLIENT_AUTHORISED_WS_CONNECT_ABANDON]: [...DISCONNECT_KEYS, ...TICKET_KEYS]
+} as const;
+
+/** An abandon that finds its connect committed writes the generation's ordinary disconnect, under that request id. */
 async function readAuthorisedWsClientReceipt(
     input: ReadAuthorisedWsClientReceiptInput
 ): Promise<PersistedCommandEvidence> {
     const { runtime, row, data, commandType } = input;
-    const connection = commandType === AppInboxType.CLIENT_AUTHORISED_WS_DISCONNECT
-        ? readExactRecord(data, ['connection', 'disconnectedAtEpochMs', 'reason'], 'WS disconnect')
-            .connection
-        : data;
+    const { connection } = readExactRecord(
+        data,
+        AUTHORISED_WS_COMMAND_KEYS[commandType],
+        'authorised WS client command'
+    );
     const payload = readExactRecord(
         connection,
         [
@@ -450,14 +461,18 @@ async function readGroupReceipt(input: ReadGroupReceiptInput): Promise<Persisted
         valid: true,
         commandType,
         commandIds: [command.commandId],
-        ...(command.operation === 'createGroup' || command.operation === 'upsertMember' ? {
-            roomAccessIdentity: computeRoomAccessEvidenceIdentity({
-                commandId: command.commandId,
-                ref: command.aggregateRef,
-                revision: stored.receipt.snapshotVersion,
-                principalId: command.operation === 'createGroup' ? command.input.createdByPrincipalId : command.targetPrincipalId
-            })
-        } : {}),
+        ...(command.operation === 'createGroup' || command.operation === 'upsertMember'
+            ? {
+                roomAccessIdentity: computeRoomAccessEvidenceIdentity({
+                    commandId: command.commandId,
+                    ref: command.aggregateRef,
+                    revision: stored.receipt.snapshotVersion,
+                    principalId: command.operation === 'createGroup'
+                        ? command.input.createdByPrincipalId
+                        : command.targetPrincipalId
+                })
+            }
+            : {}),
         receipt: toAuthoritativeReceiptEvidence(
             row.ri_resource_id,
             stored.receipt,

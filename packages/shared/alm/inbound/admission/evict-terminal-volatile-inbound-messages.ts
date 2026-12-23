@@ -274,7 +274,7 @@ function requireCanonical(canonical: Map<string, HeldCanonical>, key: string, de
 }
 
 function isKnownOtherInboundKey(key: string, namespace: string): boolean {
-    return [
+    return key === `${namespace}:ordering-evicted` || [
         'msg-owner:',
         'live-id:',
         'dedup:',

@@ -1386,7 +1386,8 @@ describe('QueueBoxPubSubBridge', () => {
             payload: entry.resource
         });
 
-        expect(validatedOutboxEntries).toEqual([entry]);
+        // The bridge reports the row the outbox holds, under the number the outbox gave it.
+        expect(validatedOutboxEntries).toEqual([{ ...entry, db: { id: '1' } }]);
         expect(deliveredMessages).toEqual([
             decodePersistedALMessage(entry.resource)
         ]);

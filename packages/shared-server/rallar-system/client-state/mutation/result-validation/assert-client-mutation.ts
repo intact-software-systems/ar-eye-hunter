@@ -1,3 +1,5 @@
+import type { ClientSession } from '@shared/api/client-types.ts';
+
 import { ClientMutationRejectedError } from '../../validation/client-mutation-rejection.ts';
 import type {
     ClientMutationCommand,
@@ -8,6 +10,7 @@ import {
     assertClientMutationCommand,
     assertClientMutationFacts
 } from '../command-validation/assert-client-mutation-command.ts';
+import { isNewerClientSessionGeneration } from '../compute/compute-client-session-connect.ts';
 import { resolveClientMutationAudienceReadScope } from '../resolve-client-mutation-audience-read-scope.ts';
 import { assertClientMutationResult } from './assert-client-mutation-result.ts';
 import { assertClientPersistenceRecords } from './assert-client-persistence.ts';
@@ -121,7 +124,7 @@ function assertEffectfulClientMutation(
         throw new ClientMutationRejectedError('Invalid effectful client mutation');
     }
     assertClientPrincipalGuard(read, computed);
-    assertClientSessionGuard(read, computed);
+    assertClientSessionGuard(command, read, computed);
     assertClientInstanceGuard(read, computed);
 }
 
@@ -150,6 +153,7 @@ function assertClientPrincipalGuard(
 }
 
 function assertClientSessionGuard(
+    command: ClientMutationCommand,
     read: ClientMutationRead,
     computed: Extract<ClientMutationComputed, { outcome: 'write'; }>
 ): void {
@@ -172,14 +176,29 @@ function assertClientSessionGuard(
     ) {
         throw new ClientMutationRejectedError('Client session guard differs');
     }
-    const expectedGenerationVersion = read.session
-        ? read.session.value.generationId === session.generationId
-            ? read.session.value.generationVersion
-            : read.session.value.generationVersion + 1
-        : 1;
-    if (session.generationVersion !== expectedGenerationVersion) {
+    if (!isCausalClientSessionGeneration(command, read.session?.value, session)) {
         throw new ClientMutationRejectedError('Client session generation is not causal');
     }
+}
+
+/**
+ * A written session keeps its stored generation's version; only a connect opens another, and only a newer one. An
+ * HTTP connect's version is its own inbox row number. An authorised WebSocket connect's is its ticket's, which this
+ * mutation-level check does not hold: the connect operation's exact recompute, made with the ticket, proves it.
+ */
+function isCausalClientSessionGeneration(
+    command: ClientMutationCommand,
+    stored: ClientSession | undefined,
+    session: ClientSession
+): boolean {
+    if (stored?.generationId === session.generationId) {
+        return session.generationVersion === stored.generationVersion;
+    }
+    if (stored !== undefined && !isNewerClientSessionGeneration(session.generationVersion, stored)) {
+        return false;
+    }
+    return command.operation === 'connectAuthorisedWsSession' ||
+        (command.operation === 'connectSession' && session.generationVersion === command.facts.inboxRowNumber);
 }
 
 function assertClientInstanceGuard(

@@ -4,7 +4,8 @@ import { type IssuedAuthSession } from '@shared-server/rallar-system/auth/persis
 import {
     requiresClientWrite,
     toClientStateWritten,
-    type ClientStateService
+    type ClientStateService,
+    type ClientStateWritten
 } from '@shared-server/rallar-system/client-state/client-state-service-contracts.ts';
 import {
     timeClientStateMutationCommit,
@@ -23,7 +24,10 @@ import type {
     ClientMutationComputed,
     ClientMutationComputedWrite
 } from '@shared-server/rallar-system/client-state/mutation/client-mutation-contracts.ts';
-import { computeClientMutation } from '@shared-server/rallar-system/client-state/mutation/compute/compute-client-mutation.ts';
+import {
+    computeAuthorisedWsConnectMutation,
+    computeClientMutation
+} from '@shared-server/rallar-system/client-state/mutation/compute/compute-client-mutation.ts';
 import { ClientMutationIdempotencyConflictError } from '@shared-server/rallar-system/client-state/mutation/result-validation/assert-client-mutation.ts';
 import { validateClientMutationAuthorityPolicy } from '@shared-server/rallar-system/client-state/mutation/result-validation/validate-client-mutation-authority-policy.ts';
 import type { RallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
@@ -32,11 +36,12 @@ import type { RuntimeStateOptimisticTransactionalRepositoryLike } from '@shared-
 import { assertClientMutationMatchesRecompute } from '@shared-test/shared-server/assert-client-mutation-matches-recompute.ts';
 import { TestClientStateEventStore } from '@shared-test/shared-server/test-client-state-event-store.ts';
 
+import type { TestInboxRowNumbers } from '../app-inbox/test-support/create-test-inbox-row-numbers.ts';
 import type { ClientStatePhaseTestDriver } from './client-state-test-driver-contracts.ts';
 import {
     createClientStateTestDriverOperations,
-    type ClientStateTestMutationWriter,
-    type ClientStateTestOperationContext
+    type ClientStateTestOperationContext,
+    type TestWsTicket
 } from './client-state-test-operations.ts';
 import {
     captureClientStateTestOutbox,
@@ -60,6 +65,7 @@ interface ClientStateTestWriterInput {
     readonly serviceId: string;
     readonly nowEpochMs: () => number;
     readonly nextSequence: () => number;
+    readonly inboxRowNumbers: TestInboxRowNumbers;
     readonly mutationTiming: ClientStateMutationTiming;
 }
 
@@ -78,6 +84,7 @@ interface ClientStateTestDriverDependencies {
 
 interface ClientStateTestRuntimeRepository extends RuntimeStateOptimisticTransactionalRepositoryLike {
     readonly clientStateEventStore: TestClientStateEventStore;
+    readonly inboxRowNumbers: TestInboxRowNumbers;
 }
 
 export type { ClientStatePhaseTestDriver } from './client-state-test-driver-contracts.ts';
@@ -97,18 +104,22 @@ export function createClientStatePhaseTestDriver(
         timing: options.timing
     });
     let commandSequence = 0;
+    const writeMutation = createClientStateTestMutationWriter({
+        runtimeRepository,
+        eventStore,
+        authSessions: new AuthSessionRepository(runtimeRepository),
+        service,
+        serviceId,
+        nowEpochMs,
+        mutationTiming: { sink: options.timing, serviceId },
+        nextSequence: () => ++commandSequence,
+        inboxRowNumbers: runtimeRepository.inboxRowNumbers
+    });
     const context: ClientStateTestOperationContext = {
         service,
-        writeMutation: createClientStateTestMutationWriter({
-            runtimeRepository,
-            eventStore,
-            authSessions: new AuthSessionRepository(runtimeRepository),
-            service,
-            serviceId,
-            nowEpochMs,
-            mutationTiming: { sink: options.timing, serviceId },
-            nextSequence: () => ++commandSequence
-        }),
+        writeMutation: async (inputFactory) => await writeMutation(inputFactory, null),
+        writeAuthorisedWsConnectMutation: writeMutation,
+        issueTicketGenerationVersion: runtimeRepository.inboxRowNumbers.issueTicketGenerationVersion,
         nextId: () => `test-client-command-${++commandSequence}`
     };
     return createClientStateTestDriverOperations(context);
@@ -124,16 +135,22 @@ export function createClientStateTestDriver(
     );
 }
 
+/** Writes one command; `ticket` is the ticket an authorised WebSocket connect consumes, null for every other command. */
+type ClientStateTestTicketedMutationWriter = (
+    inputFactory: () => ClientMutationCommandInput,
+    ticket: TestWsTicket | null
+) => Promise<ClientStateWritten>;
+
 function createClientStateTestMutationWriter(
     input: ClientStateTestWriterInput
-): ClientStateTestMutationWriter {
+): ClientStateTestTicketedMutationWriter {
     const attemptsByCommandId = new Map<string, number>();
-    return async (inputFactory) => {
+    return async (inputFactory, ticket) => {
         const commandInput = inputFactory();
         const attempt = (attemptsByCommandId.get(commandInput.commandId) ?? 0) + 1;
         attemptsByCommandId.set(commandInput.commandId, attempt);
         try {
-            const computed = await prepareClientStateTestMutation(input, commandInput, attempt);
+            const computed = await prepareClientStateTestMutation(input, { input: commandInput, attempt, ticket });
             if (requiresClientWrite(computed)) {
                 await writeClientStateTestMutation(input, computed);
             }
@@ -156,10 +173,15 @@ function createClientStateTestMutationWriter(
     };
 }
 
+interface ClientStateTestMutationAttempt {
+    readonly input: ClientMutationCommandInput;
+    readonly attempt: number;
+    readonly ticket: TestWsTicket | null;
+}
+
 async function prepareClientStateTestMutation(
     context: ClientStateTestWriterInput,
-    input: ClientMutationCommandInput,
-    attempt: number
+    { input, attempt, ticket }: ClientStateTestMutationAttempt
 ): Promise<ClientMutationComputed> {
     const authority = await toTestAuthority(context.authSessions, input, context.serviceId);
     const command = toClientMutationCommand(
@@ -171,20 +193,25 @@ async function prepareClientStateTestMutation(
             wsOutboundAdmissionNamespace: TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
             eventId: `test-client-event:${input.commandId}:${context.nextSequence()}`,
             attemptCount: attempt,
+            inboxRowNumber: context.inboxRowNumbers.assignRowNumber(input.commandId),
             expireAtEpochMs: TEST_AUTH_EXPIRES_AT_EPOCH_MS,
             disconnectedSessionRetentionMs: SYNTHETIC_CLOCK_DISCONNECTED_SESSION_RETENTION_MS
         },
         authority
     );
     const read = await context.service.read(command);
+    const compute = (): ClientMutationComputed =>
+        ticket === null
+            ? computeClientMutation({ command, read })
+            : computeAuthorisedWsConnectMutation({ command, read, ticket });
     const computed = timeClientStateMutationPhase(
         { timing: context.mutationTiming, command, operation: 'mutation.compute' },
-        () => computeClientMutation({ command, read })
+        compute
     );
     timeClientStateMutationPhase(
         { timing: context.mutationTiming, command, operation: 'mutation.validate' },
         () => {
-            assertClientMutationMatchesRecompute({ command, read, computed });
+            assertClientMutationMatchesRecompute({ command, read, computed }, compute());
             const issue = validateClientMutationAuthorityPolicy(command, read)[0];
             if (issue !== undefined) {
                 throw issue.cause;
