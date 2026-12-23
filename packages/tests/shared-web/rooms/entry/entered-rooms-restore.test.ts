@@ -235,6 +235,60 @@ describe('the rooms a page returns to when its socket is replaced', { timeout: 2
         expect(page.rooms.current()?.group.groupId).toBe('a');
     });
 
+    it.each([
+        { name: 'its presence', refuse: (served: RoomServer) => served.refusePresence('a', true), status: 'failed' },
+        { name: 'the room', refuse: (served: RoomServer) => served.fail('a', 403), status: 'ended' }
+    ])('names no room once the server refuses $name, though the page last saw itself listed there', async ({ refuse, status }) => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        const listed = server.snapshot('a');
+        const statuses: string[] = [];
+        onTestFinished(page.rooms.onPresenceRestore((event) => void statuses.push(event.status)));
+        refuse(server);
+
+        server.dropSocket();
+        seedRoomSnapshots([listed]);
+        server.reopenSocket();
+        await vi.waitFor(() => expect(statuses).toEqual([status]));
+
+        expect(page.rooms.current()).toBeUndefined();
+    });
+
+    it('keeps naming the room when its return fails without the server refusing it', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        const statuses: string[] = [];
+        onTestFinished(page.rooms.onPresenceRestore((event) => void statuses.push(event.status)));
+        server.garble('a');
+
+        server.dropSocket();
+        server.reopenSocket();
+        await vi.waitFor(() => expect(statuses).toEqual(['failed']));
+
+        expect(page.rooms.current()?.group.groupId).toBe('a');
+    });
+
+    it.each([
+        { name: 'joins it', enter: async (page: RallarFacade) => void await page.rooms.join('a', { scope }) },
+        { name: 'accepts an invite to it', enter: async (page: RallarFacade) => void await page.rooms.acceptInvite('a', { scope }) }
+    ])('keeps naming a room that once refused it through the next outage when the player $name again', async ({ enter }) => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        const statuses: string[] = [];
+        onTestFinished(page.rooms.onPresenceRestore((event) => void statuses.push(event.status)));
+        server.refusePresence('a', true);
+        server.dropSocket();
+        server.reopenSocket();
+        await vi.waitFor(() => expect(statuses).toEqual(['failed']));
+        server.refusePresence('a', false);
+
+        await enter(page);
+        expect(page.rooms.current()?.group.groupId).toBe('a');
+        server.dropSocket();
+
+        expect(page.rooms.current()?.group.groupId).toBe('a');
+    });
+
     it('leaves the selected room, not another one that came back first', async () => {
         const page = await openPage(server);
         await page.rooms.join('b', { scope });
@@ -526,6 +580,7 @@ class RoomServer {
     private readonly rooms = new Map<string, ServedRoom>();
     private readonly failures = new Map<string, number>();
     private readonly refusingPresence = new Set<string>();
+    private readonly garbled = new Set<string>();
     private readonly held = new Map<string, Promise<void>>();
     private requests: string[] = [];
 
@@ -552,6 +607,11 @@ class RoomServer {
         else {
             this.refusingPresence.delete(room);
         }
+    }
+
+    /** The room's reads answer with a body the page cannot read. */
+    garble(room: string): void {
+        this.garbled.add(room);
     }
 
     fail(room: string, status: number | undefined): void {
@@ -624,6 +684,9 @@ class RoomServer {
         this.requests.push(`${method} ${id}`);
         if (method === 'GET') {
             await this.held.get(id);
+        }
+        if (method === 'GET' && this.garbled.has(id)) {
+            return new Response('{}');
         }
         const failure = method === 'PUT' && this.refusingPresence.has(id) ? 403 : this.failures.get(id);
         if (failure !== undefined) {

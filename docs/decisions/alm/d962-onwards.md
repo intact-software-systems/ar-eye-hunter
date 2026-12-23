@@ -4303,9 +4303,10 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   active, and the snapshot the page holds lists the player as an active member. Before, the snapshot had
   to list the page's own session, which the server drops with the connection. The page still names no
   other room in its place.
-- A refusal is a refused read of the room (`ended`) or a refused presence write (`failed`, such as a
-  session limit). After `failed` the room stays selected and entered, and is named again once a later
-  return succeeds.
+- A refusal is a refused read of the room (`ended`) or a refused presence write (`failed` with an `ApiHttpError`, such as
+  a session limit). The page then names no room at once, also when its snapshot still lists its presence from before the
+  outage. After a refused write the room stays selected and entered, and is named again once a later return succeeds or the
+  player enters it again. A return that `failed` in the page itself is no refusal, and the room stays named.
 - Limit: a page that hears nothing of the room for 60 s drops its snapshot, and then names no room
   (`BROWSER_STATE_CACHE_TTL_MS`). `rooms.onChange` reports that only with the next change.
 - Result in AR Eye Hunter: the match started over in none of 7 runs where the socket came back into the
@@ -4323,12 +4324,13 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 - The game must read itself again once it is back in its room. Relic Hunters did so only because its room had disappeared.
   A round that ended between the return of the socket and that of the page was then missed: the guest saw the review in 0
   of 3 runs, against 3 of 3 before this change. `subscribeViewRecovery` now also reads when `onPresenceRestore` reports
-  `restored`: 3 of 3.
+  `restored`: 3 of 3. AR Eye Hunter's tournament view reads again then too, shown by a unit test, not in a browser.
 - AR Eye Hunter when the director drops (with #1286, 4 runs each): before, the arena was not ready for 1.1 to 1.7 s and the
   match was gone for 0.4 to 5.3 s; with this change neither happened, and no extra director request was made.
 - Code and tests: `rooms/room-state-store.ts`, `rooms/entry/entered-room-restore.ts` and `api/subscribe-view-recovery.ts`
   in `packages/shared-web/browser`; `room-state-store-current-room.test.ts`, `entry/entered-rooms-restore.test.ts`,
-  `api/subscribe-view-recovery.test.ts` and `relic-hunters/use-relic-hunters-auth-lifecycle.test.ts`.
+  `api/subscribe-view-recovery.test.ts`, `relic-hunters/use-relic-hunters-auth-lifecycle.test.ts` and
+  `ar-eye-hunter-v1/arena-tournament-client.test.ts`.
 - Source: the coordinating session's message of 2026-12-23 04:04 UTC. The browser figures are in the
   pull request.
 

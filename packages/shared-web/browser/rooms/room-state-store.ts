@@ -97,13 +97,15 @@ export class RoomStateStore implements RallarRoomStateStorePort {
     });
     private readonly input: RoomStateStore.Input;
     private readonly entered: EnteredRooms;
+    /** Rooms the page is out of until it enters or returns to them, whatever presence an old snapshot still lists. */
+    private readonly lost: EnteredRooms;
     private selection: { session: string; room: GroupRef; } | undefined;
     private clearedSelectionSession: string | undefined;
-    private refusedReturn: GroupRef | undefined;
 
     constructor(input: RoomStateStore.Input) {
         this.input = input;
         this.entered = new EnteredRooms(input.readSession);
+        this.lost = new EnteredRooms(input.readSession);
     }
 
     state(): RallarRoomState {
@@ -161,6 +163,7 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         if (
             currentRoomSnapshot &&
             isGroupActive(currentRoomSnapshot) &&
+            !this.isLost(currentRoomSnapshot.group) &&
             (isSessionInGroup(currentRoomSnapshot, session.sessionId) ||
                 this.isReturningTo(currentRoomSnapshot, session))
         ) {
@@ -245,7 +248,6 @@ export class RoomStateStore implements RallarRoomStateStorePort {
     private isReturningTo(snapshot: GroupSnapshot, session: AuthSession): boolean {
         const returningRoom = this.returningRoom();
         return returningRoom !== undefined && isSameGroupRef(snapshot.group, returningRoom) &&
-            !(this.refusedReturn && isSameGroupRef(this.refusedReturn, returningRoom)) &&
             isActiveMember(snapshot, session);
     }
 
@@ -253,16 +255,25 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         return this.entered.list();
     }
 
+    private isLost(room: GroupRef): boolean {
+        return this.lost.list().some((lost) => isSameGroupRef(lost, room));
+    }
+
     private isEntered(room: GroupRef): boolean {
         return this.entered.list().some((entered) => isSameGroupRef(entered, room));
     }
 
     enterRoom(room: GroupRef): void {
+        this.lost.leave(room);
         this.entered.enter(room);
     }
 
     departRoom(room: GroupRef): boolean {
-        return this.entered.leave(room) && this.isSelection(room);
+        const departed = this.entered.leave(room);
+        if (departed) {
+            this.lost.enter(room);
+        }
+        return departed && this.isSelection(room);
     }
 
     departEveryRoom(): boolean {
@@ -270,11 +281,8 @@ export class RoomStateStore implements RallarRoomStateStorePort {
     }
 
     refuseReturn(room: GroupRef): boolean {
-        const selected = this.isSelection(room);
-        if (selected) {
-            this.refusedReturn = room;
-        }
-        return selected;
+        this.lost.enter(room);
+        return this.isSelection(room);
     }
 
     private isSelection(room: GroupRef): boolean {
@@ -287,15 +295,12 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         this.selection = session &&
             { session: toAuthSessionKey(session), room: { applicationId, workspaceId, groupId } };
         this.clearedSelectionSession = undefined;
-        this.refusedReturn = undefined;
-        this.entered.enter(snapshot.group);
+        this.enterRoom(snapshot.group);
         this.input.runtime.setCurrentRoom(snapshot);
     }
 
     resumeSelection(restored: GroupSnapshot): void {
-        if (this.refusedReturn && isSameGroupRef(this.refusedReturn, restored.group)) {
-            this.refusedReturn = undefined;
-        }
+        this.lost.leave(restored.group);
         const session = this.input.readSession();
         if (
             session && this.selection?.session === toAuthSessionKey(session) && !this.clearedSelectionSession &&
@@ -350,10 +355,11 @@ export class RoomStateStore implements RallarRoomStateStorePort {
 
     private findFirstGroupSnapshotRefForSession(sessionId: string): GroupRef | undefined {
         const fromRepository = this.input.stateCache.findFirstGroupRefForSession(sessionId);
-        if (fromRepository && this.isInDefaultScope(fromRepository)) {
+        if (fromRepository && this.isInDefaultScope(fromRepository) && !this.isLost(fromRepository)) {
             return fromRepository;
         }
         return this.readGroupSnapshots().find((snapshot) =>
+            !this.isLost(snapshot.group) &&
             snapshot.activeSessions.some((activeSession) => activeSession.sessionId === sessionId)
         )?.group;
     }

@@ -20,6 +20,10 @@ export namespace SubscribeViewRecovery {
         readonly ws: Pick<RallarWsFacade, 'onLifecycle'>;
         session(): AuthSession | undefined;
     }
+    export interface RoomBrowser extends Browser {
+        readonly rooms: Pick<BrowserRallarRooms, 'onPresenceRestore'>;
+    }
+
     export interface Input {
         /** Supply the socket when this subscriber owns connection recovery. */
         readonly browser: Pick<Browser, 'messages' | 'session'> & Partial<Pick<Browser, 'ws'>>;
