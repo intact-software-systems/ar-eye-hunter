@@ -1578,3 +1578,6 @@ and it has no status list.
   expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
   was not traced. A repair keeps the row's existing end on a rewrite, and starts
   with a red test.
+- Relic Hunters: after a short connection loss (2 s measured, 12 of 12 runs, before and after #1265) the page shows
+  "No Expedition" for 0.2 to 0.4 s before the game is back. It should keep showing the last game while it returns.
+  Cause not looked for.
