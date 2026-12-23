@@ -256,6 +256,8 @@ and it has no status list.
 - An RTC `receiver` or `leader` resend does not reach a session a newer layout
   places two hops below a relay, under a child that already confirmed: the relay
   passes it to nobody, and the receipt ends `receipt-exhausted` (#1245, D1161).
+  Ruled a stated limit for 1.0; D1215 keeps two measured shapes of a fix and what
+  the 60 s sweep below adds to it.
 - A resend that reaches a relay after the volatile lane's 60 s sweep released
   the message's envelope is passed to no session a newer layout placed below the
   relay (#1245, D1161; found, not ruled).

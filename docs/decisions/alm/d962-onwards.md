@@ -5956,7 +5956,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1175
 
 - Date: 2026-12-22
-- Status: In force
+- Status: In force; confirmed by D1215
 - Other entries: confirms D1161, put again with its figures corrected.
 - Question: "I gave you a wrong figure when you chose "Fix the relay now" for late joiners. What
   should happen with the case that fix leaves out? The case left out is the "two-step" one: a player
@@ -5981,6 +5981,55 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/shared/multicast/rtc-relay-late-placed-child-receiver-repair.test.ts`.
 - Source: the maintainer in person, 2026-12-22, by a question card of the coordinating session,
   relayed by it; #1245.
+
+### D1215
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: confirms D1175, whose design it rules on. D686 stays unchanged.
+- Question: "In larger groups, players pass messages on to each other. If a player joins late or moves
+  to a new place two steps down that chain, they can miss a message. In the test, that was 10 of 5,879
+  messages (0.17%). Over plain rtc the sender is told. With the WebSocket fallback nothing was lost;
+  those messages arrived 8 to 9.6 seconds late. What should happen for 1.0?"
+- Options:
+  - "State it as a limit (Recommended)": "Nothing is built. The loss is small, the sender knows about
+    it, and the fallback delivers. It goes on the page of known limits."
+  - "A: send again to the next player": "The relay sends the message again to a neighbour that already
+    confirmed it, so it gets passed on. In the test 3 of 5,861 were still lost; the test was too small
+    to prove the gain. Changes the earlier decision D686. No extra traffic seen."
+  - "B: replay to newly placed players": "Each relay keeps the last 10 seconds and sends them to
+    players newly placed below it. In the test 3 of 5,974 were still lost; also not proven. About 6%
+    more confirmation messages. D686 stays."
+  - "A or B, plus the cleanup fix": "Also closes a second gap that caused most of the remaining losses:
+    relays forget messages after 60 seconds. Probably the most complete option, but not measured.
+    Copies are kept about 60 seconds longer."
+- Decision: "State it as a limit (Recommended)". No product code; the entry on the limits page is a
+  stated limit for 1.0.
+- Reason, as the chosen option gives it: "The loss is small, the sender knows about it, and the
+  fallback delivers."
+- Not covered by the answer: D1126's limits 3 and 4; an origin's resend after a
+  relay's 60 s sweep released its copy; and the two rarer placements on the limits page (a member that
+  lost its first copy and moves below a former sibling, and a relay without a row under another new
+  parent).
+- What was measured, for whoever takes it up again: 24 browser runs of 90 s, 8 for each arm, 7
+  pages, a join or leave about every 6.5 s, in-memory API, nothing injected. Counts are
+  message-and-recipient pairs. Plain `rtc`, two-step misses: 10 of 5,879 today, 3 of 5,861 with A, 3
+  of 5,974 with B; the chance of such a drop with no real effect is 0.09 and 0.11 (one-sided), so
+  neither gain is shown. Late over WS on the fallback: 11, 4 and 2; lost there: none. Pairs whose
+  member or sender left around the send, about 30 %, are left out by one rule for all arms; joins
+  are not.
+  - A resends to a confirmed child whose subtree holds an unconfirmed recipient: inbound duplicate
+    admission, the RTC multicast manager and the outbound end guard. It needs D686 amended.
+  - B keeps received messages for 10 s in the RTC receive service and admits one again when the layout
+    places a member below the relay. It must check the copy's publication proof.
+  - The sweep was behind 2 of the 3 misses left with A and 2 of the 3 with B. A sweep fix needs a clock
+    in `evict-terminal-volatile-inbound-messages.ts` and an arrival time on the stored row; it was not
+    built.
+  - Neither shape, nor the sweep fix, writes to the server's database.
+- Code and tests: none of its own; the case stays pinned in
+  `packages/tests/shared/multicast/rtc-relay-late-placed-child-receiver-repair.test.ts`.
+- Source: the maintainer in person, 2026-12-23, by a question card of the coordinating session, relayed
+  by it; #1267, whose description holds the full figures.
 
 ### D1119
 

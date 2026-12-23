@@ -163,14 +163,13 @@ repeated. No fix's cost is measured, except where the row says so.
 - Added to the limits page by #1243 and not ruled: after a connection loss a hop-ordered `ws` track can lose almost
   everything sent meanwhile (42 of 45 unreceipted sends at a 2 s outage, 93 of 93 at 18 s; #1243's runs, read here); its
   entry gives the server's track rate as the reason. #1255 removes part of it. It needs the maintainer's ruling (D1157).
-- D1126's four, all run end to end (#1245). Limits 1 and 2: "Fix the relay now (Recommended)" (D1161), closed when #1245
-  merges. Limits 3 and 4: run, unchanged by the fix, and named by no question since, so not ruled.
+- D1126's four, all run end to end (#1245). Limits 1 and 2: "Fix the relay now (Recommended)" (D1161), closed by #1245. Limits 3 and 4: run, unchanged by the fix, and named by no question since, so not ruled.
 - New from those runs, under the same rule (D1157). The two-step case, a member placed below a relay's child that already
-  confirmed: "Design and size it first (Recommended)" (D1175), then ruled. Found and not ruled, by #1245's own words: a
+  confirmed: "Design and size it first (Recommended)" (D1175), then, on its measured design, "State it as a limit
+  (Recommended)" (D1215). Found and not ruled, by #1245's own words: a
   resend after the volatile lane's 60 s sweep, and a member that lost its first copy and moves below a former sibling.
   A relay without a row whose new parent is not the peer it had the message from is pinned there, with no ruling named.
-  These three, D1126's limits 3 and 4 and the two-step case go to the maintainer on one card, once the two-step case has
-  its design's figures.
+  These three and D1126's limits 3 and 4 were not on D1215's card and are still to be ruled.
 
 **Three rows added under criterion 2 on 2026-12-22, all open.** Each is ruled and built on its own pull
 request, read on 2026-12-23, and none is on `main`.
