@@ -7102,8 +7102,9 @@ components:
       type: object
       description: >-
         The receipts the WS server's receipt aggregation lost in this process since it started, counted in its memory
-        whether or not a receipt observer is wired. None is retried by the path that counted it; only a `failedEnds`
-        receipt can still end, by a later `end`.
+        whether or not a receipt observer is wired. The aggregation retries none of them. A failed `end`, `open` or
+        count can still be made good later: by a later `end`, by a copy its sender sends again, or by the retry of the
+        row that asked for the count.
       required:
         - droppedCounts
         - expiredOpenReceipts
@@ -7111,6 +7112,8 @@ components:
         - absentEndedHeads
         - abandonedEndedReceipts
         - failedEnds
+        - failedOpens
+        - failedCounts
       properties:
         droppedCounts:
           type: integer
@@ -7161,6 +7164,23 @@ components:
             receipt: a re-sent copy or ACK that reads the set complete, the repair planning at a retry window, or the
             deadline work. It includes an `end` a work row started, which that row's retry may repeat, so one receipt
             can be counted more than once.
+        failedOpens:
+          type: integer
+          minimum: 0
+          description: >-
+            `open` calls of the receipt record that the receipt aggregation made and that failed, one per call, from
+            every caller in this process; the failure still reaches the caller. An `open` that answers `conflict`, and
+            an opening the record refuses, are not counted. A copy the sender sends again opens the receipt when it
+            can; until then no terminal receipt can be made for that message. It can over-count: an `open` that fails
+            after its commit is counted.
+        failedCounts:
+          type: integer
+          minimum: 0
+          description: >-
+            Confirmation counts that failed, one per attempt, from every caller in this process; the failure still
+            reaches the caller. An attempt the record answered `conflict` is in `droppedCounts` instead. Unless a later
+            attempt writes that recipient, the receipt can end `timed-out` without it. It can over-count: a count that
+            fails after its commit is counted, and one recipient can be counted more than once.
 
     AdminOperationsAlmCapacityCounts:
       type: object

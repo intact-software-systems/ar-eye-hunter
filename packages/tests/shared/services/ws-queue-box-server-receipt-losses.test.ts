@@ -44,7 +44,9 @@ const NO_LOSSES: AdminOperationsAlmReceiptLosses = {
     unstoredTerminalReceipts: 0,
     absentEndedHeads: 0,
     abandonedEndedReceipts: 0,
-    failedEnds: 0
+    failedEnds: 0,
+    failedOpens: 0,
+    failedCounts: 0
 };
 const STORAGE_UNAVAILABLE: ALDeliveryAdmissionVerdict = {
     kind: 'storage-unavailable',
@@ -144,7 +146,7 @@ function createLossFixture(): LossFixture {
         qosProvider: undefined,
         queueEngine: engine,
         recordStores,
-        readIngressAdmission: async () => undefined,
+        readIngressAdmission: async (msgId) => msgId === CLIENT_REF.msgId ? { recipientPeerIds: ['b', 'c'], authenticatedScope: ROOM } : undefined,
         enqueueOutbox: async (message) => {
             enqueued.push(message);
             const verdict = outboxAnswers.shift() ?? writeOutboxRow(outboxRows, message);
@@ -220,13 +222,7 @@ describe('WS server receipt losses: a dropped count is counted, with no receipt 
         await openClientReceipt(fixture);
         fixture.losingWrites.remaining = 1;
 
-        await fixture.aggregation.acceptControlMessage(toWsQueueBoxServerOutsideAudienceAck({
-            message: clientRoomMessage(1_000),
-            recipientPeerId: 'c',
-            serverPeerId: SERVER,
-            controlId: 'not-sent-c',
-            nowMs: fixture.clock.nowMs
-        }));
+        await fixture.aggregation.acceptControlMessage(notSentRecord('c'));
 
         expect(fixture.losses.getCounts()).toEqual({ ...NO_LOSSES, droppedCounts: 1 });
         expect((await fixture.record.read(CLIENT_REF)).right?.tally.outsideAudienceRecipientPeerIds).toEqual([]);
@@ -234,11 +230,7 @@ describe('WS server receipt losses: a dropped count is counted, with no receipt 
 
     it('counts a repair window\'s outside confirmation whose count the record drops', async () => {
         const fixture = createLossFixture();
-        const opened = await fixture.aggregation.writeOwnReceiptOpening({
-            message: serverPublication(1_000),
-            pending: pendingPublicationRow(1_000)
-        });
-        expect(opened?.head.phase).toBe('open');
+        await openOwnReceipt(fixture);
         fixture.losingWrites.remaining = 1;
 
         await fixture.aggregation.writeRepairView(serverPublication(1_000));
@@ -290,6 +282,97 @@ describe('WS server receipt losses: an end that fails is counted, and still fail
     });
 });
 
+describe('WS server receipt losses: an open that fails is counted, and still fails its caller', () => {
+    it.each(
+        [
+            { name: 'an admitted message', acceptance: { kind: 'admitted' } },
+            { name: 'a copy sent again that finds no head', acceptance: { kind: 'duplicate', cause: 'dedup-row' } }
+        ] as const
+    )('counts the open of $name when the open\'s write fails', async ({ acceptance }) => {
+        const fixture = createLossFixture();
+        Object.assign(fixture.rejectedWrite, { afterWrites: 0, error: new Error('The store lost its connection') });
+
+        const opened = fixture.aggregation.writeAdmittedReceipt(clientAdmission(acceptance));
+
+        await expect(opened).rejects.toThrow('The store lost its connection');
+        expect(fixture.losses.getCounts()).toEqual({ ...NO_LOSSES, failedOpens: 1 });
+        expect((await fixture.record.read(CLIENT_REF)).left).toEqual({ kind: 'head-absent' });
+        expect(fixture.enqueued).toEqual([]);
+    });
+
+    it('counts nothing for an open that loses to another open', async () => {
+        const fixture = createLossFixture();
+        fixture.losingWrites.remaining = 1;
+
+        await fixture.aggregation.writeAdmittedReceipt(clientAdmission({ kind: 'admitted' }));
+
+        expect(fixture.losingWrites.remaining).toBe(0);
+        expect(fixture.losses.getCounts()).toEqual(NO_LOSSES);
+    });
+});
+
+/** One count whose write rejects: what opens its head, if anything, and how the count is asked for. */
+interface FailedCountCase {
+    readonly name: string;
+    readonly prepare: (fixture: LossFixture) => Promise<void>;
+    /** The record's writes that run before the one that fails. */
+    readonly afterWrites: number;
+    readonly count: (
+        fixture: LossFixture
+    ) => ReturnType<WsQueueBoxServerReceiptAggregation['acceptControlMessage' | 'writeRepairView']>;
+}
+
+const FAILED_COUNT_CASES: readonly FailedCountCase[] = [
+    {
+        name: 'a session\'s ACK',
+        prepare: openClientReceipt,
+        afterWrites: 0,
+        count: async ({ aggregation }) => await aggregation.acceptControlMessage(sessionAckControl(clientAck('b')))
+    },
+    {
+        name: 'the server\'s own not-sent record',
+        prepare: openClientReceipt,
+        afterWrites: 0,
+        count: async ({ aggregation }) => await aggregation.acceptControlMessage(notSentRecord('c'))
+    },
+    {
+        name: 'the server\'s own not-sent record that arrives before the head',
+        prepare: async () => {},
+        afterWrites: 1,
+        count: async ({ aggregation }) => await aggregation.acceptControlMessage(notSentRecord('c'))
+    },
+    {
+        name: 'an outside-audience NACK that finds its head',
+        prepare: openOwnReceipt,
+        afterWrites: 0,
+        count: async ({ aggregation }) => await aggregation.acceptControlMessage(outsideAudienceNack('c'))
+    },
+    {
+        name: 'an outside-audience NACK that arrives before the head',
+        prepare: async () => {},
+        afterWrites: 1,
+        count: async ({ aggregation }) => await aggregation.acceptControlMessage(outsideAudienceNack('c'))
+    },
+    {
+        name: 'a repair window\'s outside confirmation',
+        prepare: openOwnReceipt,
+        afterWrites: 0,
+        count: async ({ aggregation }) => await aggregation.writeRepairView(serverPublication(1_000))
+    }
+];
+
+describe('WS server receipt losses: a count that fails is counted, and still fails its caller', () => {
+    it.each(FAILED_COUNT_CASES)('counts $name when the count\'s write fails', async ({ prepare, afterWrites, count }) => {
+        const fixture = createLossFixture();
+        await prepare(fixture);
+        Object.assign(fixture.rejectedWrite, { afterWrites, error: new Error('The store lost its connection') });
+
+        await expect(count(fixture)).rejects.toThrow('The store lost its connection');
+
+        expect(fixture.losses.getCounts()).toEqual({ ...NO_LOSSES, failedCounts: 1 });
+    });
+});
+
 describe('WS server receipt losses: a receipt whose head expired open is counted', () => {
     it.each([
         { name: 'its end', losingWrites: 0 },
@@ -327,9 +410,7 @@ interface EndedHeadCase {
     readonly name: string;
     readonly drive: (fixture: LossFixture) => Promise<void>;
     /** Undefined when the outbox stores the terminal receipt. */
-    readonly loss:
-        | Exclude<keyof AdminOperationsAlmReceiptLosses, 'droppedCounts' | 'expiredOpenReceipts' | 'failedEnds'>
-        | undefined;
+    readonly loss: 'unstoredTerminalReceipts' | 'absentEndedHeads' | 'abandonedEndedReceipts' | undefined;
     /** Whether the server's own pending row takes the terminal receipt. */
     readonly settlesServerRow: boolean;
 }
@@ -424,14 +505,39 @@ describe('WS server receipt losses: an ended head yields one terminal receipt ro
 });
 
 async function openClientReceipt(fixture: LossFixture): Promise<void> {
-    await fixture.aggregation.writeAdmittedReceipt({
+    await fixture.aggregation.writeAdmittedReceipt(clientAdmission({ kind: 'admitted' }));
+    expect((await fixture.record.read(CLIENT_REF)).right?.head.phase).toBe('open');
+}
+
+function clientAdmission(
+    acceptance: WsQueueBoxServerReceiptAggregation.AdmittedMessage['acceptance']
+): WsQueueBoxServerReceiptAggregation.AdmittedMessage {
+    return {
         message: clientRoomMessage(1_000),
         originPeerId: 'a',
         roomAudience: { recipientPeerIds: ['a', 'b', 'c'], snapshotVersion: 7 },
-        acceptance: { kind: 'admitted' },
+        acceptance,
         neverSentRecipientPeerIds: []
+    };
+}
+
+async function openOwnReceipt(fixture: LossFixture): Promise<void> {
+    const opened = await fixture.aggregation.writeOwnReceiptOpening({
+        message: serverPublication(1_000),
+        pending: pendingPublicationRow(1_000)
     });
-    expect((await fixture.record.read(CLIENT_REF)).right?.head.phase).toBe('open');
+    expect(opened?.head.phase).toBe('open');
+}
+
+/** The control the server makes of a recipient it did not send the client's message to. */
+function notSentRecord(recipientPeerId: string): ALMessage {
+    return toWsQueueBoxServerOutsideAudienceAck({
+        message: clientRoomMessage(1_000),
+        recipientPeerId,
+        serverPeerId: SERVER,
+        controlId: `not-sent-${recipientPeerId}`,
+        nowMs: 1_000
+    });
 }
 
 /** Drives the record's worker as its own tests do: `runOnce` starts a batch it does not wait for. */

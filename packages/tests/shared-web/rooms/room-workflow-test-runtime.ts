@@ -1,6 +1,7 @@
 import { afterEach, onTestFinished, vi } from 'vitest';
 
 import type { BrowserConnectedMiddleware } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
+import type { BrowserServerClockSession } from '@shared-web/browser/connection/server-clock/browser-server-clock-session.ts';
 import type * as RoomGroupStateMutationWorkflowsModule from '@shared-web/browser/rooms/room-group-state-mutation-workflows.ts';
 import type * as RoomGroupStateWorkflowsModule from '@shared-web/browser/rooms/room-group-state-workflows.ts';
 import type * as RoomMembershipGroupStateWorkflowsModule from '@shared-web/browser/rooms/room-membership-group-state-workflows.ts';
@@ -39,6 +40,8 @@ const roomWorkflowMocks = await vi.hoisted(async () => {
 
     return {
         operationLog,
+        /** The clock of each connect, oldest first; closing the last ends the page's connection. */
+        serverClocks: new Array<BrowserServerClockSession.Port>(),
         cacheListeners: new Set<StateCacheChangeListener>(),
         session: context.session,
         context,
@@ -77,12 +80,11 @@ vi.mock(import('@shared-web/browser/composition/create-default-publication-key-s
 
 const { createInitialiseMiddlewareDouble } = await vi.hoisted(async () => await import('../connection/create-initialise-middleware-double.ts'));
 vi.mock(import('@shared-web/browser/connection/initialise-browser-middleware.ts'), () => ({
-    initialiseMiddleware: createInitialiseMiddlewareDouble(async (): Promise<BrowserConnectedMiddleware> => ({
-        middleware: roomWorkflowMocks.context.middleware,
-        rtcCaptureReceipt,
-        serverClock: createDefaultBrowserServerClockFixture(),
-        checkpoints: []
-    }))
+    initialiseMiddleware: createInitialiseMiddlewareDouble(async (): Promise<BrowserConnectedMiddleware> => {
+        const serverClock = createDefaultBrowserServerClockFixture();
+        roomWorkflowMocks.serverClocks.push(serverClock);
+        return { middleware: roomWorkflowMocks.context.middleware, rtcCaptureReceipt, serverClock, checkpoints: [] };
+    })
 }));
 
 vi.mock(import('@shared-web/browser/rooms/room-group-state-workflows.ts'), async (importOriginal) => ({
@@ -176,6 +178,7 @@ export function resetRoomWorkflowTestRuntime(): void {
     vi.clearAllMocks();
     vi.useRealTimers();
     roomWorkflowMocks.operationLog.length = 0;
+    roomWorkflowMocks.serverClocks.length = 0;
     configureGroupStateSnapshotRepository({ ttlMs: 60_000 });
     roomWorkflowMocks.cacheListeners.clear();
     roomWorkflowMocks.readSession.mockReturnValue(roomWorkflowMocks.session);

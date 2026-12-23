@@ -7,6 +7,7 @@ import type { Timers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 
 import type { BrowserServerClock } from './browser-server-clock.ts';
+import { listenForPageSuspension } from './listen-for-page-suspension.ts';
 
 export namespace BrowserServerClockSession {
     /** The acquired clock lifetime handed to transport and message consumers. */
@@ -114,7 +115,11 @@ export class BrowserServerClockSession {
         if (this.signal.aborted || this.#stopRefresh !== undefined) {
             return this.readWindow();
         }
-        this.#listenForSuspension();
+        listenForPageSuspension(
+            this.#input.page,
+            () => void this.close(new Error('Browser page suspension invalidated its server clock.')),
+            { signal: this.signal }
+        );
         if (this.#input.page.document?.visibilityState === 'hidden') {
             await this.close(new Error('Cannot calibrate a hidden browser connection.'));
             return this.#input.clock.readWindow();
@@ -166,21 +171,6 @@ export class BrowserServerClockSession {
             const cancel = this.#input.timers.schedule(stop, delayMs);
             this.signal.addEventListener('abort', stop, { once: true });
         });
-    }
-
-    #listenForSuspension(): void {
-        const { document, window } = this.#input.page;
-        const options = { signal: this.signal };
-        const suspend = (): void => {
-            void this.close(new Error('Browser page suspension invalidated its server clock.'));
-        };
-        document?.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'hidden') {
-                suspend();
-            }
-        }, options);
-        document?.addEventListener('freeze', suspend, options);
-        window?.addEventListener('pagehide', suspend, options);
     }
 
     async #refresh(): Promise<void> {

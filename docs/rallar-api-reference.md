@@ -537,6 +537,19 @@ and the stated limits.
 
 `rooms.onChange(listener, options?)` subscribes to derived room state.
 
+`rooms.onPresenceRestore(listener)` hears how each restore of this page's presence
+ends after its socket was replaced or its presence expired, once per room and
+outcome: `{ roomRef, status, error }`. `restored`: the page is in the room again.
+`retrying`: a failure that may pass, tried again with a bounded backoff. `failed`:
+a failure that asking again at once would not change, such as a refused presence
+write. It is tried again when the socket is next replaced and, with
+a `groupPresence` policy, after the same backoff on this one; join the room to try
+sooner.
+`ended`: the room no longer lists this member, or is gone, and the page does not
+return to it. `error` is set for `retrying` and `failed`. Each room costs about
+four to nine requests, so at the default 300 state requests a minute a page in
+about 50 rooms meets `429` and finishes through the retries.
+
 `rooms.onEvent(listener, options?)` subscribes to group state-sync events received over WS.
 
 `rooms.listEvents(input)` lists persisted group events.
@@ -851,6 +864,12 @@ state: `isDirector` says the appointment names the local session, and `isFresh`
 says the appointed session is active with a fresh heartbeat; check both before
 running authoritative work. `director.createRelay(...)` builds the
 intent/output/snapshot relay around that appointment.
+
+A relay runs until the app stops it, another session logs in on the page, or the
+page leaves all its rooms: by `rallar.disconnect()`, by another page taking the
+session over, or by being hidden, frozen or left. A lost connection, one the page
+gave up reconnecting included, stops neither the rooms nor the relay (D1177). Its
+timers send nothing while the page has no connection, and go on over the next one.
 
 The relay addresses the director by role (D167): its `sendIntent(...)` and
 `requestSync(...)` send on the room channel with `ack: 'group-leader'` over
@@ -1538,15 +1557,23 @@ unsubscribes, the held subscriptions renew on the owner's own timer at the 20 s
 session heartbeat cadence and
 re-subscribe under the new connection generation whenever the socket reopens, a
 tab whose socket was replaced sends nothing, and session end releases them. On
-the same reopen the page restores the session's presence in its current room,
-the one it explicitly selected, under a fresh presence generation and the new
+the same reopen the page restores the session's presence in every room it
+entered and has not left, whichever call entered it (create, join, quick join,
+move or `acceptInvite`), each under a fresh presence generation and the new
 connection generation, so the reopened session is in the audience again.
 Presence commits before its summary, so the restore adopts the room only once a
 snapshot read floored at the write reply's revision lists the written
 generation, as entering a room does; a failure that may pass is retried on the
-same socket with a bounded backoff, and a room change waits for the restore's
-write. A room the page is still a member of but has not selected keeps the
-closed presence until the page enters it again. While the session holds a live
+same socket with a bounded backoff, and a room change waits for the restores
+in flight of the rooms it may leave or enter, not for any other room's. Each room
+is restored on its own, so one that fails holds up no other, and
+`rooms.onPresenceRestore(listener)` tells the app how each ended. The page does not
+return to a room it left, switched away from, was removed from or moved out of, nor
+to one that only another page, or an earlier load of this page, entered. The rooms
+outlast a connection whose server clock ran out during a network outage: the next connection, which the
+application or its next operation opens, restores them and makes the selected room
+current again. They do not outlast `rallar.disconnect()`, another page taking the
+session over, or this page being hidden, frozen or left. While the session holds a live
 socket, a presence connect that names a connection generation none of its live
 sockets holds is refused `403 stale-generation`, which ends that socket's
 restore; the next reopen starts a new one. Otherwise, a presence connect
@@ -2759,12 +2786,13 @@ has no such hold. A stated limit for 1.0
 
 After a connection loss, such a track can also lose almost everything the page
 sent meanwhile without a receipt, and what it sends afterwards: the server admits 2 sends a second on it and refuses most of the
-waiting batch ([limits page](./rallar-alm-limits.md#delivery-and-repeats)).
+waiting batch ([limits page](./rallar-alm-limits.md#delivery-and-repeats)). Do
+not use hop order over WS for what must survive an outage (D1220).
 
 Values that replace each other (`qos.supersedence`) leave their sequences behind
 on any hop-ordered track: the receiving app is told `gave-up` for replaced
-values it was never sent, and the newest value can wait about 7 s for them. Send
-such values without an `orderingKey`. An `orderingKey` of their own only keeps
+values it was never sent, and the newest value can wait about 7 s for them, or be
+lost when its lifetime ends first. Send such values without an `orderingKey`. An `orderingKey` of their own only keeps
 other messages from waiting with them.
 
 Use edge order for a stream where "what this sender did, in order" matters and
@@ -3011,7 +3039,7 @@ inbound diagnostics state every `entered`, `omitted`, `witnessed` and
 
 A reconnect is an exit and a re-entry: positions are kept per track and
 session, not per connection generation, and the reopened socket restores the
-session's presence in its current room (Subscriptions above), so a session that
+session's presence in the rooms it entered (Subscriptions above), so a session that
 missed sequences while its socket was down reads its next copy as `omitted`,
 never as loss. A recipient behind an RTC relay reports a gap to the relay, which
 forwards the recipient's own NACK toward the origin; the origin applies
@@ -3940,7 +3968,8 @@ update leaves `pendingUpdates()` only when a durable append response names it:
 An applied update whose send the page refused as oversized
 ([a refused update](#a-refused-update)) stays pending: the server never sees
 it, so no append response names it. `sync()` requests durable WS catch-up
-when the selected strategy includes WS, then keeps peer catch-up as a
+when the selected strategy includes WS, page by page from the last stored update
+the page has read without a gap, then keeps peer catch-up as a
 development/live-repair fallback. The shared `rallar` facade configures no HTTP
 catch-up. Pass `durableCatchUp` per document, or build a facade with
 `createRallarCrdtFacade({ ..., readDurableCatchUp })`, using
@@ -3955,9 +3984,9 @@ accepted updates to `crdt_updates`, sends append responses, and fans out
 accepted updates.
 
 Principal documents fan out live to the principal's live sessions. The AppInbox
-append writes the fan-out as a `WS_OUTBOX` unicast to the principal ID, and the
-WS target resolver expands it through the middleware option
-`findClientSnapshotByRef`; without that option the fan-out reaches no session.
+append writes the fan-out as a `WS_OUTBOX` principal broadcast that leaves out the
+sending session. Its audience is fixed by the append, and only sessions signed in
+as that principal receive it. The principal's other open pages apply it live.
 The durable append log remains the source of truth.
 
 Authenticated durable catch-up is available over HTTP:
@@ -4456,7 +4485,7 @@ It supports:
 - Direct peer routing by open websocket connection ID.
 - Group routing through scoped group snapshots and active group presence sessions.
 - Broadcast routing to the room, narrowed to the principal's sessions for a principal broadcast that names its room and to the listed sessions for a room broadcast with `recipientPeerIds`; to state-sync recipients; or to all open sockets, from which a client's `world` broadcast reaches only the sender's authenticated scope.
-- CRDT principal routing, and a principal broadcast that names no room, through the live sessions of the principal's client snapshot; to nobody when `findClientSnapshotByRef` returns none.
+- A principal broadcast that names no room, through the live sessions of the principal's client snapshot; to nobody when `findClientSnapshotByRef` returns none.
 - Overlay topology broadcasts to the open sockets of their recorded `recipientPeerIds`.
 
 A topic in `options.grantedTopics` resolves no recipients on any branch:

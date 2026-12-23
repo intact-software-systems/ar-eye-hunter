@@ -1,0 +1,642 @@
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    onTestFinished,
+    vi
+} from 'vitest';
+
+// First: its auth mock must be in place before a shared-web module binds the page's tab session (D1135).
+import {
+    createRoomSnapshot,
+    getRoomWorkflowMocks,
+    publishRoomSnapshots,
+    resetRoomWorkflowTestRuntime,
+    seedRoomSnapshots
+} from '../room-workflow-test-runtime.ts';
+
+import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
+import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
+import { requireRecord } from '@shared/api/exact-object-decoding.ts';
+import type { GroupPresenceSession, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupMove } from '@shared/api/mutation/group-move.ts';
+import { defaultRepositoryManager } from '@shared/cache/defaultRepositoryManager.ts';
+import {
+    configureGroupStateSnapshotRepository,
+    groupStateSnapshotRepositoryToken
+} from '@shared/repository/group-state-snapshots-repository.ts';
+import { Either } from '@shared/resilience/Either.ts';
+import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-replaced-close.ts';
+import type { WebSocketClientCallbacks } from '@shared/websocket/json-web-socket-client.ts';
+
+import { installFakeBroadcastChannelPerTest } from '../../data/rallar-data-test-runtime.ts';
+
+const runtime = getRoomWorkflowMocks();
+const scope = { applicationId: 'app-1', workspaceId: 'workspace-1' };
+
+installFakeBroadcastChannelPerTest();
+
+const MOVE: GroupMove = {
+    moveId: 'move-1',
+    source: { ...scope, groupId: 'a' },
+    destination: { ...scope, groupId: 'b' },
+    organizerSessionId: 'session-1',
+    participants: [{
+        principalId: 'principal-1',
+        sessionId: 'session-1',
+        generationId: 'generation-session-1',
+        generationVersion: 100,
+        confirmedAtEpochMs: 110,
+        arrivedAtEpochMs: null
+    }],
+    createdAtEpochMs: 100,
+    expiresAtEpochMs: 120100,
+    completedAtEpochMs: 120,
+    status: 'committed',
+    reason: null,
+    admissionFailure: null
+};
+
+const SWITCHES: readonly Readonly<{ name: string; keepsMembership: boolean; run: (page: RallarFacade) => Promise<object>; }>[] = [
+    { name: 'join', keepsMembership: false, run: async (page) => await page.rooms.join('b', { scope }) },
+    {
+        name: 'join keeping the membership',
+        keepsMembership: true,
+        run: async (page) => await page.rooms.join('b', { scope, preserveCurrentMembership: true })
+    },
+    {
+        name: 'create and switch',
+        keepsMembership: false,
+        run: async (page) => await page.rooms.createAndSwitch({ displayName: 'b', groupId: 'b', scope })
+    },
+    { name: 'quick join', keepsMembership: false, run: async (page) => await page.rooms.quickJoin({ scope }) },
+    { name: 'move', keepsMembership: true, run: async (page) => await page.rooms.activateMove(MOVE) }
+];
+
+describe('the rooms a page returns to when its socket is replaced', { timeout: 20_000 }, () => {
+    let server: RoomServer;
+
+    beforeEach(async () => {
+        resetRoomWorkflowTestRuntime();
+        configureApiClient({ apiBaseUrl: '' });
+        const actual = await vi.importActual<typeof import('@shared-web/browser/rooms/room-group-state-workflows.ts')>(
+            '@shared-web/browser/rooms/room-group-state-workflows.ts'
+        );
+        const membership = await vi.importActual<typeof import('@shared-web/browser/rooms/room-membership-group-state-workflows.ts')>(
+            '@shared-web/browser/rooms/room-membership-group-state-workflows.ts'
+        );
+        runtime.joinStateGroup.mockImplementation(actual.joinStateGroup);
+        runtime.leaveStateGroup.mockImplementation(actual.leaveStateGroup);
+        runtime.createAndJoinStateGroup.mockImplementation(actual.createAndJoinStateGroup);
+        runtime.acceptStateGroupInvite.mockImplementation(membership.acceptStateGroupInvite);
+        server = new RoomServer();
+        vi.stubGlobal('fetch', async (url: RequestInfo | URL, init?: RequestInit) => await server.answer(String(url), init));
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    it('returns to every room it joined and to one it only accepted an invite to', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        await page.rooms.join('b', { scope, leaveCurrent: false });
+        await page.rooms.acceptInvite('invited', { scope });
+        await expectRestored(server, page, ['a', 'b', 'invited']);
+    });
+
+    it.each([
+        ['a default leave', async (page: RallarFacade) => await page.rooms.leave()],
+        ['a leave that keeps the current room', async (page: RallarFacade) => await page.rooms.leave({ roomId: 'b', scope, clearCurrent: false })],
+        ['a leave by room id', async (page: RallarFacade) => await page.rooms.leave('b')]
+    ])('does not return to a room after %s', async (_name, leave) => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        await page.rooms.join('b', { scope, leaveCurrent: false });
+        await leave(page);
+        await expectRestored(server, page, ['a']);
+    });
+
+    it.each([false, true])('does not return to the room a switch left, its membership kept: %s', async (preserveCurrentMembership) => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        await page.rooms.join('b', { scope, preserveCurrentMembership });
+        await expectRestored(server, page, ['b']);
+    });
+
+    it('does not return to rooms of an earlier session', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        runtime.readSession.mockReturnValue({ ...runtime.session, sessionId: 'another' });
+        server.dropSocket();
+        server.reopenSocket();
+        await settle();
+        expect(server.requestsSinceDrop()).toEqual([]);
+    });
+
+    it.each(
+        [
+            ['returns to its rooms and its selection', false, ['PUT a', 'PUT b']],
+            ['stays out of its rooms when the application disconnected meanwhile', true, []]
+        ] as const
+    )('after an outage ended its connection, %s', async (_name, disconnects, writes) => {
+        const page = await openPage(server);
+        await page.rooms.join('b', { scope });
+        await page.rooms.join('a', { scope, leaveCurrent: false });
+        server.dropSocket();
+        await runtime.serverClocks.at(-1)?.close(new Error('Remote clock observation has expired.'));
+        if (disconnects) {
+            await page.disconnect();
+        }
+        await page.connect();
+        server.reopenSocket();
+        await settle();
+        expect(server.requestsSinceDrop().filter((request) => request.startsWith('PUT')).sort()).toEqual(writes);
+        expect(page.rooms.selected()?.groupId).toBe(disconnects ? undefined : 'a');
+        expect(page.rooms.current()?.group.groupId).toBe(disconnects ? undefined : 'a');
+    });
+
+    it('does not return to a room it switched away from while that room was still being restored', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        server.fail('a', 503);
+        server.dropSocket();
+        server.reopenSocket();
+        await vi.waitFor(() => expect(server.requestsSinceDrop()).toContain('GET a'), 8_000);
+        await expect(page.rooms.join('b', { scope })).rejects.toMatchObject({ name: 'RallarRoomSwitchPartialFailureError' });
+        server.fail('a', undefined);
+        await expectRestored(server, page, ['b']);
+    });
+
+    it.each(['join', 'create and switch'] as const)('does not return to a room whose leave failed during a %s', async (change) => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope, maxAttempts: 1 });
+        server.fail('a', 503);
+        const switching = change === 'join'
+            ? page.rooms.join('b', { scope, maxAttempts: 1 })
+            : page.rooms.createAndSwitch({ displayName: 'b', groupId: 'b', scope, maxAttempts: 1 });
+        await expect(switching).rejects.toMatchObject({
+            name: 'RallarRoomSwitchPartialFailureError'
+        });
+        server.fail('a', undefined);
+        await expectRestored(server, page, ['b']);
+    });
+
+    it('leaves the selected room, not another one that came back first', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('b', { scope });
+        await page.rooms.join('a', { scope, leaveCurrent: false });
+        server.fail('a', 503);
+        server.dropSocket();
+        server.reopenSocket();
+        await vi.waitFor(() => expect(server.isPresent('b')).toBe(true), 8_000);
+        expect(page.rooms.selected()?.groupId).toBe('a');
+        expect(page.rooms.current()).toBeUndefined();
+        server.fail('a', undefined);
+        await page.rooms.leave();
+        expect([server.isMember('a'), server.isMember('b')]).toEqual([false, true]);
+        expect(page.rooms.selected()).toBeUndefined();
+        await expectRestored(server, page, ['b']);
+    });
+
+    it('leaves the selected room when asked before the socket is back', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        server.dropSocket();
+        await page.rooms.leave();
+        expect(server.isMember('a')).toBe(false);
+        await expectRestored(server, page, []);
+    });
+
+    describe.each(['while connected', 'before the socket is back'] as const)('%s', (when) => {
+        it.each(SWITCHES)('ends the stay in the room a $name goes from', async ({ run, keepsMembership }) => {
+            const page = await openPage(server);
+            await page.rooms.join('a', { scope });
+            if (when === 'before the socket is back') {
+                server.dropSocket();
+            }
+            await run(page);
+            expect(server.isMember('a')).toBe(keepsMembership);
+            await expectRestored(server, page, ['b']);
+        });
+    });
+
+    describe.each(['archived', 'deleted'] as const)('once its own room is %s', (status) => {
+        it.each(SWITCHES.filter((change) => change.name !== 'move'))('enters another room with a $name', async ({ run }) => {
+            const page = await openPage(server);
+            await page.rooms.join('a', { scope });
+            await server.end('a', status);
+            await run(page);
+            await expectRestored(server, page, ['b']);
+        });
+
+        it('has nothing to leave', async () => {
+            const page = await openPage(server);
+            await page.rooms.join('a', { scope });
+            await server.end('a', status);
+            await expect(page.rooms.leave()).resolves.toBeUndefined();
+        });
+    });
+
+    it('does not put another room in the place of the one it leaves after an outage ended its connection', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('b', { scope });
+        await page.rooms.join('a', { scope, leaveCurrent: false });
+        server.dropSocket();
+        await runtime.serverClocks.at(-1)?.close(new Error('Remote clock observation has expired.'));
+        server.fail('a', 503);
+        await page.connect();
+        server.reopenSocket();
+        await vi.waitFor(() => expect(server.isPresent('b')).toBe(true), 8_000);
+        server.fail('a', undefined);
+        await page.rooms.leave();
+        expect(page.rooms.current()).toBeUndefined();
+        await page.rooms.join('c', { scope });
+        expect([server.isMember('a'), server.isMember('b'), server.isMember('c')]).toEqual([false, true, true]);
+    });
+
+    it('returns to its rooms on the next connect after it gave up reconnecting', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        server.dropSocket();
+        server.giveUpReconnecting();
+        await page.connect();
+        server.reopenSocket();
+        await vi.waitFor(() => expect(server.isPresent('a')).toBe(true), 8_000);
+    });
+
+    it('connects for the first room call of a page that never connected', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const page = createRallarFacade();
+        onTestFinished(async () => await page.disconnect());
+        page.setDefaults(scope);
+        await defaultRepositoryManager.delete(groupStateSnapshotRepositoryToken);
+        const joining = page.rooms.join('a', { scope });
+        configureGroupStateSnapshotRepository({ ttlMs: 60_000 });
+        await joining;
+        expect(server.isPresent('a')).toBe(true);
+    });
+
+    it('waits for the restore of the room it joins again', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        await page.rooms.join('b', { scope, leaveCurrent: false });
+        const slow = server.hold('a');
+        server.dropSocket();
+        server.reopenSocket();
+        await vi.waitFor(() => expect(server.requestsSinceDrop()).toContain('GET a'));
+        const joining = page.rooms.join('a', { scope, leaveCurrent: false });
+        await settle();
+        expect(server.requestsSinceDrop()).not.toContain('POST a');
+        slow.resolve();
+        await joining;
+        expect(server.requestsSinceDrop().filter((request) => request.endsWith(' a'))).toEqual(['GET a', 'PUT a', 'POST a', 'PUT a']);
+    });
+
+    it.each([['a', 'the room it names'], ['b', 'the selected room when it names none']] as const)(
+        'waits with a leave for the restore of %s, %s',
+        async (room, _which) => {
+            const page = await openPage(server);
+            await page.rooms.join('a', { scope });
+            await page.rooms.join('b', { scope, leaveCurrent: false });
+            const slow = server.hold(room);
+            server.dropSocket();
+            server.reopenSocket();
+            await vi.waitFor(() => expect(server.requestsSinceDrop()).toContain(`GET ${room}`));
+            const leaving = page.rooms.leave(room === 'a' ? 'a' : undefined);
+            await settle();
+            expect(server.isMember(room)).toBe(true);
+            slow.resolve();
+            await leaving;
+            expect(server.isMember(room)).toBe(false);
+        }
+    );
+
+    it('stays out of its rooms after the page was hidden', async () => {
+        const document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+        vi.stubGlobal('document', document);
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        document.visibilityState = 'hidden';
+        document.dispatchEvent(new Event('visibilitychange'));
+        await expectRestored(server, page, []);
+    });
+
+    it('does not return to a room that no longer lists the member, even when it is added there again', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        await page.rooms.join('b', { scope, leaveCurrent: false });
+        await publishRoomSnapshots([createRoomSnapshot('a', ['other'], scope), server.snapshot('b')]);
+        await settle();
+        await expectRestored(server, page, ['b']);
+    });
+
+    it.each([
+        ['another page takes its session', async (_page: RallarFacade, room: RoomServer) => await room.replaceSocket()],
+        ['the application disconnects after an outage ended its connection', async (page: RallarFacade) => {
+            await runtime.serverClocks.at(-1)?.close(new Error('Remote clock observation has expired.'));
+            await page.disconnect();
+        }],
+        ['its selected room is archived', async (_page: RallarFacade, room: RoomServer) => await room.end('a', 'archived')],
+        ['its return to its selected room is refused', async (page: RallarFacade, room: RoomServer) => {
+            const ended: string[] = [];
+            onTestFinished(page.rooms.onPresenceRestore((event) => {
+                if (event.status === 'ended') {
+                    ended.push(event.roomRef.groupId);
+                }
+            }));
+            room.dropSocket();
+            room.fail('a', 404);
+            room.reopenSocket();
+            await vi.waitFor(() => expect(ended).toEqual(['a']), 8_000);
+        }],
+        [
+            'it is removed from its selected room',
+            async (_page: RallarFacade, room: RoomServer) => await publishRoomSnapshots([createRoomSnapshot('a', ['other'], scope), room.snapshot('b')])
+        ]
+    ])('tells the application which room is current once %s', async (_name, end) => {
+        const page = await openPage(server);
+        await page.rooms.join('b', { scope });
+        await page.rooms.join('a', { scope, leaveCurrent: false });
+        const told: (string | undefined)[] = [];
+        onTestFinished(page.rooms.onChange((state) => {
+            told.push(state.currentRoomId);
+        }));
+        await end(page, server);
+        await settle();
+        expect(told.at(-1)).toBe('b');
+        expect(page.rooms.current()?.group.groupId).toBe('b');
+    });
+
+    describe('while its stored session cannot be read', () => {
+        let document: EventTarget & { visibilityState: string; };
+        let page: RallarFacade;
+
+        beforeEach(async () => {
+            document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+            vi.stubGlobal('document', document);
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            page = await openPage(server);
+            await page.rooms.join('a', { scope });
+            runtime.readSession.mockImplementation(() => {
+                throw new DOMException('The storage is blocked.', 'SecurityError');
+            });
+        });
+
+        it('disconnects when asked', async () => {
+            await page.disconnect().catch(() => {});
+            expect(page.isConnected()).toBe(false);
+        });
+
+        it('is out of its rooms once it is hidden', async () => {
+            document.visibilityState = 'hidden';
+            document.dispatchEvent(new Event('visibilitychange'));
+            runtime.readSession.mockReturnValue(runtime.session);
+            await expectRestored(server, page, []);
+        });
+    });
+
+    it('does not read a session when it is hidden without having entered a room', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const document = Object.assign(new EventTarget(), { visibilityState: 'hidden' });
+        vi.stubGlobal('document', document);
+        const page = createRallarFacade();
+        onTestFinished(async () => await page.disconnect());
+        const reads: string[] = [];
+        runtime.readSession.mockImplementation(() => {
+            reads.push('session');
+            return runtime.session;
+        });
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(reads).toEqual([]);
+    });
+
+    it('rejects, and does not throw, for a room target that is missing', async () => {
+        const page = await openPage(server);
+        const missing: { room?: string; } = {};
+        // @ts-expect-error An untyped application can pass no room.
+        const joining = page.rooms.join(missing.room);
+        await expect(joining).rejects.toThrow();
+    });
+});
+
+async function openPage(server: RoomServer): Promise<RallarFacade> {
+    const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+    const page = createRallarFacade();
+    page.setDefaults(scope);
+    vi.spyOn(runtime.context.middleware.webSocketQueueBox.socket, 'onWebsocketCallbacksDo').mockImplementation((id, callbacks) => {
+        server.callbacks.set(id, callbacks);
+        return runtime.context.middleware.webSocketQueueBox.socket;
+    });
+    vi.spyOn(runtime.context.middleware.ownWsConnectionGeneration, 'read').mockImplementation(async () => Either.ofRight(server.connectionGenerationId));
+    vi.spyOn(runtime.context.middleware.ownWsConnectionGeneration, 'readKnown').mockImplementation(() => server.connectionGenerationId);
+    onTestFinished(async () => await page.disconnect());
+    await page.connect();
+    server.reopenSocket();
+    return page;
+}
+
+async function expectRestored(server: RoomServer, page: RallarFacade, rooms: readonly string[]): Promise<void> {
+    const restored: string[] = [];
+    const stop = page.rooms.onPresenceRestore((event) => {
+        if (event.status === 'restored') {
+            restored.push(event.roomRef.groupId);
+        }
+    });
+    server.dropSocket();
+    server.reopenSocket();
+    await vi.waitFor(() => expect(restored.length).toBeGreaterThanOrEqual(rooms.length), 8_000);
+    await settle();
+    stop();
+    expect([...restored].sort()).toEqual([...rooms].sort());
+    expect(server.presentRooms()).toEqual([...rooms].sort());
+}
+
+async function settle(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+}
+
+interface ServedRoom {
+    readonly snapshot: GroupSnapshot;
+    readonly member: boolean;
+}
+
+/** Holds each room's membership and this session's presence, as the API answers them. */
+class RoomServer {
+    readonly callbacks = new Map<string, WebSocketClientCallbacks>();
+    connectionGenerationId = 'socket-1';
+    private sockets = 1;
+    private readonly rooms = new Map<string, ServedRoom>();
+    private readonly failures = new Map<string, number>();
+    private readonly held = new Map<string, Promise<void>>();
+    private requests: string[] = [];
+
+    /** The room's reads answer once the returned promise resolves. */
+    hold(room: string): PromiseWithResolvers<void> {
+        const held = Promise.withResolvers<void>();
+        this.held.set(room, held.promise);
+        return held;
+    }
+
+    snapshot(id: string): GroupSnapshot {
+        const room = this.rooms.get(id);
+        if (!room) {
+            throw new Error(`The server has no room ${id}.`);
+        }
+        return room.snapshot;
+    }
+
+    fail(room: string, status: number | undefined): void {
+        if (status === undefined) {
+            this.failures.delete(room);
+        }
+        else {
+            this.failures.set(room, status);
+        }
+    }
+
+    /** The room's only owner ends it: nobody is present there, and an owner cannot leave without a successor. */
+    async end(id: string, status: 'archived' | 'deleted'): Promise<void> {
+        const snapshot = withPresence(this.snapshot(id), undefined);
+        const { status: _active, archived: _archived, deleted: _deleted, ...group } = snapshot.group;
+        const stamp = group.created;
+        const ended: GroupSnapshot = {
+            ...snapshot,
+            group: status === 'archived'
+                ? { ...group, status, archived: stamp, deleted: null }
+                : { ...group, status, archived: null, deleted: stamp }
+        };
+        this.rooms.set(id, { member: true, snapshot: ended });
+        this.failures.set(id, 403);
+        await publishRoomSnapshots([...this.rooms.values()].map((room) => room.snapshot));
+        await settle();
+    }
+
+    dropSocket(): void {
+        this.requests = [];
+        for (const [id, room] of this.rooms) {
+            this.rooms.set(id, { ...room, snapshot: withPresence(room.snapshot, undefined) });
+        }
+        // The room's other members hear the departure, so the page's cached rooms no longer list it either.
+        seedRoomSnapshots([...this.rooms.values()].map((room) => room.snapshot));
+        this.connectionGenerationId = `socket-${++this.sockets}`;
+        this.callbacks.forEach((callbacks) => callbacks.onClose?.(new CloseEvent('close', { code: 1006 })));
+    }
+
+    /** A later page of the session takes the socket; the page's cached rooms still list the session. */
+    async replaceSocket(): Promise<void> {
+        const replaced = new CloseEvent('close', CONNECTION_REPLACED_CLOSE);
+        this.callbacks.forEach((callbacks) => callbacks.onClose?.(replaced));
+        await settle();
+    }
+
+    giveUpReconnecting(): void {
+        this.callbacks.forEach((callbacks) => callbacks.onReconnectExhausted?.());
+    }
+
+    reopenSocket(): void {
+        this.callbacks.forEach((callbacks) => callbacks.onOpen?.(new Event('open')));
+    }
+
+    requestsSinceDrop(): readonly string[] {
+        return this.requests;
+    }
+
+    isMember(id: string): boolean {
+        return this.rooms.get(id)?.member ?? false;
+    }
+
+    isPresent(id: string): boolean {
+        return this.rooms.get(id)?.snapshot.activeSessions.some((row) => row.sessionId === 'session-1') ?? false;
+    }
+
+    presentRooms(): readonly string[] {
+        return [...this.rooms.keys()].filter((id) => this.isPresent(id)).sort();
+    }
+
+    async answer(url: string, init?: RequestInit): Promise<Response> {
+        const id = toRequestedRoom(url, init);
+        const method = init?.method ?? 'GET';
+        this.requests.push(`${method} ${id}`);
+        if (method === 'GET') {
+            await this.held.get(id);
+        }
+        const failure = this.failures.get(id);
+        if (failure !== undefined) {
+            return new Response('failed', { status: failure });
+        }
+        const room = this.rooms.get(id) ?? { snapshot: withPresence(createRoomSnapshot(id, ['other', 'session-1']), undefined), member: false };
+        const next = answerRoom(room, url, method, init);
+        this.rooms.set(id, next);
+        return toResponse(next.snapshot, url.includes('/quick-join/') ? { status: 'joined', snapshot: next.snapshot } : next.snapshot);
+    }
+}
+
+/** A create names its room in the body; a quick join is always given room b. */
+function toRequestedRoom(url: string, init: RequestInit | undefined): string {
+    const named = /\/groups\/([^/?]+)/.exec(url)?.[1];
+    if (named === 'quick-join') {
+        return 'b';
+    }
+    return named ?? String(requireRecord(JSON.parse(String(init?.body)), 'Create').groupId);
+}
+
+function answerRoom(room: ServedRoom, url: string, method: string, init: RequestInit | undefined): ServedRoom {
+    if (method === 'GET') {
+        return room;
+    }
+    if (url.includes('/members/')) {
+        return { member: false, snapshot: withPresence(room.snapshot, undefined) };
+    }
+    if (method === 'PUT') {
+        return { member: true, snapshot: withPresence(room.snapshot, toPresence(init)) };
+    }
+    if (url.includes('/disconnect/')) {
+        return { ...room, snapshot: withPresence(room.snapshot, undefined) };
+    }
+    return { ...room, member: true };
+}
+
+type PresenceEntry = Pick<GroupPresenceSession, 'generationId' | 'connectionGenerationId' | 'expiresAtEpochMs'>;
+
+function toPresence(init: RequestInit | undefined): PresenceEntry {
+    const body = requireRecord(JSON.parse(String(init?.body)), 'Presence');
+    return {
+        generationId: String(body.generationId),
+        connectionGenerationId: String(body.connectionGenerationId),
+        expiresAtEpochMs: Number(body.expiresAtEpochMs)
+    };
+}
+
+function withPresence(snapshot: GroupSnapshot, presence: PresenceEntry | undefined): GroupSnapshot {
+    const others = snapshot.activeSessions.filter((row) => row.sessionId !== 'session-1');
+    const [template] = createRoomSnapshot(snapshot.group.groupId, ['session-1']).activeSessions;
+    const presenceRevision = snapshot.causalRevision.presenceRevision + 1;
+    return {
+        ...snapshot,
+        causalRevision: { ...snapshot.causalRevision, presenceRevision },
+        group: { ...snapshot.group, presenceVersion: presenceRevision },
+        onlineMemberCount: others.length + (presence ? 1 : 0),
+        activeSessions: presence
+            ? [...others, {
+                ...template,
+                ...presence
+            }]
+            : others
+    };
+}
+
+function toResponse(snapshot: GroupSnapshot, body: object): Response {
+    return Response.json(body, {
+        headers: {
+            'cache-control': 'no-store',
+            'rallar-state-source': 'durable',
+            'rallar-group-revision': String(snapshot.causalRevision.groupRevision),
+            'rallar-presence-revision': String(snapshot.causalRevision.presenceRevision)
+        }
+    });
+}

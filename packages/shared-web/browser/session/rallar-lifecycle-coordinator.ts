@@ -24,6 +24,8 @@ export interface RallarLifecycleParticipant {
     connected?(): void;
     detach?(ctx?: ApiMiddleware): void;
     disconnected?(end: RallarConnectionEnd): void;
+    /** The session asked to disconnect. It is told even when its connection had already ended, which ends nothing. */
+    disconnectRequested?(): void;
 }
 
 export interface RallarLifecycleCoordinator {
@@ -32,6 +34,7 @@ export interface RallarLifecycleCoordinator {
     connected(): void;
     detach(ctx?: ApiMiddleware): void;
     disconnected(end: RallarConnectionEnd): void;
+    disconnectRequested(): void;
 }
 
 export function createRallarLifecycleCoordinator(): RallarLifecycleCoordinator {
@@ -64,6 +67,9 @@ export function createRallarLifecycleCoordinator(): RallarLifecycleCoordinator {
         },
         disconnected: (end): void => {
             runLifecycleParticipantPhase(ordered(), (participant) => participant.disconnected?.(end));
+        },
+        disconnectRequested: (): void => {
+            runLifecycleParticipantPhase(ordered(), (participant) => participant.disconnectRequested?.());
         }
     };
 }
