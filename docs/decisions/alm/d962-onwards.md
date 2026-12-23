@@ -10315,3 +10315,63 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer, 2026-12-23, by a question card of the coordinating session, relayed by it; #1293, closed
   without merging.
+
+### D1238
+
+- Date: 2026-12-23
+- Status: In force; a finding, no ruling was needed
+- Other entries: led to D1243
+- Question: the work on D1235 lost room messages in its two-process runs. Does a normal game start lose any?
+- Answer: no loss was seen. Two API processes on PostgreSQL, 60 starts, each with the room read a page makes after it
+  declares its presence: 4,800 deliveries expected, 0 lost, the slowest 492 ms.
+- What the earlier loss was: the test driver skipped that read, so a process had no room list to pick receivers from. A
+  client that uses the API directly and never reads its room was not studied further.
+- Code and tests: none; the runs are not kept.
+- Database writes outside AppInbox: none.
+- Source: the implementing session's runs of 2026-12-23.
+
+### D1243
+
+- Date: 2026-12-23
+- Status: In force; the read at the send was decided by the orchestrator under the maintainer's delegation; the
+  maintainer can change it
+- Other entries: found by D1238; keeps D568 and D1235 as they are
+- Fault: a room message with `outbox` fanout reached nobody from about two minutes after its room last changed, on one
+  API process as well as several. The sender was told `expired`, the listeners nothing.
+- Reach:
+  - Measured: a room topic declared with `fanout: "outbox"` in `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`. The setting is
+    empty by default and nothing in `scripts/hosted-rallar` sets it. The hosted server's own environment was not seen.
+  - Measured as not affected: a room topic nobody declared. Its audience is named from a current read.
+  - From the code, not run: a room message published with `rallar.ws.publish` without named receivers is affected.
+  - Relic Hunters: no difference seen with and without the fix, one run each of over three minutes, read from the final
+    screenshots.
+- Cause, from source: the send picks receivers from the room list its process holds in memory, which is served only while
+  every presence lease in it runs. A heartbeat moves the lease in the database without a new revision, so nothing renewed
+  the list. The fault is older than #1205; the change that brought it was not looked for further.
+- Question, for the part that needs a read: "may I add one database read at the moment a send finds the room list
+  expired?"
+- Options:
+  - A: "Add the read (my recommendation). It meets your condition: one read, at the send."
+  - B: "Leave it out and state the case as a limit."
+- Decision, the orchestrator, 2026-12-23: "A, add the read (decided by me under the maintainer's delegation; it is a
+  read, not a write; changeable)."
+- Form:
+  - The list takes the current reads a process already makes, for a heartbeat's reply and at the dequeue. It takes one
+    only when it is newer, or when it is the same revision with a lease moved forward and none moved back.
+  - A process that receives another's row makes no such read. When its list has expired it reads the room once, and only
+    when a session the row was admitted for has its socket open there. Rows that arrive during the read share it. A read
+    that fails or is too late makes the row retry.
+- Figures, Chromium pages on PostgreSQL, a declared `outbox` topic, not kept as tests:
+  - 180 s, a message every 0.5 s, one and two processes, lost per listener: 122 of 360 on `main`, 0 of 360 with the first
+    part of the form.
+  - Three processes, all requests to one of them and only that one dequeuing, 240 s, a message every 2 s: 120 of 120 lost
+    with the first part alone, 0 of 120 with the read. This is a forced worst case.
+  - The read's cost over 600 s and 300 messages, all three dequeuing: 6 reads of 3 to 16 ms when all requests go to one
+    process, 0 reads when requests are spread in turn over the three. None of the 300 was lost in either.
+- Remaining limit: `rallar.ws.publish` without named receivers reaches other processes by a notice that makes no such
+  read. The [limits page](../../rallar-alm-limits.md#carriers) states it.
+- Code and tests: `group-state-snapshot-read-through-cache.ts`, `room-list-renewal.ts`; `quiet-room-list.test.ts`,
+  `quiet-room-row-delivery.test.ts`. They use an injected clock or an expired list instead of a two-minute wait.
+- Why no lane caught it: no lane keeps a room unchanged for two minutes while it sends on a declared `outbox` topic.
+- Database writes outside AppInbox: none.
+- Source: the implementing session's runs and the orchestrator's messages of 2026-12-23; #1296.

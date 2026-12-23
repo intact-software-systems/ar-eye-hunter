@@ -632,6 +632,10 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `ws`, the WS leg of `rtc-with-ws-fallback`; ordinary room sends on several API processes.
   - Removed by: Nothing planned. The way back is in D1235.
   - Source: [D1235](decisions/alm/d962-onwards.md#d1235), ruled 2026-12-23: "State it as a limit (Recommended)". Two API processes on PostgreSQL, not kept as tests: 18 of 28 removals, 60 to 305 ms; the longest seen in any run, 1.9 s.
+- **Stated limit for 1.0.** A room message a server publishes with `rallar.ws.publish` without naming its receivers can miss the members connected to another API process. That process picks them from the room list it holds in memory, and has none when it has not read the room for about two minutes. Nobody is told. Name the receivers to avoid it.
+  - Applies to: `ws`; server publishes on several API processes. Messages from clients are not affected.
+  - Removed by: Nothing planned.
+  - Source: [D1243](decisions/alm/d962-onwards.md#d1243), from the code, not run.
 - **Stated limit for 1.0.** A relay's departure that fails after its drain (a 5xx or a network failure) rejects `rooms.leave` and leaves the session marked draining, so the room keeps planning it out while it still relays over the layout it holds. It stays so until the app retries the leave, the page reconnects with a new presence generation, or the presence lease ends. By reading, not run, this by itself loses no message.
   - Applies to: `rtc`; `rooms.leave` of a relay.
   - Removed by: Nothing planned; retry the leave.
