@@ -517,44 +517,62 @@ describe('the WS leg\'s carrier prior: only a lower WS send the server may still
     });
 });
 
-describe('the WS leg\'s carrier-prior walk: at most 32 lower WS sends, from the highest down', () => {
-    it('reads every confirmed lower WS send up to 32, and names none', async () => {
-        const session = createFallbackSession();
-        await sendConfirmedOnWs(session.ws, 32);
-
-        const next = await sendOnWs(session.ws, createRoomBroadcast('fallback-33'));
-
-        expect(next.ordering).toMatchObject({ seq: 33, carrierPriorSeq: 0 });
-    });
-
-    it('stops after 32 confirmed lower WS sends and names the highest it read, which the server holds or can be sent', async () => {
+describe('the WS leg\'s carrier-prior walk: down to the first lower WS send the server may still await', () => {
+    it('names none when the server confirmed every lower WS send', async () => {
         const session = createFallbackSession();
         await sendConfirmedOnWs(session.ws, 40);
 
         const next = await sendOnWs(session.ws, createRoomBroadcast('fallback-41'));
 
-        expect(next.ordering).toMatchObject({ seq: 41, carrierPriorSeq: 40 });
+        expect(next.ordering).toMatchObject({ seq: 41, carrierPriorSeq: 0 });
     });
 
-    it('costs a first admission the same reads behind 33 confirmed lower WS sends as behind 40', async () => {
+    it('names an unanswered send below 40 confirmed ones', async () => {
+        const session = createFallbackSession();
+        await sendOnWs(session.ws, createRoomBroadcast('awaited-1'));
+        await sendConfirmedOnWs(session.ws, 40);
+
+        const next = await sendOnWs(session.ws, createRoomBroadcast('fallback-42'));
+
+        expect(next.ordering).toMatchObject({ seq: 42, carrierPriorSeq: 1 });
+    });
+
+    it('sends a value naming an unanswered send below the 40 values it and its forerunners replaced', async () => {
+        const sentCarrierPriorSeqs = new Map<string, number | undefined>();
+        const session = createFallbackSession(async (_prepared, _phase, lifecycle) => {
+            const { id, ordering } = lifecycle.canonicalMessage;
+            sentCarrierPriorSeqs.set(id.msgId, ordering?.carrierPriorSeq);
+            return { status: 'sent', submissionAttempted: true };
+        });
+        await sendOnWs(session.ws, createRoomBroadcast('awaited-1'));
+        await sendValuesOfOneKeyOnWs(session.ws, 41);
+
+        await vi.waitFor(() => expect(sentCarrierPriorSeqs.get('pose-41')).toBe(1));
+    });
+
+    it('costs a first admission one read for each further replaced value of one key', async () => {
         const reads = [];
-        for (const confirmed of [33, 40]) {
-            let sent = 0;
-            const session = createFallbackSession(async () => {
-                sent += 1;
+        for (const values of [40, 50]) {
+            const sent: string[] = [];
+            const session = createFallbackSession(async (_prepared, _phase, lifecycle) => {
+                sent.push(lifecycle.canonicalMessage.id.msgId);
                 return { status: 'sent', submissionAttempted: true };
             });
-            await sendConfirmedOnWs(session.ws, confirmed);
-            await vi.waitFor(() => expect(sent).toBe(confirmed));
+            await sendValuesOfOneKeyOnWs(session.ws, values);
+            // The newest value is confirmed, so the walk goes on below it.
+            const newest = await sendOnWs(session.ws, createLatestWinsRoomBroadcast('pose-newest', 'all-logical-recipients'));
+            await vi.waitFor(() => expect(sent).toContain('pose-newest'));
+            await confirmOnWs(session.ws, newest);
             // No send runs while the admission is counted: a send's own reads are not the admission's.
             const claims = holdOutboundClaims(session.wsStores);
             const before = session.wsStores.admissionStore.getReadOperationCount();
-            await sendOnWs(session.ws, createRoomBroadcast(`fallback-${confirmed + 1}`));
+            const next = await sendOnWs(session.ws, createRoomBroadcast('next'));
             reads.push(session.wsStores.admissionStore.getReadOperationCount() - before);
             await claims.release(session.ws);
+            expect(next.ordering?.carrierPriorSeq).toBe(0);
         }
 
-        expect(reads[1]).toBe(reads[0]);
+        expect(reads[1]! - reads[0]!).toBe(10);
     });
 });
 
@@ -706,10 +724,22 @@ async function sendConfirmedOnWs(
     count: number
 ): Promise<void> {
     for (let index = 1; index <= count; index += 1) {
-        const sent = await sendOnWs(ws, createRoomBroadcast(`fallback-${index}`, 'all-logical-recipients'));
-        expect(await ws.acceptServerControl(createFirstServerReceipt({ message: sent, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c'] }))).toEqual({
-            kind: 'committed'
-        });
+        await confirmOnWs(ws, await sendOnWs(ws, createRoomBroadcast(`fallback-${index}`, 'all-logical-recipients')));
+    }
+}
+
+async function confirmOnWs(ws: ALOutboundMessageRuntime<ALOutboundTransportMessage>, message: ALMessage): Promise<void> {
+    expect(await ws.acceptServerControl(createFirstServerReceipt({ message, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c'] })))
+        .toEqual({ kind: 'committed' });
+}
+
+/** Sends `count` unreceipted latest-wins WS room sends, each replacing the one before. */
+async function sendValuesOfOneKeyOnWs(
+    ws: ALOutboundMessageRuntime<ALOutboundTransportMessage>,
+    count: number
+): Promise<void> {
+    for (let index = 1; index <= count; index += 1) {
+        await sendOnWs(ws, createLatestWinsRoomBroadcast(`pose-${index}`));
     }
 }
 
@@ -963,8 +993,8 @@ function createRoomBroadcast(name: string, ack?: ALAckMode, seq?: number): ALMes
     );
 }
 
-/** An unreceipted latest-wins WS room broadcast of the session on the ordering key `chat`: each replaces the one before. */
-function createLatestWinsRoomBroadcast(msgId: string): ALMessage {
+/** A latest-wins WS room broadcast, unreceipted by default, of the session on the ordering key `chat`: each replaces the one before. */
+function createLatestWinsRoomBroadcast(msgId: string, ack: ALAckMode = 'none'): ALMessage {
     const message = newALBroadcastMessage(
         {
             createdAtEpochMs: Date.now(),
@@ -976,7 +1006,7 @@ function createLatestWinsRoomBroadcast(msgId: string): ALMessage {
             options: {
                 groupRef: ORIGIN_ROOM,
                 ttlMs: 30_000,
-                ack: 'none',
+                ack,
                 ordering: { orderingKey: 'chat' },
                 qos: { supersedence: { algo: 'latest-wins' } }
             }
