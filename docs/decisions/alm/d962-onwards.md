@@ -8518,7 +8518,9 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Database writes: no new path. One more update of the room, through its existing route and AppInbox
   (`GROUP_UPDATE`), when a round with a guest is started again, or started twice before the start is confirmed.
 - Limits: a start whose answer is lost and which is pressed again before the page sees the new clock keeps the
-  first press's end. A refused request with the same content stays refused until the clock changes.
+  first press's end. A refused request with the same content stays refused until the clock or the host changes, so
+  also a start refused because a player left, once the same player is back. A round started again without its guest
+  writes no clock; an extension after the lost start's end is then refused.
 - Code and tests: `apps/grumpy-town/src/match/guest-round-clock.ts`;
   `packages/tests/grumpy-town/town-guest-round-clock.test.ts`.
 - Source: the coordinating session, 2026-12-23, which gave the id.

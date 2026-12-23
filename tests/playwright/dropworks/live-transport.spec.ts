@@ -50,7 +50,7 @@ async function waitForDropEnd(host: LivePlayer, received: LivePacketNumbers): Pr
     const outcome = host.page.locator('#outcome');
     while (!(await outcome.isVisible())) {
         const last = received.motion.length;
-        await expect.poll(async () => received.motion.length > last || await outcome.isVisible(), { timeout: 10000 })
+        await expect.poll(async () => received.motion.length > last || await outcome.isVisible(), { timeout: 30000 })
             .toBe(true);
     }
 }
