@@ -30,21 +30,22 @@ const bobsResult = { sessionId: 'bob', scoreDelta: 191, killsDelta: 3, deathsDel
 
 describe('the score of a player who is not in the arena when the match ends (D1245)', () => {
     it.each([
-        { seen: 'last seen 20 s before the end', seenAt: ENDS_AT - 20_000, expected: bobsResult },
-        { seen: 'last seen at the end', seenAt: ENDS_AT, expected: bobsResult },
-        { seen: 'last seen more than 20 s before the end', seenAt: ENDS_AT - 20_001, expected: nothing }
-    ])('$seen', ({ seenAt, expected }) => {
+        { pose: 'last pose 20 s before the end', posedAt: ENDS_AT - 20_000, expected: bobsResult },
+        { pose: 'last pose at the end', posedAt: ENDS_AT, expected: bobsResult },
+        { pose: 'last pose more than 20 s before the end', posedAt: ENDS_AT - 20_001, expected: nothing }
+    ])('$pose', ({ posedAt, expected }) => {
         const scene = new ArenaSceneState(initial);
-        show(scene, createSnapshot([alice, bob]), seenAt - 1_000);
-        show(scene, createSnapshot([alice, bob]), seenAt);
-        show(scene, createSnapshot([alice]), seenAt + 100);
+        show(scene, createSnapshot([alice, bob]), posedAt - 1_000);
+        show(scene, createSnapshot([alice, bob]), posedAt);
+        show(scene, createSnapshot([alice]), posedAt + 100);
         scene.advance(ENDS_AT + 1_000);
         expect(getResult(scene, 'bob')).toMatchObject(expected);
     });
 
-    it('is not kept because the page drew no frame, or held no arena, while the player left', () => {
+    it('is not kept because the page paused, or held no arena, while the player left', () => {
         const paused = new ArenaSceneState(initial);
         show(paused, createSnapshot([alice, bob]), 12_000);
+        paused.advance(61_000);
         show(paused, createSnapshot([alice]), ENDS_AT);
         expect(getResult(paused, 'bob')).toMatchObject(nothing);
         const cleared = new ArenaSceneState(initial);
@@ -147,9 +148,10 @@ describe('the score of a player who is not in the arena when the match ends (D12
     });
 });
 
-/** One drawn frame: the scene takes the room's arena, then moves its own on. */
+/** One drawn frame: the scene takes the room's arena with a new pose of each player, then moves its own on. */
 function show(scene: ArenaSceneState, snapshot: ArenaSnapshot, nowEpochMs: number, authority = host): void {
-    scene.reconcile({ snapshot, authority });
+    const players = snapshot.players.map((player) => ({ ...player, updatedAtEpochMs: nowEpochMs }));
+    scene.reconcile({ snapshot: { ...snapshot, players }, authority });
     scene.advance(nowEpochMs);
 }
 

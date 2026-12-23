@@ -1,6 +1,6 @@
-import type { ArenaEvent, ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
+import type { ArenaEvent, ArenaSnapshot, PlayerArenaState } from '@ar-eye-hunter/arena-contracts.ts';
 import { type ArenaSimulationState } from '@ar-eye-hunter/arena-contracts.ts';
-import { finishArenaMatchWithDeparted, type ArenaSeenPlayer } from '@ar-eye-hunter/arena-match.ts';
+import { finishArenaMatchWithDeparted } from '@ar-eye-hunter/arena-match.ts';
 import {
     applyArenaEvent,
     hydrateArenaSnapshot,
@@ -33,7 +33,7 @@ export class ArenaSceneState {
     private authority: ArenaSceneState.Authority | undefined;
     private readonly representedEvents = new Set<string>();
     /** Kept on every page, as any of them can be the host when the match ends (D1245). */
-    private readonly seenPlayers = new Map<string, ArenaSeenPlayer>();
+    private readonly heldPlayers = new Map<string, PlayerArenaState>();
 
     constructor(initial: ArenaSimulationState) {
         this.initial = initial;
@@ -93,12 +93,12 @@ export class ArenaSceneState {
 
     advance(nowEpochMs: number): void {
         for (const player of this.observed?.players ?? []) {
-            this.seenPlayers.set(player.sessionId, { player, lastSeenAtEpochMs: nowEpochMs });
+            this.heldPlayers.set(player.sessionId, player);
         }
         if (this.authority?.roomId === undefined || this.canPublish(nowEpochMs)) {
             this.simulation = finishArenaMatchWithDeparted(
                 stepArenaWorld(this.simulation, nowEpochMs),
-                [...this.seenPlayers.values()],
+                [...this.heldPlayers.values()],
                 nowEpochMs
             );
         }
