@@ -5456,9 +5456,11 @@ option texts were the drafted options with their costs. The shortened wording sh
 - As built, the loop catches the error, because Babylon asks for no further frame once an error
   leaves its callback. The first error of a series is reported to the page's own error event; a drawn
   frame ends the series.
-- As built, 60 failed frames in a row end the loop and throw the last error. That is about a second
-  at 60 frames a second, longer than the longest fixed effect in the arena (560 ms), so a fault
-  that one short effect causes ends before the loop does. A slower page takes longer.
+- As built, frames that fail in a row for 5 s, and at least 10 of them, end the loop and throw the
+  last error. The games' longest scene effect lasts 4.5 s, so a fault that ends with one effect does
+  not end the loop, at any screen rate. The 10 frames keep a loop whose page was hidden between two
+  failures. An effect whose own update throws is never removed, so it does end the loop.
+- As built, failures that alternate with drawn frames never end the loop, and each is reported.
 - As built, a loop that has not drawn any frame yet still stops at its first error.
 - Not built: the picture stays frozen without words after the final stop. Telling the player is in
   the backlog.

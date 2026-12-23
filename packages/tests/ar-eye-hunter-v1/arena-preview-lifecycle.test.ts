@@ -535,6 +535,29 @@ it.each([
     }
 });
 
+it('loses only the frame that failed, reports it and draws the next', () => {
+    const reportError = vi.fn<(error: unknown) => void>();
+    vi.stubGlobal('reportError', reportError);
+    const fixture = new PreviewFixture();
+    try {
+        fixture.props.current = { ...fixture.props.current, roomId: 'room', roomReady: true };
+        fixture.runtime.refreshPresentation();
+        fixture.frames(3);
+        const drawn = fixture.runtime.scene.getFrameId();
+        const failure = new Error('graphics failure');
+        vi.spyOn(fixture.runtime.scene, 'render').mockImplementationOnce(() => {
+            throw failure;
+        });
+        fixture.frames(4);
+        expect(fixture.runtime.scene.getFrameId()).toBe(drawn + 3);
+        expect(reportError.mock.calls).toEqual([[failure]]);
+    }
+    finally {
+        fixture.dispose();
+        vi.unstubAllGlobals();
+    }
+});
+
 it('adapts Auto only during live arena draws and starts fresh after an idle preview', () => {
     vi.spyOn(navigator, 'hardwareConcurrency', 'get').mockReturnValue(8);
     const fixture = new PreviewFixture(2048);

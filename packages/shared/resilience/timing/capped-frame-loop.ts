@@ -19,8 +19,10 @@ export namespace CappedFrameLoop {
     }
 }
 
-/** About a second at 60 frames a second: longer than a scene's short effects last, so one bad effect ends before the loop does. */
-const FAILED_FRAMES_IN_A_ROW_LIMIT = 60;
+/** Longer than the games' longest scene effect (4.5 s), so a fault that ends with one effect does not end the loop. */
+const FAILING_LIMIT_MS = 5_000;
+/** Time alone would end the loop at the second failure when the page was hidden between the two. */
+const FAILED_FRAMES_IN_A_ROW_MIN = 10;
 
 /**
  * Draws one frame at a time. A failed frame is lost and the next one is drawn, because a driver such as Babylon's
@@ -36,6 +38,7 @@ export class CappedFrameLoop {
     private drawing = false;
     private drawn = false;
     private failedFramesInARow = 0;
+    private failingSinceMs = 0;
     private invalidationVersion = 0;
     private lastFrameMs = 0;
     private readonly scheduledFrame = () => this.drawScheduledFrame();
@@ -141,7 +144,12 @@ export class CappedFrameLoop {
     private loseFrame(error: unknown): void {
         this.dirty = true;
         this.failedFramesInARow += 1;
-        if (!this.drawn || this.failedFramesInARow >= FAILED_FRAMES_IN_A_ROW_LIMIT) {
+        if (this.failedFramesInARow === 1) {
+            this.failingSinceMs = this.lastFrameMs;
+        }
+        const limitReached = this.failedFramesInARow >= FAILED_FRAMES_IN_A_ROW_MIN &&
+            this.lastFrameMs - this.failingSinceMs >= FAILING_LIMIT_MS;
+        if (!this.drawn || limitReached) {
             this.dispose();
             throw error;
         }
