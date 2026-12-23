@@ -524,8 +524,7 @@ export class RelicHuntersRuntime {
                 this.tabReturn.resume();
                 return;
             }
-            const message = toError(error).message;
-            this.phase('error', { lastError: message }, { error: message });
+            this.operationFailed(toError(error));
         }
         finally {
             watch.stop();
@@ -807,32 +806,32 @@ export class RelicHuntersRuntime {
         if (!attempt?.roomId) {
             return;
         }
-        const roomId = attempt.roomId;
+        const { roomId, session } = attempt;
         const request = ++this.snapshotRequest;
         const refreshesConnection = source === 'bootstrap' || source === 'room-hydration';
         try {
-            if (this.admission.hasPending(attempt.roomId, attempt.session.sessionId)) {
+            if (this.admission.hasPending(roomId, session.sessionId)) {
                 await this.deps.withParticipationLock(
-                    attempt.roomId,
-                    attempt.session.sessionId,
-                    () => this.admission.reconcile(roomId, attempt.session.sessionId)
+                    roomId,
+                    session.sessionId,
+                    () => this.admission.reconcile(roomId, session.sessionId)
                 );
                 if (!this.current(attempt, true) || request !== this.snapshotRequest) {
                     return;
                 }
             }
-            const existing = await this.deps.fetchSnapshot(attempt.roomId);
+            const existing = await this.deps.fetchSnapshot(roomId);
             if (!this.current(attempt, true) || request !== this.snapshotRequest) {
                 return;
             }
             const snapshot = existing ?? (this.connection.participation === 'player'
-                ? await this.deps.initializeGame(attempt.roomId)
+                ? await this.deps.initializeGame(roomId)
                 : undefined);
             if (!this.current(attempt, true) || request !== this.snapshotRequest) {
                 return;
             }
             if (snapshot) {
-                this.acceptSnapshot(snapshot, source, attempt.roomId);
+                this.acceptSnapshot(snapshot, source, roomId);
             }
             else if (source === 'room-hydration') {
                 this.publish({ snapshot: undefined });
@@ -867,15 +866,11 @@ export class RelicHuntersRuntime {
         ) {
             return;
         }
-        void this.deps.publishRtcSnapshot(snapshot).catch((error) =>
-            this.snapshotRepairFailed(attempt, toError(error))
-        );
-    }
-
-    private snapshotRepairFailed(attempt: RelicHuntersRuntime.Attempt, error: Error): void {
-        if (this.current(attempt, true)) {
-            this.diagnose({ lastError: `RTC snapshot sync failed: ${error.message}` });
-        }
+        void this.deps.publishRtcSnapshot(snapshot).catch((error) => {
+            if (this.current(attempt, true)) {
+                this.diagnose({ lastError: `RTC snapshot sync failed: ${toError(error).message}` });
+            }
+        });
     }
 
     private async authenticate(input: RelicAuthentication): Promise<void> {
@@ -904,8 +899,7 @@ export class RelicHuntersRuntime {
             if (!this.active || this.generation !== generation) {
                 return;
             }
-            const message = toError(error).message;
-            this.phase('error', { lastError: message }, { error: message });
+            this.operationFailed(toError(error));
         }
     }
 
@@ -1044,11 +1038,9 @@ export class RelicHuntersRuntime {
     }
 
     private async joinAsPlayer(): Promise<void> {
-        if (!this.connection.roomId || this.connection.participation !== 'spectator') {
-            return;
-        }
-        if (acceptsRelicPlayer(this.connection.snapshot)) {
-            await this.joinRoom(this.connection.roomId, 'player');
+        const { roomId, participation, snapshot } = this.connection;
+        if (roomId && participation === 'spectator' && acceptsRelicPlayer(snapshot)) {
+            await this.joinRoom(roomId, 'player');
         }
     }
 
@@ -1171,8 +1163,7 @@ export class RelicHuntersRuntime {
     }
 
     private operationFailed(error: Error): void {
-        const message = error.message;
-        this.phase('error', { lastError: message }, { error: message });
+        this.phase('error', { lastError: error.message }, { error: error.message });
     }
 
     private sendRematchCommand(input: RelicRematchDraft): Promise<void> {
@@ -1194,13 +1185,12 @@ export class RelicHuntersRuntime {
         ) {
             return;
         }
-        const key = input.kind;
         if (input.kind !== 'join-expedition' && this.admission.hasPending(attempt.roomId, attempt.session.sessionId)) {
             return;
         }
         this.publish({
             error: undefined,
-            diagnostics: { ...this.connection.diagnostics, commandInFlight: key, lastError: undefined }
+            diagnostics: { ...this.connection.diagnostics, commandInFlight: input.kind, lastError: undefined }
         });
         if (!this.current(attempt, true)) {
             return;
@@ -1237,7 +1227,7 @@ export class RelicHuntersRuntime {
             this.commandFailed(attempt, input, toError(error));
         }
         finally {
-            if (this.current(attempt, true) && this.connection.diagnostics.commandInFlight === key) {
+            if (this.current(attempt, true) && this.connection.diagnostics.commandInFlight === input.kind) {
                 this.diagnose({ commandInFlight: undefined });
             }
         }
