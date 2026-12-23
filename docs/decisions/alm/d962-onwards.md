@@ -10341,6 +10341,22 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: none changed. The [limits page](../../rallar-alm-limits.md#delivery-and-repeats) states it.
 - Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; #1309, #1311.
 
+### D1285
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1157, which asks for this ruling; D1280 and D1282, ruled the same day from the same sort.
+- Question: as the coordinating session showed it on a question card: "These are the last smaller ALM limits. May they all stand as stated limits for ALM 1.0? (1) An old and a new version of a page in one room: messages without a receipt over a direct connection don't arrive (0 of 20 each way) until the old page is reloaded. (2) During an update where servers of two versions run side by side: some live messages and large replies are lost. It doesn't happen if all servers are stopped and then started, which is the rule. (3) A page opened on plain http instead of https can't use Rallar. (4) A few messages with a receipt are never sent again: on a server without the shared database channel, or with a client that sets no deadline or very long ids. (5) A page drops a server message over 128 KB without a trace. (6) Three rare cases with ordered messages."
+- Options, word for word, in the order shown:
+  - "State them all (Recommended)": "Nothing is built. Each one gets its own entry with its findings. Numbers 1, 3, 5 and most of 4 were seen in tests. Number 2, number 6 and the very long ids in 4 are known from the code only."
+  - "Go through them singly": "I ask you about each one separately, with its figures and what a repair could look like. No repair has been designed for any of them yet."
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "State them all (Recommended)". No criterion's wording changes.
+- Reason, as the chosen option gives it: the option's own text above.
+- The eleven entries of the limits page it covers: (1) mixed tabs over RTC; (2) a cluster notice, and a large reply in fragments, between two server builds; (3) a page without WebCrypto; (4) no live publication, no deadline, ids that are too long; (5) a frame over 128 KiB to a page; (6) an ordered predecessor that never settles, an edge-order stream past its hold caps, a live-only hand-over copy.
+- Evidence: runs of 2026-12-23 in [#1311](https://github.com/intact-software-systems/ar-eye-hunter/issues/1311), items 2, 3, 5 and 6. Each entry says what was run and what was only read.
+- Code and tests: none changed. The [limits page](../../rallar-alm-limits.md) states them.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; #1309, #1311.
+
 ### D1242
 
 - Date: 2026-12-23
