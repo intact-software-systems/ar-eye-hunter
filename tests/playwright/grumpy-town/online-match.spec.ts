@@ -8,6 +8,8 @@ import { writeFile } from 'node:fs/promises';
 
 import { decodeTownMatchSnapshot } from '../../../apps/grumpy-town/src/match/agreement/match-snapshot.ts';
 import {
+    TOWN_AGREEMENT_TTL_MS,
+    TOWN_MATCH_CHECKPOINT_LEAD_MS,
     TOWN_MATCH_MAX_COMMIT_SILENCE_MS,
     TOWN_ROOM_REFRESH_TIMEOUT_MS
 } from '../../../apps/grumpy-town/src/match/agreement/town-match-recovery-window.ts';
@@ -189,8 +191,7 @@ for (const outcome of ['active', 'observer', 'solo', 'interrupted-solo'] as cons
             let retainedX: number | undefined;
             let withholdCommit = false;
             let latestCommit = 0;
-            let unfinishedProposal: number | undefined;
-            let unfinishedAcknowledged = false;
+            let latestAcknowledgement = 0;
             await contexts[2].routeWebSocket(/\/api\/ws\//, async (socket) => {
                 traffic.push(JSON.stringify({ at: Date.now(), event: 'socket-attempt', offline }));
                 if (offline) {
@@ -206,15 +207,12 @@ for (const outcome of ['active', 'observer', 'solo', 'interrupted-solo'] as cons
                         }
                         latestCommit = Math.max(latestCommit, frame.action.proposalSequence);
                     }
-                    if (withholdCommit && frame?.action.kind === 'proposal' && frame.sequence > latestCommit) {
-                        unfinishedProposal ??= frame.sequence;
-                    }
                     socket.send(message);
                 });
                 socket.onMessage((message) => {
                     const frame = decodeMatchWire(message);
-                    if (frame?.action.kind === 'ack' && frame.action.proposalSequence === unfinishedProposal) {
-                        unfinishedAcknowledged = true;
+                    if (frame?.action.kind === 'ack') {
+                        latestAcknowledgement = Math.max(latestAcknowledgement, frame.action.proposalSequence);
                     }
                     server.send(message);
                 });
@@ -241,7 +239,8 @@ for (const outcome of ['active', 'observer', 'solo', 'interrupted-solo'] as cons
             expect(disconnect).toBeDefined();
             if (expires) {
                 withholdCommit = true;
-                await expect.poll(() => unfinishedAcknowledged, { timeout: 5000 }).toBe(true);
+                // Carol leaves holding a proposal she acknowledged but never saw committed.
+                await expect.poll(() => latestAcknowledgement > latestCommit, { timeout: 5000 }).toBe(true);
             }
             offline = true;
             traffic.push(JSON.stringify({ at: Date.now(), event: 'socket-disconnect' }));
@@ -404,6 +403,8 @@ test('a lost prepared graphics context revokes readiness and leaves a usable exi
 
 test('a silent backup pauses confirmed play and resumes without replaying controls', async ({ browser }) => {
     test.setTimeout(90000);
+    // The pause counts from the last confirmation, and one may still be on its way when the silence starts.
+    const pauseShownWithinMs = TOWN_MATCH_CHECKPOINT_LEAD_MS + TOWN_AGREEMENT_TTL_MS;
     const first = await browser.newContext();
     const second = await browser.newContext();
     let dropMatchMessages = false;
@@ -425,10 +426,10 @@ test('a silent backup pauses confirmed play and resumes without replaying contro
         dropMatchMessages = true;
         await expect.poll(() => dropped).toBeGreaterThan(0);
         await expect(alice.locator('#round-status')).toContainText('Waiting for confirmed match state', {
-            timeout: 5000
+            timeout: pauseShownWithinMs
         });
         await expect(bob.locator('#round-status')).toContainText('Waiting for confirmed match state', {
-            timeout: 5000
+            timeout: pauseShownWithinMs
         });
         const clock = await alice.locator('#round-clock').textContent();
         const dashes = await bob.locator('#online-game').getAttribute('data-dashes');
@@ -452,7 +453,9 @@ test('a silent backup pauses confirmed play and resumes without replaying contro
             .toBeGreaterThan(1);
         await bob.keyboard.up('KeyD');
         dropMatchMessages = true;
-        await expect(alice.locator('#round-status')).toContainText('Waiting for confirmed match state');
+        await expect(alice.locator('#round-status')).toContainText('Waiting for confirmed match state', {
+            timeout: pauseShownWithinMs
+        });
         await expect(alice.getByRole('heading', { name: 'Round interrupted', exact: true })).toBeVisible({
             timeout: 15000
         });

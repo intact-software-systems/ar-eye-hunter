@@ -31,13 +31,14 @@ test('remote movement is rendered between confirmations', async ({ browser }) =>
                 new Promise<PeerMotionObservation[]>((resolve) => {
                     const samples: PeerMotionObservation[] = [];
                     const started = performance.now();
+                    let confirmations = 0;
                     const observe = (): void => {
-                        samples.push({
-                            at: performance.now() - started,
-                            confirmed: Number(root.getAttribute('data-peer-x')),
-                            rendered: Number(root.getAttribute('data-render-peer-x'))
-                        });
-                        if (performance.now() - started >= 1500) {
+                        const at = performance.now() - started;
+                        const confirmed = Number(root.getAttribute('data-peer-x'));
+                        confirmations += Number(samples.length > 0 && confirmed !== samples.at(-1)!.confirmed);
+                        samples.push({ at, confirmed, rendered: Number(root.getAttribute('data-render-peer-x')) });
+                        // A slow machine confirms less often; the 10 s bound still turns a stall red (D1188).
+                        if ((at >= 1500 && confirmations > 3) || at >= 10_000) {
                             resolve(samples);
                         }
                         else {
@@ -53,6 +54,7 @@ test('remote movement is rendered between confirmations', async ({ browser }) =>
             const renderedChanges = observations.filter((sample, index) =>
                 index > 0 && Math.abs(sample.rendered - observations[index - 1].rendered) > 0.00001
             ).length;
+            console.log(`${confirmedChanges} confirmations in ${Math.round(observations.at(-1)!.at)} ms`);
             await writeFile(
                 test.info().outputPath('peer-presentation.json'),
                 JSON.stringify(
