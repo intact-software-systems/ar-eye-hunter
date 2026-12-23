@@ -1,6 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { installProductSocketReceiveFault } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/install-product-socket-receive-fault.ts';
+import {
+    createProductSocketReceiveFault,
+    installProductSocketReceiveFault
+} from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/product-socket-receive-fault.ts';
 
 afterEach(() => {
     vi.unstubAllGlobals();
@@ -9,7 +12,8 @@ afterEach(() => {
 it('keeps every frame with the text from a listener the product socket adds later, until receive-all, and no other socket\'s', () => {
     vi.stubGlobal('WebSocket', class extends EventTarget {});
     let productSocket: WebSocket | undefined;
-    const fault = installProductSocketReceiveFault((socket) => socket === productSocket);
+    const fault = createProductSocketReceiveFault((socket) => socket === productSocket);
+    installProductSocketReceiveFault(fault);
     const received: string[] = [];
     const open = (name: string): WebSocket => {
         const socket = new WebSocket('ws://localhost');

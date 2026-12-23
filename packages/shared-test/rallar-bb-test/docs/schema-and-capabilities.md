@@ -726,9 +726,9 @@ the result events of `messages.subscriptions` and of the subscription rows read,
   as `entered`, prior 0, on the server's producer track.
 - `server-ordered-gap-repair` (`ws`, same-principal, full): the page asks the server. The sender writes its
   principal three times; the sibling's page loses every copy of the second write's client-state event
-  (`product-socket` `withholdReceived`) until its own repair request left. The request names the lost sequence
-  alone, the application gets that event after the request and before the third, and exactly three events in
-  all. These events ask for no receipt, so no receipt retry can fill the gap.
+  (`product-socket` `withholdReceived`) until the page admitted its own repair request for sending. The request
+  names the lost sequence alone, the application gets that event after the admission and before the third, and
+  exactly three events of these writes. These events ask for no receipt, so no receipt retry can fill the gap.
   The page sends a gap NACK beside the request and the server answers either, so the cell does not tell which
   of the two brought the event.
 

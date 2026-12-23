@@ -19,7 +19,7 @@ interface AlmConformanceResultComparisonInput {
 export function toResultComparisonAssertion(
     { step, name, resultName, field, operator, comparedResultName, comparedField }: AlmConformanceResultComparisonInput
 ): RallarBlackBoxTestCommand {
-    const toResultPath = (name: string) => `resultCache.${toCommandId(step, name)}.value`;
+    const toResultPath = (cachedName: string) => `resultCache.${toCommandId(step, cachedName)}.value`;
     return {
         kind: 'assert',
         commandId: toCommandId(step, name),

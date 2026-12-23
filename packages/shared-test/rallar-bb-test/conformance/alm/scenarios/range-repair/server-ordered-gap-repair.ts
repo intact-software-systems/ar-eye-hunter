@@ -31,12 +31,13 @@ const EVENT_ORDINAL = 'event.history.ordinal';
 /**
  * A page asks the server for an ordered message it missed, the other direction of `ordering-gap-repair` over `ws`. The
  * sender writes its principal three times, and the server sends each client-state event to both of the principal's
- * sessions on one track. The sibling's page loses every copy of the second until its own request for it left, so no
- * copy that the page did not ask for can fill the gap; the first copy that answers the request may be lost too, and
- * then the page asks again. These events ask for no receipt, so no receipt retry sends one again either.
+ * sessions on one track. The sibling's page loses every copy of the second until it admitted its own request for it for
+ * sending, so no copy that came before the page asked can fill the gap; the first copy that answers may be lost too,
+ * and then the page asks again. These events ask for no receipt, so no receipt retry sends one again either.
  *
  * The page asks in two ways at once, a gap NACK and a `missing-seq` repair request, and the server takes either as the
- * same ask. The hold ends once the request left; either may bring the event, and the cell does not tell them apart.
+ * same ask. The hold ends once the request is admitted, which does not show the frame leaving; the event's arrival
+ * shows the server answered. Either may bring the event, and the cell does not tell them apart.
  *
  * Another event of the principal, such as a heartbeat, can take a sequence between the writes, so the lost sequence is
  * read from the event itself and no sequence is counted.
@@ -94,9 +95,10 @@ function toLostEventText(step: AlmConformanceStepInput): string {
 }
 
 /**
- * The page's socket took its repair request about the sender principal's track: the claim of a `send-control` row
- * completes once the frame was submitted. The effect id of a request an arrival causes ends in the track's key, the
- * arrival's sequence, the sequence expected and the ranges missing, each URI-encoded.
+ * The page admitted its repair request about the sender principal's track for sending: the claim of a `send-control`
+ * row completes once the outbound commit returned, before the frame is submitted. The effect id of a request an arrival
+ * causes ends in the track's key, the arrival's sequence, the sequence expected and the ranges missing, each
+ * URI-encoded.
  */
 function toServerAskedWait(step: AlmConformanceStepInput): RallarBlackBoxTestWaitCommand {
     const event = `resultCache.${toCommandId(step, toArrivalName(1))}.value.event.payload`;
@@ -150,7 +152,7 @@ function toArrivedAfterAssertion(
     });
 }
 
-/** Each write's event arrived above, so a count of exactly three over the cell and the window is one arrival of each. */
+/** Each write's event arrived above, so a count of exactly three is one arrival of each. */
 function toEachWriteOnceWait(step: AlmConformanceStepInput): RallarBlackBoxTestWaitCommand {
     const arrival = toWriteArrivalWait(step, LAST_WRITE);
     return {

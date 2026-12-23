@@ -463,6 +463,7 @@ const productSocket: BlackBoxBrowserProductSocketDependency = {
     receiveAll: () => {
         facadeRecords.productSocketActions.push('receive-all');
     },
+    isWithheld: () => false,
     readConnectionGenerationId: async () => await facadeBehavior.readConnectionGenerationId()
 };
 

@@ -1492,5 +1492,5 @@ Prompt/documentation updates:
 schema-and-capabilities.md describes both actions; the fault.inject capability description names them.
 
 Verification:
-npx vitest run packages/tests/shared-test/rallar-bb-test-alm-commands.test.ts packages/tests/shared-test/rallar-browser-runtime/install-product-socket-receive-fault.test.ts packages/tests/shared-test/rallar-browser-runtime/messaging.test.ts
+npx vitest run packages/tests/shared-test/rallar-bb-test-alm-commands.test.ts packages/tests/shared-test/rallar-browser-runtime/product-socket-receive-fault.test.ts packages/tests/shared-test/rallar-browser-runtime/messaging.test.ts
 ```

@@ -5,36 +5,41 @@ export interface ProductSocketReceiveFault {
      */
     withholdReceived(text: string): void;
     receiveAll(): void;
+    isWithheld(socket: WebSocket, data: unknown): boolean;
 }
 
-/**
- * Listeners of a socket run in the order they were added, whatever their `capture`, and the product adds its own as it
- * opens one. So the fault takes the place of the page's `WebSocket` and listens first on every socket the page opens
- * from here on. `isProductSocket` keeps the control socket out, whose recipes contain the text of their own faults.
- */
-export function installProductSocketReceiveFault(
+/** `isProductSocket` keeps the control socket out, whose recipes contain the text of their own faults. */
+export function createProductSocketReceiveFault(
     isProductSocket: (socket: WebSocket) => boolean
 ): ProductSocketReceiveFault {
     let withheldText: string | undefined;
-    globalThis.WebSocket = class extends globalThis.WebSocket {
-        constructor(url: string | URL, protocols?: string | string[]) {
-            super(url, protocols);
-            this.addEventListener('message', (event) => {
-                if (
-                    withheldText !== undefined && isProductSocket(this) && typeof event.data === 'string' &&
-                    event.data.includes(withheldText)
-                ) {
-                    event.stopImmediatePropagation();
-                }
-            });
-        }
-    };
     return {
         withholdReceived: (text) => {
             withheldText = text;
         },
         receiveAll: () => {
             withheldText = undefined;
+        },
+        isWithheld: (socket, data) =>
+            withheldText !== undefined && typeof data === 'string' && data.includes(withheldText) &&
+            isProductSocket(socket)
+    };
+}
+
+/**
+ * Listeners of a socket run in the order they were added, whatever their `capture`, and the product adds its own as it
+ * opens one. So the fault takes the place of the page's `WebSocket` and listens first on every socket the page opens
+ * from here on.
+ */
+export function installProductSocketReceiveFault(fault: Pick<ProductSocketReceiveFault, 'isWithheld'>): void {
+    globalThis.WebSocket = class extends globalThis.WebSocket {
+        constructor(url: string | URL, protocols?: string | string[]) {
+            super(url, protocols);
+            this.addEventListener('message', (event) => {
+                if (fault.isWithheld(this, event.data)) {
+                    event.stopImmediatePropagation();
+                }
+            });
         }
     };
 }
