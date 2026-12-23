@@ -8344,8 +8344,10 @@ Card G, a dead tab's message, asked on its own after the six:
   do not compare. Waits measured late in the life of the development page do not measure how long a player's page
   waits; a defect they exposed (D1131, D1146) stands on its own tests. D1192's 540 s and its counts describe the
   development page only. The lane also no longer runs the messaging beside a page that starves it by accident.
-- Not decided here: whether a carrier's ten green counted runs (D702) may span the change; and, since the change lands
-  before D1146's fix, how its effect on `rtc` is told from that fix's.
+- Also decided by the coordinating session under the same delegation: a carrier's ten green counted runs (D702) start
+  at the first `main` run on the production page and never span the change, which is the stricter reading of D702;
+  older failures still need a recorded cause. #1237, D1146's fix, merges only after at least three `main` runs on the
+  production page, so that its effect on `rtc` can be told from this change's.
 - Code and tests: `apps/rallar-black-box/playwright-full-stack-page-server.ts`,
   `packages/tests/rallar-black-box/full-stack-page-server.test.ts`; `RALLAR_BLACK_BOX_PAGE_BUILD` in the two
   `test:rallar:full-stack:*:alm` scripts.
