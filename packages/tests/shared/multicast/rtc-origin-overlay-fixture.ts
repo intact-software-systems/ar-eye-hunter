@@ -73,6 +73,7 @@ import { NO_RTC_TOPIC_SUBSCRIPTIONS } from './rtc-topic-subscription-reader-fixt
 
 import { signTestALReceiptControl, toTestALAckPayload, toTestALNackPayload } from '../../al-control-test-payloads.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from '../ungated-test-peer-admission.ts';
+import { createAgreeingRtcSendClocks } from '../webrtc/rtc-send-clocks-fixture.ts';
 
 export interface CapturedChannel {
     readonly channel: QRtcDataChannel;
@@ -531,6 +532,7 @@ function createConnectionService(
         createOfferId: crypto.randomUUID.bind(crypto),
         nowEpochMs: () => Date.now(),
         timers: createDefaultTimers(),
+        readServerExpiryEpochMs: () => Date.now(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });
@@ -559,6 +561,7 @@ function createOpenChannel(peerId: string): CapturedChannel {
     }, { createOfferId: crypto.randomUUID.bind(crypto) });
     const channel = new QRtcDataChannel(peerConnection, {
         faultPort: createPassThroughTransportFaultPort(),
+        clocks: createAgreeingRtcSendClocks(),
         peerId,
         dataChannelName: 'test'
     });

@@ -1684,6 +1684,17 @@ rejected. For the fresh volatile pair alone, `retainUntilMs` is an upper bound: 
 maintenance turn can remove the full envelope earlier once no live direct work, buffered
 slot or owed child-forwarding receipt requires it. Owner and receipt facts remain held.
 
+Four more kinds of row have keys that the store builds inline
+([`al-inbound-admission-store.ts`](./al-inbound-admission-store.ts)):
+
+- `<namespace>:dedup:<dedupKey>`: a message admitted under that dedup key, kept as "Dedup retention" says.
+- `<namespace>:claim:<claimKey>`: the holder of an exclusive claim, until its message's deadline.
+- `<namespace>:ordering:<trackKey>`: an ordered track's position.
+- `<namespace>:delivered:<trackKey>`: an ordered track's delivery progress, its delivered marker.
+
+A store with a cap on ordered tracks also keeps one row `<namespace>:ordering-evicted`, naming the tracks the cap
+evicted. The browser's stores set that cap; the WS server's PostgreSQL store sets none and never writes the row.
+
 A latest-wins message keys its supersedence rows by its sender
 ([`compute-al-supersedence-observation.ts`](../compute-al-supersedence-observation.ts), the one pair of key builders
 both admission stores use): the stream's latest row is

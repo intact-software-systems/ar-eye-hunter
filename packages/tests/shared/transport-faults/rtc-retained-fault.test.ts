@@ -6,6 +6,7 @@ import { QRtcDataChannel } from '@shared/webrtc/qrtc-data-channel.ts';
 import { QRtcPeerConnection } from '@shared/webrtc/qrtc-peer-connection.ts';
 
 import { installNativeRtcRuntime } from '../native-rtc-connection-fixture.ts';
+import { createAgreeingRtcSendClocks } from '../webrtc/rtc-send-clocks-fixture.ts';
 
 it('suppresses every held RTC native write until the same fault is explicitly released', async () => {
     const runtime = installNativeRtcRuntime();
@@ -26,7 +27,7 @@ it('suppresses every held RTC native write until the same fault is explicitly re
         isPolite: false,
         connectionGeneration: 1
     }, { createOfferId: crypto.randomUUID.bind(crypto) });
-    const channel = new QRtcDataChannel(peer, { faultPort: faults, peerId: 'peer', dataChannelName: 'alm' });
+    const channel = new QRtcDataChannel(peer, { faultPort: faults, clocks: createAgreeingRtcSendClocks(), peerId: 'peer', dataChannelName: 'alm' });
     try {
         peer.connect();
         channel.connect(true);
@@ -79,7 +80,7 @@ it('writes the frame a rewrite fault returns in place of the one the sender subm
         isPolite: false,
         connectionGeneration: 1
     }, { createOfferId: crypto.randomUUID.bind(crypto) });
-    const channel = new QRtcDataChannel(peer, { faultPort: faults, peerId: 'peer', dataChannelName: 'alm' });
+    const channel = new QRtcDataChannel(peer, { faultPort: faults, clocks: createAgreeingRtcSendClocks(), peerId: 'peer', dataChannelName: 'alm' });
     try {
         peer.connect();
         channel.connect(true);
