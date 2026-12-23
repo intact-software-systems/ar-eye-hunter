@@ -187,7 +187,7 @@ merged". It bore on criterion 2 because the messages were lost. D1166 names one 
 lease (120 s by default) by the device's clock, so a player whose clock is ahead by more than what is left of it can still go silent. That is closed by
 #1264 (2026-12-23, `85f034545`): the games judge presence and rounds by the server's clock (D1206, D1209, D1212). The page and the games server must
 change close together. The games server has not been rolled out since, as of 18:00 UTC that day, so Relic Hunters is not playable on the live site
-until it is; the rollout comes with #1308 (D1247). The maintainer accepts that for a few days. Both by the coordinating session's word, not checked here.
+until it is; #1308 (D1247), on `main` since 2026-12-23 (`7e6cd0595`), adds the workflow that rolls it out, started by hand; it had no run by 19:11 UTC that day. The maintainer accepts that for a few days. Both by the coordinating session's word, not checked here.
 
 **Row 22: a page in two rooms got only one back after its connection dropped (D1177, #1263), closed on 2026-12-23 (`60f75fa74`).** Only the room it entered last
 came back; in 2 of 2 runs, in real browsers on PostgreSQL, messages from the other room never arrived while their
