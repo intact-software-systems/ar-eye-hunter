@@ -6,6 +6,7 @@ import { RateLimiter } from '@shared/resilience/rate-limiter.ts';
 
 import { readApiBaseUrl } from '../api-client-config.ts';
 import { ApiHttpError } from '../api/http-error.ts';
+import { readRetryAfterMs } from '../api/read-retry-after-ms.ts';
 import {
     readApiRequestSession,
     sendApiHttpRequest,
@@ -148,7 +149,7 @@ function setWebSocketTicketCooldown(error: ApiHttpError): void {
     const failedAt = Date.now();
     webSocketTicketBackoffState = {
         status: 'cooldown',
-        retryAtEpochMs: failedAt + readRetryAfterMs(error.headers, failedAt),
+        retryAtEpochMs: failedAt + (readRetryAfterMs(error.headers, failedAt) ?? DEFAULT_WS_TICKET_429_BACKOFF_MS),
         lastStatus: 429,
         lastFailureAtEpochMs: failedAt,
         reason: error.bodyText
@@ -179,21 +180,6 @@ function readWebSocketTicketLocalLimiter(sessionId: string): RateLimiter {
     );
     webSocketTicketLocalLimiters.set(sessionId, limiter);
     return limiter;
-}
-
-function readRetryAfterMs(headers: Headers | undefined, nowMs: number): number {
-    const raw = headers?.get('retry-after');
-    if (!raw) {
-        return DEFAULT_WS_TICKET_429_BACKOFF_MS;
-    }
-    const seconds = Number(raw);
-    if (Number.isFinite(seconds) && seconds >= 0) {
-        return Math.max(0, seconds * 1_000);
-    }
-    const retryAt = Date.parse(raw);
-    return Number.isFinite(retryAt)
-        ? Math.max(0, retryAt - nowMs)
-        : DEFAULT_WS_TICKET_429_BACKOFF_MS;
 }
 
 async function sendWebSocketTicketAttempt(
