@@ -101,9 +101,10 @@ export interface RallarCrdtServerTopicBridgeOptions {
     readonly logRepository?: Pick<RallarCrdtAdminReadRepository, 'listAfter' | 'readSnapshot'>;
     readonly mutationIngress?: RallarCrdtServerMutationIngress;
     readonly policies?: readonly RallarCrdtDocumentTypePolicy[];
-    readonly resolvePrincipalSessionIds?: (
-        input: RallarCrdtServerPrincipalFanoutInput
-    ) => readonly string[] | Promise<readonly string[]>;
+    /** The client id the sender's session is signed in as; a principal document's peer frames go to its sessions only. */
+    readonly readSenderPrincipalId?: (
+        trusted: RallarCrdtServerTrustedMetadata
+    ) => Promise<string | undefined>;
     readonly authorizeDocument?: (
         input: RallarCrdtServerDocumentAuthorizationInput
     ) => boolean | Promise<boolean>;
@@ -112,19 +113,12 @@ export interface RallarCrdtServerTopicBridgeOptions {
     ) => void | Promise<void>;
 }
 
-export interface RallarCrdtServerPrincipalFanoutInput {
-    readonly document: RallarCrdtDocumentRef;
-    readonly update: RallarCrdtUpdateEnvelope;
-    readonly trusted: RallarCrdtServerTrustedMetadata;
-    readonly raw: ALMessage;
-}
-
 export interface RallarCrdtServerTopicBridge {
     readonly topicIds: readonly string[];
     readonly definitions: readonly RallarServerWsTopicDefinition<JsonWireValue>[];
 }
 
-export type RallarCrdtServerWsTopicInstaller = Pick<RallarServerWsRouter, 'defineTopic' | 'on'>;
+export type RallarCrdtServerWsTopicInstaller = Pick<RallarServerWsRouter, 'defineTopic' | 'on' | 'proxy'>;
 
 export interface RallarCrdtServerLiveValidationContext {
     readonly topicId: string;
