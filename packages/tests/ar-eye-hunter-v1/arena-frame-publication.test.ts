@@ -30,7 +30,9 @@ import {
     toArenaSnapshot,
     upsertPlayerPose
 } from '@ar-eye-hunter/simulation.ts';
+import { createTournamentArena } from '@ar-eye-hunter/tournament-arena.ts';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
+import { createDefaultTabSessionStorage } from '@shared-web/browser/page-reload/create-default-tab-session-storage.ts';
 import { createRallarGameEnvelope, type RallarGameEnvelope } from '@shared-web/game/mod.ts';
 import { createDefaultArenaAudioSettings } from '../../../apps/ar-eye-hunter-v1/src/game/arena-audio.ts';
 import type { GameRealtimeMessage, PlayerPose } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
@@ -38,7 +40,7 @@ import { createDefaultMobileControlSettings } from '../../../apps/ar-eye-hunter-
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 import type { BabylonArenaProps } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-contracts.ts';
 import { ArenaSceneRuntime } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-runtime.ts';
-import { runFrame } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-step.ts';
+import { fireLocalShot, runFrame } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-step.ts';
 import { createPlayerPoseFixture } from './player-pose-fixture.ts';
 
 type PlayerPoseIntentMessage = Extract<GameRealtimeMessage, { kind: 'player-pose-intent'; }>;
@@ -56,15 +58,12 @@ const arena = new ArenaRuntimeTestHarness();
 let now = 1_000;
 let mounted: Readonly<{ runtime: ArenaSceneRuntime; engine: NullEngine; }> | undefined;
 beforeEach(() => {
-    arena.reset();
     now = 1_000;
-    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    openPage();
 });
 afterEach(async () => {
-    mounted?.runtime.stop();
-    mounted?.engine.dispose();
-    mounted = undefined;
-    await arena.dispose();
+    await closePage();
+    sessionStorage.clear();
     mockMatch.sendInput.mockReset();
     mockMatch.sendIntent.mockReset();
 });
@@ -313,6 +312,267 @@ it('takes the start values on the host alone, and passes the totals on to no oth
     expect(JSON.stringify(frame)).not.toContain('agoMs');
 });
 
+it.each(['guest', 'director'] as const)('counts on from its totals when the %s reloads in a match, twice', async (role) => {
+    let page = await mountInMatch(role, 'one');
+    await showTotals(page.runtime, 191);
+    for (const [earned, total] of [[40, 231], [9, 240]]) {
+        page = await reloadInMatch(role, 'one');
+        await showTotals(page.runtime, page.runtime.localPlayer.combat.score + earned);
+        expect(getLastSentPose().score).toBe(total);
+    }
+});
+
+it('adds the totals once when it earned points before it learned of the match, and shows them', async () => {
+    await showTotals((await mountInMatch('guest', 'one')).runtime, 191);
+    await closePage();
+    openPage();
+    const { config, runtime } = await mountGuestScene(createInitialArenaState(44, now));
+    await showTotals(runtime, 25);
+    const onLocalCombatChange = vi.fn();
+    for (const matchId of ['one', 'older', 'one']) {
+        await receiveArena(config, createArenaInMatch(matchId));
+        await act(async () => runFrame({ ...frameProps(), onLocalCombatChange, runtime }));
+    }
+    expect(runtime.localPlayer.combat.score).toBe(216);
+    expect(onLocalCombatChange.mock.calls.map(([combat]) => combat.score)).toEqual([216]);
+});
+
+it('keeps its kills and deaths while the director still sends the ones from before it stated them', async () => {
+    const first = await mountInMatch('guest', 'one');
+    first.runtime.localPlayer = { ...first.runtime.localPlayer, vitals: { ...first.runtime.localPlayer.vitals, kills: 3, deaths: 2 } };
+    await showTotals(first.runtime, 191);
+    const { config, runtime } = await reloadInMatch('guest', 'one');
+    now += 100;
+    await receiveArena(config, upsertPlayerPose(createArenaInMatch('one'), createPlayerPoseFixture(session.sessionId, 0, now), now));
+    await showTotals(runtime, runtime.localPlayer.combat.score);
+    expect(getLastSentPose()).toMatchObject({ score: 191, vitals: { kills: 3, deaths: 2 } });
+});
+
+it('shows the whole total when a tap scores before the first frame in the match', async () => {
+    await showTotals((await mountInMatch('guest', 'one')).runtime, 191);
+    await closePage();
+    openPage();
+    const { runtime } = await mountGuestScene(createArenaInMatch('one'));
+    const onLocalCombatChange = vi.fn();
+    await act(async () => fireLocalShot({ ...frameProps(), onLocalCombatChange, runtime }));
+    expect(runtime.localPlayer.combat.score).toBeGreaterThanOrEqual(191);
+    expect(onLocalCombatChange.mock.calls.at(-1)![0].score).toBe(runtime.localPlayer.combat.score);
+});
+
+it.each(['a spectator', 'a tournament player'])('neither adds nor stores totals for %s', async (player) => {
+    await showTotals((await mountInMatch('guest', 'one')).runtime, 191);
+    const stored = sessionStorage.getItem(sessionStorage.key(0)!);
+    await closePage();
+    openPage();
+    const { runtime } = await mountGuestScene(createArenaInMatch('one'));
+    const props = player === 'a spectator' ? { spectating: true } : { tournament: createPlayingTournament() };
+    await act(async () => runFrame({ ...frameProps(), ...props, runtime }));
+    expect(runtime.localPlayer.combat.score).toBe(0);
+    expect(sessionStorage.getItem(sessionStorage.key(0)!)).toBe(stored);
+});
+
+it('does not count its kills and deaths twice when the arena still holds the player from before the reload', async () => {
+    const first = await mountInMatch('guest', 'one');
+    first.runtime.localPlayer = { ...first.runtime.localPlayer, vitals: { ...first.runtime.localPlayer.vitals, kills: 3, deaths: 2 } };
+    await showTotals(first.runtime, 191);
+    await closePage();
+    openPage();
+    now += 2_000;
+    const before = createPlayerPoseFixture(session.sessionId, 1, now);
+    const arenaWithPlayer = upsertPlayerPose(createArenaInMatch('one'), { ...before, score: 191, vitals: { ...before.vitals!, kills: 3, deaths: 2 } }, now);
+    const { runtime } = await mountGuestScene(arenaWithPlayer);
+    for (let frame = 0; frame < 5; frame += 1) {
+        now += 100;
+        await act(async () => runFrame({ ...frameProps(), runtime }));
+    }
+    expect(getLastSentPose()).toMatchObject({ score: 191, vitals: { kills: 3, deaths: 2 } });
+});
+
+it.each([
+    { reload: 'before it learns of the match', knowsMatch: false },
+    { reload: 'with the match on its first frame', knowsMatch: true }
+])('credits only the points since the start when it reloads while its start values are awaited, $reload', async ({ knowsMatch }) => {
+    const first = await mountGuestScene(createInitialArenaState(44, now));
+    await showTotals(first.runtime, 1_400);
+    now += 40_000;
+    const awaiting = createAwaitingArena({ awaited: true, startedAtEpochMs: now });
+    now += 500;
+    await receiveArena(first.config, awaiting);
+    await showTotals(first.runtime, 1_440);
+    await closePage();
+    openPage();
+    now += 3_000;
+    const second = await mountGuestScene(knowsMatch ? awaiting : createInitialArenaState(44, now));
+    await act(async () => runFrame({ ...frameProps(), runtime: second.runtime }));
+    now += 300;
+    await receiveArena(second.config, awaiting);
+    await act(async () => runFrame({ ...frameProps(), runtime: second.runtime }));
+    const accepted = upsertPlayerPose(awaiting, { ...getLastSentPose(), recentTotals: getLastSentTotals() }, now);
+    expect(getLastSentPose().score).toBe(1_440);
+    expect(accepted.match!.baseline[session.sessionId]).toMatchObject({ score: 1_400 });
+});
+
+it('still counts on when it is first shown an earlier match after the reload', async () => {
+    await showTotals((await mountInMatch('guest', 'one')).runtime, 191);
+    const { config, runtime } = await reloadInMatch('guest', 'earlier');
+    await receiveArena(config, createArenaInMatch('one'));
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    expect(runtime.localPlayer.combat.score).toBe(191);
+});
+
+it('keeps the points of earlier matches when it reloads in the next one before scoring', async () => {
+    const { config, runtime } = await mountInMatch('guest', 'one');
+    await showTotals(runtime, 191);
+    await receiveArena(config, createArenaInMatch('two'));
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    const reloaded = await reloadInMatch('guest', 'two');
+    expect(reloaded.runtime.localPlayer.combat.score).toBe(191);
+});
+
+it('keeps a hit from the last frame before the reload', async () => {
+    const { runtime } = await mountInMatch('guest', 'one');
+    const earned = await hitAnyTarget(runtime);
+    const reloaded = await reloadInMatch('guest', 'one');
+    expect(reloaded.runtime.localPlayer.combat.score).toBe(earned);
+});
+
+it('takes no totals into the next match, nor from a match that is over', async () => {
+    await showTotals((await mountInMatch('guest', 'one')).runtime, 191);
+    const next = await reloadInMatch('guest', 'two');
+    expect(next.runtime.localPlayer.combat.score).toBe(0);
+
+    sessionStorage.clear();
+    await showTotals((await reloadInMatch('guest', 'one')).runtime, 191);
+    await closePage();
+    openPage();
+    const arenaInMatch = createArenaInMatch('one');
+    const over = await mountGuestScene({ ...arenaInMatch, match: { ...arenaInMatch.match!, status: 'complete', completedAtEpochMs: now, results: [] } });
+    await act(async () => runFrame({ ...frameProps(), runtime: over.runtime }));
+    expect(over.runtime.localPlayer.combat.score).toBe(0);
+});
+
+it('forgets the totals when their match ends, and not when it is still shown an earlier match', async () => {
+    const { config, runtime } = await mountInMatch('guest', 'one');
+    await showTotals(runtime, 191);
+    for (const [matchId, kept] of [['earlier', 1], ['one', 0]] as const) {
+        const state = createArenaInMatch(matchId);
+        await receiveArena(config, { ...state, match: { ...state.match!, status: 'complete', completedAtEpochMs: now, results: [] } });
+        await act(async () => runFrame({ ...frameProps(), runtime }));
+        expect(sessionStorage.length).toBe(kept);
+    }
+    expect(runtime.localPlayer.combat.score).toBe(191);
+});
+
+it('states the same total from a duplicated tab that takes the player over, not twice as much', async () => {
+    await showTotals((await mountInMatch('guest', 'one')).runtime, 191);
+    const played = getLastSentPose();
+    await reloadInMatch('guest', 'one');
+    const duplicate = getLastSentPose();
+    const poses = [played, { ...duplicate, seq: played.seq + 1 }];
+    const arenaOfHost = poses.reduce((state, pose) => upsertPlayerPose(state, pose, now), createArenaInMatch('one'));
+    expect(arenaOfHost.players.map((player) => [player.sessionId, player.score])).toEqual([[session.sessionId, 191]]);
+});
+
+it('takes no totals of another tab or of another player', async () => {
+    await showTotals((await mountInMatch('guest', 'one')).runtime, 191);
+    await closePage();
+    openPage();
+    const { runtime } = await mountGuestScene(createArenaInMatch('one'));
+    await act(async () => runFrame({ ...frameProps(), localSessionId: 'another-player', runtime }));
+    expect(runtime.localPlayer.combat.score).toBe(0);
+
+    sessionStorage.clear();
+    const otherTab = await reloadInMatch('guest', 'one');
+    expect(otherTab.runtime.localPlayer.combat.score).toBe(0);
+});
+
+it.each([
+    ['text that is not JSON', () => 'not json'],
+    ['nothing of the player', () => 'null'],
+    ['a score that is text', (stored: string) => stored.replaceAll('"score":191', '"score":"191"')],
+    ['no kills', (stored: string) => stored.replaceAll('"kills"', '"lost"')],
+    ['no totals', (stored: string) => stored.replace(/\[.*\]/u, '[]')]
+])('starts from zero when the tab holds %s', async (_held, corrupt) => {
+    await showTotals((await mountInMatch('guest', 'one')).runtime, 191);
+    const key = sessionStorage.key(0)!;
+    const stored = sessionStorage.getItem(key)!;
+    expect(corrupt(stored)).not.toBe(stored);
+    sessionStorage.setItem(key, corrupt(stored));
+    const { runtime } = await reloadInMatch('guest', 'one');
+    expect(runtime.localPlayer.combat.score).toBe(0);
+});
+
+it('plays on when the tab refuses its storage', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new Error('denied');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('denied');
+    });
+    const { runtime } = await mountInMatch('guest', 'one');
+    await showTotals(runtime, 40);
+    expect(getLastSentPose().score).toBe(40);
+});
+
+/** A reload keeps the tab's storage and nothing else of the page. */
+async function reloadInMatch(role: 'guest' | 'director', matchId: string): Promise<ArenaSceneFixture> {
+    await closePage();
+    openPage();
+    now += 5_000;
+    return await mountInMatch(role, matchId);
+}
+
+async function mountInMatch(role: 'guest' | 'director', matchId: string): Promise<ArenaSceneFixture> {
+    const mount = role === 'guest' ? mountGuestScene : mountDirectorScene;
+    const fixture = await mount(createArenaInMatch(matchId));
+    await act(async () => runFrame({ ...frameProps(), runtime: fixture.runtime }));
+    now += 100;
+    return fixture;
+}
+
+async function receiveArena(config: ArenaMatchConfig, state: ArenaSimulationState): Promise<void> {
+    await act(async () => config.onSnapshot?.(toArenaEnvelope('snapshot', 'director-session', toArenaSnapshot(state, 'arena-1', now))));
+}
+
+function createArenaInMatch(matchId: string): ArenaSimulationState {
+    const state = createAwaitingArena({ awaited: false, startedAtEpochMs: now });
+    return { ...state, match: { ...state.match!, matchId } };
+}
+
+function createPlayingTournament(): NonNullable<BabylonArenaProps['tournament']> {
+    const principalIds = [session.sessionId, GUEST] as const;
+    return {
+        snapshot: {
+            binding: {
+                tournamentRef: { applicationId: 'arena', workspaceId: 'test', tournamentId: 'cup' },
+                roomRef: arenaRoomRef,
+                slot: 'semifinal-1',
+                attemptId: 'attempt',
+                gameId: 'game',
+                rulesId: 'ar-eye-native-60s-v1',
+                principalIds
+            },
+            status: 'playing',
+            state: createTournamentArena({ gameId: 'game', principalIds, seed: 44, startedAtEpochMs: now, durationMs: 60_000 }),
+            attemptRevision: 1,
+            observedAtEpochMs: now
+        },
+        sendControls: () => {}
+    };
+}
+
+function openPage(): void {
+    arena.reset();
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+}
+
+async function closePage(): Promise<void> {
+    mounted?.runtime.stop();
+    mounted?.engine.dispose();
+    mounted = undefined;
+    await arena.dispose();
+}
+
 /** Fires real shots, each in a frame of its own, until one scores; that frame is the last one. */
 async function hitAnyTarget(runtime: ArenaSceneRuntime): Promise<number> {
     const before = runtime.localPlayer.combat.score;
@@ -421,7 +681,8 @@ function createScene(): ArenaSceneRuntime {
         props: { current: frameProps() },
         mobileSettings: createDefaultMobileControlSettings(),
         audioSettings: createDefaultArenaAudioSettings(),
-        clock: { nowEpochMs: () => now, nowMonotonicMs: () => now }
+        clock: { nowEpochMs: () => now, nowMonotonicMs: () => now },
+        tabStorage: createDefaultTabSessionStorage()
     });
     mounted = { runtime, engine };
     return runtime;

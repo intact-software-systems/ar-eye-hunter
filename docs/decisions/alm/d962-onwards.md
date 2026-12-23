@@ -10118,3 +10118,39 @@ Card G, a dead tab's message, asked on its own after the six:
   by the orchestrator.
 - Publication: the maintainer allowed the push and the draft pull request in the implementing session on
   2026-12-23. That was a permission to publish, not a ruling on this question.
+
+### D1208
+
+- Date: 2026-12-23
+- Status: In force
+- Question: found by the session of #1264 and passed on by the coordinating session: when AR Eye
+  Hunter's director reloads the page in the middle of a match, the match goes on, but their score is
+  0 (191 to 0, 108 to 0). Measured afterwards for a guest: 191 points, a reload, 40 more points. The
+  result was 40, 0 and 0 in three browser runs on `main`, and 40 in each of three with D1183 and
+  #1248.
+- Decision: the coordinating session, 2026-12-23, under the maintainer's delegation: a player who
+  returns to the same match keeps their score.
+- How: while a match runs, the page keeps its totals of the last 30 seconds (D1183) in the tab's
+  `sessionStorage`, with the match id and the player session id. A scene that first counts in that
+  match adds the last score once. The totals keep their times, so a match that still awaits the
+  player's start values gets the ones from its start. Kills and deaths come from the director's
+  arena, which can still hold the player from before the reload, so the higher count holds and
+  nothing is added. The entry is removed when the match ends. A refused storage or an unreadable
+  entry means that nothing is kept.
+- Reason: a scene counts from zero, and only the page knows whether its count is new. The first
+  design kept the totals of a player who left in the arena, where the returning page cannot tell
+  whether the entry it reads already includes its own points, and a field there would reach the
+  tournament server's strict decoder. The coordinating session agreed to the change the same day.
+- Known limits: closing the tab loses the score. Points scored on the new page before it learns of
+  the match are lost if it reloads again within those seconds. A kill or death that the director
+  accepts between the reload and the page's first statement of its totals is lost. A reload after
+  the next match started but before the page drew a frame of it finds no entry for that match, so
+  the player can finish below zero, as on `main` (read, not run). A reloaded page that scores and
+  is then shown an earlier match that still runs replaces the entry; no way to such an arena is
+  known. If a duplicated tab earns points and the player goes back to the first tab, the first
+  tab's total counts.
+- Code and tests: `ArenaMatchTotals` in
+  `apps/ar-eye-hunter-v1/src/game/scene/arena-match-totals.ts`, `ArenaRecentTotalsRecorder` in
+  `arena-recent-totals-recorder.ts` and `recordLocalTotals` in `arena-scene-step.ts` beside it;
+  `packages/tests/ar-eye-hunter-v1/arena-frame-publication.test.ts`.
+- Source: messages of the coordinating session of 2026-12-23.

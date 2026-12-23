@@ -62,7 +62,8 @@ class PreviewFixture {
             props: this.props,
             mobileSettings: createDefaultMobileControlSettings(),
             audioSettings: createDefaultArenaAudioSettings(),
-            clock: { nowEpochMs: () => this.now, nowMonotonicMs: () => this.now }
+            clock: { nowEpochMs: () => this.now, nowMonotonicMs: () => this.now },
+            tabStorage: sessionStorage
         });
         // NullEngine has no shader compiler; browser coverage checks actual material readiness.
         vi.spyOn(this.runtime.scene, 'isReady').mockReturnValue(true);
