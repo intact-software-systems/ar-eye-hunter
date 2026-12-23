@@ -237,18 +237,28 @@ describe('the WS server relay lane', () => {
         onTestFinished(() => {
             vi.useRealTimers();
         });
-        const server = await createRelayServer(CLUSTER);
+        const earlierRead = Promise.withResolvers<boolean>();
+        let reads = 0;
+        const server = await createRelayServer(CLUSTER, async () => {
+            reads += 1;
+            return reads === 1 ? await earlierRead.promise : true;
+        });
         const warmup = signalingMessage('offer-0');
         await server.sender.receive(JSON.stringify(warmup));
-        await runTurnsUntil(() => server.receiver.sent.length === 1);
+        await runTurnsUntil(() => reads === 1);
         const candidate = candidateMessage('candidate:1 1 udp 2122260223 192.0.2.1 54321 typ host');
 
         const ingress = server.sender.receive(JSON.stringify(candidate));
 
         expect(server.receiver.sent).toEqual([JSON.stringify(warmup)]);
+        // The ingress does not wait for the write: the worker is held on the earlier signal's unanswered read, and
+        // the candidate's ingress still returns.
         await ingress;
+        await runTurnsUntil(() => false);
+        expect(reads).toBe(1);
         expect(server.receiver.sent).toEqual([JSON.stringify(warmup)]);
-        expect(await runTurnsUntil(() => server.receiver.sent.length === 2)).toBeGreaterThan(0);
+        earlierRead.resolve(true);
+        await runTurnsUntil(() => server.receiver.sent.length === 2);
         expect(server.receiver.sent).toEqual([JSON.stringify(warmup), JSON.stringify(candidate)]);
     });
 
@@ -283,7 +293,8 @@ describe('the WS server relay lane', () => {
 const CLUSTER: CreateRallarMiddlewareOptions['keepsVolatileMessageInMemory'] = isInstanceLocalRtcSignal;
 
 async function createRelayServer(
-    keepsVolatileMessageInMemory: CreateRallarMiddlewareOptions['keepsVolatileMessageInMemory'] = undefined
+    keepsVolatileMessageInMemory: CreateRallarMiddlewareOptions['keepsVolatileMessageInMemory'] = undefined,
+    readConnectionCurrentness: (() => Promise<boolean>) | undefined = undefined
 ): Promise<RelayServer> {
     const storage = await createPSqlAdmissionTestStorage();
     const recorded = recordPGliteStatements(storage.sql.raw);
@@ -314,8 +325,9 @@ async function createRelayServer(
     });
     installRtcSignalingWsTopic({
         service: runtime.wsQBoxServerService,
-        publication: undefined,
-        readConnectionCurrentness: async () => true,
+        // The relay reads a socket's currentness only where it has a publication to send a notice through.
+        publication: readConnectionCurrentness ? createRecordingLiveWsPublication().livePublication : undefined,
+        readConnectionCurrentness: readConnectionCurrentness ?? (async () => true),
         nowEpochMs: Date.now,
         timing: undefined
     });

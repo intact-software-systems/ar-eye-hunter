@@ -16,7 +16,7 @@ import {
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { isPendingALOutboundWork } from '@shared/alm/outbound/al-outbound-work-entry.ts';
-import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
+import { createScriptedTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import {
     QRtcSignalingChannel,
     QRtcSignalingMsgType,
@@ -43,6 +43,9 @@ afterEach(() => {
     vi.unstubAllGlobals();
     TestWebSocket.instances.length = 0;
 });
+
+/** How long the socket holds a frame back in the baseline that shows a send returning before its write. */
+const WRITE_HELD_MS = 60_000;
 
 describe('WsRtcSignalingTransportUsingWsQBox', () => {
     it('reports socket lifecycle and receives only matching messages through queue-box routing', async () => {
@@ -146,33 +149,43 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         onTestFinished(() => {
             vi.useRealTimers();
         });
-        const service = createSignalingQueueBox();
+        const faults = createScriptedTransportFaultPort();
+        const service = createSignalingQueueBox('session-1', faults);
         const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
         const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks);
-        const payload: QRtcSignalingMessage = {
-            channel: QRtcSignalingChannel.RtcSignal,
-            type: QRtcSignalingMsgType.Signal,
-            fromId: 'peer-1',
-            toId: 'peer-2',
-            sessionId: 'session-1',
-            token: 'token-1',
-            signalType: 'IceCandidate',
-            connectionGeneration: 1,
-            payload: { description: null, candidate: { candidate: 'candidate-1' } }
-        };
+        const payload = createCandidateSignal('candidate-1');
 
         const sending = transport.send(payload);
 
         expect(socket.sent).toEqual([]);
         await sending;
-        expect(socket.sent).toEqual([]);
-        // Its admission stored three rows in the outbox, and a worker already holds the one that sends it.
-        const rows = await Promise.all((await service.outbox.getAllKeys()).map((key) => service.outbox.getItem(key)));
-        expect(rows.map((row) => row?.key.topicId).sort()).toEqual(['AL_OUTBOUND', 'AL_OUTBOUND_IDENTITY', 'AL_OUTBOUND_MESSAGE']);
-        expect(rows.filter((row) => row && isPendingALOutboundWork(row)).map((row) => row?.status)).toEqual([EntityStatus.RESERVED]);
-        expect(socket.sent).toEqual([]);
-        expect(await runTurnsUntil(() => socket.sent.length === 1)).toBeGreaterThan(0);
+        await runTurnsUntil(() => socket.sent.length === 1);
         expect(JSON.parse(decodePersistedALMessage(socket.sent[0]).payload.resource)).toEqual(payload);
+
+        // The send does not wait for the write: with the socket holding the next frame back, the send still returns.
+        faults.inject({
+            faultId: 'held-write',
+            carrier: 'ws',
+            match: { controlType: undefined, typeId: 'rtc', msgId: undefined },
+            action: { delayMs: WRITE_HELD_MS },
+            remaining: 1
+        });
+        await transport.send(createCandidateSignal('candidate-2'));
+        await runTurnsUntil(() => faults.getObservations().length === 1);
+        expect(faults.getObservations()).toEqual([{ faultId: 'held-write', carrier: 'ws', decision: 'delay' }]);
+        expect(socket.sent).toHaveLength(1);
+        // Each candidate's admission stored three rows in the outbox.
+        const rows = await Promise.all((await service.outbox.getAllKeys()).map((key) => service.outbox.getItem(key)));
+        expect(rows.map((row) => row?.key.topicId).sort()).toEqual([
+            'AL_OUTBOUND',
+            'AL_OUTBOUND',
+            'AL_OUTBOUND_IDENTITY',
+            'AL_OUTBOUND_IDENTITY',
+            'AL_OUTBOUND_MESSAGE',
+            'AL_OUTBOUND_MESSAGE'
+        ]);
+        await vi.advanceTimersByTimeAsync(WRITE_HELD_MS);
+        expect(socket.sent).toHaveLength(2);
     });
 
     it('preserves the original submission error without exposing it to diagnostics', async () => {
@@ -358,6 +371,20 @@ function createSignalingPayload(): QRtcSignalingMessage {
         offerId: 'offer-1',
         connectionGeneration: 1,
         payload: { description: { type: 'offer', sdp: 'offer' }, candidate: null }
+    };
+}
+
+function createCandidateSignal(candidate: string): QRtcSignalingMessage {
+    return {
+        channel: QRtcSignalingChannel.RtcSignal,
+        type: QRtcSignalingMsgType.Signal,
+        fromId: 'peer-1',
+        toId: 'peer-2',
+        sessionId: 'session-1',
+        token: 'token-1',
+        signalType: 'IceCandidate',
+        connectionGeneration: 1,
+        payload: { description: null, candidate: { candidate } }
     };
 }
 
