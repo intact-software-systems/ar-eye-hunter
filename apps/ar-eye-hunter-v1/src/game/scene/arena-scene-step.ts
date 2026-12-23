@@ -12,6 +12,7 @@ import type {
     Vec3Tuple,
     WeaponKind
 } from '@ar-eye-hunter/arena-contracts.ts';
+import { isAwaitedBaseline } from '@ar-eye-hunter/arena-match.ts';
 import {
     clamp,
     forwardFromAngles,
@@ -83,6 +84,7 @@ export function runFrame(input: ArenaSceneStepInput): void {
         runtime.camera.setTarget(Vector3.Zero());
         return;
     }
+    recordLocalTotals(input, now);
     advancePlayerPrediction(input, dtMs, now);
     syncScenePresentation(input, now);
     maybeFireHeldShot(input, now);
@@ -91,7 +93,7 @@ export function runFrame(input: ArenaSceneStepInput): void {
     }
     input.onLocalPlayerChange({ vitals: runtime.localPlayer.vitals, loadout: runtime.localPlayer.loadout });
     if (
-        input.networkEnabled && runtime.simulation.canPublish(now) &&
+        input.networkEnabled && runtime.simulation.canPublish() &&
         runtime.lastSnapshotRevision !== runtime.arenaState.revision
     ) {
         const snapshot = toArenaSnapshot(runtime.arenaState, input.roomId, now);
@@ -257,8 +259,10 @@ export function fireLocalShot(input: ArenaLocalShotInput): void {
         nowEpochMs: now
     });
     presentLocalShot(runtime, { shot, resolution, touchAssisted: input.touchAssisted ?? false });
+    // Before a pause no later frame would record the points at their own time.
+    recordLocalTotals(input, shot.sentAtEpochMs);
     sendPredictedPlayerHit(input, shot);
-    input.onLocalCombatChange(resolution.combat);
+    input.onLocalCombatChange(runtime.localPlayer.combat);
     if (!input.networkEnabled) {
         return;
     }
@@ -283,7 +287,7 @@ export function fireLocalShot(input: ArenaLocalShotInput): void {
         }
     );
 
-    if (runtime.simulation.canPublish(now)) {
+    if (runtime.simulation.canPublish()) {
         const snapshot = toArenaSnapshot(runtime.arenaState, roomId, now);
         runtime.simulation.publishSnapshot(snapshot, input.onArenaSnapshot);
     }
@@ -418,7 +422,34 @@ function publishLocalPose(input: ArenaSceneStepInput, nowEpochMs: number): void 
         loadout: player.loadout,
         seq: poseSeqRef.current,
         sentAtEpochMs: now
-    });
+    }, isAwaitingLocalTotals(input) ? input.runtime.recentTotals.toRecentTotals(now) : undefined);
+}
+
+function recordLocalTotals(input: ArenaSceneStepInput, now: number): void {
+    const { runtime, roomId, localSessionId: sessionId } = input;
+    if (!roomId || !sessionId) {
+        runtime.recentTotals.record(runtime.localPlayer, now);
+        return;
+    }
+    const place = { roomId, sessionId };
+    const { score } = runtime.localPlayer.combat;
+    runtime.localPlayer = runtime.matchTotals.count(runtime.localPlayer, place, now);
+    if (runtime.localPlayer.combat.score !== score) {
+        input.onLocalCombatChange(runtime.localPlayer.combat);
+    }
+    const match = input.getArenaSnapshot()?.match;
+    if (match?.status === 'active') {
+        runtime.matchTotals.store(match.matchId, place);
+    }
+    else if (match) {
+        runtime.matchTotals.forget(match.matchId);
+    }
+}
+
+function isAwaitingLocalTotals(input: ArenaSceneStepInput): boolean {
+    const match = input.getArenaSnapshot()?.match;
+    const baseline = match?.baseline[input.localSessionId ?? 'local'];
+    return match?.status === 'active' && baseline !== undefined && isAwaitedBaseline(baseline);
 }
 
 function syncCamera(runtime: ArenaSceneRuntime, nowEpochMs: number): void {

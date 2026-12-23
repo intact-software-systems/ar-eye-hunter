@@ -40,6 +40,15 @@ interface MutationBoundaryLexicalOverlay {
 
 const LEXICAL_OVERLAYS = new WeakMap<object, MutationBoundaryLexicalOverlay>();
 
+/** A parsed program never changes, so its lexical values are computed once for all the routes that read it. */
+const LEXICAL_VALUES_BY_PROGRAM = new WeakMap<MutationAstNode, MutationBoundaryLexicalValues>();
+
+export function getMutationBoundaryLexicalValues(program: MutationAstNode): MutationBoundaryLexicalValues {
+    const known = LEXICAL_VALUES_BY_PROGRAM.get(program) ?? createMutationBoundaryLexicalValues(program);
+    LEXICAL_VALUES_BY_PROGRAM.set(program, known);
+    return known;
+}
+
 export function createMutationBoundaryLexicalValues(
     program: MutationAstNode
 ): MutationBoundaryLexicalValues {

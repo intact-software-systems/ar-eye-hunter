@@ -1,0 +1,46 @@
+name: Copy the Hetzner controller scripts
+description: Replace ~/rallar-controller on a host with the given controller scripts, unless a rollout still runs there. The hetzner-ssh action runs first.
+inputs:
+  host:
+    description: Host name to copy to.
+    required: true
+  user:
+    description: User to connect as.
+    required: true
+  source-directory:
+    description: Folder on the runner that holds the scripts, scripts/hosted-rallar/controller of one commit.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Copy the scripts
+      shell: bash
+      env:
+        HETZNER_HOST: ${{ inputs.host }}
+        HETZNER_USER: ${{ inputs.user }}
+        SOURCE_DIRECTORY: ${{ inputs.source-directory }}
+      run: |
+        set -euo pipefail
+        # Under the controller lock, because a running rollout still reads these scripts and writes its log.
+        {
+          cat "${SOURCE_DIRECTORY}/rallar-controller-lock.sh"
+          cat <<'REMOTE'
+        set -euo pipefail
+        rallar_lock_controller || {
+          echo '::error::Another rollout or test still runs on this server. Wait some minutes and start again.' >&2
+          exit 1
+        }
+        rallar_script_dir="${HOME}/rallar-controller"
+        rm -rf "${rallar_script_dir}"
+        mkdir -p "${rallar_script_dir}"
+        REMOTE
+        } | ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" bash -s
+        scp -i ~/.ssh/hetzner -r "${SOURCE_DIRECTORY}/." \
+          "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller/"
+        ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
+          bash -s <<'REMOTE'
+        set -euo pipefail
+        rallar_script_dir="${HOME}/rallar-controller"
+        chmod +x "${rallar_script_dir}"/*.sh
+        ln -sf "${rallar_script_dir}/15-logs.sh" /usr/local/bin/rallar-logs
+        REMOTE

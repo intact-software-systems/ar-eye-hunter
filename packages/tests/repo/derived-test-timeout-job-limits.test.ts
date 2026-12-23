@@ -99,9 +99,10 @@ const E2E_LIVE_RECIPES_JOB_SETUP_MS = E2E_LIVE_RECIPES_JOB_BEFORE_EXECUTE_MS + F
 /**
  * The Postgres proofs job's work besides the view push test: every other step of the lane, none of them a derived
  * test. Release Gate runs 45224498021 and 45207491208 took 9 min 2 s and 9 min 41 s for the one Postgres lane these
- * steps then shared with the integration tests, the view push step 13 s of it.
+ * steps then shared with the integration tests, the view push step 13 s of it. The session ownership step came later:
+ * 2 min 22 s on a loaded 4-core machine, not measured on a hosted runner.
  */
-const POSTGRES_PROOFS_JOB_SETUP_MS = 12 * 60_000;
+const POSTGRES_PROOFS_JOB_SETUP_MS = 15 * 60_000;
 
 /**
  * A B06 diagnostic leg's work besides its Playwright invocation's tests: checkout, toolchain, `npm ci`, Chromium and

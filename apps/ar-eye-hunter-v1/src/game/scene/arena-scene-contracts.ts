@@ -5,6 +5,7 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
 import type {
     ArenaEvent,
+    ArenaRecentTotals,
     ArenaSnapshot,
     PickupIntent,
     PlayerArenaState,
@@ -15,6 +16,8 @@ import type {
     ShotIntent,
     Vec3Tuple
 } from '@ar-eye-hunter/arena-contracts.ts';
+import type { RallarFacade } from '@shared-web/browser/rallar.ts';
+
 import type { ArenaTournamentSnapshot } from '@ar-eye-hunter/arena-tournament-snapshot.ts';
 import type { AdaptiveModel } from '../../../../../packages/game-assets/adaptive-models.ts';
 import type { ModelQuality } from '../../../../../packages/game-assets/model-quality.ts';
@@ -53,7 +56,10 @@ export interface BabylonArenaProps {
     readonly remoteEvents: readonly ArenaEvent[];
     /** The arena accepted now, which can be ahead of the last React render; a frame publishes against it. */
     readonly getArenaSnapshot: () => ArenaSnapshot | undefined;
-    readonly onLocalPose: (pose: Omit<PlayerPose, 'sessionId' | 'username' | 'color'>) => void;
+    readonly onLocalPose: (
+        pose: Omit<PlayerPose, 'sessionId' | 'username' | 'color'>,
+        recentTotals?: readonly ArenaRecentTotals[]
+    ) => void;
     readonly onLocalShot: (
         shot: Omit<ShotIntent, 'sessionId' | 'username' | 'color'>,
         accepted: ShotAccepted
@@ -113,6 +119,8 @@ export interface TransientEffect {
 export interface ArenaSceneClock {
     readonly nowEpochMs: () => number;
     readonly nowMonotonicMs: () => number;
+    /** Judges a server deadline, such as the director's heartbeat; the frame clock is the device's own. */
+    readonly compareDeadline: RallarFacade['compareDeadline'];
 }
 
 export interface MutableInputState {

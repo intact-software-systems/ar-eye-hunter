@@ -72,7 +72,7 @@ export function hasReachableAstNode(
     handler: MutationAstNode,
     predicate: (node: MutationAstNode) => boolean
 ): boolean {
-    const functions = collectLocalFunctions(program);
+    const functions = getLocalFunctions(program);
     const pending = [handler];
     const visited = new Set<MutationAstNode>();
     for (let current = pending.shift(); current !== undefined; current = pending.shift()) {
@@ -158,6 +158,15 @@ export function findAstNode(
         }
     }
     return undefined;
+}
+
+/** A parsed program never changes, so its functions are collected once for all the routes that read it. */
+const LOCAL_FUNCTIONS_BY_PROGRAM = new WeakMap<MutationAstNode, ReadonlyMap<string, MutationAstNode>>();
+
+function getLocalFunctions(program: MutationAstNode): ReadonlyMap<string, MutationAstNode> {
+    const known = LOCAL_FUNCTIONS_BY_PROGRAM.get(program) ?? collectLocalFunctions(program);
+    LOCAL_FUNCTIONS_BY_PROGRAM.set(program, known);
+    return known;
 }
 
 function collectLocalFunctions(

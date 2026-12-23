@@ -480,6 +480,13 @@ export type ALOutboundRuntimeDiagnosticsEvent =
              * present exactly when the admission is direct. A replay ran in a claim, not a turn.
              */
             turnWaitMs?: number;
+            /**
+             * The lowest sequence a NACK asks for; this and the next are present exactly when the NACK names missing
+             * sequences (a gap's). It may ask for several ranges, and every sequence it asks for lies between the two.
+             */
+            nackMissingFromSeq?: number;
+            /** The highest sequence the NACK asks for. */
+            nackMissingThroughSeq?: number;
         }>
         /** The control's own trace and correlation; a receipt and an ACK carry the trace of the message they answer. */
         & ALMessageTrace

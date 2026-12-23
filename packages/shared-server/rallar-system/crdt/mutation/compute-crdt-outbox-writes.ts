@@ -3,10 +3,11 @@ import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persis
 import { toALOutboundAdmittedConnectionsWithin } from '@shared/alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import { DEFAULT_STATE_WORKSPACE_ID } from '@shared/api/state-types.ts';
+import { DEFAULT_STATE_WORKSPACE_ID, type StateScope } from '@shared/api/state-types.ts';
 import {
     RALLAR_CRDT_APPEND_RESPONSE_TYPE_ID,
-    RALLAR_CRDT_UPDATE_TYPE_ID
+    RALLAR_CRDT_UPDATE_TYPE_ID,
+    type RallarCrdtDocumentRef
 } from '@shared/crdt/mod.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
@@ -35,9 +36,11 @@ export function computeCrdtOutboxWrites(input: ComputeCrdtOutboxWritesInput): re
         if (entry.typeId !== EnqueuedType.WS_OUTBOX) {
             return computeAppOutboxInsert(entry);
         }
-        const { append, authority } = requireCrdtPublicationAuthority(command, read);
+        if (command.operation !== 'append') {
+            throw new TypeError('Only a CRDT append publishes over WS');
+        }
         const message = decodePersistedALMessage(entry.resource);
-        const target = toCrdtOutboxProvenanceTarget(append, message, authority);
+        const target = toCrdtOutboxProvenanceTarget(command, message, read.publicationAuthority);
         return computeWsOutboxInsert({
             entry,
             admissionNamespace: null,
@@ -47,7 +50,7 @@ export function computeCrdtOutboxWrites(input: ComputeCrdtOutboxWritesInput): re
                 target,
                 expiresAtMs: entry.audit.expiryTs.epochMilliseconds,
                 ...toALOutboundAdmittedConnectionsWithin(
-                    authority.admittedConnections,
+                    read.publicationAuthority?.admittedConnections,
                     'admittedAudience' in target ? target.admittedAudience : undefined
                 )
             }
@@ -55,35 +58,14 @@ export function computeCrdtOutboxWrites(input: ComputeCrdtOutboxWritesInput): re
     });
 }
 
-interface CrdtPublicationAuthority {
-    readonly append: CrdtAppendCommand;
-    readonly authority: CrdtMutationPublicationAuthority;
-}
-
-function requireCrdtPublicationAuthority(
-    command: CrdtMutationCommand,
-    read: CrdtMutationRead
-): CrdtPublicationAuthority {
-    const authority = read.publicationAuthority;
-    if (command.operation !== 'append' || authority === null) {
-        throw new TypeError('CRDT WS publication requires the authorized append scope and audience');
-    }
-    const document = command.document;
-    if (
-        authority.recipientScope.applicationId !== document.applicationId ||
-        authority.recipientScope.workspaceId !== (document.workspaceId ?? DEFAULT_STATE_WORKSPACE_ID) ||
-        !authority.admittedAudience.includes(command.actor.sessionId)
-    ) {
-        throw new TypeError('CRDT publication authority differs from the authorized document or actor session');
-    }
-    return { append: command, authority };
-}
-
 function toCrdtOutboxProvenanceTarget(
     command: CrdtAppendCommand,
     message: ALMessage,
-    authority: CrdtMutationPublicationAuthority
+    authority: CrdtMutationPublicationAuthority | null
 ): WsOutboxProvenance['target'] {
+    if (authority !== null) {
+        assertCrdtPublicationAuthority(command, authority);
+    }
     const targets = message.targets;
     if (message.payload.typeId === RALLAR_CRDT_APPEND_RESPONSE_TYPE_ID) {
         if (targets?.mode !== 'unicast' || targets.toPeerId !== command.actor.sessionId) {
@@ -92,12 +74,12 @@ function toCrdtOutboxProvenanceTarget(
         return {
             kind: 'scoped-unicast',
             peerId: command.actor.sessionId,
-            scope: authority.recipientScope,
+            scope: toStateScope(command.document),
             admittedAudience: [command.actor.sessionId]
         };
     }
-    if (message.payload.typeId !== RALLAR_CRDT_UPDATE_TYPE_ID) {
-        throw new TypeError('CRDT WS outbox row has an unsupported publication effect');
+    if (message.payload.typeId !== RALLAR_CRDT_UPDATE_TYPE_ID || authority === null) {
+        throw new TypeError('CRDT WS fanout requires an accepted update and its authorized audience');
     }
     if (command.document.scope === 'room' && command.document.roomRef) {
         if (
@@ -129,4 +111,22 @@ function toCrdtOutboxProvenanceTarget(
         return { kind: 'scoped-world-broadcast', scope: authority.recipientScope };
     }
     throw new TypeError('CRDT fanout target differs from its authorized document');
+}
+
+function assertCrdtPublicationAuthority(command: CrdtAppendCommand, authority: CrdtMutationPublicationAuthority): void {
+    const scope = toStateScope(command.document);
+    if (
+        authority.recipientScope.applicationId !== scope.applicationId ||
+        authority.recipientScope.workspaceId !== scope.workspaceId ||
+        !authority.admittedAudience.includes(command.actor.sessionId)
+    ) {
+        throw new TypeError('CRDT publication authority differs from the authorized document or actor session');
+    }
+}
+
+function toStateScope(document: RallarCrdtDocumentRef): StateScope {
+    return {
+        applicationId: document.applicationId,
+        workspaceId: document.workspaceId ?? DEFAULT_STATE_WORKSPACE_ID
+    };
 }

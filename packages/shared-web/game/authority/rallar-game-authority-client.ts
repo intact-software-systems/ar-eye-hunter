@@ -24,7 +24,7 @@ import {
     type RallarGameAuthorityStatusListener,
     type RallarGameAuthorityTypeIds
 } from '@shared/rallar-game/mod.ts';
-import { readRallarGameSessionRole } from '../match/rallar-game-participation.ts';
+import { isRallarGamePlayer, readRallarGameTargetParticipation } from '../match/rallar-game-participation.ts';
 import { isRallarGameRoomTarget } from '../transport/is-rallar-game-room-target.ts';
 import type {
     RallarGameAuthorityClientConfig,
@@ -240,11 +240,11 @@ export class RallarGameAuthorityClient<TCommand, TSnapshot, TEvent, TPresence = 
         }
         const room = this.readRoomTarget();
         const senderId = this.readLocalPeerId();
-        const role = readRallarGameSessionRole(this.config.rallar.rooms.state(), senderId, room);
-        if (role === undefined) {
+        const participation = readRallarGameTargetParticipation(this.config.rallar, senderId, room);
+        if (participation.status !== 'present') {
             return { status: 'not-ready', reason: 'Current room participation is not confirmed.' };
         }
-        if (role === 'spectator') {
+        if (!isRallarGamePlayer(participation)) {
             return { status: 'skipped', reason: 'Spectators cannot change the game.' };
         }
         if (!room.roomId || !senderId) {
@@ -302,11 +302,11 @@ export class RallarGameAuthorityClient<TCommand, TSnapshot, TEvent, TPresence = 
         }
         const room = this.readRoomTarget();
         const senderId = this.readLocalPeerId();
-        const role = readRallarGameSessionRole(this.config.rallar.rooms.state(), senderId, room);
-        if (role === undefined) {
+        const participation = readRallarGameTargetParticipation(this.config.rallar, senderId, room);
+        if (participation.status !== 'present') {
             return { status: 'not-ready', reason: 'Current room participation is not confirmed.' };
         }
-        if (role === 'spectator') {
+        if (!isRallarGamePlayer(participation)) {
             return { status: 'skipped', reason: 'Spectators cannot change the game.' };
         }
         if (!room.roomId || !senderId) {
@@ -476,8 +476,9 @@ export class RallarGameAuthorityClient<TCommand, TSnapshot, TEvent, TPresence = 
     }
 
     private isPlayerSession(sessionId: string): boolean {
-        const role = readRallarGameSessionRole(this.config.rallar.rooms.state(), sessionId, this.readRoomTarget());
-        return role !== undefined && role !== 'spectator';
+        return isRallarGamePlayer(
+            readRallarGameTargetParticipation(this.config.rallar, sessionId, this.readRoomTarget())
+        );
     }
 
     private acceptEnvelope<T>(

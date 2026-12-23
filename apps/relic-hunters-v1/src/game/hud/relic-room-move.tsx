@@ -28,6 +28,7 @@ export function RelicRoomMove({ game, party }: RelicRoomMoveProps) {
             destinations={game.directory.entries}
             connected={game.diagnostics.middlewareConnected}
             blockedReason={blockedReason}
+            serverClock={game.serverClock}
         />
     );
 }

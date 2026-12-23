@@ -376,30 +376,32 @@ function createPoolingInput(): PoolingInput {
     return {
         expectedApprovedBaseCommit: APPROVED_BASE_COMMIT,
         expectedCandidateCommit: CANDIDATE_COMMIT,
-        sources: {
-            approvedBaseFirst: createSource({
-                artifactId: 'a1',
-                gitCommit: APPROVED_BASE_COMMIT,
-                time: '00:01:00'
-            }),
-            candidateFirst: createSource({
-                artifactId: 'b2',
-                gitCommit: CANDIDATE_COMMIT,
-                time: '00:02:00'
-            }),
-            candidateSecond: createSource({
-                artifactId: 'b3',
-                gitCommit: CANDIDATE_COMMIT,
-                time: '00:03:00'
-            }),
-            approvedBaseSecond: createSource({
-                artifactId: 'a4',
-                gitCommit: APPROVED_BASE_COMMIT,
-                time: '00:04:00'
-            })
-        }
+        sources: Object.fromEntries(Object.entries(VALID_SOURCES).map(([key, source]) => [key, { ...source }]))
     };
 }
+/** The four valid sources, about 58 MB of text each, built once: every input copies the records and shares the text. */
+const VALID_SOURCES: Readonly<Record<string, Readonly<PoolingSourceText>>> = {
+    approvedBaseFirst: createSource({
+        artifactId: 'a1',
+        gitCommit: APPROVED_BASE_COMMIT,
+        time: '00:01:00'
+    }),
+    candidateFirst: createSource({
+        artifactId: 'b2',
+        gitCommit: CANDIDATE_COMMIT,
+        time: '00:02:00'
+    }),
+    candidateSecond: createSource({
+        artifactId: 'b3',
+        gitCommit: CANDIDATE_COMMIT,
+        time: '00:03:00'
+    }),
+    approvedBaseSecond: createSource({
+        artifactId: 'a4',
+        gitCommit: APPROVED_BASE_COMMIT,
+        time: '00:04:00'
+    })
+};
 interface CreateSourceInput {
     readonly artifactId: string;
     readonly gitCommit: string;

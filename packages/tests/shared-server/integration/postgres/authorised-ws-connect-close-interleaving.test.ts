@@ -61,7 +61,7 @@ describe('Postgres authorised WebSocket connect and close interleaving', () => {
                 const earlier = toWsCloseInterleavingConnection(run, `${run.runId}-earlier`, Date.now() - 500);
                 await connectWsCloseInterleavingSocket(run, earlier);
 
-                const reconnected = await connectPastEnd(
+                const reconnected = await connectPastCommit(
                     run,
                     `${run.runId}-later`,
                     async () => await writeWsCloseInterleavingClientClose(run, earlier, Date.now())
@@ -74,29 +74,48 @@ describe('Postgres authorised WebSocket connect and close interleaving', () => {
         },
         60_000
     );
+
+    postgresIt(
+        'answers a connect inactive when a newer one commits between its read and its commit, and records no holder for it',
+        async () => {
+            await withWsCloseInterleavingRun(async (run) => {
+                const newer = toWsCloseInterleavingConnection(run, `${run.runId}-newer`, Date.now());
+
+                const overtaken = await connectPastCommit(
+                    run,
+                    `${run.runId}-older`,
+                    async () => await connectWsCloseInterleavingSocket(run, newer)
+                );
+
+                expect(overtaken).toBe('inactive');
+                expect(await readPostgresHeldGenerations(run.setupSql, run.runId)).toEqual([`${run.runId}-newer`]);
+            });
+        },
+        60_000
+    );
 });
 
 /** The connect reads, its route's abandon commits on the other worker, then the connect's transaction runs. */
 async function connectPastAbandon(run: WsCloseInterleavingRun, generationId: string): Promise<string | undefined> {
-    return await connectPastEnd(
+    return await connectPastCommit(
         run,
         generationId,
         async (connection) => await writeWsCloseInterleavingConnectAbandon(run, connection)
     );
 }
 
-/** The connect reads, an end of a generation commits on the other worker, then the connect's transaction runs. */
-async function connectPastEnd(
+/** The connect reads, another command of its session commits on the other worker, then the connect's transaction runs. */
+async function connectPastCommit(
     run: WsCloseInterleavingRun,
     generationId: string,
-    writeEnd: (connection: ClientAuthorisedWsSessionConnectAppInboxPayload) => Promise<void>
+    writeRaced: (connection: ClientAuthorisedWsSessionConnectAppInboxPayload) => Promise<void>
 ): Promise<string | undefined> {
     const connection = toWsCloseInterleavingConnection(run, generationId, Date.now());
     run.connecting.armBarrier();
     const race = await racePastHeldCommit({
         hold: run.hold,
         startHeld: async () => await run.connecting.runUntilCompletion(async () => await writeWsCloseInterleavingConnect(run.connecting, run, connection)),
-        startRaced: async () => await writeEnd(connection),
+        startRaced: async () => await writeRaced(connection),
         blockedAfterMs: CLOSE_BLOCKED_AFTER_MS
     });
     expect(race.raced).toBe('finished');

@@ -2,6 +2,7 @@ import { expect, type Browser, type Page } from '@playwright/test';
 import { assertIdleViewReads } from './assert-idle-view-reads.ts';
 import { localStartInput } from './local-start-input.ts';
 import {
+    clickArenaCanvas,
     openArenaOperations,
     prepareRoomPlayers,
     signInRoomPlayer,
@@ -83,7 +84,14 @@ async function observeUnreservedPreviewChange(host: Page, guest: Page, game: 'ar
     await expect(savedPreview).toHaveCount(0);
 }
 
-export async function scheduledSessionPlayJourney(host: Page, guest: Page, game: 'arena' | 'relic', liveStandby = false): Promise<void> {
+export async function scheduledSessionPlayJourney(
+    host: Page,
+    guest: Page,
+    game: 'arena' | 'relic',
+    liveStandby = false
+): Promise<void> {
+    const guestErrors: string[] = [];
+    guest.on('pageerror', (error) => guestErrors.push(error.stack ?? error.message));
     await signInRoomPlayer(host, 'alice', game);
     await signInRoomPlayer(guest, 'bob', game);
     const session = await scheduleThroughControls(host, liveStandby ? 25_000 : 90_000, { liveStandby });
@@ -91,7 +99,9 @@ export async function scheduledSessionPlayJourney(host: Page, guest: Page, game:
     const guestPanel = guest.getByRole('region', { name: 'Scheduled sessions', exact: true });
     if (!liveStandby) {
         await guestPanel.getByRole('button', { name: 'Reserve a seat', exact: true }).click();
-        await expect(guestPanel.getByRole('article', { name: 'Session details' })).toContainText('Your seat is reserved');
+        await expect(guestPanel.getByRole('article', { name: 'Session details' })).toContainText(
+            'Your seat is reserved'
+        );
     }
     for (const page of [host, guest]) {
         const panel = page.getByRole('region', { name: 'Scheduled sessions', exact: true });
@@ -105,29 +115,69 @@ export async function scheduledSessionPlayJourney(host: Page, guest: Page, game:
     if (!liveStandby) {
         expect(Date.now()).toBeLessThan(session.startsAtEpochMs);
         await startButton.click();
-        await expect(host.getByText('Wait until the scheduled start time before starting gameplay.', { exact: true })).toBeVisible();
+        await expect(host.getByText('Wait until the scheduled start time before starting gameplay.', { exact: true }))
+            .toBeVisible();
     }
-    await expect.poll(() => Date.now(), { timeout: 120_000, intervals: [500] }).toBeGreaterThanOrEqual(session.startsAtEpochMs);
+    await expect.poll(() => Date.now(), { timeout: 120_000, intervals: [500] }).toBeGreaterThanOrEqual(
+        session.startsAtEpochMs
+    );
     await expect(startButton).toBeEnabled();
     if (liveStandby) {
         const [sessionStart] = await Promise.all([
-            host.waitForResponse(response => response.request().method() === 'POST' &&
+            host.waitForResponse((response) =>
+                response.request().method() === 'POST' &&
                 new URL(response.url()).pathname.includes('/groups/' + session.groupId + '/session/requests/') &&
-                response.request().postDataJSON()?.action === 'start-session'),
+                response.request().postDataJSON()?.action === 'start-session'
+            ),
             startAndVerifyRoomPlay(host, guest, game)
         ]);
         expect(sessionStart.ok()).toBe(true);
-    } else await startAndVerifyRoomPlay(host, guest, game);
-    if (game === 'arena') {
-        const canvas = guest.getByLabel('AR Eye Hunter gameplay canvas');
-        await expect(canvas).toHaveAttribute('data-arena-avatar-count', /^[1-9]\d*$/, { timeout: 20_000 });
-        const shotsBefore = Number(await canvas.getAttribute('data-arena-shot-sequence'));
-        await canvas.click({ position: { x: 400, y: 200 } });
-        await expect.poll(async () => Number(await canvas.getAttribute('data-arena-shot-sequence'))).toBeGreaterThan(
-            shotsBefore
-        );
-        await guest.keyboard.press('Escape');
     }
+    else {
+        await startAndVerifyRoomPlay(host, guest, game);
+    }
+    if (game === 'arena') {
+        await fireFirstShot(guest, guestErrors);
+    }
+}
+
+/** The shot counter reaches the page only while the scene draws and restarts with a new scene, so a failure names which. */
+async function fireFirstShot(guest: Page, guestErrors: readonly string[]): Promise<void> {
+    const canvas = guest.getByLabel('AR Eye Hunter gameplay canvas');
+    await expect(canvas).toHaveAttribute('data-arena-avatar-count', /^[1-9]\d*$/, { timeout: 20_000 });
+    const readShots = async () => Number(await canvas.getAttribute('data-arena-shot-sequence'));
+    const shotsBefore = await readShots();
+    const before = await readArenaPage(guest);
+    await clickArenaCanvas(canvas, { x: 400, y: 200 });
+    try {
+        await expect.poll(readShots).toBeGreaterThan(shotsBefore);
+    }
+    catch (error) {
+        const after = await readArenaPage(guest);
+        throw new Error(
+            `The guest's click counted no shot. ${JSON.stringify({ before, after, guestErrors }, undefined, 2)}`,
+            { cause: error }
+        );
+    }
+}
+
+/** `drawing` is whether the scene writes its own ready mark again within two seconds of its removal. */
+async function readArenaPage(page: Page) {
+    return page.getByLabel('AR Eye Hunter gameplay canvas').evaluate(async (canvas: HTMLElement) => {
+        delete canvas.dataset.arenaRuntimeReady;
+        const deadlineMs = performance.now() + 2_000;
+        while (canvas.dataset.arenaRuntimeReady === undefined && performance.now() < deadlineMs) {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        return {
+            drawing: canvas.dataset.arenaRuntimeReady !== undefined,
+            pointerDownCount: canvas.dataset.arenaPointerDownCount,
+            matchId: canvas.dataset.arenaMatchId,
+            playerIds: canvas.dataset.arenaPlayerIds,
+            roomReady: canvas.parentElement?.dataset.roomReady,
+            spectating: document.querySelector<HTMLElement>('[data-spectating]')?.dataset.spectating
+        };
+    });
 }
 
 export interface ScheduledSessionDestination {
@@ -136,7 +186,11 @@ export interface ScheduledSessionDestination {
     readonly startsAtEpochMs: number;
 }
 
-export async function scheduleThroughControls(page: Page, delayMs: number, options: { guestBooking?: boolean; liveStandby?: boolean } = {}): Promise<ScheduledSessionDestination> {
+export async function scheduleThroughControls(
+    page: Page,
+    delayMs: number,
+    options: { guestBooking?: boolean; liveStandby?: boolean; } = {}
+): Promise<ScheduledSessionDestination> {
     const panel = page.getByRole('region', { name: 'Scheduled sessions', exact: true });
     await expect(panel).toBeVisible();
     await panel.getByText('Schedule a session', { exact: true }).click();
@@ -144,8 +198,12 @@ export async function scheduleThroughControls(page: Page, delayMs: number, optio
     await panel.getByLabel('Session name', { exact: true }).fill(`Together ${Date.now()}`);
     await panel.getByLabel('Session start', { exact: true }).fill(start.input);
     await panel.getByLabel('Player seats', { exact: true }).fill('2');
-    if (options.liveStandby) await panel.getByLabel('Allow live standby', { exact: true }).check();
-    if (options.guestBooking) await panel.getByLabel('Allow guest reservations').check();
+    if (options.liveStandby) {
+        await panel.getByLabel('Allow live standby', { exact: true }).check();
+    }
+    if (options.guestBooking) {
+        await panel.getByLabel('Allow guest reservations').check();
+    }
     await panel.getByRole('button', { name: 'Create scheduled session', exact: true }).click();
     const link = panel.getByLabel('Session share link', { exact: true });
     await expect(link).toHaveValue(/#rallar-session\?/);
@@ -172,36 +230,49 @@ interface GuestSessionBookingJourneyInput {
     readonly game: 'arena' | 'relic';
 }
 
-export async function guestSessionBookingJourney({ page, guest, browser, game }: GuestSessionBookingJourneyInput): Promise<void> {
+export async function guestSessionBookingJourney(
+    { page, guest, browser, game }: GuestSessionBookingJourneyInput
+): Promise<void> {
     await signInRoomPlayer(page, 'alice', game);
     const session = await scheduleThroughControls(page, 300_000, { guestBooking: true });
     await guest.goto(session.link);
-    if (game === 'arena') await openArenaOperations(guest);
+    if (game === 'arena') {
+        await openArenaOperations(guest);
+    }
     const booking = guest.getByRole('region', { name: 'Guest reservation' });
-    await guest.route('**/session/guest/requests/*', async route => {
+    await guest.route('**/session/guest/requests/*', async (route) => {
         await route.fetch();
         await route.abort();
     }, { times: 1 });
     await booking.getByRole('button', { name: 'Reserve as a guest' }).click();
     await expect(booking.getByRole('alert')).toBeVisible();
     await guest.reload();
-    if (game === 'arena') await openArenaOperations(guest);
+    if (game === 'arena') {
+        await openArenaOperations(guest);
+    }
     await expect(booking).toContainText('Your lobby seat is reserved.');
     const other = await browser.newPage();
     try {
         await other.goto(session.link);
-        if (game === 'arena') await openArenaOperations(other);
+        if (game === 'arena') {
+            await openArenaOperations(other);
+        }
         await expect(other.getByRole('button', { name: 'Reserve as a guest' })).toBeDisabled();
         await expect(other.getByRole('button', { name: 'Claim my lobby seat' })).toHaveCount(0);
-    } finally { await other.close(); }
+    }
+    finally {
+        await other.close();
+    }
     const claim = booking.getByRole('button', { name: 'Claim my lobby seat' });
     const requests: string[] = [];
     const accountOnlyReads: string[] = [];
-    guest.on('request', request => {
+    guest.on('request', (request) => {
         const path = new URL(request.url()).pathname;
-        if (/\/(?:group-directory|tournament|clients|groups)$/.test(path)) accountOnlyReads.push(path);
+        if (/\/(?:group-directory|tournament|clients|groups)$/.test(path)) {
+            accountOnlyReads.push(path);
+        }
     });
-    await guest.route('**/session/guest/requests/*', async route => {
+    await guest.route('**/session/guest/requests/*', async (route) => {
         const response = await route.fetch();
         expect(response.status()).toBe(200);
         requests.push(route.request().url());
@@ -209,24 +280,33 @@ export async function guestSessionBookingJourney({ page, guest, browser, game }:
             await guest.evaluate(() => {
                 const getItem = Storage.prototype.getItem;
                 Storage.prototype.getItem = function (key: string) {
-                    if (key === 'auth.session') throw new DOMException('Browser session storage temporarily unavailable', 'SecurityError');
+                    if (key === 'auth.session') {
+                        throw new DOMException('Browser session storage temporarily unavailable', 'SecurityError');
+                    }
                     return getItem.call(this, key);
                 };
-                window.addEventListener('restore-test-storage', () => { Storage.prototype.getItem = getItem; }, { once: true });
+                window.addEventListener('restore-test-storage', () => {
+                    Storage.prototype.getItem = getItem;
+                }, { once: true });
             });
         }
         await route.fulfill({ response });
     });
     await claim.click();
     await expect(booking.getByRole('alert')).toContainText('Browser session storage temporarily unavailable');
-    await guest.evaluate(() => { window.dispatchEvent(new Event('restore-test-storage')); });
+    await guest.evaluate(() => {
+        window.dispatchEvent(new Event('restore-test-storage'));
+    });
     await claim.click();
-    await expect(page.getByRole('region', { name: 'Scheduled sessions', exact: true })).toContainText('0 of 2 player seats available.');
+    await expect(page.getByRole('region', { name: 'Scheduled sessions', exact: true })).toContainText(
+        '0 of 2 player seats available.'
+    );
     await expect(guest.getByText(`Entered ${session.groupId}.`, { exact: true })).toBeVisible();
     await expect(guest.getByRole('button', { name: 'Logout', exact: true })).toBeVisible();
-    const refresh = guest.waitForResponse(response => {
+    const refresh = guest.waitForResponse((response) => {
         const path = new URL(response.url()).pathname;
-        return response.request().method() === 'GET' && (path.endsWith('/groups') || path.endsWith('/groups/' + session.groupId));
+        return response.request().method() === 'GET' &&
+            (path.endsWith('/groups') || path.endsWith('/groups/' + session.groupId));
     });
     await guest.getByRole('button', { name: 'Refresh', exact: true }).click();
     expect((await refresh).status()).toBe(200);

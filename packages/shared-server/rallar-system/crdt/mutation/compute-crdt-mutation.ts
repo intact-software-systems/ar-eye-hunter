@@ -80,6 +80,9 @@ function computeCrdtAppend(input: ComputeCrdtMutationInput): CrdtMutationCompute
             ? computeCrdtReplayOutcome({ command, read, serviceId, traceId })
             : computeCrdtRejectedOutcome({ command, read, code, serviceId, traceId });
     }
+    if (namesAnotherActor(command)) {
+        return computeCrdtRejectedOutcome({ command, read, code: 'invalid-update', serviceId, traceId });
+    }
     if (read.document && read.document.lifecycle !== 'active') {
         return computeCrdtRejectedOutcome({
             command,
@@ -126,6 +129,13 @@ function computeCrdtAppend(input: ComputeCrdtMutationInput): CrdtMutationCompute
     };
     const document = nextAppendDocument({ command, read, appendSequence, updateBytes });
     return computeCrdtAcceptedAppendOutcome({ command, read, document, append, serviceId, traceId });
+}
+
+/** An edit may leave its author out; a name it carries, its undo or redo's included, is the sender's client id. */
+function namesAnotherActor(command: CrdtAppendCommand): boolean {
+    const { actorId, payload } = command.update;
+    return [actorId, payload.undo?.actorId, payload.redo?.actorId]
+        .some((name) => name !== undefined && name !== command.actor.actorId);
 }
 
 function nextAppendDocument(input: NextAppendDocumentInput): RallarCrdtDocumentMetadata {

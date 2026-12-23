@@ -75,8 +75,18 @@ export function writeALOutboundControlAdmissionDiagnostic(
         ...toALMessageTrace(control),
         // After the trace, so every match above still finds the event: what the admission cost, and its turn's wait.
         durationMs: Math.max(0, input.settledAtMs - input.startedAtMs),
-        ...(pass.kind === 'arrival' ? { turnWaitMs: Math.max(0, input.startedAtMs - pass.arrivedAtMs) } : {})
+        ...(pass.kind === 'arrival' ? { turnWaitMs: Math.max(0, input.startedAtMs - pass.arrivedAtMs) } : {}),
+        ...toNackMissingSeqBounds(parsed)
     });
+}
+
+/** The bounds of the sequences a NACK asks for: its ranges are sorted and disjoint, so the first and last hold them. */
+function toNackMissingSeqBounds(
+    parsed: ALParsedControlMessage
+): Readonly<{ nackMissingFromSeq?: number; nackMissingThroughSeq?: number; }> {
+    const ranges = parsed.type === 'nack' ? parsed.payload.missingRanges ?? [] : [];
+    const last = ranges.at(-1);
+    return last === undefined ? {} : { nackMissingFromSeq: ranges[0].from, nackMissingThroughSeq: last.to };
 }
 
 interface ALOutboundDirectControlAdmissionRun {

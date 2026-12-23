@@ -7,6 +7,7 @@ import type { PersistedAuthSession } from '@shared-server/rallar-system/auth/per
 import { toAuthorisedWsClientConnection } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
 import { computeViewInvalidationPublication } from '@shared-server/rallar-system/websocket/outbox/compute-view-invalidation-publication.ts';
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
+import { decodeSessionRouteNotice, type SessionRouteNotice } from '@shared-server/rallar-system/websocket/session-route/session-route-notice.ts';
 import { computeRuntimeStateGuardedBatchWrite } from '@shared-server/runtime-state/guarded-batch/compute-runtime-state-guarded-batch-write.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { writeRuntimeStateConditionalBatch } from '@shared-server/runtime-state/postgres/write-runtime-state-conditional-batch.ts';
@@ -42,6 +43,7 @@ import { createApiV1Runtime, type CreateApiV1RuntimeInput } from '../../src/comp
 import { decodeApiV1Configuration } from '../../src/configuration/decode-api-v1-configuration.ts';
 import type { ApiV1DatabaseNotificationPort } from '../../src/db/api-v1-database-lifecycle.ts';
 import { API_V1_LIVE_WS_NOTICE_CHANNEL } from '../../src/db/api-v1-live-ws-notice-transport.ts';
+import { API_V1_SESSION_ROUTE_CHANNEL } from '../../src/db/create-postgres-session-route-notice-transport.ts';
 import { createLocalQueuePubSubBus } from '../../src/db/local-queue-pubsub-bridge.ts';
 import { releaseAuthorisedWsCloseFacts, rememberAuthorisedWsConnection } from '../../src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
 import { createRuntimeStateExpiryLifecycle } from '../../src/services/runtime-state-expiry-startup.ts';
@@ -160,6 +162,75 @@ test('real runtime records a connect under the stream id it holds its liveness l
     }
 });
 
+test('real runtime closes the socket a newer connection claims and releases it, until its cluster notices stop', async () => {
+    const fixture = await createFixture();
+    try {
+        const { runtime, notifications } = fixture;
+        const released: SessionRouteNotice[] = [];
+        await notifications.listen(API_V1_SESSION_ROUTE_CHANNEL, (payload) => {
+            const notice = decodeSessionRouteNotice(JSON.parse(payload), API_V1_SESSION_ROUTE_CHANNEL);
+            if (notice?.kind === 'session-route-release') {
+                released.push(notice);
+            }
+        });
+        const closedByClaim: (TestWebSocket['closedWith'])[] = [];
+        for (const principalId of ['alice', 'bob']) {
+            const { session, connection, native } = await connectAccount(runtime, principalId, fixture.releases);
+            const registered = runtime.sessionRoutes.registerConnect({
+                sessionId: session.sessionId,
+                generationId: connection.generationId,
+                generationVersion: 1,
+                predecessors: await runtime.sessionRoutes.rememberCommittedAndReadPredecessors(session.sessionId, 1),
+                startedAtMs: runtime.sessionRoutes.readConnectStartMs()
+            });
+            // The only record is this process's own, so nothing is claimed.
+            assert.deepEqual(registered, { status: 'registered', claim: undefined });
+
+            await notifications.notify(API_V1_SESSION_ROUTE_CHANNEL, {
+                kind: 'session-route-claim',
+                version: 1,
+                channel: API_V1_SESSION_ROUTE_CHANNEL,
+                sessionId: session.sessionId,
+                // Newer than any number `attachTestWebSocket` gives a socket.
+                generationVersion: Number.MAX_SAFE_INTEGER,
+                isOpen: true,
+                awaitedHolderIds: [fixture.input.publisherStreamId]
+            });
+            closedByClaim.push(native.closedWith);
+            runtime.stopReceivingClusterNotices();
+        }
+
+        assert.deepEqual(closedByClaim, [{ code: 1000, reason: 'connection-replaced' }, undefined]);
+        assert.equal(released.length, 1);
+        assert.equal(released[0]?.kind === 'session-route-release' && released[0].holderId, fixture.input.publisherStreamId);
+    }
+    finally {
+        await fixture.stop();
+    }
+});
+
+test('real runtime registers no connect once its topology delivery lease is no longer kept', async () => {
+    const fixture = await createFixture();
+    try {
+        const { runtime } = fixture;
+        const { session, connection } = await connectAccount(runtime, 'alice', fixture.releases);
+
+        await fixture.stop();
+
+        const registered = runtime.sessionRoutes.registerConnect({
+            sessionId: session.sessionId,
+            generationId: connection.generationId,
+            generationVersion: 1,
+            predecessors: [],
+            startedAtMs: runtime.sessionRoutes.readConnectStartMs()
+        });
+        assert.deepEqual(registered, { status: 'lease-lapsed' });
+    }
+    finally {
+        await fixture.stop();
+    }
+});
+
 test('real runtime resubscribing either PostgreSQL listener resyncs unchanged authenticated sockets only', async () => {
     const fixture = await createFixture();
     try {
@@ -258,7 +329,9 @@ test('real runtime counts a receipt whose head expired open in the counter its a
             unstoredTerminalReceipts: 0,
             absentEndedHeads: 0,
             abandonedEndedReceipts: 0,
-            failedEnds: 0
+            failedEnds: 0,
+            failedOpens: 0,
+            failedCounts: 0
         });
     }
     finally {

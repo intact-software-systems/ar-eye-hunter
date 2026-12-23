@@ -93,9 +93,7 @@ function acceptArenaDirectorPoseFrame(
     const nowEpochMs = input.nowMs();
     const currentSessionId = input.sessionRef.current?.sessionId;
     const poses = frame.poses
-        .filter((pose) =>
-            pose.sessionId !== currentSessionId && isCurrentArenaPlayerSession(pose.sessionId, nowEpochMs)
-        )
+        .filter((pose) => pose.sessionId !== currentSessionId && isCurrentArenaPlayerSession(pose.sessionId))
         .map((pose) => toValidatedPlayerPose(pose));
     if (poses.length === 0) {
         return;

@@ -16,6 +16,10 @@ import { createInitialArenaState, toArenaSnapshot } from '@ar-eye-hunter/simulat
 import { AR_EYE_TOURNAMENT_RULES_ID, createTournamentArena } from '@ar-eye-hunter/tournament-arena.ts';
 import { BabylonArena } from '../../../apps/ar-eye-hunter-v1/src/game/babylon-arena.tsx';
 import type { BabylonArenaProps } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-contracts.ts';
+import { compareTestDeadline } from '../shared-web/compare-test-deadline.ts';
+
+/** The fixture has no server: its authority ends by the page's own clock. */
+const compareFixtureDeadline = compareTestDeadline(Date.now);
 
 interface FixtureSceneInput {
     readonly snapshot: ArenaSnapshot;
@@ -120,6 +124,7 @@ function NativeTournamentScene(props: BabylonArenaProps) {
             {mounted && (
                 <BabylonArena
                     {...toPreviewSceneProps(props, preview)}
+                    compareDeadline={compareFixtureDeadline}
                     spectating={spectating}
                     tournament={tournament && {
                         snapshot: tournament,

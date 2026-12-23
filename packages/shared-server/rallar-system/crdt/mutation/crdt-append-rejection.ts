@@ -1,5 +1,11 @@
 import type { RallarCrdtAppendRejectionCode, RallarCrdtRetryableAppendRejectionCode } from '@shared/crdt/mod.ts';
 
+/**
+ * The sender's session is proven and current, and it may not write the document. Every reason carries this one code,
+ * an unknown room and a document of someone else alike, so the answer tells the sender nothing about either.
+ */
+export const CRDT_DOCUMENT_ACCESS_DENIED_CODE = 'authorization-scope-denied';
+
 export function toAppendRejectionCode(code: string): RallarCrdtAppendRejectionCode {
     const supported: readonly RallarCrdtAppendRejectionCode[] = [
         'authorization-denied',

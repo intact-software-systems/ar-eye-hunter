@@ -15,7 +15,6 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-replaced-close.ts';
 
-import { ARENA_RALLAR_GAME_DATA_CHANNEL_LANES } from '../../rallar-game-match-adapter.ts';
 import type { ArenaPresenceNotice } from '../../squad-link.ts';
 import type { ArenaConnectionState } from '../arena-connection-contracts.ts';
 import { ARENA_ROOM_SCOPE, arenaRecentRooms, arenaRoomEntry } from '../arena-room-entry.ts';
@@ -246,7 +245,6 @@ async function startArenaSession(input: ArenaConnectionSessionLifecycleInput): P
     try {
         const startup = await rallar.start({
             refreshRooms: destination.status === 'idle',
-            dataChannelLanes: ARENA_RALLAR_GAME_DATA_CHANNEL_LANES,
             signal
         });
         if (isSuperseded()) {

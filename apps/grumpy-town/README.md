@@ -135,8 +135,10 @@ its search; online re-entry waits for that cleanup. If the network stays unavail
 cancellation cannot be confirmed and the search status must be checked after reconnecting.
 Live movement uses Rallar's unordered RTC realtime room channel first, with
 WebSocket delivery to peers whose RTC channel cannot accept the frame. Controls
-and compact host poses are published at up to 20 Hz; poses do not wait for
-checkpoint acknowledgements. The host still decides all gameplay. Scores, town
+and compact host poses are published at up to 20 Hz, or at most 10 Hz while any
+recipient needs WebSocket, because the server drops a player's messages above 20 a second
+and the checkpoints need their share (D1237). A guest addresses its controls to the host
+only. Poses do not wait for checkpoint acknowledgements. The host still decides all gameplay. Scores, town
 interactions, results and recovery remain on acknowledged WS checkpoints.
 Receiver checks bind every frame to the full room, current host epoch, match and
 session. Pose sequences/ticks cannot rewind; stale poses expire after 250 ms.
