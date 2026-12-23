@@ -2,6 +2,7 @@ import { expect, type Browser, type Page } from '@playwright/test';
 import { assertIdleViewReads } from './assert-idle-view-reads.ts';
 import { localStartInput } from './local-start-input.ts';
 import {
+    clickArenaCanvas,
     openArenaOperations,
     prepareRoomPlayers,
     signInRoomPlayer,
@@ -137,7 +138,6 @@ export async function scheduledSessionPlayJourney(
     }
     if (game === 'arena') {
         await fireFirstShot(guest, guestErrors);
-        await guest.keyboard.press('Escape');
     }
 }
 
@@ -148,7 +148,7 @@ async function fireFirstShot(guest: Page, guestErrors: readonly string[]): Promi
     const readShots = async () => Number(await canvas.getAttribute('data-arena-shot-sequence'));
     const shotsBefore = await readShots();
     const before = await readArenaPage(guest);
-    await canvas.click({ position: { x: 400, y: 200 } });
+    await clickArenaCanvas(canvas, { x: 400, y: 200 });
     try {
         await expect.poll(readShots).toBeGreaterThan(shotsBefore);
     }
