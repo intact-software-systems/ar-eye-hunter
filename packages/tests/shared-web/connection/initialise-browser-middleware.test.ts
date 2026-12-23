@@ -229,7 +229,7 @@ describe('server clock startup gate', () => {
         await expect(initialiseMiddleware(SESSION, 'rtc', options)).rejects.toBe(finished);
 
         expect(failures).toEqual([expect.objectContaining({ code: 'http', roundTripMs: undefined })]);
-        expect(failures[0]!.remainingAgeMs).toBeGreaterThan(900_000);
+        expect(failures[0]!.remainingAgeMs).toBeGreaterThan(400_000);
     });
 
     it('drops the socket of the connection once its clock requests meet only silence', async () => {

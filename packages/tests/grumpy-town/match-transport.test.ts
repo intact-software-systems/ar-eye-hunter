@@ -85,7 +85,7 @@ describe('RTC-first game transport with scoped WS fallback', () => {
         transport.stop();
     });
 
-    it.each([3, 125, 275, 495, 1_900].flatMap((roundTripMs) => [{ roundTripMs, live: frame }, { roundTripMs, live: poses }]))(
+    it.each([3, 125, 275, 495, 900].flatMap((roundTripMs) => [{ roundTripMs, live: frame }, { roundTripMs, live: poses }]))(
         'keeps live $live.action.kind sent over WS alive in transit when both ends share a $roundTripMs ms clock sample',
         async ({ roundTripMs, live }) => {
             const attempts: WsAttempt[] = [];
@@ -99,7 +99,7 @@ describe('RTC-first game transport with scoped WS fallback', () => {
             const readClock = (nowMonotonicMs: number) =>
                 computeRemoteClockWindow({
                     observation: { remoteEpochMs: 1_000_000, requestStartedAtMonotonicMs: 0, responseReceivedAtMonotonicMs: roundTripMs },
-                    policy: { maxUncertaintyMs: 2_000, maxRelativeDriftPpm: 1_000, maxMonotonicErrorMs: 2 },
+                    policy: { maxUncertaintyMs: 1_000, maxRelativeDriftPpm: 1_000, maxMonotonicErrorMs: 2 },
                     nowMonotonicMs,
                     unmeasuredElapsedMs: 0
                 }).right!;

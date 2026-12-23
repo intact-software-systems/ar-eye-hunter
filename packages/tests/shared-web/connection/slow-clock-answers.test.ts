@@ -5,7 +5,9 @@ import { startDefaultBrowserServerClockSession } from '@shared-web/browser/conne
 
 const MINUTE_MS = 60_000;
 const FAST_ANSWER_MS = 40;
-const MAX_UNCERTAINTY_MS = 2_000;
+const MAX_UNCERTAINTY_MS = 1_000;
+/** Answers in a row that a page drawing 2 to 3 frames a second got: most over 500 ms, some over the limit. */
+const BUSY_PAGE_ANSWERS_MS = [707, 539, 1_214, 1_220, 556, 850, 3_264, 610, 732, 4_846, 580, 8_102, 690, 523];
 
 type AnswerDelay = (sinceStartMs: number) => number;
 
@@ -83,15 +85,20 @@ beforeEach(() => {
 describe('a server that answers clock requests slowly', () => {
     it.each<[string, AnswerDelay]>([
         ['600 ms from the first connect', () => 600],
-        ['1000 ms from the first connect', () => 1_000],
-        ['1900 ms from the first connect', () => 1_900],
+        ['900 ms from the first connect', () => 900],
         ['600 ms once connected', (atMs) => atMs < 5_000 ? FAST_ANSWER_MS : 600],
-        ['1000 ms once connected', (atMs) => atMs < 5_000 ? FAST_ANSWER_MS : 1_000],
-        ['1900 ms once connected', (atMs) => atMs < 5_000 ? FAST_ANSWER_MS : 1_900],
+        ['900 ms once connected', (atMs) => atMs < 5_000 ? FAST_ANSWER_MS : 900],
         ['3000 ms for 20 s', (atMs) => atMs >= 14_000 && atMs < 34_000 ? 3_000 : FAST_ANSWER_MS],
         ['3000 ms for 4 minutes', (atMs) => atMs >= 14_000 && atMs < 4 * MINUTE_MS ? 3_000 : FAST_ANSWER_MS]
     ])('keeps the page connected with answers taking %s', async (_name, readDelayMs) => {
         stubTimeAnswers(readDelayMs);
+
+        expect(await watchClock(await connectSession(), 30 * MINUTE_MS)).toBeUndefined();
+    });
+
+    it('keeps a busy page connected whose slow answers include some over the limit', async () => {
+        let answers = 0;
+        stubTimeAnswers(() => BUSY_PAGE_ANSWERS_MS[answers++ % BUSY_PAGE_ANSWERS_MS.length]!);
 
         expect(await watchClock(await connectSession(), 30 * MINUTE_MS)).toBeUndefined();
     });
@@ -108,17 +115,17 @@ describe('a server that answers clock requests slowly', () => {
 
         const endedAtMs = await watchClock(session, 30 * MINUTE_MS);
 
-        // 0.1% drift each way uses up what the 40 ms answer left of the 2 s after about 16 minutes.
-        expect(endedAtMs).toBeGreaterThan(15 * MINUTE_MS);
-        expect(endedAtMs).toBeLessThan(17 * MINUTE_MS);
+        // 0.1% drift each way uses up what the 40 ms answer left of the limit after about 8 minutes.
+        expect(endedAtMs).toBeGreaterThan(7 * MINUTE_MS);
+        expect(endedAtMs).toBeLessThan(9 * MINUTE_MS);
         expect((session.signal.reason as Error).message).toBe('Remote clock observation has expired.');
     });
 
     it('does not trade a certain reading for a less certain one', async () => {
-        stubTimeAnswers((atMs) => atMs < 5_000 ? FAST_ANSWER_MS : 1_900);
+        stubTimeAnswers((atMs) => atMs < 5_000 ? FAST_ANSWER_MS : 900);
         const session = await connectSession();
 
-        // Four renewals later the first reading has widened by 120 ms at most; a 1900 ms answer is far wider.
+        // Four renewals later the first reading has widened by 120 ms at most; a 900 ms answer is far wider.
         await vi.advanceTimersByTimeAsync(MINUTE_MS);
 
         const window = session.readWindow().right!;
@@ -126,8 +133,8 @@ describe('a server that answers clock requests slowly', () => {
     });
 
     it.each<[string, AnswerLegs, AnswerLegs]>([
-        ['request, then the reply', { requestMs: 1_900, replyMs: 0 }, { requestMs: 0, replyMs: 1_000 }],
-        ['reply, then the request', { requestMs: 0, replyMs: 1_900 }, { requestMs: 1_000, replyMs: 0 }]
+        ['request, then the reply', { requestMs: 900, replyMs: 0 }, { requestMs: 0, replyMs: 500 }],
+        ['reply, then the request', { requestMs: 0, replyMs: 900 }, { requestMs: 500, replyMs: 0 }]
     ])('keeps the better bound of each answer when the slow leg is the %s', async (_name, first, later) => {
         stubTimeAnswerLegs((atMs) => atMs < 25_000 ? first : later);
         const session = await connectSession();
@@ -149,17 +156,17 @@ describe('a server that answers clock requests slowly', () => {
     it('measures the limit on what both answers allow, not on either answer', async () => {
         stubTimeAnswerLegs((atMs) => {
             if (atMs < 5_000) {
-                return { requestMs: 1_900, replyMs: 0 };
+                return { requestMs: 900, replyMs: 0 };
             }
-            return atMs < 25_000 ? { requestMs: 0, replyMs: 1_900 } : { requestMs: 1_500, replyMs: 1_500 };
+            return atMs < 25_000 ? { requestMs: 0, replyMs: 900 } : { requestMs: 1_500, replyMs: 1_500 };
         });
         const session = await connectSession();
 
         const endedAtMs = await watchClock(session, 30 * MINUTE_MS);
 
-        // Drift alone uses up the 2 s after about 16 minutes; either answer alone would have lasted under a minute.
-        expect(endedAtMs).toBeGreaterThan(15 * MINUTE_MS);
-        expect(endedAtMs).toBeLessThan(17 * MINUTE_MS);
+        // Drift alone uses up the limit after about 8 minutes; either answer alone would have lasted under a minute.
+        expect(endedAtMs).toBeGreaterThan(7 * MINUTE_MS);
+        expect(endedAtMs).toBeLessThan(9 * MINUTE_MS);
         expect((session.signal.reason as Error).message).toBe('Remote clock observation has expired.');
     });
 });
@@ -170,7 +177,7 @@ function sleepDevice(durationMs: number): void {
 }
 
 describe('a device that slept', () => {
-    it.each([1_000, 1_500])('keeps the true time inside the window after %i ms of sleep', async (sleptMs) => {
+    it.each([300, 700])('keeps the true time inside the window after %i ms of sleep', async (sleptMs) => {
         stubTimeAnswers(() => FAST_ANSWER_MS);
         const session = await connectSession();
 
@@ -181,7 +188,7 @@ describe('a device that slept', () => {
         expect(window.latestEpochMs).toBeGreaterThanOrEqual(Date.now());
     });
 
-    it.each([3_000, 60 * MINUTE_MS])('does not use a reading from before %i ms of sleep', async (sleptMs) => {
+    it.each([1_500, 60 * MINUTE_MS])('does not use a reading from before %i ms of sleep', async (sleptMs) => {
         stubTimeAnswers(() => FAST_ANSWER_MS);
         const session = await connectSession();
 

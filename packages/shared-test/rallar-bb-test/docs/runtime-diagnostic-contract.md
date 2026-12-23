@@ -132,14 +132,14 @@ nothing for that page life when its runtime was constructed before.
 
 The connection's server clock renews its observation every 15 s and retries a failed renewal on a 500 ms, 1 s,
 then 2 s backoff until the observation expires: once the round trip, the drift since and any time the device slept leave
-the server's time uncertain by more than 2 s. A renewal less certain than the held observation confirms it. The browser's
+the server's time uncertain by more than 1 s. A renewal less certain than the held observation confirms it. The browser's
 `RallarDiagnosticsPorts.serverClockDiagnostics` port receives one record per failed renewal attempt, after the session
 has decided whether the clock's observation still holds (and, when it has expired, ended the connection), and the
 harness's bridge publishes it as a `warning` on `rallar.browser.server_clock.renewal_failed`. The event's `data` is the
 record:
 
 - `code`: the clock's failure code, such as `timeout`, `network`, `http`, `invalid-observation` (a sample whose
-  round trip alone passes the 2 s limit) or `discontinuity` (the observation expired or no longer overlaps)
+  round trip alone passes the 1 s limit) or `discontinuity` (the observation expired or no longer overlaps)
 - `roundTripMs`: the measured round trip, present only when the sample answered with an observation the clock then
   refused; a timeout, a network or HTTP failure and a closed clock measure none
 - `remainingAgeMs`: how long drift alone would have left the held observation valid when the attempt failed; zero once the clock holds no

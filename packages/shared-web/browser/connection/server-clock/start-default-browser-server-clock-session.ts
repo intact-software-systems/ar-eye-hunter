@@ -22,7 +22,8 @@ export interface StartDefaultBrowserServerClockSessionInput {
 const BROWSER_SERVER_CLOCK_DEFAULTS = {
     requestTimeoutMs: 2_000,
     policy: {
-        maxUncertaintyMs: 2_000,
+        // Up to an even round trip of this length, a message that lives 1 s still arrives in time by its receiver's clock.
+        maxUncertaintyMs: 1_000,
         maxRelativeDriftPpm: 1_000,
         maxMonotonicErrorMs: 2
     }
@@ -74,7 +75,7 @@ function createDefaultBrowserServerClockSession(
         page: readBrowserPageLifecycle(),
         timers: createDefaultBackgroundTimers(),
         // Often enough to replace a slow answer soon and to notice a server time step. A held reading outlasts many
-        // failed renewals: drift widens it by 2 ms a second, against the 2 s limit.
+        // failed renewals: drift widens it by 2 ms a second, against the 1 s limit.
         refreshIntervalMs: 15_000,
         retryBackoff: { baseMs: 500, maxMs: 2_000 },
         acquisitionAttempts: 4,

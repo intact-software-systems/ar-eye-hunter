@@ -41,7 +41,7 @@ async function readAdmittedMessages(
 }
 
 describe.each(Object.entries(SENDS))('%s', (_name, send) => {
-    it.each([0, 600, 1_200, 2_000])('is not expired at its own sender with a clock window of %i ms', async (width) => {
+    it.each([0, 600, 1_000])('is not expired at its own sender with a clock window of %i ms', async (width) => {
         const { admitted, latestEpochMs } = await readAdmittedMessages(width, send);
 
         expect(admitted).toHaveLength(1);
