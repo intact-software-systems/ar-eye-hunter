@@ -10517,7 +10517,14 @@ Card G, a dead tab's message, asked on its own after the six:
   when the player's connection was silent before the room removed them. A page that takes over
   holds the score the last director's messages gave it. A pose time it took from a snapshot is by
   the last director's clock, which makes the 20 s longer or shorter by the difference between the
-  two.
+  two. A director that reloads or leaves just before the end keeps only the points another page had
+  received: its own points reach the players by its position frames and snapshots. In one browser
+  round of the first two after the merge with #1264, 9 points scored about 1.3 s before the reload
+  were missing from the standings on both pages; the late frames are the likely cause, not proven,
+  as that round did not log them. Measured in two further rounds, headless Chromium with no GPU: a
+  player received a position frame every 6.1 s (median) at 4.8 drawn frames a second, and every 1.2
+  s at 16.5 with a smaller picture, where D986 sets 100 ms. The gap on a machine with a GPU is not
+  known.
 - Code and tests: `finishArenaMatchWithDeparted` in `packages/ar-eye-hunter/arena-match.ts`,
   `ArenaSceneState.advance` in `apps/ar-eye-hunter-v1/src/game/scene/arena-scene-state.ts`;
   `arena-departed-player-score.test.ts` and `arena-frame-publication.test.ts` in
