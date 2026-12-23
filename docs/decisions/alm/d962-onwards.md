@@ -10271,3 +10271,38 @@ Card G, a dead tab's message, asked on its own after the six:
   by the orchestrator.
 - Publication: the maintainer allowed the push and the draft pull request in the implementing session on
   2026-12-23. That was a permission to publish, not a ruling on this question.
+
+### D1239
+
+- Date: 2026-12-23
+- Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026;
+  the maintainer can change it
+- Other entries: None
+- Question: after a page crashes and returns, a direct connection can take 13 to 18 s to come back. A
+  repair was built: a connection that replaces one with an unanswered offer makes an offer itself. Its
+  last version made one other case worse than `main`. Is it shipped?
+- Options: "C. Drop repair 1. The 17 s wait after a crash stays"; the others were to ship the repair with
+  "never more lost than main in the same case, and 0 in the crash return", chosen first and then failed,
+  or to "Require 0 lost everywhere", which was not tried.
+- Decision: dropped. The orchestrator set the bar, "never more lost than main in the same case, 0 in the
+  crash return in the browser, and no old page worse than main. Prove those three before publishing; if
+  one fails, C, no further patch", and after the second proof failed: "C it is".
+- Reason: a late offer from the other page's old connection, 1 ms after this page's new dial, while the
+  other page still reads its connection as connected. `main` linked in 0.19 to 0.26 s in 5 of 11 runs and
+  not within 60 s in 6 of 11. The repair took 30.1 s in 6 of 6. Measured with two real connection services
+  in one Chromium page, not in the full app.
+- A correction: the 30 s in that case was first accepted on the statement that `main` never links there.
+  That rested on 2 runs a timing and was wrong.
+- What stays on `main`: the entry on a crashed page's direct connection in
+  [the limits page](../../rallar-alm-limits.md#carriers).
+- What was measured afterwards: in 270 page returns (210 in the ALM lane on `main`, 60 local) no two
+  offers crossed. That says little about the repair, which adds offers `main` does not make. The slow
+  returns were 1 in the lane and 9 local, all 9 a crash with an immediate return where the returned page
+  waits for the other's offer. About 7 s of those 11 s is a wait in our own code.
+- Not decided: whether any repair is work for 1.0. The design for it, the full table of cases and every
+  shape that failed are in
+  [`rtc-newer-connection-replaces-old.md`](../../../plans/active/rtc-newer-connection-replaces-old.md).
+- Code and tests: none changed.
+- Database writes outside AppInbox: none.
+- Source: the orchestrator's messages of 2026-12-23 to the implementing session. The id was given by the
+  orchestrator.
