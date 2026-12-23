@@ -144,9 +144,10 @@ after a return and were about the slow lanes above.
 The page gets no answer, so it cannot tell a refusal from an acceptance. One rule covers both:
 
 - **As long as the link is dead and the page's layout still names the player as its neighbour, the page reports it again
-  under a new id, at the earliest 150 s after its last report of this player**, plus 15 s for the way to the
-  server. The message expires after those 15 s, so the earlier report cannot arrive later than that. An accepted report has then ended, so one link never holds two places. A place that was taken when the report
-  was refused is free again by then too, unless another report of the same user took it.
+  under a new id, at the earliest 150 s after its last report of this player**, plus 15 s for the way to the server. The
+  message expires after those 15 s, so the earlier report cannot arrive later than that. An accepted report has then
+  ended, so one link never holds two places. A place that was taken when the report was refused is free again by then
+  too, unless another report of the same user took it.
 - **A message that the page only sends again**, because it may not have arrived, keeps its id.
 
 The price: a true report that was refused waits up to 150 s for its next chance. An answer to the page would shorten
@@ -157,10 +158,10 @@ that, for one more message with every report.
 A vanished player is hung on someone who did not report it. That lane never opens, so this page reports it after 10 s,
 and the player moves on, until the server closes its session.
 
-One real run, 15 players, a relay with 13 players behind it vanished without a word: its two neighbours reported it after
-16.6 and 17.7 s, which ended the gap for everyone. Seven more players reported it, one every 10 s, until its session was
-closed after 92 s: nine places and nine layouts. Without the report the 13 players missed 90 s. Nobody sent more than one
-report, so every user kept two places.
+One real run, 15 players, a relay with 13 players behind it vanished without a word: two of its five neighbours reported
+it after 16.6 and 17.7 s, when their lanes had closed, which ended the gap for everyone. Seven more players reported it,
+one every 10 s, until its session was closed after 92 s: nine places and nine layouts. Without the report the 13 players
+missed 90 s. Nobody sent more than one report, so every user kept two places.
 
 With five of 15 vanished at once: 29 reports and 22 layouts. Nobody who was still there missed an update after 18 s.
 Several users had all three places taken.
@@ -441,11 +442,13 @@ Each starts with a failing test, and each is reviewed before the next.
    outside. The end is tested below the API, because 150 s are too long for a recipe; its new layout was seen once through the real
    server, in the run that was counted above.
 5. **The page**, done: the two cases it reports, the repeated report, and both questions, answered above. One link cut
-   for 40 s with 15 players: without the report, two runs, the 5 and 8 players behind it missed 60 s. With it, 14 runs, both ends
-   reported after 1.0 s, the new layouts came after 1.3 to 1.9 s, and the last missed update was sent after 1.0 to 1.9 s.
-   In 3 of the 14 runs one of the two cut players, and nobody else, missed updates until 9 s. There the two reports gave two layouts 0.2 to 0.4 s apart, and that player never took the first. The trace of one run shows the rest: a neighbour that
-   it had only in the first layout still sends to it for the 7.5 s in which pages also forward by a replaced layout, and names it as
-   served. So its real neighbour skips it, while nothing arrives. The fault is in the forwarding, not in the report.
+   for 40 s with 15 players: without the report, two runs, the 5 and 8 players behind it missed 60 s. With it, 14 runs,
+   both ends reported after 1.0 s, the new layouts came after 1.3 to 1.9 s, and the last missed update was sent after
+   1.0 to 1.9 s. In 3 of the 14 runs one of the two cut players, and nobody else, missed updates until 9 s. There the
+   two reports gave two layouts 0.2 to 0.4 s apart, and that player never took the first. The trace of one run shows the
+   rest: a neighbour that it had only in the first layout still sends to it for the 7.5 s in which pages also forward by
+   a replaced layout, and names it as served. So its real neighbour skips it, while nothing arrives. The fault is in the
+   forwarding, not in the report.
 6. **The stopping server.** After slice 5, because it relies on the reports.
 7. **The figures**, in the final form and before the merge (D1227), three runs each:
    - recovery times in rooms of 8, 15 and 30 players, tree, and mesh and star where they apply: a cut link, a clean stop,
