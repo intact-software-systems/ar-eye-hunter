@@ -93,7 +93,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
             readsSnapshot: input.config.readSnapshot !== undefined,
             readStatus: this.status,
             canSendOnTimer: () => this.canSendOnTimer(),
-            sendSnapshotOnTimer: () => this.sendSnapshotOnTimer()
+            sendSnapshotOnTimer: () => this.sendOnTimer('snapshot', this.sendSnapshot)
         });
     }
 
@@ -382,7 +382,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
                     DEFAULT_RALLAR_GROUP_DIRECTOR_HEARTBEAT_TTL_MS) / 2
             )
         );
-        this.timers.push(setInterval(() => this.sendPeriodicHeartbeat(), intervalMs));
+        this.timers.push(setInterval(() => this.sendOnTimer('heartbeat', this.sendHeartbeat), intervalMs));
     }
 
     private startSnapshotTimer(): void {
@@ -393,27 +393,17 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
             return;
         }
         this.timers.push(setInterval(
-            () => this.sendSnapshotOnTimer(),
+            () => this.sendOnTimer('snapshot', this.sendSnapshot),
             this.input.config.snapshotIntervalMs ?? 2_000
         ));
     }
 
-    private sendPeriodicHeartbeat(): void {
-        if (!this.canSendOnTimer()) {
-            return;
+    private sendOnTimer(kind: 'heartbeat' | 'snapshot', send: () => Promise<RallarDirectorRelaySendResult>): void {
+        if (this.canSendOnTimer()) {
+            void send().catch((error) => {
+                console.error(`Failed to send director relay ${kind}:`, error);
+            });
         }
-        void this.sendHeartbeat().catch((error) => {
-            console.error('Failed to send director relay heartbeat:', error);
-        });
-    }
-
-    private sendSnapshotOnTimer(): void {
-        if (!this.canSendOnTimer()) {
-            return;
-        }
-        void this.sendSnapshot().catch((error) => {
-            console.error('Failed to send director relay snapshot:', error);
-        });
     }
 
     /** A relay ends with its auth session, and stops where that is noticed. */
