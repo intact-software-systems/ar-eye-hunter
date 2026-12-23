@@ -6575,12 +6575,12 @@ option texts were the drafted options with their costs. The shortened wording sh
   three-agent family (`full` scope), one machine, 2 cores, API in memory, `main` at c5968f0bb, two runs a side, the second
   pair in reverse order:
 
-  | Carrier                | Page        | Runs failed | Cells red in both runs                             | Length            | Start to `receipted-relay-path` |
-  | ---------------------- | ----------- | ----------- | -------------------------------------------------- | ----------------- | ------------------------------- |
-  | `rtc`                  | Development | 2 of 2      | `granted-rtc-ordered-relay`, `relayed-gap-renewal` | 2,042 and 1,774 s | 1,035 and 928 s                 |
-  | `rtc`                  | Production  | 0 of 2      | none                                               | 726 and 723 s     | 495 and 501 s                   |
-  | `rtc-with-ws-fallback` | Development | 2 of 2      | `hand-over-mid-stream`                             | 817 and 769 s     | not read                        |
-  | `rtc-with-ws-fallback` | Production  | 0 of 2      | none                                               | 487 and 483 s     | not read                        |
+  | Carrier                | Page        | Runs failed | Cells red in both runs                                                              | Length            | Start to `receipted-relay-path` |
+  | ---------------------- | ----------- | ----------- | ----------------------------------------------------------------------------------- | ----------------- | ------------------------------- |
+  | `rtc`                  | Development | 2 of 2      | `granted-rtc-ordered-relay`, `relayed-gap-renewal`, `granted-rtc-edge-order-stream` | 2,042 and 1,774 s | 1,035 and 928 s                 |
+  | `rtc`                  | Production  | 0 of 2      | none                                                                                | 726 and 723 s     | 495 and 501 s                   |
+  | `rtc-with-ws-fallback` | Development | 2 of 2      | `hand-over-mid-stream`                                                              | 817 and 769 s     | not read                        |
+  | `rtc-with-ws-fallback` | Production  | 0 of 2      | none                                                                                | 487 and 483 s     | not read                        |
 
 - Not shown: that a slower machine cannot fail the production page, or that every red of these cells had this cause.
   Each cell run alone on a fresh page, failed of 4 runs a side:
