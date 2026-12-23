@@ -5,7 +5,9 @@
  */
 export type RallarBlackBoxAlmDiagnostics = boolean | 'admissions';
 
+export const RALLAR_BLACK_BOX_ALM_DIAGNOSTICS: readonly RallarBlackBoxAlmDiagnostics[] = [true, false, 'admissions'];
+
 /** `undefined` for a value that is none of them. */
 export function decodeRallarBlackBoxAlmDiagnostics(value: unknown): RallarBlackBoxAlmDiagnostics | undefined {
-    return typeof value === 'boolean' || value === 'admissions' ? value : undefined;
+    return RALLAR_BLACK_BOX_ALM_DIAGNOSTICS.find((almDiagnostics) => almDiagnostics === value);
 }

@@ -144,8 +144,8 @@ async function runFault(context: TestContext, fixture: FaultFixture, run: FaultR
 }
 
 /** How a run ended: `null` for exit 0, else the error that carries its exit code or signal. */
-async function readFaultEnd(run: Promise<OwnedTestProcessOutcome>): Promise<unknown> {
-    return await run.then(() => null, (reason: unknown) => reason);
+async function readFaultEnd(run: Promise<OwnedTestProcessOutcome>): Promise<Error | null> {
+    return await run.then(() => null, (reason: Error) => reason);
 }
 
 async function readCalls(fixture: FaultFixture): Promise<string[]> {

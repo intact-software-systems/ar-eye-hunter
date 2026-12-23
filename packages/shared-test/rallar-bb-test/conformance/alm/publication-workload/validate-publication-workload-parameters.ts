@@ -12,7 +12,7 @@ import {
 import {
     decodeRallarBlackBoxAlmDiagnostics,
     type RallarBlackBoxAlmDiagnostics
-} from '../../../alm/rallar-black-box-alm-diagnostics.ts';
+} from '../../../browser/diagnostic-recording/rallar-black-box-alm-diagnostics.ts';
 import type { RallarBlackBoxDistributedGroupRef } from '../../../distributed-run.ts';
 import { RALLAR_BLACK_BOX_TEST_COMPOSITE_LIMITS } from '../../../rallar-black-box-test-contracts.ts';
 import { decodePositiveInteger } from '../../../runtime/decode-runtime-result-values.ts';

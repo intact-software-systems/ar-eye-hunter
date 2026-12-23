@@ -1,5 +1,5 @@
-import type { RallarBlackBoxAlmDiagnostics } from '@shared-test/rallar-bb-test/alm/rallar-black-box-alm-diagnostics.ts';
 import { isRoutineBrowserDiagnostic } from '@shared-test/rallar-bb-test/browser/diagnostic-recording/is-routine-browser-diagnostic.ts';
+import type { RallarBlackBoxAlmDiagnostics } from '@shared-test/rallar-bb-test/browser/diagnostic-recording/rallar-black-box-alm-diagnostics.ts';
 import {
     toRallarDiagnosticsPorts,
     type RallarDiagnosticsPorts

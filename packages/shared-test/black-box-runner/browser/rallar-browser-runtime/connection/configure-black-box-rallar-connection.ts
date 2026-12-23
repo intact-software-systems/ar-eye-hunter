@@ -1,4 +1,4 @@
-import type { RallarBlackBoxAlmDiagnostics } from '@shared-test/rallar-bb-test/alm/rallar-black-box-alm-diagnostics.ts';
+import type { RallarBlackBoxAlmDiagnostics } from '@shared-test/rallar-bb-test/browser/diagnostic-recording/rallar-black-box-alm-diagnostics.ts';
 import { checkRtcCaptureCompatibility } from '@shared-web/browser/connection/rallar-rtc-capture-connection-required-error.ts';
 import type { RallarDefaults } from '@shared-web/browser/rallar-connection-facade.ts';
 import { setBrowserStateReadDiagnosticsSink } from '@shared-web/browser/state-read/diagnostics.ts';

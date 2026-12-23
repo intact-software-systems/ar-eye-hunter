@@ -1,7 +1,7 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
 import { ALM_INBOUND_MESSAGE_TOPICS } from '../../../../alm/messages-received/observe-alm-matching-messages.ts';
-import { decodeRallarBlackBoxAlmDiagnostics } from '../../../../alm/rallar-black-box-alm-diagnostics.ts';
+import { decodeRallarBlackBoxAlmDiagnostics } from '../../../../browser/diagnostic-recording/rallar-black-box-alm-diagnostics.ts';
 import type { RallarBlackBoxTestRecord } from '../../../../rallar-black-box-test-contracts.ts';
 import {
     decodeFiniteNumber,
@@ -144,7 +144,7 @@ function validateRoutingRow(row: ApiJsonValue, offsetsMs: ReadonlyMap<string, nu
             ? []
             : [`events.jsonl holds a row of ${agentId}, event ${place.ordinal}, whose topic cannot be read`];
     }
-    const unread = toUnreadableFields(topic, decodeRecord(decodeRecord(payload).data), atEpochMs);
+    const unread = toUnreadableFields(topic, decodeRecord(decodeRecord(payload).data), decodeFiniteNumber(atEpochMs));
     return unread.length === 0
         ? []
         : [
@@ -157,7 +157,7 @@ function validateRoutingRow(row: ApiJsonValue, offsetsMs: ReadonlyMap<string, nu
 function toUnreadableFields(
     topic: string,
     detail: RallarBlackBoxTestRecord,
-    atEpochMs: unknown
+    atEpochMs: number | undefined
 ): readonly string[] {
     if (topic === PUBLICATION_WORKLOAD_FORMATION_TOPIC) {
         return toPublicationWorkloadUnreadableEdgeFields(detail);
@@ -168,7 +168,7 @@ function toUnreadableFields(
     const fields = Object.entries(decodeTimedFields(topic, detail));
     return fields.length === 0
         ? []
-        : [['atEpochMs', decodeFiniteNumber(atEpochMs)] as const, ...fields]
+        : [['atEpochMs', atEpochMs] as const, ...fields]
             .flatMap(([name, field]) => field === undefined ? [name] : []);
 }
 

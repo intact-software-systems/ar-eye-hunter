@@ -1,4 +1,4 @@
-import type { RallarBlackBoxAlmDiagnostics } from '../../../alm/rallar-black-box-alm-diagnostics.ts';
+import type { RallarBlackBoxAlmDiagnostics } from '../../../browser/diagnostic-recording/rallar-black-box-alm-diagnostics.ts';
 import type { RallarBlackBoxDistributedGroupRef } from '../../../distributed-run.ts';
 import {
     createStableRtcLayoutWait,
