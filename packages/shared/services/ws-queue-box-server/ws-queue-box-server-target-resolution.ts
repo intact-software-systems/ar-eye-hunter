@@ -22,6 +22,12 @@ export class WsQueueBoxServerTargetResolution {
         return this.#socket.connections.get(connectionId)?.generationId;
     }
 
+    /** Whether the socket this process holds for a session is open and of the generation a send observed for it. */
+    isOpenSessionGeneration(sessionId: string, generationId: string | undefined): boolean {
+        const connection = this.#socket.connections.get(sessionId);
+        return connection?.isOpen === true && connection.generationId === generationId;
+    }
+
     resolveCapturedSessionRecipients(
         message: ALMessage,
         sessionIds: readonly string[]
