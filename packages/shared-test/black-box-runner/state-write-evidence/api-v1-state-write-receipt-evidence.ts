@@ -9,6 +9,11 @@ import {
     toAdminPruneContextId,
     toAdminPruneJobId
 } from '@shared-server/rallar-system/admin-operations/inbox/admin-prune-inbox-identity.ts';
+import {
+    decodeAdminPruneAggregate,
+    toAdminPruneAggregateKey,
+    type AdminPruneAggregate
+} from '@shared-server/rallar-system/admin-operations/prune/admin-prune-progress.ts';
 import * as AppInboxCommandIdentity from '@shared-server/rallar-system/app-inbox/app-inbox-command-identity.ts';
 import { AppInboxType, type AppInboxEnqueue } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import { ClientStateRepository } from '@shared-server/rallar-system/client-state/persistence/client-state-repository.ts';
@@ -52,9 +57,9 @@ import {
 } from './api-v1-state-write-command-codecs.ts';
 import type { ApiV1StateWriteEvidenceQuery } from './api-v1-state-write-evidence-contracts.ts';
 import type { PublicResultReceiptIdentity } from './api-v1-state-write-group-causal-evidence.ts';
-import { computeRoomAccessEvidenceIdentity, type RoomAccessEvidenceIdentity } from './room-access-effect-evidence.ts';
 import { toAuthoritativeReceiptEvidence } from './api-v1-state-write-receipt-projection.ts';
 import type { AuthoritativeTopologyReceipt, ReceiptEffectIdentityKind } from './api-v1-state-write-result-evidence.ts';
+import { computeRoomAccessEvidenceIdentity, type RoomAccessEvidenceIdentity } from './room-access-effect-evidence.ts';
 
 export interface AuthoritativeReceiptEvidence extends PublicResultReceiptIdentity {
     readonly appInboxResourceId: string;
@@ -75,6 +80,8 @@ export interface PersistedCommandEvidence {
     readonly commandIds: readonly string[];
     readonly commandScope?: GroupScope & Partial<Pick<GroupRef, 'groupId'>>;
     readonly adminPruneCommand?: AdminPruneCommand;
+    /** What the prune job deleted per category; absent until the job has completed. */
+    readonly adminPruneResults?: AdminPruneAggregate['results'];
     readonly roomAccessIdentity?: RoomAccessEvidenceIdentity;
     readonly receipt?: AuthoritativeReceiptEvidence;
     readonly failure?: string;
@@ -186,7 +193,11 @@ export async function readPersistedCommandEvidence(
             row,
             command: identity.command
         });
-        return receipt ?? readStandaloneCommandEvidence(row, identity.command);
+        const evidence = receipt ?? readStandaloneCommandEvidence(row, identity.command);
+        const adminPruneResults = evidence.adminPruneCommand === undefined
+            ? undefined
+            : await readCompletedAdminPruneResults(sql, evidence.adminPruneCommand.jobId);
+        return adminPruneResults === undefined ? evidence : { ...evidence, adminPruneResults };
     }
     catch (error) {
         return invalid(row, {
@@ -215,7 +226,8 @@ async function readMutationReceiptEvidence({
     }
     if (
         commandType === AppInboxType.CLIENT_AUTHORISED_WS_CONNECT ||
-        commandType === AppInboxType.CLIENT_AUTHORISED_WS_DISCONNECT
+        commandType === AppInboxType.CLIENT_AUTHORISED_WS_DISCONNECT ||
+        commandType === AppInboxType.CLIENT_AUTHORISED_WS_CONNECT_ABANDON
     ) {
         return await readAuthorisedWsClientReceipt({ runtime, row, data: command.data, commandType });
     }
@@ -305,17 +317,27 @@ interface ReadAuthorisedWsClientReceiptInput {
     readonly runtime: RuntimeStateRepositoryLike;
     readonly row: InboxCommandRow;
     readonly data: JsonWireValue;
-    readonly commandType: AppInboxType;
+    readonly commandType: keyof typeof AUTHORISED_WS_COMMAND_KEYS;
 }
 
+const DISCONNECT_KEYS = ['connection', 'disconnectedAtEpochMs', 'reason'] as const;
+const TICKET_KEYS = ['ticketDigest', 'ticketIssuedAtEpochMs'] as const;
+const AUTHORISED_WS_COMMAND_KEYS = {
+    [AppInboxType.CLIENT_AUTHORISED_WS_CONNECT]: ['connection', ...TICKET_KEYS, 'holderId'],
+    [AppInboxType.CLIENT_AUTHORISED_WS_DISCONNECT]: DISCONNECT_KEYS,
+    [AppInboxType.CLIENT_AUTHORISED_WS_CONNECT_ABANDON]: [...DISCONNECT_KEYS, ...TICKET_KEYS]
+} as const;
+
+/** An abandon that finds its connect committed writes the generation's ordinary disconnect, under that request id. */
 async function readAuthorisedWsClientReceipt(
     input: ReadAuthorisedWsClientReceiptInput
 ): Promise<PersistedCommandEvidence> {
     const { runtime, row, data, commandType } = input;
-    const connection = commandType === AppInboxType.CLIENT_AUTHORISED_WS_DISCONNECT
-        ? readExactRecord(data, ['connection', 'disconnectedAtEpochMs', 'reason'], 'WS disconnect')
-            .connection
-        : data;
+    const { connection } = readExactRecord(
+        data,
+        AUTHORISED_WS_COMMAND_KEYS[commandType],
+        'authorised WS client command'
+    );
     const payload = readExactRecord(
         connection,
         [
@@ -450,14 +472,18 @@ async function readGroupReceipt(input: ReadGroupReceiptInput): Promise<Persisted
         valid: true,
         commandType,
         commandIds: [command.commandId],
-        ...(command.operation === 'createGroup' || command.operation === 'upsertMember' ? {
-            roomAccessIdentity: computeRoomAccessEvidenceIdentity({
-                commandId: command.commandId,
-                ref: command.aggregateRef,
-                revision: stored.receipt.snapshotVersion,
-                principalId: command.operation === 'createGroup' ? command.input.createdByPrincipalId : command.targetPrincipalId
-            })
-        } : {}),
+        ...(command.operation === 'createGroup' || command.operation === 'upsertMember'
+            ? {
+                roomAccessIdentity: computeRoomAccessEvidenceIdentity({
+                    commandId: command.commandId,
+                    ref: command.aggregateRef,
+                    revision: stored.receipt.snapshotVersion,
+                    principalId: command.operation === 'createGroup'
+                        ? command.input.createdByPrincipalId
+                        : command.targetPrincipalId
+                })
+            }
+            : {}),
         receipt: toAuthoritativeReceiptEvidence(
             row.ri_resource_id,
             stored.receipt,
@@ -595,6 +621,22 @@ function readAdminPruneEvidence(
         commandIds: [command.jobId],
         adminPruneCommand: command
     };
+}
+
+async function readCompletedAdminPruneResults(
+    sql: ApiV1StateWriteEvidenceQuery,
+    jobId: string
+): Promise<AdminPruneAggregate['results'] | undefined> {
+    const key = toAdminPruneAggregateKey(jobId);
+    const rows = await sql<readonly { readonly ris_resource: string; }[]>`
+        select ris_resource
+        from resource_inbox_results
+        where ris_topic_id = ${key.topicId}
+          and ris_resource_id = ${key.resourceId}
+          and fk_ext_bank_id = ${key.contextId}
+    `;
+    const aggregate = rows[0] === undefined ? undefined : decodeAdminPruneAggregate(JSON.parse(rows[0].ris_resource));
+    return aggregate?.status === 'completed' ? aggregate.results : undefined;
 }
 
 function toPersistedCommandIdentity(

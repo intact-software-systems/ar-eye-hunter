@@ -180,6 +180,11 @@ abandoned proposals, from a briefly disconnected host, which must retransmit its
 exact outstanding proposal while its appointment and roster remain unchanged.
 Silent host connection loss and suspended host JavaScript now produce a shared
 interrupted outcome after the recovery deadline, including when the host resumes.
+If that host had confirmed a moment the other player never heard confirmed, it accepts
+the round as the other player ended it and gives up that last moment, at most 4.5 seconds
+of play with its points. A player who does not have to catch up keeps what it confirmed.
+This also holds for a round that had already finished on that host's screen: both screens end
+on "Round interrupted" and the winner shown there no longer counts (D1201, a stated limit).
 An old host can return as an observer after two survivors appoint a replacement;
 it cannot preempt the current host merely because its local heartbeat is stale.
 Real two-account browser trials now cover shared fruit/cleanup, a full three-minute
@@ -299,6 +304,11 @@ The browser suite covers visible controls, simultaneous touch movement/action,
 pinch zoom, desktop movement, responsive layouts, pause/reset and keyboard button
 activation, stall damage/cleanup, powder pickup, fountain/cart interactions and
 a full bonus/ten-police/freeze/recovery/return cycle, plus bomb warning/reset, fire dispatch/return and the finite café spectacle. It uses an isolated Chromium context and port 5182.
+
+The suite plays its own build, `vite build --mode coarse-picture`, which draws an eighth of the
+resolution so that a machine without a graphics card keeps up. Game rules, network and time limits are the
+deployed build's; the speed of the full-quality picture is not tested there. That build goes to
+`dist-coarse-picture`, and deployment publishes `dist`.
 
 See [gameplay trial results and limits](../../projects/grumpy-town/babylon-local-trial.md).
 Physical iPhone/iPad comfort, Safari behavior and sustained frame pacing still

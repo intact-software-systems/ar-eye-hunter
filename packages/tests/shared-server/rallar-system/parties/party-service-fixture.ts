@@ -23,6 +23,7 @@ import { expect } from 'vitest';
 import type { ResourceInboxTestStorage } from '../../queuebox/resource-inbox-test-storage.ts';
 import { createSqlServerAppInbox, type SqlServerAppInboxTestRuntime } from '../../rallar-server/create-test-server-app-inbox.ts';
 import { createAppInboxTestResilience } from '../app-inbox/test-support/app-inbox-resource-fixtures.ts';
+import { createTestInboxRowNumbers } from '../app-inbox/test-support/create-test-inbox-row-numbers.ts';
 
 export const ref = { applicationId: 'game', workspaceId: 'default', partyId: 'party-one' };
 export const policy = { maxMembers: 2, maxInvitations: 16, invitationLifetimeMs: 600000 };
@@ -36,6 +37,8 @@ export async function createRuntime(storage: ResourceInboxTestStorage, players: 
 
 export class PartyServiceFixture {
     readonly clock = { now: Date.now() };
+    /** Numbers the commands a test drives over this fixture without AppInbox rows. */
+    readonly inboxRowNumbers = createTestInboxRowNumbers();
     readonly timing: RallarTimingEvent[] = [];
     readonly runtime: PSqlRuntimeStateRepository;
     readonly queue: SqlServerAppInboxTestRuntime;

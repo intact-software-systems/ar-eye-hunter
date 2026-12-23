@@ -2,6 +2,7 @@ import type { ApiJsonValue } from '../api/api-json-value.ts';
 import { validateJsonMessageSize } from '../api/json-message-validation.ts';
 import { createDefaultTimers, type Timers } from '../resilience/timers.ts';
 import { scheduleAtDeadline } from '../resilience/timing/schedule-at-deadline.ts';
+import { waitForNextTask } from '../resilience/timing/wait-for-next-task.ts';
 import { toError } from '../resilience/to-error.ts';
 import type { TransportFaultPort } from '../transport-faults/transport-fault-port.ts';
 
@@ -351,7 +352,7 @@ export class QRtcDataChannel {
             return this.rejectSend(initialRejection, options);
         }
         const dc = this.status.dc;
-        if (!dc || dc.readyState !== 'open') {
+        if (!dc || this.getLaneReadyState() !== 'open') {
             this.settleSend(options.onSettled, {
                 status: 'closed',
                 reason: 'Data channel not open',
@@ -460,7 +461,7 @@ export class QRtcDataChannel {
             label: this.input.dataChannelName,
             state: this.status.state,
             role: this.status.role,
-            readyState: dc?.readyState,
+            readyState: this.getLaneReadyState(),
             binaryType: dc?.binaryType,
             bufferedAmount: dc?.bufferedAmount ?? 0,
             bufferedAmountLowThreshold: dc?.bufferedAmountLowThreshold ??
@@ -481,8 +482,7 @@ export class QRtcDataChannel {
         if (signal?.aborted) {
             return Promise.resolve(false);
         }
-        if (this.status.dc?.readyState === 'open') {
-            this.status.state = RtcSessionState.Open;
+        if (this.getLaneReadyState() === 'open') {
             return Promise.resolve(true);
         }
 
@@ -534,7 +534,7 @@ export class QRtcDataChannel {
                 this.input.dataChannelName,
                 this.input.dataChannelInit
             );
-            this.setupDataChannelCallbacks(this.status.dc);
+            this.setupDataChannelCallbacks(this.status.dc, (created) => this.openDataChannel(created));
         }
     }
 
@@ -552,13 +552,29 @@ export class QRtcDataChannel {
             this.publishNativeCapture(final);
         }
         this.status.dc = event.channel;
-        this.setupDataChannelCallbacks(event.channel);
+        this.status.state = RtcSessionState.Connecting;
+        this.setupDataChannelCallbacks(event.channel, (accepted) => this.openAcceptedDataChannel(accepted));
         return Promise.resolve();
     }
 
-    private setupDataChannelCallbacks(dataChannel: RTCDataChannel): void {
+    /**
+     * Chromium starts to report what leaves an accepted channel's buffer only after the task of its `datachannel` and
+     * `open` events. Bytes sent inside that task stay in `bufferedAmount` until a later send, and at the high watermark
+     * this lane makes none, so the lane opens to its senders one task later (D1162).
+     */
+    private async openAcceptedDataChannel(dataChannel: RTCDataChannel): Promise<void> {
+        await waitForNextTask();
+        if (dataChannel.readyState === 'open' && !this.isOpen()) {
+            await this.openDataChannel(dataChannel);
+        }
+    }
+
+    private setupDataChannelCallbacks(
+        dataChannel: RTCDataChannel,
+        onOpen: (dataChannel: RTCDataChannel) => Promise<void>
+    ): void {
         this.configureDataChannel(dataChannel);
-        dataChannel.onopen = () => this.openDataChannel(dataChannel);
+        dataChannel.onopen = () => onOpen(dataChannel);
         dataChannel.onmessage = (event) => this.dispatchDataChannelMessage(dataChannel, event);
         dataChannel.onclose = () => this.closeDataChannel(dataChannel);
         dataChannel.onerror = (event) => this.failDataChannel(dataChannel, event);
@@ -714,6 +730,10 @@ export class QRtcDataChannel {
     ): Promise<void> {
         if (this.status.dc !== dataChannel) {
             return;
+        }
+        if (!this.isOpen()) {
+            // A message is a task of its own, so the lane need not wait for the one its open event posted.
+            void this.openDataChannel(dataChannel);
         }
         const isRawDelivered = await this.dispatchRawMessage(event);
         this.countReceived(event);
@@ -878,6 +898,12 @@ export class QRtcDataChannel {
 
     isOpen() {
         return this.status.state === RtcSessionState.Open;
+    }
+
+    /** The native state as senders may use it: an open channel reads `connecting` until this lane has opened. */
+    private getLaneReadyState(): RTCDataChannelState | undefined {
+        const readyState = this.status.dc?.readyState;
+        return readyState === 'open' && !this.isOpen() ? 'connecting' : readyState;
     }
 
     isReadyToConnect() {

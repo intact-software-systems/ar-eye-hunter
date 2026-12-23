@@ -278,6 +278,11 @@
           "readyTimeoutMs": 10000
         },
         {
+          "kind": "clock.offset",
+          "commandId": "clock-offset-v1",
+          "timeoutMs": 15000
+        },
+        {
           "kind": "barrier",
           "commandId": "barrier-v1",
           "barrierId": "golden-barrier-v1",

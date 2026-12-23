@@ -2284,14 +2284,14 @@ describe('ALM commands on the in-process runner adapter', () => {
         expect(step.actual.code).toBe('browser-only-command');
     });
 
-    it('rejects every browser-only ALM kind instead of translating it to an RTC send', async () => {
+    it('rejects every browser-only kind instead of translating it to an RTC send', async () => {
         const client = createRallarBlackBoxRtcClient(
             createDefaultRallarBlackBoxTestRuntime(),
             { connection: 'alice' },
             { commandIdPrefix: 'rallar-bb' }
         );
 
-        for (const kind of ALM_COMMAND_KINDS) {
+        for (const kind of [...ALM_COMMAND_KINDS, 'rooms.leave', 'clock.offset']) {
             const outcome = await client.send({ n: 1 }, {
                 request: { kind, connection: 'alice' }
             });

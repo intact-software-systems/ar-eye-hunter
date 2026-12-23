@@ -585,20 +585,26 @@ every session the page opens. The event's `data` is the event itself:
   threw, states neither
 - the outbound `effect-drain` also carries three of the inbound one's phases
   below, `claimDurationMs`, `runDurationMs` and `releaseDurationMs`, then
-  `lostClaimCount`, and its `startedAtMs`. `lostClaimCount` is the claims the
+  `lostClaimCount`, `lapseReleasedCount`, and its `startedAtMs`. `lostClaimCount` is the claims the
   work loop's renewals found lost (taken over, ended or expired) since the drain it last stated, a claim
   retained after its batch among them: each released nothing, and its outcome is
-  in none of the counts. The inbound `effect-drain` does not carry it. It has no `selectionDurationMs` or `queueWaitMs`: the outbound
+  in none of the counts. `lapseReleasedCount` is the finished claims whose release, written by those
+  renewals where they would have lapsed, the store answered since that drain (D1138): each keeps its outcome and is in
+  its count too. A release the store rejected or has not answered is not in it; one it refused because the row was
+  taken over is, since the store does not say so. The ALM lane's `ALM observation` line prints their sum as
+  `lapseReleases`. The inbound `effect-drain` carries neither. It has no `selectionDurationMs` or `queueWaitMs`: the outbound
   owner reserves straight from the queue, so it reads no page and sees no row's
   due time. Then `claims`, one `{ payloadKind, effectId, expedited, run,
   durationMs, outcome, retryReason, thrownMessage, commitConflicts, readyAtMs }` for each run of a claim whose row's work
   decoded, in the order the runs settled, a run that threw among them. `effectId` is the claimed row's effect. `expedited` is true
   for a row `expedite()` claimed ahead of the batch's remaining claims (a parked
   control's replay), and `run` counts that claim's runs in the batch from 1: a
-  replay the batch runs again appears once per run, up to three times, with
-  `run` 2 and 3 for its re-runs, so `claims` can be longer than `claimedCount`
+  replay the batch runs again appears once per run, up to three times (a bound
+  on expedited rows only), with `run` 2 and 3 for its re-runs, so `claims` can be longer than `claimedCount`
   by exactly the entries whose `run` exceeds 1. A claim the batch took from its
-  page states `expedited: false` and `run: 1`. `payloadKind` is the
+  page states `expedited: false` and `run: 1`, then `run` 2 and on for each time its
+  `not-ready` answer fell due and it ran again inside the batch (D1146), which can
+  be more than three. `payloadKind` is the
   effect the row held (`admit-message`, `dequeue-message`, `admit-control`, `send-prepared`,
   `ack-timeout`, `first-hop-timeout`, `repair-hint` or `nack-retry`) and
   `durationMs` what running it cost the batch, from the moment the batch awaited
@@ -672,6 +678,7 @@ every session the page opens. The event's `data` is the event itself:
     "runDurationMs": 18200,
     "releaseDurationMs": 190,
     "lostClaimCount": 0,
+    "lapseReleasedCount": 0,
     "startedAtMs": 1700000000006,
     "claims": [
       {
@@ -1204,7 +1211,7 @@ publication succeed. The event's `data` is the event itself:
   opaque number: `selectionDurationMs` (the page read and every eligibility read
   it made), `claimDurationMs` (the port's reservation of the rows that read
   cleared), `runDurationMs` (every claim's own work, summed) and
-  `releaseDurationMs` (the one release flush that ended the batch, the exhaustion
+  `releaseDurationMs` (the one release flush that ended the batch, with any release a renewal wrote for a finished claim that would have lapsed and the row reads before it, which can overlap `runDurationMs`, the exhaustion
   sweep's finalizations included in it; a retained claim settles serially after the
   batch and is released outside this flush, so it adds nothing to the figure).
   `queueWaitMs` is the fifth, and it is not a phase: it is how
@@ -1224,7 +1231,8 @@ publication succeed. The event's `data` is the event itself:
   `batchStartedAtMs`. It is not the start `durationMs` and `queueWaitMs` are
   measured from: those run from the batch's own earlier start. `claimedEffectIds`
   is the batch's run order: the effect id of every claim the batch ran, in the
-  order it ran them, recorded by the inbound owner as it starts each claim. An
+  order it ran them, recorded by the inbound owner as it starts each claim; an id
+  whose claim ran again appears once per run. An
   id can be joined to `claim-settled.effectId` when that claim returns a reportable
   outcome and guarded diagnostic projection/publication succeeds. A claim whose
   row could not be decoded has no id and appears in neither. `deferred` lists the
@@ -1289,9 +1297,11 @@ publication succeed. The event's `data` is the event itself:
 - `claim-settled` reports nothing when the claim throws, or its work row could
   not be decoded at all: the generic work loop classifies those, and the
   batch still counts them in any captured `effect-drain`. Disabled or failed
-  diagnostics can also omit a `claim-settled` for a returning claim. Thus
-  `claimedCount` is a ceiling on the `claim-settled` events of one drain, never a
-  guarantee of the count, and silence establishes no claim outcome
+  diagnostics can also omit a `claim-settled` for a returning claim. A claim run
+  again in its batch (D1146) states one for each run, so a drain can have more of
+  them than its `claimedCount`. Their ceiling is the length of its
+  `claimedEffectIds`, one entry per run, never a guarantee of the count, and
+  silence establishes no claim outcome
 - `rotation-alive` carries `workerId`, `rotationCount`, `durationMs` and
   `longestRotationReadMs`, built from completed rotations, each one a walk from
   the head of NEW through RETRY and RESERVED back to it, whichever probes and

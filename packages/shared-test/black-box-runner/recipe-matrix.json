@@ -2547,6 +2547,58 @@
       "description": "No-browser API-v1 durable CRDT catch-up authorization: non-member room denial, non-owner principal denial, and unauthenticated denial."
     },
     {
+      "id": "api-v1-crdt-room-self-registered",
+      "recipe": "tests/api-v1/api-v1-crdt-room-self-registered.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-crdt-room-self-registered",
+      "requires": {
+        "livePreflight": {
+          "timeoutMs": 10000
+        },
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "Pins shared-document edits in a room for self-registered accounts, whose username differs from their client id: a member's edit is stored under the member and reaches another member live and on catch-up, while a member of another room, a non-member whose username is the member's client id, and a removed member are refused."
+    },
+    {
+      "id": "api-v1-crdt-client-scopes-self-registered",
+      "recipe": "tests/api-v1/api-v1-crdt-client-scopes-self-registered.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-crdt-client-scopes-self-registered",
+      "requires": {
+        "livePreflight": {
+          "timeoutMs": 10000
+        },
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "Stores and reads a self-registered account's edits of an app document and of its own principal document, delivers them to the application and to its second device as a principal broadcast, and keeps out another account and another application."
+    },
+    {
       "id": "api-v1-presence-lease-bound",
       "recipe": "tests/api-v1/api-v1-presence-lease-bound.json",
       "category": "api-v1-black-box",
@@ -2590,7 +2642,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 WebSocket ticket replay: the connect consumes its ticket, the live socket receives its own connect snapshot after registration, a replayed ticket is refused with 401 before any upgrade, and a fresh ticket still upgrades."
+      "description": "No-browser API-v1 WebSocket ticket replay: the connect consumes its ticket, the live socket receives its own connect snapshot after registration, a replayed ticket is refused with 401 before any upgrade, and a fresh ticket still upgrades. Then connection order: with two tickets issued and the newer one connected, the older ticket's connect is refused with 409, is spent and leaves the newer connection current and receiving; a later ticket replaces it, and an HTTP connect replaces that and refuses a ticket issued before it."
     },
     {
       "id": "api-v1-cross-application-ws-isolation",

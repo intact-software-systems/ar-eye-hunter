@@ -40,7 +40,8 @@ export const RALLAR_BLACK_BOX_COMMAND_FIELDS = {
             'until',
             'backoffMultiplier',
             'maxCommands',
-            'thresholds'
+            'thresholds',
+            'clockFrom'
         ]
     },
     parallel: { required: ['groups'], optional: ['maxConcurrency', 'failFast', 'continueOnFailure'] },
@@ -137,7 +138,7 @@ export const RALLAR_BLACK_BOX_COMMAND_FIELDS = {
     'messages.cancel': { required: ['handleId'], optional: ['connection'] },
     'messages.received': {
         required: ['typeId', 'count', 'windowMs'],
-        optional: ['connection', 'msgId', 'absent', 'ascendingBy', 'stallMs', 'ageFrom']
+        optional: ['connection', 'msgId', 'absent', 'ascendingBy', 'stallMs', 'ageFrom', 'clockFrom']
     },
     'messages.receipts': { required: ['handleId'], optional: ['connection'] },
     'messages.control': {
@@ -157,6 +158,7 @@ export const RALLAR_BLACK_BOX_COMMAND_FIELDS = {
     'ws.send': { required: ['data'], optional: ['connection'] },
     'ws.close': { required: [], optional: ['connection', 'code', 'reason'] },
     'http.request': { required: ['request'], optional: ['response'] },
+    'clock.offset': { required: [], optional: [] },
     'crdt.open': {
         required: ['name'],
         optional: [

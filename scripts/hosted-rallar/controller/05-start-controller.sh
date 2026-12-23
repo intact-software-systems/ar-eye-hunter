@@ -12,26 +12,6 @@ apply_rallar_controller_role
 
 RALLAR_INCLUDE_CADDY="${RALLAR_INCLUDE_CADDY:-0}"
 
-wait_for_url() {
-	local label="$1"
-	local url="$2"
-	shift 2
-	local attempts=30
-	local delay_seconds=1
-
-	echo "Waiting for ${label}: ${url}"
-	for _ in $(seq 1 "${attempts}"); do
-		if curl -fsS "$@" "${url}" >/dev/null; then
-			echo "  ok"
-			return 0
-		fi
-		sleep "${delay_seconds}"
-	done
-
-	echo "Timed out waiting for ${label}." >&2
-	return 1
-}
-
 echo "Starting Rallar controller services (role ${RALLAR_CONTROLLER_ROLE})"
 for service in "${RALLAR_ROLE_APP_SERVICES[@]}"; do
 	systemctl start "${service}"

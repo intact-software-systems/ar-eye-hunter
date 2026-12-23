@@ -121,6 +121,7 @@ jobs:
             tests/playwright/ar-eye-hunter/director-capability-delivery.spec.ts \
             tests/playwright/ar-eye-hunter/director-shot-delivery.spec.ts \
             tests/playwright/ar-eye-hunter/open-arena-directory.spec.ts \
+            tests/playwright/ar-eye-hunter/pickup-claim.spec.ts \
             tests/playwright/ar-eye-hunter/private-room-entry.spec.ts \
             tests/playwright/ar-eye-hunter/room-moderation.spec.ts \
             tests/playwright/ar-eye-hunter/room-entry-recovery.spec.ts \

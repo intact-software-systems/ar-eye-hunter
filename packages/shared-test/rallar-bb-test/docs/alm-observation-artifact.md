@@ -104,12 +104,24 @@ capture; every real lane run does, so its absence marks an artifact from before 
 The cell also prints one line to the job log:
 
 ```text
-ALM observation ws-smoke: regime=normal perOperation=8.67 ms/op over 15 commits outcome=passed page=normal (2 ms/probe over 34)
-ALM observation ws-smoke: regime=normal (page) perOperation=unmeasured (1 commits) outcome=passed page=normal (1 ms/probe over 52)
+ALM observation ws-smoke: regime=normal perOperation=8.67 ms/op over 15 commits outcome=passed page=normal (2 ms/probe over 34) lapseReleases=0 over 41 drains order=declared seed=none rooms=family
+ALM observation ws-smoke: regime=normal (page) perOperation=unmeasured (1 commits) outcome=passed page=normal (1 ms/probe over 52) lapseReleases=1 over 38 drains (alm-sender-w0 +57.3s) order=declared seed=none rooms=family
 ```
 
 The second shape is a cell with too few durable send commits to measure: `(page)` says the page regime
 decided `regime`.
+
+The lane prints two more lines that say how fast the runner is. No verdict reads them (D1192):
+
+```text
+ALM lane runner rtc-full family=three-agent: processor="AMD EPYC 7763 64-Core Processor" count=4
+ALM lane runner rtc-full family=three-agent: receipted-relay-path reached after 612.4 s
+```
+
+The first follows each family's plan line. The second counts from that line to the start of `receipted-relay-path`, in a
+family that runs it, so it is there before the relayed gap cells run and a failure of theirs cannot have made it late.
+In 92 `rtc` runs of 2026-12-20 to 2026-12-23 `relayed-gap-renewal` failed in none of 50 that reached it within about
+540 s and in 30 of 42 that took longer. Those times were read to that cell's first server line, a little after its start.
 
 ## The lane result files
 
@@ -273,7 +285,8 @@ A scenario that did not run is never counted by itself: when a scenario fails or
 after it do not run, and the failed one answers for them. Each counts as a **failure without a
 cause** while the causes file has no entry for its key. The count is of distinct keys per carrier:
 a key that failed in several runs counts once, and one cause entry clears it in every run. A carrier may become required when its
-streak reaches ten with no rerun and that count is 0; making it required stays the maintainer's
+streak reaches ten with no rerun and that count is 0, counting only `main` runs on the page's production build (D1196; the
+ledger does not know the build, so leave out the runs before that change); making it required stays the maintainer's
 decision.
 
 ### The output
@@ -513,7 +526,8 @@ records what the runner was doing while the cell ran:
     event recorded before S3a names no lane and is read as `durable`. `drainCount: 0` with every median at `0` means the direction reported admission outcomes
     but no drain — the mirror of `pendingShare`'s `unmeasured` case above. As the diagnostic contract
     explains, the four phases do not sum to `durationMs`, and — since Task 2 of the F2c slice —
-    `releaseMedianMs` is the median of one release flush per batch, not one flush per claim. F2c's
+    `releaseMedianMs` is the median of one release flush per batch, not one flush per claim; a batch whose renewal
+    released a finished claim adds that write and any row read before it (D1138). F2c's
     acceptance figure for the inbound pending share and drain phases is read from this block, not
     from a session script.
   - `claimWaits` — the delivery wait split at its two instants, from the `claim-settled` events on
@@ -571,12 +585,21 @@ records what the runner was doing while the cell ran:
   connection end at that `close`. A send handed over at admission counts in both `dropped` and `handedOver`.
   `{ outcome: 'no-readings' }` when no agent read the counters: an artifact from before the block existed, not an
   uncongested cell. No threshold reads it.
+- `lapseReleases` — the finished claims the outbound renewals released where they would have lapsed (D1138), over the
+  whole family test: `measured` with `releasedCount`, `drainCount` (the outbound `effect-drain` events read) and
+  `releasingDrains`, each drain that stated one with its `agentId` and `endedAfterMs` from the run's first event; or
+  `unmeasured` when no drain states the count, as in an artifact from before it existed. Zero is not proof that the
+  release never ran: a release the store rejected or had not answered, a drain still running at the end, a drain the
+  control server trimmed and every inbound drain are not counted. A row another owner took over before the write is
+  counted, since the store refuses that release without saying so. A count says a release was written, not that it
+  landed or that it caused a failure
 - `snapshotIssues` — non-empty only when the control snapshot could not be decoded at all.
 
 Every fold reads only the events and results the control server retained for the run. The ALM lane's
 scripts set `RALLAR_BLACK_BOX_RUNTIME_RETAIN_EVENTS` and `RALLAR_BLACK_BOX_RUNTIME_RETAIN_RESULTS` to
 `unbounded`, so the server keeps the whole run; a control server started without them, or one the lane
-reused because it was already running, keeps the defaults.
+reused because it was already running, keeps the defaults. The scripts also set `RALLAR_BLACK_BOX_PAGE_BUILD=production`:
+the lane builds the black-box page and serves that build (D1196).
 
 ## Reading a red
 
@@ -585,7 +608,8 @@ reused because it was already running, keeps the defaults.
 > over an `unclassified` reading in the other regime, since a slow page or a slow outbound chain is
 > still slow regardless of whether the other reading cleared the sample floor. The `rtc` cell's two
 > regimes together are the runner's verdict. A red counts only against a green baseline of the
-> same carrier and scope whose two regimes match the red's. A red in a slow page regime, compared
+> same carrier, scope and page build whose two regimes match the red's (the lane runs the page's production build since
+> D1196, and the development build before it slowed down as its event history grew). A red in a slow page regime, compared
 > against a normal-page baseline, is a measurement of the runner, not a verdict on the change.
 > That holds even when the outbound `regime` of both runs is `normal`: the page regime exists
 > because the outbound regime scored `7add928af`'s page `normal`, whose `age-bound` storage-probe
@@ -595,7 +619,7 @@ reused because it was already running, keeps the defaults.
 > in either, leaves the cell unattributed. Re-run it once; a repeat `unclassified` is no evidence.
 
 1. Read `regime` and `pageRegime.regime` in the failing cell's file.
-2. Find the most recent green run of the same carrier and scope, and read the same two fields.
+2. Find the most recent green run of the same carrier, scope and page build, and read the same two fields.
 3. If both cells' `regime` and `pageRegime.regime` are `normal`, the red is a product regression:
    diff the two snapshots.
 4. Otherwise, if either of the red's two regimes is `slow` (in the red or in the baseline), the red

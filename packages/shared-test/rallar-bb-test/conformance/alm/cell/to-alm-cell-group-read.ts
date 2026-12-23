@@ -5,11 +5,13 @@ import { MESSAGE_CONTROL_TIMEOUT_MS, toBudgetMs } from '../alm-conformance-budge
 import type { AlmConformanceStepInput } from '../alm-conformance-scenario-definition.ts';
 import { toCommandId, toRoomRef } from '../alm-conformance-step-identities.ts';
 
+/** What a read asks of a group: its snapshot, its formation view, its topology view, or its topology config. */
+type AlmGroupResource = 'snapshot' | 'formation' | 'topology' | 'topology-config';
+
 interface AlmCellGroupReadInput {
     readonly step: AlmConformanceStepInput;
     readonly name: string;
-    /** The group's snapshot, or its formation view. */
-    readonly resource: 'snapshot' | 'formation';
+    readonly resource: AlmGroupResource;
     readonly purpose: string;
 }
 
@@ -18,10 +20,17 @@ export interface AlmGroupReadInput {
     readonly group: RallarBlackBoxDistributedGroupRef;
     readonly commandId: string;
     readonly timeoutMs: number;
-    /** The group's snapshot, or its formation view. */
-    readonly resource: 'snapshot' | 'formation';
+    readonly resource: AlmGroupResource;
     readonly purpose: string;
 }
+
+/** Each resource's path below its group's. */
+const GROUP_RESOURCE_PATHS: Readonly<Record<AlmGroupResource, string>> = {
+    snapshot: '',
+    formation: '/formation',
+    topology: '/topology',
+    'topology-config': '/topology/config'
+};
 
 /** The REST path of a group, which every owner and member request extends. */
 export function toAlmGroupPath(group: RallarBlackBoxDistributedGroupRef): string {
@@ -45,11 +54,10 @@ export function toAlmCellGroupRead(read: AlmCellGroupReadInput): RallarBlackBoxT
 }
 
 /**
- * One idempotent GET of the group's snapshot, or of its formation view, under the caller's command id and timeout: the
- * read a lane cell and the publication workload both build their applied-head waits on.
+ * One idempotent GET of one resource of the group under the caller's command id and timeout: the read a lane cell and
+ * the publication workload both build their applied-head waits on, and the workload its topology checks.
  */
 export function toAlmGroupRead(read: AlmGroupReadInput): RallarBlackBoxTestHttpRequestCommand {
-    const path = toAlmGroupPath(read.group);
     return {
         kind: 'http.request',
         commandId: read.commandId,
@@ -59,10 +67,7 @@ export function toAlmGroupRead(read: AlmGroupReadInput): RallarBlackBoxTestHttpR
             idempotent: true,
             group: toRoomRef(read.group)
         },
-        request: {
-            method: 'GET',
-            path: read.resource === 'snapshot' ? path : `${path}/formation`
-        },
+        request: { method: 'GET', path: `${toAlmGroupPath(read.group)}${GROUP_RESOURCE_PATHS[read.resource]}` },
         response: { body: 'json', acceptedStatusCodes: [200] }
     };
 }

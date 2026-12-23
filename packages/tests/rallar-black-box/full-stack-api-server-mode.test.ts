@@ -220,11 +220,12 @@ describe('rallar-black-box full-stack API server mode', () => {
     });
 
     it.each([
-        { headless: '1', workspace: 'rallar-black-box-headless', readiness: '/headless/' },
-        { headless: '', workspace: 'rallar-black-box', readiness: '' }
+        { headless: '1', pageBuild: '', workspace: 'rallar-black-box-headless', script: 'dev', readiness: '/headless/' },
+        { headless: '', pageBuild: '', workspace: 'rallar-black-box', script: 'dev', readiness: '' },
+        { headless: '', pageBuild: 'production', workspace: 'rallar-black-box', script: 'build', readiness: '' }
     ])(
-        'selects $workspace at the configured SPA port with fresh CI ownership',
-        function assertSelectedFullStackSpaCommand ({ headless, workspace, readiness }) {
+        'selects $workspace ($script) at the configured SPA port with fresh CI ownership',
+        function assertSelectedFullStackSpaCommand ({ headless, pageBuild, workspace, script, readiness }) {
             const result = spawnSync(process.execPath, [
                 '--import',
                 'tsx',
@@ -234,7 +235,8 @@ describe('rallar-black-box full-stack API server mode', () => {
              const spa = config.webServer[1];
              process.stdout.write(JSON.stringify({
                  serverCount: config.webServer.length,
-                 selectedWorkspaceAndPort: spa.command === 'cd ../.. && npm --workspace ${workspace} run dev -- --port 5376 --force',
+                 selectedWorkspaceAndPort: spa.command.startsWith('cd ../.. && npm --workspace ${workspace} run ${script} -- ')
+                     && spa.command.includes('--port 5376'),
                  url: spa.url, reuseExistingServer: spa.reuseExistingServer,
                  allFresh: config.webServer.every(server => !server.reuseExistingServer)
              }));`
@@ -245,6 +247,7 @@ describe('rallar-black-box full-stack API server mode', () => {
                     CI: '1',
                     RALLAR_BLACK_BOX_FULL_STACK: '1',
                     RALLAR_BLACK_BOX_FULL_STACK_HEADLESS: headless,
+                    RALLAR_BLACK_BOX_PAGE_BUILD: pageBuild,
                     RALLAR_BLACK_BOX_API_MODE: 'memory',
                     VITE_RALLAR_SPA_BASE_URL: 'http://127.0.0.1:5376',
                     RALLAR_BLACK_BOX_LIVE_RTC_CLUSTER: '0'

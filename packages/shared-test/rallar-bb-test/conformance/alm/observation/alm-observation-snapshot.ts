@@ -9,6 +9,10 @@ import { Either } from '../../../../../shared/resilience/Either.ts';
 import { decodeALCongestionCounters } from '../../../alm/decode-al-congestion-counters.ts';
 import { decodeRallarBlackBoxTestAlmUsage } from '../../../alm/decode-rallar-black-box-test-alm-usage.ts';
 import type { RallarBlackBoxTestRecord } from '../../../rallar-black-box-test-contracts.ts';
+import {
+    decodeALMObservationLapseRelease,
+    type ALMObservationLapseReleaseReading
+} from './alm-observation-lapse-releases.ts';
 
 const OUTBOUND_DIAGNOSTICS_TOPIC = 'rallar.browser.alm.outbound_diagnostics';
 const INBOUND_DIAGNOSTICS_TOPIC = 'rallar.browser.alm.inbound_diagnostics';
@@ -163,6 +167,7 @@ export interface ALMObservationSnapshot {
     readonly inboundDrains: readonly ALMObservationInboundDrain[];
     readonly inboundClaims: readonly ALMObservationInboundClaim[];
     readonly readinessProbes: readonly ALMObservationReadinessProbe[];
+    readonly lapseReleaseReadings: readonly ALMObservationLapseReleaseReading[];
     readonly ledgerReadings: readonly ALMObservationLedgerReading[];
     readonly congestionReadings: readonly ALMObservationCongestionReading[];
 }
@@ -223,6 +228,8 @@ export function decodeALMObservationSnapshot(
         readinessProbes: toTopicDiagnostics(diagnostics, OUTBOUND_DIAGNOSTICS_TOPIC).map(toReadinessProbe).filter(
             isPresent
         ),
+        lapseReleaseReadings: toTopicDiagnostics(diagnostics, OUTBOUND_DIAGNOSTICS_TOPIC)
+            .map(decodeALMObservationLapseRelease).filter(isPresent),
         ledgerReadings: statsEvents.map(toLedgerReading).filter(isPresent),
         congestionReadings: statsEvents.map(toCongestionReading).filter(isPresent)
     });

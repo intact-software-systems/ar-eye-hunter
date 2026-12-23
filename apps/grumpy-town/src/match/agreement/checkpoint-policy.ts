@@ -2,6 +2,7 @@ import { Either } from '@shared/resilience/Either.ts';
 
 import type { TownMatchIdentity, TownMatchState } from '../town-match.ts';
 import type { TownCheckpoint, TownCheckpointIdentity, TownMatchCheckpoints } from './match-checkpoints.ts';
+import { TOWN_MATCH_CHECKPOINT_LEAD_TICKS } from './town-match-recovery-window.ts';
 
 interface CheckpointProposal {
     readonly checkpoint: TownCheckpoint;
@@ -36,10 +37,11 @@ export function validateCheckpointProposal(proposal: CheckpointProposal): Either
     ) {
         return Either.ofLeft('Checkpoint sequence must advance within the appointment.');
     }
-    const transition = validateCheckpointTransition(
-        (state.recoveryCheckpoint ?? state.committed)?.state,
-        checkpoint.state
-    );
+    const confirmed = state.recoveryCheckpoint ?? state.committed;
+    if (catchingUp && confirmed && isEndingBySuccessor(confirmed, checkpoint)) {
+        return Either.ofRight(true);
+    }
+    const transition = validateCheckpointTransition(confirmed?.state, checkpoint.state);
     if (transition.length > 0) {
         return Either.ofLeft(transition.join(' '));
     }
@@ -54,6 +56,21 @@ export function sameCheckpoint(left: TownCheckpointIdentity | undefined, right: 
 export function sameRoster(left: readonly TownMatchIdentity[], right: readonly TownMatchIdentity[]): boolean {
     return left.length === right.length &&
         left.every((member) => right.some((other) => other.id === member.id && other.sessionId === member.sessionId));
+}
+
+/**
+ * A host can lose its connection before the others hear its last confirmation. The player who takes over then ends the
+ * round at an earlier moment, and that ending counts for the returning host. Players who stayed keep what they confirmed.
+ * A host never runs further ahead than the checkpoint lead.
+ */
+function isEndingBySuccessor(confirmed: TownCheckpoint, ending: TownCheckpoint): boolean {
+    return ending.state.phase === 'interrupted' && ending.state.matchId === confirmed.state.matchId &&
+        ending.epoch > confirmed.epoch &&
+        toRoundTime(confirmed.state) - toRoundTime(ending.state) <= TOWN_MATCH_CHECKPOINT_LEAD_TICKS;
+}
+
+function toRoundTime(state: TownMatchState): number {
+    return state.tick - state.countdownTicks;
 }
 
 export function validateCheckpointTransition(

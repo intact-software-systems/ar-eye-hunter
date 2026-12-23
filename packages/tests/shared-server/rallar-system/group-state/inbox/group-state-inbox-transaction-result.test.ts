@@ -203,7 +203,6 @@ describe('group-state AppInbox transaction result boundary', () => {
                     state: null
                 }),
                 isObservedAtClosed: () => true,
-                isGenerationClosed: () => true,
                 isGenerationRecordedClosed: () => true,
                 computeClosed: () => {
                     throw new Error('Presence connect must not compute a close state');

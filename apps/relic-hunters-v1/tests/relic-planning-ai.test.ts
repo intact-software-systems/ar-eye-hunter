@@ -151,7 +151,6 @@ describe('Relic planning browser AI', () => {
         const accepted = addRelicPlanningAiProposal({
             proposals: [],
             result,
-            senderId: 'alice-session',
             receivedAtEpochMs: NOW,
             local: false,
             messageRoomId: 'room-1',
@@ -162,7 +161,6 @@ describe('Relic planning browser AI', () => {
         const duplicate = addRelicPlanningAiProposal({
             proposals: accepted,
             result,
-            senderId: 'alice-session',
             receivedAtEpochMs: NOW + 1,
             local: false,
             messageRoomId: 'room-1',
@@ -173,7 +171,6 @@ describe('Relic planning browser AI', () => {
         const wrongRoom = addRelicPlanningAiProposal({
             proposals: duplicate,
             result,
-            senderId: 'alice-session',
             receivedAtEpochMs: NOW + 2,
             local: false,
             messageRoomId: 'room-2',
@@ -185,7 +182,6 @@ describe('Relic planning browser AI', () => {
         const stale = addRelicPlanningAiProposal({
             proposals: wrongRoom,
             result: { ...result, baseStateRevision: staleRevision },
-            senderId: 'alice-session',
             receivedAtEpochMs: NOW + 3,
             local: false,
             messageRoomId: 'room-1',
@@ -196,7 +192,6 @@ describe('Relic planning browser AI', () => {
         const expired = addRelicPlanningAiProposal({
             proposals: stale,
             result,
-            senderId: 'alice-session',
             receivedAtEpochMs: NOW + 301_000,
             local: false,
             messageRoomId: 'room-1',
@@ -218,7 +213,7 @@ function contextFor(
     snapshot: RelicPublicSnapshot,
     draft = { kind: 'search' as const }
 ) {
-    const viewModel = computeRelicGameViewModel({ revealedEvents: [], snapshot, localPlayerId: 'alice-session', draft, lang: 'en' });
+    const viewModel = computeRelicGameViewModel({ revealedEvents: [], snapshot, localPlayerId: 'alice-session', canCommand: true, draft, lang: 'en' });
     return buildRelicPlanningAiContext({
         snapshot,
         localPlayerId: 'alice-session',

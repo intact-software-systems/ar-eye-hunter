@@ -42,7 +42,8 @@ class MatchBrowser {
             player.displayName === this.username
         )?.id;
         const actor = async () => (await this.readDisplayedState())?.players.find((player) => player.id === id);
-        for (let attempt = 0; attempt < 16; attempt += 1) {
+        // The town may hold a walker up with mess, a police freeze or a loose cart, so only the round's end is too late.
+        while ((await this.readDisplayedState())?.phase === 'playing') {
             const current = await actor();
             expect(current).toBeDefined();
             if (current!.frozenUntil > current!.elapsed) {
@@ -58,18 +59,51 @@ class MatchBrowser {
             }
             const positive = distance > 0;
             const key = destination.axis === 'x' ? positive ? 'KeyD' : 'KeyA' : positive ? 'KeyW' : 'KeyS';
-            const tick = (await this.readDisplayedState())!.tick;
             await this.page.keyboard.press(key, {
                 delay: Math.min(700, Math.max(80, (Math.abs(distance) - 0.2) / 3.6 * 1000))
             });
+            // The confirmed state trails the live one; until it has caught up it still shows where this step began.
+            const releasedAt = await this.readLiveTick();
             await expect.poll(async () => (await this.readDisplayedState())?.tick, { intervals: [50] })
-                .toBeGreaterThan(tick + 9);
+                .toBeGreaterThan(releasedAt + 9);
             await expect.poll(async () => {
                 const stopped = await actor();
                 return stopped ? Math.hypot(stopped.vx, stopped.vz) : 1;
             }, { intervals: [50], timeout: 8000 }).toBeLessThan(0.15);
         }
         expect(Math.abs(destination.value - (await actor())![destination.axis])).toBeLessThan(0.3);
+    }
+
+    private async readLiveTick(): Promise<number> {
+        let tick = 0;
+        // Without a fresh live pose the page repeats the confirmed tick here.
+        await expect.poll(async () => {
+            const [transport, poseTick] = await this.page.locator('#online-game').evaluate((element) => [
+                element.getAttribute('data-pose-transport'),
+                element.getAttribute('data-pose-tick')
+            ]);
+            tick = Number(poseTick);
+            return transport;
+        }, { intervals: [50] }).not.toBe('checkpoint');
+        return tick;
+    }
+
+    /** Two friends caught within a second of each other cannot help, so any freeze in the 30 s raid may be the one. */
+    async watchForRescue(): Promise<TownMatchState> {
+        let before: TownMatchState | undefined;
+        let rescued: TownMatchState | undefined;
+        await expect.poll(async () => {
+            const state = await this.readDisplayedState();
+            const freed = state?.players.some((player) => {
+                const frozen = before?.players.find((earlier) => earlier.id === player.id);
+                return frozen && frozen.frozenUntil > frozen.elapsed && player.frozenUntil === 0 &&
+                    player.elapsed < frozen.frozenUntil && player.shieldUntil > player.elapsed;
+            });
+            rescued = freed && state!.town.rescues > before!.town.rescues ? state : undefined;
+            before = state ?? before;
+            return rescued !== undefined;
+        }, { intervals: [50], timeout: 30000 }).toBe(true);
+        return rescued!;
     }
 
     async dashNorth(): Promise<void> {
@@ -237,41 +271,41 @@ test('a friend rescues a frozen player and both qualify in the same timed round'
                 await alice.walk({ axis: 'x', value: 1.4 });
             })()
         ]);
-        await bob.walk({ axis: 'x', value: 2.5 });
-        await bob.walk({ axis: 'z', value: 10.8 });
-        const rendezvous = await bob.readDisplayedState();
-        const bobId = rendezvous?.participants.find((player) => player.displayName === names[1])?.id;
-        const bobPosition = rendezvous?.players.find((player) => player.id === bobId);
-        expect(bobPosition).toBeDefined();
-        await alice.walk({ axis: 'x', value: bobPosition!.x });
-        await alice.walk({ axis: 'z', value: bobPosition!.z });
-        await expect.poll(async () => {
-            const players = (await alice.readDisplayedState())?.players;
-            return players ? Math.hypot(players[0].x - players[1].x, players[0].z - players[1].z) : Infinity;
-        }).toBeLessThan(1);
-        let frozen: TownMatchState | undefined;
-        await expect.poll(
-            async () => {
-                frozen = await alice.readDisplayedState();
-                return frozen?.players.some((player) => player.frozenUntil > player.elapsed);
-            },
-            { timeout: 15000 }
-        ).toBe(true);
-        const target = frozen!.players.find((player) => player.frozenUntil > player.elapsed)!;
-        const rescueCount = frozen!.town.rescues;
         let rescued: TownMatchState | undefined;
         await Promise.all([
-            alice.page.screenshot({ path: test.info().outputPath('shared-freeze-phone.png') }),
-            expect.poll(async () => {
-                rescued = await alice.readDisplayedState();
-                const freed = rescued?.players.find((player) => player.id === target.id);
-                return rescued && freed && rescued.town.rescues > rescueCount && freed.frozenUntil === 0 &&
-                    freed.elapsed < target.frozenUntil && freed.shieldUntil > freed.elapsed;
-            }, { intervals: [50], timeout: 5000 }).toBe(true)
+            (async () => {
+                await bob.walk({ axis: 'x', value: 2.5 });
+                await bob.walk({ axis: 'z', value: 10.8 });
+                const rendezvous = await bob.readDisplayedState();
+                const bobId = rendezvous?.participants.find((player) => player.displayName === names[1])?.id;
+                const bobPosition = rendezvous?.players.find((player) => player.id === bobId);
+                expect(bobPosition).toBeDefined();
+                await alice.walk({ axis: 'x', value: bobPosition!.x });
+                await alice.walk({ axis: 'z', value: bobPosition!.z });
+                await expect.poll(async () => {
+                    const players = (await alice.readDisplayedState())?.players;
+                    return players ? Math.hypot(players[0].x - players[1].x, players[0].z - players[1].z) : Infinity;
+                }).toBeLessThan(1);
+            })(),
+            (async () => {
+                rescued = await alice.watchForRescue();
+            })(),
+            (async () => {
+                await expect.poll(
+                    async () =>
+                        (await alice.readDisplayedState())?.players.some((player) =>
+                            player.frozenUntil > player.elapsed
+                        ),
+                    {
+                        timeout: 30000
+                    }
+                ).toBe(true);
+                await alice.page.screenshot({ path: test.info().outputPath('shared-freeze-phone.png') });
+            })()
         ]);
         for (const player of [alice, bob]) {
             await expect.poll(async () => (await player.readDisplayedState())?.town.rescues)
-                .toBeGreaterThan(rescueCount);
+                .toBeGreaterThanOrEqual(rescued!.town.rescues);
         }
         expect(rescued!.town.companion).toBeUndefined();
         expect(rescued!.players.some((player) => player.rescues > 0)).toBe(true);

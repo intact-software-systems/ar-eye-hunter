@@ -1,0 +1,1472 @@
+{
+  "variables": {
+    "apiPrimary": {
+      "env": "RALLAR_API_BASE_URL",
+      "default": "http://127.0.0.1:18080"
+    },
+    "rallarWsBaseUrl": {
+      "env": "RALLAR_WS_BASE_URL",
+      "default": "ws://127.0.0.1:18080"
+    },
+    "applicationId": "crdt-self-{runId}",
+    "otherApplicationId": "crdt-self-other-{runId}",
+    "workspaceId": "default-{runId}",
+    "password": {
+      "env": "RALLAR_ALICE_PASSWORD",
+      "default": "secret",
+      "secret": true
+    },
+    "runId": {
+      "env": "RALLAR_BB_RUN_ID",
+      "default": "local"
+    }
+  },
+  "execution": {
+    "correlation": {
+      "injectHeaders": true,
+      "injectPayloads": false
+    }
+  },
+  "connections": {
+    "primary": {
+      "type": "http",
+      "baseUrl": "{apiPrimary}",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "timeoutMs": 10000
+    },
+    "wsOwner": {
+      "type": "ws",
+      "timeoutMs": 10000
+    },
+    "wsOwnerDevice": {
+      "type": "ws",
+      "timeoutMs": 10000
+    },
+    "wsStranger": {
+      "type": "ws",
+      "timeoutMs": 10000
+    },
+    "wsVisitor": {
+      "type": "ws",
+      "timeoutMs": 10000
+    }
+  },
+  "steps": [
+    {
+      "name": "deriveApplicationText",
+      "type": "set",
+      "output": "applicationText",
+      "transform": {
+        "concat": [
+          "{applicationId}"
+        ]
+      }
+    },
+    {
+      "name": "deriveOtherApplicationText",
+      "type": "set",
+      "output": "otherApplicationText",
+      "transform": {
+        "concat": [
+          "{otherApplicationId}"
+        ]
+      }
+    },
+    {
+      "name": "deriveWorkspaceText",
+      "type": "set",
+      "output": "workspaceText",
+      "transform": {
+        "concat": [
+          "{workspaceId}"
+        ]
+      }
+    },
+    {
+      "name": "registerOwner",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/bb-6711072d6a5e32c83eec1ceb-{runId}",
+        "body": {
+          "username": "crdt-self-owner-{runId}",
+          "password": "{password}",
+          "displayName": "CRDT owner {runId}"
+        }
+      },
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "name": "registerVisitor",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/bb-075c7b8994441e7c37dbd950-{runId}",
+        "body": {
+          "username": "crdt-self-visitor-{runId}",
+          "password": "{password}",
+          "displayName": "CRDT visitor {runId}"
+        }
+      },
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "name": "registerStranger",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/bb-1319a19283bf306f80baa873-{runId}",
+        "body": {
+          "username": "crdt-self-stranger-{runId}",
+          "password": "{password}",
+          "displayName": "CRDT stranger {runId}"
+        }
+      },
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "name": "loginOwner",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-69422691685cbb27f8a628b1-{runId}",
+        "body": {
+          "username": "crdt-self-owner-{runId}",
+          "password": "{password}"
+        },
+        "outputs": {
+          "ownerClientId": "body.clientId",
+          "ownerSessionId": "body.sessionId",
+          "ownerAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "deriveOwnerAuthHeader",
+      "type": "set",
+      "output": "ownerAuthHeader",
+      "secret": true,
+      "redactAs": "ownerAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.ownerAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "loginOwnerDevice",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-cf92a79eecbcb56eaf7e6657-{runId}",
+        "body": {
+          "username": "crdt-self-owner-{runId}",
+          "password": "{password}"
+        },
+        "outputs": {
+          "ownerDeviceClientId": "body.clientId",
+          "ownerDeviceSessionId": "body.sessionId",
+          "ownerDeviceAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "deriveOwnerDeviceAuthHeader",
+      "type": "set",
+      "output": "ownerDeviceAuthHeader",
+      "secret": true,
+      "redactAs": "ownerDeviceAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.ownerDeviceAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "loginStranger",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-fd9d9da5e71675dc5bfb6dc7-{runId}",
+        "body": {
+          "username": "crdt-self-stranger-{runId}",
+          "password": "{password}"
+        },
+        "outputs": {
+          "strangerClientId": "body.clientId",
+          "strangerSessionId": "body.sessionId",
+          "strangerAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "deriveStrangerAuthHeader",
+      "type": "set",
+      "output": "strangerAuthHeader",
+      "secret": true,
+      "redactAs": "strangerAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.strangerAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "loginVisitor",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-5d0e49a61933b3871ceba59c-{runId}",
+        "body": {
+          "username": "crdt-self-visitor-{runId}",
+          "password": "{password}"
+        },
+        "outputs": {
+          "visitorClientId": "body.clientId",
+          "visitorSessionId": "body.sessionId",
+          "visitorAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "deriveVisitorAuthHeader",
+      "type": "set",
+      "output": "visitorAuthHeader",
+      "secret": true,
+      "redactAs": "visitorAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.visitorAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "createOwnerWsTicket",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/ws-ticket/requests/bb-a96e989e63a1a9c470ce39a2-{runId}",
+        "headers": {
+          "Authorization": "{ownerAuthHeader}",
+          "x-client-id": "{ownerClientId}"
+        },
+        "outputs": {
+          "ownerWsTicket": {
+            "path": "body.ticket",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "deriveOwnerWsUrl",
+      "type": "set",
+      "output": "ownerWsUrl",
+      "secret": true,
+      "redactAs": "ownerWsUrl",
+      "transform": {
+        "concat": [
+          {
+            "path": "variables.rallarWsBaseUrl"
+          },
+          "/api/ws/",
+          {
+            "path": "outputs.ownerSessionId"
+          },
+          "?ticket=",
+          {
+            "urlEncode": {
+              "path": "outputs.ownerWsTicket"
+            }
+          },
+          "&applicationId=",
+          {
+            "urlEncode": {
+              "path": "outputs.applicationText"
+            }
+          },
+          "&workspaceId=",
+          {
+            "urlEncode": {
+              "path": "outputs.workspaceText"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "openOwnerWs",
+      "type": "ws.open",
+      "connection": "wsOwner",
+      "request": {
+        "url": "{ownerWsUrl}",
+        "timeoutMs": 10000
+      }
+    },
+    {
+      "name": "createOwnerDeviceWsTicket",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/ws-ticket/requests/bb-27680c6b601598cabce8025f-{runId}",
+        "headers": {
+          "Authorization": "{ownerDeviceAuthHeader}",
+          "x-client-id": "{ownerDeviceClientId}"
+        },
+        "outputs": {
+          "ownerDeviceWsTicket": {
+            "path": "body.ticket",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "deriveOwnerDeviceWsUrl",
+      "type": "set",
+      "output": "ownerDeviceWsUrl",
+      "secret": true,
+      "redactAs": "ownerDeviceWsUrl",
+      "transform": {
+        "concat": [
+          {
+            "path": "variables.rallarWsBaseUrl"
+          },
+          "/api/ws/",
+          {
+            "path": "outputs.ownerDeviceSessionId"
+          },
+          "?ticket=",
+          {
+            "urlEncode": {
+              "path": "outputs.ownerDeviceWsTicket"
+            }
+          },
+          "&applicationId=",
+          {
+            "urlEncode": {
+              "path": "outputs.applicationText"
+            }
+          },
+          "&workspaceId=",
+          {
+            "urlEncode": {
+              "path": "outputs.workspaceText"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "openOwnerDeviceWs",
+      "type": "ws.open",
+      "connection": "wsOwnerDevice",
+      "request": {
+        "url": "{ownerDeviceWsUrl}",
+        "timeoutMs": 10000
+      }
+    },
+    {
+      "name": "createStrangerWsTicket",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/ws-ticket/requests/bb-9a1fe231b81895ae47c4b72e-{runId}",
+        "headers": {
+          "Authorization": "{strangerAuthHeader}",
+          "x-client-id": "{strangerClientId}"
+        },
+        "outputs": {
+          "strangerWsTicket": {
+            "path": "body.ticket",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "deriveStrangerWsUrl",
+      "type": "set",
+      "output": "strangerWsUrl",
+      "secret": true,
+      "redactAs": "strangerWsUrl",
+      "transform": {
+        "concat": [
+          {
+            "path": "variables.rallarWsBaseUrl"
+          },
+          "/api/ws/",
+          {
+            "path": "outputs.strangerSessionId"
+          },
+          "?ticket=",
+          {
+            "urlEncode": {
+              "path": "outputs.strangerWsTicket"
+            }
+          },
+          "&applicationId=",
+          {
+            "urlEncode": {
+              "path": "outputs.applicationText"
+            }
+          },
+          "&workspaceId=",
+          {
+            "urlEncode": {
+              "path": "outputs.workspaceText"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "openStrangerWs",
+      "type": "ws.open",
+      "connection": "wsStranger",
+      "request": {
+        "url": "{strangerWsUrl}",
+        "timeoutMs": 10000
+      }
+    },
+    {
+      "name": "createVisitorWsTicket",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/ws-ticket/requests/bb-68f66c5c355739ffde72210f-{runId}",
+        "headers": {
+          "Authorization": "{visitorAuthHeader}",
+          "x-client-id": "{visitorClientId}"
+        },
+        "outputs": {
+          "visitorWsTicket": {
+            "path": "body.ticket",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "deriveVisitorWsUrl",
+      "type": "set",
+      "output": "visitorWsUrl",
+      "secret": true,
+      "redactAs": "visitorWsUrl",
+      "transform": {
+        "concat": [
+          {
+            "path": "variables.rallarWsBaseUrl"
+          },
+          "/api/ws/",
+          {
+            "path": "outputs.visitorSessionId"
+          },
+          "?ticket=",
+          {
+            "urlEncode": {
+              "path": "outputs.visitorWsTicket"
+            }
+          },
+          "&applicationId=",
+          {
+            "urlEncode": {
+              "path": "outputs.otherApplicationText"
+            }
+          },
+          "&workspaceId=",
+          {
+            "urlEncode": {
+              "path": "outputs.workspaceText"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "openVisitorWs",
+      "type": "ws.open",
+      "connection": "wsVisitor",
+      "request": {
+        "url": "{visitorWsUrl}",
+        "timeoutMs": 10000
+      }
+    },
+    {
+      "name": "captureCreatedAt",
+      "type": "set",
+      "output": "createdAtEpochMs",
+      "transform": {
+        "timestamp": true
+      }
+    },
+    {
+      "name": "encodeOwn",
+      "type": "set",
+      "output": "ownResource",
+      "transform": {
+        "jsonStringify": {
+          "protocolVersion": 1,
+          "document": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "scope": "principal",
+            "documentType": "black-box-map",
+            "documentId": "crdt-self-own-{runId}",
+            "principalId": "{ownerClientId}"
+          },
+          "updateId": "crdt-self-own-{runId}",
+          "replicaId": "replica-{runId}",
+          "actorId": "{ownerClientId}",
+          "sessionId": "{ownerSessionId}",
+          "lamport": 1,
+          "parents": [],
+          "schemaVersion": 1,
+          "operationVersion": 1,
+          "createdAtEpochMs": "{createdAtEpochMs}",
+          "payload": {
+            "kind": "batch",
+            "operations": [
+              {
+                "jsonParse": {
+                  "concat": [
+                    "{",
+                    "\"kind\":\"register.set\",\"path\":[\"title\"],\"policy\":\"lww\",\"value\":\"stored-{runId}\"",
+                    "}"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "ownerEditIsStored",
+      "type": "ws.send",
+      "connection": "wsOwner",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "crdt-self-msg-own-{runId}",
+            "ts": 0,
+            "senderId": "{ownerSessionId}",
+            "sessionId": "{ownerSessionId}",
+            "traceId": "trace-crdt-self-msg-own-{runId}"
+          },
+          "route": {
+            "topicId": "app.crdt",
+            "resourceId": "crdt-self-msg-own-{runId}",
+            "contextId": "{ownerClientId}"
+          },
+          "targets": {
+            "mode": "broadcast",
+            "scope": "world"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "rallar.crdt.update.v1",
+            "contentType": "application/json",
+            "resource": "{ownResource}"
+          }
+        }
+      },
+      "expect": {
+        "connection": "wsOwner",
+        "withinMs": 20000,
+        "consume": true,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ],
+        "message": {
+          "route": {
+            "topicId": "app.crdt"
+          },
+          "payload": {
+            "typeId": "rallar.crdt.append-response.v1",
+            "resource": {
+              "requestId": "crdt-self-own-{runId}",
+              "results": [
+                {
+                  "status": "accepted"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "secondDeviceReceivesTheEdit",
+      "type": "ws.wait",
+      "connection": "wsOwnerDevice",
+      "expect": {
+        "connection": "wsOwnerDevice",
+        "withinMs": 20000,
+        "consume": true,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ],
+        "message": {
+          "route": {
+            "topicId": "app.crdt"
+          },
+          "targets": {
+            "mode": "broadcast",
+            "scope": "principal",
+            "principalRef": {
+              "principalId": "{ownerClientId}"
+            }
+          },
+          "payload": {
+            "typeId": "rallar.crdt.update.v1",
+            "resource": {
+              "updateId": "crdt-self-own-{runId}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "encodeApp",
+      "type": "set",
+      "output": "appResource",
+      "transform": {
+        "jsonStringify": {
+          "protocolVersion": 1,
+          "document": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "scope": "app",
+            "documentType": "black-box-map",
+            "documentId": "crdt-self-app-{runId}"
+          },
+          "updateId": "crdt-self-app-{runId}",
+          "replicaId": "replica-{runId}",
+          "actorId": "{ownerClientId}",
+          "sessionId": "{ownerSessionId}",
+          "lamport": 1,
+          "parents": [],
+          "schemaVersion": 1,
+          "operationVersion": 1,
+          "createdAtEpochMs": "{createdAtEpochMs}",
+          "payload": {
+            "kind": "batch",
+            "operations": [
+              {
+                "jsonParse": {
+                  "concat": [
+                    "{",
+                    "\"kind\":\"register.set\",\"path\":[\"title\"],\"policy\":\"lww\",\"value\":\"stored-{runId}\"",
+                    "}"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "appEditIsStored",
+      "type": "ws.send",
+      "connection": "wsOwner",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "crdt-self-msg-app-{runId}",
+            "ts": 0,
+            "senderId": "{ownerSessionId}",
+            "sessionId": "{ownerSessionId}",
+            "traceId": "trace-crdt-self-msg-app-{runId}"
+          },
+          "route": {
+            "topicId": "app.crdt",
+            "resourceId": "crdt-self-msg-app-{runId}",
+            "contextId": "{applicationId}"
+          },
+          "targets": {
+            "mode": "broadcast",
+            "scope": "world"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "rallar.crdt.update.v1",
+            "contentType": "application/json",
+            "resource": "{appResource}"
+          }
+        }
+      },
+      "expect": {
+        "connection": "wsOwner",
+        "withinMs": 20000,
+        "consume": true,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ],
+        "message": {
+          "route": {
+            "topicId": "app.crdt"
+          },
+          "payload": {
+            "typeId": "rallar.crdt.append-response.v1",
+            "resource": {
+              "requestId": "crdt-self-app-{runId}",
+              "results": [
+                {
+                  "status": "accepted"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "anotherAccountReceivesTheAppEdit",
+      "type": "ws.wait",
+      "connection": "wsStranger",
+      "expect": {
+        "connection": "wsStranger",
+        "withinMs": 20000,
+        "consume": true,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ],
+        "message": {
+          "route": {
+            "topicId": "app.crdt"
+          },
+          "payload": {
+            "typeId": "rallar.crdt.update.v1",
+            "resource": {
+              "updateId": "crdt-self-app-{runId}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "encodeStrangerOwn",
+      "type": "set",
+      "output": "strangerOwnResource",
+      "transform": {
+        "jsonStringify": {
+          "protocolVersion": 1,
+          "document": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "scope": "principal",
+            "documentType": "black-box-map",
+            "documentId": "crdt-self-own-{runId}",
+            "principalId": "{ownerClientId}"
+          },
+          "updateId": "crdt-self-strangerOwn-{runId}",
+          "replicaId": "replica-{runId}",
+          "actorId": "{strangerClientId}",
+          "sessionId": "{strangerSessionId}",
+          "lamport": 1,
+          "parents": [],
+          "schemaVersion": 1,
+          "operationVersion": 1,
+          "createdAtEpochMs": "{createdAtEpochMs}",
+          "payload": {
+            "kind": "batch",
+            "operations": [
+              {
+                "jsonParse": {
+                  "concat": [
+                    "{",
+                    "\"kind\":\"register.set\",\"path\":[\"title\"],\"policy\":\"lww\",\"value\":\"stored-{runId}\"",
+                    "}"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "strangerEditsTheOwnersDocument",
+      "type": "ws.send",
+      "connection": "wsStranger",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "crdt-self-msg-strangerOwn-{runId}",
+            "ts": 0,
+            "senderId": "{strangerSessionId}",
+            "sessionId": "{strangerSessionId}",
+            "traceId": "trace-crdt-self-msg-strangerOwn-{runId}"
+          },
+          "route": {
+            "topicId": "app.crdt",
+            "resourceId": "crdt-self-msg-strangerOwn-{runId}",
+            "contextId": "{ownerClientId}"
+          },
+          "targets": {
+            "mode": "broadcast",
+            "scope": "world"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "rallar.crdt.update.v1",
+            "contentType": "application/json",
+            "resource": "{strangerOwnResource}"
+          }
+        }
+      }
+    },
+    {
+      "name": "encodeVisitorApp",
+      "type": "set",
+      "output": "visitorAppResource",
+      "transform": {
+        "jsonStringify": {
+          "protocolVersion": 1,
+          "document": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "scope": "app",
+            "documentType": "black-box-map",
+            "documentId": "crdt-self-app-{runId}"
+          },
+          "updateId": "crdt-self-visitorApp-{runId}",
+          "replicaId": "replica-{runId}",
+          "actorId": "{visitorClientId}",
+          "sessionId": "{visitorSessionId}",
+          "lamport": 1,
+          "parents": [],
+          "schemaVersion": 1,
+          "operationVersion": 1,
+          "createdAtEpochMs": "{createdAtEpochMs}",
+          "payload": {
+            "kind": "batch",
+            "operations": [
+              {
+                "jsonParse": {
+                  "concat": [
+                    "{",
+                    "\"kind\":\"register.set\",\"path\":[\"title\"],\"policy\":\"lww\",\"value\":\"stored-{runId}\"",
+                    "}"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "visitorOfAnotherApplicationEditsTheAppDocument",
+      "type": "ws.send",
+      "connection": "wsVisitor",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "crdt-self-msg-visitorApp-{runId}",
+            "ts": 0,
+            "senderId": "{visitorSessionId}",
+            "sessionId": "{visitorSessionId}",
+            "traceId": "trace-crdt-self-msg-visitorApp-{runId}"
+          },
+          "route": {
+            "topicId": "app.crdt",
+            "resourceId": "crdt-self-msg-visitorApp-{runId}",
+            "contextId": "{applicationId}"
+          },
+          "targets": {
+            "mode": "broadcast",
+            "scope": "world"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "rallar.crdt.update.v1",
+            "contentType": "application/json",
+            "resource": "{visitorAppResource}"
+          }
+        }
+      }
+    },
+    {
+      "name": "encodeOwnNext",
+      "type": "set",
+      "output": "ownNextResource",
+      "transform": {
+        "jsonStringify": {
+          "protocolVersion": 1,
+          "document": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "scope": "principal",
+            "documentType": "black-box-map",
+            "documentId": "crdt-self-own-{runId}",
+            "principalId": "{ownerClientId}"
+          },
+          "updateId": "crdt-self-ownNext-{runId}",
+          "replicaId": "replica-{runId}",
+          "actorId": "{ownerClientId}",
+          "sessionId": "{ownerSessionId}",
+          "lamport": 1,
+          "parents": [],
+          "schemaVersion": 1,
+          "operationVersion": 1,
+          "createdAtEpochMs": "{createdAtEpochMs}",
+          "payload": {
+            "kind": "batch",
+            "operations": [
+              {
+                "jsonParse": {
+                  "concat": [
+                    "{",
+                    "\"kind\":\"register.set\",\"path\":[\"title\"],\"policy\":\"lww\",\"value\":\"stored-{runId}\"",
+                    "}"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "ownerEditsAgain",
+      "type": "ws.send",
+      "connection": "wsOwner",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "crdt-self-msg-ownNext-{runId}",
+            "ts": 0,
+            "senderId": "{ownerSessionId}",
+            "sessionId": "{ownerSessionId}",
+            "traceId": "trace-crdt-self-msg-ownNext-{runId}"
+          },
+          "route": {
+            "topicId": "app.crdt",
+            "resourceId": "crdt-self-msg-ownNext-{runId}",
+            "contextId": "{ownerClientId}"
+          },
+          "targets": {
+            "mode": "broadcast",
+            "scope": "world"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "rallar.crdt.update.v1",
+            "contentType": "application/json",
+            "resource": "{ownNextResource}"
+          }
+        }
+      },
+      "expect": {
+        "connection": "wsOwner",
+        "withinMs": 20000,
+        "consume": true,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ],
+        "message": {
+          "route": {
+            "topicId": "app.crdt"
+          },
+          "payload": {
+            "typeId": "rallar.crdt.append-response.v1",
+            "resource": {
+              "requestId": "crdt-self-ownNext-{runId}",
+              "results": [
+                {
+                  "status": "accepted"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "encodeAppNext",
+      "type": "set",
+      "output": "appNextResource",
+      "transform": {
+        "jsonStringify": {
+          "protocolVersion": 1,
+          "document": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "scope": "app",
+            "documentType": "black-box-map",
+            "documentId": "crdt-self-app-{runId}"
+          },
+          "updateId": "crdt-self-appNext-{runId}",
+          "replicaId": "replica-{runId}",
+          "actorId": "{strangerClientId}",
+          "sessionId": "{strangerSessionId}",
+          "lamport": 1,
+          "parents": [],
+          "schemaVersion": 1,
+          "operationVersion": 1,
+          "createdAtEpochMs": "{createdAtEpochMs}",
+          "payload": {
+            "kind": "batch",
+            "operations": [
+              {
+                "jsonParse": {
+                  "concat": [
+                    "{",
+                    "\"kind\":\"register.set\",\"path\":[\"title\"],\"policy\":\"lww\",\"value\":\"stored-{runId}\"",
+                    "}"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "strangerEditsTheAppDocument",
+      "type": "ws.send",
+      "connection": "wsStranger",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "crdt-self-msg-appNext-{runId}",
+            "ts": 0,
+            "senderId": "{strangerSessionId}",
+            "sessionId": "{strangerSessionId}",
+            "traceId": "trace-crdt-self-msg-appNext-{runId}"
+          },
+          "route": {
+            "topicId": "app.crdt",
+            "resourceId": "crdt-self-msg-appNext-{runId}",
+            "contextId": "{applicationId}"
+          },
+          "targets": {
+            "mode": "broadcast",
+            "scope": "world"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "rallar.crdt.update.v1",
+            "contentType": "application/json",
+            "resource": "{appNextResource}"
+          }
+        }
+      },
+      "expect": {
+        "connection": "wsStranger",
+        "withinMs": 20000,
+        "consume": true,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ],
+        "message": {
+          "route": {
+            "topicId": "app.crdt"
+          },
+          "payload": {
+            "typeId": "rallar.crdt.append-response.v1",
+            "resource": {
+              "requestId": "crdt-self-appNext-{runId}",
+              "results": [
+                {
+                  "status": "accepted"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "theOwnersDeviceDoesNotReceiveTheStrangersEdit",
+      "type": "ws.wait",
+      "connection": "wsOwnerDevice",
+      "expect": {
+        "connection": "wsOwnerDevice",
+        "withinMs": 1500,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ],
+        "absent": {
+          "payload": {
+            "typeId": "rallar.crdt.update.v1",
+            "resource": {
+              "updateId": "crdt-self-strangerOwn-{runId}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "theApplicationDoesNotReceiveTheVisitorsEdit",
+      "type": "ws.wait",
+      "connection": "wsStranger",
+      "expect": {
+        "connection": "wsStranger",
+        "withinMs": 1500,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ],
+        "absent": {
+          "payload": {
+            "typeId": "rallar.crdt.update.v1",
+            "resource": {
+              "updateId": "crdt-self-visitorApp-{runId}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "anotherAccountDoesNotReceiveTheOwnersEdit",
+      "type": "ws.wait",
+      "connection": "wsStranger",
+      "expect": {
+        "connection": "wsStranger",
+        "withinMs": 1500,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ],
+        "absent": {
+          "payload": {
+            "typeId": "rallar.crdt.update.v1",
+            "resource": {
+              "updateId": "crdt-self-own-{runId}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "encodeReadOwn",
+      "type": "set",
+      "output": "readOwnRequest",
+      "transform": {
+        "jsonStringify": {
+          "protocolVersion": 1,
+          "document": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "scope": "principal",
+            "documentType": "black-box-map",
+            "documentId": "crdt-self-own-{runId}",
+            "principalId": "{ownerClientId}"
+          },
+          "requestId": "readOwn-{runId}",
+          "createdAtEpochMs": "{createdAtEpochMs}",
+          "replicaId": "reader-{runId}",
+          "afterSequence": 0
+        }
+      }
+    },
+    {
+      "name": "ownDocumentHoldsOnlyTheOwnersEdits",
+      "type": "ws.send",
+      "connection": "wsOwnerDevice",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "crdt-self-msg-readOwn-{runId}",
+            "ts": 0,
+            "senderId": "{ownerDeviceSessionId}",
+            "sessionId": "{ownerDeviceSessionId}",
+            "traceId": "trace-crdt-self-msg-readOwn-{runId}"
+          },
+          "route": {
+            "topicId": "app.crdt",
+            "resourceId": "crdt-self-msg-readOwn-{runId}",
+            "contextId": "{ownerClientId}"
+          },
+          "targets": {
+            "mode": "broadcast",
+            "scope": "world"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "rallar.crdt.catch-up-request.v1",
+            "contentType": "application/json",
+            "resource": "{readOwnRequest}"
+          }
+        }
+      },
+      "expect": {
+        "connection": "wsOwnerDevice",
+        "withinMs": 20000,
+        "consume": true,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ],
+        "message": {
+          "route": {
+            "topicId": "app.crdt"
+          },
+          "payload": {
+            "typeId": "rallar.crdt.catch-up-response.v1",
+            "resource": {
+              "requestId": "readOwn-{runId}",
+              "page": {
+                "document": {
+                  "documentId": "crdt-self-own-{runId}"
+                },
+                "records": [
+                  {
+                    "update": {
+                      "updateId": "crdt-self-own-{runId}"
+                    },
+                    "append": {
+                      "actorId": "{ownerClientId}"
+                    }
+                  },
+                  {
+                    "update": {
+                      "updateId": "crdt-self-ownNext-{runId}"
+                    },
+                    "append": {
+                      "actorId": "{ownerClientId}"
+                    }
+                  }
+                ],
+                "lastSequence": 2,
+                "hasMore": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "encodeReadApp",
+      "type": "set",
+      "output": "readAppRequest",
+      "transform": {
+        "jsonStringify": {
+          "protocolVersion": 1,
+          "document": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "scope": "app",
+            "documentType": "black-box-map",
+            "documentId": "crdt-self-app-{runId}"
+          },
+          "requestId": "readApp-{runId}",
+          "createdAtEpochMs": "{createdAtEpochMs}",
+          "replicaId": "reader-{runId}",
+          "afterSequence": 0
+        }
+      }
+    },
+    {
+      "name": "appDocumentHoldsOnlyItsApplicationsEdits",
+      "type": "ws.send",
+      "connection": "wsOwner",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "crdt-self-msg-readApp-{runId}",
+            "ts": 0,
+            "senderId": "{ownerSessionId}",
+            "sessionId": "{ownerSessionId}",
+            "traceId": "trace-crdt-self-msg-readApp-{runId}"
+          },
+          "route": {
+            "topicId": "app.crdt",
+            "resourceId": "crdt-self-msg-readApp-{runId}",
+            "contextId": "{applicationId}"
+          },
+          "targets": {
+            "mode": "broadcast",
+            "scope": "world"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "rallar.crdt.catch-up-request.v1",
+            "contentType": "application/json",
+            "resource": "{readAppRequest}"
+          }
+        }
+      },
+      "expect": {
+        "connection": "wsOwner",
+        "withinMs": 20000,
+        "consume": true,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ],
+        "message": {
+          "route": {
+            "topicId": "app.crdt"
+          },
+          "payload": {
+            "typeId": "rallar.crdt.catch-up-response.v1",
+            "resource": {
+              "requestId": "readApp-{runId}",
+              "page": {
+                "document": {
+                  "documentId": "crdt-self-app-{runId}"
+                },
+                "records": [
+                  {
+                    "update": {
+                      "updateId": "crdt-self-app-{runId}"
+                    },
+                    "append": {
+                      "actorId": "{ownerClientId}"
+                    }
+                  },
+                  {
+                    "update": {
+                      "updateId": "crdt-self-appNext-{runId}"
+                    },
+                    "append": {
+                      "actorId": "{strangerClientId}"
+                    }
+                  }
+                ],
+                "lastSequence": 2,
+                "hasMore": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "closeOwnerWs",
+      "type": "ws.close",
+      "connection": "wsOwner",
+      "request": {
+        "code": 1000,
+        "reason": "crdt self done"
+      }
+    },
+    {
+      "name": "closeOwnerDeviceWs",
+      "type": "ws.close",
+      "connection": "wsOwnerDevice",
+      "request": {
+        "code": 1000,
+        "reason": "crdt self done"
+      }
+    },
+    {
+      "name": "closeStrangerWs",
+      "type": "ws.close",
+      "connection": "wsStranger",
+      "request": {
+        "code": 1000,
+        "reason": "crdt self done"
+      }
+    },
+    {
+      "name": "closeVisitorWs",
+      "type": "ws.close",
+      "connection": "wsVisitor",
+      "request": {
+        "code": 1000,
+        "reason": "crdt self done"
+      }
+    }
+  ]
+}

@@ -243,10 +243,11 @@ principal.
 
 When configured with the durable mutation ingress, the bridge enqueues an
 accepted update through `AppCrdtInboxService`; the committed mutation produces
-the append response and permitted fanout as final outbox work. Rejected updates
-are acknowledged as rejected and are not fanned out. `PSqlCrdtLogRepository`
-is the bridge's read-only source for durable catch-up from snapshots plus
-append-log pages rather than peer state.
+the append response and permitted fanout as final outbox work. A rejected update
+is not fanned out. It is answered as rejected, except when authentication or
+authorization refused it: then the page gets no answer, and the update stays
+pending there. `PSqlCrdtLogRepository` is the bridge's read-only source for
+durable catch-up from snapshots plus append-log pages rather than peer state.
 
 ## Durable Log
 
@@ -327,8 +328,9 @@ Implemented now:
 - local IndexedDB persistence through internal `rallar.data` stores
 - same-origin tab sync
 - room WS/RTC live sync
-- principal durable-append fanout to the principal's live sessions, through the
-  WS target resolver's `findClientSnapshotByRef`
+- principal durable-append fanout as a principal broadcast, which the
+  principal's other open pages apply live; only sessions signed in as that
+  principal receive it
 - server topic validation/authorization/fanout
 - durable append log contracts and Postgres/PGlite repository
 - durable WS and HTTP catch-up from snapshot plus append-log pages

@@ -353,6 +353,22 @@ describe('Browser transport cleanup', () => {
         expect(fixture.runtime.readConnectState()).toBe('connected');
     });
 
+    it('connects again for an operation after the server refused the first connect, unlike after a replaced socket', async () => {
+        const fixture = createReplaceableConnection();
+        // A page cannot read the 409 of a connect older than the session's current one: this is all it is told.
+        mocks.initialiseMiddleware.mockRejectedValueOnce(new Error('WebSocket error. Type: error'));
+
+        await expect(fixture.connection.connect(toConnectionInput(fixture.middleware.session)))
+            .rejects.toThrow('WebSocket error. Type: error');
+        expect(fixture.runtime.readConnectState()).toBe('idle');
+        expect(fixture.events).toEqual([]);
+
+        await fixture.connection.connect(toConnectionInput(fixture.middleware.session, 'operation'));
+
+        expect(fixture.runtime.readConnectState()).toBe('connected');
+        expect(fixture.events).toEqual(['attached', 'connected']);
+    });
+
     it('tells a ws lifecycle subscriber that arrived after connect the replaced socket\'s close, then disconnected', async () => {
         const fixture = createReplaceableConnection();
         const wsController = new BrowserRallarWsController({

@@ -100,6 +100,7 @@ async function preparePresence(party: PartyServiceFixture, clients: ClientStateS
             traceId: 'friends-presence-trace',
             eventId: input.commandId,
             attemptCount: 1,
+            inboxRowNumber: party.inboxRowNumbers.assignRowNumber(input.commandId),
             disconnectedSessionRetentionMs: 600000
         },
         input.operation === 'expireSession'

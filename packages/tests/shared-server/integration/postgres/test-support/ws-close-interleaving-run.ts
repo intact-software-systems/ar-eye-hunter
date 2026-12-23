@@ -2,6 +2,7 @@ import { expect } from 'vitest';
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
+import type { PresentedWsTicket } from '@shared-server/rallar-system/auth/ws-ticket/auth-ws-ticket-consumption.ts';
 import type { ClientAuthorisedWsSessionConnectAppInboxPayload } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
 import {
     toAuthorisedWsClientConnectEnqueue,
@@ -16,6 +17,7 @@ import {
 import type { StateScope } from '@shared/api/state-types.ts';
 
 import { createWorkerHold, type WorkerHold } from '../../../../shared/alm/create-worker-hold.ts';
+import { createTestInboxRowNumbers, type TestInboxRowNumbers } from '../../../rallar-system/app-inbox/test-support/create-test-inbox-row-numbers.ts';
 import { putAuthorisedWsTestTicket } from '../../../rallar-system/client-state/authorised-ws-test-ticket.ts';
 import {
     createRuntimeStatePostgresSql,
@@ -50,12 +52,18 @@ export interface WsCloseInterleavingRun {
     readonly runId: string;
     readonly scope: StateScope;
     readonly authSession: IssuedAuthSession;
+    /** Numbers the run's tickets: one issued later belongs to a newer connection. */
+    readonly ticketRows: TestInboxRowNumbers;
+    /** The ticket each connect presented, by its generation. */
+    readonly presentedTickets: Map<string, PresentedWsTicket>;
     /** Holds its first mutation transaction once armed: after the held command's read, before its transaction. */
     readonly connecting: PostgresAppInboxWorkerRuntime;
     readonly connectingTrace: PostgresAppInboxWorkerTrace;
     readonly hold: WorkerHold;
     /** Another server's worker, which runs the socket's close while the held command waits. */
     readonly closing: PostgresAppInboxWorkerRuntime;
+    /** Holds the closing worker's first mutation transaction once that worker is armed. */
+    readonly closingHold: WorkerHold;
 }
 
 export async function withWsCloseInterleavingRun(test: (run: WsCloseInterleavingRun) => Promise<void>): Promise<void> {
@@ -71,6 +79,7 @@ export async function withWsCloseInterleavingRun(test: (run: WsCloseInterleaving
         }
         finally {
             run.hold.release();
+            run.closingHold.release();
             await deletePostgresRunRows(run.setupSql, run.runId);
         }
         expect(await readPostgresRunRowCounts(run.setupSql, run.runId)).toEqual(NO_POSTGRES_RUN_ROWS);
@@ -81,12 +90,15 @@ export async function withWsCloseInterleavingRun(test: (run: WsCloseInterleaving
 function createWsCloseInterleavingRun(clients: readonly PostgresSql[]): WsCloseInterleavingRun {
     const runId = crypto.randomUUID();
     const hold = createWorkerHold();
+    const closingHold = createWorkerHold();
     const connectingTrace = createPostgresAppInboxWorkerTrace();
     return {
         setupSql: requirePostgresClient(clients, 0),
         runId,
         scope: { applicationId: 'ws-close-interleaving-test', workspaceId: runId },
         authSession: toPostgresRunAuthSession('bob', runId, Date.now()),
+        ticketRows: createTestInboxRowNumbers(),
+        presentedTickets: new Map(),
         connecting: createWorkerRuntime({
             sql: requirePostgresClient(clients, 1),
             serviceId: 'ws-close-interleaving-held',
@@ -98,9 +110,10 @@ function createWsCloseInterleavingRun(clients: readonly PostgresSql[]): WsCloseI
         closing: createWorkerRuntime({
             sql: requirePostgresClient(clients, 2),
             serviceId: 'ws-close-interleaving-close',
-            hold: null,
+            hold: closingHold,
             trace: createPostgresAppInboxWorkerTrace()
-        })
+        }),
+        closingHold
     };
 }
 
@@ -122,10 +135,16 @@ export async function writeWsCloseInterleavingConnect(
     run: WsCloseInterleavingRun,
     connection: ClientAuthorisedWsSessionConnectAppInboxPayload
 ): Promise<WsCloseInterleavingConnectResult> {
+    const presentedTicket = await putAuthorisedWsTestTicket(runtime.authSessions, {
+        session: run.authSession,
+        ticket: connection.generationId,
+        generationVersion: run.ticketRows.issueTicketGenerationVersion()
+    });
+    run.presentedTickets.set(connection.generationId, presentedTicket);
     const request = {
         authSession: run.authSession,
         generationId: connection.generationId,
-        ticketDigest: await putAuthorisedWsTestTicket(runtime.authSessions, run.authSession, connection.generationId),
+        ...presentedTicket,
         holderId: run.runId,
         traceId: 'trace-ws-close-interleaving',
         input: { ...run.scope, clientInstanceId: connection.clientInstanceId, connectedAtEpochMs: connection.generationStartedAtEpochMs }
@@ -153,13 +172,43 @@ export async function writeWsCloseInterleavingClientClose(
     connection: ClientAuthorisedWsSessionConnectAppInboxPayload,
     disconnectedAtEpochMs: number
 ): Promise<void> {
-    await run.closing.client.enqueueAuthorisedWsClientDisconnect({ connection, disconnectedAtEpochMs, reason: 'socket-closed' });
-    await run.closing.dequeueUntilSettled(waitForClosedHighWater(run, connection.generationId, {
-        kind: 'client',
-        ...run.scope,
-        principalId: connection.principalId,
-        clientInstanceId: connection.clientInstanceId
-    }));
+    const { key } = await run.closing.client.enqueueAuthorisedWsClientDisconnect({
+        connection,
+        disconnectedAtEpochMs,
+        reason: 'socket-closed'
+    });
+    await run.closing.dequeueUntilSettled(waitForCompletedInboxRow(run, key.resourceId));
+}
+
+/** The upgrade route's abandon of a connect it never saw the outcome of, committed by the closing worker. */
+export async function writeWsCloseInterleavingConnectAbandon(
+    run: WsCloseInterleavingRun,
+    connection: ClientAuthorisedWsSessionConnectAppInboxPayload
+): Promise<void> {
+    const presentedTicket = run.presentedTickets.get(connection.generationId);
+    if (presentedTicket === undefined) {
+        throw new Error('An abandon names the ticket its connect presented');
+    }
+    const { key } = await run.closing.client.enqueueAuthorisedWsClientConnectAbandon({
+        connection,
+        ...presentedTicket,
+        disconnectedAtEpochMs: Date.now(),
+        reason: 'websocket-connect-failed'
+    });
+    await run.closing.dequeueUntilSettled(waitForCompletedInboxRow(run, key.resourceId));
+}
+
+export async function waitForCompletedInboxRow(run: WsCloseInterleavingRun, resourceId: string): Promise<void> {
+    for (let attempt = 0; attempt < 2_000; attempt += 1) {
+        const [row] = await run.setupSql<Array<{ status: string; }>>`
+            select ri_status as status from resource_inbox where ri_resource_id = ${resourceId}
+        `;
+        if (row?.status === 'COMPLETED') {
+            return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    throw new Error(`The command ${resourceId} never completed`);
 }
 
 /** The socket's group presence cleanup, committed by the closing worker. */
@@ -190,18 +239,17 @@ export async function readActiveClientSessionGenerations(run: WsCloseInterleavin
 interface CreateWorkerRuntimeInput {
     readonly sql: PSqlSql;
     readonly serviceId: string;
-    readonly hold: WorkerHold | null;
+    readonly hold: WorkerHold;
     readonly trace: PostgresAppInboxWorkerTrace;
 }
 
 function createWorkerRuntime(input: CreateWorkerRuntimeInput): PostgresAppInboxWorkerRuntime {
-    const hold = input.hold;
     return createPostgresAppInboxWorkerRuntime({
         sql: input.sql,
         serviceId: input.serviceId,
         newLaneHeldRows: undefined,
         atEpochMs: Date.now(),
-        beforeMutationTransaction: hold === null ? undefined : () => hold.arrive(),
+        beforeMutationTransaction: () => input.hold.arrive(),
         trace: input.trace
     });
 }

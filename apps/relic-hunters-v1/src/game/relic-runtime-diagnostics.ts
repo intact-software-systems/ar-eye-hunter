@@ -19,6 +19,8 @@ export interface RelicRuntimeDiagnostics {
     readonly middlewareConnected: boolean;
     readonly roomReady: boolean;
     readonly snapshotReady: boolean;
+    /** The snapshot was read after the page last connected; before that a round may have passed unseen. */
+    readonly gameRead: boolean;
     readonly wsListenerReady: boolean;
     readonly roomListenerReady: boolean;
     readonly rtcReady: boolean;
@@ -60,6 +62,7 @@ export function createInitialRelicRuntimeDiagnostics(session: AuthSession | unde
         middlewareConnected: false,
         roomReady: false,
         snapshotReady: false,
+        gameRead: false,
         wsListenerReady: false,
         roomListenerReady: false,
         rtcReady: false,
@@ -97,6 +100,19 @@ export function toRelicRuntimeSnapshotSummary(
     };
 }
 
+export function toDisconnectedRelicDiagnostics(error: string | undefined): Partial<RelicRuntimeDiagnostics> {
+    return {
+        middlewareConnected: false,
+        gameRead: false,
+        wsListenerReady: false,
+        roomListenerReady: false,
+        rtcReady: false,
+        authorityReady: false,
+        commandInFlight: undefined,
+        lastError: error
+    };
+}
+
 export function toRelicRoomDiagnostics(
     state: RelicHuntersRuntime.Connection,
     authority: RallarGameAuthorityClientStatus | undefined,
@@ -129,6 +145,7 @@ export function toAcceptedRelicSnapshotDiagnostics(
         ...state.diagnostics,
         ...toRelicRoomDiagnostics(state, authority),
         snapshotReady: true,
+        gameRead: source !== 'rallar-rtc' || state.diagnostics.gameRead,
         lastSnapshotSource: source,
         lastAcceptedSnapshot: toRelicRuntimeSnapshotSummary(snapshot, source),
         lastIgnoredSnapshotReason: undefined,

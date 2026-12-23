@@ -372,6 +372,7 @@ describe('AppClientInbox authentication', () => {
                 wsOutboundAdmissionNamespace: TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
                 eventId: 'direct-mallory-targets-alice-event',
                 attemptCount: 1,
+                inboxRowNumber: 1,
                 expireAtEpochMs: Date.now() + 60_000,
                 disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
             },
