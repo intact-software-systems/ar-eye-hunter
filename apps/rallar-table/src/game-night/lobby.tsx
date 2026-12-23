@@ -55,6 +55,7 @@ export function Lobby({ link }: { readonly link: string; }) {
             {!entry && <p role="status">Opening Game Night…</p>}
             {(entry?.kind === 'unavailable' || entry?.kind === 'reconnect') && <p role="alert">{entry.message}</p>}
             {entry?.kind === 'reconnect' && <button onClick={() => location.reload()}>Retry</button>}
+            {entry?.kind === 'pending' && <RetryCreation entry={entry} signal={signal} entered={setEntry} />}
             {(entry?.kind === 'host' || entry?.kind === 'join') && (
                 <Welcome entry={entry} signal={signal} entered={setEntry} />
             )}
@@ -63,13 +64,35 @@ export function Lobby({ link }: { readonly link: string; }) {
     );
 }
 
-interface WelcomeProps {
-    readonly entry: Extract<GameNightEntry, { kind: 'host' | 'join'; }>;
+interface WelcomeProps<Kind extends GameNightEntry['kind']> {
+    readonly entry: Extract<GameNightEntry, { kind: Kind; }>;
     readonly signal: AbortSignal;
     entered(value: GameNightEntry): void;
 }
 
-function Welcome({ entry, signal, entered }: WelcomeProps) {
+function RetryCreation({ entry, signal, entered }: WelcomeProps<'pending'>) {
+    const [busy, setBusy] = useState(false);
+    async function retry() {
+        setBusy(true);
+        const next = await hostGameNight(entry.choices, signal).catch((error) => gameNightFailure(toError(error)));
+        if (!signal.aborted) {
+            setBusy(false);
+            entered(next);
+        }
+    }
+    return (
+        <>
+            <h1>Host Game Night</h1>
+            <p role="alert">
+                A Game Night is pending for <bdi>{entry.choices.displayName}</bdi> with{' '}
+                {entry.choices.twoTables ? 'two tables' : 'one table'}. Retry to recover it with these settings.
+            </p>
+            <button className="primary" disabled={busy} onClick={retry}>{busy ? 'Retrying…' : 'Retry'}</button>
+        </>
+    );
+}
+
+function Welcome({ entry, signal, entered }: WelcomeProps<'host' | 'join'>) {
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
     async function submit(event: SubmitEvent<HTMLFormElement>) {
@@ -85,7 +108,7 @@ function Welcome({ entry, signal, entered }: WelcomeProps) {
         }
         setBusy(true);
         const admission = entry.kind === 'host'
-            ? hostGameNight(displayName, form.has('twoTables'), signal)
+            ? hostGameNight({ displayName, twoTables: form.has('twoTables') }, signal)
             : enterGameNight({ ...entry.invitation, displayName }, signal);
         const next = await admission.catch((error) => gameNightFailure(toError(error)));
         if (signal.aborted) {

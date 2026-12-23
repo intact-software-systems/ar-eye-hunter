@@ -4,10 +4,14 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
-import { CheckersTable } from './checkers-table.tsx';
+import { CheckersTable, OtherTableStatus } from './checkers-table.tsx';
 import type { GameNightEntry } from './event.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
-import { HostingOffer, OrganizerControls } from './organizer-controls.tsx';
+import {
+    HostingOffer,
+    OrganizerControls,
+    toParticipantCode
+} from './organizer-controls.tsx';
 import {
     ReleaseTable,
     Seating,
@@ -109,7 +113,7 @@ export function ActiveLobby({ event, visit }: Extract<GameNightEntry, { kind: 'a
             {open && (
                 <>
                     <p>
-                        Welcome, <bdi>{visit.displayName}</bdi>.{' '}
+                        Welcome, <bdi>{visit.displayName}</bdi> <bdi>{toParticipantCode(view.principalId)}</bdi>.{' '}
                         {view.isOrganizer ? 'You are hosting.' : 'You joined as a guest.'}
                     </p>
                     {!view.isOrganizer && <HostingOffer view={view} {...actions} />}
@@ -191,6 +195,14 @@ function Court({ view, event, index, selection, select, ...actions }: CourtProps
                     event={event}
                     lobbyId={view.lobby.groupId}
                     onBack={() => select()}
+                />
+            )}
+            {occupied > 0 && view.isOrganizer && seated && view.offer.groupId !== groupId && (
+                <OtherTableStatus
+                    event={event}
+                    lobbyId={view.lobby.groupId}
+                    groupId={groupId}
+                    occurrence={occurrence}
                 />
             )}
             {occupied > 0 && (

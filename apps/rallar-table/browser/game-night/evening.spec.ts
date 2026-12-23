@@ -18,6 +18,23 @@ import {
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
 
+test('the host can offer hosting to one namesake by their visible participant code', async ({ browser, page }) => {
+    await createGameNight(page);
+    const link = await copyInvitation(page);
+    const first = await browser.newPage();
+    const second = await browser.newPage();
+    await admit(first, link, 'Bea');
+    await admit(second, link, 'Bea');
+    const guests = page.getByRole('listitem').filter({ hasText: 'Bea' });
+    await expect(guests).toHaveCount(2);
+    const code = await second.getByText(/^#[A-Z0-9]+$/).innerText();
+    const recipient = guests.filter({ hasText: code });
+    await recipient.getByRole('button', { name: 'Offer hosting to Bea ' + code }).click();
+    await expect(second.getByRole('button', { name: 'Accept hosting' })).toBeEnabled();
+    await expect(first.getByRole('button', { name: 'Accept hosting' })).toBeHidden();
+    await Promise.all([first.close(), second.close()]);
+});
+
 test('a seated successor rotates one table for queued watchers while the other game continues', async ({ browser, page: alex }) => {
     test.setTimeout(120000);
     await createGameNight(alex, 2);
@@ -29,7 +46,7 @@ test('a seated successor rotates one table for queued watchers while the other g
     const finn = await browser.newPage();
     await admit(bea, link, 'Bea');
     await admit(cam, link, 'Cam');
-    await admit(dani, link, 'Dani');
+    await admit(dani, link, 'Bea');
     await admit(eli, link, 'Eli');
     await admit(finn, link, 'Finn');
     await expect(alex.getByRole('list', { name: 'Participants' }).getByRole('listitem')).toHaveCount(6);
@@ -53,14 +70,24 @@ test('a seated successor rotates one table for queued watchers while the other g
     await expectMoves(alex, ['c3–d4']);
     await expectMoves(finn, ['a3–b4']);
 
-    const offer = alex.getByRole('button', { name: 'Offer hosting to Bea' });
+    const offer = alex.getByRole('button', { name: /Offer hosting to Bea .*Table 1/ });
     const accept = bea.getByRole('button', { name: 'Accept hosting' });
     await offer.click();
     await expect(accept).toBeEnabled();
+    await expect(dani.getByRole('button', { name: 'Accept hosting' })).toBeHidden();
     await expect(cam.getByRole('button', { name: 'Accept hosting' })).toBeHidden();
     await expect(bea.getByRole('list', { name: 'Participants' })).toBeHidden();
     await alex.getByRole('button', { name: 'Cancel hosting offer' }).click();
     await expect(accept).toBeHidden();
+    let interruptStatus = true;
+    await bea.routeWebSocket('**/table-round', async (socket) => {
+        if (interruptStatus) {
+            interruptStatus = false;
+            await socket.close({ code: 4001 });
+            return;
+        }
+        socket.connectToServer();
+    });
     await offer.click();
     await accept.click();
     await expectVisitor(alex);
@@ -68,12 +95,18 @@ test('a seated successor rotates one table for queued watchers while the other g
     await expect(bea.getByRole('list', { name: 'Participants' }).getByRole('listitem')).toHaveCount(6);
     expect(await copyInvitation(bea) === link).toBe(true);
     await expectMaskedHost(bea);
+    const secondTable = bea.getByRole('region', { name: 'Table 2' });
+    await secondTable.getByRole('button', { name: 'Reconnect table status' }).click();
+    await expect(secondTable.getByRole('status')).toContainText('Ivory to move');
     await play(cam, ['f6', 'e5']);
     await play(eli, ['b6', 'a5']);
     await expectMoves(alex, ['c3–d4', 'f6–e5']);
     await expectMoves(finn, ['a3–b4', 'b6–a5']);
 
-    const secondTable = bea.getByRole('region', { name: 'Table 2' });
+    await expect(secondTable.getByRole('status')).toContainText('Red to move');
+    await dani.getByRole('button', { name: 'Leave round' }).click();
+    await dani.getByRole('button', { name: 'Confirm leave' }).click();
+    await expect(secondTable.getByRole('status')).toContainText('Round interrupted');
     await secondTable.getByRole('button', { name: 'Release table' }).click();
     const sent = bea.waitForRequest('**/event/requests/*');
     await secondTable.getByRole('button', { name: 'Confirm release' }).click();
@@ -91,6 +124,7 @@ test('a seated successor rotates one table for queued watchers while the other g
     await expect(ivory.getByText('You · Ivory')).toBeVisible();
     await play(red, ['e3', 'd4']);
     await expectMoves(ivory, ['e3–d4']);
+    await expect(secondTable.getByRole('status')).toContainText('Ivory to move');
 
     // Replay the accepted request, then submit the same old occurrence under a fresh request ID.
     expect((await bea.request.fetch(release)).ok()).toBe(true);
@@ -153,7 +187,7 @@ async function expectMaskedHost(page: Page) {
     const principal = /guest-[a-f0-9]{64}/;
     expect(principal.test(await page.getByRole('main').ariaSnapshot())).toBe(false);
     await guest.getByRole('button', { name: 'Remove Guest' }).click();
-    await expect(page.getByText(/End Guest’s access/)).toBeVisible();
+    await expect(page.getByText(/End Guest #[A-Z0-9]+’s access/)).toBeVisible();
     expect(principal.test(await page.getByRole('main').ariaSnapshot())).toBe(false);
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 }

@@ -36,12 +36,19 @@ function turnLabel({ seat, match, paused, interrupted }: RoundView) {
     return seat === match.position.side ? 'Your turn' : 'Opponent’s turn';
 }
 
-export function CheckersTable(props: CheckersTableProps) {
-    const { view, status, send, retry } = useRound(props);
-    const [confirm, setConfirm] = useState(false);
-    const match = view?.match;
+export function OtherTableStatus(props: Omit<RoundConnection, 'watch'>) {
+    const round = useRound({ ...props, watch: true });
+    return <RoundStatus round={round} mode="summary" />;
+}
+
+interface RoundStatusProps {
+    readonly round: ReturnType<typeof useRound>;
+    readonly mode: 'summary' | 'watch' | 'play';
+}
+
+function RoundStatus({ round, mode }: RoundStatusProps) {
+    const { view, status, retry } = round;
     const seat = view?.seat;
-    const ended = !!(match?.result || view?.interrupted);
     const label = status === 'storage'
         ? 'Allow browser storage or free space to reconnect.'
         : status === 'offline'
@@ -54,14 +61,28 @@ export function CheckersTable(props: CheckersTableProps) {
         ? 'Sending…'
         : view && turnLabel(view);
     return (
-        <section aria-label="Checkers round" className="night-round">
+        <>
             <div className="round-status" role="status">
-                <span>{props.watch ? 'Watching' : seat != null ? 'You · ' + colours[seat] : 'Player'}</span>
+                <span>{mode === 'play' ? (seat != null ? 'You · ' + colours[seat] : 'Player') : 'Watching'}</span>
                 <strong>{label}</strong>
             </div>
             {(status === 'offline' || status === 'gone' || status === 'storage') && (
-                <button onClick={retry}>Reconnect</button>
+                <button onClick={retry}>{mode === 'summary' ? 'Reconnect table status' : 'Reconnect'}</button>
             )}
+        </>
+    );
+}
+
+export function CheckersTable(props: CheckersTableProps) {
+    const round = useRound(props);
+    const { view, status, send } = round;
+    const [confirm, setConfirm] = useState(false);
+    const match = view?.match;
+    const seat = view?.seat;
+    const ended = !!(match?.result || view?.interrupted);
+    return (
+        <section aria-label="Checkers round" className="night-round">
+            <RoundStatus round={round} mode={props.watch ? 'watch' : 'play'} />
             {match && (
                 <>
                     <div className="play">

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
+import { fnv1a64 } from '@shared/queuebox/AppQueueIdentity.ts';
 
 import { toGameNightLink } from '../read-invitation.ts';
 import { GameNightShare } from '../table-invitation.tsx';
@@ -15,6 +16,10 @@ interface HostingProps extends EventActions {
 interface OrganizerControlsProps extends HostingProps {
     readonly event: RallarRoomEvent;
     readonly visit: GameNightVisit;
+}
+
+export function toParticipantCode(principalId: string) {
+    return '#' + fnv1a64(principalId).slice(-7).toUpperCase();
 }
 
 export function OrganizerControls({ event, visit, act, disabled, view }: OrganizerControlsProps) {
@@ -103,7 +108,6 @@ interface ParticipantsProps {
 function Participants({ event, visit, act, handover }: ParticipantsProps) {
     const { roster, state, stale } = useRoster(event, visit);
     const view = stale || state.error ? null : state.view;
-    const seats = view?.courts.flatMap((court) => court.seats);
     return (
         <>
             {state.error && <p role="alert">Cannot load participants.</p>}
@@ -116,9 +120,7 @@ function Participants({ event, visit, act, handover }: ParticipantsProps) {
                                 <Participant
                                     principalId={principalId}
                                     displayName={displayName === principalId ? 'Guest' : displayName}
-                                    seated={!!seats?.some((seat) =>
-                                        seat.principalId === principalId && seat.deadline === null
-                                    )}
+                                    courts={view.courts}
                                     handover={handover}
                                     act={act}
                                 />
@@ -134,12 +136,17 @@ function Participants({ event, visit, act, handover }: ParticipantsProps) {
 interface ParticipantProps {
     readonly principalId: string;
     readonly displayName: string;
-    readonly seated: boolean;
+    readonly courts: RoomEvent.OrganizerView['courts'];
     readonly handover: RoomEvent.Handover | null;
     readonly act: EventActions['act'];
 }
 
-function Participant({ principalId, displayName, seated, handover, act }: ParticipantProps) {
+function Participant({ principalId, displayName, courts, handover, act }: ParticipantProps) {
+    const court = courts.findIndex(({ seats }) =>
+        seats.some((seat) => seat.principalId === principalId && seat.deadline === null)
+    );
+    const seated = court >= 0;
+    const label = displayName + ' ' + toParticipantCode(principalId) + (seated ? ' · Table ' + (court + 1) : '');
     function offer() {
         act('offering hosting', { action: 'offer-handover', recipientId: principalId });
     }
@@ -148,30 +155,30 @@ function Participant({ principalId, displayName, seated, handover, act }: Partic
     }
     return (
         <>
-            <bdi>{displayName}</bdi>
-            {!handover && <button aria-label={'Offer hosting to ' + displayName} onClick={offer}>Offer hosting</button>}
+            <bdi>{label}</bdi>
+            {!handover && <button aria-label={'Offer hosting to ' + label} onClick={offer}>Offer hosting</button>}
             {handover?.recipientId === principalId && <span>Hosting offered</span>}
             {seated
                 ? <span>Release the table before removing this player.</span>
-                : <RemoveParticipant remove={remove} displayName={displayName} />}
+                : <RemoveParticipant remove={remove} label={label} />}
         </>
     );
 }
 
 interface RemoveParticipantProps {
     remove(): void;
-    readonly displayName: string;
+    readonly label: string;
 }
 
-function RemoveParticipant({ remove, displayName }: RemoveParticipantProps) {
+function RemoveParticipant({ remove, label }: RemoveParticipantProps) {
     const [confirm, setConfirm] = useState(false);
     if (!confirm) {
-        return <button aria-label={'Remove ' + displayName} onClick={() => setConfirm(true)}>Remove</button>;
+        return <button aria-label={'Remove ' + label} onClick={() => setConfirm(true)}>Remove</button>;
     }
     return (
         <div>
             <p>
-                End <bdi>{displayName}</bdi>’s access and free their place?
+                End <bdi>{label}</bdi>’s access and free their place?
             </p>
             <button onClick={remove}>Confirm remove</button>
             <button onClick={() => setConfirm(false)}>Cancel</button>
