@@ -17,6 +17,7 @@ import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persis
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { isPendingALOutboundWork } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { createDefaultWsQueueBoxClientService, type WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import {
@@ -31,6 +32,7 @@ import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagn
 import { WsRtcSignalingTransportUsingWsQBox } from '@shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
+import { runTurnsUntil } from '../run-turns-until.ts';
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
 
 interface SignalingObservations {
@@ -141,6 +143,41 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         const canonical = rows.find((row) => row?.key.topicId === 'AL_OUTBOUND_MESSAGE');
         expect(canonical?.resource).toBe(socket.sent[0]);
         expect(wakes).toBe(0);
+    });
+
+    it('baseline of the outbox path: writes a candidate to an open socket after its send has returned, before any timer', async () => {
+        // Timers are held and never advanced: whatever is written below was written without one.
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const service = createSignalingQueueBox();
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
+        const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks);
+        const payload: QRtcSignalingMessage = {
+            channel: QRtcSignalingChannel.RtcSignal,
+            type: QRtcSignalingMsgType.Signal,
+            fromId: 'peer-1',
+            toId: 'peer-2',
+            sessionId: 'session-1',
+            token: 'token-1',
+            signalType: 'IceCandidate',
+            connectionGeneration: 1,
+            payload: { description: null, candidate: { candidate: 'candidate-1' } }
+        };
+
+        const sending = transport.send(payload);
+
+        expect(socket.sent).toEqual([]);
+        await sending;
+        expect(socket.sent).toEqual([]);
+        // Its admission stored three rows in the outbox, and a worker already holds the one that sends it.
+        const rows = await Promise.all((await service.outbox.getAllKeys()).map((key) => service.outbox.getItem(key)));
+        expect(rows.map((row) => row?.key.topicId).sort()).toEqual(['AL_OUTBOUND', 'AL_OUTBOUND_IDENTITY', 'AL_OUTBOUND_MESSAGE']);
+        expect(rows.filter((row) => row && isPendingALOutboundWork(row)).map((row) => row?.status)).toEqual([EntityStatus.RESERVED]);
+        expect(socket.sent).toEqual([]);
+        expect(await runTurnsUntil(() => socket.sent.length === 1)).toBeGreaterThan(0);
+        expect(JSON.parse(decodePersistedALMessage(socket.sent[0]).payload.resource)).toEqual(payload);
     });
 
     it('preserves the original submission error without exposing it to diagnostics', async () => {
