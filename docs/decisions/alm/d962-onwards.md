@@ -8851,6 +8851,82 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it.
 
+### D1143
+
+- Date: 2026-12-22
+- Status: In force
+- Question: four questions on criterion 8 of the readiness plan ("each 1.0 mode runs in a game",
+  queue item 9, A4), put one at a time by the coordinating session. (1) "Row 15, criterion 8 says
+  "each 1.0 mode runs in a game", and the plan does not say what counts. [...] What must "runs in a
+  game" mean to close the criterion: A, B or C?" (2) "Row 15: which games count for "runs in a
+  game", now that a gated lane is required? AR Eye Hunter, Relic Hunters and Dropworks each have
+  gated browser lanes. Grumpy Town has none; its suite is registered as manual. The plan's queue
+  item says "the two games' apps", written before the other two were counted." (3) "Row 15, the
+  unicast mode: the only unicast any game sends is Relic's command to the server peer. No game
+  sends a unicast from one browser to another. Does the server-peer unicast count as the unicast
+  mode's consumer?" (4) "What should Grumpy Town's gated lane run? You ruled "Code path plus a gated
+  lane" for the game consumers, and no CI runs this suite today. [...] 11 files passed whole in both
+  runs. Five of those play a started round with two or three players against a real server; at least
+  three others are solo. [...] Whichever you choose, I would have the 13 failures investigated
+  separately."
+- Options: (1) "A. Code path plus a gated lane (the session's recommendation and mine): a game's
+  shipped code sends the mode, and a gated game lane fails when the send stops. This is about eight
+  small test slices with no product change, plus consumers for the two unused modes. B. Code path
+  only: shown by reading the code. Only the two unused modes need work; nothing guards the rest
+  afterwards. C. Code path plus one lane per game: less test work than A; several modes stay
+  unguarded." (2) "The three with gated lanes (Recommended)": "AR Eye Hunter, Relic Hunters and
+  Dropworks. A mode only Grumpy Town sends does not count until that game has a gated lane."; "AR
+  Eye and Relic only": "As the plan words it. Dropworks' fixed-list audience send would then need a
+  second consumer in one of the two games."; "All four": "Grumpy Town counts too, which means
+  giving it a gated browser lane first." (3) "Server peer counts (Recommended)": "It is the
+  audience and receipt the developer guide's unicast row describes. No new product code; only its
+  gated lane proof."; "Add a browser-to-browser one": "Smallest seen: AR Eye's rematch refusal sent
+  to the one player it concerns, replacing a room event that every other page discards. About 60 to
+  90 lines in 3 or 4 game files, plus its lane proof." (4) "Five shared-round files (Recommended)":
+  "About 13 minutes per pull request that selects the games. Covers what the ALM plan needs from this
+  game: a message to a fixed list of players over WebSocket, with one added assertion on the wire. The
+  other files stay in the manual list."; "All 11 clean files": "About 18 minutes. The same proof plus
+  general game coverage, solo play included."; "Whole suite, in four parts": "About 47
+  runner-minutes, 14 minutes or more of waiting. Blocked until the 13 repeating failures are
+  explained or fixed."; "No lane until all explained": "Row 15 stays open for Grumpy Town until then.
+  No estimate for how long that takes."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session. (1) typed: "Code path
+  plus a gated lane". (2) "All four", which was not the recommendation. (3) "Server peer counts
+  (Recommended)". (4) "Five shared-round files (Recommended)". Worded by the implementing session, not said by the maintainer: a 1.0 mode runs
+  in a game when a shipped code path of AR Eye Hunter, Relic Hunters, Dropworks or Grumpy Town
+  sends it, a send through shared director or game code that only that game reaches included, and a
+  gated browser lane of that game fails when the send stops; each such lane case is shown once to
+  fail with its send removed. Grumpy Town counts once the five-file lane of (4) is gated. Relic's
+  command to the server peer is the unicast mode's consumer.
+- Reason, as the question or the chosen option gives it: (1), (3) and (4) the chosen options' own text
+  above. (2) Reason not recorded.
+- Code and tests: `tests/playwright/relic-hunters/full-stack-propagation.spec.ts` (the first such
+  case: a member who enters during a round, on Relic's server-ordered track); the `grumpy-town` lane
+  of `.github/workflows/games-release-gate.yml`, whose fixed-list proof is in
+  `tests/playwright/grumpy-town/guest-entry.spec.ts`.
+- Source: the maintainer, 2026-12-22, by question cards of the coordinating session, relayed by it;
+  #1235. The evidence put with the questions is in #1235's description.
+
+### D1211
+
+- Date: 2026-12-23
+- Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026;
+  the maintainer can change it
+- Other entries: D1143 (its answer (4), the five shared-round files; stands)
+- Question: do `online-host-loss.spec.ts` and `online-realtime.spec.ts` join Grumpy Town's gated lane?
+- Options: not recorded; this session received the ruling through the Grumpy Town session.
+- Decision: both files join the lane as an observation that blocks nothing, once #1244 is on `main` and
+  each has passed 10 of 10. The Grumpy Town session's words: "join your lane, but only after #1244 is on
+  main and only if each passes 10 of 10 here. First as an observation on GitHub, not blocking."
+- Reason: not recorded.
+- Evidence, reported by the Grumpy Town session from a cloud container with one worker and no retries:
+  each file has two cases. Ten rounds each on #1244 with #1251: 20 of 20 case runs for both files. With
+  #1244 alone: 20 of 20 for `online-host-loss`, 19 of 20 for `online-realtime`. Not run on GitHub's
+  machines before this.
+- Code and tests: the `grumpy-town` lane of `.github/workflows/games-release-gate.yml`;
+  `packages/tests/repo/games-release-gate-lanes.test.ts`.
+- Source: the Grumpy Town session's messages of 2026-12-23, which name the orchestrator; #1235.
+
 ### D1145
 
 - Date: 2026-12-22
@@ -9913,6 +9989,67 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: none.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1254.
+
+### D1169
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D134 (moved Relic Hunters' command from `local-outbox` to `local-checkpoint`; stands),
+  D1143 (what "runs in a game" means), D1170 (`local-inbox`).
+- Question: "The storage mode `local-outbox` saves each message in the sender's browser before
+  sending, so it survives a page reload. No game uses it. Your rule is that every ALM 1.0 mode runs in
+  a real game. What should happen with it?"
+- Options, word for word, in the order shown:
+  - "Preview, find the cause (Recommended)": "Not a 1.0 mode: the guide and limits page call it a
+    preview. A session finds out why saving takes 8 seconds, evidence only; it can be promoted when
+    that is explained and a game needs it."
+  - "Preview only": "Same, but the 8 seconds are not investigated now."
+  - "Keep it in 1.0": "The delay must be explained and fixed first, then a game must use it:
+    Dropworks for unsent drawings, estimated at more than 150 lines, or Relic Hunters, which would
+    reverse D134. Delays 1.0."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Preview, find the cause
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Evidence put with the question: a trial, since reverted, with Relic Hunters' command on
+  `local-outbox` against the real Relic server, in headless Chromium on 4 cores with no GPU. The whole
+  two-player case failed 4 of 4, where it passed 3 of 3 on `local-checkpoint`; the mid-round joiner
+  case failed 2 of 2, where it passed 1 of 1. Admission took 8.5 s and 8.8 s in the two commands
+  logged, against 35 to 499 ms in 14 on `local-checkpoint`, and both commands expired at their 30 s
+  deadline. The cause, and the time on a machine with a GPU, were not known.
+- Found by the investigation, 2026-12-22, evidence only: the time is the page's main thread, blocked
+  about 0.4 s a frame by the scene's software drawing (a synchronous read-back of the WebGL canvas).
+  An admission waits for a chain of IndexedDB results that can arrive only between frames. Same
+  machine, WS carrier admission on the page's own clock: 6.3 to 11.6 s with both pages drawing (11
+  sends, all expired); 9 to 136 ms with neither drawing and 19 to 92 ms at 1/16 resolution (9 sends
+  each, all acknowledged); 11 to 131 ms with only the other page drawing, which rules out general
+  machine load. `local-inbox` behaves as `local-outbox`: 7.5 to 10.9 s, 6 of 6 expired. IndexedDB
+  itself took about 1 ms a transaction, and no lock, retry or lease wait was seen. The evidence times
+  above come from two bounds of the server clock and read up to about 0.5 s too long. Not established:
+  the time with a GPU, and why 8 of the 11 expired commands never got a send attempt.
+- Code and tests: none. The texts are the [developer guide](../../rallar-alm-guide.md) and the
+  [limits page](../../rallar-alm-limits.md).
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1235.
+
+### D1170
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1169 (`local-outbox`), D1143.
+- Question: "And the storage mode `local-inbox`, which also saves each message in the receiver's
+  browser: should it be a preview as well?"
+- Options, word for word, in the order shown:
+  - "Preview too (Recommended)": "Same as `local-outbox`: named a preview in the guide and on the
+    limits page, and covered by the same investigation of the delay."
+  - "Keep it in 1.0": "A game must use it first, for example AR Eye Hunter's match result on its own
+    channel, estimated at more than 100 lines, after the delay is explained. Delays 1.0."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Preview too
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Evidence put with the question: read only; `local-inbox` was not run.
+- Code and tests: none; the guide and the limits page as in D1169.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1235.
 
 ### D1141
 
