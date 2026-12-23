@@ -5277,7 +5277,7 @@ The question and its options, word for word as put to the maintainer:
     after which a browser stays away, only for a newer one that is counted open; otherwise with `1012`
     `replacement-not-open`, after which it reconnects. A claim counts its connection open while its socket
     is. The session row counts one open from its commit, and one of a dead process until its lease lapses:
-    then both tabs of a session can end up disconnected, a stated limit in `docs/rallar-alm-limits.md`.
+    then both tabs of a session can end up disconnected, stated in `docs/rallar-alm-limits.md`.
   - Where no notice arrives, reads end the handover and nothing is written: the claimant stops awaiting
     a connection whose holder record is gone, and every 15 s each process closes a socket whose session
     row names a newer WebSocket connection. The lease stays the bound for a killed or frozen process
