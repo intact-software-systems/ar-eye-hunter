@@ -1652,6 +1652,9 @@ and it has no status list.
   expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
   was not traced. A repair keeps the row's existing end on a rewrite, and starts
   with a red test.
+- `connect()` and `start()` ignore, without a word, options that differ from
+  those of the connection they join (`session-connection-lifecycle.ts`): custom
+  `dataChannelLanes` are lost when another operation connected first (D1213).
 - Grumpy Town pauses for the players who stayed when an absent one returns.
   After the old host's outage ended, the other two pages showed "Connection
   paused" for 6.2 to 7.8 s at the longest (4 of 4 runs on `main` 2eb95672d, 25 s
