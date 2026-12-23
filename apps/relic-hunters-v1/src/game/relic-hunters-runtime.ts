@@ -69,6 +69,7 @@ import type { RelicRoundTransitionSubscription } from './subscribe-relic-round-t
 import { toRelicCommandPhase } from './to-relic-command-phase.ts';
 
 const SNAPSHOT_REPAIR_INTERVAL_MS = 2_000;
+const LEAVE_IN_FLIGHT = 'leave-expedition';
 
 export type RelicHuntersRuntimePhase =
     | 'signed-out'
@@ -382,6 +383,10 @@ export class RelicHuntersRuntime {
             if (this.connection.diagnostics.middlewareConnected) {
                 void this.deps.roomEntry.resume();
             }
+            return;
+        }
+        // The leave decides whether the player may enter; finishDeparture asks again once it has.
+        if (this.connection.diagnostics.commandInFlight === LEAVE_IN_FLIGHT) {
             return;
         }
         // Admission can finish before expedition hydration; absence is not evidence of participation.
@@ -1044,7 +1049,7 @@ export class RelicHuntersRuntime {
             this.operationFailed(new Error('Wait for the current expedition command before leaving.'));
             return;
         }
-        this.diagnose({ commandInFlight: 'leave-expedition' });
+        this.diagnose({ commandInFlight: LEAVE_IN_FLIGHT });
         try {
             await this.deps.withParticipationLock(attempt.roomId ?? '', attempt.session.sessionId, async () => {
                 if (!this.current(attempt, true)) {
@@ -1065,8 +1070,11 @@ export class RelicHuntersRuntime {
             }
         }
         finally {
-            if (this.current(attempt, true) && this.connection.diagnostics.commandInFlight === 'leave-expedition') {
+            if (this.current(attempt, true) && this.connection.diagnostics.commandInFlight === LEAVE_IN_FLIGHT) {
                 this.diagnose({ commandInFlight: undefined });
+            }
+            if (this.current(attempt)) {
+                this.entryChanged(this.deps.roomEntry.getState());
             }
         }
     }
