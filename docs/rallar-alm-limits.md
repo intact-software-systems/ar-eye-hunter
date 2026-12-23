@@ -596,6 +596,10 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `rtc-with-ws-fallback`; hop-ordered room tracks whose sends are handed over from RTC to WS.
   - Removed by: Nothing planned for 1.0. Ruled 2026-12-19: "Note only recipients RTC cannot have reached (Recommended)", whose stated left-over is the reached recipient's stall.
   - Source: [D1119](decisions/alm/d962-onwards.md#d1119); the outbound README's "A dequeue drop of a handed-over send"; `computeALOutboundHandOverHolders` in [`compute-al-outbound-hand-over-holders.ts`](../packages/shared/alm/outbound/message-end/compute-al-outbound-hand-over-holders.ts); `writeFallback` in [`browser-message-fallback-controller.ts`](../packages/shared-web/browser/messages/browser-message-fallback-controller.ts); the late RTC copy against the real receiver in `packages/tests/shared/alm/outbound/al-outbound-hand-over-late-rtc-copy.test.ts`. [T1]
+- **Open: changed by #1237.** Under `rtc-with-ws-fallback` a hop-ordered send whose RTC attempts are not ready is handed to WS after three attempts, and each retry can wait behind the sender's running batch. If the WS copy comes after a recipient gave the gap up (7 to 10.5 s), that recipient's app is told `gave-up` and the copy is not delivered. #1237 runs a due retry again inside the running batch; that it closes every such case is not shown.
+  - Applies to: `rtc-with-ws-fallback`; hop-ordered tracks with sends held on RTC.
+  - Removed by: In part by #1237, which also records the ruling (D1146).
+  - Source: the lane cell `hand-over-mid-stream`. Run 50691621379: sends 4 to 6 were handed over 7.4 to 11.8 s after their first attempts and given up first. `main` at `489a9e394` (job 158349889714): send 6 given up at each receiver; when its copy reached WS was not read, so the cause there is inferred.
 - **Stated limit for 1.0.** A receiptless durable send that the replaced owner's batch was still sending when another tab of the session took over the durable work is listed as resumed by the new owner, and then sent by the old batch, which settles it only on its own page. Nothing on the new owner's page ends it: its `resumed-send-outcome` reads `expired` at the send's deadline, although the frame went out over RTC; and if a WS send of its ordering track is admitted first inside that deadline, it is handed over and goes out again over WS, which the receiver's dedup row absorbs. The listing cannot tell a batch still running elsewhere from one that died, whose send the new owner then runs and settles itself: a released ownership proves nothing about a batch still running. It needs two tabs of one session, a takeover with a batch in flight, and a receiptless send with a WS fallback; a batch hands on nothing after 5 s, half its 10 s lease, so only a send that batch had already handed on is exposed. A send that asks for a receipt is not exposed: its open receipt lists it, and the new owner's lane settles it.
   - Applies to: `rtc-with-ws-fallback`; receiptless durable sends; two tabs of one session.
   - Removed by: Nothing planned; ending it needs the new owner to learn of a send another page completed, which the session channel does not carry.
@@ -1032,7 +1036,8 @@ who looks for it finds where it went.
 Each line names the open pull request and the entries on this page it changes. None of them is on
 `main`.
 
-- #1237 changes the claim-renewal entry under [Delivery and repeats](#delivery-and-repeats).
+- #1237 changes the claim-renewal entry under [Delivery and repeats](#delivery-and-repeats),
+  and the entry on a late hand-over under [Carriers](#carriers).
 - #1229's ownership view, not built yet, is to remove the entry under [Carriers](#carriers) on a
   signal that reaches every socket of one session.
 

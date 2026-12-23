@@ -356,7 +356,10 @@ What the count shows beyond the two cells row 6 names:
   after #1204: the sender's wait for a receipt ends at its 10 s budget, or a recipient has fewer than ten messages, 35
   to 38 s after the sender connected. The ledger's entry for the cell, marked fixed by #1204, records another cause, a
   refused local RTC offer that fails at connect; this signature has no recorded cause. All nine reds ran at 2 to 11 ms
-  an operation, where 9 of 15 runs were red; none of the 28 runs under 2 ms was.
+  an operation, where 9 of 15 runs were red; none of the 28 runs under 2 ms was. That held for this
+  window only. On 2026-12-23 #1224's run (job 158368924063, head `abe52060e`) was red on the cell at 1.47 ms an operation,
+  and so were `main` at `85fcab5b3` (16.15 ms), `a5174d54b` (3.29 ms) and `489a9e394` (11.12 ms). None of the four holds
+  #1227 or #1237. The figure is the three-agent family's, not the cell's own.
 - The artifact. The logs do not say whether the sends were lost or late, so one red's artifact was read (run
   50691621379, the agents' snapshot; it holds no server record). In that run it is a loss, not a budget. Sends 4 to 6
   were held on RTC and their first RTC attempts, at 27.5 to 27.8 s into the cell, ended `not-ready` with a retry due
