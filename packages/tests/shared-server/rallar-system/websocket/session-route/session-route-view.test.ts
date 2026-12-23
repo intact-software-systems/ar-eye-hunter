@@ -1,0 +1,298 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+    SESSION_ROUTE_RETENTION_MS,
+    SessionRouteView
+} from '@shared-server/rallar-system/websocket/session-route/session-route-view.ts';
+
+const SESSION = 'session-1';
+
+interface TestClock {
+    nowMs: number;
+}
+
+function createView(holderId: string, clock: TestClock = { nowMs: 1_000 }): SessionRouteView {
+    return new SessionRouteView({ holderId, nowMs: () => clock.nowMs });
+}
+
+/** Connects generation `g<version>`, begun at the clock's first instant. */
+function connect(
+    view: SessionRouteView,
+    generationVersion: number,
+    predecessorHolderIds: readonly string[] = []
+): SessionRouteView.ConnectResult {
+    return view.registerConnect({
+        sessionId: SESSION,
+        generationId: `g${generationVersion}`,
+        generationVersion,
+        predecessorHolderIds,
+        startedAtMs: 1_000
+    });
+}
+
+function toClaim(generationVersion: number, awaitedHolderIds: readonly string[]) {
+    return { kind: 'session-route-claim', sessionId: SESSION, generationVersion, awaitedHolderIds } as const;
+}
+
+function toRelease(holderId: string, belowGenerationVersion: number, awaitedHolderIds: readonly string[] = []) {
+    return {
+        kind: 'session-route-release',
+        sessionId: SESSION,
+        holderId,
+        belowGenerationVersion,
+        awaitedHolderIds
+    } as const;
+}
+
+describe('SessionRouteView connect', () => {
+    it('answers here for the connected generation alone', () => {
+        const view = createView('p1');
+
+        expect(view.resolveRoute(SESSION, 'g5')).toBe('elsewhere');
+        expect(connect(view, 5)).toEqual({ status: 'registered', claim: undefined });
+        expect(view.resolveRoute(SESSION, 'g5')).toBe('here');
+        expect(view.resolveRoute(SESSION, 'g4')).toBe('elsewhere');
+        expect(view.resolveRoute('session-2', 'g5')).toBe('elsewhere');
+    });
+
+    it('awaits the other processes that may hold an older socket, and never itself', () => {
+        const view = createView('p2');
+
+        expect(connect(view, 5, ['p1', 'p2', 'p1'])).toEqual({ status: 'registered', claim: toClaim(5, ['p1']) });
+        expect(view.resolveRoute(SESSION, 'g5')).toBe('uncertain');
+        expect(connect(createView('p2'), 5, ['p2'])).toEqual({ status: 'registered', claim: undefined });
+    });
+
+    it('refuses a connect that is not newer than the one held', () => {
+        const view = createView('p1');
+        connect(view, 5);
+
+        expect(connect(view, 4)).toEqual({ status: 'superseded' });
+        expect(connect(view, 5)).toEqual({ status: 'superseded' });
+        expect(view.resolveRoute(SESSION, 'g5')).toBe('here');
+    });
+
+    it('keeps awaiting what a replaced local generation was still awaiting', () => {
+        const view = createView('p2');
+        connect(view, 5, ['p1']);
+
+        expect(connect(view, 7, ['p2'])).toEqual({ status: 'registered', claim: toClaim(7, ['p1']) });
+        expect(view.resolveRoute(SESSION, 'g5')).toBe('elsewhere');
+        expect(view.resolveRoute(SESSION, 'g7')).toBe('uncertain');
+    });
+});
+
+describe('SessionRouteView claim', () => {
+    it('stops the local generation in the same turn and releases when named', () => {
+        const view = createView('p1');
+        connect(view, 5);
+
+        expect(view.applyClaim(toClaim(8, ['p1']))).toEqual({
+            closeGenerationId: 'g5',
+            release: toRelease('p1', 8)
+        });
+        expect(view.resolveRoute(SESSION, 'g5')).toBe('elsewhere');
+    });
+
+    it('stops a generation the claim supersedes even where it does not name this process', () => {
+        const view = createView('p1');
+        connect(view, 5);
+
+        expect(view.applyClaim(toClaim(8, ['p3']))).toEqual({ closeGenerationId: 'g5', release: undefined });
+        expect(view.resolveRoute(SESSION, 'g5')).toBe('elsewhere');
+    });
+
+    it('answers every repeat of a claim with the same release and the same inherited holders', () => {
+        const view = createView('p2');
+        connect(view, 5, ['p1']);
+        const release = toRelease('p2', 8, ['p1']);
+
+        expect(view.applyClaim(toClaim(8, ['p2']))).toEqual({ closeGenerationId: 'g5', release });
+        expect(view.applyClaim(toClaim(8, ['p2']))).toEqual({ closeGenerationId: undefined, release });
+        expect(view.applyClaim(toClaim(8, ['p2']))).toEqual({ closeGenerationId: undefined, release });
+    });
+
+    it('releases at once without a socket, then refuses the older connect that registers late', () => {
+        const view = createView('p1');
+
+        expect(view.applyClaim(toClaim(8, ['p1']))).toEqual({
+            closeGenerationId: undefined,
+            release: toRelease('p1', 8)
+        });
+        expect(connect(view, 5)).toEqual({ status: 'superseded' });
+        expect(view.resolveRoute(SESSION, 'g5')).toBe('elsewhere');
+        expect(connect(view, 9).status).toBe('registered');
+    });
+
+    it('gives no answer to a claim older than what it knows, held here or elsewhere', () => {
+        const unanswered = { closeGenerationId: undefined, release: undefined };
+        const holding = createView('p1');
+        connect(holding, 9);
+        const told = createView('p1');
+        told.applyClaim(toClaim(9, ['p1']));
+
+        expect(holding.applyClaim(toClaim(8, ['p1']))).toEqual(unanswered);
+        expect(holding.resolveRoute(SESSION, 'g9')).toBe('here');
+        expect(told.applyClaim(toClaim(8, ['p1']))).toEqual(unanswered);
+    });
+
+    it('ignores its own claim echoed back', () => {
+        const view = createView('p2');
+        connect(view, 5, ['p1']);
+
+        expect(view.applyClaim(toClaim(5, ['p1']))).toEqual({ closeGenerationId: undefined, release: undefined });
+        expect(view.resolveRoute(SESSION, 'g5')).toBe('uncertain');
+    });
+});
+
+describe('SessionRouteView release', () => {
+    it('answers here once every awaited holder has released', () => {
+        const view = createView('p3');
+        connect(view, 8, ['p1', 'p2']);
+
+        view.applyRelease(toRelease('p1', 8));
+        expect(view.resolveRoute(SESSION, 'g8')).toBe('uncertain');
+        expect(view.getUnansweredClaims()).toEqual([toClaim(8, ['p2'])]);
+        view.applyRelease(toRelease('p2', 8));
+        expect(view.resolveRoute(SESSION, 'g8')).toBe('here');
+        expect(view.getUnansweredClaims()).toEqual([]);
+    });
+
+    it('ignores a release meant for an earlier successor, an unawaited holder or an unknown session', () => {
+        const view = createView('p3');
+        connect(view, 8, ['p2']);
+
+        view.applyRelease(toRelease('p2', 6));
+        view.applyRelease(toRelease('p1', 8));
+        view.applyRelease({ ...toRelease('p2', 8), sessionId: 'session-2' });
+        expect(view.resolveRoute(SESSION, 'g8')).toBe('uncertain');
+    });
+
+    it('takes a release given to a later successor, which covers every older generation too', () => {
+        const view = createView('p3');
+        connect(view, 8, ['p2']);
+
+        view.applyRelease(toRelease('p2', 9));
+        expect(view.resolveRoute(SESSION, 'g8')).toBe('here');
+    });
+
+    it('awaits the holders a release passes on, except itself and those already released', () => {
+        const view = createView('p3');
+        connect(view, 8, ['p1', 'p2']);
+
+        view.applyRelease(toRelease('p1', 8));
+        view.applyRelease(toRelease('p2', 8, ['p1', 'p3', 'p4']));
+        expect(view.getUnansweredClaims()).toEqual([toClaim(8, ['p4'])]);
+        view.applyRelease(toRelease('p2', 8, ['p1', 'p2', 'p5']));
+        expect(view.getUnansweredClaims()).toEqual([toClaim(8, ['p4'])]);
+        view.applyRelease(toRelease('p4', 8, ['p2']));
+        expect(view.resolveRoute(SESSION, 'g8')).toBe('here');
+    });
+
+    it('stops awaiting a holder whose lease lapsed, in every session, and a release does not bring it back', () => {
+        const view = createView('p3');
+        connect(view, 8, ['p1', 'p2']);
+        view.registerConnect({
+            sessionId: 'session-2',
+            generationId: 'other',
+            generationVersion: 3,
+            predecessorHolderIds: ['p1'],
+            startedAtMs: 1_000
+        });
+        expect(view.getAwaitedHolderIds()).toEqual(['p1', 'p2']);
+
+        view.removeLapsedHolder('p1');
+        expect(view.resolveRoute('session-2', 'other')).toBe('here');
+        expect(view.getAwaitedHolderIds()).toEqual(['p2']);
+        view.applyRelease(toRelease('p2', 8, ['p1']));
+        expect(view.resolveRoute(SESSION, 'g8')).toBe('here');
+    });
+});
+
+describe('SessionRouteView close', () => {
+    it('forgets only the generation that closed, never a newer one', () => {
+        const view = createView('p1');
+        connect(view, 5);
+        connect(view, 7);
+
+        view.closeGeneration(SESSION, 'g5');
+        expect(view.resolveRoute(SESSION, 'g7')).toBe('here');
+        view.closeGeneration(SESSION, 'g7');
+        expect(view.resolveRoute(SESSION, 'g7')).toBe('elsewhere');
+    });
+
+    it('still refuses an older connect after the newer generation closed', () => {
+        const view = createView('p1');
+        connect(view, 7);
+        view.closeGeneration(SESSION, 'g7');
+
+        expect(connect(view, 5)).toEqual({ status: 'superseded' });
+    });
+
+    it('keeps what it was told of a newer generation when the superseded one closes', () => {
+        const view = createView('p1');
+        connect(view, 5);
+        view.applyClaim(toClaim(8, ['p1']));
+        view.closeGeneration(SESSION, 'g5');
+
+        expect(connect(view, 7)).toEqual({ status: 'superseded' });
+    });
+
+    it('stops claiming for a closed generation and still passes on what it awaited', () => {
+        const view = createView('p2');
+        connect(view, 5, ['p1']);
+        view.closeGeneration(SESSION, 'g5');
+
+        expect(view.getUnansweredClaims()).toEqual([]);
+        expect(view.getAwaitedHolderIds()).toEqual([]);
+        expect(view.applyClaim(toClaim(8, ['p2']))).toEqual({
+            closeGenerationId: undefined,
+            release: toRelease('p2', 8, ['p1'])
+        });
+    });
+});
+
+describe('SessionRouteView retention', () => {
+    it('remembers a claimed version for the retention, then refuses the connect by its age', () => {
+        const clock = { nowMs: 1_000 };
+        const view = createView('p1', clock);
+        view.applyClaim(toClaim(8, ['p1']));
+
+        clock.nowMs = 1_000 + SESSION_ROUTE_RETENTION_MS - 1;
+        expect(connect(view, 5)).toEqual({ status: 'superseded' });
+        clock.nowMs = 1_000 + SESSION_ROUTE_RETENTION_MS;
+        expect(connect(view, 5)).toEqual({ status: 'too-late' });
+    });
+
+    it('forgets the version and its inherited holders after the retention, unless the claim is repeated', () => {
+        const clock = { nowMs: 1_000 };
+        const view = createView('p2', clock);
+        connect(view, 5, ['p1']);
+        view.applyClaim(toClaim(8, ['p2']));
+
+        clock.nowMs += SESSION_ROUTE_RETENTION_MS - 1;
+        expect(view.applyClaim(toClaim(8, ['p2'])).release).toEqual(toRelease('p2', 8, ['p1']));
+        clock.nowMs += SESSION_ROUTE_RETENTION_MS - 1;
+        expect(view.applyClaim(toClaim(8, ['p2'])).release).toEqual(toRelease('p2', 8, ['p1']));
+        clock.nowMs += SESSION_ROUTE_RETENTION_MS;
+        expect(view.applyClaim(toClaim(8, ['p2'])).release).toEqual(toRelease('p2', 8));
+    });
+
+    it('never forgets a held generation', () => {
+        const clock = { nowMs: 1_000 };
+        const view = createView('p1', clock);
+        connect(view, 5);
+        clock.nowMs += 10 * SESSION_ROUTE_RETENTION_MS;
+
+        view.applyClaim({ ...toClaim(8, []), sessionId: 'session-2' });
+        expect(view.resolveRoute(SESSION, 'g5')).toBe('here');
+    });
+});
+
+it('counts the drops its caller made on an uncertain route', () => {
+    const view = createView('p1');
+    view.noteUncertainDrop();
+    view.noteUncertainDrop();
+
+    expect(view.getUncertainDropCount()).toBe(2);
+});
