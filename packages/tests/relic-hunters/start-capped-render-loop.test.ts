@@ -164,8 +164,8 @@ describe('Relic gameplay render loop', () => {
     });
 
     it('loses only the frame that failed, reports it and draws the next', () => {
-        const reported = new Array<unknown>();
-        vi.stubGlobal('reportError', (error: unknown) => reported.push(error));
+        const reported = new Array<Error>();
+        vi.stubGlobal('reportError', (error: Error) => reported.push(error));
         const engine = new FakeEngine();
         const gpu = new FakeGpu(0);
         const failure = new Error('graphics failure');

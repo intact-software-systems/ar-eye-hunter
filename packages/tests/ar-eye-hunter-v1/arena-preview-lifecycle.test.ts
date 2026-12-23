@@ -536,7 +536,7 @@ it.each([
 });
 
 it('loses only the frame that failed, reports it and draws the next', () => {
-    const reportError = vi.fn<(error: unknown) => void>();
+    const reportError = vi.fn<(error: Error) => void>();
     vi.stubGlobal('reportError', reportError);
     const fixture = new PreviewFixture();
     try {

@@ -28,7 +28,7 @@ class FrameDriver {
 }
 
 /** These cases expect every frame to draw. */
-function rethrow(error: unknown): never {
+function rethrow(error: Error): never {
     throw error;
 }
 
@@ -243,7 +243,7 @@ function createFailingLoop(frameIntervalMs = 40) {
         failing: false,
         failure: new Error('graphics failure'),
         drawnAtMs: new Array<number>(),
-        reported: new Array<unknown>()
+        reported: new Array<Error>()
     };
     const loop = new CappedFrameLoop({
         driver,

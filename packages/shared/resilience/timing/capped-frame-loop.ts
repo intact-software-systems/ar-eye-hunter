@@ -1,3 +1,5 @@
+import { toError } from '@shared/resilience/to-error.ts';
+
 export namespace CappedFrameLoop {
     export interface Driver {
         /** Register future frame delivery; registration itself does not invoke the frame. */
@@ -10,7 +12,7 @@ export namespace CappedFrameLoop {
         readonly driver: Driver;
         readonly nowMs: () => number;
         /** Receives the first error of a series of failed frames; the error that ends the loop is thrown instead. */
-        readonly reportError: (error: unknown) => void;
+        readonly reportError: (error: Error) => void;
         readonly renderFrame: () => 'ready' | 'pending';
     }
 
@@ -131,7 +133,7 @@ export class CappedFrameLoop {
             this.failedFramesInARow = 0;
         }
         catch (error) {
-            this.loseFrame(error);
+            this.loseFrame(toError(error));
         }
         finally {
             this.drawing = false;
@@ -141,7 +143,7 @@ export class CappedFrameLoop {
         }
     }
 
-    private loseFrame(error: unknown): void {
+    private loseFrame(error: Error): void {
         this.dirty = true;
         this.failedFramesInARow += 1;
         if (this.failedFramesInARow === 1) {
