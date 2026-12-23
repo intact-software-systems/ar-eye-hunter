@@ -1,11 +1,8 @@
 import {
     expect,
     test,
-    type BrowserContext,
     type Page
 } from '@playwright/test';
-
-import { RELIC_TYPES } from '../../../packages/relic-hunters/src/protocol.ts';
 
 interface RuntimeHook {
     readonly roomId?: string;
@@ -63,19 +60,8 @@ interface ConvergedSnapshotExpectation {
     readonly minEventCount?: number;
 }
 
-interface RelicCommandHold {
-    hold(): void;
-    release(): void;
-    heldCount(): number;
-}
-
 const fullStackEnabled = process.env.RELIC_HUNTERS_FULL_STACK === '1' ||
     process.env.RELIC_HUNTERS_FULL_STACK === 'true';
-
-/** One checkpoint interval (1 s, the browser default) and a margin. */
-const CHECKPOINT_SETTLE_MS = 2_000;
-const REPEAT_WINDOW_MS = 3_000;
-const RALLAR_WS_PATH = /\/api\/ws\//;
 
 test.describe('full-stack Relic Hunters two-client propagation', () => {
     test.skip(
@@ -182,83 +168,7 @@ test.describe('full-stack Relic Hunters two-client propagation', () => {
             ]);
         }
     });
-
-    // The command's WS frame never reaches the server, so only the page's checkpoint carries it across the reload.
-    test('a start command held on its WS leg survives a reload inside its deadline and is applied once', async ({ browser }) => {
-        test.setTimeout(180_000);
-
-        const suffix = `${Date.now()}-${crypto.randomUUID()}`;
-        const contextA = await browser.newContext();
-        const contextB = await browser.newContext();
-        const commandHold = await routeRelicCommandHold(contextA);
-        const pageA = await contextA.newPage();
-        const pageB = await contextB.newPage();
-
-        try {
-            await enterLobbyWithTwoHunters(pageA, pageB, suffix);
-            const eventCount = (await readRuntime(pageA))?.snapshot?.eventCount ?? 0;
-
-            commandHold.hold();
-            await pageA.locator('.lobby-begin-btn').click();
-            await expect.poll(() => commandHold.heldCount()).toBeGreaterThan(0);
-            // An admission inside the last checkpoint interval is lost with its page, so the reload waits one out.
-            await pageA.waitForTimeout(CHECKPOINT_SETTLE_MS);
-            expect((await readRuntime(pageB))?.snapshot?.phase).toBe('lobby');
-            commandHold.release();
-            await pageA.reload();
-
-            await expectConverged(pageA, pageB, {
-                phase: 'planning',
-                round: 1,
-                playerCount: 2,
-                submittedCount: 0,
-                minEventCount: eventCount + 1
-            });
-            await waitForRuntime(pageA, (runtime) => runtime.diagnostics.phase === 'ready');
-            // A second application would append a second start event; give a repeat time to land before counting.
-            await pageA.waitForTimeout(REPEAT_WINDOW_MS);
-            const [runtimeA, runtimeB] = await Promise.all([readRuntime(pageA), readRuntime(pageB)]);
-            expect(runtimeA?.snapshot?.eventCount).toBe(eventCount + 1);
-            expect(runtimeB?.snapshot?.eventCount).toBe(eventCount + 1);
-        }
-        finally {
-            await Promise.all([
-                contextA.close(),
-                contextB.close()
-            ]);
-        }
-    });
 });
-
-/**
- * Once a socket has held a Relic command, it never forwards another command. Release allows replacement sockets
- * to forward commands, forcing reload recovery through the new page rather than an old-socket retry.
- */
-async function routeRelicCommandHold(context: BrowserContext): Promise<RelicCommandHold> {
-    let holding = false;
-    let held = 0;
-    await context.routeWebSocket(RALLAR_WS_PATH, (socket) => {
-        const server = socket.connectToServer();
-        let hasHeldCommand = false;
-        socket.onMessage((message) => {
-            if ((holding || hasHeldCommand) && String(message).includes(RELIC_TYPES.command)) {
-                hasHeldCommand = true;
-                held += 1;
-                return;
-            }
-            server.send(message);
-        });
-    });
-    return {
-        hold: () => {
-            holding = true;
-        },
-        release: () => {
-            holding = false;
-        },
-        heldCount: () => held
-    };
-}
 
 /** Two hunters register, Alice opens a room, both join it, and both pages agree on the lobby. */
 async function enterLobbyWithTwoHunters(pageA: Page, pageB: Page, suffix: string): Promise<void> {

@@ -56,3 +56,10 @@ export async function enterUnlistedRoomTogether(owner: Page, guest: Page): Promi
     await waitForExpeditionScene(guest);
     return roomId;
 }
+
+/** The hunter joins the expedition its page shows and may command it: until the join has ended, a command is dropped. */
+export async function joinExpedition(hunter: Page): Promise<void> {
+    await hunter.getByRole('button', { name: /Join as/ }).click();
+    await expect(hunter.locator('.lobby-begin-btn')).toBeEnabled();
+    await expect(hunter.getByRole('button', { name: 'Leave room', exact: true })).toBeEnabled();
+}
