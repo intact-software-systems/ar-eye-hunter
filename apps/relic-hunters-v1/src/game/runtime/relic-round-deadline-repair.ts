@@ -43,12 +43,7 @@ export class RelicRoundDeadlineRepair {
             return;
         }
         this.key = repair.key;
-        // Without a server time the round may have just begun, so the first refresh waits its whole length.
-        const serverEpochMs = this.dependencies.serverClock.deadlineAfter(0);
-        const waitMs = serverEpochMs === undefined
-            ? snapshot.roundTimeLimitMs
-            : Math.max(0, repair.deadlineEpochMs - serverEpochMs);
-        this.cancelDeadline = this.dependencies.timers.schedule(() => this.start(), waitMs);
+        this.waitForDeadline(repair.deadlineEpochMs, snapshot.roundTimeLimitMs);
     }
 
     clear(): void {
@@ -57,6 +52,24 @@ export class RelicRoundDeadlineRepair {
         this.cancelDeadline = undefined;
         this.stopRepeating = undefined;
         this.key = '';
+    }
+
+    /**
+     * Without a server time the round may have just begun, so the wait is at most its whole length; the server time is
+     * asked for again at each repair interval.
+     */
+    private waitForDeadline(deadlineEpochMs: number, longestWaitMs: number): void {
+        const { serverClock, timers } = this.dependencies;
+        const serverEpochMs = serverClock.deadlineAfter(0);
+        if (serverEpochMs !== undefined || longestWaitMs <= this.config.intervalMs) {
+            const waitMs = serverEpochMs === undefined ? longestWaitMs : Math.max(0, deadlineEpochMs - serverEpochMs);
+            this.cancelDeadline = timers.schedule(() => this.start(), waitMs);
+            return;
+        }
+        this.cancelDeadline = timers.schedule(
+            () => this.waitForDeadline(deadlineEpochMs, longestWaitMs - this.config.intervalMs),
+            this.config.intervalMs
+        );
     }
 
     private start(): void {

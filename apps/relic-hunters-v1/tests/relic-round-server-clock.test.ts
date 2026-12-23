@@ -59,6 +59,28 @@ describe('Relic round deadline repair', () => {
         expect(repair.refreshes()).toBe(1);
         repair.owner.clear();
     });
+
+    it('plans its wait again by server time once the page holds one', async () => {
+        let startedElapsedMs: number | undefined;
+        const repair = createRepair(61_000, {
+            deadlineAfter: (durationMs) =>
+                startedElapsedMs === undefined
+                    ? undefined
+                    : serverTime(startedElapsedMs + repair.timers.nowMs() - knownAtMs).deadlineAfter(durationMs)
+        });
+        repair.owner.observe(createPlanningSnapshot());
+        await repair.timers.advance(5_000);
+        const knownAtMs = repair.timers.nowMs();
+        startedElapsedMs = 30_000;
+
+        await repair.timers.advance(29_999);
+        expect(repair.refreshes()).toBe(0);
+        expect(repair.timers.pendingCount()).toBe(1);
+        await repair.timers.advance(1);
+        expect(repair.refreshes()).toBe(1);
+        repair.owner.clear();
+        expect(repair.timers.pendingCount()).toBe(0);
+    });
 });
 
 const NO_SERVER_TIME = { deadlineAfter: () => undefined, compareDeadline: () => 'unavailable' as const };
