@@ -291,6 +291,10 @@ and it has no status list.
   `0` as nothing owed is not to be built, since it would skip a conversation
   the sender has forgotten. The origin's silent refusal of the ask for a
   sequence outside the joiner's audience stays (D1118, D530).
+- AR Eye Hunter and Relic Hunters say nothing when their scene stops drawing
+  for good, after 5 s of failed frames (D1194). The player keeps a still
+  picture while the game goes on. Tell the player, with a way to reload. Relic
+  Hunters already says so when the first frame fails; AR Eye Hunter does not.
 - An AR Eye joiner whose first director output arrives late misses it (Case
   C, found in #1210; shown by a scratch test on the edge-order page fixture,
   not committed): its edge-order stream starts at the later output once the
