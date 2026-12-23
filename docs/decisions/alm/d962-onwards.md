@@ -4334,7 +4334,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   `restored`: 3 of 3. AR Eye Hunter's tournament view reads again then too, shown by a unit test, not in a browser.
 - AR Eye Hunter when the director drops (with #1286, 4 runs each): before, the arena was not ready for 1.1 to 1.7 s and the
   match was gone for 0.4 to 5.3 s; with this change neither happened, and no extra director request was made.
-- Code and tests: `rooms/room-state-store.ts`, `rooms/entry/entered-room-restore.ts` and `api/subscribe-view-recovery.ts`
+- Code and tests: `rooms/room-state-store.ts`, `rooms/entry/room-absences.ts`, `rooms/entry/entered-room-restore.ts` and `api/subscribe-view-recovery.ts`
   in `packages/shared-web/browser`; `room-state-store-current-room.test.ts`, `entry/entered-rooms-restore.test.ts`,
   `api/subscribe-view-recovery.test.ts`, `relic-hunters/use-relic-hunters-auth-lifecycle.test.ts` and
   `ar-eye-hunter-v1/arena-tournament-client.test.ts`.

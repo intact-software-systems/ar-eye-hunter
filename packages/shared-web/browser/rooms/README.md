@@ -23,6 +23,7 @@ that cannot be restored, including a missing or inactive room.
 | Join, Watch, Quick Join, Move, and clean up the previous room              | `join-room.ts`                                                                    |
 | Restore presence in every entered room when the socket reopens             | `entry/entered-room-recovery.ts`; one room in `entry/entered-room-restore.ts`     |
 | Remember which rooms this page entered and has not left                    | `entry/entered-rooms.ts`, held by `room-state-store.ts`                           |
+| Remember the rooms no return is assumed to, after a refusal or a leave     | `entry/room-absences.ts`, held by `room-state-store.ts`                           |
 | Wait until a presence write is listed in the room's presence summary       | `room-presence.ts`                                                                |
 | Adopt admitted snapshots and recover conflicting observations              | `adopt-joined-room.ts`                                                            |
 | Leave membership and presence                                              | `leave-room.ts`                                                                   |
