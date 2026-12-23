@@ -166,7 +166,7 @@ describe('GroupTopologyPlanningService', () => {
                 nowEpochMs: 2_000
             },
             undefined,
-            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE }
+            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE, returningSessionIds: [] }
         );
 
         expect(result).toMatchObject({
@@ -185,7 +185,7 @@ describe('GroupTopologyPlanningService', () => {
         const computed = computeGroupTopologyFromAuthority(
             planningAuthority(groupWithSessionsIn('active')),
             undefined,
-            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE }
+            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE, returningSessionIds: [] }
         );
         const snapshot = {
             ...requirePlannedTopology(computed).snapshot,
@@ -214,14 +214,14 @@ describe('GroupTopologyPlanningService', () => {
         const expected = computeGroupTopologyFromAuthority(
             authority,
             undefined,
-            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE }
+            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE, returningSessionIds: [] }
         );
         const statefulTopology = new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => 2_000 });
         statefulTopology.observeCommittedTopologySnapshot(requirePlannedTopology(expected).snapshot);
         expect(computeGroupTopologyFromAuthority(
             authority,
             undefined,
-            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE }
+            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE, returningSessionIds: [] }
         )).toEqual(expected);
         expect(requirePlannedTopology(expected).planningObservation).toEqual({
             relevantRttMeasurementCount: 0,
@@ -278,7 +278,7 @@ describe('GroupTopologyPlanningService', () => {
         const result = computeGroupTopologyFromAuthority(
             planningAuthority(forming),
             undefined,
-            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE }
+            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE, returningSessionIds: [] }
         );
 
         expect(requirePlannedTopology(result).snapshot.state).toBe('removed');
@@ -295,14 +295,14 @@ describe('GroupTopologyPlanningService', () => {
         const first = requirePlannedTopology(computeGroupTopologyFromAuthority(
             planningAuthority(beforePresence),
             undefined,
-            { intent: 'membership-delta', origin: 'automatic', reshape: UNGATED_RESHAPE }
+            { intent: 'membership-delta', origin: 'automatic', reshape: UNGATED_RESHAPE, returningSessionIds: [] }
         ));
         expect(first.snapshot).toMatchObject({ state: 'removed', activeSessionIds: [] });
 
         const afterPresence = requirePlannedTopology(computeGroupTopologyFromAuthority(
             planningAuthority(forming),
             first.snapshot,
-            { intent: 'membership-delta', origin: 'automatic', reshape: UNGATED_RESHAPE }
+            { intent: 'membership-delta', origin: 'automatic', reshape: UNGATED_RESHAPE, returningSessionIds: [] }
         ));
         expect(afterPresence.changed).toBe(true);
         expect(afterPresence.snapshot).toMatchObject({
@@ -317,7 +317,7 @@ describe('GroupTopologyPlanningService', () => {
         const first = requirePlannedTopology(computeGroupTopologyFromAuthority(
             planningAuthority(forming),
             undefined,
-            { intent: 'membership-delta', origin: 'automatic', reshape: UNGATED_RESHAPE }
+            { intent: 'membership-delta', origin: 'automatic', reshape: UNGATED_RESHAPE, returningSessionIds: [] }
         ));
         const noCurrentSessions = {
             ...forming,
@@ -327,7 +327,7 @@ describe('GroupTopologyPlanningService', () => {
         const unchanged = requirePlannedTopology(computeGroupTopologyFromAuthority(
             planningAuthority(noCurrentSessions),
             first.snapshot,
-            { intent: 'membership-delta', origin: 'automatic', reshape: UNGATED_RESHAPE }
+            { intent: 'membership-delta', origin: 'automatic', reshape: UNGATED_RESHAPE, returningSessionIds: [] }
         ));
 
         expect(unchanged.changed).toBe(false);
@@ -339,7 +339,7 @@ describe('GroupTopologyPlanningService', () => {
         const planned = requirePlannedTopology(computeGroupTopologyFromAuthority(
             planningAuthority(active),
             undefined,
-            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE }
+            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE, returningSessionIds: [] }
         ));
         expect(planned.snapshot.state).not.toBe('removed');
 
@@ -347,7 +347,7 @@ describe('GroupTopologyPlanningService', () => {
         const held = computeGroupTopologyFromAuthority(
             planningAuthority(forming),
             planned.snapshot,
-            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE }
+            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE, returningSessionIds: [] }
         );
         expect(requirePlannedTopology(held).snapshot.state).toBe('removed');
     });
@@ -358,7 +358,7 @@ describe('GroupTopologyPlanningService', () => {
             const result = requirePlannedTopology(computeGroupTopologyFromAuthority(
                 planningAuthority(group),
                 undefined,
-                { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE }
+                { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE, returningSessionIds: [] }
             ));
 
             if (lifecycleState === 'dormant' || lifecycleState === 'forming') {
@@ -378,7 +378,7 @@ describe('GroupTopologyPlanningService', () => {
             computeGroupTopologyFromAuthority(
                 planningAuthority(seed),
                 undefined,
-                { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE }
+                { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE, returningSessionIds: [] }
             )
         ).snapshot;
         const frozenStages: GroupLifecycleState[] = ['connecting', 'reconnecting'];
@@ -387,7 +387,7 @@ describe('GroupTopologyPlanningService', () => {
             const result = computeGroupTopologyFromAuthority(
                 planningAuthority(group),
                 stored,
-                { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE }
+                { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE, returningSessionIds: [] }
             );
 
             if (frozenStages.includes(lifecycleState)) {
@@ -408,20 +408,20 @@ describe('GroupTopologyPlanningService', () => {
         const stored = requirePlannedTopology(computeGroupTopologyFromAuthority(
             planningAuthority(group),
             undefined,
-            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE }
+            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE, returningSessionIds: [] }
         )).snapshot;
 
         const automatic = computeGroupTopologyFromAuthority(
             planningAuthority(group, 'commanded'),
             stored,
-            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE }
+            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE, returningSessionIds: [] }
         );
         expect(automatic).toEqual({ action: 'frozen', current: stored });
 
         const commanded = computeGroupTopologyFromAuthority(
             planningAuthority(group, 'commanded'),
             stored,
-            { intent: 'full-rebuild', origin: 'commanded', reshape: UNGATED_RESHAPE }
+            { intent: 'full-rebuild', origin: 'commanded', reshape: UNGATED_RESHAPE, returningSessionIds: [] }
         );
         expect(requirePlannedTopology(commanded).snapshot.state).not.toBe('removed');
     });
@@ -431,13 +431,13 @@ describe('GroupTopologyPlanningService', () => {
         const stored = requirePlannedTopology(computeGroupTopologyFromAuthority(
             planningAuthority(group),
             undefined,
-            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE }
+            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE, returningSessionIds: [] }
         )).snapshot;
 
         expect(computeGroupTopologyFromAuthority(
             planningAuthority(group, 'corrupt'),
             stored,
-            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE }
+            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE, returningSessionIds: [] }
         )).toEqual({ action: 'frozen', current: stored });
 
         // C7: presence expiry flows in as automatic membership-delta work; a
@@ -450,7 +450,7 @@ describe('GroupTopologyPlanningService', () => {
         const afterDeparture = computeGroupTopologyFromAuthority(
             planningAuthority(departed, 'commanded'),
             stored,
-            { intent: 'membership-delta', origin: 'automatic', reshape: UNGATED_RESHAPE }
+            { intent: 'membership-delta', origin: 'automatic', reshape: UNGATED_RESHAPE, returningSessionIds: [] }
         );
         expect(afterDeparture).toEqual({ action: 'frozen', current: stored });
     });
@@ -462,7 +462,7 @@ describe('GroupTopologyPlanningService', () => {
         const stored = requirePlannedTopology(computeGroupTopologyFromAuthority(
             planningAuthority(group),
             undefined,
-            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE }
+            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE, returningSessionIds: [] }
         )).snapshot;
         topologyService.observeCommittedTopologySnapshot(stored);
 
@@ -509,7 +509,7 @@ describe('a draining session in the topology plan', () => {
         return requirePlannedTopology(computeGroupTopologyFromAuthority(
             planningAuthority(group),
             undefined,
-            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE }
+            { intent: 'full-rebuild', origin: 'automatic', reshape: UNGATED_RESHAPE, returningSessionIds: [] }
         )).snapshot;
     }
 

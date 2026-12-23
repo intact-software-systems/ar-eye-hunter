@@ -147,8 +147,18 @@ of 900 for each number of links:
 | A third gone, three rounds: mesh, 3, 4 and 5 links  | 48, 0, 0                | 47, 0, 0          | 0, 0, 0                     |
 | A third gone, three rounds: tree, 3, 4 and 5 links  | 3, 11, 10               | 3, 11, 10         | 3, 11, 10                   |
 
-It also moves fewer links: after a cut link in a mesh of 15 with 3 links, 1.1 new ones instead of 2.4.
-The price: the others have one spare link less while the report counts.
+After one cut link it also moves fewer links: in a mesh of 15 with 3 links, 1.1 new ones instead of 2.4. When a third
+of the players is gone it moves more, and messages take more steps. In meshes after three rounds of reports:
+
+| A third gone  | New links      | Longest path, steps |
+| ------------- | -------------- | ------------------- |
+| Limit 3 links | 23.4, was 14.5 | 7.9, was 5.7        |
+| Limit 4 links | 25.7, was 20.9 | 3.9, was 3.6        |
+
+With 3 links that is the cost of cutting nobody off: 0 rooms, was 17.
+
+The price while a report counts: a mesh has fewer links. The reported player has one instead of several, and a full
+player can have ended one of its own for it.
 
 - **When everyone reported the player**, the last resort counts. If one player was everybody's only neighbour and
   vanished, all of them report it. They are then linked to each other without it, and it hangs on one of them.
@@ -188,11 +198,36 @@ closed by another server after about 126 s, so the report outlasts it. A heartbe
 compared with another. Both the start and the end plan the room again: the acceptance writes the work for the end in the
 same transaction, and the reports in force are part of the fingerprint that lets unchanged rooms skip planning.
 
-**What players notice at the end.** In a tree or a mesh usually nothing: the player keeps its one link and passes
-messages on again only when a later change gives it a second. A star links everyone again. A tree with a leader is
+**What players notice at the end.** In a mesh the player gets links like one that joins, so a few neighbours open a new
+connection. In a tree usually nothing: the player keeps its one link, which is what a player that joins a tree gets, and
+passes messages on again when a later change gives it a second. A star links everyone again. A tree with a leader is
 different: the first plan after the last report can rebuild it around the leader. So one link cut for a moment can cause
 a rebuild of the room 150 s later. Players whose neighbours change then open new connections, and messages can be late
 while they do. The reshape gate counts this rebuild or holds it back.
+
+**Links come back.** At first a mesh left the player with its one link, and every ended report made the room thinner.
+Now the row with the planning inputs also says which reports the stored layout was planned with. A player that is named
+there and by no report now is taken out of the old layout before the new one is made from it, so it joins again. Mean of
+25 rooms after ten ended reports, planning step only, without RTT measurements:
+
+| Mesh, at most 5 links | Links at first | No links back | Links come back | Ten players left and joined |
+| --------------------- | -------------- | ------------- | --------------- | --------------------------- |
+| 8 players             | 13.0           | 7.5           | 11.5            | 11.6                        |
+| 15 players            | 27.0           | 19.8          | 26.4            | 27.7                        |
+| 30 players            | 57.0           | 48.0          | 55.7            | 57.0                        |
+
+| Players whose loss splits the room | At first | No links back | Links come back | Ten players left and joined |
+| ---------------------------------- | -------- | ------------- | --------------- | --------------------------- |
+| 8 players                          | 0        | 4.3           | 1.0             | 0.7                         |
+| 15 players                         | 0        | 5.6           | 0.2             | 0.1                         |
+| 30 players                         | 0        | 7.4           | 0               | 0                           |
+
+A room that never had a report is planned as before: 10,000 plans of 2,500 random rooms are the same as on `main`.
+
+An RTT refresh rebuilds a mesh completely, so it would have brought the links back too, but nobody can rely on it. It
+comes only after the predicted times have moved by 5 ms together, at most every 30 s per room and server process, not
+while the layout is younger than 15 s, and only when the reshape gate lets the room be rebuilt. A room whose times stay
+the same never gets one.
 
 ### A server that stops cleanly leaves its players in the room
 

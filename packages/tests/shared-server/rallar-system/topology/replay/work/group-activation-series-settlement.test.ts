@@ -107,7 +107,8 @@ describe('activation status series settlement', () => {
         const plan = computeGroupTopologyFromAuthority(authority, undefined, {
             intent: 'full-rebuild',
             origin: 'automatic',
-            reshape: { reshape: 'allowed', wantedReasons: [] }
+            reshape: { reshape: 'allowed', wantedReasons: [] },
+            returningSessionIds: []
         });
         if (plan.action !== 'planned') {
             throw new Error('Expected persisted initial layout');

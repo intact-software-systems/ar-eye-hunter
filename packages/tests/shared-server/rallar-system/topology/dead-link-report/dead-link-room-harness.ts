@@ -1,4 +1,5 @@
 import { GroupLifecyclePolicyRepository } from '@shared-server/rallar-system/group-state/persistence/group-lifecycle-policy-repository.ts';
+import { GroupTopologyConfigRepository } from '@shared-server/rallar-system/topology/config/persistence/group-topology-config-repository.ts';
 import type { RtcDeadLinkReportResult } from '@shared-server/rallar-system/topology/dead-link-report/compute-rtc-dead-link-report.ts';
 import { RtcDeadLinkReportInboxService } from '@shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-inbox-service.ts';
 import { readRtcDeadLinkReportsOfRoom } from '@shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-repository.ts';
@@ -66,6 +67,8 @@ export interface DeadLinkRoomHarness {
     /** Runs one row of plan work whether it is due or not, as a server whose clock is ahead of the queue's would. */
     runPlanWorkEntry(entry: ResourceEntry): Promise<void>;
     leave(sessionId: string): Promise<void>;
+    /** Sets the room's configured topology to a mesh in which a player that joins gets two links. */
+    useMesh(): Promise<void>;
     setLifecycle(lifecycleState: GroupLifecycleState, replanning: GroupTopologyReplanningMode): Promise<void>;
     readLayout(): Promise<RallarOverlayTopologySnapshot>;
     /** The plan records of the layouts that the room's work published, oldest first. */
@@ -132,6 +135,17 @@ export async function createDeadLinkRoomHarness(layouts: readonly RallarOverlayT
                 activePrincipalCount: activePrincipalIds.length
             }, summary.entry.revision);
         },
+        useMesh: async () => {
+            await new GroupTopologyConfigRepository(harness.runtimeRepository).commitConfig({
+                groupRef: DEAD_LINK_ROOM,
+                config: { topologyKind: 'mesh', degreeLimit: 3, treeMinSize: 6, meshMinSize: 16, meshParamK: 2 },
+                version: 1,
+                createdAtEpochMs: clock.nowEpochMs,
+                updatedAtEpochMs: clock.nowEpochMs,
+                updatedByPrincipalId: 'alice',
+                requestId: 'dead-link-mesh'
+            }, null);
+        },
         setLifecycle: async (lifecycleState, replanning) => {
             const group = await harness.repository.findGroup(DEAD_LINK_ROOM);
             const policy = createDefaultGroupLifecyclePolicy();
@@ -195,6 +209,7 @@ export function createDeadLinkRoomPlanning(harness: AuthorityHarness, clock: Dea
         readRttMeasurements: () => [],
         readDeadLinkReports: async (ref) => await readRtcDeadLinkReportsOfRoom(runtimeRepository, ref),
         readLifecyclePolicy: async (ref) => await repository.readLifecyclePolicy(ref),
+        configRepository: new GroupTopologyConfigRepository(runtimeRepository),
         topologySnapshotRepository: snapshots,
         topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => clock.nowEpochMs })
     });

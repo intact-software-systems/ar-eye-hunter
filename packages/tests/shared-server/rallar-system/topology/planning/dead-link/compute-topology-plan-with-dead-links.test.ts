@@ -407,6 +407,77 @@ describe('an unchanged set of reports', () => {
     });
 });
 
+describe('a player whose report has ended', () => {
+    it.each([{ degreeLimit: 3 }, { degreeLimit: 5 }])(
+        'gets links as one that joins, so a mesh of limit $degreeLimit is not thinner after ten ended reports',
+        ({ degreeLimit }) => {
+            const group = createDeadLinkFixtureRoom(15);
+            const config: GroupTopologyConfigPatch = { ...MESH, degreeLimit };
+            const random = createSeededRandom(7);
+            const formed = computeDeadLinkFixturePlan({ group, reports: [], previous: undefined, config }).snapshot;
+
+            let snapshot = formed;
+            for (let round = 0; round < 10; round += 1) {
+                const reported = createRtcTopologyMemberIds(15)[Math.floor(random() * 15)];
+                const reports = [createDeadLinkFixtureReport(readNextHops(snapshot, reported)[0], reported)];
+                const during = computeDeadLinkFixturePlan({ group, reports, previous: snapshot, config }).snapshot;
+                snapshot = computeDeadLinkFixturePlan({ group, reports: [], returning: [reported], previous: during, config }).snapshot;
+
+                expect(readLayoutFaults(snapshot, group)).toEqual([]);
+                expect(readNextHops(snapshot, reported).length).toBeGreaterThan(1);
+            }
+
+            expect(countLinks(snapshot)).toBeGreaterThanOrEqual(countLinks(formed) * 0.9);
+        }
+    );
+
+    it('gets its links while a report about another player still counts', () => {
+        const group = createDeadLinkFixtureRoom(15);
+        const formed = computeDeadLinkFixturePlan({ group, reports: [], previous: undefined, config: MESH }).snapshot;
+        const lasting = createDeadLinkFixtureReport(readNextHops(formed, 'peer-4')[0], 'peer-4');
+        const ended = createDeadLinkFixtureReport(readNextHops(formed, 'peer-9')[0], 'peer-9');
+        const during = computeDeadLinkFixturePlan({ group, reports: [lasting, ended], previous: formed, config: MESH }).snapshot;
+
+        const after = computeDeadLinkFixturePlan({
+            group,
+            reports: [lasting],
+            returning: ['peer-9'],
+            previous: during,
+            config: MESH
+        }).snapshot;
+
+        expect(readLayoutFaults(after, group)).toEqual([]);
+        expect(readNextHops(after, 'peer-9').length).toBeGreaterThan(1);
+        expect(readNextHops(after, 'peer-4')).toEqual(readNextHops(during, 'peer-4'));
+        expect(after.version).toBe(during.version + 1);
+    });
+
+    it('keeps its place in a tree, where one link is what a player that joins gets', () => {
+        const group = createDeadLinkFixtureRoom(15);
+        const formed = formRoom(group);
+        const relay = findRelay(formed);
+        const reports = [createDeadLinkFixtureReport(readNextHops(formed, relay)[0], relay)];
+        const during = computeDeadLinkFixturePlan({ group, reports, previous: formed }).snapshot;
+
+        const after = computeDeadLinkFixturePlan({ group, reports: [], returning: [relay], previous: during });
+
+        expect(after.changed).toBe(false);
+        expect(after.snapshot).toEqual(during);
+    });
+
+    it('is the middle of a star again', () => {
+        const group = createDeadLinkFixtureRoom(4);
+        const formed = formRoom(group);
+        const middle = findRelay(formed);
+        const reports = [createDeadLinkFixtureReport(readNextHops(formed, middle)[0], middle)];
+        const during = computeDeadLinkFixturePlan({ group, reports, previous: formed, config: STAR }).snapshot;
+
+        const after = computeDeadLinkFixturePlan({ group, reports: [], returning: [middle], previous: during, config: STAR }).snapshot;
+
+        expect(after.nextHopsBySessionId).toEqual(formed.nextHopsBySessionId);
+    });
+});
+
 describe('every way a room is planned', () => {
     it.each(
         [
@@ -561,4 +632,8 @@ function withLinks(
         ...snapshot,
         nextHopsBySessionId: Object.fromEntries(snapshot.activeSessionIds.map((sessionId) => [sessionId, toNeighbours(sessionId)]))
     };
+}
+
+function countLinks(snapshot: RallarOverlayTopologySnapshot): number {
+    return snapshot.activeSessionIds.reduce((links, sessionId) => links + readNextHops(snapshot, sessionId).length, 0) / 2;
 }

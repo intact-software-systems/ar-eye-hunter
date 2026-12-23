@@ -38,6 +38,20 @@ describe('the layout of a room with a dead-link report', () => {
         expect((await room.readPlanRecords()).at(-1)).toMatchObject({ causes: ['dead-link-end'], change: { kind: 'attach' } });
     });
 
+    it('gives the player of an ended report more than its one link in a mesh', async () => {
+        const room = await createDeadLinkRoomHarness([STAR]);
+        await room.useMesh();
+        await room.report({});
+        await room.runPlanWork();
+        const during = await room.readLayout();
+
+        room.clock.nowEpochMs += 150_000;
+        await room.runPlanWork();
+
+        expect(during.nextHopsBySessionId['bob-session']).toHaveLength(1);
+        expect((await room.readLayout()).nextHopsBySessionId['bob-session'].length).toBeGreaterThan(1);
+    });
+
     it('waits for the end by the clock of the server that plans', async () => {
         const room = await createDeadLinkRoomHarness([STAR]);
         await room.report({});

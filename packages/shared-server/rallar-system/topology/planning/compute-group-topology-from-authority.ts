@@ -24,6 +24,8 @@ export interface TopologyPlanningRequest {
     readonly intent: RtcTopologyPlanningIntent;
     readonly origin: TopologyWorkOrigin;
     readonly reshape: TopologyReshapePermission;
+    /** The players about whom the last dead-link report has ended since the stored layout was planned. */
+    readonly returningSessionIds: readonly string[];
 }
 
 export function computeGroupTopologyFromAuthority(
@@ -54,6 +56,7 @@ export function computeGroupTopologyFromAuthority(
             rttReportingDegreeLimit: authority.rttReportingDegreeLimit
         },
         deadLinkReports: authority.deadLinkReports,
+        returningSessionIds: planning.returningSessionIds,
         plan: {
             group,
             rttMeasurements: filterRtcRttMeasurementsForGroup({

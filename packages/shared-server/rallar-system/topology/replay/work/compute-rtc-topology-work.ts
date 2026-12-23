@@ -3,6 +3,7 @@ import type { StoredTopologyReshapeGate } from '@shared-server/rallar-system/top
 import type { GroupTopologyPlanningAuthority } from '@shared-server/rallar-system/topology/planning/group-topology-planning-authority.ts';
 import { computeRtcTopologyExecutionCommandDigest } from '@shared-server/rallar-system/topology/publication/rtc-topology-publication-repository-contracts.ts';
 import type { RtcTopologyPublication } from '@shared-server/rallar-system/topology/publication/rtc-topology-publication.ts';
+import { readGroupMemberSessionIds } from '@shared/api/group-client-views.ts';
 import { toCanonicalGroupRef, type GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 import type { RtcTopologyPlanRecord } from '@shared/api/topology-plan/rtc-topology-plan-record.ts';
@@ -25,7 +26,10 @@ import {
     computeGroupTopologyFromAuthority,
     validateComputedTopologySnapshot
 } from '../../planning/compute-group-topology-from-authority.ts';
-import { computeDeadLinkReportChange } from '../../planning/dead-link/compute-dead-link-report-change.ts';
+import {
+    computeDeadLinkReportChange,
+    type DeadLinkReportChange
+} from '../../planning/dead-link/compute-dead-link-report-change.ts';
 import type { ReconcileGroupTopologyResult } from '../../planning/group-topology-planning-contracts.ts';
 import {
     type RtcOverlayTopologyMessageFacts
@@ -342,7 +346,19 @@ function computeWorkTopology(
     return computeGroupTopologyFromAuthority(input.read.authority, input.read.mutation.snapshot?.value, {
         intent: toWorkPlanningIntent(work),
         origin: toTopologyWorkOrigin(work),
-        reshape
+        reshape,
+        returningSessionIds: computeWorkDeadLinkReportChange(input).endedSessionIds
+    });
+}
+
+/** What became of the room's dead-link reports since its stored layout was planned. */
+function computeWorkDeadLinkReportChange(
+    { read }: Pick<ComputeRtcTopologyWorkInput, 'read'>
+): DeadLinkReportChange {
+    return computeDeadLinkReportChange({
+        planned: read.storedPlanInputs?.deadLinkReports ?? [],
+        current: read.authority.deadLinkReports,
+        activeSessionIds: readGroupMemberSessionIds(read.authority.group)
     });
 }
 
@@ -596,11 +612,7 @@ function computeAcceptedPlanRecord(input: ComputeAcceptedTopologyMutationInput):
         changeGated: isChangeGatedWork(work) || work.kind === 'reshape-due',
         derivation: planned.derivation,
         heldReshapeReasons: planned.heldReshapeReasons,
-        deadLinks: computeDeadLinkReportChange({
-            planned: input.read.storedPlanInputs?.deadLinkReports ?? [],
-            current: input.planInputs.deadLinkReports,
-            activeSessionIds: planned.snapshot.activeSessionIds
-        }),
+        deadLinks: computeWorkDeadLinkReportChange(input),
         nowEpochMs: input.read.authority.nowEpochMs
     });
 }

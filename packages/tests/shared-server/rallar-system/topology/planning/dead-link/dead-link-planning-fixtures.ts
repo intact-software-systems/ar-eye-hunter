@@ -21,6 +21,8 @@ const NOW_EPOCH_MS = 2_000;
 export interface DeadLinkFixturePlanInput {
     readonly group: GroupSnapshot;
     readonly reports: readonly RtcDeadLinkReport[];
+    /** Players about whom the last report has ended since the previous layout. */
+    readonly returning?: readonly string[];
     readonly previous: RallarOverlayTopologySnapshot | undefined;
     readonly config?: GroupTopologyConfigPatch;
     readonly intent?: RtcTopologyPlanningIntent;
@@ -45,7 +47,8 @@ export function computeDeadLinkFixturePlan(input: DeadLinkFixturePlanInput) {
     return requirePlannedTopology(computeGroupTopologyFromAuthority(authority, input.previous, {
         intent: input.intent ?? 'membership-delta',
         origin: 'automatic',
-        reshape: input.reshape ?? { reshape: 'allowed', wantedReasons: [] }
+        reshape: input.reshape ?? { reshape: 'allowed', wantedReasons: [] },
+        returningSessionIds: input.returning ?? []
     }));
 }
 

@@ -996,7 +996,8 @@ function acceptPathLayout(memberSessionIds: readonly string[]): AcceptedLayout {
     const planned = computeGroupTopologyFromAuthority(authority, undefined, {
         intent: 'full-rebuild',
         origin: 'automatic',
-        reshape: { reshape: 'allowed', wantedReasons: [] }
+        reshape: { reshape: 'allowed', wantedReasons: [] },
+        returningSessionIds: []
     });
     if (planned.action !== 'planned') {
         throw new Error('The accepted layout fixture must plan');
@@ -1013,7 +1014,8 @@ function acceptPlannedLayout(group: GroupSnapshot): AcceptedLayout {
     const planned = computeGroupTopologyFromAuthority(authority, undefined, {
         intent: 'full-rebuild',
         origin: 'automatic',
-        reshape: { reshape: 'allowed', wantedReasons: [] }
+        reshape: { reshape: 'allowed', wantedReasons: [] },
+        returningSessionIds: []
     });
     if (planned.action !== 'planned') {
         throw new Error('The accepted layout fixture must plan');

@@ -191,7 +191,8 @@ export class GroupTopologyPlanningService {
         const computed = computeGroupTopologyFromAuthority(authority, previous, {
             intent: 'full-rebuild',
             origin: 'automatic',
-            reshape: UNGATED_TOPOLOGY_RESHAPE_PERMISSION
+            reshape: UNGATED_TOPOLOGY_RESHAPE_PERMISSION,
+            returningSessionIds: []
         });
         this.validateComputedGroupTopology(computed);
         return {

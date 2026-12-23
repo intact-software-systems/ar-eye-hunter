@@ -1,5 +1,5 @@
 {
-  "description": "A page's report that its own link is dead, against a pinned three-player tree where Carol hangs on one of Alice and Bob; the other one is the reporter. The page gets no answer, so each outcome is read from the report's own AppInbox item. That view shows the keys and the size of a result, not its values: an accepted result carries endsAtEpochMs, and a refused one has the size of the result with exactly the expected reason, which differs in length for each reason. The report of the neighbour is accepted. One of Carol, who is no neighbour, is refused as such. A report that the neighbour's socket sends in the reporter's name leaves no item, which the neighbour's own accepted report sent after it on the same socket proves was not merely late, and the reporter can still make that report itself. With the third id every place of the user in the room is taken, and the fourth report is refused for lack of a place. A copy of the first report changes neither its item nor its result.",
+  "description": "A page's report that its own link is dead, against a pinned three-player tree where Carol hangs on one of Alice and Bob; the other one is the reporter. The page gets no answer, so each outcome is read from the report's own AppInbox item. That view shows the keys and the size of a result, not its values: an accepted result carries endsAtEpochMs, and a refused one has the size of the result with exactly the expected reason, which differs in length for each reason. A report of Carol, who is no neighbour yet, is refused as such. The report of the neighbour is accepted, and the room's layout then has the next version, in which the reported player hangs on Carol alone. The reporter and the reported player are no neighbours in that layout, so every later report is accepted by the layout just before it. A report that the neighbour's socket sends in the reporter's name leaves no item, which the neighbour's own accepted report sent after it on the same socket proves was not merely late, and the reporter can still make that report itself. With the third id every place of the user in the room is taken, and the fourth report is refused for lack of a place. A copy of the first report changes neither its item nor its result. None of these later reports gives another layout. The end of a report, 150 s later, is tested below the API.",
   "variables": {
     "rallarApiBaseUrl": {
       "env": "RALLAR_API_BASE_URL",
@@ -738,7 +738,8 @@
           "backoffMultiplier": 1.2
         },
         "outputs": {
-          "nextHops": "body.snapshot.nextHopsBySessionId"
+          "nextHops": "body.snapshot.nextHopsBySessionId",
+          "layoutVersion": "body.snapshot.version"
         }
       },
       "expect": {
@@ -818,110 +819,16 @@
       }
     },
     {
-      "name": "deriveReportTheNeighbourResource",
+      "name": "deriveVersionWithReport",
       "type": "set",
-      "output": "reportTheNeighbourResource",
+      "output": "versionWithReport",
       "transform": {
-        "jsonStringify": {
-          "groupRef": {
-            "applicationId": "{applicationId}",
-            "workspaceId": "{workspaceId}",
-            "groupId": "{groupId}"
+        "add": [
+          {
+            "path": "outputs.layoutVersion"
           },
-          "reporterSessionId": "{reporter.sessionId}",
-          "reportedSessionId": "{neighbour.sessionId}",
-          "reportId": "dead-link-report-1-{runId}"
-        }
-      }
-    },
-    {
-      "name": "reportTheNeighbour",
-      "type": "ws.send",
-      "connection": "{reporter.connection}",
-      "request": {
-        "send": {
-          "id": {
-            "v": 4,
-            "msgId": "reportTheNeighbour-{runId}",
-            "ts": 0,
-            "senderId": "{reporter.sessionId}",
-            "sessionId": "{reporter.sessionId}",
-            "traceId": "trace-api-v1-rtc-dead-link-report"
-          },
-          "route": {
-            "topicId": "rtc-dead-link",
-            "resourceId": "reportTheNeighbour-{runId}",
-            "contextId": "{groupId}"
-          },
-          "delivery": {
-            "reliability": "best-effort",
-            "ack": "none"
-          },
-          "payload": {
-            "typeId": "rtc-dead-link",
-            "contentType": "application/json",
-            "resource": "{reportTheNeighbourResource}"
-          }
-        }
-      }
-    },
-    {
-      "name": "deriveFirstReportKey",
-      "type": "set",
-      "output": "firstReportKey",
-      "transform": {
-        "appQueueKey": {
-          "topicId": "app-inbox.group-state",
-          "resourceId": "dead-link:reporter={reporter.sessionId}:reported={neighbour.sessionId}:id=dead-link-report-1-{runId}",
-          "contextId": "app={applicationId}:ws={workspaceId}:group={groupId}"
-        }
-      }
-    },
-    {
-      "name": "theReportIsAccepted",
-      "type": "http",
-      "connection": "api",
-      "request": {
-        "method": "POST",
-        "path": "/api/admin/support/explain/queue-item",
-        "headers": {
-          "Authorization": "{adminAuthHeader}",
-          "x-client-id": "{adminClientId}"
-        },
-        "body": {
-          "queueKey": "{firstReportKey}"
-        },
-        "poll": {
-          "maxAttempts": 40,
-          "maxDurationMs": 20000,
-          "backoffMs": 200,
-          "backoffMultiplier": 1.2
-        },
-        "outputs": {
-          "firstReportFacts": "body.facts",
-          "firstReportTimeline": "body.timeline"
-        }
-      },
-      "expect": {
-        "status": 200,
-        "body": {
-          "facts": [
-            {
-              "label": "inbox.status",
-              "value": "COMPLETED"
-            },
-            {
-              "label": "result.payload",
-              "value": {
-                "topLevelKeys": [
-                  "endsAtEpochMs",
-                  "requestId",
-                  "status"
-                ]
-              }
-            }
-          ]
-        }
+          1
+        ]
       }
     },
     {
@@ -1038,6 +945,181 @@
                 "byteLength": "{carolRefusalByteLength}"
               }
             }
+          ]
+        }
+      }
+    },
+    {
+      "name": "deriveReportTheNeighbourResource",
+      "type": "set",
+      "output": "reportTheNeighbourResource",
+      "transform": {
+        "jsonStringify": {
+          "groupRef": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "groupId": "{groupId}"
+          },
+          "reporterSessionId": "{reporter.sessionId}",
+          "reportedSessionId": "{neighbour.sessionId}",
+          "reportId": "dead-link-report-1-{runId}"
+        }
+      }
+    },
+    {
+      "name": "reportTheNeighbour",
+      "type": "ws.send",
+      "connection": "{reporter.connection}",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "reportTheNeighbour-{runId}",
+            "ts": 0,
+            "senderId": "{reporter.sessionId}",
+            "sessionId": "{reporter.sessionId}",
+            "traceId": "trace-api-v1-rtc-dead-link-report"
+          },
+          "route": {
+            "topicId": "rtc-dead-link",
+            "resourceId": "reportTheNeighbour-{runId}",
+            "contextId": "{groupId}"
+          },
+          "delivery": {
+            "reliability": "best-effort",
+            "ack": "none"
+          },
+          "payload": {
+            "typeId": "rtc-dead-link",
+            "contentType": "application/json",
+            "resource": "{reportTheNeighbourResource}"
+          }
+        }
+      }
+    },
+    {
+      "name": "deriveFirstReportKey",
+      "type": "set",
+      "output": "firstReportKey",
+      "transform": {
+        "appQueueKey": {
+          "topicId": "app-inbox.group-state",
+          "resourceId": "dead-link:reporter={reporter.sessionId}:reported={neighbour.sessionId}:id=dead-link-report-1-{runId}",
+          "contextId": "app={applicationId}:ws={workspaceId}:group={groupId}"
+        }
+      }
+    },
+    {
+      "name": "theReportIsAccepted",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/admin/support/explain/queue-item",
+        "headers": {
+          "Authorization": "{adminAuthHeader}",
+          "x-client-id": "{adminClientId}"
+        },
+        "body": {
+          "queueKey": "{firstReportKey}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 20000,
+          "backoffMs": 200,
+          "backoffMultiplier": 1.2
+        },
+        "outputs": {
+          "firstReportFacts": "body.facts",
+          "firstReportTimeline": "body.timeline"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "facts": [
+            {
+              "label": "inbox.status",
+              "value": "COMPLETED"
+            },
+            {
+              "label": "result.payload",
+              "value": {
+                "topLevelKeys": [
+                  "endsAtEpochMs",
+                  "requestId",
+                  "status"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "theReportGivesOneNewLayout",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 20000,
+          "backoffMs": 200,
+          "backoffMultiplier": 1.2
+        },
+        "outputs": {
+          "nextHopsWithReport": "body.snapshot.nextHopsBySessionId"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "groupRef": {
+            "groupId": "{groupId}"
+          },
+          "snapshot": {
+            "state": "active",
+            "activeSessionIds": [
+              "{aliceSessionId}",
+              "{bobSessionId}",
+              "{carolSessionId}"
+            ],
+            "version": "{versionWithReport}"
+          }
+        }
+      }
+    },
+    {
+      "name": "deriveNextHopsOfTheReported",
+      "type": "set",
+      "output": "nextHopsOfTheReported",
+      "transform": {
+        "get": [
+          {
+            "path": "outputs.nextHopsWithReport"
+          },
+          "{neighbour.sessionId}"
+        ]
+      }
+    },
+    {
+      "name": "theReportedPlayerHangsOnCarolAlone",
+      "type": "assert",
+      "actual": {
+        "nextHops": "{nextHopsOfTheReported}"
+      },
+      "expect": {
+        "comparison": "exact",
+        "body": {
+          "nextHops": [
+            "{carolSessionId}"
           ]
         }
       }
@@ -1661,6 +1743,46 @@
         "body": {
           "facts": "{firstReportFacts}",
           "timeline": "{firstReportTimeline}"
+        }
+      }
+    },
+    {
+      "name": "theLaterReportsLeftTheLayoutAlone",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 20000,
+          "backoffMs": 200,
+          "backoffMultiplier": 1.2
+        },
+        "outputs": {
+          "finalLayoutVersion": "body.snapshot.version"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "groupRef": {
+            "groupId": "{groupId}"
+          },
+          "snapshot": {
+            "state": "active",
+            "activeSessionIds": [
+              "{aliceSessionId}",
+              "{bobSessionId}",
+              "{carolSessionId}"
+            ],
+            "version": "{versionWithReport}"
+          }
         }
       }
     }
