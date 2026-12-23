@@ -428,7 +428,7 @@ test('the cached principal group list answers in group-key order, as the scan an
         });
         const service = createCachedGroupStateService({
             durable,
-            cache: { findOrLoadByRef: (ref) => durable.readSnapshot(ref), observe: () => 'inserted', observeCurrent: () => {} },
+            cache: { findOrLoadByRef: (ref) => durable.readSnapshot(ref), observe: () => 'inserted', takeCurrentRead: (_ref, readCurrent) => readCurrent() },
             current: durable,
             principalGroups: createPrincipalGroupList({
                 repository: seeded.repository,

@@ -159,7 +159,10 @@ test('same-tuple authoritative disconnect removes a recipient despite the cached
 
         await runtime.router.route(roomMessage(snapshot));
         assert.deepEqual(runtime.sent.map((send) => send.sessionId), ['session-3']);
-        assert.deepEqual(findGroupStateSnapshotByRef(snapshot.group, runtime.manager), snapshot);
+        assert.deepEqual(
+            findGroupStateSnapshotByRef(snapshot.group, runtime.manager)?.activeSessions.map((session) => session.sessionId),
+            ['session-1', 'session-3']
+        );
         assert.equal(runtime.reads.snapshots, 1);
     }
     finally {

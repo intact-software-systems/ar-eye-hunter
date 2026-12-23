@@ -10,10 +10,7 @@ import type {
 } from '@shared/api/group-types.ts';
 import { ObservableLoanedRepository } from '@shared/cache/observable/observable-loaned-repository.ts';
 import type { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
-import {
-    isGroupSnapshotEndedLeaseRemoval,
-    isGroupSnapshotLivenessAdvance
-} from '@shared/repository/group-state-snapshot-revision.ts';
+import { isGroupSnapshotLivenessVariation } from '@shared/repository/group-state-snapshot-revision.ts';
 import {
     findGroupStateSnapshotByRef,
     fromGroupStateSnapshotRepositoryKey,
@@ -137,27 +134,31 @@ export class GroupStateSnapshotReadThroughCache {
     }
 
     /**
-     * Takes a current read the process made anyway. A heartbeat moves leases without a new causal revision, so nothing
-     * else renews them here, and the snapshot is served only while its leases run (D1243).
+     * Makes a current read and takes what it shows. A heartbeat moves leases without a new causal revision, so nothing
+     * else renews them here, and the snapshot is served only while its leases run (D1243). At the held revision the read
+     * is known to be later only when the held snapshot was not replaced while it ran.
      */
-    public observeCurrent(snapshot: GroupSnapshot): void {
+    public async takeCurrentRead(
+        ref: GroupRef,
+        readCurrent: () => Promise<GroupSnapshot | undefined>
+    ): Promise<GroupSnapshot | undefined> {
         const { manager } = this.options;
-        const held = findGroupStateSnapshotByRef(snapshot.group, manager);
-        if (held === snapshot) {
-            return;
+        const heldAtStart = findGroupStateSnapshotByRef(ref, manager);
+        const read = await readCurrent();
+        const held = findGroupStateSnapshotByRef(ref, manager);
+        if (read === undefined || held === read) {
+            return read;
         }
         if (
             held === undefined ||
-            compareGroupCausalRevision(readGroupCausalRevision(snapshot), readGroupCausalRevision(held)) === 'dominates'
+            compareGroupCausalRevision(readGroupCausalRevision(read), readGroupCausalRevision(held)) === 'dominates'
         ) {
-            observeGroupStateSnapshot(snapshot, manager);
+            observeGroupStateSnapshot(read, manager);
         }
-        else if (
-            isGroupSnapshotLivenessAdvance(held, snapshot) ||
-            isGroupSnapshotEndedLeaseRemoval(held, snapshot, this.now())
-        ) {
-            replaceGroupStateSnapshotIfUnchanged(held, snapshot, manager);
+        else if (held === heldAtStart && isGroupSnapshotLivenessVariation(held, read)) {
+            replaceGroupStateSnapshotIfUnchanged(held, read, manager);
         }
+        return read;
     }
 
     private async loadByRef(ref: GroupRef, forceRefresh = false): Promise<GroupSnapshot | undefined> {

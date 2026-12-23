@@ -89,6 +89,24 @@ describe('the room list of a room in which nothing but heartbeats happens', () =
         expect(room.resolveReceivers()).toEqual(['alice', 'bob']);
     });
 
+    it.each([
+        { lapsed: 'every session', renewedBeforeRead: [], resumed: ['alice', 'bob'] },
+        { lapsed: 'one session', renewedBeforeRead: ['alice'], resumed: ['bob'] }
+    ])('names $lapsed again after a read showed it gone, when only it resumes', async ({ renewedBeforeRead, resumed }) => {
+        const room = createQuietRoom(['alice', 'bob']);
+        room.passTime(LEASE_MS / 2);
+        room.renewLeases(renewedBeforeRead);
+        await room.service.readCurrentSnapshot(room.ref);
+        room.passTime(LEASE_MS / 2 + 1);
+        await room.service.readCurrentSnapshot(room.ref);
+        expect(room.resolveReceivers()).toEqual(renewedBeforeRead);
+        room.renewLeases(resumed);
+
+        await room.service.readCurrentSnapshot(room.ref);
+
+        expect(room.resolveReceivers()).toEqual(['alice', 'bob']);
+    });
+
     it('takes a newer room state that this process was never told of', async () => {
         const room = createQuietRoom(['alice']);
         room.setCurrent(createLeasedRoom(2, ['alice', 'bob'], room.now()));
@@ -130,6 +148,24 @@ describe('a current read that finished late', () => {
         expect(room.resolveReceivers()).toEqual(['alice']);
     });
 
+    it('does not bring back a session whose resumed lease it saw, once a later read no longer showed it', async () => {
+        const room = createQuietRoom(['alice', 'bob']);
+        room.passTime(LEASE_MS / 2);
+        room.renewLeases(['alice']);
+        await room.service.readCurrentSnapshot(room.ref);
+        room.passTime(LEASE_MS / 2 + 1);
+        room.renewLeases(['bob']);
+        const late = room.holdNextCurrentRead();
+        const reading = room.service.readCurrentSnapshot(room.ref);
+        room.setCurrent({ ...room.current(), activeSessions: [room.current().activeSessions[0]!], onlineMemberCount: 1 });
+        await room.service.readCurrentSnapshot(room.ref);
+
+        late.release();
+        await reading;
+
+        expect(room.resolveReceivers()).toEqual(['alice']);
+    });
+
     it('does not name the connection a session has left for a newer one', async () => {
         const room = createQuietRoom(['alice', 'bob']);
         room.passTime(HEARTBEAT_MS);
@@ -143,18 +179,6 @@ describe('a current read that finished late', () => {
         await reading;
 
         expect(room.cache.findByRef(room.ref)).toBe(moved);
-    });
-});
-
-describe('a current read at the held revision in which no lease moved', () => {
-    it('does not drop a session whose held lease is still running', async () => {
-        const room = createQuietRoom(['alice', 'bob']);
-        const held = room.current();
-        room.setCurrent({ ...held, activeSessions: [held.activeSessions[0]!], onlineMemberCount: 1 });
-
-        await room.service.readCurrentSnapshot(room.ref);
-
-        expect(room.resolveReceivers()).toEqual(['alice', 'bob']);
     });
 });
 

@@ -10359,9 +10359,11 @@ Card G, a dead tab's message, asked on its own after the six:
   read, not a write; changeable)."
 - Form:
   - The list takes the current reads a process already makes, for a heartbeat's reply and at the dequeue. It takes one
-    only when it is newer, or when it is the same revision and either a lease moved forward and none back, or the read
-    only lacks sessions whose held lease has ended. Without the last case one ended lease left every member without
-    messages until another lease moved.
+    when it is newer. At the same revision it takes one only when the list was not replaced while the read ran: then the
+    read is known to be the later of the two. So a late read brings nobody back, and a session whose lease ended leaves
+    the list and returns to it with its next heartbeat. Two earlier rules compared leases instead. Under the first, one
+    ended lease could leave every member without messages until another lease moved; under the second, a room whose
+    leases had all ended stayed empty after they resumed.
   - A process that receives another's row makes no such read. When its list has expired it reads the room once, and only
     when a session the row was admitted for has its socket open there. Rows that arrive during the read share it. A read
     that fails or is too late makes the row retry, as any failed remote send does, so a session that already had it on

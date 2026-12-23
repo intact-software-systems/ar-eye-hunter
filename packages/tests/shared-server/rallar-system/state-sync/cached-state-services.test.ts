@@ -26,7 +26,7 @@ describe('cached state services', () => {
             cache: {
                 findOrLoadByRef: rejectUnexpectedCacheAccess,
                 observe: rejectUnexpectedCacheAccess,
-                observeCurrent: rejectUnexpectedCacheAccess
+                takeCurrentRead: rejectUnexpectedAsyncOperation
             },
             current: durable,
             principalGroups: { listSnapshotsForPrincipal: rejectUnexpectedAsyncOperation }
@@ -50,7 +50,13 @@ describe('cached state services', () => {
             cache: {
                 findOrLoadByRef: rejectUnexpectedCacheAccess,
                 observe: rejectUnexpectedCacheAccess,
-                observeCurrent: (snapshot) => void offered.push(snapshot)
+                takeCurrentRead: async (_ref, readCurrent) => {
+                    const read = await readCurrent();
+                    if (read) {
+                        offered.push(read);
+                    }
+                    return read;
+                }
             },
             current: durable,
             principalGroups: { listSnapshotsForPrincipal: rejectUnexpectedAsyncOperation }
@@ -69,7 +75,7 @@ describe('cached state services', () => {
             cache: {
                 findOrLoadByRef: rejectUnexpectedCacheAccess,
                 observe: rejectUnexpectedCacheAccess,
-                observeCurrent: rejectUnexpectedCacheAccess
+                takeCurrentRead: rejectUnexpectedAsyncOperation
             },
             current: durable,
             principalGroups: { listSnapshotsForPrincipal: rejectUnexpectedAsyncOperation }
@@ -94,7 +100,7 @@ describe('cached state services', () => {
                 observe: () => {
                     throw conflict;
                 },
-                observeCurrent: rejectUnexpectedCacheAccess
+                takeCurrentRead: rejectUnexpectedAsyncOperation
             },
             current: durable,
             principalGroups: { listSnapshotsForPrincipal: rejectUnexpectedAsyncOperation }

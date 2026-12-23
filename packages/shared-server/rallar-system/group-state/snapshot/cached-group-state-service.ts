@@ -13,7 +13,10 @@ export type CachedGroupStateServiceCache = Readonly<{
         }>
     ): Promise<GroupSnapshot | undefined>;
     observe(snapshot: GroupSnapshot): StateSnapshotObservation;
-    observeCurrent(snapshot: GroupSnapshot): void;
+    takeCurrentRead(
+        ref: GroupRef,
+        readCurrent: () => Promise<GroupSnapshot | undefined>
+    ): Promise<GroupSnapshot | undefined>;
 }>;
 
 export interface CachedGroupStateServicePrincipalGroups {
@@ -50,13 +53,8 @@ export function createCachedGroupStateService(
         principalGroups: CachedGroupStateServicePrincipalGroups;
     }>
 ): CachedGroupStateService {
-    const readCurrentSnapshot = async (ref: GroupRef): Promise<GroupSnapshot | undefined> => {
-        const snapshot = await options.current.readSnapshot(ref);
-        if (snapshot !== undefined) {
-            options.cache.observeCurrent(snapshot);
-        }
-        return snapshot;
-    };
+    const readCurrentSnapshot = async (ref: GroupRef): Promise<GroupSnapshot | undefined> =>
+        await options.cache.takeCurrentRead(ref, async () => await options.current.readSnapshot(ref));
     return {
         ...options.durable,
         observeSnapshot: (snapshot) =>

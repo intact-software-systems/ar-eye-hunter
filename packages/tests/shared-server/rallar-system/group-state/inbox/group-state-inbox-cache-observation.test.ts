@@ -15,7 +15,7 @@ describe('GroupStateInboxService committed snapshot observation', () => {
                     snapshots.set(toGroupStateSnapshotRepositoryKey(snapshot.group), snapshot);
                     return 'inserted';
                 },
-                observeCurrent: () => {}
+                takeCurrentRead: (_ref, readCurrent) => readCurrent()
             }
         });
 

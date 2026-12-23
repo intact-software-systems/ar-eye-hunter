@@ -106,7 +106,7 @@ function createStrictListService(
     });
     const groups = createCachedGroupStateService({
         durable,
-        cache: { findOrLoadByRef: (ref) => durable.readSnapshot(ref), observe: () => 'inserted', observeCurrent: () => {} },
+        cache: { findOrLoadByRef: (ref) => durable.readSnapshot(ref), observe: () => 'inserted', takeCurrentRead: (_ref, readCurrent) => readCurrent() },
         current,
         principalGroups: createPrincipalGroupList({ repository, currentSnapshots: current, timing: undefined, serviceId: 'strict-group-list-test' })
     });

@@ -109,7 +109,7 @@ describe('GroupStateSnapshotReadThroughCache', () => {
             cache: {
                 findOrLoadByRef: (groupRef, options) => cache.findOrLoadByRef(groupRef, options),
                 observe: (snapshot) => cache.observe(snapshot),
-                observeCurrent: (snapshot) => cache.observeCurrent(snapshot)
+                takeCurrentRead: (ref, readCurrent) => cache.takeCurrentRead(ref, readCurrent)
             },
             current: durable,
             principalGroups: createTestPrincipalGroupList(repository)

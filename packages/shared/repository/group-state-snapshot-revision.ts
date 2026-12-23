@@ -67,37 +67,22 @@ export function isGroupSnapshotCausalRevisionCovered(
 /** A current authoritative acquisition may advance leases without inventing a causal revision. */
 export function isGroupSnapshotSessionLeaseAdvance(current: GroupSnapshot, acquired: GroupSnapshot): boolean {
     return jsonEquals(toLeaseInsensitiveSnapshot(current), toLeaseInsensitiveSnapshot(acquired)) &&
-        compareCommonSessionLeases(current, acquired) === 'advanced';
+        isCommonSessionLeaseAdvance(current, acquired);
 }
 
-/**
- * A later read of the held causal tuple: the same content apart from leases and from sessions the read no longer shows,
- * or shows again, with a lease of a session both show moved forward and none moved back. Without a moved lease nothing
- * orders the two reads, so the held snapshot stays.
- */
+/** One causal tuple and one content, apart from leases and from which sessions' leases had ended at each read. */
+export function isGroupSnapshotLivenessVariation(left: GroupSnapshot, right: GroupSnapshot): boolean {
+    return compareGroupCausalRevision(readGroupCausalRevision(left), readGroupCausalRevision(right)) === 'equal' &&
+        (isTuplePreservingGroupLivenessReduction(left, right) || isTuplePreservingGroupLivenessReduction(right, left));
+}
+
+/** A liveness variation in which a lease of a session both show moved forward and none moved back. */
 export function isGroupSnapshotLivenessAdvance(held: GroupSnapshot, read: GroupSnapshot): boolean {
-    return (isTuplePreservingGroupLivenessReduction(read, held) ||
-        isTuplePreservingGroupLivenessReduction(held, read)) &&
-        compareCommonSessionLeases(held, read) === 'advanced';
+    return isGroupSnapshotLivenessVariation(held, read) && isCommonSessionLeaseAdvance(held, read);
 }
 
-/**
- * A read of the held causal tuple that differs only by sessions whose held lease has ended. No lease moved, so nothing
- * orders the two reads, but an older read cannot bring anyone back this way: it only takes ended sessions away.
- */
-export function isGroupSnapshotEndedLeaseRemoval(held: GroupSnapshot, read: GroupSnapshot, atEpochMs: number): boolean {
-    const readSessionIds = new Set(read.activeSessions.map((session) => session.sessionId));
-    const removed = held.activeSessions.filter((session) => !readSessionIds.has(session.sessionId));
-    return removed.length > 0 && removed.every((session) => session.expiresAtEpochMs <= atEpochMs) &&
-        isTuplePreservingGroupLivenessReduction(read, held) &&
-        compareCommonSessionLeases(held, read) === 'unmoved';
-}
-
-/** The leases of the sessions both snapshots show; `moved-back` when any did, whatever the others did. */
-function compareCommonSessionLeases(
-    current: GroupSnapshot,
-    acquired: GroupSnapshot
-): 'advanced' | 'unmoved' | 'moved-back' {
+/** Of the sessions both snapshots show, no lease moved back and at least one moved forward. */
+function isCommonSessionLeaseAdvance(current: GroupSnapshot, acquired: GroupSnapshot): boolean {
     const previousSessions = new Map(current.activeSessions.map((session) => [session.sessionId, session]));
     let advanced = false;
     for (const next of acquired.activeSessions) {
@@ -109,12 +94,12 @@ function compareCommonSessionLeases(
             next.lastHeartbeatAtEpochMs < previous.lastHeartbeatAtEpochMs ||
             next.expiresAtEpochMs < previous.expiresAtEpochMs
         ) {
-            return 'moved-back';
+            return false;
         }
         advanced ||= next.lastHeartbeatAtEpochMs > previous.lastHeartbeatAtEpochMs ||
             next.expiresAtEpochMs > previous.expiresAtEpochMs;
     }
-    return advanced ? 'advanced' : 'unmoved';
+    return advanced;
 }
 
 /**
