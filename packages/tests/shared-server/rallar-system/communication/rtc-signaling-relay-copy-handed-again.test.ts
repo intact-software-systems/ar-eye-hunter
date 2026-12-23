@@ -297,6 +297,13 @@ describe('the RTC signaling relay whose read or publication fails after its loca
         answer(true);
         await vi.advanceTimersByTimeAsync(WORKER_TURN_MS);
         expect(otherReceiver.sent).toEqual(written ? [JSON.stringify(other)] : []);
+        // The worker is free again: a signal admitted now is written, so one still unwritten was dropped, not held.
+        const later = createRtcSignalingMessage('offer-3', { toId: 'other-receiver' });
+        expect((await fixture.service.acceptIncomingMessage(later, 'sender')).right?.kind).toBe('admitted');
+        await vi.advanceTimersByTimeAsync(WORKER_TURN_MS);
+        expect(otherReceiver.sent).toEqual([...(written ? [other] : []), later].map((signal) => JSON.stringify(signal)));
+        // The earlier signal's socket took one frame, however often its copy was handed while the read was unanswered.
+        expect(earlierReceiver.sent).toEqual([JSON.stringify(earlier)]);
     });
 
     it('still writes a second signal to a socket that took an earlier one', async () => {
