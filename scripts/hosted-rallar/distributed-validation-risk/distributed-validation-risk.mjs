@@ -218,6 +218,8 @@ function isRealtimeRoutingTopologyPath(changedPath) {
             'packages/shared-web/browser/api/subscribe-view-invalidations.ts',
             'packages/shared-server/rallar-system/queue-pubsub',
             'packages/shared-server/rallar-system/websocket/outbox',
+            'packages/shared-server/rallar-system/websocket/router',
+            'packages/shared-server/rallar-system/websocket/targets',
             'packages/shared-server/rallar-system/view-watch',
             'packages/shared-server/rallar-system/topology',
             'packages/shared-server/postgres/rtc-topology',
@@ -235,9 +237,7 @@ function isRealtimeRoutingTopologyPath(changedPath) {
         matchesFileWithin(changedPath, 'packages/shared-server/rallar-system', [
             'rtc',
             'topology',
-            'state-sync-routing',
-            'websocket/router',
-            'websocket/targets'
+            'state-sync-routing'
         ]) ||
         matchesFileWithin(changedPath, 'apps/api-v1/src', [
             'rtc-topology',
