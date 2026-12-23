@@ -487,7 +487,7 @@ test('a silent backup pauses confirmed play and resumes without replaying contro
     }
 });
 
-for (const fault of ['silent network loss', 'browser suspension'] as const) {
+for (const fault of ['silent network loss', 'a lost last confirmation', 'browser suspension'] as const) {
     test(`a host returning from ${fault} preserves a shared interrupted outcome`, async ({ browser }) => {
         test.setTimeout(70000);
         const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
@@ -495,10 +495,12 @@ for (const fault of ['silent network loss', 'browser suspension'] as const) {
         const [alice, bob] = pages;
         const traffic: string[] = [];
         let blackhole = false;
+        let cutAtConfirmation = false;
         let discarded = 0;
         await contexts[0].routeWebSocket(/\/api\/ws\//, (socket) => {
             const server = socket.connectToServer();
             socket.onMessage((message) => {
+                blackhole ||= cutAtConfirmation && decodeMatchWire(message)?.action.kind === 'commit';
                 if (blackhole) {
                     discarded += 1;
                     return;
@@ -522,7 +524,8 @@ for (const fault of ['silent network loss', 'browser suspension'] as const) {
                 await lifecycle.send('Debugger.pause');
             }
             else {
-                blackhole = true;
+                cutAtConfirmation = fault === 'a lost last confirmation';
+                blackhole = !cutAtConfirmation;
                 await expect.poll(() => discarded).toBeGreaterThan(0);
             }
             await expect(bob.locator('#round-status')).toContainText('Waiting for confirmed match state', {
@@ -535,6 +538,13 @@ for (const fault of ['silent network loss', 'browser suspension'] as const) {
             });
             await expect(bob.locator('#round-score')).toHaveText(confirmedScore!);
             await expect(bob.locator('#online-game')).toHaveAttribute('data-tick', String(confirmedTick));
+            if (cutAtConfirmation) {
+                const lastTick = Number(await alice.locator('#online-game').getAttribute('data-tick'));
+                expect(lastTick, 'the host must have confirmed more than the other player').toBeGreaterThan(
+                    confirmedTick
+                );
+            }
+            cutAtConfirmation = false;
             blackhole = false;
             if (fault === 'browser suspension') {
                 await lifecycle.send('Debugger.resume');
@@ -547,6 +557,7 @@ for (const fault of ['silent network loss', 'browser suspension'] as const) {
                 await expect(page.locator('#online-game')).toHaveAttribute('data-phase', 'interrupted', {
                     timeout: 12000
                 });
+                await expect(page.locator('#online-game')).toHaveAttribute('data-tick', String(confirmedTick));
             }
             await expect(alice.getByRole('button', { name: 'New round', exact: true })).toBeHidden();
             await expect(bob.getByRole('button', { name: 'New round', exact: true })).toBeEnabled();

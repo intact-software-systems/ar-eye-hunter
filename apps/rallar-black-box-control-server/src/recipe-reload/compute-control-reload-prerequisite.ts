@@ -14,6 +14,7 @@ import {
 import {
     isControlRecipeReloadResult,
     toReloadCompletion,
+    toStoppedReloadCompletion,
     type ControlRecipeReloadRead,
     type ControlRecipeReloadStep
 } from './control-recipe-reload-evidence.ts';
@@ -44,11 +45,7 @@ export function computeControlReloadPrerequisite(
     for (const root of roots) {
         const result = read.run.results.get(root.envelope.commandId);
         if (result && !result.ok) {
-            return toReloadCompletion(
-                read,
-                result.result?.status === 'cancelled' ? 'cancelled' : 'failed',
-                'RALLAR_BLACK_BOX_RECIPE_FAILED'
-            );
+            return toStoppedReloadCompletion(read, result);
         }
     }
     if (!isControlRecipeReloadRoot(receiver.envelope) || !isControlRecipeReloadRoot(sender.envelope)) {
@@ -134,9 +131,5 @@ function computePrerequisiteResult(
     }
     return result.ok
         ? undefined
-        : toReloadCompletion(
-            read,
-            result.result?.status === 'cancelled' ? 'cancelled' : 'failed',
-            'RALLAR_BLACK_BOX_RECIPE_FAILED'
-        );
+        : toStoppedReloadCompletion(read, result);
 }

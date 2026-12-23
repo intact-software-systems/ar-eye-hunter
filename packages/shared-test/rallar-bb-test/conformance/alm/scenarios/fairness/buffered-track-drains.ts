@@ -61,16 +61,19 @@ const NONZERO_LEADING_DIGITS = 9;
 /**
  * D190: seq 2 arrives after the buffered sends of one ordering key, and the receiver delivers them all: seq 3 to 66 on
  * both carriers. The sender's head only moves forward, so the sends leave in order and the transport reorders them: seq
- * 1 opens the receiver's track, seq 2 is held by its message id, the later sends are held by the type while they are
- * sent, at the runner's pace, and leave together, then seq 2 is released. A browser session gives a gap up 7 to 10.5 s
+ * 1 opens the receiver's track, seq 2 is held by its message id, the later sends leave, then seq 2 is released. Over
+ * `ws` they leave as they are sent, each a pause after the last, a pace below the server's send rate. Over `rtc` they are held
+ * by the type while they are sent, at the runner's pace, and leave together: a browser session gives a gap up 7 to 10.5 s
  * after it opens, so the gap must not open while the sends are paced out: it opens at the release of the later sends
  * and closes one fault command later. A receiver with no position enters a recorded track at its first copy, so seq 1
  * goes first: an entry at seq 3 would leave seq 2 below it. The sends ask for no receipt: the receiver cannot
  * acknowledge the later sends before seq 2 arrives, so a receipted send would wait out its ACK retries one after the
  * other. They are bare, without an admission observation each, and paced. Over `rtc` the receiver is the hop that
  * buffered them, so one of its inbound batches states a buffered release it ran by hand-on. The cell runs over both
- * carriers: over `ws` the server NACKs the gap at each later frame's arrival, and every report of the held seq 2 is the
- * same gap, so the sender's one retransmit is charged once and the hold's release delivers it (D573). Over `ws` the
+ * carriers: over `ws` the server NACKs the gap at each later frame's arrival, and those reports of the held seq 2 are
+ * one repair attempt (D573). The gap stands while the sends are paced, so the server asks again, up to its fourth and
+ * last request, each a new attempt: the default budget of 4 covers them, with none to spare, and the hold's release
+ * delivers seq 2. Over `ws` the
  * server is the hop that buffers the track and releases it when seq 2 arrives, so the receiver reads the arrivals and
  * the promotion observation is the RTC receiver's.
  */
@@ -118,7 +121,7 @@ function toBufferedSends(sender: AlmConformanceStepInput): readonly RallarBlackB
         { ...toTrackSend(sender, 1), ttlMs },
         ...toSentCommands({ ...sender, index: 1 }),
         ...toHeldSendCommands({ ...sender, index: HELD_SEQ }, [{ ...toTrackSend(sender, HELD_SEQ), ttlMs }]),
-        ...toHeldFaultCommands(sender, 'hold-buffered', 'until-cleared'),
+        ...toBufferedHoldCommands(sender),
         {
             kind: 'loop',
             commandId: toCommandId(sender, 'buffered-sends'),
@@ -133,8 +136,23 @@ function toBufferedSends(sender: AlmConformanceStepInput): readonly RallarBlackB
     ];
 }
 
+/** The hold of the buffered sends while they are paced out. */
+function toBufferedHoldCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
+    return isBurstHeld(sender) ? toHeldFaultCommands(sender, 'hold-buffered', 'until-cleared') : [];
+}
+
 /**
- * The buffered sends leave together once they are all sent, and seq 2 right after them, and its admission is observed:
+ * Over `rtc` alone: its receiver gives the gap up, so the gap must not open while the sends are paced out. Over `ws`
+ * the server buffers them as they come, and released together they would pass its send rate, a burst of 40: a refused
+ * send without a receipt comes back only when a later sequence shows its gap, which the last one never gets (run
+ * 51271651884 lost seq 66 so).
+ */
+function isBurstHeld(sender: AlmConformanceStepInput): boolean {
+    return sender.input.carrier === 'rtc';
+}
+
+/**
+ * Over `rtc` the buffered sends leave together once they are all sent, then seq 2 leaves, and its admission is observed:
  * the receiver's gap is open from seq 3's arrival until seq 2's, one fault command later. The cell assumes that gap
  * closes before a browser session's 7 to 10.5 s wait (ruled 2026-12-17) runs out; that is a premise, not a promise.
  * Over `rtc` a sender that resends the held backlog out of sequence order breaks it; its lane ledger entry names that
@@ -142,7 +160,7 @@ function toBufferedSends(sender: AlmConformanceStepInput): readonly RallarBlackB
  */
 function toReleaseCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     return [
-        ...toHeldFaultCommands(sender, 'release-buffered', 0),
+        ...(isBurstHeld(sender) ? toHeldFaultCommands(sender, 'release-buffered', 0) : []),
         ...toHeldMessageFaultCommands({ ...sender, index: HELD_SEQ }, `release-message-${HELD_SEQ}`, 0),
         ...toAdmissionCommands({ ...sender, index: HELD_SEQ })
     ];
@@ -164,7 +182,7 @@ function computeBufferedTrackTtlMs(sender: AlmConformanceStepInput): number {
         ...toReleasedCueCommands(sender)
     ], BUFFERED_TRACK_LIFETIME);
     const holdBufferedMs = computeCommandsTimeoutMs(
-        toHeldFaultCommands(sender, 'hold-buffered', 'until-cleared'),
+        toBufferedHoldCommands(sender),
         BUFFERED_TRACK_LIFETIME
     );
     return heldBlockMs + holdBufferedMs + BUFFERED_SENDS_BUDGET_MS + afterLoopMs +
