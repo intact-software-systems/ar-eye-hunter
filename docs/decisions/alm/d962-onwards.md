@@ -8087,3 +8087,36 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared-test/black-box-runner/cluster-proofs/api-v1-auth-logout-cluster-proof.mts`.
 - Source: the maintainer, 2026-12-22, by four question cards of the coordinating session, relayed
   by it; #1234. The id was given by the coordinating session.
+
+### D1171
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1158 (the same for AR Eye Hunter), D1165 (the way back the platform offers).
+- Question: as the coordinating session put it on a question card: "Relic Hunters has the same fault as
+  AR Eye Hunter: a player who switches to another browser tab for a moment loses their expedition,
+  with no message. Should it be fixed the same way?"
+- Options, word for word, in the order shown:
+  - "Rejoin automatically (Recommended)": "Own small pull request after AR Eye Hunter's is merged,
+    using the same shared part. It also tests when the room's leader switches away. A notice with a
+    button only for a real takeover or a failed return."
+  - "Show a message with a button": "The player is told and rejoins by hand; nothing automatic."
+  - "Not now": "Backlog. Switching tabs keeps losing the expedition."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Rejoin automatically
+  (Recommended)".
+- Worded by the implementing session, not said by the maintainer: a Keeper who returns is still
+  Keeper unless another hunter took over meanwhile; then they return as a hunter. A leave that was
+  running when the page was hidden stays a leave. While the page is disconnected its scene draws no
+  frames: a software-rendered frame held the thread for about 250 ms, so every clock request of
+  the reconnect exceeded the 500 ms it is allowed, and none of the attempts seen succeeded.
+- The coordinating session added a second fault to the same pull request: a room link opened while a
+  leave is still finishing was dropped. The entry now waits for the leave.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `apps/relic-hunters-v1/src/game/relic-hunters-runtime.ts`,
+  `apps/relic-hunters-v1/src/game/scene/neon/relic-scene-lifecycle.ts`,
+  `packages/shared-react/disconnection/tab-disconnection-notice.tsx`,
+  `apps/relic-hunters-v1/tests/relic-tab-return.test.ts`,
+  `apps/relic-hunters-v1/tests/relic-room-entry-recovery.test.ts`,
+  `tests/playwright/relic-hunters/full-stack-continuity.spec.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it.
