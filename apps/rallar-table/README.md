@@ -11,6 +11,11 @@ Star a game to pin it. **Play again** remembers up to three games after a move a
 setup for confirmation. Favorites, recent choices and saved opponents stay on this browser.
 Anonymous and signed-in libraries are separate. Clearing recent games keeps your favorites.
 
+In Shogi, play Sente or Gote. Switch between Latin and Japanese labels with **Kanji**.
+Select a captured piece from your hand to see legal drops. A promotion choice stays local
+until you decide. The game uses [FESA rules](https://fesashogi.eu/rules/) with automatic
+repetition adjudication and validated entering-king declarations.
+
 In Hex, Red connects top to bottom and Blue connects left to right. On the second move,
 Blue can swap the opening stone across the diagonal. Zoom in to inspect a cell or use
 the arrow keys to move and Space to place a stone.

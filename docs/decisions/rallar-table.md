@@ -25,6 +25,7 @@
 | [RT21](#rt21) | Transfer the organizer role independently of play           | In force |
 | [RT22](#rt22) | Verify the evening game before switching court credentials  | In force |
 | [RT23](#rt23) | Swap the Hex opening while keeping Rallar seats fixed       | In force |
+| [RT24](#rt24) | Keep Shogi drops and promotion in one accepted action       | In force |
 
 ### RT1
 
@@ -385,3 +386,18 @@
   the bounded list distinguishes a swapped opening from an illegal first blue move after recovery.
 - Code and tests: `apps/rallar-table/src/hex`, `apps/rallar-table/tests/hex`, `apps/rallar-table/browser/hex.spec.ts`
 - Source: [Advanced classics, Hex rules](https://github.com/intact-software-systems/ar-eye-hunter/blob/59b14c729/plans/active/rallar-table-advanced-classics.md#hex-rules-and-interaction)
+
+### RT24
+
+- Date: 2026-12-23
+- Status: In force
+- Question: What does a Shogi player send when choosing a promotion or dropping a piece?
+- Options: Publish each selection, or submit one complete move in USI notation.
+- Decision: Only the completed action advances the match. Use MIT-licensed tsshogi for legal moves
+  and verify canonical notation and allowed drop types in Table. Replay the accepted history to
+  check recovered hands, side and repetition. Fourfold repetition draws automatically unless
+  a continuous checker loses. Only a valid entering-king declaration is offered.
+- Reason: Both players can cancel a preview without changing the board. The library parser accepts
+  trailing text and king drops, so parsing alone cannot authorize a turn.
+- Code and tests: `apps/rallar-table/src/shogi`, `apps/rallar-table/tests/shogi`, `apps/rallar-table/browser/shogi.spec.ts`
+- Source: [FESA rules, articles 3 and 5](https://fesashogi.eu/rules/)

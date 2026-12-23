@@ -8,7 +8,8 @@ import {
     hnefataflGame,
     mancalaGame,
     morrisGame,
-    reversiGame
+    reversiGame,
+    shogiGame
 } from './games.ts';
 import { battleshipGame, chineseCheckersGame, dominoesGame, goGame, ludoGame } from './party/games.ts';
 
@@ -156,6 +157,16 @@ export const catalogue = [{
     help: lazy(async () => ({ default: (await import('./hex/hex-game.tsx')).HexHelp })),
     load: lazy(async () => ({ default: (await import('./hex/hex-game.tsx')).HexGame })),
     friend: lazy(async () => ({ default: (await import('./hex/friend-match.tsx')).FriendMatch }))
+}, {
+    ...shogiGame,
+    name: 'Shogi',
+    image: '/shogi.webp',
+    category: 'Strategy',
+    duration: '9×9 board',
+    objective: 'Capture, promote and drop pieces to trap the king.',
+    help: lazy(async () => ({ default: (await import('./shogi/shogi-game.tsx')).ShogiHelp })),
+    load: lazy(async () => ({ default: (await import('./shogi/shogi-game.tsx')).ShogiGame })),
+    friend: lazy(async () => ({ default: (await import('./shogi/friend-match.tsx')).FriendMatch }))
 }];
 
 export function playerCounts(game: typeof catalogue[number]): readonly number[] {
