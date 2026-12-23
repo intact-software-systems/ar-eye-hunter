@@ -21,7 +21,10 @@ export interface RelicSceneProps {
     readonly primedAction: RelicActionInput | undefined;
     readonly focusRoomId: string | undefined;
     readonly rtcReady: boolean;
+    /** Without its connection the scene draws no more frames; what it shows is what the page last knew. */
+    readonly connected: boolean;
     readonly inputEnabled: boolean;
+    readonly pickupEnabled: boolean;
     readonly reviewDirector: boolean;
     onSelectRoom(roomId: string): void;
     onPrimeAction(action: RelicActionInput): void;
@@ -31,6 +34,7 @@ export interface RelicSceneProps {
 
 interface ScenePickupPromptProps {
     readonly prompt: RelicPickupPrompt | undefined;
+    readonly enabled: boolean;
     onPickup(relicId: string): void;
 }
 
@@ -98,12 +102,16 @@ export function RelicScene(props: RelicSceneProps) {
                 prompt={interactive ? scene.prompt : undefined}
                 onPrimeAction={props.onPrimeAction}
             />
-            <ScenePickupPrompt prompt={interactive ? scene.pickupPrompt : undefined} onPickup={props.onPickupRelic} />
+            <ScenePickupPrompt
+                prompt={interactive ? scene.pickupPrompt : undefined}
+                enabled={props.pickupEnabled}
+                onPickup={props.onPickupRelic}
+            />
         </>
     );
 }
 
-function ScenePickupPrompt({ prompt, onPickup }: ScenePickupPromptProps) {
+function ScenePickupPrompt({ prompt, enabled, onPickup }: ScenePickupPromptProps) {
     if (!prompt) {
         return null;
     }
@@ -112,7 +120,7 @@ function ScenePickupPrompt({ prompt, onPickup }: ScenePickupPromptProps) {
             <span>E Pick Up</span>
             <strong>{prompt.name}</strong>
             <small>{prompt.value} pts. Asset Management is already disappointed.</small>
-            <button type="button" onClick={() => onPickup(prompt.relicId)}>Pick Up</button>
+            <button type="button" disabled={!enabled} onClick={() => onPickup(prompt.relicId)}>Pick Up</button>
         </div>
     );
 }

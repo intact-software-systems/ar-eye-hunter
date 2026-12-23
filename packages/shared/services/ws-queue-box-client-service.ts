@@ -91,19 +91,33 @@ import { acceptWsQueueBoxClientControlMessage } from './ws-queue-box-client/ws-q
 export const AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES = 256 * 1024;
 
 export const DEFAULT_WS_QUEUE_BOX_CLIENT_RECONNECT_OPTIONS: WsQueueBoxClientService.ReconnectOptions = {
-    maxAttempts: 12,
+    maxAttempts: 55,
     connectTimeoutMsecs: 10_000,
     retryIntervalMsecs: 500,
     maxRetryIntervalMsecs: 20_000,
+    maxUnansweredRetryIntervalMsecs: 2_500,
+    maxElapsedMsecs: 250_000,
+    // Clients that lost the same server come back spread out.
+    unansweredRetryJitterRatio: 0.5,
+    isUnanswered: () => false,
     canReconnect: () => true
 };
 
 export namespace WsQueueBoxClientService {
     export interface ReconnectOptions {
+        /** Reconnecting stops at this many tries or at `maxElapsedMsecs`, whichever comes first. */
         readonly maxAttempts: number;
+        readonly maxElapsedMsecs: number;
         readonly connectTimeoutMsecs: number;
         readonly retryIntervalMsecs: number;
+        /** The longest wait after a try the server answered, or that hung until its timeout. */
         readonly maxRetryIntervalMsecs: number;
+        /** The wait after a try `isUnanswered` names stops growing here, before its spread: such a try cost no server. */
+        readonly maxUnansweredRetryIntervalMsecs: number;
+        /** The share of each such wait, from 0 to 1, that is added or taken away at random. */
+        readonly unansweredRetryJitterRatio: number;
+        /** Whether a failed try ended at once without any answer, as with no network or no server there. */
+        readonly isUnanswered: (error: Error) => boolean;
         readonly canReconnect: () => boolean;
     }
 

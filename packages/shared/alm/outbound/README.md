@@ -1855,8 +1855,12 @@ readiness-ordered scan is a later slice. The inbound owner's window is always op
 every batch whose page observed a reservation.
 
 One work batch releases every claim it collected in a single queue write, with a disposition
-per entry; `releaseDurationMs` measures exactly that one write, run once at the batch's end
-inside a `finally` so a throwing selection or claim cannot strand a reservation. A lost
+per entry, run once at the batch's end inside a `finally` so a throwing selection or claim
+cannot strand a reservation. One case writes earlier (D1138): a finished claim that a renewal
+would let lapse, past its 60 s hold ceiling or refused for its row's end, is released by that
+renewal, those past the ceiling in one write and those refused in one more, and the batch's end
+does not write it again. `releaseDurationMs` measures the batch-end write and those earlier writes with the row
+reads before them, so it can overlap `runDurationMs`. A lost
 reservation inside that batch drops the affected entry and retries the rest as one write; a
 queue write conflict degrades the batch once to releasing each entry serially. A retained claim
 is different: it releases on its own settlement, independently of any batch, one claim at a
