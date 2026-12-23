@@ -244,9 +244,30 @@ principal.
 When configured with the durable mutation ingress, the bridge enqueues an
 accepted update through `AppCrdtInboxService`; the committed mutation produces
 the append response and permitted fanout as final outbox work. A rejected update
-is not fanned out. It is answered as rejected, except when authentication or
-authorization refused it: then the page gets no answer, and the update stays
-pending there. `PSqlCrdtLogRepository` is the bridge's read-only source for
+is not fanned out. It is answered as rejected, to the sending session only.
+
+An edit its sender may not make is answered `authorization-denied`. The answer
+is the same whether or not the room or the document exists, and carries no fact
+of either. The page lists the edit in `failedPendingUpdates()` as retryable and
+keeps it pending, so a later `sync()` sends it again. Three refusals have no such answer: one whose sender has no current
+session, one from a page connected in another application or workspace than the
+document's, and a room edit the room authorizer refuses before the bridge
+(a non-member, a removed member, a spectator), which gets a delivery refusal
+that the document does not list.
+
+An edit names the account that sends it, or nobody: another name in `actorId`,
+or in the `actorId` of its undo or redo, is refused for good as
+`invalid-update`. A document opened with `actorId` therefore passes the signed-in
+client id. Without one, an undo or redo names the signed-in client id, and the
+page's replica id while nobody is signed in; the server refuses the latter if it
+is sent after a sign-in, like one an earlier page version left pending. The
+server does not compare the edit's `sessionId` and `replicaId` with the sender;
+it stores the authenticated session beside each edit.
+
+The server checks none of this for an update that one page sends another over
+RTC: the receiving page applies it with the names it carries, and the server
+refuses it only when it arrives there. An undo or redo name inside an encrypted
+payload is not visible to the server. `PSqlCrdtLogRepository` is the bridge's read-only source for
 durable catch-up from snapshots plus append-log pages rather than peer state.
 
 ## Durable Log
