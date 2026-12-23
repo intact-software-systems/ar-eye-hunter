@@ -4,6 +4,7 @@ import type { PersistedAuthSession } from '@shared-server/rallar-system/auth/per
 import type { PersistedWebSocketTicket } from '@shared-server/rallar-system/auth/persistence/persisted-auth-ticket.ts';
 import type { PresentedWsTicket } from '@shared-server/rallar-system/auth/ws-ticket/auth-ws-ticket-consumption.ts';
 import { type RegisterAuthorisedWsClientInput } from '@shared-server/rallar-system/client-state/client-state-service-contracts.ts';
+import type { WsSessionHolderRecord } from '@shared-server/rallar-system/client-state/connection-holder/ws-session-holder-reader.ts';
 import type {
     AppClientInboxService
 } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-service.ts';
@@ -58,7 +59,7 @@ export interface RegisterWsRoutesInput {
     readonly sessionRoutes: Pick<
         SessionRouteHandover,
         | 'getConnectStartMs'
-        | 'readPredecessorHolderIds'
+        | 'readPredecessors'
         | 'registerConnect'
         | 'publishClaim'
         | 'closeGeneration'
@@ -277,8 +278,8 @@ async function registerAuthorisedWebSocket(
     const { connect, generationVersion } = registering;
     const refuse = async (reason: string) =>
         await writeClosedGenerationResponse(context, input, { connect, generationVersion, reason });
-    const predecessorHolderIds = await readPredecessorHolderIds(input, connect.expected.id, generationVersion);
-    if (predecessorHolderIds === undefined) {
+    const predecessors = await readPredecessors(input, connect.expected.id, generationVersion);
+    if (predecessors === undefined) {
         return await refuse('websocket-predecessors-unread');
     }
     if (!input.socketServer.isAcceptingConnections) {
@@ -288,7 +289,7 @@ async function registerAuthorisedWebSocket(
         sessionId: connect.expected.id,
         generationId: connect.generation.generationId,
         generationVersion,
-        predecessorHolderIds,
+        predecessors,
         startedAtMs: connect.startedAtMs
     });
     if (registered.status === 'lease-lapsed') {
@@ -309,13 +310,13 @@ async function registerAuthorisedWebSocket(
 }
 
 /** Undefined when the read failed: the connection could not tell which processes may still serve an older one. */
-async function readPredecessorHolderIds(
+async function readPredecessors(
     input: RegisterWsRoutesInput,
     sessionId: string,
     generationVersion: number
-): Promise<readonly string[] | undefined> {
+): Promise<readonly WsSessionHolderRecord[] | undefined> {
     try {
-        return await input.sessionRoutes.readPredecessorHolderIds(sessionId, generationVersion);
+        return await input.sessionRoutes.readPredecessors(sessionId, generationVersion);
     }
     catch (error) {
         console.error('WebSocket predecessor holders could not be read after the connect committed', error);

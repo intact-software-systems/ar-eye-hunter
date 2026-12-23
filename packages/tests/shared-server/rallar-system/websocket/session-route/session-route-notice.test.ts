@@ -9,6 +9,7 @@ const CLAIM = {
     kind: 'session-route-claim',
     sessionId: 'session-1',
     generationVersion: 8,
+    isOpen: true,
     awaitedHolderIds: ['p1', 'p2']
 } as const;
 const RELEASE = {
@@ -37,6 +38,15 @@ describe('session route notices', () => {
         for (const notice of [CLAIM, RELEASE]) {
             expect(decodeSessionRouteNotice({ ...notice, version: 1, channel: 'c', ...change }, 'c')).toBeUndefined();
         }
+    });
+
+    it('carries whether the claiming connection is open, and refuses a claim that does not say', () => {
+        const { isOpen: _isOpen, ...unstated } = CLAIM;
+        const wire = { version: 1, channel: 'c' };
+
+        expect(decodeSessionRouteNotice({ ...CLAIM, ...wire, isOpen: false }, 'c')).toMatchObject({ isOpen: false });
+        expect(decodeSessionRouteNotice({ ...unstated, ...wire }, 'c')).toBeUndefined();
+        expect(decodeSessionRouteNotice({ ...CLAIM, ...wire, isOpen: 'true' }, 'c')).toBeUndefined();
     });
 
     it.each([

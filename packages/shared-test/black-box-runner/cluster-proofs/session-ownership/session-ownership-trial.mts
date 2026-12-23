@@ -8,6 +8,7 @@ import { SessionOwnershipProcessFaults } from './session-ownership-process-fault
 import type { SessionOwnershipProofPostgres } from './session-ownership-proof-postgres.mts';
 import { SESSION_OWNERSHIP_PROCESSES, SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
 import { SessionOwnershipSignalBatch } from './session-ownership-signal-batch.mts';
+import type { SessionRouteClaimLog } from './session-route-claim-log.mts';
 import { pauseFor, waitForOutcome } from './wait-for-outcome.mts';
 
 const SIGNALS_PER_BATCH = 5;
@@ -24,6 +25,7 @@ export namespace SessionOwnershipTrial {
     export interface Input extends SessionOwnershipProcessFaults.Input {
         readonly api: ApiV1RtcTopologyProofApi;
         readonly database: SessionOwnershipProofPostgres;
+        readonly claims: SessionRouteClaimLog;
         /** How long after a process last renewed its lease the others have provably counted it lost. */
         readonly holderLossBoundMs: number;
     }
@@ -102,6 +104,10 @@ export class SessionOwnershipTrial {
 
     get database(): SessionOwnershipProofPostgres {
         return this.#input.database;
+    }
+
+    get claims(): SessionRouteClaimLog {
+        return this.#input.claims;
     }
 
     get holderLossBoundMs(): number {

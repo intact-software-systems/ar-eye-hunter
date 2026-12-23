@@ -1467,13 +1467,6 @@ and it has no status list.
   would not remove the need for the capture's `released` answer, since a
   publisher can still lapse, be released or be retired between a discovery and
   its capture.
-- One session's older socket on another API instance. When a newer connection of
-  the session commits on one instance, nothing closes an older socket the
-  session has on another, and it still receives messages addressed to the
-  principal: 2 of 2 runs, measured 2026-12-22 on two instances with PostgreSQL,
-  not published. The later fix: the instance holding the older socket closes it
-  when the newer connect commits. Not urgent, frequency not measured (D1137,
-  #1224).
 - A logout does not end a session connected over HTTP (D1193, #1224). It stays
   active, in its rooms too, until it expires, 24 h by default; it keeps no
   access. The fix is one for all three forms of the HTTP connect. Logout knows

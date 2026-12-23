@@ -7,7 +7,7 @@ import type {
     RtcTopologyReplayStreamRetirementResult
 } from '../consumer/rtc-topology-replay-contracts.ts';
 import { RTC_TOPOLOGY_REPLAY_COMPACTION_PAGE_SIZE } from '../consumer/rtc-topology-replay-policy.ts';
-import { toLiveHoldingRowPredicate } from './read-rtc-topology-delivery-streams-with-holding-rows.ts';
+import { toLiveHoldingRowPredicate } from './read-rtc-topology-stream-holding-rows.ts';
 
 export async function retireExpiredRtcTopologyReplayConsumerCursors(
     sql: PSqlSql,

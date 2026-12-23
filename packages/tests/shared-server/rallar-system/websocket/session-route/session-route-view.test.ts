@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { WsSessionHolderRecord } from '@shared-server/rallar-system/client-state/connection-holder/ws-session-holder-reader.ts';
 import {
     SESSION_ROUTE_RETENTION_MS,
     SessionRouteView
@@ -16,23 +17,28 @@ function createView(holderId: string, clock: TestClock = { nowMs: 1_000 }): Sess
     return new SessionRouteView({ holderId, nowMs: () => clock.nowMs, isOwnLeaseValid: () => clock.isLeaseValid ?? true });
 }
 
+/** The record of one older connection each holder has, under a key named after the holder. */
+function toRecord(holderId: string, recordKey = `${holderId}-record`): WsSessionHolderRecord {
+    return { holderId, recordKey };
+}
+
 /** Connects generation `g<version>`, begun at the clock's first instant. */
 function connect(
     view: SessionRouteView,
     generationVersion: number,
-    predecessorHolderIds: readonly string[] = []
+    holderIds: readonly string[] = []
 ): SessionRouteView.ConnectResult {
     return view.registerConnect({
         sessionId: SESSION,
         generationId: `g${generationVersion}`,
         generationVersion,
-        predecessorHolderIds,
+        predecessors: holderIds.map((holderId) => toRecord(holderId)),
         startedAtMs: 1_000
     });
 }
 
-function toClaim(generationVersion: number, awaitedHolderIds: readonly string[]) {
-    return { kind: 'session-route-claim', sessionId: SESSION, generationVersion, awaitedHolderIds } as const;
+function toClaim(generationVersion: number, awaitedHolderIds: readonly string[], isOpen = true) {
+    return { kind: 'session-route-claim', sessionId: SESSION, generationVersion, isOpen, awaitedHolderIds } as const;
 }
 
 function toRelease(holderId: string, belowGenerationVersion: number) {
@@ -195,13 +201,70 @@ describe('SessionRouteView release', () => {
             sessionId: 'session-2',
             generationId: 'other',
             generationVersion: 3,
-            predecessorHolderIds: ['p1'],
+            predecessors: [toRecord('p1')],
             startedAtMs: 1_000
         });
 
         view.removeLapsedHolder('p1');
         expect(view.resolveRoute('session-2', 'other')).toBe('here');
         expect(view.getUnansweredClaims()).toEqual([toClaim(8, ['p2'])]);
+    });
+});
+
+describe('SessionRouteView deleted records', () => {
+    it('stops awaiting a holder once every record read of it is deleted, and only then', () => {
+        const view = createView('p3');
+        view.registerConnect({
+            sessionId: SESSION,
+            generationId: 'g8',
+            generationVersion: 8,
+            predecessors: [toRecord('p1', 'r1'), toRecord('p1', 'r2'), toRecord('p2', 'r3'), toRecord('p3', 'r4')],
+            startedAtMs: 1_000
+        });
+        expect(view.getAwaitedRecordKeys()).toEqual(['r1', 'r2', 'r3']);
+
+        view.removeDeletedRecords(['r1', 'r3', 'unknown']);
+        expect(view.getUnansweredClaims()).toEqual([toClaim(8, ['p1'])]);
+        expect(view.resolveRoute(SESSION, 'g8')).toBe('uncertain');
+        view.removeDeletedRecords(['r2']);
+        expect(view.resolveRoute(SESSION, 'g8')).toBe('here');
+        expect(view.getUnansweredClaim(SESSION)).toBeUndefined();
+    });
+
+    it('applies a read begun for an earlier connection to the records it named alone', () => {
+        const view = createView('p3');
+        connect(view, 8, ['p1']);
+        const askedFor = view.getAwaitedRecordKeys();
+        view.registerConnect({
+            sessionId: SESSION,
+            generationId: 'g9',
+            generationVersion: 9,
+            predecessors: [toRecord('p1', 'newer-record')],
+            startedAtMs: 1_000
+        });
+
+        view.removeDeletedRecords(askedFor);
+        expect(view.resolveRoute(SESSION, 'g9')).toBe('uncertain');
+    });
+});
+
+describe('SessionRouteView newer connection without a claim', () => {
+    it('neither serves nor claims for the older one any more, and refuses it from then on', () => {
+        const view = createView('p1');
+        connect(view, 5, ['p2']);
+
+        expect(view.replaceOlder(SESSION, 8)).toBe(true);
+        expect(view.resolveRoute(SESSION, 'g5')).toBe('elsewhere');
+        expect(view.getUnansweredClaims()).toEqual([]);
+        expect(connect(view, 7)).toEqual({ status: 'superseded' });
+    });
+
+    it.each([5, 4])('changes nothing at version %s for a connection of version 5', (generationVersion) => {
+        const view = createView('p1');
+        connect(view, 5, ['p2']);
+
+        expect(view.replaceOlder(SESSION, generationVersion)).toBe(false);
+        expect(view.getUnansweredClaims()).toEqual([toClaim(5, ['p2'])]);
     });
 });
 
@@ -240,9 +303,10 @@ describe('SessionRouteView close', () => {
         view.closeGeneration(SESSION, 'g8');
 
         expect(view.resolveRoute(SESSION, 'g8')).toBe('elsewhere');
-        expect(view.getUnansweredClaims()).toEqual([toClaim(8, ['p1', 'p2'])]);
+        expect(view.getUnansweredClaims()).toEqual([toClaim(8, ['p1', 'p2'], false)]);
         view.applyRelease(toRelease('p1', 8));
-        expect(view.getUnansweredClaims()).toEqual([toClaim(8, ['p2'])]);
+        expect(view.getUnansweredClaims()).toEqual([toClaim(8, ['p2'], false)]);
+        expect(view.getUnansweredClaim(SESSION)).toEqual(toClaim(8, ['p2'], false));
         view.removeLapsedHolder('p2');
         expect(view.getUnansweredClaims()).toEqual([]);
         expect(connect(view, 7)).toEqual({ status: 'superseded' });

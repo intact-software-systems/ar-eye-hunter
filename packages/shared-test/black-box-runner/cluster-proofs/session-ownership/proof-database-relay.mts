@@ -1,15 +1,30 @@
 import { createConnection, createServer, type Server, type Socket } from 'node:net';
 
+/** The text of the statement postgres.js opens each notification channel with, wherever in its message it stands. */
+const LISTEN_STATEMENT = /listen "/i;
+
+/** A relayed connection the process LISTENs on. */
+interface NoticeConnection {
+    readonly client: Socket;
+    readonly upstream: Socket;
+}
+
 /**
  * A TCP relay the proof puts between one API process and PostgreSQL, so the proof can partition that process from
  * the database and keep it partitioned: a cut ends every relayed connection and refuses each new one until it is
  * restored. The managed `cut-database-sessions` fault only terminates the sessions; nothing stops the pool reconnecting.
+ *
+ * It can also make the process deaf while its queries go on: the connection it LISTENs on is one of its own, known by
+ * the LISTEN it sends. Refused, every notice to the process is lost; held back, each arrives late, after what the
+ * other processes and the process itself did since.
  */
 export class ProofDatabaseRelay {
     readonly #server: Server;
     readonly #upstream: URL;
     readonly #connections = new Set<Socket>();
+    readonly #noticeConnections = new Set<NoticeConnection>();
     #cut = false;
+    #notices: 'delivered' | 'lost' | 'held' = 'delivered';
 
     private constructor(server: Server, upstream: URL) {
         this.#server = server;
@@ -45,8 +60,37 @@ export class ProofDatabaseRelay {
         }
     }
 
+    /** Loses every notice to the processes behind the relay, whose queries go on. */
+    loseNotices(): void {
+        this.#requireNoticeConnections();
+        this.#notices = 'lost';
+        for (const { client } of this.#noticeConnections) {
+            client.destroy();
+        }
+    }
+
+    /** Holds every notice to the processes behind the relay back until the notices are restored, in their order. */
+    holdNotices(): void {
+        this.#requireNoticeConnections();
+        this.#notices = 'held';
+        for (const { client, upstream } of this.#noticeConnections) {
+            upstream.unpipe(client);
+            upstream.pause();
+        }
+    }
+
+    restoreNotices(): void {
+        if (this.#notices === 'held') {
+            for (const { client, upstream } of this.#noticeConnections) {
+                upstream.pipe(client);
+            }
+        }
+        this.#notices = 'delivered';
+    }
+
     restore(): void {
         this.#cut = false;
+        this.restoreNotices();
     }
 
     async close(): Promise<void> {
@@ -68,7 +112,28 @@ export class ProofDatabaseRelay {
                 other.destroy();
             });
         }
+        const connection = { client, upstream };
+        client.on('data', (sent: Buffer) => this.#observeListen(sent, connection));
         client.pipe(upstream);
         upstream.pipe(client);
+    }
+
+    /** Before the relay passes it on: a LISTEN made while notices are lost ends its connection instead. */
+    #observeListen(sent: Buffer, connection: NoticeConnection): void {
+        if (this.#noticeConnections.has(connection) || !LISTEN_STATEMENT.test(sent.toString('latin1'))) {
+            return;
+        }
+        if (this.#notices === 'lost') {
+            connection.client.destroy();
+            return;
+        }
+        this.#noticeConnections.add(connection);
+        connection.client.on('close', () => this.#noticeConnections.delete(connection));
+    }
+
+    #requireNoticeConnections(): void {
+        if (this.#noticeConnections.size === 0) {
+            throw new Error('No process behind the proof database relay listens for notices.');
+        }
     }
 }

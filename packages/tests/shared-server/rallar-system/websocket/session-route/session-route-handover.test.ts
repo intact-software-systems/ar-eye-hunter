@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { WS_CONNECTION_HOLDER_LAPSE_MARGIN_MS } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-lease.ts';
+import type { WsSessionHolderRecord } from '@shared-server/rallar-system/client-state/connection-holder/ws-session-holder-reader.ts';
 import type { SessionRouteNotice } from '@shared-server/rallar-system/websocket/session-route/session-route-notice.ts';
 import {
     SESSION_ROUTE_RETENTION_MS,
@@ -33,7 +34,7 @@ interface Generation {
     readonly generationId: string;
     readonly generationVersion: number;
     readonly startedAtMs: number;
-    predecessorHolderIds: readonly string[];
+    predecessors: readonly WsSessionHolderRecord[];
     /** The connects committed when it read its predecessors: a later one, older in version, is of the other scope. */
     committedAtRead: readonly Generation[];
     state: 'committed' | 'read' | 'open' | 'closed' | 'refused';
@@ -44,6 +45,9 @@ interface InFlightNotice {
     readonly to: Process;
     readonly notice: SessionRouteNotice;
 }
+
+/** What a process read from the database, applied only later: whatever happened since is not in it. */
+type AppliedRead = () => void;
 
 /**
  * Three API processes that pause, resume, crash and are fenced, one session id used in two scopes, the database's
@@ -57,12 +61,15 @@ class HandoverModel {
     readonly processes: Process[] = [];
     readonly generations: Generation[] = [];
     inFlight: InFlightNotice[] = [];
-    /** Each move with its share of the steps; together they make one. */
-    readonly moves: readonly (readonly [share: number, move: () => void])[] = [
+    pendingReads: AppliedRead[] = [];
+    /** In every third schedule a connect waits long between its read and its socket, as beside a busy process. */
+    readonly registerShare: number;
+    /** Each move with its share of the steps; the last takes what the others leave of one. */
+    readonly getMoves = (): readonly (readonly [share: number, move: () => void])[] => [
         [0.13, () => this.commitConnect()],
         [0.10, () => this.readPredecessors(this.pickRunning('committed'))],
-        [0.10, () => this.register(this.pickRunning('read'))],
-        [0.24, () => this.deliver(this.takeInFlight())],
+        [this.registerShare, () => this.register(this.pickRunning('read'))],
+        [0.17, () => this.deliver(this.takeInFlight())],
         [0.08, () => this.takeInFlight()],
         [0.06, () => this.deliver(this.pick(this.inFlight))],
         [0.05, () => this.close(this.pickRunning('open'))],
@@ -73,10 +80,14 @@ class HandoverModel {
         [0.03, () => this.resume()],
         [0.02, () => this.fence()],
         [0.005, () => this.crash()],
-        [0.015, () => this.pollLeases()]
+        [0.015, () => this.pollLeases()],
+        [0.01, () => this.readDeletedRecords(this.pick(this.getProcesses('running')))],
+        [0.01, () => this.readNewerConnection(this.pick(this.getProcesses('running')))],
+        [0.15, () => this.pendingReads.shift()?.()]
     ];
 
     constructor(seed: number) {
+        this.registerShare = seed % 3 === 0 ? 0.01 : 0.10;
         this.random = createSeededRandom(seed);
         for (let count = 0; count < PROCESS_COUNT; count += 1) {
             this.startProcess();
@@ -151,7 +162,7 @@ class HandoverModel {
             generationId: `g${generationVersion}`,
             generationVersion,
             startedAtMs: this.nowMs,
-            predecessorHolderIds: [],
+            predecessors: [],
             committedAtRead: [],
             state: 'committed',
             recorded: true
@@ -161,7 +172,8 @@ class HandoverModel {
     readPredecessors(generation: Generation | undefined): void {
         if (generation) {
             generation.process.view.rememberCommitted(SESSION, generation.generationVersion);
-            generation.predecessorHolderIds = this.generations.filter(({ recorded }) => recorded).map(({ process }) => process.holderId);
+            generation.predecessors = this.generations.filter(({ recorded }) => recorded)
+                .map(({ process, generationId }) => ({ holderId: process.holderId, recordKey: generationId }));
             generation.committedAtRead = [...this.generations];
             generation.state = 'read';
         }
@@ -204,12 +216,14 @@ class HandoverModel {
 
     /** By its own process after the close, or by a survivor once that process's lease lapsed, whatever it still runs. */
     disconnect(): void {
-        const ended = this.pick(
-            this.generations.filter(({ recorded, state, process }) => recorded && (state === 'closed' || state === 'refused' || this.isLapsed(process)))
-        );
+        const ended = this.pick(this.generations.filter((generation) => this.isDisconnectable(generation)));
         if (ended) {
             ended.recorded = false;
         }
+    }
+
+    isDisconnectable({ recorded, state, process }: Generation): boolean {
+        return recorded && (state === 'closed' || state === 'refused' || this.isLapsed(process));
     }
 
     /** A notice to a paused process waits for it; one to a process that is gone is lost. */
@@ -299,9 +313,26 @@ class HandoverModel {
         }
     }
 
+    readDeletedRecords(process: Process | undefined): void {
+        const deleted = this.generations.filter(({ recorded }) => !recorded).map(({ generationId }) => generationId);
+        const awaited = process?.view.getAwaitedRecordKeys().filter((recordKey) => deleted.includes(recordKey)) ?? [];
+        this.pendingReads.push(() => process?.view.removeDeletedRecords(awaited));
+    }
+
+    /** The session's rows name each scope's newest connect; the newer of the two closes what is older here. */
+    readNewerConnection(process: Process | undefined): void {
+        const generationVersion = this.getNewest()?.generationVersion;
+        this.pendingReads.push(() => {
+            if (process?.state === 'running' && generationVersion !== undefined) {
+                this.closeReplaced(process, generationVersion);
+                process.view.replaceOlder(SESSION, generationVersion);
+            }
+        });
+    }
+
     step(): void {
         let draw = this.random();
-        for (const [share, move] of this.moves) {
+        for (const [share, move] of this.getMoves()) {
             draw -= share;
             if (draw < 0) {
                 move();
@@ -310,20 +341,44 @@ class HandoverModel {
         }
     }
 
-    settle(): void {
+    /** Every process runs again and every connect and disconnect that is under way commits. */
+    settle(notices: 'delivered' | 'lost'): void {
         this.getProcesses('paused').forEach((process) => this.resume(process));
         this.getProcesses('running').filter((process) => !this.isLeaseValid(process)).forEach((process) => this.end(process));
         this.generations.filter(({ state }) => state === 'committed').forEach((generation) => this.readPredecessors(generation));
         this.generations.filter(({ state }) => state === 'read').forEach((generation) => this.register(generation));
         for (let round = 0; round < SETTLING_ROUNDS; round += 1) {
             this.advanceClock(HEARTBEAT_MS);
-            this.pollLeases();
+            this.runDatabaseReads();
             this.republish();
+            if (notices === 'lost') {
+                this.inFlight = [];
+            }
             while (this.inFlight.length > 0) {
                 this.deliver(this.takeInFlight());
                 this.assertOneHere();
             }
         }
+    }
+
+    runDatabaseReads(): void {
+        this.pollLeases();
+        this.getProcesses('running').forEach((process) => this.readNewerConnection(process));
+        this.runPendingReads();
+        this.generations.filter((generation) => this.isDisconnectable(generation)).forEach((generation) => {
+            generation.recorded = false;
+        });
+        this.getProcesses('running').forEach((process) => this.readDeletedRecords(process));
+        this.runPendingReads();
+        this.assertOneHere();
+    }
+
+    runPendingReads(): void {
+        this.pendingReads.splice(0).forEach((apply) => apply());
+    }
+
+    getUnansweredClaims(): readonly SessionRouteNotice[] {
+        return this.getProcesses('running').flatMap(({ view }) => view.getUnansweredClaims());
     }
 
     getHere(): readonly Generation[] {
@@ -359,7 +414,8 @@ it('serves one generation at a time and settles on the newest, whatever the netw
             model.step();
             model.assertOneHere();
         }
-        model.settle();
+        model.settle(seed % 2 === 0 ? 'delivered' : 'lost');
+        expect({ seed, unanswered: model.getUnansweredClaims() }).toEqual({ seed, unanswered: [] });
         settled.lapsedWhilePaused += model.lapsedWhilePaused;
         const newest = model.getNewest();
         if (!newest || newest.process.state === 'gone' || newest.state === 'refused') {

@@ -1,3 +1,4 @@
+import type { WsSessionHolderRecord } from '../../client-state/connection-holder/ws-session-holder-reader.ts';
 import type { SessionRouteClaim, SessionRouteRelease } from './session-route-notice.ts';
 
 /**
@@ -32,10 +33,10 @@ export namespace SessionRouteView {
         readonly generationId: string;
         readonly generationVersion: number;
         /**
-         * Every holder that may still have an older socket of the session, as read after `rememberCommitted`. The
-         * direct predecessor alone is not enough: it can close, or never register, while its own is still open.
+         * The records of the session's connections that may still have a socket, as read after `rememberCommitted`.
+         * The direct predecessor alone is not enough: it can close, or never register, while its own is still open.
          */
-        readonly predecessorHolderIds: readonly string[];
+        readonly predecessors: readonly WsSessionHolderRecord[];
         /** Read from the view's clock before the connect was enqueued. */
         readonly startedAtMs: number;
     }
@@ -46,10 +47,11 @@ export namespace SessionRouteView {
 }
 
 interface ClaimingGeneration {
-    /** Undefined once its socket closed: it serves nothing, but its claim goes on until every holder answered. */
+    /** Undefined once its socket closed: it serves nothing, but its claim goes on until it awaits no holder. */
     readonly generationId: string | undefined;
     readonly generationVersion: number;
-    readonly awaitedHolderIds: Set<string>;
+    /** The holder of each older connection that may still have a socket, by that connection's record key. */
+    readonly awaitedHolderIds: Map<string, string>;
 }
 
 interface RememberedVersion {
@@ -89,8 +91,10 @@ export class SessionRouteView {
         if (this.#getKnownVersion(connect.sessionId) > connect.generationVersion) {
             return { status: 'superseded' };
         }
-        const awaitedHolderIds = new Set(connect.predecessorHolderIds);
-        awaitedHolderIds.delete(holderId);
+        const awaitedHolderIds = new Map(
+            connect.predecessors.filter((record) => record.holderId !== holderId)
+                .map((record) => [record.recordKey, record.holderId])
+        );
         const registered: ClaimingGeneration = {
             generationId: connect.generationId,
             generationVersion: connect.generationVersion,
@@ -107,24 +111,37 @@ export class SessionRouteView {
     /**
      * The release that answers a claim, for a caller that has closed every socket of the session older than the claim.
      * A repeated claim gets it again. A claim older than the version known here gets none: an answer could make a
-     * superseded connection serve beside the newer one. After the retention it is answered. By then the newer one is
-     * closed and every holder it claimed from has answered or lapsed, so the only superseded connection that can still
-     * come to serve is one it did not claim from: of the session's other scope, or because its connect never registered.
+     * superseded connection serve beside the newer one. After the retention it is answered. A newer one this process
+     * held is closed by then and awaits no holder, so the only superseded connection that can still come to serve is
+     * one it did not claim from: of the session's other scope, or because its connect never registered. A newer one it
+     * was only told of can still be open elsewhere; that one awaits the claimant's process as long as its record stands.
      */
     applyClaim(claim: SessionRouteClaim): SessionRouteRelease | undefined {
-        this.#forgetExpired();
         const { sessionId, generationVersion } = claim;
         const { holderId, isOwnLeaseValid } = this.#dependencies;
-        const isOwnClaim = this.#claiming.get(sessionId)?.generationVersion === generationVersion;
-        if (isOwnClaim || generationVersion < this.#getKnownVersion(sessionId)) {
+        if (!this.replaceOlder(sessionId, generationVersion)) {
             return undefined;
         }
-        this.#claiming.delete(sessionId);
-        this.#remember(sessionId, generationVersion);
         // As after its fence, a process whose lease ran out vouches for nothing; the lapse ends the wait for it.
         return claim.awaitedHolderIds.includes(holderId) && isOwnLeaseValid()
             ? { kind: 'session-route-release', sessionId, holderId, belowGenerationVersion: generationVersion }
             : undefined;
+    }
+
+    /**
+     * For a newer connection known to have committed, once every socket of the session older than it is closed here:
+     * this process neither serves nor claims for an older one any more. False when the version is not newer than what
+     * is held here or remembered, except that a version only remembered is remembered again.
+     */
+    replaceOlder(sessionId: string, generationVersion: number): boolean {
+        this.#forgetExpired();
+        const isOwn = this.#claiming.get(sessionId)?.generationVersion === generationVersion;
+        if (isOwn || generationVersion < this.#getKnownVersion(sessionId)) {
+            return false;
+        }
+        this.#claiming.delete(sessionId);
+        this.#remember(sessionId, generationVersion);
+        return true;
     }
 
     /**
@@ -134,15 +151,30 @@ export class SessionRouteView {
     applyRelease(release: SessionRouteRelease): void {
         const claiming = this.#claiming.get(release.sessionId);
         if (claiming && release.belowGenerationVersion >= claiming.generationVersion) {
-            this.#removeAwaitedHolder(release.sessionId, claiming, release.holderId);
+            this.#removeAwaited(release.sessionId, claiming, (holderId) => holderId === release.holderId);
         }
     }
 
     /** For a holder whose lease has lapsed or is gone, so that it can serve nothing. */
-    removeLapsedHolder(holderId: string): void {
+    removeLapsedHolder(lapsedHolderId: string): void {
         for (const [sessionId, claiming] of this.#claiming) {
-            this.#removeAwaitedHolder(sessionId, claiming, holderId);
+            this.#removeAwaited(sessionId, claiming, (holderId) => holderId === lapsedHolderId);
         }
+    }
+
+    /**
+     * For records found deleted, whose connections' sockets are closed. A holder is awaited for the records read at the
+     * connect alone: one it has of a newer connection is not among them, and would never be answered for.
+     */
+    removeDeletedRecords(recordKeys: readonly string[]): void {
+        const deleted = new Set(recordKeys);
+        for (const [sessionId, claiming] of this.#claiming) {
+            this.#removeAwaited(sessionId, claiming, (_holderId, recordKey) => deleted.has(recordKey));
+        }
+    }
+
+    getAwaitedRecordKeys(): readonly string[] {
+        return [...this.#claiming.values()].flatMap((claiming) => [...claiming.awaitedHolderIds.keys()]);
     }
 
     /**
@@ -172,8 +204,22 @@ export class SessionRouteView {
             .map(([sessionId, claiming]) => toSessionRouteClaim(sessionId, claiming));
     }
 
-    #removeAwaitedHolder(sessionId: string, claiming: ClaimingGeneration, holderId: string): void {
-        claiming.awaitedHolderIds.delete(holderId);
+    /** The session's claim as it stands, or undefined when it has none or none is awaited any more. */
+    getUnansweredClaim(sessionId: string): SessionRouteClaim | undefined {
+        const claiming = this.#claiming.get(sessionId);
+        return claiming && claiming.awaitedHolderIds.size > 0 ? toSessionRouteClaim(sessionId, claiming) : undefined;
+    }
+
+    #removeAwaited(
+        sessionId: string,
+        claiming: ClaimingGeneration,
+        isAnswered: (holderId: string, recordKey: string) => boolean
+    ): void {
+        for (const [recordKey, holderId] of claiming.awaitedHolderIds) {
+            if (isAnswered(holderId, recordKey)) {
+                claiming.awaitedHolderIds.delete(recordKey);
+            }
+        }
         this.#forgetAnsweredClosed(sessionId);
     }
 
@@ -217,6 +263,8 @@ function toSessionRouteClaim(sessionId: string, claiming: ClaimingGeneration): S
         kind: 'session-route-claim',
         sessionId,
         generationVersion: claiming.generationVersion,
-        awaitedHolderIds: [...claiming.awaitedHolderIds]
+        // A registered generation's socket opens in the turn it registers, and its close clears the generation id.
+        isOpen: claiming.generationId !== undefined,
+        awaitedHolderIds: [...new Set(claiming.awaitedHolderIds.values())]
     };
 }

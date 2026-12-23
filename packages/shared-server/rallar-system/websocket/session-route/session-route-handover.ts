@@ -4,8 +4,16 @@ import { startDrainableRepeating } from '@shared/resilience/timing/start-drainab
 import { toError } from '@shared/resilience/to-error.ts';
 import type { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import type {
+    HeldWsConnectionVersion,
+    NewerWsConnection,
+    NewerWsConnectionReader
+} from '../../client-state/connection-holder/newer-ws-connection-reader.ts';
 import type { WsConnectionHolderLeaseReader } from '../../client-state/connection-holder/ws-connection-holder-lease.ts';
-import type { WsSessionHolderReader } from '../../client-state/connection-holder/ws-session-holder-reader.ts';
+import type {
+    WsSessionHolderReader,
+    WsSessionHolderRecord
+} from '../../client-state/connection-holder/ws-session-holder-reader.ts';
 import {
     encodeSessionRouteNotice,
     type SessionRouteClaim,
@@ -13,18 +21,21 @@ import {
     type SessionRouteWireNotice
 } from './session-route-notice.ts';
 import type { SessionRouteView } from './session-route-view.ts';
+import { startNewerWsConnectionReconciliation } from './start-newer-ws-connection-reconciliation.ts';
 
-/** How often unanswered claims are looked at; nothing is read or published while none is unanswered. */
-export const SESSION_ROUTE_REPEAT_INTERVAL_MS = 1_000;
+/** How often unanswered claims are looked at; this loop reads and publishes nothing while none is unanswered. */
+const SESSION_ROUTE_REPEAT_INTERVAL_MS = 1_000;
 
-/** With the run interval, awaited holders' leases are read at most 5 s apart. */
-export const SESSION_ROUTE_LEASE_READ_INTERVAL_MS = 4_000;
+/** With the run interval, awaited holders' leases and records are read at most 5 s apart. */
+const SESSION_ROUTE_HOLDER_READ_INTERVAL_MS = 4_000;
 
 /**
  * An unanswered claim is repeated after 1 s, then 2, 4, 8 and every 16 s: a lost notice costs a second, and a dead
  * process's many sessions cost eleven notices each, not 120, until its lease lapses.
  */
 const CLAIM_REPEAT_BACKOFF: FailureBackoff.Config = { baseMs: SESSION_ROUTE_REPEAT_INTERVAL_MS, maxMs: 16_000 };
+
+const AWAITED_RECORD_PAGE_LIMIT = 500;
 
 export namespace SessionRouteHandover {
     export interface NoticeTransport {
@@ -38,11 +49,15 @@ export namespace SessionRouteHandover {
         readonly channel: string;
         readonly sessionHolders: WsSessionHolderReader;
         readonly leases: WsConnectionHolderLeaseReader;
+        readonly newerConnections: NewerWsConnectionReader;
     }
 
     export interface Dependencies {
         readonly view: SessionRouteView;
-        readonly socketServer: Pick<JsonWebSocketServer, 'closeReplacedConnection' | 'onWebsocketCallbacksDo'>;
+        readonly socketServer: Pick<
+            JsonWebSocketServer,
+            'closeReplacedConnection' | 'getGenerationVersions' | 'onWebsocketCallbacksDo'
+        >;
         /** Absent where this process is the only one: no other can hold a socket of a session. */
         readonly cluster: Cluster | undefined;
         readonly timers: Timers;
@@ -60,11 +75,13 @@ interface ClaimRepeats {
 /**
  * Moves a session's connection between API processes: a new connection claims the session, and the process of an older
  * one closes that socket and answers with a release. It writes no row; a lost notice is made good by repeating the claim.
+ * Where no notice comes at all the database decides: the claimant stops awaiting a connection whose record is gone, and
+ * each process closes a socket whose session names a newer connection.
  */
 export class SessionRouteHandover {
     readonly #dependencies: SessionRouteHandover.Dependencies;
     readonly #claimRepeats = new Map<string, ClaimRepeats>();
-    #nextLeaseReadAtMs = Number.NEGATIVE_INFINITY;
+    #nextHolderReadAtMs = Number.NEGATIVE_INFINITY;
     #receiving = true;
 
     constructor(dependencies: SessionRouteHandover.Dependencies) {
@@ -86,13 +103,20 @@ export class SessionRouteHandover {
             timers,
             intervalMs: SESSION_ROUTE_REPEAT_INTERVAL_MS,
             firstRun: 'after-interval',
-            retryBackoff: { baseMs: SESSION_ROUTE_REPEAT_INTERVAL_MS, maxMs: SESSION_ROUTE_LEASE_READ_INTERVAL_MS },
+            retryBackoff: { baseMs: SESSION_ROUTE_REPEAT_INTERVAL_MS, maxMs: SESSION_ROUTE_HOLDER_READ_INTERVAL_MS },
             onFailure: (error) => onFailure(toFailure('Session route claim repeat failed', error)),
             run: async (stopping) => await this.#repeatUnansweredClaims(cluster, stopping)
         });
+        const stopReconciling = startNewerWsConnectionReconciliation({
+            newerConnections: cluster.newerConnections,
+            getHeldVersions: () => this.#getHeldVersions(),
+            onNewer: (newer) => this.#replaceOlderConnection(newer),
+            timers,
+            onFailure: (error) => onFailure(toFailure('Session route reconciliation failed', error))
+        });
         return async () => {
             this.stopReceivingNotices();
-            await stopRepeating();
+            await Promise.all([stopRepeating(), stopReconciling()]);
         };
     }
 
@@ -106,10 +130,10 @@ export class SessionRouteHandover {
         return this.#dependencies.nowMs();
     }
 
-    /** After the connect committed: every process that may still serve an older connection of the session. */
-    async readPredecessorHolderIds(sessionId: string, generationVersion: number): Promise<readonly string[]> {
+    /** After the connect committed: every connection of the session that may still be served beside it. */
+    async readPredecessors(sessionId: string, generationVersion: number): Promise<readonly WsSessionHolderRecord[]> {
         this.#dependencies.view.rememberCommitted(sessionId, generationVersion);
-        return await this.#dependencies.cluster?.sessionHolders.readSessionHolderIds(sessionId) ?? [];
+        return await this.#dependencies.cluster?.sessionHolders.readSessionHolderRecords(sessionId) ?? [];
     }
 
     /** The socket must open in the turn this answers `registered`: a claim closes only a socket it finds open. */
@@ -125,11 +149,12 @@ export class SessionRouteHandover {
 
     /**
      * For a committed connect that got no socket: no close event will name it. It replaced the session's older
-     * connections all the same, so an older socket here closes, and one elsewhere at the claim of a registered connect.
+     * connections all the same, so an older socket here closes, and one elsewhere at the claim of a registered connect
+     * or at that process's own reconciliation.
      */
     closeGeneration(sessionId: string, generationId: string, generationVersion: number): void {
         this.#dependencies.view.closeGeneration(sessionId, generationId);
-        this.#closeReplacedConnection(sessionId, generationVersion);
+        this.#closeReplacedConnection(sessionId, { generationVersion, isOpen: false });
     }
 
     /**
@@ -145,7 +170,7 @@ export class SessionRouteHandover {
             view.applyRelease(notice);
             return;
         }
-        if (!this.#closeReplacedConnection(notice.sessionId, notice.generationVersion)) {
+        if (!this.#closeReplacedConnection(notice.sessionId, notice)) {
             return;
         }
         const release = view.applyClaim(notice);
@@ -154,11 +179,30 @@ export class SessionRouteHandover {
         }
     }
 
-    /** False when a socket older than the version may still be open. */
-    #closeReplacedConnection(sessionId: string, generationVersion: number): boolean {
+    /** Every version this process still acts for: its sockets', and those of claims that outlived theirs. */
+    #getHeldVersions(): readonly HeldWsConnectionVersion[] {
+        const { socketServer, view } = this.#dependencies;
+        const socketVersions = socketServer.getGenerationVersions();
+        return [
+            ...[...socketVersions].map(([sessionId, generationVersion]) => ({ sessionId, generationVersion })),
+            ...view.getUnansweredClaims()
+                .filter((claim) => claim.generationVersion !== socketVersions.get(claim.sessionId))
+                .map(({ sessionId, generationVersion }) => ({ sessionId, generationVersion }))
+        ];
+    }
+
+    /** As a claim that awaits no answer. What this process holds by now is compared again: the read took its time. */
+    #replaceOlderConnection({ sessionId, generationVersion, isCountedOpen }: NewerWsConnection): void {
+        if (this.#closeReplacedConnection(sessionId, { generationVersion, isOpen: isCountedOpen })) {
+            this.#dependencies.view.replaceOlder(sessionId, generationVersion);
+        }
+    }
+
+    /** False when a socket older than the replacement may still be open. */
+    #closeReplacedConnection(sessionId: string, replacement: JsonWebSocketServer.Replacement): boolean {
         const { socketServer, onFailure } = this.#dependencies;
         try {
-            socketServer.closeReplacedConnection(sessionId, generationVersion);
+            socketServer.closeReplacedConnection(sessionId, replacement);
             return true;
         }
         catch (error) {
@@ -169,36 +213,55 @@ export class SessionRouteHandover {
 
     /** One notice at a time, so that many unanswered claims never take more than one database connection. */
     async #repeatUnansweredClaims(cluster: SessionRouteHandover.Cluster, stopping: AbortSignal): Promise<void> {
-        await this.#removeLapsedHolders(cluster);
-        const claims = this.#dependencies.view.getUnansweredClaims();
-        this.#forgetAnsweredClaims(claims);
-        for (const claim of claims) {
+        await this.#removeClosedHolders(cluster);
+        const { view } = this.#dependencies;
+        const unanswered = view.getUnansweredClaims();
+        this.#forgetAnsweredClaims(unanswered);
+        for (const { sessionId } of unanswered) {
             if (stopping.aborted) {
                 return;
             }
-            if (this.#isRepeatDue(claim)) {
+            // Read again at its turn: an earlier publish may have taken long, and this claim's socket closed meanwhile.
+            const claim = view.getUnansweredClaim(sessionId);
+            if (claim !== undefined && this.#isRepeatDue(claim)) {
                 await this.#publish(claim);
                 this.#scheduleRepeat(claim);
             }
         }
     }
 
+    /** Stops awaiting what the database shows to be over. A read that fails shows nothing: its claims go on. */
+    async #removeClosedHolders(cluster: SessionRouteHandover.Cluster): Promise<void> {
+        const { view, nowMs } = this.#dependencies;
+        const holderIds = [...new Set(view.getUnansweredClaims().flatMap((claim) => claim.awaitedHolderIds))];
+        if (holderIds.length === 0 || nowMs() < this.#nextHolderReadAtMs) {
+            return;
+        }
+        await this.#removeLapsedHolders(cluster, holderIds);
+        await this.#removeDeletedRecords(cluster);
+        this.#nextHolderReadAtMs = nowMs() + SESSION_ROUTE_HOLDER_READ_INTERVAL_MS;
+    }
+
     /**
      * An absent lease is as good as a lapsed one: a process names itself as holder only while its lease row exists,
      * registers that row once, and stops serving when it cannot renew it; the row is deleted long after its lapse.
      */
-    async #removeLapsedHolders(cluster: SessionRouteHandover.Cluster): Promise<void> {
-        const { view, nowMs } = this.#dependencies;
-        const holderIds = [...new Set(view.getUnansweredClaims().flatMap((claim) => claim.awaitedHolderIds))];
-        if (holderIds.length === 0 || nowMs() < this.#nextLeaseReadAtMs) {
-            return;
-        }
+    async #removeLapsedHolders(cluster: SessionRouteHandover.Cluster, holderIds: readonly string[]): Promise<void> {
         for (const lease of await cluster.leases.readHolderLeases(holderIds)) {
             if (lease.state === 'lapsed' || lease.state === 'absent') {
-                view.removeLapsedHolder(lease.holderId);
+                this.#dependencies.view.removeLapsedHolder(lease.holderId);
             }
         }
-        this.#nextLeaseReadAtMs = nowMs() + SESSION_ROUTE_LEASE_READ_INTERVAL_MS;
+    }
+
+    /** A connection is closed once its record is gone, whether its process stopped or its release was lost. */
+    async #removeDeletedRecords(cluster: SessionRouteHandover.Cluster): Promise<void> {
+        const { view } = this.#dependencies;
+        const recordKeys = view.getAwaitedRecordKeys();
+        for (let from = 0; from < recordKeys.length; from += AWAITED_RECORD_PAGE_LIMIT) {
+            const page = recordKeys.slice(from, from + AWAITED_RECORD_PAGE_LIMIT);
+            view.removeDeletedRecords(await cluster.sessionHolders.readDeletedRecordKeys(page));
+        }
     }
 
     #forgetAnsweredClaims(unanswered: readonly SessionRouteClaim[]): void {

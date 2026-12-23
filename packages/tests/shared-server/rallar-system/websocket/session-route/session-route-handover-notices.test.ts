@@ -1,150 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import type { WsConnectionHolderLease } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-lease.ts';
 import { SessionRouteHandover } from '@shared-server/rallar-system/websocket/session-route/session-route-handover.ts';
-import type { SessionRouteWireNotice } from '@shared-server/rallar-system/websocket/session-route/session-route-notice.ts';
 import { SessionRouteView } from '@shared-server/rallar-system/websocket/session-route/session-route-view.ts';
-import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
+import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
-import { createManualTimers, type ManualTimers } from '../../../../shared/resilience/manual-timers.ts';
-import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
+import { createManualTimers } from '../../../../shared/resilience/manual-timers.ts';
+import { createProcesses, SESSION, settle } from './session-route-test-cluster.ts';
 
-const SESSION = 'session-1';
-const CHANNEL = 'session-route-test';
 const REPLACED = { code: 1000, reason: 'connection-replaced' };
-
-/** The processes' one database: who holds a record of each session, the leases, and every NOTIFY not yet delivered. */
-class TestCluster {
-    readonly timers: ManualTimers = createManualTimers(1_000);
-    readonly holderIdsBySession = new Map<string, Set<string>>();
-    readonly leaseStates = new Map<string, 'live' | 'lapsing' | 'absent' | 'lapsed'>();
-    readonly leaseReads: { readonly atMs: number; readonly holderIds: readonly string[]; }[] = [];
-    readonly notices: SessionRouteWireNotice[] = [];
-    readonly processes: TestProcess[] = [];
-    readonly published: { readonly atMs: number; readonly notice: SessionRouteWireNotice; }[] = [];
-    publishFailure: Error | undefined;
-    openPublishes = 0;
-    mostOpenPublishes = 0;
-
-    async publish(notice: SessionRouteWireNotice): Promise<void> {
-        this.openPublishes += 1;
-        this.mostOpenPublishes = Math.max(this.mostOpenPublishes, this.openPublishes);
-        await Promise.resolve();
-        this.openPublishes -= 1;
-        if (this.publishFailure) {
-            throw this.publishFailure;
-        }
-        this.published.push({ atMs: this.timers.nowMs(), notice });
-        this.notices.push(notice);
-    }
-
-    /** Delivers every published notice, and those they cause, to every process, as PostgreSQL does. */
-    async deliverAll(): Promise<void> {
-        await settle();
-        for (let notice = this.notices.shift(); notice; notice = this.notices.shift()) {
-            this.deliver(notice);
-            await settle();
-        }
-    }
-
-    deliver(notice: SessionRouteWireNotice): void {
-        this.processes.forEach((process) => process.receive?.(notice));
-    }
-}
-
-class TestProcess {
-    readonly cluster: TestCluster;
-    readonly holderId: string;
-    readonly socketServer = new JsonWebSocketServer();
-    readonly view: SessionRouteView;
-    readonly handover: SessionRouteHandover;
-    readonly failures: Error[] = [];
-    readonly stop: () => Promise<void>;
-    isOwnLeaseValid = true;
-    receive: ((notice: SessionRouteWireNotice) => void) | undefined;
-
-    constructor(cluster: TestCluster, holderId: string) {
-        this.cluster = cluster;
-        this.holderId = holderId;
-        const nowMs = () => cluster.timers.nowMs();
-        this.view = new SessionRouteView({ holderId, nowMs, isOwnLeaseValid: () => this.isOwnLeaseValid });
-        this.handover = new SessionRouteHandover({
-            view: this.view,
-            socketServer: this.socketServer,
-            cluster: {
-                channel: CHANNEL,
-                transport: {
-                    publish: (notice) => cluster.publish(notice),
-                    subscribe: (_channel, onNotice) => {
-                        this.receive = onNotice;
-                        return Promise.resolve();
-                    }
-                },
-                sessionHolders: {
-                    readSessionHolderIds: (sessionId) => Promise.resolve([...cluster.holderIdsBySession.get(sessionId) ?? []])
-                },
-                leases: {
-                    readHolderLeases: (holderIds) => {
-                        cluster.leaseReads.push({ atMs: nowMs(), holderIds });
-                        return Promise.resolve(holderIds.map((id) => toLease(id, cluster.leaseStates.get(id) ?? 'live')));
-                    }
-                }
-            },
-            timers: cluster.timers,
-            nowMs,
-            onFailure: (error) => this.failures.push(error)
-        });
-        this.stop = this.handover.start();
-        cluster.processes.push(this);
-    }
-
-    /** What the upgrade route does once the connect committed. */
-    async connect(generationVersion: number, sessionId = SESSION): Promise<TestWebSocket | undefined> {
-        const registered = await this.register(generationVersion, sessionId);
-        if (registered.status !== 'registered') {
-            return undefined;
-        }
-        const socket = new TestWebSocket('ws://session');
-        socket.open();
-        const context = new ConnectionContext({ id: sessionId, socket, generationId: `g${generationVersion}` });
-        this.socketServer.registerConnection(context, generationVersion);
-        if (registered.claim) {
-            this.handover.publishClaim(registered.claim);
-        }
-        return socket;
-    }
-
-    async connectAndFailUpgrade(generationVersion: number): Promise<void> {
-        await this.register(generationVersion, SESSION);
-        this.handover.closeGeneration(SESSION, `g${generationVersion}`, generationVersion);
-    }
-
-    async register(generationVersion: number, sessionId: string): Promise<SessionRouteView.ConnectResult> {
-        const startedAtMs = this.handover.getConnectStartMs();
-        const holderIds = this.cluster.holderIdsBySession.get(sessionId) ?? new Set();
-        this.cluster.holderIdsBySession.set(sessionId, holderIds.add(this.holderId));
-        const predecessorHolderIds = await this.handover.readPredecessorHolderIds(sessionId, generationVersion);
-        const generationId = `g${generationVersion}`;
-        return this.handover.registerConnect({ sessionId, generationId, generationVersion, predecessorHolderIds, startedAtMs });
-    }
-
-    route(generationVersion: number): SessionRouteView.Route {
-        return this.view.resolveRoute(SESSION, `g${generationVersion}`);
-    }
-}
-
-function toLease(holderId: string, state: 'live' | 'lapsing' | 'absent' | 'lapsed'): WsConnectionHolderLease {
-    return state === 'lapsed' ? { holderId, state, lapsedAtEpochMs: 0 } : { holderId, state };
-}
-
-async function settle(): Promise<void> {
-    await new Promise((resolve) => setImmediate(resolve));
-}
-
-function createProcesses(): { cluster: TestCluster; a: TestProcess; b: TestProcess; c: TestProcess; } {
-    const cluster = new TestCluster();
-    return { cluster, a: new TestProcess(cluster, 'a'), b: new TestProcess(cluster, 'b'), c: new TestProcess(cluster, 'c') };
-}
+const REPLACEMENT_NOT_OPEN = { code: 1012, reason: 'replacement-not-open' };
 
 describe('SessionRouteHandover', () => {
     it('publishes and reads nothing for a session no other process has a record of', async () => {
@@ -179,7 +43,7 @@ describe('SessionRouteHandover', () => {
         const oldest = await a.connect(1);
         await b.connect(2);
         cluster.notices.length = 0;
-        cluster.holderIdsBySession.get(SESSION)?.delete('b');
+        cluster.disconnect(2);
 
         await c.connect(3);
         await cluster.deliverAll();
@@ -245,7 +109,7 @@ describe('SessionRouteHandover', () => {
 
     it('refuses a connect whose session a newer connection claimed while it was on its way to its socket', async () => {
         const { cluster, a, b } = createProcesses();
-        cluster.holderIdsBySession.set(SESSION, new Set(['a']));
+        cluster.commit('a', 1);
         await b.connect(2);
         await cluster.deliverAll();
         expect(b.route(2)).toBe('here');
@@ -264,7 +128,7 @@ describe('SessionRouteHandover', () => {
         await cluster.timers.advance(1_000);
         await cluster.deliverAll();
 
-        expect(older?.closedWith).toEqual(REPLACED);
+        expect(older?.closedWith).toEqual(REPLACEMENT_NOT_OPEN);
         expect([a.route(1), b.route(2)]).toEqual(['elsewhere', 'elsewhere']);
         await cluster.timers.advance(60_000);
         expect(cluster.notices).toEqual([]);
@@ -278,7 +142,7 @@ describe('SessionRouteHandover', () => {
         await cluster.timers.advance(1_000);
         await cluster.deliverAll();
 
-        expect(older?.closedWith).toEqual(REPLACED);
+        expect(older?.closedWith).toEqual(REPLACEMENT_NOT_OPEN);
         expect(b.view.getUnansweredClaims()).toEqual([]);
     });
 
@@ -288,7 +152,7 @@ describe('SessionRouteHandover', () => {
 
         await a.connectAndFailUpgrade(2);
 
-        expect(older?.closedWith).toEqual(REPLACED);
+        expect(older?.closedWith).toEqual(REPLACEMENT_NOT_OPEN);
         expect(a.route(1)).toBe('elsewhere');
     });
 
@@ -327,8 +191,8 @@ describe('SessionRouteHandover', () => {
 
     it('answers no older claim from the moment it reads its predecessors, before the connect registers', async () => {
         const { cluster, a, b } = createProcesses();
-        const reading = b.handover.readPredecessorHolderIds(SESSION, 2);
-        cluster.holderIdsBySession.set(SESSION, new Set(['b']));
+        const reading = b.handover.readPredecessors(SESSION, 2);
+        cluster.commit('b', 2);
         await a.connect(1);
         await cluster.deliverAll();
 
@@ -376,7 +240,7 @@ describe('SessionRouteHandover', () => {
         cluster.processes.shift()!.receive = undefined;
         const sessionIds = Array.from({ length: 75 }, (_unused, index) => `session-${index}`);
         for (const sessionId of sessionIds) {
-            cluster.holderIdsBySession.set(sessionId, new Set(['a']));
+            cluster.commit('a', 1, sessionId);
             await b.connect(2, sessionId);
         }
         await settle();
@@ -429,7 +293,7 @@ describe('SessionRouteHandover', () => {
     it('publishes no further claim once its stop began', async () => {
         const { cluster, b } = createProcesses();
         for (const sessionId of ['session-1', 'session-2']) {
-            cluster.holderIdsBySession.set(sessionId, new Set(['a']));
+            cluster.commit('a', 1, sessionId);
             await b.connect(2, sessionId);
         }
         await settle();
@@ -479,8 +343,8 @@ describe('SessionRouteHandover', () => {
         });
         const stop = handover.start();
 
-        expect(await handover.readPredecessorHolderIds(SESSION, 1)).toEqual([]);
-        expect(handover.registerConnect({ sessionId: SESSION, generationId: 'g1', generationVersion: 1, predecessorHolderIds: [], startedAtMs: 0 }))
+        expect(await handover.readPredecessors(SESSION, 1)).toEqual([]);
+        expect(handover.registerConnect({ sessionId: SESSION, generationId: 'g1', generationVersion: 1, predecessors: [], startedAtMs: 0 }))
             .toEqual({ status: 'registered', claim: undefined });
         expect(view.resolveRoute(SESSION, 'g1')).toBe('here');
         expect(timers.pendingCount()).toBe(0);

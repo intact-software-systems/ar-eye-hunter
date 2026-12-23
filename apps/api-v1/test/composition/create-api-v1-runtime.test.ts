@@ -180,7 +180,7 @@ test('real runtime closes the socket a newer connection claims and releases it, 
                 sessionId: session.sessionId,
                 generationId: connection.generationId,
                 generationVersion: 1,
-                predecessorHolderIds: await runtime.sessionRoutes.readPredecessorHolderIds(session.sessionId, 1),
+                predecessors: await runtime.sessionRoutes.readPredecessors(session.sessionId, 1),
                 startedAtMs: runtime.sessionRoutes.getConnectStartMs()
             });
             // The only record is this process's own, so nothing is claimed.
@@ -193,6 +193,7 @@ test('real runtime closes the socket a newer connection claims and releases it, 
                 sessionId: session.sessionId,
                 // Newer than any number `attachTestWebSocket` gives a socket.
                 generationVersion: Number.MAX_SAFE_INTEGER,
+                isOpen: true,
                 awaitedHolderIds: [fixture.input.publisherStreamId]
             });
             closedByClaim.push(native.closedWith);
@@ -220,7 +221,7 @@ test('real runtime registers no connect once its topology delivery lease is no l
             sessionId: session.sessionId,
             generationId: connection.generationId,
             generationVersion: 1,
-            predecessorHolderIds: [],
+            predecessors: [],
             startedAtMs: runtime.sessionRoutes.getConnectStartMs()
         });
         assert.deepEqual(registered, { status: 'lease-lapsed' });

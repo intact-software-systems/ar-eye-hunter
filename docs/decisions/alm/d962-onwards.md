@@ -4201,7 +4201,8 @@ The question and its options, word for word as put to the maintainer on 2026-12-
     socket opens although the session row names the newer, disconnected one. On two processes nothing
     closes the older socket: both stay open, and the session row names the later. The older socket
     still receives messages addressed to the principal, 2 of 2 runs (measured 2026-12-22 on two
-    instances with PostgreSQL, not published). `plans/backlog.md` holds the later fix. A tab whose
+    instances with PostgreSQL, not published). `plans/backlog.md` holds the later fix. (Since then the
+    process of the older socket closes it: D1149.) A tab whose
     first connect is refused stops there; a tab refused at a reconnect asks for a new ticket once and
     takes the connection. Neither goes on in a loop. Stated in `docs/rallar-alm-limits.md`, as is the
     reused request id.
@@ -5268,7 +5269,25 @@ The question and its options, word for word as put to the maintainer:
   notices only. Worded by the coordinating session, not said by the maintainer: lost and reordered
   notices are tested before the view is called done.
 - Reason, as the chosen option gives it: the option's own text above.
-- Code and tests: none. `plans/active/live-delivery.md`.
+- Added by the implementing session, not said by the maintainer and not asked of him:
+  - The claim goes to every other process that holds a record of the session, not only to the direct
+    predecessor the question speaks of. A model of three processes showed two owners otherwise: the
+    direct predecessor can close, or never open its socket, while an older one is still open elsewhere.
+  - A claim says whether its own connection is open. An older socket is closed as `connection-replaced`,
+    after which a browser stays away, only for a newer one that is open; otherwise with `1012`
+    `replacement-not-open`, after which it reconnects.
+  - Where no notice arrives, reads end the handover and nothing is written: the claimant stops awaiting
+    a connection whose holder record is gone, and every 15 s each process closes a socket whose session
+    row names a newer WebSocket connection. The lease stays the bound for a killed or frozen process
+    (D1132).
+- Code and tests: `packages/shared-server/rallar-system/websocket/session-route/`,
+  `packages/shared-server/rallar-system/client-state/connection-holder/`,
+  `apps/api-v1/src/composition/create-api-v1-session-route-handover.ts`,
+  `apps/api-v1/src/db/create-postgres-session-route-notice-transport.ts`,
+  `apps/api-v1/src/routes/ws-routes.ts`;
+  `packages/tests/shared-server/rallar-system/websocket/session-route/`,
+  `packages/tests/shared-server/integration/postgres/ws-session-holder-records.test.ts`,
+  `packages/shared-test/black-box-runner/cluster-proofs/session-ownership/`.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1229.
 

@@ -338,6 +338,7 @@ test('a written connect claims its session from the process that still holds an 
         channel: 'ws-session-route',
         sessionId: 'session-1',
         generationVersion: 1,
+        isOpen: true,
         awaitedHolderIds: [OTHER_HOLDER_ID]
     }]);
 });
@@ -373,6 +374,7 @@ test('a written connect claimed by a newer connection elsewhere before it regist
             channel: 'ws-session-route',
             sessionId: 'session-1',
             generationVersion: 1_000,
+            isOpen: true,
             awaitedHolderIds: []
         });
         return [OTHER_HOLDER_ID];
@@ -416,8 +418,8 @@ test.each<[reason: string, abortsFirst: boolean]>([
 
     assert.equal(response.status, 500);
     assert.deepEqual(route.ends.map((end) => end.reason), [reason]);
-    assert.deepEqual(older.closedWith, { code: 1000, reason: 'connection-replaced' });
-    assert.deepEqual(route.view.getUnansweredClaims().map((claim) => claim.awaitedHolderIds), [[OTHER_HOLDER_ID]]);
+    assert.deepEqual(older.closedWith, { code: 1012, reason: 'replacement-not-open' });
+    assert.deepEqual(route.view.getUnansweredClaims().map((claim) => [claim.isOpen, claim.awaitedHolderIds]), [[false, [OTHER_HOLDER_ID]]]);
     assert.deepEqual(other.published, []);
 });
 
@@ -435,6 +437,33 @@ test('a written connect whose process no longer holds its lease registers no soc
     assert.equal(response.status, 500);
     assert.deepEqual(route.upgrades, []);
     assert.deepEqual(route.ends.map((end) => end.reason), ['server-lease-lapsed']);
+});
+
+test.each<[reason: string, readHolderIds: () => Promise<readonly string[]>, isOwnLeaseValid: boolean]>([
+    ['websocket-predecessors-unread', () => Promise.reject(new Error('the database is away')), true],
+    ['server-lease-lapsed', async () => [], false]
+])('a committed connect refused before its socket sends the browser of the older one here back: %s', async (reason, readHolderIds, isOwnLeaseValid) => {
+    const older = new TestWebSocket('ws://older');
+    older.open();
+    const route = createConnectRouteApp({
+        writeConnect: (connect, socketServer) => {
+            socketServer.registerConnection(new ConnectionContext({ id: 'session-1', socket: older }), 0);
+            return toWrittenConnect(connect);
+        },
+        upgrade: () => Promise.reject(new Error('A refused connect must not upgrade')),
+        cluster: createOtherProcess(readHolderIds).cluster,
+        isOwnLeaseValid: () => isOwnLeaseValid
+    });
+    const errors = spyOn(console, 'error').mockImplementation(() => {});
+    try {
+        await route.app.request('http://localhost/api/ws/session-1?ticket=ticket-1', { headers: { upgrade: 'websocket' } });
+
+        assert.deepEqual(route.ends.map((end) => end.reason), [reason]);
+        assert.deepEqual(older.closedWith, { code: 1012, reason: 'replacement-not-open' });
+    }
+    finally {
+        errors.mockRestore();
+    }
 });
 
 test('a written connect that took longer than the retention is answered 409 and disconnected', async () => {
@@ -621,7 +650,7 @@ interface OtherProcess {
  * notice, as the database's channel does.
  */
 function createOtherProcess(
-    readSessionHolderIds: (notify: (notice: SessionRouteWireNotice) => void) => Promise<readonly string[]>
+    readHolderIds: (notify: (notice: SessionRouteWireNotice) => void) => Promise<readonly string[]>
 ): OtherProcess {
     const published: SessionRouteWireNotice[] = [];
     const receivers: ((notice: SessionRouteWireNotice) => void)[] = [];
@@ -638,7 +667,11 @@ function createOtherProcess(
                     receivers.push(onNotice);
                 }
             },
-            sessionHolders: { readSessionHolderIds: () => readSessionHolderIds(notify) },
+            sessionHolders: {
+                readSessionHolderRecords: async () => (await readHolderIds(notify)).map((holderId) => ({ holderId, recordKey: `record-of-${holderId}` })),
+                readDeletedRecordKeys: async () => []
+            },
+            newerConnections: { readNewerConnections: async () => [] },
             leases: { readHolderLeases: async (holderIds) => holderIds.map((holderId) => ({ holderId, state: 'live' })) }
         }
     };

@@ -272,12 +272,25 @@ describe('JsonWebSocketServer', () => {
         socket.open();
         server.registerConnection(new ConnectionContext({ id: 'session-1', socket }), 2);
 
-        server.closeReplacedConnection('missing-session', 3);
-        server.closeReplacedConnection('session-1', 2);
+        server.closeReplacedConnection('missing-session', { generationVersion: 3, isOpen: true });
+        server.closeReplacedConnection('session-1', { generationVersion: 2, isOpen: true });
         expect(socket.closedWith).toBeUndefined();
 
-        server.closeReplacedConnection('session-1', 3);
+        server.closeReplacedConnection('session-1', { generationVersion: 3, isOpen: true });
         expect(socket.closedWith).toEqual({ code: 1000, reason: 'connection-replaced' });
+    });
+
+    it('gives a connection replaced by one that is not open a close its browser reconnects after', () => {
+        vi.stubGlobal('WebSocket', TestWebSocket);
+        const server = new JsonWebSocketServer();
+        const socket = new TestWebSocket('current');
+        socket.open();
+        server.registerConnection(new ConnectionContext({ id: 'session-1', socket }), 2);
+        expect([...server.getGenerationVersions()]).toEqual([['session-1', 2]]);
+
+        server.closeReplacedConnection('session-1', { generationVersion: 3, isOpen: false });
+
+        expect(socket.closedWith).toEqual({ code: 1012, reason: 'replacement-not-open' });
     });
 
     it('registers any connection once the one before it has closed', () => {

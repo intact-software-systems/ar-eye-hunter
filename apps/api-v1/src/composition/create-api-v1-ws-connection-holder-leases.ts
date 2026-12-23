@@ -20,7 +20,8 @@ import {
 } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts';
 import { isRtcTopologyDeliveryStreamId } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-validation.ts';
 import { readRtcTopologyDeliveryStreamLeases } from '@shared-server/rallar-system/topology/replay/postgres/read-rtc-topology-delivery-stream-leases.ts';
-import { readRtcTopologyDeliveryStreamsWithHoldingRows } from '@shared-server/rallar-system/topology/replay/postgres/read-rtc-topology-delivery-streams-with-holding-rows.ts';
+import { readRtcTopologyStreamHoldingRows } from '@shared-server/rallar-system/topology/replay/postgres/read-rtc-topology-stream-holding-rows.ts';
+import { readAbsentRuntimeStateKeys } from '@shared-server/runtime-state/postgres/read-absent-runtime-state-keys.ts';
 import { toExclusivePrefixEnd } from '@shared-server/runtime-state/postgres/runtime-state-sql-values.ts';
 
 /**
@@ -53,14 +54,17 @@ export function createApiV1WsConnectionHolderLeases(database: PSqlSql): WsConnec
 /** A session's holders are the streams its records name: one statement over the few stream rows, each a key range. */
 export function createApiV1WsSessionHolderReader(database: PSqlSql): WsSessionHolderReader {
     return {
-        readSessionHolderIds: async (sessionId) => {
+        readSessionHolderRecords: async (sessionId) => {
             const sessionKeyInfix = toWsConnectionHolderSessionKeyInfix(sessionId);
-            return await readRtcTopologyDeliveryStreamsWithHoldingRows(database, {
+            const rows = await readRtcTopologyStreamHoldingRows(database, {
                 ...API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT.holdingRows,
                 keyPrefixAfterStreamId: sessionKeyInfix,
                 keyPrefixEndAfterStreamId: toExclusivePrefixEnd(sessionKeyInfix)
             });
-        }
+            return rows.map((row) => ({ holderId: row.streamId, recordKey: row.storeKey }));
+        },
+        readDeletedRecordKeys: async (recordKeys) =>
+            await readAbsentRuntimeStateKeys(database, CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE, recordKeys)
     };
 }
 

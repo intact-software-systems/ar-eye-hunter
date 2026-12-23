@@ -1,4 +1,5 @@
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
+import { createPSqlNewerWsConnectionReader } from '@shared-server/rallar-system/client-state/connection-holder/postgres/create-p-sql-newer-ws-connection-reader.ts';
 import { SessionRouteHandover } from '@shared-server/rallar-system/websocket/session-route/session-route-handover.ts';
 import { SessionRouteView } from '@shared-server/rallar-system/websocket/session-route/session-route-view.ts';
 import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
@@ -52,6 +53,7 @@ function createApiV1SessionRouteCluster(
         transport: createPostgresSessionRouteNoticeTransport(input.notification),
         channel: API_V1_SESSION_ROUTE_CHANNEL,
         sessionHolders: createApiV1WsSessionHolderReader(input.database),
-        leases: createApiV1WsConnectionHolderLeases(input.database)
+        leases: createApiV1WsConnectionHolderLeases(input.database),
+        newerConnections: createPSqlNewerWsConnectionReader(input.database)
     };
 }

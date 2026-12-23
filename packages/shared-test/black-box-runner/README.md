@@ -76,11 +76,11 @@ processes and release the run database.
 - `npm run test:api-v1:black-box:postgres:session-ownership` runs
   [single session ownership](./cluster-proofs/session-ownership/session-ownership-cluster-scenario.mts), which states
   what the live-delivery plan's route view must provide (`plans/active/live-delivery.md`, slice 1) while a sender
-  relays batches of RTC signals to a session. It is no release lane, and one run takes about seven minutes: three
+  relays batches of RTC signals to a session. It is no release lane, and one run takes about nine minutes: three
   scenarios each wait out the 126 s after which a process's lease is provably lost. Unlike the other cluster
   proofs it runs the queue workers on every process (`queueWorkers: 'every-process'`), so a faulted process holds
   the work a production process holds. `SESSION_OWNERSHIP_SCENARIOS=partition,restart` carries out only the named
-  scenarios; such a run prints `FILTERED RUN` and marks its evidence `filtered`. The scenarios, in three families:
+  scenarios; such a run prints `FILTERED RUN` and marks its evidence `filtered`. The scenarios, in four families:
   - handover (`session-handover-scenarios.mts`): the session reconnects on another process while its earlier socket
     is open, on two processes at once, and with a late disconnect of the earlier socket. Within a bound the server closes
     each socket the session left, no signal arrives twice, and a batch sent after the handover arrives whole, once
@@ -117,14 +117,23 @@ processes and release the run database.
     (`proof-database-relay.mts`) that refuses B, so B's reads throw; a partition in which reads hang is not
     covered. The managed `cut-database-sessions` fault ends the sessions once and does not stop the pool
     reconnecting, so it sustains no partition.
+  - recovery without a notice (`session-recovery-scenarios.mts`): B, behind the same relay, holds the session's socket
+    and the session moves to C. The relay knows the connection B listens on by its `LISTEN` and refuses it, or holds
+    it back, while B's queries and lease renewals go on. Lost-notices: B hears nothing, closes the socket within 20 s
+    all the same, and C stops awaiting B within 10 s of that close. Unclaimed-stale-socket: C is killed before B hears
+    of it. Planned-restart: B answers nothing and is stopped with SIGTERM; C stops awaiting it within 10 s, long
+    before its lease lapses. Late-notices: the session returns to B before the claim of C reaches it, which must then
+    close nothing. How long C awaits B is read from its claims on the notice channel, which it repeats while it does:
+    no delivery consults the session route yet. The first three were red before the claimant read holder records and
+    each process compared its sockets with the database: the socket was still open after 20 s, and claims went on.
 
   Every scenario is carried out, a setup failure is recorded apart from a property violation, and
   `session-ownership-cluster-proof.json` records the scenarios expected and, per scenario, its wall time, each
   socket's closes and frames by topic, each batch's deliveries and refusals, the scenario's own readings
   (generations, fault instants, frames after a resume, frames and closes around a logout frame) and any part of the property that
-  was not exercised, which is named and fails nothing. A scenario missing from the results fails the run. Lost,
-  duplicated and reordered claim and release notices are not stated here: no managed fault loses or holds back a
-  single notice. `packages/tests/shared-server/rallar-system/websocket/session-route/` states them.
+  was not exercised, which is named and fails nothing. A scenario missing from the results fails the run. A
+  duplicated claim or release notice is not stated here; `packages/tests/shared-server/rallar-system/websocket/session-route/`
+  states it.
 
 All commands require an available PostgreSQL server. They use the runner's
 local default connection unless `DATABASE_URL` selects another server.

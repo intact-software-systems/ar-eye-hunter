@@ -41,6 +41,15 @@ export class SessionOwnershipProcessFaults {
         await this.#input.controls.stop(this.#toPlan(apiProcess).port, 'crash');
     }
 
+    /**
+     * Asks the process to stop as a deployment does (SIGTERM) and answers at once: what the other processes do while
+     * it stops is what a planned restart shows. The answered promise resolves once it exited in order.
+     */
+    stopInOrder(apiProcess: SessionOwnershipProofSocket.Process): Promise<void> {
+        this.#faulted.add(apiProcess);
+        return this.#input.controls.stop(this.#toPlan(apiProcess).port, 'graceful');
+    }
+
     /** Starts a stopped process again as it was planned, under a log of its own; resolves once it is ready. */
     async restart(apiProcess: SessionOwnershipProofSocket.Process): Promise<void> {
         await this.#start(apiProcess, this.#toPlan(apiProcess).env);
@@ -62,6 +71,20 @@ export class SessionOwnershipProcessFaults {
     cutDatabaseRelay(): number {
         this.#input.databaseRelay.cut();
         return Date.now();
+    }
+
+    /** Loses every notice to the processes behind the relay; their queries and their lease renewals go on. */
+    loseNotices(): void {
+        this.#input.databaseRelay.loseNotices();
+    }
+
+    /** Holds every notice to the processes behind the relay back until they are restored. */
+    holdNotices(): void {
+        this.#input.databaseRelay.holdNotices();
+    }
+
+    restoreNotices(): void {
+        this.#input.databaseRelay.restoreNotices();
     }
 
     /**

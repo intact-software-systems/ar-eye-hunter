@@ -9,7 +9,7 @@ import {
 } from '../../queue-pubsub/is-notice-wire-record.ts';
 import { MAX_LIVE_WS_NOTICE_BYTES } from '../../queue-pubsub/live-ws-notice.ts';
 
-const CLAIM_KEYS = ['kind', 'version', 'channel', 'sessionId', 'generationVersion', 'awaitedHolderIds'];
+const CLAIM_KEYS = ['kind', 'version', 'channel', 'sessionId', 'generationVersion', 'isOpen', 'awaitedHolderIds'];
 const RELEASE_KEYS = ['kind', 'version', 'channel', 'sessionId', 'holderId', 'belowGenerationVersion'];
 
 /** A session's newer connection: every process stops its older ones, and each awaited holder answers with a release. */
@@ -17,6 +17,8 @@ export interface SessionRouteClaim {
     readonly kind: 'session-route-claim';
     readonly sessionId: string;
     readonly generationVersion: number;
+    /** Whether the connection's socket is open as the claim is published: it replaces the older ones either way. */
+    readonly isOpen: boolean;
     readonly awaitedHolderIds: readonly string[];
 }
 
@@ -35,7 +37,7 @@ export type SessionRouteWireNotice = SessionRouteNotice & {
     readonly channel: string;
 };
 
-export interface SessionRouteNoticeOversize {
+interface SessionRouteNoticeOversize {
     readonly code: 'oversize';
     readonly bytes: number;
 }
@@ -71,10 +73,10 @@ function toSessionRouteNotice(wire: JsonWireObject): SessionRouteNotice | undefi
         return undefined;
     }
     if (wire.kind === 'session-route-claim') {
-        const { generationVersion, awaitedHolderIds } = wire;
+        const { generationVersion, isOpen, awaitedHolderIds } = wire;
         return hasExactNoticeWireKeys(wire, CLAIM_KEYS) && isGenerationVersion(generationVersion) &&
-                isHolderIds(awaitedHolderIds)
-            ? { kind: wire.kind, sessionId, generationVersion, awaitedHolderIds }
+                typeof isOpen === 'boolean' && isHolderIds(awaitedHolderIds)
+            ? { kind: wire.kind, sessionId, generationVersion, isOpen, awaitedHolderIds }
             : undefined;
     }
     if (wire.kind === 'session-route-release') {

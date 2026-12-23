@@ -19,7 +19,7 @@ test('only PostgreSQL pub/sub joins this process to others: any other mode reads
             isOwnLeaseValid: () => false
         });
         const stop = handover.start();
-        assert.deepEqual(await handover.readPredecessorHolderIds('session', 1), []);
+        assert.deepEqual(await handover.readPredecessors('session', 1), []);
         // No other process can take the session over, so the lapsed lease refuses nothing.
         assert.deepEqual(handover.registerConnect(CONNECT), { status: 'registered', claim: undefined });
         await stop();
@@ -48,7 +48,7 @@ const CONNECT = {
     sessionId: 'session',
     generationId: 'generation',
     generationVersion: 1,
-    predecessorHolderIds: [],
+    predecessors: [],
     startedAtMs: Number.MAX_SAFE_INTEGER
 };
 
