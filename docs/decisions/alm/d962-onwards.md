@@ -7625,7 +7625,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1206
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; amended by D1207, D1233
 - Other entries: completes D1166, whose "not corrected here" names this fault.
 - Question: Relic Hunters and AR Eye Hunter judged server times (presence leases, the end of a
   round, the director's heartbeat) by the device's own clock, so a player with a wrong clock was
@@ -7650,6 +7650,54 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Also not corrected: a page whose clock runs fast cannot schedule a session that starts soon
   (`packages/shared-react/scheduled-sessions-panel.tsx`).
 - Source: the coordinating session, 2026-12-23, under the maintainer's delegation; #1264.
+
+### D1207
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: completes D1206, which names this fault; builds on D1233, which says what the clock does
+  without a server reading; amends D1183, D1208 and D1245, whose limits came from the devices' clocks.
+- Question: AR Eye Hunter dated and judged a match by each device's own clock. D1206 lists what a wrong
+  clock did to hits, the match time, a player's time out and the pickups. Which clock should a match read?
+- Options: none were put to the maintainer; the coordinating session decided it on their behalf.
+- Decision: one clock for the whole page, the server's time. The network code and the scene read the same
+  one. No match message, server code or stored row changes.
+- As built, `main.tsx` creates one `ArenaPageClock` (`apps/ar-eye-hunter-v1/src/game/arena-page-clock.ts`)
+  and hands it down. It has three times, and each reading names the one it needs:
+  - `nowMatchEpochMs`, the match clock of D1233: poses, shots, hits, pickups, waves, a player's time out,
+    the match's start and end, the countdown, and the age of the director's heartbeat in the diagnostics.
+  - `nowDeviceEpochMs`: the age of a match start, which stays there by D1234; the squad notices; the
+    page's own diagnostics; the wait for a new WebSocket ticket, which the browser code dates that way.
+  - `nowMonotonicMs`: the length of a drawn frame, a hit stop, the speed a page states of its player, the
+    interval between snapshots. The match clock may stand still for a moment, and movement must not.
+- As built, `match.startedAtEpochMs` and a player's `updatedAtEpochMs` are on the match clock, as D1183
+  needs, and so are the two times `finishArenaMatchWithDeparted` compares (D1245). The clocks of two
+  directors no longer differ by what their devices do.
+- As built, the totals a tab keeps over a reload (D1183, D1208) are dated by the match clock. Their ages
+  are compared with a length the director works out from match times, the page counts them only in a room,
+  so after its first server reading, and a device clock that is corrected between the two loads does not
+  move them.
+- As built, waits that belong to one page run on elapsed time: the 20 s of a director hand-over, the retry
+  of an appointment, the watch for an absent director, the age of a stated capability and the spacing of
+  the tournament controls. A device clock that is set back no longer lengthens them.
+- The first reading: until a page has connected, its match clock shows the device's time, so it steps once.
+  A page has the reading before it names a room, because the browser connection starts its server clock
+  before it reports itself connected. The scene of a room is made anew for that room, so its player starts
+  on the server's time. The preview without a room is not made anew when the page connects, so it runs on a
+  time of its own that no reading steps (`to-arena-scene-clock.ts`). A shot or dash in the preview so holds
+  nothing back, there or in the arena.
+- Known limits: after an outage or a closer reading the match clock steps forward at once, or stands still
+  until the time has caught up. `rallar-game-match-clock.test.ts` works out how much from the server
+  clock's own policy. While it stands still, another player is drawn where they were last. A page of an
+  earlier version still dates by its device, so a room that mixes versions behaves as before.
+- Not changed here: how far apart a shot and its hit may be, and how a refused hit is shown; the election
+  of a director, whose reports still carry device time.
+- Code and tests: the two files above, `apps/ar-eye-hunter-v1/src/game/arena-runtime/use-rallar-arena.ts`
+  and `apps/ar-eye-hunter-v1/src/game/scene/arena-scene-step.ts`;
+  `packages/tests/ar-eye-hunter-v1/arena-match-clock.test.ts`, `arena-director-retry.test.ts`,
+  `arena-match-start.test.ts` and `app-diagnostics-lifecycle.test.ts` beside it, and
+  `tests/playwright/ar-eye-hunter/device-clock.spec.ts`.
+- Source: the coordinating session, 2026-12-23, under the maintainer's delegation.
 
 ### D1209
 
@@ -7758,6 +7806,33 @@ option texts were the drafted options with their costs. The shortened wording sh
   and 0 refused, 3,032 of 4,970 and 0 of 4,970 rounds waiting.
 - Source: the maintainer in person, 2026-12-23, by a question card of the coordinating session,
   relayed by it.
+
+### D1233
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: an exception to D1206, whose build note says that no game keeps an offset of its own.
+- Question: D1207 gives a match one clock, the server's time. What does that clock show while the page has
+  no server reading: before it connects, and during an outage?
+- Options:
+  - A: it runs on from the last reading by the device's monotonic clock. Before the first reading it shows
+    the device's time.
+  - B: without a reading it stops, or falls back to the device's clock. It needs no kept offset. It costs
+    the match: a clock that stops freezes shots, pickups and the countdown for as long as the outage lasts,
+    and one that falls back brings the device's error into the middle of a match, and out of it again.
+- Decision: A. The coordinating session chose it, 2026-12-23, under the maintainer's delegation.
+- The exception: the match clock keeps one offset between the device's monotonic clock and the server's
+  time. It is the shared match code's, one for each page, and it is time to play and to draw by. Whether a
+  player is present, a lease has run out or a deadline has passed is still answered by the `rallar` facade,
+  which says when it does not know (D1206).
+- As built, every reading gives the latest possible server time, so the smallest offset is the closest one
+  and is kept. An offset that has fallen behind the earliest possible time, as after a sleep that stopped
+  the monotonic clock, is replaced. After the first reading the clock never runs backwards: it stands still
+  until the time has caught up.
+- Nothing is written to a database and no message changes.
+- Code and tests: `packages/shared-web/game/match/rallar-game-match-clock.ts`;
+  `packages/tests/shared-web/rallar-game-match-clock.test.ts`.
+- Source: the coordinating session, 2026-12-23, under the maintainer's delegation.
 
 ### D1234
 
@@ -11087,7 +11162,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1183
 
 - Date: 2026-12-22
-- Status: In force
+- Status: In force; amended by D1207
 - Question: "AR Eye Hunter: after a guest reloads the page, the host can't start a match for a
   while. Shall I have it fixed in its own small pull request? The host clicks Start as soon as the
   room shows the guest is back. On main, that first click was refused in 6 of 6 browser runs. In 3
@@ -11147,7 +11222,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1208
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; amended by D1207
 - Question: found by the session of #1264 and passed on by the coordinating session: when AR Eye
   Hunter's director reloads the page in the middle of a match, the match goes on, but their score is
   0 (191 to 0, 108 to 0). Measured afterwards for a guest: 191 points, a reload, 40 more points. The
@@ -11190,7 +11265,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1245
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; amended by D1207
 - Question: put to the maintainer by the coordinating session: "AR Eye Hunter: what should happen
   to the score of a player whose page is reloading when the match ends?" Options: "Keep it for 20 s
   (Recommended): Every page remembers the score of a removed player for 20 s, and the standings use

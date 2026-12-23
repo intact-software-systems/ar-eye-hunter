@@ -93,6 +93,12 @@ latest values, such as a frame of every player's pose, beside the events that mu
   sender is the envelope's, and it passes the fresh-director, epoch and sequence checks events and
   snapshots pass. The newest value wins: one no newer than a value already handed over is dropped.
 
+## Match time
+
+`createRallarGameMatchClock` (`match/rallar-game-match-clock.ts`) gives every page the same time to play
+and draw by, the server's. It runs on without a server reading and never backwards after its first one
+(D1233). Presence, leases and deadlines are not judged by it, but as the next section says.
+
 ## Spectator authorization
 
 `match/rallar-game-participation.ts` reads the current scoped session's participation: `present` with
