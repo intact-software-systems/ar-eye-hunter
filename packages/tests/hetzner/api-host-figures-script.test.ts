@@ -1,4 +1,5 @@
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { PGlite } from '@electric-sql/pglite';
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -34,6 +35,7 @@ interface HostFixture {
     readonly directory: string;
     readonly binDirectory: string;
     readonly recordPath: string;
+    readonly recorderScriptPath: string;
 }
 
 interface RecorderLaunch {
@@ -101,7 +103,7 @@ async function createHostFixture(context: TestContext): Promise<HostFixture> {
     for (const [name, body] of Object.entries(stubs)) {
         await writeStub(binDirectory, name, body);
     }
-    const fixture = { directory, binDirectory, recordPath: path.join(directory, 'run', 'api-host-figures.json') };
+    const fixture = { directory, binDirectory, recordPath: path.join(directory, 'run', 'api-host-figures.json'), recorderScriptPath };
     await mkdir(path.dirname(fixture.recordPath));
     await setReplicaProcess(fixture, units[0], process.pid);
     await setReplicaProcess(fixture, units[1], process.ppid);
@@ -142,7 +144,7 @@ function toEnvironment(fixture: HostFixture): NodeJS.ProcessEnv {
 async function runRecorder(context: TestContext, fixture: HostFixture, { launch, role }: RecorderLaunch): Promise<OwnedTestProcessOutcome> {
     return await runOwnedTestProcess(context, {
         executable: 'bash',
-        args: ['-c', launch, 'bash', recorderScriptPath, '--record', fixture.recordPath, '--interval-seconds', '1'],
+        args: ['-c', launch, 'bash', fixture.recorderScriptPath, '--record', fixture.recordPath, '--interval-seconds', '1'],
         options: { env: { ...toEnvironment(fixture), RALLAR_CONTROLLER_ROLE: role } }
     });
 }
@@ -236,6 +238,51 @@ describe('Hetzner api host figures recorder', { timeout: 30_000 }, () => {
         expect(environment).toContain('PGOPTIONS=');
         expect(environment).not.toContain(secret);
         expect(environment).not.toContain('RALLAR_');
+    });
+
+    it('counts in the API\'s database, in a transaction that can write nothing', async (context) => {
+        const storeArguments = await recordStoreArguments(context, await createHostFixture(context));
+        expect(storeArguments[storeArguments.indexOf('-d') + 1]).toBe('rallar_api_v1');
+
+        const store = await PGlite.create();
+        context.onTestFinished(() => store.close());
+        await store.exec(`CREATE TABLE runtime_state_store (store_namespace text);
+            INSERT INTO runtime_state_store VALUES ('auth-users:by-username'), ('group-state:groups'), ('other');
+            ${Object.keys(queueAndEventRows).map((table) => `CREATE TABLE ${table} ();`).join('\n')}`);
+        const statements = storeArguments.at(-1) ?? '';
+        const [counts] = (await store.exec(statements)).flatMap(({ rows }) => rows);
+        expect(counts).toEqual({
+            json_build_object: {
+                tableRows: { runtime_state_store: 3, ...Object.fromEntries(Object.keys(queueAndEventRows).map((table) => [table, 0])) },
+                authUserRows: 1,
+                groupRows: 1
+            }
+        });
+
+        // A table whose reading writes: only the transaction's own mode can stop that.
+        await store.exec(`CREATE TABLE written (at_read int);
+            DROP TABLE resource_inbox;
+            CREATE FUNCTION write_on_read() RETURNS SETOF int LANGUAGE sql VOLATILE AS 'INSERT INTO written VALUES (1) RETURNING at_read';
+            CREATE VIEW resource_inbox AS SELECT * FROM write_on_read();`);
+        await expect(store.exec(statements)).rejects.toMatchObject({ code: '25006' });
+    });
+
+    it('ends by itself at its limit of 1,440 samples, so that a run without an end leaves a bounded record', async (context) => {
+        const fixture = await createHostFixture(context);
+        const script = await readFile(recorderScriptPath, 'utf8');
+        expect(script.match(/^MAX_SAMPLES=.*$/gm)).toEqual(['MAX_SAMPLES=1440']);
+        // 1,440 samples take over a minute even without their pauses, so a copy with a limit of 3 shows that the limit holds.
+        const shortenedDirectory = path.join(fixture.directory, 'controller');
+        await cp(controllerDirectory, shortenedDirectory, { recursive: true });
+        const shortenedScriptPath = path.join(shortenedDirectory, path.basename(recorderScriptPath));
+        await writeFile(shortenedScriptPath, script.replace('MAX_SAMPLES=1440', 'MAX_SAMPLES=3'));
+
+        await runRecorder(context, { ...fixture, recorderScriptPath: shortenedScriptPath }, { launch: launchRecorder, role: 'api' });
+
+        const figures = await readFigures(fixture);
+        expect(figures.endedBy).toBe('sample-limit');
+        expect(figures.replicaMemory.samples).toHaveLength(3);
+        expect(figures.storeRows.after.tableRows).toMatchObject({ runtime_state_store: 102 });
     });
 
     it('ends by itself when the script that started it is killed, with a whole record', async (context) => {

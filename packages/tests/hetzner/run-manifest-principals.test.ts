@@ -29,6 +29,15 @@ interface AuthApi {
     readonly passwordByUsername: Map<string, string>;
 }
 
+interface RegistrationAnswer {
+    readonly status: number;
+    readonly headers: Readonly<Record<string, string>>;
+}
+
+interface AuthApiState extends Pick<AuthApi, 'requests' | 'passwordByUsername'> {
+    readonly registrationAnswer: RegistrationAnswer | undefined;
+}
+
 interface RunnerStepsInput {
     readonly directory: string;
     readonly apiBaseUrl: string;
@@ -68,11 +77,12 @@ function readWorkerUsername(agentId: string): string {
     return execFileSync('bash', ['-c', source, 'bash', agentId, ROOM_ID], { cwd: repoRoot, encoding: 'utf8' });
 }
 
-async function startAuthApi(context: TestContext): Promise<AuthApi> {
+/** A given registration answer replaces the API's own, whoever registers. */
+async function startAuthApi(context: TestContext, registrationAnswer?: RegistrationAnswer): Promise<AuthApi> {
     const requests: AuthRequest[] = [];
     const passwordByUsername = new Map<string, string>();
     const server = createServer((request, response) => {
-        void answerAuthRequest(request, response, { requests, passwordByUsername });
+        void answerAuthRequest(request, response, { requests, passwordByUsername, registrationAnswer });
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     context.onTestFinished(async () => {
@@ -85,7 +95,7 @@ async function startAuthApi(context: TestContext): Promise<AuthApi> {
 async function answerAuthRequest(
     request: IncomingMessage,
     response: ServerResponse,
-    api: Pick<AuthApi, 'requests' | 'passwordByUsername'>
+    api: AuthApiState
 ): Promise<void> {
     const route = /^\/api\/auth\/(register|login)\/requests\/[A-Za-z0-9_-]{20,128}$/.exec(request.url ?? '');
     const chunks: Buffer[] = [];
@@ -99,6 +109,10 @@ async function answerAuthRequest(
     const answer = (status: number, body: object) => {
         response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     };
+    if (operation === 'register' && api.registrationAnswer !== undefined) {
+        response.writeHead(api.registrationAnswer.status, api.registrationAnswer.headers).end('never-shown-body');
+        return;
+    }
     if (operation === 'register' && known === undefined) {
         api.passwordByUsername.set(username, password);
         answer(201, { clientId: `client-of-${username}`, username });
@@ -266,6 +280,25 @@ describe('a hosted run whose manifest names its agents\' principals', () => {
             { apiBaseUrl: api.baseUrl },
             'Agent controller-03: its user exists, but the API answered its login with HTTP 401.'
         );
+    });
+
+    it.for([400, 429, 503])('asks for no login after a registration answered with HTTP %i', async (status, context) => {
+        const api = await startAuthApi(context, { status, headers: {} });
+        await expectRefused(
+            context,
+            { apiBaseUrl: api.baseUrl },
+            `Agent controller-02: the API answered its registration with HTTP ${status}.`
+        );
+        expect(api.requests.map(({ operation }) => operation)).toEqual(['register']);
+    });
+
+    it('sends the password to no address the API redirects to', async (context) => {
+        const elsewhere = await startAuthApi(context);
+        // 307 keeps the method and the body; the path is one the other address answers.
+        const location = `${elsewhere.baseUrl}/api/auth/register/requests/redirected-principal-request`;
+        const api = await startAuthApi(context, { status: 307, headers: { location } });
+        await expectRefused(context, { apiBaseUrl: api.baseUrl }, 'Agent controller-02: the API gave no answer (unexpected redirect).');
+        expect(elsewhere.requests).toEqual([]);
     });
 
     it('names the agent the API does not answer', async (context) => {
