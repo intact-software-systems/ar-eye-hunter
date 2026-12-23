@@ -292,9 +292,34 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "round": 1,
           "action": {
             "kind": "move",
             "targetRoomId": 42
+          }
+        }
+      },
+      "expect": {
+        "status": 400
+      }
+    },
+    {
+      "name": "rejectPlanWithoutRound",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/relic/games/{gameId}/commands/requests/rejectPlanWithoutRound-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "protocolVersion": 1,
+          "kind": "submit-action",
+          "action": {
+            "kind": "move",
+            "targetRoomId": "hallway"
           }
         }
       },
@@ -544,6 +569,7 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "round": 1,
           "gameId": "body-room-must-not-win",
           "username": "untrusted-body-name",
           "action": {
@@ -574,6 +600,7 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "round": 1,
           "gameId": "body-room-must-not-win",
           "username": "untrusted-body-name",
           "action": {
@@ -627,6 +654,36 @@
       }
     },
     {
+      "name": "refuseRound1PlanInRound2",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/relic/games/{gameId}/commands/requests/refuseRound1PlanInRound2-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "protocolVersion": 1,
+          "kind": "submit-action",
+          "round": 1,
+          "action": {
+            "kind": "move",
+            "targetRoomId": "hallway"
+          }
+        }
+      },
+      "expect": {
+        "status": 409,
+        "body": {
+          "status": "refused",
+          "code": "rule-refused",
+          "error": "That plan was for round 1. The expedition is in round 2 now."
+        }
+      }
+    },
+    {
       "name": "moveAlice2",
       "type": "http",
       "connection": "api",
@@ -640,6 +697,7 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "round": 2,
           "gameId": "body-room-must-not-win",
           "username": "untrusted-body-name",
           "action": {
@@ -670,6 +728,7 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "round": 2,
           "gameId": "body-room-must-not-win",
           "username": "untrusted-body-name",
           "action": {
@@ -736,6 +795,7 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "round": 3,
           "gameId": "body-room-must-not-win",
           "username": "untrusted-body-name",
           "action": {
@@ -766,6 +826,7 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "round": 3,
           "gameId": "body-room-must-not-win",
           "username": "untrusted-body-name",
           "action": {
@@ -832,6 +893,7 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "round": 4,
           "gameId": "body-room-must-not-win",
           "username": "untrusted-body-name",
           "action": {
@@ -862,6 +924,7 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "round": 4,
           "gameId": "body-room-must-not-win",
           "username": "untrusted-body-name",
           "action": {
@@ -928,6 +991,7 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "round": 5,
           "gameId": "body-room-must-not-win",
           "username": "untrusted-body-name",
           "action": {
@@ -953,6 +1017,7 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "round": 5,
           "gameId": "body-room-must-not-win",
           "username": "untrusted-body-name",
           "action": {
@@ -1414,6 +1479,7 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "round": 1,
           "gameId": "body-room-must-not-win",
           "username": "untrusted-body-name",
           "action": {
