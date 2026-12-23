@@ -59,6 +59,7 @@ export default function App({ pageReload }: AppProps) {
                 notices={arena.presenceNotices}
                 startRefusal={operationsOpen ? undefined : toArenaMatchStartRefusal(arena)}
                 onDismiss={arena.dismissPresenceNotice}
+                onDismissStartRefusal={arena.dismissMatchStartRefusal}
             />
             <button
                 type="button"

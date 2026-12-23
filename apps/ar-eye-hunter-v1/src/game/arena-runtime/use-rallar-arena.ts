@@ -440,6 +440,7 @@ function toArenaConnectionView(input: ArenaConnectionViewInput): ArenaConnection
         handOverDirector,
         reconnect,
         dismissPresenceNotice: presence.dismissPresenceNotice,
+        dismissMatchStartRefusal: state.clearMatchStart,
         ...gameActions.presenceActions,
         ...gameActions.combatActions,
         ...gameActions.worldActions

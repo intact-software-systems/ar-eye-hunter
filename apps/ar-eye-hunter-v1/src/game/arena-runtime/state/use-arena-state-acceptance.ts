@@ -248,7 +248,7 @@ async function readScheduledArenaStartRefusal(
         return refusal && { reason: 'session-refused', message: refusal.message };
     }
     catch (error) {
-        const refusal = toServerStartRefusal(toError(error));
+        const refusal = readRefusal() ?? toServerStartRefusal(toError(error));
         if (refusal) {
             return refusal;
         }

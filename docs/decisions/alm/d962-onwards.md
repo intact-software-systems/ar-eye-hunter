@@ -7637,7 +7637,7 @@ option texts were the drafted options with their costs. The shortened wording sh
   players see nothing until the match runs. The arena has no team setting that could change meanwhile.
 - As built, `useArenaMatchStartState` owns the state, and refusals are values with a reason. The scheduled
   session's own refusal moved from the page's error line to the match panel. The status strip shows
-  "Starting…" too, and with the Ops drawer closed the refusal shows among the squad notices. On a narrow or
+  "Starting…" too, and with the Ops drawer closed the refusal shows among the squad notices, where a click dismisses it. On a narrow or
   touch screen the strip hides the match for players, as before, and "Starting…" is under Stats and in Ops.
 - Source: the coordinating session, 2026-12-23, under the maintainer's delegation.
 

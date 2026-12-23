@@ -505,13 +505,6 @@ label {
     text-align: left;
 }
 
-p.presence-toast {
-    pointer-events: none;
-    margin: 0;
-    border: 1px solid;
-    font-size: 13px;
-}
-
 .presence-toast[data-kind="left"],
 .presence-toast[data-kind="link-degraded"] {
     border-color: rgba(255, 77, 125, 0.42);
@@ -526,6 +519,10 @@ p.presence-toast {
     font-weight: 800;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.presence-toast.error-panel span {
+    white-space: normal;
 }
 
 .panel {

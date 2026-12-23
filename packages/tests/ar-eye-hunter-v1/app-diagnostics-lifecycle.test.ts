@@ -17,6 +17,7 @@ import type { GroupDirectoryEntry } from '@shared/api/group-directory/group-dire
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
 import App from '../../../apps/ar-eye-hunter-v1/src/app.tsx';
+import { canStartArenaMatch } from '../../../apps/ar-eye-hunter-v1/src/arena-ui/arena-match-start.ts';
 import type { ArenaConnection, MatchDelivery } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-connection-contracts.ts';
 import { createBrowserTestStorage } from '../shared-test/browser-test-storage.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
@@ -39,6 +40,17 @@ vi.mock('../../../apps/ar-eye-hunter-v1/src/game/babylon-arena.tsx', () => ({
 vi.mock('../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/use-rallar-arena.ts', () => ({
     useRallarArena: () => mockArena.current
 }));
+
+/** This page directs its room, and its director heartbeat is fresh. */
+const HOSTING = {
+    role: 'director',
+    state: 'fresh',
+    isDirector: true,
+    isFresh: true,
+    active: true,
+    freshness: 'fresh',
+    nowEpochMs: 1000
+} as const;
 
 describe('AR Eye Hunter diagnostics lifecycle', () => {
     let root: Root | undefined;
@@ -92,6 +104,35 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         await act(async () => findButton('Ops').click());
         expect(readTexts('')).toEqual([refusal]);
         expect(readTexts('.match-panel ')).toEqual([refusal]);
+    });
+
+    it('lets the host dismiss a refused start outside Ops', async () => {
+        vi.stubGlobal('matchMedia', () => ({ matches: false }));
+        let dismissed = false;
+        mockArena.current = createArenaConnection({
+            matchStart: { status: 'refused', refusal: { reason: 'interrupted' } },
+            dismissMatchStartRefusal: () => {
+                dismissed = true;
+            }
+        });
+        root = createRoot(container);
+        await act(async () => root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() })));
+        await act(async () => container.querySelector<HTMLElement>('.presence-toasts [role="alert"]')?.click());
+
+        expect(dismissed).toBe(true);
+    });
+
+    it.each<{ off: string; change: Partial<ArenaConnection>; }>([
+        { off: 'it is not connected', change: { connectionState: 'rejoining' } },
+        { off: 'the arena belongs to a tournament', change: { tournament: { mode: 'tournament' } as ArenaConnection['tournament'] } },
+        { off: 'the player watches', change: { spectating: true } },
+        { off: 'another page directs', change: { directorStatus: { ...HOSTING, isDirector: false } } },
+        { off: 'its own director heartbeat is stale', change: { directorStatus: { ...HOSTING, isFresh: false } } },
+        { off: 'a start already waits', change: { matchStart: { status: 'starting' } } }
+    ])('keeps the start buttons off while $off', ({ change }) => {
+        const host = createArenaConnection({ connectionState: 'connected', directorStatus: HOSTING });
+        expect(canStartArenaMatch(host)).toBe(true);
+        expect(canStartArenaMatch({ ...host, ...change })).toBe(false);
     });
 
     it('stops diagnostics polling when the arena network is disabled', async () => {
@@ -589,6 +630,7 @@ const arenaConnectionDefaults: Omit<ArenaConnection, 'session' | 'rooms' | 'conn
     refreshDiagnostics: mockArena.refreshDiagnostics,
     requestArenaSync: vi.fn(),
     dismissPresenceNotice: vi.fn(),
+    dismissMatchStartRefusal: vi.fn(),
     sendPose: vi.fn(),
     sendShot: vi.fn(),
     sendPlayerHit: vi.fn(),

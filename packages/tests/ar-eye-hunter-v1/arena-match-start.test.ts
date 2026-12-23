@@ -254,6 +254,35 @@ describe('the host\'s match start', () => {
         expect(arena.current?.arenaSnapshot?.match).toMatchObject({ status: 'active' });
     });
 
+    it('names the lost connection, not the failed server call, for a start that lost both', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const server = await openScheduledArena([session.sessionId, 'peer-1']);
+        enterArenaRoom();
+        server.delaysMs = [0, 1_000];
+        await clickStart('1m');
+        await pass(500);
+        server.failing = true;
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        await emitSocketLifecycle(SUSPENDED);
+        await pass(3_000);
+
+        expect(readEnabledStartButtons()).toEqual([]);
+        expect(readRefusal()).toBe(INTERRUPTED);
+    });
+
+    it('forgets a refused start the host dismissed', async () => {
+        const server = await openScheduledArena([session.sessionId, 'peer-1']);
+        server.schedule = { ...server.schedule, startsAtEpochMs: Date.now() + 60_000 };
+        await clickStart('1m');
+        await pass(100);
+        expect(readRefusal()).toBeDefined();
+
+        await act(async () => arena.current?.dismissMatchStartRefusal());
+        await pass(0);
+        expect(readRefusal()).toBeUndefined();
+        expect(readEnabledStartButtons()).toEqual(['1m', '3m', '5m']);
+    });
+
     it.each([
         { body: JSON.stringify(SCHEDULE_CHANGED), text: SCHEDULE_CHANGED.message },
         { body: 'refused', text: 'The match did not start: the server refused it.' }

@@ -209,6 +209,7 @@ export interface ArenaConnection {
     refreshDiagnostics(options?: ArenaDiagnosticsRefreshOptions): Promise<void>;
     requestArenaSync(): Promise<void>;
     dismissPresenceNotice(id: string): void;
+    dismissMatchStartRefusal(): void;
     sendPose(
         pose: Omit<PlayerPose, 'sessionId' | 'username' | 'color'>,
         recentTotals?: readonly ArenaRecentTotals[]
