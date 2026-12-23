@@ -1970,12 +1970,12 @@ held anew and stated again, with a second diagnostic; when the stale attempt ans
 and the next claim sends the copy before the deadline, the hold stays and the sent message is stated
 `expired`, with the diagnostic, at its deadline. The handle keeps
 the first statement and counts the others as late settlements, and nothing is sent after either. A
-page that turns hidden or freezes closes its server-clock session, and a page whose API is
-unreachable for about 30 s loses it; either shuts the connection down and disposes every lane, so
-that page states nothing. Until the lanes are disposed the watch's clock stands still, and each pass
+page that turns hidden or freezes closes its server-clock session, and a page whose API stays
+unreachable gives up reconnecting, as a rule after 2 to 4 minutes; either shuts the connection down
+and disposes every lane, so that page states nothing. Until the lanes are disposed the watch's clock stands still, and each pass
 that finds nothing due at the reading the last one found waits twice as long, up to a quarter second. Still
 stated by nobody: a row that lapses while no lane of a running page watches it (the page closed, was
-hidden or frozen, lost its API for about 30 s, or its lane never claimed the row), a hold past the
+hidden or frozen, lost its API until its connection ended, or its lane never claimed the row), a hold past the
 bound, and every row of the WS server's lane; for these, and for a sent message that is never
 answered, the handle reads `expired` only when it is read.
 

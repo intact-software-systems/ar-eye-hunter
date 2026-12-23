@@ -231,7 +231,7 @@ The platform's own apps use it with one safe-point check each (D1116 Q6); a room
 
 ### Returning After Suspension
 
-The platform disconnects a page as soon as it is hidden, frozen or left, and when it is offline for so long that its server clock can no longer be calibrated or that it gives up reconnecting its socket. It also disconnects a page whose open socket is too slow to use (see [WebSocket Status And Readiness](#websocket-status-and-readiness)). A connected app hears one `disconnected` event whose reason starts with `server-clock-ended:`, or is `reconnect-exhausted` when it gave up. The platform does not enter the page's room again: the first operation after the return connects the page, but outside its room, and a room send made then is lost.
+The platform disconnects a page as soon as it is hidden, frozen or left, and when it is offline for so long that its server clock can no longer be calibrated or that it gives up reconnecting its socket. It also disconnects a page whose open socket is too slow to use (see [WebSocket Status And Readiness](#websocket-status-and-readiness)). A connected app hears one `disconnected` event whose reason starts with `server-clock-ended:`, or is `reconnect-exhausted` when it gave up. A page that was hidden, frozen or left is out of its rooms: the first operation after the return connects the page, but outside its room, and a room send made then is lost. A page that stayed visible gets its rooms back on its next connection.
 
 `startRejoinAfterSuspension({ ws, suspended, rejoin, failed })`, from `@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts`, is the shared way back, which an app chooses to use. It returns `{ resume, stop }`.
 
@@ -1570,7 +1570,7 @@ is restored on its own, so one that fails holds up no other, and
 `rooms.onPresenceRestore(listener)` tells the app how each ended. The page does not
 return to a room it left, switched away from, was removed from or moved out of, nor
 to one that only another page, or an earlier load of this page, entered. The rooms
-outlast a connection whose server clock ran out during a network outage: the next connection, which the
+outlast a connection that a network outage or a too slow socket ended: the next connection, which the
 application or its next operation opens, restores them and makes the selected room
 current again. They do not outlast `rallar.disconnect()`, another page taking the
 session over, or this page being hidden, frozen or left. While the session holds a live

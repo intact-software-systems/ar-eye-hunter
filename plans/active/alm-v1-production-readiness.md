@@ -197,10 +197,10 @@ to use two rooms this way; the API reference offers it (`leaveCurrent: false`).
 "Fix it in the browser (Recommended)"; built there, not merged. The page sends what waited before the server has let it back into
 the room. Unreceipted messages were lost in 2 of 2 unordered runs.
 
-**Under way beside these rows: a page is cut off when clock answers are read slowly (D1199, #1268, draft).** Today a reading with a
-round trip over 500 ms is refused, the last good one expires after 30 s, and the page then closes its own connection. One
-limit of 2 s on the total uncertainty in place of both bounds is, by the coordinating session, being built; read on
-2026-12-23 at `a4cf1b614`, the draft holds code and tests beside the evidence (not reviewed here). The 500 ms bound was kept under the overnight instruction of 2026-12-02 and is
+**Under way beside these rows: a page is cut off when clock answers are read slowly (D1199, #1268, draft).** On `main` a reading with a
+round trip over 500 ms is refused, the last good one expires after 30 s, and the page then closes its own connection. #1268 puts one
+limit of 1 s on the total uncertainty in place of both bounds, and ends a connection whose open socket gives no good
+answer for 50 s. The 500 ms bound was kept under the overnight instruction of 2026-12-02 and is
 "to be confirmed" below, so the maintainer confirms before #1268 merges.
 
 The six entries still labelled open for #1210, which merged on 2026-12-20, were corrected by #1240: two

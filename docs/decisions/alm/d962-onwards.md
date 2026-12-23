@@ -10086,7 +10086,9 @@ Card G, a dead tab's message, asked on its own after the six:
     answer. That is the smallest value of at least 1.5 times the longest run of failures measured on pages in ordinary
     play, which was 32.1 s; by the coordinating session's rule it had to lie from 45 to 90 s. A steadily slow page
     therefore ends up to about 71 s after its last good answer. Not counted from the good answer, because a page that stood still, behind a dialog
-    for example, would then lose a healthy connection on one late answer.
+    for example, would then lose a healthy connection on one late answer. Stated limit: a page that stands still for
+    about 50 s just after one request failed can still lose a healthy connection on one more late answer. A page that
+    stayed visible gets its rooms back on its next connection.
   - The old 30 s also ended pages whose connection was gone, and three things took that over. A page that gives up
     reconnecting ends its connection as `reconnect-exhausted`. A socket that is open but dead is closed 11.5 to 26.5 s
     after its path died, once four clock requests in a row met silence. AR Eye Hunter and Relic Hunters show their

@@ -95,12 +95,19 @@ export class EnteredRoomRecovery {
      * its rooms wait for its next connection. A page that hides ends its clock too; `leaveEveryRoom` hears that first.
      */
     onConnectionEnd(end: RallarConnectionEnd): void {
-        if (end.kind === 'disconnect' || end.kind === 'connection-replaced') {
-            this.leaveEveryRoom();
-            return;
+        switch (end.kind) {
+            case 'disconnect':
+            case 'connection-replaced':
+                this.leaveEveryRoom();
+                return;
+            case 'server-clock-ended':
+            case 'reconnect-exhausted':
+                this.endSocket();
+                this.requestAll();
+                return;
+            default:
+                end satisfies never;
         }
-        this.endSocket();
-        this.requestAll();
     }
 
     /** The page is out of its rooms until it enters one again: it disconnected, was hidden (D1165) or was replaced. */
