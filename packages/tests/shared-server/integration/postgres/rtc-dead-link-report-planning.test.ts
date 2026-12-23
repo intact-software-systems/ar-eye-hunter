@@ -90,6 +90,28 @@ describe('Postgres planning of a room with dead-link reports on two servers', ()
         });
     }, 15_000);
 
+    postgresIt('takes the reports of both ends of a link while the plan of the first one is not stored, and changes the layout twice', async () => {
+        await withDeadLinkPostgresRoom(Date.now(), async (room) => {
+            const [first, second] = room.servers;
+            const bob = room.session('bob');
+            await first.report({ device: 'phone', reportId: toReportId(1) });
+            const hold = first.holdBeforeNextPlanWrite();
+            const firstPlan = first.plan();
+            await hold.reached;
+
+            const otherEnd = await second.report({ device: 'bob', reportId: toReportId(1), reportedSessionId: room.session('phone') });
+            hold.release();
+            await firstPlan;
+            await planLater(room);
+
+            expect(otherEnd.status).toBe('accepted');
+            const layout = await room.readLayout();
+            expect(layout.version).toBe(9);
+            expect(layout.nextHopsBySessionId[bob]).toHaveLength(1);
+            expect(layout.nextHopsBySessionId[room.session('phone')]).toHaveLength(1);
+        });
+    }, 15_000);
+
     postgresIt('plans again without the dead link when a round-trip refresh had read the room before the report', async () => {
         await withDeadLinkPostgresRoom(Date.now(), async (room) => {
             const [first, second] = room.servers;

@@ -52,8 +52,8 @@ import { deletePostgresRunRows } from './delete-postgres-run-rows.ts';
 import { recordPostgresStatements, type PostgresStatementLog } from './record-postgres-statements.ts';
 import { toPostgresRunAuthSession } from './to-postgres-run-auth-session.ts';
 
-export interface AliceReport {
-    readonly device: 'phone' | 'laptop';
+export interface PlayerReport {
+    readonly device: 'phone' | 'laptop' | 'bob';
     readonly reportId: string;
     /** Bob when absent. */
     readonly reportedSessionId?: string;
@@ -66,7 +66,7 @@ export interface Hold {
 }
 
 export interface DeadLinkServer {
-    report(input: AliceReport): Promise<RtcDeadLinkReportResult>;
+    report(input: PlayerReport): Promise<RtcDeadLinkReportResult>;
     holdAfterNextRead(): Hold;
     /** Runs the room's due plan work until none is left. */
     plan(): Promise<void>;
@@ -129,11 +129,12 @@ export async function withDeadLinkPostgresRoom(nowEpochMs: number, run: (room: D
                     { principalId: 'carol', sessionId: `carol-${runId}` }
                 ]
             });
-            for (const device of ['phone', 'laptop']) {
+            for (const device of ['phone', 'laptop', 'bob']) {
+                const username = device === 'bob' ? 'bob' : 'alice';
                 await sessions.putSession({
                     ...toPostgresRunAuthSession(device, runId, nowEpochMs),
-                    clientId: 'alice',
-                    username: 'alice'
+                    clientId: username,
+                    username
                 });
             }
             await seedLayouts(runtimeState, [

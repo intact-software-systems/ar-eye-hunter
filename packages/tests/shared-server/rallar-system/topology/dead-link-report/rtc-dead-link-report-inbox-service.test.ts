@@ -20,6 +20,7 @@ const STAR = createLayout(ROOM, 7, [
     ['bob-session', 'alice-second-session'],
     ['bob-session', 'carol-session']
 ]);
+const PAIR = createLayout(ROOM, 7, [['alice-session', 'bob-session']]);
 
 /** Every two players are neighbours. */
 const MESH = createLayout(ROOM, 7, [
@@ -287,6 +288,45 @@ describe('a player that two users have reported', () => {
         await room.runPlanWork();
 
         expect((await room.readLayout()).nextHopsBySessionId['bob-session']).not.toContain(dead);
+    });
+});
+
+describe('a dead link that both ends report', () => {
+    it('gives one layout: the second report is refused once the first one took the link away, and takes no place', async () => {
+        const room = await createDeadLinkRoomHarness([STAR]);
+        await room.report({});
+        await room.runPlanWork();
+        const layout = await room.readLayout();
+
+        await room.report({ reporterSessionId: 'bob-session', reportedSessionId: 'alice-session' });
+        await room.runPlanWork();
+
+        expect(room.readResults().at(-1)).toMatchObject({ status: 'refused', reason: 'reported-by-other-end' });
+        expect((await room.readReports()).map((report) => report.reporterPrincipalId)).toEqual(['alice']);
+        expect(await room.readLayout()).toEqual(layout);
+    });
+
+    it('takes the second report while the layout still has the link, also when the first one is planned: nobody else is there to hang on', async () => {
+        const room = await createDeadLinkRoomHarness([PAIR]);
+        await room.leave('alice-second-session');
+        await room.leave('carol-session');
+        await room.report({});
+        await room.runPlanWork();
+
+        await room.report({ reporterSessionId: 'bob-session', reportedSessionId: 'alice-session' });
+
+        expect(room.readResults().at(-1)).toMatchObject({ status: 'accepted' });
+    });
+
+    it('takes the second report again when the first one has ended', async () => {
+        const room = await createDeadLinkRoomHarness([STAR]);
+        await room.report({});
+        await room.runPlanWork();
+
+        room.clock.nowEpochMs += 150_000;
+        await room.report({ reporterSessionId: 'bob-session', reportedSessionId: 'alice-session' });
+
+        expect(room.readResults().at(-1)).toMatchObject({ status: 'accepted' });
     });
 });
 

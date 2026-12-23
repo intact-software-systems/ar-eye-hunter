@@ -97,8 +97,8 @@ With two needed, one liar could do nothing, but two together still could.
    time is chosen in slice 5 from measured opening times.
 
 The server accepts a report when the sender is the reporter, both sessions are live in the room, and the stored layout
-or the one just before it names them as neighbours. The one before it is needed because both ends of a cut link report,
-and the first report can already have changed the layout.
+or the one just before it names them as neighbours. The one before it is needed because a page can send its
+report just before it gets a layout without the link.
 
 ### What a page does while the link stays dead
 
@@ -227,6 +227,27 @@ other end of that link is then refused, but the reported player's own page can r
 If it cannot, as a guest cannot, it waits until the reports of one of the two end or the server finds out as today.
 Two servers that judge at the same moment can each accept a report too many. That does no harm, so nothing prevents
 it.
+
+**A link that both ends report takes the role from one player.** When Y's report about X counts and the stored layout is
+already without their link, X's report about Y is refused: `reported-by-other-end`. Both ends of a cut link notice it,
+0.01 to 0.5 s apart. Two reports gave two layouts and took the role from two healthy players, and in some runs the
+lower one missed updates for up to 9 s. In a simulation of the planning step, one link cut in rooms of 3 to 30
+players, tree and mesh, the rule gives one layout instead of up to two, and one player without the role instead of two.
+With a third of the players gone as well, 200 rooms for each size of 8, 15 and 30, it gives about 0.8 layouts less, and
+no more rooms with a player cut off.
+
+- **Why the layout is asked too.** In a small room Y can be the only one X can hang on, also after Y's report. The layout
+  then still has the dead link, and X may report it. Without this condition every room of 3 or 4 whose first reporter
+  had lost all its links stayed split, 500 of 500.
+- **When X lost all its links,** its other neighbours still report it. Rooms of 3, 4, 6 and more were cut off no more
+  often than without the rule. In rooms of 5 with at most 3 links it is worse for as long as the first report counts: a
+  player was cut off in 141 instead of 70 of 500 trees and in 147 instead of 114 of 500 meshes. With 5 links, the
+  default, it was none.
+- **A dishonest player who reports first** keeps its role, and the other end cannot answer in kind. The others can still
+  report it. The rule gives it no more than it had: its report already took the role from the player it names.
+- **What remains:** the second report is accepted when the first one is not planned yet, or when two servers judge at
+  the same moment. That gives one or two layouts as before, and both players are without the role. When the first
+  report has ended, the other end can report again.
 
 **What players notice at the end.** In a mesh the player gets links like one that joins, so a few neighbours open a new
 connection. In a tree usually nothing: the player keeps its one link, which is what a player that joins a tree gets, and

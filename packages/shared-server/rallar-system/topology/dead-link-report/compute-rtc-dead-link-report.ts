@@ -41,7 +41,8 @@ export type RtcDeadLinkReportRefusal =
     | 'not-live-in-room'
     | 'already-reported-by-two-users'
     | 'no-free-place'
-    | 'not-neighbours';
+    | 'not-neighbours'
+    | 'reported-by-other-end';
 
 /** What AppInbox keeps for the command and answers every copy of it with. */
 export type RtcDeadLinkReportResult =
@@ -153,9 +154,28 @@ function resolveAcceptedPlace(
 ): Either<RtcDeadLinkReportRefusal, FreeRtcDeadLinkReportPlace> {
     const { command, read, completionFacts } = input;
     const place = resolveRtcDeadLinkReportPlace({ command, read, atEpochMs: completionFacts.completedAtEpochMs });
-    return place.right === undefined || read.layouts.some((layout) => isDeadLinkInLayout(layout, command))
-        ? place
-        : Either.ofLeft('not-neighbours');
+    if (place.right === undefined) {
+        return place;
+    }
+    if (!read.layouts.some((layout) => isDeadLinkInLayout(layout, command))) {
+        return Either.ofLeft('not-neighbours');
+    }
+    return isSettledByOtherEnd(input) ? Either.ofLeft('reported-by-other-end') : place;
+}
+
+/**
+ * Whether the reported player's own report of this link counts and the stored layout is without the link. One more
+ * report would only take a second player out of its part. While the layout still has the link, both ends may report it:
+ * in a small room a player can hang on nobody but the one that reported it.
+ */
+function isSettledByOtherEnd({ command, read, completionFacts }: RtcDeadLinkReportInput): boolean {
+    const { group, reports, layouts: [storedLayout] } = read;
+    return group !== null && !isDeadLinkInLayout(storedLayout, command) &&
+        resolveCountingDeadLinkReports({ reports, group, atEpochMs: completionFacts.completedAtEpochMs })
+            .some((report) =>
+                report.reporterSessionId === command.reportedSessionId &&
+                report.reportedSessionId === command.reporterSessionId
+            );
 }
 
 function computeAcceptance(

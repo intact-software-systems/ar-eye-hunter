@@ -41,6 +41,8 @@ application-data table. Application data enters through
   both read a place as free write the same key, so one of them is a conflict and is tried again with a fresh read. A row is never updated while its report
   counts. The same transaction inserts two `APP_OUTBOX` rows of topology work, kind `dead-link-report`: one for the report's start, due at once, and one for its end, due 150
   seconds later. A crash after the commit loses neither.
+- **Both ends of a link:** the second end's report is refused while the first one counts and the stored layout is already
+  without the link. While the layout still has the link, both are accepted.
 - **Read:** every plan of a room reads its reports beside the room's authority, with one indexed prefix scan, and
   leaves out a report that is over or whose reporter or reported session is gone.
 - **Lifetime:** the report counts for 150 seconds, and then the next one can take its place. The row stays for ten
