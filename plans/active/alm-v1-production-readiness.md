@@ -146,9 +146,14 @@ requests is on `main`, and each corrects its own entries on the limits page.
   the recipient waited in every forced run. The table's row 4 is wrong in two places: a later message whose lifetime is
   shorter than the wait is lost (0 of 16 arrived with 5 s), and in a small room it needs no change of audience. The
   fix the backlog named does not work; a trial of 5 files cures the part that arose by itself, and D1179 keeps it.
-- Found in the same runs, not ruled and being measured: of two sends called 0.6 s apart the later one can be admitted
-  first, so the newest latest-wins value ends `superseded` and never arrives (2 of 550 runs in each of two arms). Not
-  yet run over `ws` or without ordering. It goes to the maintainer as its own question.
+- Found in the same runs and then measured, not ruled: two ordered sends of one page can be delivered in the reverse
+  of the calls. Chromium, scratch, on `8da451b42`, over `rtc`, `ws` and the fallback, with and without latest-wins, only
+  with an `orderingKey` (0 of 2,480 pairs without one). A send that loses three commits in a row is parked, which ends
+  its turn on the track, so the next send takes the earlier sequence. Reversed: 22 of 2,700 pairs over `rtc` at 15
+  sends a second, mostly around the browser store's 60 s expiry sweep; 38 of 352 over `ws` beside other traffic, where
+  neither value arrived. A quieter page reversed 3 of 6,760. The API reference promises "the sender's send order", and
+  the outbound README says the opposite. Waiting for `AL_DELIVERY_ADMITTED_STATES` before the next send gave 0 reversed.
+  No browser application was found that sends with an `orderingKey`. It goes to the maintainer as its own question.
 - D1126's four, all run end to end (#1245). Limits 1 and 2: "Fix the relay now (Recommended)" (D1161), closed when #1245
   merges. Limits 3 and 4: run, unchanged by the fix, and named by no question since, so not ruled.
 - New from those runs, under the same rule (D1157). The two-step case, a member placed below a relay's child that already
@@ -431,8 +436,7 @@ ruling and its entry are not edited.
 Can start now, each beside the others:
 
 - For the maintainer: the unruled cases of section 1's note on the later rulings of 2026-12-22, once their evidence is in.
-- The newest latest-wins value admitted before an older one (section 1): its runs over `ws` and without ordering, then
-  the question.
+- Two ordered sends delivered in the reverse of the calls (section 1): measured; the question is next.
 
 Already under way in other sessions: #1227's fix (row 3), the evidence for a game consumer per 1.0 mode (row 15),
 the work loop's late retry (D1146), and #1224 and #1229.
