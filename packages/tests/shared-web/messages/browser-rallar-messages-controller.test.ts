@@ -2,9 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BrowserInboundOrderingCountersSink } from '@shared-web/browser/connection/browser-inbound-ordering-counters-sink.ts';
 import { BrowserOutboundCongestionEpisodesSink } from '@shared-web/browser/connection/browser-outbound-congestion-episodes-sink.ts';
+import { BrowserOutboundLinkEstimatesSink } from '@shared-web/browser/connection/link-estimate/browser-outbound-link-estimates-sink.ts';
 import type { ALPublicationStageLimits } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
+import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { ALOrderedTrackRate, type ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
+import { toIdleALOutboundLinkEstimateFigures } from '@shared/alm/outbound/link-estimate/al-outbound-link-estimates.ts';
 import { toIdleALOutboundPublicationFigures } from '@shared/alm/outbound/publication/al-outbound-publication-figures.ts';
+import { toALOutboundEffectId } from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
 import {
     ALVolatileSessionBudget,
     type ALVolatileSessionLimits
@@ -309,5 +313,153 @@ describe('rallar.messages.readUsage', () => {
             unrecordedSamples: 0,
             durationMs: { count: 1, sum: 300 }
         });
+    });
+});
+
+describe('rallar.messages.readLinkEstimateDiagnostics', () => {
+    let monotonicMs: number;
+
+    function createLinkEstimates(): BrowserOutboundLinkEstimatesSink {
+        return new BrowserOutboundLinkEstimatesSink({
+            diagnostics: () => {},
+            settlements: { ws: () => {}, rtc: () => {} },
+            nowMonotonicMs: () => monotonicMs
+        });
+    }
+
+    /** One acknowledged `receiver` send to `peer-a` on `carrier`, sent at 100 ms and received 40 ms later. */
+    function stateAcknowledgedSend(linkEstimates: BrowserOutboundLinkEstimatesSink, carrier: 'ws' | 'rtc'): void {
+        const stamp = { msgId: 'm1', traceId: 'trace-m1', carrier, lane: 'volatile', atMs: 9_000 } as const;
+        const attemptId = toALOutboundEffectId(['send', 'm1', 'immediate', 'initial', 0, 'fingerprint']);
+        const settlements: readonly ALDeliverySettlement[] = [
+            { kind: 'attempt-started', ...stamp, attemptId },
+            {
+                kind: 'attempt-settled',
+                ...stamp,
+                attemptId,
+                outcome: 'sent',
+                submissionAttempted: true,
+                detail: undefined,
+                willRetry: false
+            },
+            {
+                kind: 'acknowledgement',
+                ...stamp,
+                mode: 'receiver',
+                confirmedHopPeerIds: [],
+                unconfirmedHopPeerIds: [],
+                expectedRecipientPeerIds: ['peer-a'],
+                confirmedRecipientPeerIds: ['peer-a'],
+                unconfirmedRecipientPeerIds: [],
+                refusedRecipientPeerIds: [],
+                outsideAudienceRecipientPeerIds: [],
+                complete: true
+            }
+        ];
+        monotonicMs = 100;
+        linkEstimates.settlements[carrier](settlements[0]);
+        linkEstimates.settlements[carrier](settlements[1]);
+        monotonicMs = 140;
+        linkEstimates.settlements[carrier](settlements[2]);
+    }
+
+    function connectWith(linkEstimates: BrowserOutboundLinkEstimatesSink): void {
+        mocks.apiMiddleware = createDefaultApiMiddlewareTestDouble({ middleware: { linkEstimates } });
+    }
+
+    beforeEach(() => {
+        resetRallarFacadeTestRuntime();
+        monotonicMs = 0;
+    });
+
+    it('throws the not-connected error before the session connects, and again after it disconnects', async () => {
+        const facade = createRallarTestFacade();
+
+        expect(() => facade.messages.readLinkEstimateDiagnostics()).toThrow(NOT_CONNECTED);
+
+        await facade.connect();
+        await facade.disconnect();
+
+        expect(() => facade.messages.readLinkEstimateDiagnostics()).toThrow(NOT_CONNECTED);
+    });
+
+    it('reads the idle baseline on a connect that has sent nothing: every estimate absent, no figure in its place', async () => {
+        const facade = createRallarTestFacade();
+        await facade.connect();
+
+        const figures = facade.messages.readLinkEstimateDiagnostics();
+
+        expect(figures).toEqual(toIdleALOutboundLinkEstimateFigures());
+        expect(figures.ws.receiptLatency).toEqual({ hop: undefined, subtree: undefined, receiver: undefined, leader: undefined });
+        expect(figures.rtc.receiptLatency).toEqual([]);
+        expect(figures.ws.loss.retransmittedShare).toBeUndefined();
+        expect(figures.rtc.backpressure.deferredShare).toBeUndefined();
+    });
+
+    it('reads the connect\'s figures at the read: a WS receipt keyed by its mode, an RTC receipt by its mode and peer', async () => {
+        const linkEstimates = createLinkEstimates();
+        connectWith(linkEstimates);
+        const facade = createRallarTestFacade();
+        await facade.connect();
+        stateAcknowledgedSend(linkEstimates, 'ws');
+        stateAcknowledgedSend(linkEstimates, 'rtc');
+        monotonicMs = 200;
+
+        const figures = facade.messages.readLinkEstimateDiagnostics();
+
+        expect(figures).toEqual(linkEstimates.readReport());
+        expect(figures.ws.receiptLatency).toEqual({
+            hop: undefined,
+            subtree: undefined,
+            receiver: { meanMs: 40, variationMs: 20, sampleCount: 1, lastSampleAgeMs: 60 },
+            leader: undefined
+        });
+        expect(figures.rtc.receiptLatency).toEqual([
+            { mode: 'receiver', peerId: 'peer-a', meanMs: 40, variationMs: 20, sampleCount: 1, lastSampleAgeMs: 60 }
+        ]);
+        expect(figures.ws.loss).toMatchObject({ firstAttemptReceipts: 1, retransmittedMessages: 0 });
+        expect(figures.rtc.backpressure).toMatchObject({ firstSends: 1, deferredFirstSends: 0, deferredShare: 0 });
+    });
+
+    it('reads the next connect\'s own estimates, with nothing of the connect before it', async () => {
+        const earlier = createLinkEstimates();
+        connectWith(earlier);
+        const facade = createRallarTestFacade();
+        await facade.connect();
+        stateAcknowledgedSend(earlier, 'ws');
+        expect(facade.messages.readLinkEstimateDiagnostics().ws.receiptLatency.receiver).toBeDefined();
+        await facade.disconnect();
+
+        connectWith(createLinkEstimates());
+        await facade.connect();
+
+        expect(facade.messages.readLinkEstimateDiagnostics()).toEqual(toIdleALOutboundLinkEstimateFigures());
+    });
+
+    it('leaves the usage read as it was: no link estimate is in it, and a sample changes nothing it reads', async () => {
+        const linkEstimates = createLinkEstimates();
+        connectWith(linkEstimates);
+        const facade = createRallarTestFacade();
+        await facade.connect();
+        const before = facade.messages.readUsage();
+
+        stateAcknowledgedSend(linkEstimates, 'ws');
+        const after = facade.messages.readUsage();
+
+        expect(Object.keys(after).sort()).toEqual([
+            'congestionEpisodes',
+            'edgeOrder',
+            'inbound',
+            'limits',
+            'orderedTrackRate',
+            'ordering',
+            'overloaded',
+            'own',
+            'publication',
+            'repliesHeld',
+            'replyWaitsOpen',
+            'usage'
+        ]);
+        expect(after).toEqual(before);
     });
 });

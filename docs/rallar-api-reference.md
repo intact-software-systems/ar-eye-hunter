@@ -1788,6 +1788,32 @@ not yet settled, and `unrecordedSamples`, the episodes it could not measure.
 It is cumulative over the connect and counts every message a carrier deferred,
 a relayed copy included.
 
+**Diagnostic, outside the 1.0 surface.**
+`rallar.messages.readLinkEstimateDiagnostics()` reads the connect's link
+estimates (`ALOutboundLinkEstimates.Figures`): what this tab measured from the
+sends it dispatched. It is not part of the ALM 1.0 public surface, and its name
+and shape may change without notice until an adaptive mechanism has passed its
+benefit gate (D1314). No policy reads it: no timeout, attempt count, carrier choice or
+admission depends on it, nothing of it is in `readUsage()`, and the page sends
+none of it to the server. Like `readUsage()` it is synchronous and throws while
+the session is not connected.
+
+- **Key.** A receipt latency estimate is kept per receipt mode (`hop`,
+  `subtree`, `receiver`, `leader`) and path. Over WS the path is the
+  connection, whichever room the message had: `ws.receiptLatency[mode]`. Over
+  RTC the path is the peer that confirmed: one `rtc.receiptLatency` entry per
+  `mode` and `peerId`. `loss` and `backpressure` are per carrier.
+- **Sample.** The time, on the page's monotonic clock, from a message's first
+  send to a receipt that confirms a peer no earlier receipt of it confirmed.
+  Only a receipt of the first send counts; a message that was resent gives no
+  more samples. An estimate states `meanMs`, `variationMs`, `sampleCount` and
+  `lastSampleAgeMs`.
+- **No sample.** An absent estimate, never a figure: `undefined` for a WS
+  mode, no entry for an RTC mode and peer, and `undefined` for
+  `loss.retransmittedShare` and `backpressure.deferredShare`. A best-effort
+  send asks no receipt and gives none, a new connect starts with none, and a
+  latency estimate with no sample for 60 s reads as none again.
+
 `durability: 'local-checkpoint'` sits between `volatile` and `local-outbox`. The
 send is admitted and dispatched from memory and spends no storage operation on
 its way to the carrier; the tab that owns the session's work checkpoints what

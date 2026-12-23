@@ -1702,7 +1702,9 @@ deferred a first send. [`ALOutboundLinkEstimates`](link-estimate/al-outbound-lin
 delivery settlements and the `congestion` diagnostics the carriers already state, and the browser places it in front
 of both ports as it does the congestion episodes (`BrowserOutboundLinkEstimatesSink`, which hands every event on
 unchanged). No policy reads it: no timeout, attempt count, carrier choice or admission depends on a figure of it, and
-nothing sends it to the server or stores it.
+nothing sends it to the server or stores it. A page reads it through `rallar.messages.readLinkEstimateDiagnostics()`,
+a diagnostic read outside the ALM 1.0 public surface whose shape may change until an adaptive mechanism has passed its
+benefit gate (D1314); `readUsage()` states none of it.
 
 The key of a latency estimate is the receipt mode and the path. Over RTC the path is the peer that confirmed, so there
 is one estimate per mode and peer. Over WS one socket carries every room of the connect, so a room is not a path of

@@ -120,6 +120,9 @@ function createDirectorAtTheBound(): DirectorAtTheBound {
             onOrderingTrackBreak: () => () => undefined,
             readUsage: () => {
                 throw new Error('A director heartbeat reads no ledger.');
+            },
+            readLinkEstimateDiagnostics: () => {
+                throw new Error('A director heartbeat reads no link estimate.');
             }
         },
         readSession: () => fixture.middleware.session,
