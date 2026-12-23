@@ -88,43 +88,52 @@ describe('createRallarGameMatchClock', () => {
     });
 });
 
+interface PageClocks {
+    serverEpochMs: number;
+    monotonicMs: number;
+    deviceAheadMs: number;
+    observation: RemoteClockObservation | undefined;
+}
+
 /** A page with its three clocks: the server's true time, the device's wall clock and the device's monotonic clock. */
 function createPage(input: { readonly deviceAheadMs: number; }) {
-    let serverEpochMs = SERVER_START_EPOCH_MS;
-    let monotonicMs = 10_000;
-    let deviceAheadMs = input.deviceAheadMs;
-    let observation: RemoteClockObservation | undefined;
+    const page: PageClocks = {
+        serverEpochMs: SERVER_START_EPOCH_MS,
+        monotonicMs: 10_000,
+        deviceAheadMs: input.deviceAheadMs,
+        observation: undefined
+    };
     const clock = createRallarGameMatchClock({
         server: createServerClock(() =>
-            observation &&
-            computeRemoteClockWindow({ observation, policy: POLICY, nowMonotonicMs: monotonicMs }).right
+            page.observation &&
+            computeRemoteClockWindow({ observation: page.observation, policy: POLICY, nowMonotonicMs: page.monotonicMs }).right
         ),
-        nowMonotonicMs: () => monotonicMs,
-        nowDeviceEpochMs: () => serverEpochMs + deviceAheadMs
+        nowMonotonicMs: () => page.monotonicMs,
+        nowDeviceEpochMs: () => page.serverEpochMs + page.deviceAheadMs
     });
     return {
         now: () => clock.nowEpochMs(),
-        errorMs: () => clock.nowEpochMs() - serverEpochMs,
+        errorMs: () => clock.nowEpochMs() - page.serverEpochMs,
         advance: (elapsedMs: number) => {
-            serverEpochMs += elapsedMs;
-            monotonicMs += elapsedMs;
+            page.serverEpochMs += elapsedMs;
+            page.monotonicMs += elapsedMs;
         },
         sleep: (elapsedMs: number) => {
-            serverEpochMs += elapsedMs;
+            page.serverEpochMs += elapsedMs;
         },
         moveDeviceClock: (byMs: number) => {
-            deviceAheadMs += byMs;
+            page.deviceAheadMs += byMs;
         },
         /** An answer that came straight back after `roundTripMs` on the way there: the widest error for its round trip. */
         observe: ({ roundTripMs }: { readonly roundTripMs: number; }) => {
-            observation = {
-                remoteEpochMs: serverEpochMs,
-                requestStartedAtMonotonicMs: monotonicMs - roundTripMs,
-                responseReceivedAtMonotonicMs: monotonicMs
+            page.observation = {
+                remoteEpochMs: page.serverEpochMs,
+                requestStartedAtMonotonicMs: page.monotonicMs - roundTripMs,
+                responseReceivedAtMonotonicMs: page.monotonicMs
             };
         },
         loseServerTime: () => {
-            observation = undefined;
+            page.observation = undefined;
         }
     };
 }
