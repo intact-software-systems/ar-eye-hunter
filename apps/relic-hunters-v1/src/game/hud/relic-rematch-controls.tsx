@@ -1,7 +1,7 @@
 import { RELIC_CHARACTERS, type RelicCharacterId } from '@relic-hunters/mod.ts';
 import type { RelicRematch } from '@relic-hunters/src/model.ts';
 import { createRelicRematch } from '@relic-hunters/src/relic-rematch.ts';
-import { useRallarGameParticipants } from '@shared-react/use-rallar-game-participants.ts';
+import { useRallarGameParticipants } from '@shared-react/game-participants/use-rallar-game-participants.ts';
 import type { RallarGameParticipant } from '@shared/rallar-game/rematch.ts';
 import { evaluateRallarGameRematchStart } from '@shared/rallar-game/rematch.ts';
 import { useState } from 'react';

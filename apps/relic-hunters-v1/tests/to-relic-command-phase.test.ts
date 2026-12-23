@@ -34,8 +34,7 @@ describe('what the hunter sees after a command (D57 as applied, D72)', () => {
 
         expect(phase.phase).toBe('degraded');
         expect(phase.error).toBe(
-            'The server did not confirm the command (failed): Hop default-qbox-server refused the message: unauthorized. ' +
-                'Try again in a moment; if it happens again, reload the page.'
+            'The server did not confirm the command (failed): Hop default-qbox-server refused the message: unauthorized.'
         );
         expect(phase.patch).toMatchObject({
             commandTransport: 'ws',

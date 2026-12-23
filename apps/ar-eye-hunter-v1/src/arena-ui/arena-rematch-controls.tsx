@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { useRallarGameParticipants } from '@shared-react/use-rallar-game-participants.ts';
+import { useRallarGameParticipants } from '@shared-react/game-participants/use-rallar-game-participants.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { evaluateRallarGameRematchStart, type RallarGameParticipant } from '@shared/rallar-game/rematch.ts';
 

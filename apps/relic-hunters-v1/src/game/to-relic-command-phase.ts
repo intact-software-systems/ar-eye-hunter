@@ -46,9 +46,9 @@ export function toRelicCommandPhase(
     const unconfirmed = `The server did not confirm the command (${state})`;
     const error = state === 'acknowledged'
         ? undefined
-        : `${unconfirmed}${
-            reason === undefined ? '.' : `: ${reason}`
-        } Try again in a moment; if it happens again, reload the page.`;
+        : reason === undefined
+        ? `${unconfirmed}.`
+        : `${unconfirmed}: ${reason}`;
     return {
         phase: error === undefined && snapshotReady ? 'ready' : 'degraded',
         patch: {

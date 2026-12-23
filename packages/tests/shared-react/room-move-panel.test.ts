@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { RoomMovePanel, type RoomMovePanelProps } from '@shared-react/room-move-panel.tsx';
+import { toRallarRoomSummary } from '@shared-web/browser/rooms/room-group-state-translation.ts';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
@@ -16,11 +17,11 @@ it('judges a room\'s present members by server time, and says so while the page 
     const roster = () => container.querySelector('[aria-label="Members of room"]')?.textContent;
     try {
         await renderAt(LEASES_END_AT_EPOCH_MS - 1);
-        expect(roster()).toBe('Room2 present · 0 awayhost · Presentguest · Present');
+        expect(roster()).toBe('room2 present · 0 awayhost · Presentguest · Present');
         await renderAt(undefined);
-        expect(roster()).toBe('RoomPresence unknownhost · Presence unknownguest · Presence unknown');
+        expect(roster()).toBe('roomPresence unknownhost · Presence unknownguest · Presence unknown');
         await renderAt(LEASES_END_AT_EPOCH_MS);
-        expect(roster()).toBe('Room0 present · 2 awayhost · Awayguest · Away');
+        expect(roster()).toBe('room0 present · 2 awayhost · Awayguest · Away');
     }
     finally {
         await act(async () => root.unmount());
@@ -41,16 +42,25 @@ function createProps(serverEpochMs: number | undefined): RoomMovePanelProps {
         owner: {
             getState: () => ({ moves: [], busy: false, enteringMoveId: null, error: null }),
             onChange: () => () => undefined,
-            stop: () => undefined
+            start: unusedByAnIdlePanel,
+            stop: () => undefined,
+            refresh: unusedByAnIdlePanel,
+            propose: unusedByAnIdlePanel,
+            act: unusedByAnIdlePanel,
+            enter: unusedByAnIdlePanel
         },
-        party: { getState: () => ({ view: null }), onChange: () => () => undefined },
+        party: { getState: () => ({ view: null, busy: false, retryPending: false, error: null }), onChange: () => () => undefined },
         people: { onChange: () => () => undefined },
         scope: { applicationId: 'game', workspaceId: 'default' },
         session: { clientId: 'host', sessionId: 'host', username: 'host', accessToken: 'token', expiresAtEpochMs: 1 },
         roomId: 'room',
-        rooms: [{ roomId: 'room', roomRef: snapshot.group, name: 'Room', snapshot }],
+        rooms: [toRallarRoomSummary({ snapshot, sessionId: 'host', currentRoomRef: snapshot.group })],
         destinations: [],
         connected: false,
         blockedReason: null
-    } as unknown as RoomMovePanelProps;
+    };
+}
+
+function unusedByAnIdlePanel(): never {
+    throw new Error('An idle panel only reads its owner.');
 }

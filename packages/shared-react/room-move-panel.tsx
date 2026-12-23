@@ -16,9 +16,15 @@ import { computeGroupMemberPresence } from '@shared/api/group-member-presence.ts
 import type { GroupMove } from '@shared/api/mutation/group-move.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 
+/** What the view uses of the page's RallarRoomMove. */
+type RoomMoveOwner = Pick<
+    RallarRoomMove,
+    'getState' | 'onChange' | 'start' | 'stop' | 'refresh' | 'propose' | 'act' | 'enter'
+>;
+
 export interface RoomMovePanelProps {
-    readonly owner: RallarRoomMove;
-    readonly party: RallarParty;
+    readonly owner: RoomMoveOwner;
+    readonly party: Pick<RallarParty, 'getState' | 'onChange'>;
     readonly scope: StateScope;
     readonly session: AuthSession | undefined;
     readonly roomId: string | undefined;
