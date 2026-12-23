@@ -7557,6 +7557,10 @@ option texts were the drafted options with their costs. The shortened wording sh
   `ALM re-plan exposure (rtc, three-agent)`: 31e0b0c at 680 s and 4fb0362 at 645 s. That job runs with another re-plan
   age and is not in the table; in it `relayed-gap-renewal` also failed once under 540 s (de8be02, 516 s). The cause is
   not traced. `edge-order-late-join` is not covered: speed does not separate its failures (`plans/backlog.md`).
+- Limited 2026-12-23, by the coordinating session under the same delegation: this entry applies to runs on the page's
+  development build only, where the 540 s was measured. #1266 moves the lane to the production build (D1196). There the
+  limit must be measured again before anyone uses it; until then a red cell on the production build is read as a red
+  cell. The streak of ten that D702 asks for starts at the first `main` run on the production build.
 - Code and tests: `tests/playwright/rallar-black-box/announce-alm-lane-runner-speed.ts`;
   `packages/tests/rallar-black-box/announce-alm-lane-runner-speed.test.ts`.
 - Source: the coordinating session, 2026-12-23, on job logs of the ALM Conformance Observation workflow; #1233.
