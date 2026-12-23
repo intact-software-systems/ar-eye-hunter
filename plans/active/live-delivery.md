@@ -294,6 +294,11 @@ Still to be asked, each when its slice has the evidence:
    processes; #1219 has one run of it per group, which separates nothing. Slice 1's proof scenarios
    do not wait for this question.
 2. Slice 2: the public result names, after the fit check against the existing send results.
+   Answered in part on 2026-12-23, under delegation
+   ([D1252](../../docs/decisions/alm/d962-onwards.md#d1252)): no new public result name; an
+   immediate send returns the `RallarMessageHandle` every send returns, read through states that
+   exist. Still to be asked: how an application asks for an immediate send (a new channel purpose,
+   an option on `live`, or nothing public yet).
 3. Slice 3: whether the replica lease may carry an internal address and incarnation. If that adds
    or widens a database write, it is put as the mutation doctrine requires, before any code.
 
@@ -331,7 +336,7 @@ Still to be asked, each when its slice has the evidence:
   publication and deletes its cases. The memory and the later-handler case stay for as long as the
   lane can hand the relay a copy it already wrote.
 - **Decision numbers.** D1118 is #1207's, D1119 #1204's and D1120 #1195's. This plan holds D1121
-  to D1124, D1132, D1136, D1140 and D1251. D1142 is #1236's.
+  to D1124, D1132, D1136, D1140, D1251 and D1252. D1142 is #1236's.
 
 ## First two implementation slices
 

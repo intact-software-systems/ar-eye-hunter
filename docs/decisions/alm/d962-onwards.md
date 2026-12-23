@@ -7306,6 +7306,52 @@ Record, the question as it was put and the answer, word for word:
 >
 > Answer: "yes, write first then run the handler, continue"
 
+### D1252
+
+- Date: 2026-12-23
+- Status: In force. Decided by the live delivery orchestrating session under delegation, not by the
+  maintainer.
+- Other entries: follows D1121 (the local result of a live send); amends nothing.
+- Question: Live delivery, slice 2 (`plans/active/live-delivery.md`, "Still to be asked", item 2:
+  "Slice 2: the public result names, after the fit check against the existing send results"): does
+  an immediate send need a new public result name?
+- Options: not recorded. No question was put to the maintainer.
+- Decision: no new public result name. An immediate send returns the `RallarMessageHandle` every
+  `rallar.messages` send returns, and its outcome is read from states and reasons that exist:
+
+  | The plan's local result | The handle's state   | Reason                             |
+  | ----------------------- | -------------------- | ---------------------------------- |
+  | `accepted`              | `transport-accepted` | none                               |
+  | `expired`               | `expired`            | none                               |
+  | `rejected`              | `rejected`           | a refusal reason that exists       |
+  | `dropped`, no route     | `failed`             | unroutable, `no-route`             |
+  | `dropped`, no capacity  | `rejected`           | refused, `capacity` or `congested` |
+
+  The plan's word `accepted` is not used for the result: the handle's `accepted` is the state an
+  admission gives a message before any carrier has sent it.
+- Not decided here, and still to be asked: how an application asks for an immediate send (a new
+  channel purpose, an option on `live`, or nothing public yet).
+- Basis: the maintainer's instruction to the session, 2026-12-23: "When there are questions for me
+  I want to choose recommended when the evidence is clear and points to recommended." The
+  maintainer was told this choice in the session and can overrule it.
+- Reason, as the plan states it: "One vocabulary is kept; the maintainer is asked before a new
+  public name is added".
+- What the code shows, read on 2026-12-23 at `b8d21852b`:
+  - Every lane's `send` resolves a `RallarMessageHandle`, whose `lifecycle()` returns an
+    `ALDeliveryLifecycle` (`packages/shared-web/browser/messages/rallar-message-contracts.ts:202,212,226`)
+    with a `state` of type `ALDeliveryState`
+    (`packages/shared/alm/delivery/al-delivery-lifecycle.ts:441`).
+  - `ALDeliveryState` holds `rejected`, `accepted`, `transport-accepted`, `expired` and `failed`
+    (`al-delivery-lifecycle.ts:15-28`). `no-route` is an unroutable reason (64); `capacity` and
+    `congested` are refusal reasons (69-78).
+  - A failure of kind `refused` reads `rejected`, `unroutable` reads `failed` and `expired` reads
+    `expired` (`packages/shared/alm/delivery/compute-al-delivery-lifecycle.ts:306-316`); the
+    failure carries its reason (`packages/shared/alm/delivery/al-delivery-failure.ts:30-44`).
+  - An admitted message with no queued attempt reads `accepted`
+    (`compute-al-delivery-lifecycle.ts:366-382`).
+- Code and tests: none; the immediate send is built in slice 2. `plans/active/live-delivery.md`.
+- Source: the live delivery orchestrating session, 2026-12-23, which gave the id.
+
 ### D1126
 
 - Date: 2026-12-19
