@@ -255,6 +255,11 @@ document's, and a room edit the room authorizer refuses before the bridge
 (a non-member, a removed member, a spectator), which gets a delivery refusal
 that the document does not list.
 
+An edit over the document's rate limit (`maxUpdatesPerMinutePerActor`, unset by
+default) is answered `rate-limited`. The page lists it as retryable and keeps it
+pending as well. The page's later edits depend on it, so other pages show those
+only once a later `sync()` has had it stored.
+
 An edit names the account that sends it, or nobody: another name in `actorId`,
 or in the `actorId` of its undo or redo, is refused for good as
 `invalid-update`. A document opened with `actorId` therefore passes the signed-in
