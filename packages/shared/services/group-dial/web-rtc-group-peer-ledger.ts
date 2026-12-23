@@ -26,6 +26,7 @@ import {
 import { RetainedPeerConnections } from './retained-peer-connections.ts';
 import {
     selectEarlyOnlyDialPeerIds,
+    selectGroupAcceptedLayoutPeerIds,
     selectGroupDialPeerIds,
     type SelectGroupDialPeerIdsInput
 } from './webrtc-group-dial-policy.ts';
@@ -75,7 +76,7 @@ export namespace WebRtcGroupPeerLedger {
 export class WebRtcGroupPeerLedger {
     private readonly groupsByKey = new Map<string, WebRtcGroupService>();
     private peerOwnershipCache: WebRtcPeerOwnership | undefined;
-    private waitingDialCount = 0;
+    private waitingDialPeerIds: ReadonlySet<PeerId> = new Set();
     private readonly diagnostics = emptyGroupPeerLedgerDiagnostics();
 
     public readonly localSessionId: PeerId;
@@ -272,6 +273,12 @@ export class WebRtcGroupPeerLedger {
         return selectGroupDialPeerIds(this.toDialSelectionInput(snapshot, groupRef));
     }
 
+    /** The peers the group dials for its accepted layout, in the room or not. */
+    readAcceptedLayoutPeerIds(group: WebRtcGroupService): readonly PeerId[] {
+        const snapshot = group.readGroup();
+        return snapshot ? selectGroupAcceptedLayoutPeerIds(this.toDialSelectionInput(snapshot, group.groupRef)) : [];
+    }
+
     private toDialSelectionInput(snapshot: AnyGroupPresence, groupRef: GroupRef): SelectGroupDialPeerIdsInput {
         return {
             lifecycleState: snapshot.group.lifecycleState,
@@ -327,7 +334,7 @@ export class WebRtcGroupPeerLedger {
             return;
         }
         this.diagnostics.disconnectCount += 1;
-        this.waitingDialCount += 1;
+        this.waitingDialPeerIds = new Set(this.waitingDialPeerIds).add(peerId);
     }
 
     private computeCapSpend(
@@ -359,12 +366,12 @@ export class WebRtcGroupPeerLedger {
         );
     }
 
-    /** Dials deferred or paced by the last pass, and desired early peers closed over the cap since. */
-    getWaitingDialCount(): number {
-        return this.waitingDialCount;
+    /** The peers whose dial the last pass deferred or paced, and the desired early peers closed over the cap since. */
+    getWaitingDialPeerIds(): ReadonlySet<PeerId> {
+        return this.waitingDialPeerIds;
     }
 
-    setWaitingDialCount(waitingDialCount: number): void {
-        this.waitingDialCount = waitingDialCount;
+    setWaitingDialPeerIds(peerIds: ReadonlySet<PeerId>): void {
+        this.waitingDialPeerIds = peerIds;
     }
 }

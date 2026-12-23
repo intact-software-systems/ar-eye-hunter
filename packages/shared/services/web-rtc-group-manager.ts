@@ -108,7 +108,7 @@ export class WebRtcGroupManager {
             }
         }
         // A wake already on the microtask queue observes the inactive latch and stands down.
-        this.ledger.setWaitingDialCount(0);
+        this.ledger.setWaitingDialPeerIds(new Set());
     }
 
     private observePeerLanes(peer: WebRtcConnectionService.Peer): void {
@@ -253,7 +253,7 @@ export class WebRtcGroupManager {
             this.ledger.isPeerDialAllowedByAnyGroup(changedPeerId);
         if (
             !this.reconcileWakesActive ||
-            (this.ledger.getWaitingDialCount() === 0 && !changedDesiredPeer) ||
+            (this.ledger.getWaitingDialPeerIds().size === 0 && !changedDesiredPeer) ||
             this.reconcilePassRunning ||
             this.scheduledWake
         ) {
@@ -344,7 +344,7 @@ export class WebRtcGroupManager {
         this.diagnostics.connectFailureCount += started.failureCount;
         this.diagnostics.connectDeferredBudgetCount += started.deferredCount;
         this.diagnostics.connectDeferredPacingCount += started.pacedCount;
-        this.ledger.setWaitingDialCount(started.deferredCount + started.pacedCount);
+        this.ledger.setWaitingDialPeerIds(started.waitingPeerIds);
     }
 
     /**
