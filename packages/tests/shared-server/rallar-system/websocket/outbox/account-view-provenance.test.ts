@@ -209,7 +209,6 @@ describe('account view invalidation authority', () => {
             key: entry.key,
             policy,
             eligibleSessionIds: policy.admittedAudience,
-            judgedDrops: undefined,
             sentPositions: null
         }));
         expect(result.sentCount).toBe(1);

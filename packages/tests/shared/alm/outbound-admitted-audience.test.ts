@@ -304,7 +304,6 @@ describe('captured outbound audience read', () => {
             key: fixture.entry.key,
             policy,
             eligibleSessionIds: undefined,
-            judgedDrops: undefined,
             sentPositions: null
         }));
         expect(send).toMatchObject({ status: 'expired', sentCount: 0 });

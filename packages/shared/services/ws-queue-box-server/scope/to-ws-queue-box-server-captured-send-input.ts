@@ -13,8 +13,6 @@ export interface ToWsQueueBoxServerCapturedSendInput {
     readonly policy: ALOutboundCapturedPolicy | undefined;
     /** The captured sessions a caller already found eligible here; undefined resolves them from the targets. */
     readonly eligibleSessionIds: readonly string[] | undefined;
-    /** The captured sessions this attempt's dequeue dropped; undefined when no dequeue judged this send. */
-    readonly judgedDrops: readonly string[] | undefined;
     /** The positions the row's first dequeue recorded, from which each copy takes its entry; `null`: none recorded. */
     readonly sentPositions: Readonly<Record<string, number>> | null;
 }
@@ -37,7 +35,6 @@ export function toWsQueueBoxServerCapturedSendInput(
         sentPositions: input.sentPositions,
         recipientSessionIds: input.eligibleSessionIds,
         admittedPeerIds: policy?.admittedAudience,
-        judgedDrops: input.judgedDrops,
         inboundScope: message.targets?.mode === 'unicast' ? recipientScope : undefined,
         recipientPrincipalId: policy?.principalTargetId,
         recipientScope: directBroadcast || isALWorldBroadcast(message) || policy?.principalTargetId !== undefined

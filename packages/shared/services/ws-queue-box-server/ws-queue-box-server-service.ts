@@ -1041,7 +1041,6 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             key: entry.key,
             policy: { ...policy, admittedAudience: audience.eligible },
             eligibleSessionIds: undefined,
-            judgedDrops: undefined,
             sentPositions
         }));
         await this.trackOrder.writeOutsideAudience(message, sent.belowPositionPeerIds, 'open-here');

@@ -20,8 +20,6 @@ export interface WsServerInboundConnectionScopeReader {
 export interface WsServerResolvedRecipient {
     readonly peerId: string;
     readonly connectionId: string;
-    /** The connection the room list says the session's presence belongs to; absent when no room list resolved it. */
-    readonly presenceConnectionGenerationId?: string;
 }
 
 export type WsServerLiveSendStatus =
@@ -58,11 +56,6 @@ export interface WsServerLiveSendInputDto {
     readonly recipientSessionIds?: readonly string[];
     readonly roomSessionGenerations?: Readonly<Record<string, string>>;
     readonly admittedPeerIds?: readonly string[];
-    /**
-     * The sessions the row's dequeue dropped, absent when none judged it. The send leaves one out only while its open
-     * socket is the connection its listed presence names: on another one it reconnected, which the dequeue cannot see.
-     */
-    readonly judgedDrops?: readonly string[];
     /** The scope a producer proved for a unicast that names no group; a unicast naming a group takes its groupRef's. */
     readonly inboundScope?: StateScope | null;
     /** Rechecked at the final send for every fixed, scoped cluster notice audience. */
