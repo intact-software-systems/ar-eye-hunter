@@ -28,6 +28,8 @@ interface PageFrameLog {
     readonly kept: MarkedPageFrame[];
     /** A received frame that holds one of these does not reach the page. */
     withheldMarks: readonly string[];
+    /** A frame the page sends on a WebSocket and that holds one of these does not leave the page. */
+    withheldSentMarks: readonly string[];
     withholdsOne: boolean;
     /** The one frame the page was denied, and how to hand it over; undefined while there is none. */
     withheld: { readonly frame: MarkedPageFrame; readonly handOver: () => void; } | undefined;
@@ -38,7 +40,7 @@ type PageFrameLogWindow = Window & typeof globalThis & { __markedPageFrames: Pag
 // The two functions below run in the page: the init script carries their source beside `observeRtcChannels` and
 // `toFrameText`.
 
-/** As `observeRtcChannels`, for every WebSocket the page opens. */
+/** As `observeRtcChannels`, for every WebSocket the page opens. A sent frame can be withheld here too. */
 function observeWebSockets(
     record: (socket: WebSocket, direction: FrameDirection, payload: FramePayload) => 'withhold' | void
 ): void {
@@ -54,14 +56,21 @@ function observeWebSockets(
         }
 
         override send(payload: Parameters<WebSocket['send']>[0]): void {
-            record(this, 'sent', payload);
-            super.send(payload);
+            if (record(this, 'sent', payload) !== 'withhold') {
+                super.send(payload);
+            }
         }
     };
 }
 
 function installPageFrameLog({ marks, withheldMarks }: MarkedPageFramesInput): void {
-    const log: PageFrameLog = { kept: [], withheldMarks, withholdsOne: false, withheld: undefined };
+    const log: PageFrameLog = {
+        kept: [],
+        withheldMarks,
+        withheldSentMarks: [],
+        withholdsOne: false,
+        withheld: undefined
+    };
     Object.assign(window, { __markedPageFrames: log });
     const recordOver = (carrier: FrameCarrier) =>
     (
@@ -87,12 +96,15 @@ function installPageFrameLog({ marks, withheldMarks }: MarkedPageFramesInput): v
         if (marks.some((mark) => text.includes(mark))) {
             log.kept.push(frame);
         }
+        if (carrier === 'ws' && direction === 'sent' && log.withheldSentMarks.some((mark) => text.includes(mark))) {
+            return 'withhold';
+        }
     };
     observeRtcChannels(recordOver('rtc'));
     observeWebSockets(recordOver('ws'));
 }
 
-/** The frames of one page's data channels and WebSockets that hold a mark. It can also keep frames from the page. */
+/** The frames of one page's data channels and WebSockets that hold a mark. It can also withhold frames. */
 export class MarkedPageFrames {
     private readonly page: Page;
 
@@ -113,7 +125,7 @@ export class MarkedPageFrames {
         return new MarkedPageFrames(page);
     }
 
-    /** Every marked frame the page sent or was handed since it loaded, in order. */
+    /** Every marked frame the page sent or was handed since it loaded, in order. A withheld sent frame is one of them. */
     public async read(): Promise<readonly MarkedPageFrame[]> {
         return await this.page.evaluate(() => (window as PageFrameLogWindow).__markedPageFrames.kept);
     }
@@ -126,6 +138,16 @@ export class MarkedPageFrames {
     /** The page is handed no frame that holds one of `marks`, until it is told to withhold none. */
     public async withholdEvery(marks: readonly string[]): Promise<void> {
         await this.withhold(marks, false);
+    }
+
+    /**
+     * No frame that holds one of `marks` leaves the page on a WebSocket, though the page sees it sent. It lasts for as
+     * long as the page is loaded: once reloaded, the page sends every frame.
+     */
+    public async withholdEverySentOnWebSockets(marks: readonly string[]): Promise<void> {
+        await this.page.evaluate((marks) => {
+            (window as PageFrameLogWindow).__markedPageFrames.withheldSentMarks = marks;
+        }, marks);
     }
 
     public async isFrameWithheld(): Promise<boolean> {

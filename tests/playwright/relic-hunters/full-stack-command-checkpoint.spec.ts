@@ -8,22 +8,18 @@ import {
 } from '@shared-web/browser/al-runtime/browser-al-runtime-identity.ts';
 import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { decodeALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import {
     toALOutboundAdmissionNamespace,
     toALOutboundOriginMessageKey
 } from '@shared/alm/outbound/admission/al-outbound-admission-keys.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { RELIC_TYPES } from '../../../packages/relic-hunters/mod.ts';
+import { MarkedPageFrames } from '../marked-page-frames.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
 import { joinExpedition, registerRelicHunter, waitForExpeditionScene } from './relic-browser-room-workflow.ts';
 
-/** The Relic commands the page put on its WebSockets: those that got no further, and those the server was handed. */
-interface RelicCommandFrames {
-    readonly withheld: readonly ALMessage[];
-    readonly handed: readonly ALMessage[];
-    /** A socket opened from now on hands its commands to the server. One opened before never does. */
-    handNewSockets(): void;
-}
+const COMMAND_MARK = `"${RELIC_TYPES.command}"`;
 
 interface CheckpointedReceipt {
     readonly expectedPeerIds: readonly string[];
@@ -34,54 +30,35 @@ roomBrowserTest(
     'a command the server never got is taken from the checkpoint and carried out once its page has reloaded',
     async ({ page: hunter }) => {
         roomBrowserTest.skip(process.env.RELIC_HUNTERS_FULL_STACK !== '1', 'Requires the paired Relic server.');
-        const commands = await withholdRelicCommands(hunter);
+        const frames = await MarkedPageFrames.observe(hunter, { marks: [COMMAND_MARK], withheldMarks: [] });
         await registerRelicHunter(hunter, 'keeper');
         await hunter.getByRole('button', { name: 'New unlisted room', exact: true }).click();
         await waitForExpeditionScene(hunter);
         await joinExpedition(hunter);
+        await frames.withholdEverySentOnWebSockets([COMMAND_MARK]);
         await hunter.locator('.lobby-begin-btn').click();
-        await expect.poll(() => commands.withheld.length).toBeGreaterThan(0);
-        const command = commands.withheld[0]!;
+        await expect.poll(async () => (await readSentCommands(frames)).length).toBeGreaterThan(0);
+        const command = (await readSentCommands(frames))[0]!;
         const { serverPeerId } = await (await hunter.request.get('/api/config')).json();
         await expect.poll(() => readCheckpointedReceipt(hunter, command))
             .toEqual({ expectedPeerIds: [serverPeerId], ackedPeerIds: [] });
         await expect(hunter.locator('.lobby-begin-btn')).toBeVisible();
 
-        commands.handNewSockets();
+        // The withholding ends with the page it was asked of.
         await hunter.reload();
 
         await expect(hunter.getByRole('button', { name: 'Submit Plan' })).toBeVisible();
         await expect.poll(() => readCheckpointedReceipt(hunter, command))
             .toEqual({ expectedPeerIds: [serverPeerId], ackedPeerIds: [serverPeerId] });
         // The reloaded page sent the stored message itself, and no other command.
-        expect([...new Set(commands.handed.map(({ id }) => id.msgId))]).toEqual([command.id.msgId]);
+        expect([...new Set((await readSentCommands(frames)).map(({ id }) => id.msgId))]).toEqual([command.id.msgId]);
     }
 );
 
-async function withholdRelicCommands(page: Page): Promise<RelicCommandFrames> {
-    const withheld: ALMessage[] = [];
-    const handed: ALMessage[] = [];
-    let handsCommands = false;
-    await page.routeWebSocket(/\/api\/ws\//, (socket) => {
-        const server = socket.connectToServer();
-        const commands = handsCommands ? handed : withheld;
-        socket.onMessage((payload) => {
-            const isCommand = String(payload).includes(`"${RELIC_TYPES.command}"`);
-            if (isCommand) {
-                commands.push(JSON.parse(String(payload)));
-            }
-            if (!isCommand || commands === handed) {
-                server.send(payload);
-            }
-        });
-    });
-    return {
-        withheld,
-        handed,
-        handNewSockets: () => {
-            handsCommands = true;
-        }
-    };
+/** The Relic commands the page sent since it loaded, those kept from the server among them. */
+async function readSentCommands(frames: MarkedPageFrames): Promise<readonly ALMessage[]> {
+    return (await frames.read()).filter(({ direction }) => direction === 'sent')
+        .flatMap(({ text }) => decodeALMessage(text).right ?? []);
 }
 
 /** What the browser's checkpoint holds of the command's receipt, for a page to come; undefined while it holds none. */
