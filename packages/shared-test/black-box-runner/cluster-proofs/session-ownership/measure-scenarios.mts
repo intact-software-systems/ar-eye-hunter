@@ -8,7 +8,16 @@
  * Old socket: the session's first connection, on B. New socket: its later connection, on C. The sender is on A unless
  * a scenario says otherwise. A signal is counted by its message id on the proof's own sockets.
  */
+import { newALBroadcastMessage, newALEventRoute } from '@shared/al-contracts/al-contract.ts';
+import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
+import { toALOutboundMessage } from '@shared/alm/outbound/to-al-outbound-message.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
+import {
+    createRallarCrdtCatchUpRequestEnvelope,
+    RALLAR_CRDT_CATCH_UP_REQUEST_TYPE_ID,
+    RALLAR_CRDT_CATCH_UP_RESPONSE_TYPE_ID
+} from '@shared/crdt/crdt-durable-log.ts';
+import { RALLAR_CRDT_APP_TOPIC_ID } from '@shared/crdt/crdt-types.ts';
 import assert from 'node:assert/strict';
 import { appendFile, readdir, readFile } from 'node:fs/promises';
 import type { ProofSession } from '../../topology-replay/api-v1-rtc-topology-proof-api.mts';
@@ -602,6 +611,318 @@ async function measureUnheard(trial: SessionOwnershipTrial, repeatIndex: number)
     ]));
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// delivery-expired: B is frozen past its lease and resumed, with a sender of its own waiting to be read.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** How long past the loss bound the resume waits, as the proof's pause-past-expiry does. */
+const EXPIRED_MARGIN_MS = 2_000;
+const EXPIRED_CLOSE_LIMIT_MS = 10_000;
+
+/** The moments a batch leaves, by the sender's process; a sender on frozen B is read by B only once it resumes. */
+const EXPIRED_PHASES = [
+    'fromA while frozen',
+    'fromA after the lease lapsed',
+    'fromB before the resume',
+    'fromA at the resume',
+    'fromB at the resume',
+    'fromA after B closed',
+    'fromB after B closed'
+] as const;
+type ExpiredPhase = typeof EXPIRED_PHASES[number];
+
+interface ExpiredSession {
+    readonly parties: SessionOwnershipTrial.Parties;
+    readonly localSenderSession: ProofSession;
+    readonly localSender: SessionOwnershipProofSocket;
+    readonly newSocket: SessionOwnershipProofSocket;
+    readonly batches: Map<ExpiredPhase, SentBatch>;
+}
+
+function sendExpiredBatch(session: ExpiredSession, phase: ExpiredPhase): void {
+    const { parties, localSender, localSenderSession } = session;
+    const [sender, senderSession] = phase.startsWith('fromA')
+        ? [parties.sender, parties.senderSession]
+        : [localSender, localSenderSession];
+    // A sender whose socket its process already closed sends nothing: the phase is then absent, not lost.
+    if (sender.open) {
+        session.batches.set(phase, sendBatch(sender, senderSession, parties.recipient));
+    }
+}
+
+/**
+ * As the proof's pause-past-expiry, with every process running the queue workers: B is suspended holding each
+ * session's old socket and a sender socket of its own, the sessions move to C, and B stays frozen until its lease is
+ * provably lost. Batches leave from A while B is frozen and after the lapse; from the sender on B just before the
+ * resume, where they wait in B's socket buffer and are the first thing resumed B reads; and from both at the resume
+ * and once B closed the old socket. Resumed B's lease is not valid, so a rule that asks the view refuses there with
+ * cause `own-lease`.
+ */
+async function measureExpired(trial: SessionOwnershipTrial, repeatIndex: number): Promise<void> {
+    const prepared: Omit<ExpiredSession, 'newSocket' | 'batches'>[] = [];
+    for (let index = 0; index < SESSIONS; index += 1) {
+        const parties = await trial.connectParties({ recipientOn: 'B', senderOn: 'A' });
+        const localSenderSession = await trial.login('bob', 'sender on B');
+        prepared.push({ parties, localSenderSession, localSender: await trial.openSocket(localSenderSession, 'B') });
+    }
+    await pauseFor(PHASE_MS + 1_000);
+    await trial.faults.suspend('B');
+    const suspendedAtEpochMs = Date.now();
+    const sessions: ExpiredSession[] = [];
+    for (const each of prepared) {
+        const newSocket = await trial.openSocket(each.parties.recipient, 'C');
+        const session: ExpiredSession = { ...each, newSocket, batches: new Map() };
+        sessions.push(session);
+        sendExpiredBatch(session, 'fromA while frozen');
+    }
+    await pauseFor(suspendedAtEpochMs + trial.holderLossBoundMs + EXPIRED_MARGIN_MS - Date.now());
+    for (const session of sessions) {
+        sendExpiredBatch(session, 'fromA after the lease lapsed');
+    }
+    await pauseFor(QUIET_MS);
+    const oldOpenAtResume = sessions.map((session) => session.parties.predecessor.open);
+    for (const session of sessions) {
+        sendExpiredBatch(session, 'fromB before the resume');
+    }
+    await pauseFor(200);
+    const resumedAtEpochMs = Date.now();
+    await trial.faults.resume('B');
+    for (const session of sessions) {
+        sendExpiredBatch(session, 'fromA at the resume');
+        sendExpiredBatch(session, 'fromB at the resume');
+    }
+    await waitForOutcome(
+        () => sessions.every((session) => session.parties.predecessor.closes.length > 0),
+        EXPIRED_CLOSE_LIMIT_MS
+    );
+    for (const session of sessions) {
+        sendExpiredBatch(session, 'fromA after B closed');
+        sendExpiredBatch(session, 'fromB after B closed');
+    }
+    await pauseFor(QUIET_MS);
+    const drops = await readRouteDrops(trial);
+    const totals = new Map<ExpiredPhase, SignalCounts[]>();
+    let signalsOnLeftConnection = 0;
+    for (const [index, session] of sessions.entries()) {
+        const { parties, newSocket } = session;
+        const close = parties.predecessor.closes[0];
+        const senderClose = session.localSender.closes[0];
+        const byPhase: Record<string, SignalCounts> = {};
+        for (const [phase, batch] of session.batches) {
+            const counts = countSignals([batch], parties.predecessor, newSocket);
+            byPhase[phase] = counts;
+            totals.set(phase, [...totals.get(phase) ?? [], counts]);
+            signalsOnLeftConnection += counts.both + counts.oldOnly;
+        }
+        await writeLine(trial, {
+            measure: 'session',
+            scenario: 'delivery-expired',
+            rule: RULE,
+            repeat: repeatIndex,
+            sessionId: parties.recipient.sessionId,
+            frozenMs: resumedAtEpochMs - suspendedAtEpochMs,
+            oldSocketOpenAtResume: oldOpenAtResume[index]!,
+            oldCloseAfterResumeMs: close === undefined ? null : close.closedAtEpochMs - resumedAtEpochMs,
+            oldClose: close === undefined ? 'open' : `${close.code} ${close.reason}`,
+            senderOnBCloseAfterResumeMs: senderClose === undefined
+                ? null
+                : senderClose.closedAtEpochMs - resumedAtEpochMs,
+            oldSocketSignalFramesAfterResume: countSignalFrames(parties.predecessor, resumedAtEpochMs),
+            oldSocketFramesAfterResume: parties.predecessor.getFramesSince(resumedAtEpochMs).length,
+            signalsByPhase: byPhase,
+            routeDrops: sumDrops(drops.get(parties.recipient.sessionId)),
+            routeDropsByCauseAndSite: drops.get(parties.recipient.sessionId) ?? {}
+        });
+    }
+    const closeMs = sessions.map(({ parties }) => {
+        const close = parties.predecessor.closes[0];
+        return close === undefined ? null : close.closedAtEpochMs - resumedAtEpochMs;
+    });
+    const allDrops: Record<string, number> = {};
+    for (const session of sessions) {
+        for (const [key, count] of Object.entries(drops.get(session.parties.recipient.sessionId) ?? {})) {
+            allDrops[key] = (allDrops[key] ?? 0) + count;
+        }
+    }
+    await writeLine(trial, {
+        measure: 'summary',
+        scenario: 'delivery-expired',
+        rule: RULE,
+        repeat: repeatIndex,
+        sessions: sessions.length,
+        frozenMs: resumedAtEpochMs - suspendedAtEpochMs,
+        oldSocketsOpenAtResume: oldOpenAtResume.filter(Boolean).length,
+        oldCloseAfterResumeMs: summarize(closeMs),
+        oldSocketSignalFramesAfterResume: sessions.reduce(
+            (sum, { parties }) => sum + countSignalFrames(parties.predecessor, resumedAtEpochMs),
+            0
+        ),
+        signalsOnAConnectionThePlayerLeft: signalsOnLeftConnection,
+        signalsByPhase: Object.fromEntries(
+            EXPIRED_PHASES.map((phase) => [phase, sumCounts(totals.get(phase) ?? [])])
+        ),
+        routeDropsByCauseAndSite: allDrops
+    });
+    closeAll(sessions.flatMap((session) => [
+        session.parties.predecessor,
+        session.parties.sender,
+        session.localSender,
+        session.newSocket
+    ]));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// unicast-healthy | unicast-frozen: the server's own unicast (the third write site) to a session that just moved.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** How long a catch-up response has to arrive on the socket that asked. */
+const UNICAST_REPLY_LIMIT_MS = 3_000;
+
+/**
+ * Asks the server for a CRDT catch-up of an empty document of the session's own principal. The server answers the
+ * asking session with a live-only unicast of its own, which has no stored row: the one publication api-v1 makes
+ * through the local-first unicast path. Answers the request id.
+ */
+function sendCatchUpRequest(
+    socket: SessionOwnershipProofSocket,
+    session: ProofSession,
+    trial: SessionOwnershipTrial
+): string {
+    const requestId = `route-rule-${crypto.randomUUID()}`;
+    const built = newALBroadcastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: session.sessionId,
+        route: newALEventRoute(RALLAR_CRDT_APP_TOPIC_ID, session.clientId),
+        scope: 'world',
+        typeId: RALLAR_CRDT_CATCH_UP_REQUEST_TYPE_ID,
+        resource: createRallarCrdtCatchUpRequestEnvelope({
+            requestId,
+            document: {
+                ...trial.scope,
+                scope: 'principal',
+                documentType: 'black-box-map',
+                documentId: `route-rule-${session.sessionId}`,
+                principalId: session.clientId
+            },
+            replicaId: `route-rule-${session.sessionId}`,
+            createdAtEpochMs: Date.now(),
+            afterSequence: 0
+        })
+    });
+    socket.send(toALOutboundMessage(built, normalizeALQosPolicy(built).effective));
+    return requestId;
+}
+
+function countCatchUpResponses(socket: SessionOwnershipProofSocket, requestId: string): number {
+    return socket.frames.filter((frame) =>
+        frame.payload.typeId === RALLAR_CRDT_CATCH_UP_RESPONSE_TYPE_ID && frame.payload.resource.includes(requestId)
+    ).length;
+}
+
+interface UnicastReply {
+    readonly afterNewOpenMs: number;
+    readonly replyMs: number | null;
+    readonly onNew: number;
+    readonly onOld: number;
+}
+
+/** One request on the new socket, sent `afterNewOpenMs` after it opened; the reply is awaited on that socket. */
+async function askOnNewSocket(
+    trial: SessionOwnershipTrial,
+    session: ProofSession,
+    sockets: { readonly oldSocket: SessionOwnershipProofSocket; readonly newSocket: SessionOwnershipProofSocket; },
+    openedAtEpochMs: number
+): Promise<{ readonly requestId: string; readonly read: () => UnicastReply; }> {
+    const { oldSocket, newSocket } = sockets;
+    const sentAtEpochMs = Date.now();
+    const requestId = sendCatchUpRequest(newSocket, session, trial);
+    const arrived = await waitForOutcome(() => countCatchUpResponses(newSocket, requestId) > 0, UNICAST_REPLY_LIMIT_MS);
+    const replyMs = arrived ? Date.now() - sentAtEpochMs : null;
+    return {
+        requestId,
+        read: () => ({
+            afterNewOpenMs: sentAtEpochMs - openedAtEpochMs,
+            replyMs,
+            onNew: countCatchUpResponses(newSocket, requestId),
+            onOld: countCatchUpResponses(oldSocket, requestId)
+        })
+    };
+}
+
+/**
+ * Each session has its old socket on B and asks once there, as a control that the request is answered at all. Then B
+ * is frozen or left running, the session opens on C and asks on the new socket at once, while C may still await B,
+ * and again a second later. The reply is the server's own unicast, written by C to the socket that asked.
+ */
+async function measureUnicast(trial: SessionOwnershipTrial, fault: 'healthy' | 'frozen'): Promise<readonly string[]> {
+    const scenario = `unicast-${fault}`;
+    const sessions: { readonly session: ProofSession; readonly oldSocket: SessionOwnershipProofSocket; }[] = [];
+    const controlRequestIds: string[] = [];
+    for (let index = 0; index < SESSIONS; index += 1) {
+        const session = await trial.login('alice', `u${index}`);
+        const oldSocket = await trial.openSocket(session, 'B');
+        sessions.push({ session, oldSocket });
+        controlRequestIds.push(sendCatchUpRequest(oldSocket, session, trial));
+    }
+    await pauseFor(PHASE_MS + 1_500);
+    const controlReplies = sessions.map(({ oldSocket }, index) =>
+        countCatchUpResponses(oldSocket, controlRequestIds[index]!)
+    );
+    await applyFault(trial, fault);
+    const samples: { readonly atOpen: () => UnicastReply; readonly later: () => UnicastReply; }[] = [];
+    const newSockets: SessionOwnershipProofSocket[] = [];
+    for (const { session, oldSocket } of sessions) {
+        const newSocket = await trial.openSocket(session, 'C');
+        const openedAtEpochMs = Date.now();
+        newSockets.push(newSocket);
+        const atOpen = await askOnNewSocket(trial, session, { oldSocket, newSocket }, openedAtEpochMs);
+        await pauseFor(1_000);
+        const later = await askOnNewSocket(trial, session, { oldSocket, newSocket }, openedAtEpochMs);
+        samples.push({ atOpen: atOpen.read, later: later.read });
+    }
+    await pauseFor(QUIET_MS);
+    const drops = await readRouteDrops(trial);
+    const allDrops: Record<string, number> = {};
+    for (const [index, { session, oldSocket }] of sessions.entries()) {
+        const sessionDrops = drops.get(session.sessionId) ?? {};
+        for (const [key, count] of Object.entries(sessionDrops)) {
+            allDrops[key] = (allDrops[key] ?? 0) + count;
+        }
+        await writeLine(trial, {
+            measure: 'session',
+            scenario,
+            rule: RULE,
+            sessionId: session.sessionId,
+            controlRepliesOnOldSocketBeforeTheMove: controlReplies[index]!,
+            atOpen: samples[index]!.atOpen(),
+            aSecondLater: samples[index]!.later(),
+            requestsRefused: newSockets[index]!.getRefusedMessageIds().length + oldSocket.getRefusedMessageIds().length,
+            routeDropsByCauseAndSite: sessionDrops
+        });
+    }
+    const atOpen = samples.map((sample) => sample.atOpen());
+    const later = samples.map((sample) => sample.later());
+    const toTotals = (replies: readonly UnicastReply[]) => ({
+        asked: replies.length,
+        answeredOnNew: replies.filter((reply) => reply.onNew > 0).length,
+        repliesOnNew: replies.reduce((sum, reply) => sum + reply.onNew, 0),
+        repliesOnOld: replies.reduce((sum, reply) => sum + reply.onOld, 0),
+        replyMs: summarize(replies.map((reply) => reply.replyMs)),
+        askedAfterNewOpenMs: summarize(replies.map((reply) => reply.afterNewOpenMs))
+    });
+    await writeLine(trial, {
+        measure: 'summary',
+        scenario,
+        rule: RULE,
+        sessions: sessions.length,
+        controlAnsweredOnOldSocket: controlReplies.filter((count) => count > 0).length,
+        atOpen: toTotals(atOpen),
+        aSecondLater: toTotals(later),
+        routeDropsByCauseAndSite: allDrops
+    });
+    return [];
+}
+
 const FAULTS: readonly Fault[] = ['healthy', 'frozen', 'killed'];
 
 /** Carried out only when named: `SESSION_OWNERSHIP_SCENARIOS=delivery-frozen`, for one. They judge nothing. */
@@ -624,6 +945,18 @@ export const MEASURE_SCENARIOS: readonly SessionOwnershipScenario[] = [
         property: 'measurement: what frozen B does with a moved session once it goes on within its lease',
         waitsOutLossBound: false,
         prove: (trial) => repeat(trial, (repeatIndex) => measureThawed(trial, repeatIndex))
+    },
+    ...(['healthy', 'frozen'] as const).map((fault) => ({
+        name: `unicast-${fault}`,
+        property: `measurement: the server's own unicast to a session that just moved to C, B ${fault}`,
+        waitsOutLossBound: false,
+        prove: (trial: SessionOwnershipTrial) => measureUnicast(trial, fault)
+    })),
+    {
+        name: 'delivery-expired',
+        property: 'measurement: what B, frozen past its lease and resumed, does with a moved session and its own sender',
+        waitsOutLossBound: true,
+        prove: (trial) => repeat(trial, (repeatIndex) => measureExpired(trial, repeatIndex))
     },
     {
         name: 'delivery-unheard',
