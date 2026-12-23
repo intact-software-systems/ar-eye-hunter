@@ -296,14 +296,7 @@ async function registerAuthorisedWebSocket(
         return await refuse('server-lease-lapsed');
     }
     if (registered.status !== 'registered') {
-        if (registered.status === 'superseded') {
-            // What told this process of the newer connection closes the older socket here: a claim has done so, and a
-            // newer connect of this process does it by whether its own socket opens.
-            await writeGenerationDisconnect(input, connect, CONNECTION_REPLACED_CLOSE.reason);
-        }
-        else {
-            await writeClosedGeneration(input, { connect, generationVersion, reason: 'websocket-connect-too-late' });
-        }
+        await writeInactiveGeneration(input, registering, registered.status);
         return toInactiveGenerationResponse(context);
     }
     // Only now: a connect whose client went away replaced the older connections too, and a registered one claims them.
@@ -311,6 +304,21 @@ async function registerAuthorisedWebSocket(
         return await refuse('websocket-upgrade-abandoned');
     }
     return await openRegisteredWebSocket(context, input, { ...registering, claim: registered.claim });
+}
+
+/** For a committed connect the view refused as no longer the session's newest, or as begun too long ago. */
+async function writeInactiveGeneration(
+    input: RegisterWsRoutesInput,
+    { connect, generationVersion }: RegisterSocketConnection,
+    status: 'superseded' | 'too-late'
+): Promise<void> {
+    if (status === 'superseded') {
+        // What told this process of the newer connection closes the older socket here: a claim has done so, and a
+        // newer connect of this process does it by whether its own socket opens.
+        await writeGenerationDisconnect(input, connect, CONNECTION_REPLACED_CLOSE.reason);
+        return;
+    }
+    await writeClosedGeneration(input, { connect, generationVersion, reason: 'websocket-connect-too-late' });
 }
 
 /** Undefined when the read failed: the connection could not tell which processes may still serve an older one. */
