@@ -360,8 +360,8 @@ test('a written connect whose predecessors cannot be read upgrades nothing, clai
 });
 
 test('a written connect claimed by a newer connection elsewhere before it registered is answered 409', async () => {
-    const other = createOtherProcess(async () => {
-        other.notify({
+    const other = createOtherProcess(async (notify) => {
+        notify({
             kind: 'session-route-claim',
             version: 1,
             channel: 'ws-session-route',
@@ -388,8 +388,8 @@ test('a registered connect whose upgrade failed leaves no claim to repeat: no cl
     const other = createOtherProcess(async () => [OTHER_HOLDER_ID]);
     const route = createConnectRouteApp({
         writeConnect: toWrittenConnect,
-        upgrade: () => {
-            assert.equal(route.view.getUnansweredClaims().length, 1);
+        upgrade: (_context, _events, { view }) => {
+            assert.equal(view.getUnansweredClaims().length, 1);
             throw new TypeError('client went away before the upgrade');
         },
         cluster: other.cluster
@@ -406,9 +406,9 @@ test('the socket registers inside the upgrade call, so no claim can arrive betwe
     const registeredWithinCall: boolean[] = [];
     const route = createConnectRouteApp({
         writeConnect: toWrittenConnect,
-        upgrade: (context, events) => {
+        upgrade: (context, events, { socketServer }) => {
             const upgrading = upgradeWebSocket(context, events);
-            registeredWithinCall.push(route.socketServer.connections.has('session-1'));
+            registeredWithinCall.push(socketServer.connections.has('session-1'));
             return upgrading;
         }
     });
@@ -542,7 +542,9 @@ function toWrittenConnect(connect: ToAuthorisedWsClientConnectEnqueueInput): Con
 
 interface ConnectRouteInput {
     readonly writeConnect: (connect: ToAuthorisedWsClientConnectEnqueueInput, socketServer: JsonWebSocketServer) => ConnectOutcome | Promise<ConnectOutcome>;
-    readonly upgrade: RegisterWsRoutesInput['upgradeWebSocket'];
+    readonly upgrade: (
+        ...upgrade: [...Parameters<RegisterWsRoutesInput['upgradeWebSocket']>, WrittenConnectRoute]
+    ) => ReturnType<RegisterWsRoutesInput['upgradeWebSocket']>;
     /** Whether the inbox refuses the end of a generation, as it does when its database is away. */
     readonly refusesEnds?: boolean;
     /** The other processes; absent where the route's process is the only one. */
@@ -552,17 +554,18 @@ interface ConnectRouteInput {
 interface OtherProcess {
     readonly cluster: SessionRouteHandover.Cluster;
     readonly published: SessionRouteWireNotice[];
-    /** Sends the route's process one notice, as the database's channel does. */
-    readonly notify: (notice: SessionRouteWireNotice) => void;
 }
 
 /** A cluster in which another process has a holder record of every session. */
-function createOtherProcess(readSessionHolderIds: () => Promise<readonly string[]>): OtherProcess {
+/** `notify` sends the route's process one notice, as the database's channel does. */
+function createOtherProcess(
+    readSessionHolderIds: (notify: (notice: SessionRouteWireNotice) => void) => Promise<readonly string[]>
+): OtherProcess {
     const published: SessionRouteWireNotice[] = [];
     const receivers: ((notice: SessionRouteWireNotice) => void)[] = [];
+    const notify = (notice: SessionRouteWireNotice): void => receivers.forEach((receive) => receive(notice));
     return {
         published,
-        notify: (notice) => receivers.forEach((receive) => receive(notice)),
         cluster: {
             channel: 'ws-session-route',
             transport: {
@@ -573,7 +576,7 @@ function createOtherProcess(readSessionHolderIds: () => Promise<readonly string[
                     receivers.push(onNotice);
                 }
             },
-            sessionHolders: { readSessionHolderIds },
+            sessionHolders: { readSessionHolderIds: () => readSessionHolderIds(notify) },
             leases: { readHolderLeases: async (holderIds) => holderIds.map((holderId) => ({ holderId, state: 'live' })) }
         }
     };
@@ -610,7 +613,7 @@ function createConnectRouteApp({ writeConnect, upgrade, refusesEnds = false, clu
         },
         upgradeWebSocket: async (context, events) => {
             route.upgrades.push(events);
-            return await upgrade(context, events);
+            return await upgrade(context, events, route);
         }
     });
     return route;

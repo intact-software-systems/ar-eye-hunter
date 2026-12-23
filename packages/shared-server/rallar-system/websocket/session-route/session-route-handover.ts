@@ -82,7 +82,7 @@ export class SessionRouteHandover {
             return () => Promise.resolve();
         }
         cluster.transport.subscribe(cluster.channel, (notice) => this.#applyNotice(notice))
-            .catch((error) => onFailure(toFailure('Session route notice subscription failed', error)));
+            .catch((error) => onFailure(toFailure('Session route notice subscription failed', toError(error))));
         const stopRepeating = startDrainableRepeating({
             timers,
             intervalMs: SESSION_ROUTE_REPEAT_INTERVAL_MS,
@@ -215,7 +215,7 @@ export class SessionRouteHandover {
 
     #publishOrReport(notice: SessionRouteNotice): void {
         this.#publish(notice).catch((error) =>
-            this.#dependencies.onFailure(toFailure(`${notice.kind} notice was not published`, error))
+            this.#dependencies.onFailure(toFailure(`${notice.kind} notice was not published`, toError(error)))
         );
     }
 
@@ -233,6 +233,6 @@ export class SessionRouteHandover {
     }
 }
 
-function toFailure(message: string, cause: unknown): Error {
-    return new Error(message, { cause: toError(cause) });
+function toFailure(message: string, cause: Error): Error {
+    return new Error(message, { cause });
 }
