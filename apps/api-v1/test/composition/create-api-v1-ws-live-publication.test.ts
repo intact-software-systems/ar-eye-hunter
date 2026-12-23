@@ -93,17 +93,20 @@ test('Postgres publisher reads a socket as current only while the uncached clien
     socket.open();
     const connection = new ConnectionContext({ id: 'session-1', socket, generationId: 'generation-old', generationStartedAtEpochMs: 100 });
     rememberAuthorisedWsConnection('session-1', 'generation-old', {
-        authSession: { clientId: 'client', username: 'alice', sessionId: 'session-1', issuedAtEpochMs: 1, expiresAtEpochMs: 1_800_000_000_000 },
-        generationId: 'generation-old',
-        generationStartedAtEpochMs: 100,
-        scope: TEST_SCOPE,
-        principalId: 'alice',
-        clientInstanceId: 'instance-1',
-        displayName: 'Alice',
-        userAgent: null,
-        platform: 'web',
-        capabilities: [],
-        expiresAtEpochMs: 1_800_000_000_000
+        connection: {
+            authSession: { clientId: 'client', username: 'alice', sessionId: 'session-1', issuedAtEpochMs: 1, expiresAtEpochMs: 1_800_000_000_000 },
+            generationId: 'generation-old',
+            generationStartedAtEpochMs: 100,
+            scope: TEST_SCOPE,
+            principalId: 'alice',
+            clientInstanceId: 'instance-1',
+            displayName: 'Alice',
+            userAgent: null,
+            platform: 'web',
+            capabilities: [],
+            expiresAtEpochMs: 1_800_000_000_000
+        },
+        generationVersion: 1
     });
     let namedGenerationId = 'generation-old';
     // The cached read keeps naming the old generation, as a cache entry from before the reconnect does.

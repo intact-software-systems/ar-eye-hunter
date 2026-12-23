@@ -131,7 +131,8 @@ async function verifyTicketRejection(
             sessionId: provenance === 'foreign' ? 'other-session' : SESSION.sessionId,
             clientId: provenance === 'foreign' ? 'other-client' : SESSION.clientId,
             issuedAtEpochMs: Date.now() - 2_000,
-            expiresAtEpochMs: provenance === 'expired' ? Date.now() - 1_000 : FUTURE_MS
+            expiresAtEpochMs: provenance === 'expired' ? Date.now() - 1_000 : FUTURE_MS,
+            generationVersion: 1
         });
     }
     const before = await fixture.runtime.findAllEntries('auth-sessions:ws-tickets');

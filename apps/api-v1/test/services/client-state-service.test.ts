@@ -15,6 +15,7 @@ import type { ClientEvent, ClientSnapshot } from '@shared/api/client-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
+import { createTestInboxRowNumbers } from '../../../../packages/tests/shared-server/rallar-system/app-inbox/test-support/create-test-inbox-row-numbers.ts';
 import { createClientStateTestDriver as createClientStateService } from '../../../../packages/tests/shared-server/rallar-system/client-state/client-state-test-runtime.ts';
 
 const TEST_SCOPE: StateScope = {
@@ -379,6 +380,7 @@ async function readSnapshot(
 class FakeRuntimeStateRepository implements RuntimeStateOptimisticTransactionalRepositoryLike {
     readonly data = new Map<string, RuntimeStateEntry>();
     readonly clientStateEventStore = new TestClientStateEventStore();
+    readonly inboxRowNumbers = createTestInboxRowNumbers();
 
     async begin<T>(
         fn: (repository: RuntimeStateOptimisticTransactionalRepositoryLike) => Promise<T>

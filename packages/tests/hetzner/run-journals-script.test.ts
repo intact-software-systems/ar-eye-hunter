@@ -95,7 +95,7 @@ describe('Hetzner run journal export script', () => {
         expect(controlJournal).toBe('control line\n');
         expect(calls.filter((call) => call.includes('rallar-api-v1.service'))).toHaveLength(2);
         expect(calls.at(-1)).toContain('rallar-black-box-control.service');
-        expect(outcome.stdout).toContain('WS teardown complete: 2 of 2 connections disconnected after 1 s.');
+        expect(outcome.stdout).toContain('WS teardown complete: 2 of 2 connections ended after 1 s.');
     });
 
     it('counts a retried connect once, by its request id, so its single disconnect completes the teardown', async (context) => {
@@ -132,7 +132,45 @@ describe('Hetzner run journal export script', () => {
             options: { env: { PATH: `${directory}${path.delimiter}${process.env.PATH}`, LANG: 'C', LC_ALL: 'C' } }
         });
 
-        expect(outcome.stdout).toContain('WS teardown complete: 1 of 1 connections disconnected after 0 s.');
+        expect(outcome.stdout).toContain('WS teardown complete: 1 of 1 connections ended after 0 s.');
+    });
+
+    it('counts the abandon of a connect whose outcome the API never saw as that connection\'s end', async (context) => {
+        const directory = await mkdtemp(path.join(tmpdir(), 'rallar-run-journals-abandoned-'));
+        context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
+        const journalPath = path.join(directory, 'journalctl');
+        await writeFile(
+            journalPath,
+            [
+                '#!/usr/bin/env bash',
+                'set -euo pipefail',
+                'if [[ "$*" == *rallar-black-box-control.service* ]]; then echo "control line"; exit 0; fi',
+                'echo \'{"component":"app-inbox-handler","operation":"CLIENT_AUTHORISED_WS_CONNECT","requestId":"a"}\'',
+                'echo \'{"component":"app-inbox-handler","operation":"CLIENT_AUTHORISED_WS_CONNECT","requestId":"b"}\'',
+                'echo \'{"component":"app-inbox-handler","operation":"CLIENT_AUTHORISED_WS_DISCONNECT","requestId":"a"}\'',
+                'echo \'{"component":"app-inbox-handler","operation":"CLIENT_AUTHORISED_WS_CONNECT_ABANDON","requestId":"b"}\''
+            ].join('\n')
+        );
+        await chmod(journalPath, 0o755);
+        const outputDirectory = path.join(directory, 'operation');
+
+        const outcome = await runOwnedTestProcess(context, {
+            executable: 'bash',
+            args: [
+                exportScriptPath,
+                '--since',
+                '@1700000000',
+                '--output-dir',
+                outputDirectory,
+                '--teardown-poll-seconds',
+                '1',
+                '--teardown-timeout-seconds',
+                '2'
+            ],
+            options: { env: { PATH: `${directory}${path.delimiter}${process.env.PATH}`, LANG: 'C', LC_ALL: 'C' } }
+        });
+
+        expect(outcome.stdout).toContain('WS teardown complete: 2 of 2 connections ended after 0 s.');
     });
 
     it('stops waiting for the teardown at the timeout and still exports both journals', async (context) => {
@@ -169,7 +207,7 @@ describe('Hetzner run journal export script', () => {
 
         expect(await readFile(path.join(outputDirectory, 'api-journal.log'), 'utf8')).toContain('CLIENT_AUTHORISED_WS_CONNECT');
         expect(await readFile(path.join(outputDirectory, 'control-journal.log'), 'utf8')).toBe('control line\n');
-        expect(outcome.stdout).toContain('WS teardown incomplete: 0 of 1 connections disconnected after 1 s; exporting anyway.');
+        expect(outcome.stdout).toContain('WS teardown incomplete: 0 of 1 connections ended after 1 s; exporting anyway.');
     });
 
     // An uninstrumented API writes no handler timing lines, so 0 of 0 would claim a teardown nobody observed.

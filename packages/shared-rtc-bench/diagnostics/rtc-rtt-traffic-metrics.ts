@@ -124,10 +124,10 @@ const sessionIds = Array.from(
 const senderSessionId = sessionIds[0];
 const server = new JsonWebSocketServer();
 const diagnosticConnections = new WeakSet<ConnectionContext>();
-const connections = new Map(sessionIds.map((id) => {
+const connections = new Map(sessionIds.map((id, index) => {
     const connection = new ConnectionContext({ id, socket: new RtcRttTrafficWebSocket() });
     diagnosticConnections.add(connection);
-    server.registerConnection(connection);
+    server.registerConnection(connection, index);
     return [id, connection] as const;
 }));
 

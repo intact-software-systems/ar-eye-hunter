@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 
+import { TabDisconnectionNotice } from '@shared-react/disconnection/tab-disconnection-notice.tsx';
 import { usePageReloadAtSafePoint } from '@shared-react/page-reload/use-page-reload-at-safe-point.ts';
 import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 
@@ -14,6 +15,7 @@ import { RelicTimeline } from './game/hud/relic-timeline.tsx';
 import { phaseLabel } from './game/lang.ts';
 import type { RelicHuntersRuntime } from './game/relic-hunters-runtime.ts';
 import { RelicScene } from './game/relic-scene.tsx';
+import { isRelicDisconnected } from './game/runtime/is-relic-disconnected.ts';
 import { playUiSound } from './game/sound.ts';
 import { useRelicHunters } from './game/use-relic-hunters.ts';
 import { useRelicPlayback, type RelicPlayback } from './game/use-relic-playback.ts';
@@ -37,12 +39,17 @@ export default function App({ pageReload }: AppProps) {
             scene={<RelicGameScene game={game} turn={turn} playback={playback} />}
             top={
                 <RelicStatus
-                    phaseText={phaseLabel(game.snapshot?.phase ?? game.connectionState, preferences.lang)}
+                    phaseText={phaseLabel(toRelicStatusPhase(game), preferences.lang)}
                     snapshot={game.snapshot}
                     onToggleHelp={() => preferences.setHelpVisible(!preferences.helpVisible)}
                 />
             }
-            side={<RelicSidePanel game={game} turn={turn} preferences={preferences} playback={playback} />}
+            side={
+                // The panels' own reads can connect the page again, so a disconnection closes them.
+                showsDisconnectionNotice(game)
+                    ? null
+                    : <RelicSidePanel game={game} turn={turn} preferences={preferences} playback={playback} />
+            }
             bottom={
                 <RelicTimeline
                     snapshot={game.snapshot}
@@ -53,7 +60,36 @@ export default function App({ pageReload }: AppProps) {
                 />
             }
             floating={<RelicFloatingHud game={game} turn={turn} preferences={preferences} playback={playback} />}
-            overlays={<RelicOverlays game={game} turn={turn} preferences={preferences} playback={playback} />}
+            overlays={
+                <>
+                    <RelicOverlays game={game} turn={turn} preferences={preferences} playback={playback} />
+                    <RelicDisconnectionNotice game={game} />
+                </>
+            }
+        />
+    );
+}
+
+function toRelicStatusPhase({ connectionState, snapshot }: RelicHuntersRuntime.Connection): string {
+    return connectionState === 'rejoining' ? connectionState : snapshot?.phase ?? connectionState;
+}
+
+/** A page that returns by itself shows none. */
+function showsDisconnectionNotice({ connectionState }: RelicHuntersRuntime.Connection): boolean {
+    return connectionState === 'replaced' || connectionState === 'rejoin-failed';
+}
+
+function RelicDisconnectionNotice({ game }: { readonly game: RelicHuntersRuntime.Connection; }) {
+    if (!showsDisconnectionNotice(game)) {
+        return null;
+    }
+    return (
+        <TabDisconnectionNotice
+            takenOver={game.connectionState === 'replaced'}
+            gameName="Relic Hunters"
+            roomNoun="expedition"
+            error={game.error}
+            onReconnect={game.reconnect}
         />
     );
 }
@@ -75,9 +111,12 @@ function RelicGameScene({ game, turn, playback }: RelicGameSceneProps) {
             />
         );
     }
+    const connected = !isRelicDisconnected(game.connectionState);
     const pickup = async (relicId: string) => {
-        playUiSound('select');
-        await game.pickupRelic(relicId);
+        if (game.canCommand) {
+            playUiSound('select');
+            await game.pickupRelic(relicId);
+        }
     };
     return (
         <RelicScene
@@ -87,11 +126,13 @@ function RelicGameScene({ game, turn, playback }: RelicGameSceneProps) {
             primedAction={turn.selection.primedAction}
             focusRoomId={playback.focusRoomId}
             rtcReady={game.diagnostics.rtcReady}
-            inputEnabled={game.participation === 'player' &&
+            connected={connected}
+            inputEnabled={connected && game.participation === 'player' &&
                 (game.snapshot.phase === 'planning' || game.snapshot.phase === 'finished')}
             reviewDirector={turn.viewModel.isAdmin}
             onSelectRoom={turn.selection.setRoomId}
             onPrimeAction={turn.selection.prime}
+            pickupEnabled={game.canCommand}
             onPickupRelic={pickup}
             onReviewPlaybackComplete={turn.actions.continueReview}
         />

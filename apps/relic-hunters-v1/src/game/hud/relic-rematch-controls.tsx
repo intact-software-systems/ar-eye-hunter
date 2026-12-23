@@ -55,7 +55,7 @@ function RelicRematchPanel({ game, rematch, participants, characterId, onCharact
     const consent = rematch.preparation.players.find((player) => player.sessionId === sessionId);
     const ready = consent?.ready && consent.participationKey === membership?.participationKey;
     const hunter = rematch.hunters.find((candidate) => candidate.playerId === sessionId);
-    const pending = game.diagnostics.commandInFlight !== undefined;
+    const pending = !game.canCommand;
     return (
         <section className="panel stack" aria-label="Play again together">
             <h3>Play again together</h3>
@@ -123,7 +123,7 @@ interface RelicRematchLeaderProps extends RelicRematchRosterProps {
 }
 
 function RelicRematchLeader({ game, rematch, participants }: RelicRematchLeaderProps) {
-    const pending = game.diagnostics.commandInFlight !== undefined;
+    const pending = !game.canCommand;
     const start = evaluateRallarGameRematchStart(rematch.preparation, {
         ...rematch.preparation,
         participants,

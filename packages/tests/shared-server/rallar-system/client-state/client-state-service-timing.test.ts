@@ -7,7 +7,6 @@ import {
 } from '@shared-server/rallar-system/client-state/client-state-service-timing.ts';
 import { computeClientMutation } from '@shared-server/rallar-system/client-state/mutation/compute/compute-client-mutation.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
-import { createWsSessionGenerationLifecycleService } from '@shared-server/rallar-system/websocket/ws-session-generation-lifecycle.ts';
 
 import type { ClientStateService } from '@shared-server/rallar-system/client-state/client-state-service-contracts.ts';
 import type { ClientMutationCommand } from '@shared-server/rallar-system/client-state/mutation/client-mutation-contracts.ts';
@@ -72,6 +71,7 @@ const TIMED_COMMAND: ClientMutationCommand = {
         eventId: 'event-timed',
         commandHash: `sha256:${'a'.repeat(64)}`,
         attemptCount: 1,
+        inboxRowNumber: 1,
         expireAtEpochMs: 2_000,
         disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
     },
@@ -110,13 +110,11 @@ function createTimedClientStateServiceFixture(): TimedClientStateServiceFixture 
     const readResult = TIMED_READ;
     const writeFailure = new Error('write failure must propagate');
     const service: ClientStateService = {
-        sessionGenerationLifecycle: createWsSessionGenerationLifecycleService(
-            new FakeRuntimeStateRepository()
-        ),
         connectionHolders: createWsConnectionHolderRecordReader({
             repository: new FakeRuntimeStateRepository(),
             nowMs: Date.now
         }),
+        readStoredWsTicket: () => Promise.resolve(null),
         listSnapshots: async () => [],
         readSnapshot: async () => undefined,
         readPresenceSnapshot: async () => undefined,

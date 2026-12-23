@@ -586,10 +586,14 @@ every session the page opens. The event's `data` is the event itself:
   threw, states neither
 - the outbound `effect-drain` also carries three of the inbound one's phases
   below, `claimDurationMs`, `runDurationMs` and `releaseDurationMs`, then
-  `lostClaimCount`, and its `startedAtMs`. `lostClaimCount` is the claims the
+  `lostClaimCount`, `lapseReleasedCount`, and its `startedAtMs`. `lostClaimCount` is the claims the
   work loop's renewals found lost (taken over, ended or expired) since the drain it last stated, a claim
   retained after its batch among them: each released nothing, and its outcome is
-  in none of the counts. The inbound `effect-drain` does not carry it. It has no `selectionDurationMs` or `queueWaitMs`: the outbound
+  in none of the counts. `lapseReleasedCount` is the finished claims whose release, written by those
+  renewals where they would have lapsed, the store answered since that drain (D1138): each keeps its outcome and is in
+  its count too. A release the store rejected or has not answered is not in it; one it refused because the row was
+  taken over is, since the store does not say so. The ALM lane's `ALM observation` line prints their sum as
+  `lapseReleases`. The inbound `effect-drain` carries neither. It has no `selectionDurationMs` or `queueWaitMs`: the outbound
   owner reserves straight from the queue, so it reads no page and sees no row's
   due time. Then `claims`, one `{ payloadKind, effectId, expedited, run,
   durationMs, outcome, retryReason, thrownMessage, commitConflicts, readyAtMs }` for each run of a claim whose row's work
@@ -673,6 +677,7 @@ every session the page opens. The event's `data` is the event itself:
     "runDurationMs": 18200,
     "releaseDurationMs": 190,
     "lostClaimCount": 0,
+    "lapseReleasedCount": 0,
     "startedAtMs": 1700000000006,
     "claims": [
       {
@@ -1205,7 +1210,7 @@ publication succeed. The event's `data` is the event itself:
   opaque number: `selectionDurationMs` (the page read and every eligibility read
   it made), `claimDurationMs` (the port's reservation of the rows that read
   cleared), `runDurationMs` (every claim's own work, summed) and
-  `releaseDurationMs` (the one release flush that ended the batch, the exhaustion
+  `releaseDurationMs` (the one release flush that ended the batch, with any release a renewal wrote for a finished claim that would have lapsed and the row reads before it, which can overlap `runDurationMs`, the exhaustion
   sweep's finalizations included in it; a retained claim settles serially after the
   batch and is released outside this flush, so it adds nothing to the figure).
   `queueWaitMs` is the fifth, and it is not a phase: it is how
