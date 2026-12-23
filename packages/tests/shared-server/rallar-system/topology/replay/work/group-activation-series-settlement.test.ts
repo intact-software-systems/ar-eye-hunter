@@ -107,8 +107,7 @@ describe('activation status series settlement', () => {
         const plan = computeGroupTopologyFromAuthority(authority, undefined, {
             intent: 'full-rebuild',
             origin: 'automatic',
-            reshape: { reshape: 'allowed', wantedReasons: [] },
-            returningSessionIds: []
+            reshape: { reshape: 'allowed', wantedReasons: [] }
         });
         if (plan.action !== 'planned') {
             throw new Error('Expected persisted initial layout');
@@ -119,7 +118,7 @@ describe('activation status series settlement', () => {
         await accepted.commitSnapshotGuard(plan.snapshot, null);
         const fingerprint = computeRtcTopologyInputFingerprintWrite(
             current.group,
-            { fingerprint: computeAuthorityTopologyInputFingerprint(authority), deadLinkReports: [] },
+            computeAuthorityTopologyInputFingerprint(authority),
             null
         );
         await runtime.upsert({
@@ -346,6 +345,7 @@ function createFixture(change: 'basis' | 'epoch' | 'same', managed: boolean): Ac
         rttReportingDegreeLimit: 5,
         rttMeasurements: [],
         deadLinkReports: [],
+        deadLinkEndSessionIds: [],
         rttReplanMinimumLayoutAgeMs: 15_000,
         replanning: 'auto',
         reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),

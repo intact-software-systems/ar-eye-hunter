@@ -3,7 +3,6 @@ import type { StoredTopologyReshapeGate } from '@shared-server/rallar-system/top
 import type { GroupTopologyPlanningAuthority } from '@shared-server/rallar-system/topology/planning/group-topology-planning-authority.ts';
 import { computeRtcTopologyExecutionCommandDigest } from '@shared-server/rallar-system/topology/publication/rtc-topology-publication-repository-contracts.ts';
 import type { RtcTopologyPublication } from '@shared-server/rallar-system/topology/publication/rtc-topology-publication.ts';
-import { readGroupMemberSessionIds } from '@shared/api/group-client-views.ts';
 import { toCanonicalGroupRef, type GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 import type { RtcTopologyPlanRecord } from '@shared/api/topology-plan/rtc-topology-plan-record.ts';
@@ -25,10 +24,6 @@ import {
     computeGroupTopologyFromAuthority,
     validateComputedTopologySnapshot
 } from '../../planning/compute-group-topology-from-authority.ts';
-import {
-    computeDeadLinkReportChange,
-    type DeadLinkReportChange
-} from '../../planning/dead-link/compute-dead-link-report-change.ts';
 import type { ReconcileGroupTopologyResult } from '../../planning/group-topology-planning-contracts.ts';
 import {
     type RtcOverlayTopologyMessageFacts
@@ -61,8 +56,7 @@ import {
 import { isChangeGatedGroupRevisionWork, toTopologyWorkOrigin } from './rtc-topology-coalesced-group-revision-work.ts';
 import {
     computeAuthorityTopologyInputFingerprint,
-    type RtcTopologyPlanInputs,
-    type StoredRtcTopologyPlanInputs
+    type StoredRtcTopologyInputFingerprintRow
 } from './rtc-topology-input-fingerprint.ts';
 import type { PersistedRtcTopologyWork, RtcTopologyWorkEnvelope } from './rtc-topology-work-codec.ts';
 import type { TopologyPromotionRead } from './topology-promotion-request.ts';
@@ -86,7 +80,7 @@ export interface RtcTopologyWorkRead {
     readonly mutation: RtcTopologyMutationRead;
     readonly authority: GroupTopologyPlanningAuthority;
     readonly promotion: TopologyPromotionRead | null;
-    readonly storedPlanInputs: StoredRtcTopologyPlanInputs | null;
+    readonly storedInputFingerprint: StoredRtcTopologyInputFingerprintRow | null;
     readonly reshapeGate: StoredTopologyReshapeGate | null;
 }
 
@@ -122,7 +116,7 @@ interface ComputeAcceptedTopologyMutationInput {
     readonly read: RtcTopologyWorkRead;
     readonly planned: PlannedTopology;
     readonly reshape: TopologyReshapePermission;
-    readonly planInputs: RtcTopologyPlanInputs;
+    readonly inputFingerprint: string;
     readonly publicationExpireAtTimestamp: number | null;
     readonly rttReplanPromotion: PromotedRttReplan | null;
 }
@@ -131,7 +125,7 @@ interface ComputeUnchangedTopologyWorkInput {
     readonly work: ComputeRtcTopologyWorkInput;
     readonly planned: PlannedTopology;
     readonly reshape: TopologyReshapePermission;
-    readonly planInputs: RtcTopologyPlanInputs;
+    readonly inputFingerprint: string;
 }
 
 type PlannedTopology = Extract<ReconcileGroupTopologyResult, { action: 'planned'; }>;
@@ -236,7 +230,7 @@ function toRtcTopologyWorkWriteInput(
         publisherStreamId: input.publisherStreamId,
         traceId: input.facts.traceId,
         storedReshapeGateRevision: input.read.reshapeGate?.revision ?? null,
-        storedPlanInputs: input.read.storedPlanInputs
+        storedInputFingerprint: input.read.storedInputFingerprint
     };
 }
 
@@ -249,7 +243,6 @@ function computeAcceptedRtcTopologyWork(
     }
     const { authority } = input.read;
     const inputFingerprint = computeAuthorityTopologyInputFingerprint(authority);
-    const planInputs = { fingerprint: inputFingerprint, deadLinkReports: authority.deadLinkReports };
     const reshape = resolveWorkReshapePermission(input);
     const fingerprintSkip = computeFingerprintSkip(input, inputFingerprint, reshape);
     if (fingerprintSkip !== null) {
@@ -263,7 +256,7 @@ function computeAcceptedRtcTopologyWork(
         work: input,
         planned: computedTopology,
         reshape,
-        planInputs
+        inputFingerprint
     });
     if (unchanged !== null) {
         return Either.ofRight(unchanged);
@@ -277,7 +270,7 @@ function computeAcceptedRtcTopologyWork(
         read: input.read,
         planned: computedTopology,
         reshape,
-        planInputs,
+        inputFingerprint,
         publicationExpireAtTimestamp: input.publicationExpireAtTimestamp,
         rttReplanPromotion: rttReplan
     });
@@ -316,19 +309,7 @@ function computeWorkTopology(
     return computeGroupTopologyFromAuthority(input.read.authority, input.read.mutation.snapshot?.value, {
         intent: toWorkPlanningIntent(work),
         origin: toTopologyWorkOrigin(work),
-        reshape,
-        returningSessionIds: computeWorkDeadLinkReportChange(input).endedSessionIds
-    });
-}
-
-/** What became of the room's dead-link reports since its stored layout was planned. */
-function computeWorkDeadLinkReportChange(
-    { read }: Pick<ComputeRtcTopologyWorkInput, 'read'>
-): DeadLinkReportChange {
-    return computeDeadLinkReportChange({
-        planned: read.storedPlanInputs?.deadLinkReports ?? [],
-        current: read.authority.deadLinkReports,
-        activeSessionIds: readGroupMemberSessionIds(read.authority.group)
+        reshape
     });
 }
 
@@ -381,7 +362,7 @@ function toFrozenTopologyWork(
  * held is still recorded on the gate, so a hold can be the whole outcome.
  */
 function computeUnchangedTopologyWork(input: ComputeUnchangedTopologyWorkInput): UnchangedRtcTopologyWork | null {
-    const { planned, planInputs } = input;
+    const { planned, inputFingerprint } = input;
     const { read } = input.work;
     const { authority, mutation, promotion: promotionRead } = read;
     const work = input.work.facts.workEnvelope.data;
@@ -396,7 +377,7 @@ function computeUnchangedTopologyWork(input: ComputeUnchangedTopologyWorkInput):
         decision: 'skipped-unchanged',
         work,
         group: authority.group,
-        planInputs,
+        inputFingerprint,
         promotionRead,
         criterionPetition: { authority, planned: stored.value },
         planningObservation: planned.planningObservation,
@@ -413,7 +394,7 @@ function computeRttReplan(
     input: ComputeRtcTopologyWorkInput,
     inputFingerprint: string
 ): PromotedRttReplan | HeldRtcTopologyWork | null {
-    const { authority, mutation, storedPlanInputs } = input.read;
+    const { authority, mutation, storedInputFingerprint } = input.read;
     if (input.facts.workEnvelope.data.kind !== 'rtt-refresh') {
         return null;
     }
@@ -423,7 +404,7 @@ function computeRttReplan(
     }
     const promotion = resolveRttReplanPromotion({
         stored,
-        storedInputFingerprint: storedPlanInputs?.fingerprint ?? null,
+        storedInputFingerprint: storedInputFingerprint?.fingerprint ?? null,
         inputFingerprint,
         presenceRevision: authority.group.causalRevision.presenceRevision,
         rttReplanMinimumLayoutAgeMs: authority.rttReplanMinimumLayoutAgeMs,
@@ -458,14 +439,14 @@ function computeFingerprintSkip(
     inputFingerprint: string,
     reshape: TopologyReshapePermission
 ): Extract<AcceptedRtcTopologyWork, { decision: 'skipped-fingerprint'; }> | null {
-    const { authority, promotion: promotionRead, storedPlanInputs } = input.read;
+    const { authority, promotion: promotionRead, storedInputFingerprint } = input.read;
     const work = input.facts.workEnvelope.data;
     const snapshot = input.read.mutation.snapshot;
     const owesReshape = reshape.reshape === 'allowed' && reshape.wantedReasons.length > 0;
     if (!isChangeGatedWork(work) || snapshot?.value.state !== 'active' || owesReshape) {
         return null;
     }
-    return storedPlanInputs?.fingerprint === inputFingerprint &&
+    return storedInputFingerprint?.fingerprint === inputFingerprint &&
             hasRequiredPresenceCoverage(snapshot.value, authority.group.causalRevision.presenceRevision)
         ? {
             decision: 'skipped-fingerprint',
@@ -487,7 +468,7 @@ function hasRequiredPresenceCoverage(
 function computeAcceptedTopologyMutation(
     input: ComputeAcceptedTopologyMutationInput
 ): Either<Extract<RtcTopologyMutationComputed, { outcome: 'retry'; }>, AcceptedRtcTopologyWork> {
-    const { read, planned, planInputs } = input;
+    const { read, planned, inputFingerprint } = input;
     const { authority, promotion: promotionRead } = read;
     const plan = computeAcceptedPlanRecord(input);
     const mutationInput: RtcTopologyMutationInput = {
@@ -509,7 +490,7 @@ function computeAcceptedTopologyMutation(
         computed,
         mutationInput,
         publication: mutationInput.publication,
-        planInputs,
+        inputFingerprint,
         promotionRead,
         criterionPetition: { authority, planned: planned.snapshot },
         planningObservation: planned.planningObservation,
@@ -582,8 +563,7 @@ function computeAcceptedPlanRecord(input: ComputeAcceptedTopologyMutationInput):
         changeGated: isChangeGatedWork(work) || work.kind === 'reshape-due',
         derivation: planned.derivation,
         heldReshapeReasons: planned.heldReshapeReasons,
-        deadLinks: computeWorkDeadLinkReportChange(input),
-        nowEpochMs: input.read.authority.nowEpochMs
+        authority: input.read.authority
     });
 }
 

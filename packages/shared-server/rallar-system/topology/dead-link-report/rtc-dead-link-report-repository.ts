@@ -18,15 +18,14 @@ import type { RtcDeadLinkReportCommand } from './rtc-dead-link-report-command.ts
 import {
     decodeStoredRtcDeadLinkReport,
     RTC_DEAD_LINK_REPORTS_NAMESPACE,
-    toRtcDeadLinkReportPlacesKeyPrefix,
     toRtcDeadLinkReportsKeyPrefix,
-    type StoredRtcDeadLinkReport
+    type StoredRtcDeadLinkReportRow
 } from './stored-rtc-dead-link-report.ts';
 
 export interface RtcDeadLinkReportRoomRead {
     readonly group: GroupSnapshot | null;
-    /** The rows of the user's places in the room, ended ones included. */
-    readonly reportsOfUser: readonly StoredRtcDeadLinkReport[];
+    /** The rows of every user's places in the room, ended ones included. */
+    readonly reports: readonly StoredRtcDeadLinkReportRow[];
 }
 
 /** Everything the admission of one report is judged by, read before the transaction. */
@@ -59,11 +58,11 @@ export class RtcDeadLinkReportRepository {
 
     /** `atEpochMs` is the time the report is judged at, here and in its computation. */
     async readReport(command: RtcDeadLinkReportCommand, atEpochMs: number): Promise<RtcDeadLinkReportRead> {
-        const [group, reportsOfUser] = await Promise.all([
+        const [group, reports] = await Promise.all([
             this.dependencies.groupStateRepository.readSnapshot(command.groupRef),
-            this.readReportsOfUser(command.groupRef, command.reporterPrincipalId)
+            readRtcDeadLinkReportsOfRoom(this.dependencies.runtimeStateRepository, command.groupRef)
         ]);
-        const read: RtcDeadLinkReportRoomRead = { group: group ?? null, reportsOfUser };
+        const read: RtcDeadLinkReportRoomRead = { group: group ?? null, reports };
         const place = resolveRtcDeadLinkReportPlace({ command, read, atEpochMs });
         return { ...read, layouts: place.right === undefined ? [] : await this.readLayouts(command) };
     }
@@ -92,35 +91,18 @@ export class RtcDeadLinkReportRepository {
         );
         return previous === undefined ? [layout] : [layout, previous.snapshot];
     }
-
-    private async readReportsOfUser(
-        groupRef: GroupRef,
-        reporterPrincipalId: string
-    ): Promise<readonly StoredRtcDeadLinkReport[]> {
-        return await readReportsByKeyPrefix(
-            this.dependencies.runtimeStateRepository,
-            toRtcDeadLinkReportPlacesKeyPrefix(groupRef, reporterPrincipalId)
-        );
-    }
 }
 
-/** The rows of every place in the room, ended ones included: what a plan of the room reads. */
+/** The rows of every place in the room, ended ones included: what a report and a plan of the room are judged by. */
 export async function readRtcDeadLinkReportsOfRoom(
     runtimeStateRepository: RuntimeStateRepositoryLike,
     groupRef: GroupRef
-): Promise<readonly StoredRtcDeadLinkReport[]> {
-    return await readReportsByKeyPrefix(runtimeStateRepository, toRtcDeadLinkReportsKeyPrefix(groupRef));
-}
-
-async function readReportsByKeyPrefix(
-    runtimeStateRepository: RuntimeStateRepositoryLike,
-    keyPrefix: string
-): Promise<readonly StoredRtcDeadLinkReport[]> {
+): Promise<readonly StoredRtcDeadLinkReportRow[]> {
     const [selection] = await runtimeStateRepository.readRuntimeStateBatch([{
         selectorId: 'dead-link-reports',
         kind: 'prefix',
         namespace: RTC_DEAD_LINK_REPORTS_NAMESPACE,
-        keyPrefix
+        keyPrefix: toRtcDeadLinkReportsKeyPrefix(groupRef)
     }]);
     return selection.entries.map(decodeStoredRtcDeadLinkReport);
 }

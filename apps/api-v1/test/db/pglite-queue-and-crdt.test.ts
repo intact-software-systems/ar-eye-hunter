@@ -651,8 +651,8 @@ test(
             let metrics = topologyService.readMetrics();
             assert.equal(metrics.topologyPublishedCount, 1);
             assert.equal(metrics.topologyRebuildSkippedFingerprintCount, 0);
-            const storedPlanInputs = await executionRepository.readTopologyPlanInputs(groupRef);
-            assert.ok(storedPlanInputs);
+            const storedInputFingerprint = await executionRepository.readTopologyInputFingerprint(groupRef);
+            assert.ok(storedInputFingerprint);
 
             await runCoalescedIntent(currentSnapshot);
             metrics = topologyService.readMetrics();
@@ -663,8 +663,8 @@ test(
             const mismatchedFingerprint = `sha256:${'0'.repeat(64)}`;
             const mismatchedFingerprintWrite = computeRtcTopologyInputFingerprintWrite(
                 groupRef,
-                { fingerprint: mismatchedFingerprint, deadLinkReports: [] },
-                storedPlanInputs.revision
+                mismatchedFingerprint,
+                storedInputFingerprint.revision
             );
             await sql.begin(async (transaction) =>
                 await executionRepository.writeTopologyInputFingerprint(
@@ -679,7 +679,7 @@ test(
             assert.equal(metrics.topologyPublishedCount, 1);
             assert.equal(metrics.topologyUpdateCount, 2);
             assert.notEqual(
-                (await executionRepository.readTopologyPlanInputs(groupRef))?.fingerprint,
+                (await executionRepository.readTopologyInputFingerprint(groupRef))?.fingerprint,
                 mismatchedFingerprint
             );
 

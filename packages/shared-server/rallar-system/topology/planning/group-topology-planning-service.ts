@@ -27,6 +27,7 @@ import {
     validateComputedGroupTopology
 } from './compute-group-topology-from-authority.ts';
 import {
+    resolveDeadLinkEndSessionIds,
     resolveDeadLinkReportsInForce,
     type TimedRtcDeadLinkReport
 } from './dead-link/resolve-dead-link-reports-in-force.ts';
@@ -161,6 +162,12 @@ export class GroupTopologyPlanningService {
         ]);
         const replanning = toGroupTopologyReplanningRead(lifecyclePolicy);
         const nowEpochMs = this.dependencies.topologyService.readNowEpochMs();
+        const layoutUpdatedAtEpochMs = input.layoutUpdatedAtEpochMs ?? nowEpochMs;
+        const reportsRead = {
+            reports: deadLinkReports,
+            group,
+            atEpochMs: Math.max(nowEpochMs, layoutUpdatedAtEpochMs)
+        };
         return {
             group,
             config,
@@ -170,7 +177,10 @@ export class GroupTopologyPlanningService {
                 rttReportingDegreeLimit: this.dependencies.serverDefaults?.rttReportingDegreeLimit
             }),
             rttMeasurements,
-            deadLinkReports: resolveDeadLinkReportsInForce({ reports: deadLinkReports, group, replanning, nowEpochMs }),
+            deadLinkReports: resolveDeadLinkReportsInForce({ ...reportsRead, replanning }),
+            deadLinkEndSessionIds: input.layoutUpdatedAtEpochMs === undefined
+                ? []
+                : resolveDeadLinkEndSessionIds({ ...reportsRead, layoutUpdatedAtEpochMs }),
             rttReplanMinimumLayoutAgeMs: this.dependencies.topologyService.readRttReplanMinimumLayoutAgeMs(),
             replanning,
             reshapeBounds: toTopologyReshapeBounds(lifecyclePolicy),
@@ -191,8 +201,7 @@ export class GroupTopologyPlanningService {
         const computed = computeGroupTopologyFromAuthority(authority, previous, {
             intent: 'full-rebuild',
             origin: 'automatic',
-            reshape: UNGATED_TOPOLOGY_RESHAPE_PERMISSION,
-            returningSessionIds: []
+            reshape: UNGATED_TOPOLOGY_RESHAPE_PERMISSION
         });
         this.validateComputedGroupTopology(computed);
         return {

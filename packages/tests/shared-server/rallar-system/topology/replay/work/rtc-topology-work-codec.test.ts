@@ -133,7 +133,7 @@ describe('RTC topology work codec', () => {
             .toThrow('RTC topology work data has unexpected origin');
     });
 
-    it('the works of a report\'s start and end round-trip, each with its own identity, and refuse an unknown key', () => {
+    it('the works of a report\'s start and end round-trip, each with its own identity, and refuse an unknown key or due time', () => {
         const group = createRtcTopologyGroupSnapshot('group-1', ['peer-1', 'peer-2']);
         const entries = computeRtcTopologyDeadLinkReportEntries({
             groupRef: group.group,
@@ -164,6 +164,8 @@ describe('RTC topology work codec', () => {
         })));
         expect(() => readRtcTopologyWorkEnvelope(withWorkDataField(messages[0], 'origin', 'automatic'), AppOutboxType.RTC_TOPOLOGY_RECOMPUTE))
             .toThrow('RTC topology work data has unexpected origin');
+        expect(() => readRtcTopologyWorkEnvelope(withWorkDataField(messages[1], 'notBeforeEpochMs', '250000'), AppOutboxType.RTC_TOPOLOGY_RECOMPUTE))
+            .toThrow('RTC topology dead-link-report due time');
     });
 });
 

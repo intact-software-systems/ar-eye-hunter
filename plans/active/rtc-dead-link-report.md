@@ -41,8 +41,8 @@ The trial also showed what must not be copied from it:
 
 A page reports the player at the other end of a dead link, for one room, through its own AppInbox command into its own
 row. RTT measurements keep their own row and their own count, so one end's report no longer replaces the other's, and
-no measurement is refused because of a report. A cut link that both ends report still gives two layouts, one for each
-report.
+no measurement is refused because of a report. When both ends report a cut link, the
+second report is mostly refused ("A report counts for 150 seconds").
 
 This is a new kind of row. The maintainer approved it on 2026-12-23 (D1227): "Yes, own rows (Recommended)". The
 conditions are in slices 3 and 7.
@@ -119,8 +119,8 @@ It reports nothing for a neighbour the layout dropped, in a room without rtc, or
 timer before it closes its connections.
 
 The server accepts a report when the sender is the reporter, both sessions are live in the room, and the stored layout
-or the one just before it names them as neighbours. The one before it is needed because both ends of a cut link report,
-and the first report can already have changed the layout.
+or the one just before it names them as neighbours. The one before it is needed because a page can send its
+report just before it gets a layout without the link.
 
 ### How long a lane takes to open
 
@@ -213,21 +213,8 @@ expected after about 20 s, as after a silent loss. That was not run again; slice
 With five of 15 vanished at once: 29 reports and 22 layouts. Nobody who was still there missed an update after 18 s.
 Several users had all three places taken.
 
-A simulation of the planning step, 200 rooms a case, with a healthy link cut 60 s after the players vanished, shows how
-often neither end of that link had a free place:
-
-| Players, vanished | No rule: tree, mesh | The page keeps one place free: tree, mesh | The server refuses a third report of one player: tree, mesh |
-| ----------------- | ------------------- | ----------------------------------------- | ----------------------------------------------------------- |
-| 8, 15 or 30, one  | 0, 0 %              | not needed                                | not needed                                                  |
-| 8, three          | 92, 100 %           | 0, 0.5 %                                  | 0, 0.5 %                                                    |
-| 15, five          | 13.5, 15 %          | 0, 2 %                                    | 2.5, 2 %                                                    |
-| 30, ten           | 13, 8 %             | 1, 1 %                                    | 4, 2 %                                                      |
-
-So one vanished player exhausts nothing. A third of the room at once does. The simplest rule on the page would be: do not
-report a lane that never opened when two of the user's own reports still count. Its price is in trees: a player hung
-behind a vanished one can then not say so. The room was not whole again within 60 s in 1, 14 and 37 of 200 rooms, against
-0, 3 and 5 without the rule. The server rule costs less (0, 3 and 2 of 200). Neither is built: which one, or none, is
-open.
+These runs were made before the server limited the reports about one player to two users ("A report counts for 150
+seconds"). With that limit most of these reports are refused, and their places stay free.
 
 ### Guests
 
@@ -309,10 +296,61 @@ player can have ended one of its own for it.
 
 ### A report counts for 150 seconds
 
-It counts from acceptance until 150 s have passed or either session is gone. A page that vanished with its server is
-closed by another server after about 126 s, so the report outlasts it. A heartbeat does not end it, and no page clock is
-compared with another. Both the start and the end plan the room again: the acceptance writes the work for the end in the
-same transaction, and the reports in force are part of the fingerprint that lets unchanged rooms skip planning.
+It counts from acceptance until 150 s have passed or either player has left. It then has ended for good: a player who
+comes back under the same session id, as after a reload or a lost server connection, starts without it. If the link is
+still dead, the page has to report it again. The report keeps its place until its 150 s are over. A page that vanished
+with its server is closed by another server after about 126 s, so the report outlasts it. A heartbeat does not end it,
+and no page clock is compared with another. Both the start and the end plan the room again: the acceptance writes the
+work for the end in the same transaction, and the reports in force are part of the fingerprint that lets unchanged
+rooms skip planning.
+
+**A player whom two users have reported is not reported again** while a report of each counts, whoever sends it:
+`already-reported-by-two-users`. A reported player passes nothing on already, so one more report protects nobody else.
+Users are counted, not reports: a user who reports one player several times spends only his own places. A player who
+vanished is hung on one page after another until its session is closed, and each of these pages would report it. That
+fills the places the pages need when another link dies. In a simulation of the planning step, 200 rooms each, some
+players vanished and a healthy link was cut 60 s later. "Cannot report" is the share of rooms where neither end could
+report that link:
+
+| Players, vanished | Layout | Reports: no limit, limit | Layouts: no limit, limit | Cannot report: no limit, limit |
+| ----------------- | ------ | ------------------------ | ------------------------ | ------------------------------ |
+| 8, three          | tree   | 15.0, 7.8                | 4.5, 3.3                 | 78.5, 1 %                      |
+| 8, three          | mesh   | 15.0, 7.8                | 3.5, 2.6                 | 100, 0 %                       |
+| 15, one           | tree   | 10.8, 4.0                | 8.9, 2.6                 | 0, 0 %                         |
+| 15, five          | tree   | 23.5, 11.6               | 7.1, 3.6                 | 9, 0 %                         |
+| 15, five          | mesh   | 25.4, 11.9               | 6.2, 2.7                 | 18.5, 0 %                      |
+| 30, ten           | tree   | 39.0, 21.3               | 5.5, 3.9                 | 9.5, 1 %                       |
+| 30, ten           | mesh   | 42.0, 21.8               | 4.8, 2.9                 | 8, 1 %                         |
+
+In the table every player is a user of their own; if each has two tabs, neither end could report in 17.6 % of 1,500 trees
+and 19.9 % of 1,500 meshes of 8 with three gone (no limit: 87.5 and 81.5 %, counting reports: 16.1 and 15.7 %).
+
+The price: a player who is still there, whom two others reported, can hang on a link that dies too. The player at the
+other end of that link is then refused, but the reported player's own page can report the link and is given another.
+If it cannot, as a guest cannot, it waits until the reports of one of the two end or the server finds out as today.
+Two servers that judge at the same moment can each accept a report too many. That does no harm, so nothing prevents
+it.
+
+**A link that both ends report takes the role from one player.** When Y's report about X counts and the stored layout is
+already without their link, X's report about Y is refused: `reported-by-other-end`. Both ends of a cut link notice it,
+0.01 to 0.5 s apart. Two reports gave two layouts and took the role from two healthy players, and in some runs the
+lower one missed updates for up to 9 s. In a simulation of the planning step, one link cut in rooms of 3 to 30
+players, tree and mesh, the rule gives one layout instead of up to two, and one player without the role instead of two.
+With a third of the players gone as well, 200 rooms for each size of 8, 15 and 30, it gives about 0.8 layouts less, and
+no more rooms with a player cut off.
+
+- **Why the layout is asked too.** In a small room Y can be the only one X can hang on, also after Y's report. The layout
+  then still has the dead link, and X may report it. Without this condition every room of 3 or 4 whose first reporter
+  had lost all its links stayed split, 500 of 500.
+- **When X lost all its links,** its other neighbours still report it. Rooms of 3, 4, 6 and more were cut off no more
+  often than without the rule. In rooms of 5 with at most 3 links it is worse for as long as the first report counts: a
+  player was cut off in 141 instead of 70 of 500 trees and in 147 instead of 114 of 500 meshes. With 5 links, the
+  default, it was none.
+- **A dishonest player who reports first** keeps its role, and the other end cannot answer in kind. The others can still
+  report it. The rule gives it no more than it had: its report already took the role from the player it names.
+- **What remains:** the second report is accepted when the first one is not planned yet, or when two servers judge at
+  the same moment. That gives one or two layouts as before, and both players are without the role. When the first
+  report has ended, the other end can report again.
 
 **What players notice at the end.** In a mesh the player gets links like one that joins, so a few neighbours open a new
 connection. In a tree usually nothing: the player keeps its one link, which is what a player that joins a tree gets, and
@@ -322,8 +360,12 @@ a rebuild of the room 150 s later. Players whose neighbours change then open new
 while they do. The reshape gate counts this rebuild or holds it back.
 
 **Links come back.** At first a mesh left the player with its one link, and every ended report made the room thinner.
-Now the row with the planning inputs also says which reports the stored layout was planned with. A player that is named
-there and by no report now is taken out of the old layout before the new one is made from it, so it joins again. Mean of
+Nothing stores which reports a layout was planned with. The next plan finds it out: a report that does not count any more
+and that ended later than the stored layout was made may have shaped that layout. If its player still has one link in a
+mesh, it is taken out of the old layout before the new one is made from it, so it joins again. If the layout was made
+without the report, the player has more links and nothing changes, or it had one link anyway and is given those of a player
+that joins. The time of the acceptance is not asked, so it does not matter whether the clock of the server that accepted
+the report was ahead. Only the server that plans judges the end, and it stamps its layout with the same clock. Mean of
 25 rooms after ten ended reports, planning step only, without RTT measurements:
 
 | Mesh, at most 5 links | Links at first | No links back | Links come back | Ten players left and joined |
@@ -365,6 +407,8 @@ The cost: a player who left during the stop stays in the room list for about two
 | Draws a new id each time                 | The same three. Each refused report costs an inbox entry, as every refused command does, and no layout is read for it                               |
 | Reports someone who is not its neighbour | No layout change. It costs an inbox entry and the read of two layouts                                                                               |
 | Several users together                   | Three players each. They can take the role from all but those who hold the rest, and nobody is left out                                             |
+| Reports one player more than once        | It spends its own places. Others can still report that player                                                                                       |
+| Two users report the same player         | Nobody else can report that player for up to 150 s, only the player itself can report its links. It costs each a place                              |
 
 **What the design does not prevent:** a reported player receives through one player. If that player withholds the
 messages and keeps the connection open, the reported player misses them. A player who passes messages on can do this to
@@ -379,9 +423,9 @@ reported all others, nobody else is left, and all of them hang on the liar itsel
 - The simulation covers the planning step only, not the time the reports take.
 - `leaseMs` can be configured above 150 s. Then a report can end before the vanished page does.
 - Hosted machines are not covered, and neither are opening times over a real network or a relay server.
-- Whether to limit the reports about vanished players ("A player who vanished is reported by one page after another").
 - Why lanes to a player who lost its server connection for 10 s take 15 s to open later.
-- How to end the 7.5 s gap of one of the two cut players (slice 5, 3 of 14 runs).
+- Whether one of the two cut players still has the 7.5 s gap (slice 5, 3 of 14 runs) now that the second report is mostly
+  refused. The fault in the forwarding is not repaired.
 - Why a third of the connections that one page closes take 4 to 14 s to come back ("How long a closed lane takes to come
   back").
 
@@ -391,30 +435,33 @@ The report travels as an RTT measurement does: a WebSocket message on the topic 
 command `RTC_DEAD_LINK_REPORT`, then its transaction. The page gets no answer, as for a measurement. The typed result,
 accepted or refused with a reason, stays in AppInbox.
 
-| Row                                                               | Written by                                                        | Deleted                                                                      |
-| ----------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `runtime_state_store`, namespace `rtc-topology:dead-link-reports` | The AppInbox transaction, only for an accepted report             | After 150 s, by the runtime-state expiry worker, which runs every 60 seconds |
-| `resource_inbox`, one row for the command                         | AppInbox itself: queued, claimed, and finished in the transaction | After the finished retention, by the queue's expiry sweep                    |
-| `resource_inbox_results`, one row with the typed result           | The AppInbox transaction                                          | With the same retention, by the same sweep                                   |
-| `resource_inbox`, two rows of `app-outbox.rtc-topology`           | The AppInbox transaction, only for an accepted report             | After the finished retention, by the queue's expiry sweep                    |
+| Row                                                               | Written by                                                        | Deleted                                                                   |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `runtime_state_store`, namespace `rtc-topology:dead-link-reports` | The AppInbox transaction, only for an accepted report             | Ten minutes after its end, by the runtime-state expiry worker, every 60 s |
+| `resource_inbox`, one row for the command                         | AppInbox itself: queued, claimed, and finished in the transaction | After the finished retention, by the queue's expiry sweep                 |
+| `resource_inbox_results`, one row with the typed result           | The AppInbox transaction                                          | With the same retention, by the same sweep                                |
+| `resource_inbox`, two rows of `app-outbox.rtc-topology`           | The AppInbox transaction, only for an accepted report             | After the finished retention, by the queue's expiry sweep                 |
 
-The first row is the only new kind. It needs no table and no migration. The two works are for the report's start, due at
+The first row is the only new kind. It needs no table and no migration. It outlives its report by ten minutes, because the
+plan for the end has to see which report ended: that work is tried for about five minutes, and the rest is margin. The
+place is free at the end all the same. A new report then writes over the row, and the row names the player and the end of
+the report it replaced, in case no plan has followed that end yet. The two works are for the report's start, due at
 once, and for its end, due 150 s later. Everything that a report writes, these works included, is in its AppInbox
 transaction. The works then run as every topology work does.
 
 **Statements of one report**, counted on PostgreSQL. The queue reader's empty rounds are not counted.
 
-| Statement                                                                                | Accepted | Not live, or no free place | Not a neighbour |
-| ---------------------------------------------------------------------------------------- | -------- | -------------------------- | --------------- |
-| Queue it: read the session, insert the command                                           | 2        | 2                          | 2               |
-| Claim it: one update                                                                     | 1        | 1                          | 1               |
-| Read the session, the room and the user's places                                         | 3        | 3                          | 3               |
-| Read the stored layout                                                                   | 1        | -                          | 1               |
-| Read the layout before it, when the stored one does not name the pair                    | 0 or 1   | -                          | 1               |
-| One transaction: the row and the two works if accepted, the finished command, the result | 4        | 2                          | 2               |
-| **Together**                                                                             | 11 or 12 | 8                          | 10              |
+| Statement                                                                                | Accepted | Not live, reported by two users, or no free place | Not a neighbour |
+| ---------------------------------------------------------------------------------------- | -------- | ------------------------------------------------- | --------------- |
+| Queue it: read the session, insert the command                                           | 2        | 2                                                 | 2               |
+| Claim it: one update                                                                     | 1        | 1                                                 | 1               |
+| Read the session, the room and its reports                                               | 3        | 3                                                 | 3               |
+| Read the stored layout                                                                   | 1        | -                                                 | 1               |
+| Read the layout before it, when the stored one does not name the pair                    | 0 or 1   | -                                                 | 1               |
+| One transaction: the row and the two works if accepted, the finished command, the result | 4        | 2                                                 | 2               |
+| **Together**                                                                             | 11 or 12 | 8                                                 | 10              |
 
-**When two servers take the last place at once**, the loser's insert changes nothing and its transaction ends. One update
+**When two servers take the last place at once**, the loser's write changes nothing and its transaction ends. One update
 puts the command back into the queue, one claims it again, and the reads and the last transaction are repeated: 15
 statements when it is then refused, 18 or 19 when another place is free.
 
@@ -435,10 +482,15 @@ A report costs 49 statements and 31 rows with its end. Not counted: BEGIN and CO
 queue that carries the report in, and everything after the layout is published, which is the same for every new layout.
 The layout was published 60 ms after the command was queued.
 
-**Every plan costs one statement more than before**, also in rooms without a report: the search for the room's reports, by
-key, at the same time as the plan's other reads. A plan also reads the row with the planning inputs before the room, and
-writes it only when it has changed and only over the version it read. Without that, a server that had read the room before
-the report could write after the server that planned with it. The end of the report would then find nothing to end.
+**Every read of what a plan is made from costs one statement more than before**, also in rooms without a report: the
+search for the room's reports, by key, at the same time as the other reads. Besides the plans, that is each request for
+the room's formation view, each formation timer and activation status clock that runs, each check whether a forming room
+has enough connections, and each command to form the layout again.
+
+A plan also reads the row with the digest of its inputs before the room. It writes that row with every layout, and when the
+layout stays but the inputs have changed, and only over the version it read. Without that, a server that had read the
+room before the report could write after the server that planned with it, and a layout with the dead link would stay. The
+row has the same two fields as on `main`: the reports are part of the digest, and no field names them.
 
 **Time of the reads**, one machine, median of 40, room of 15 players, before and after the search by key:
 
@@ -455,26 +507,53 @@ same version within 24 hours, and no longer with what one user can do in his own
 
 Settled while building it:
 
-- **The session and the places are judged first.** A layout is read only for a report that would be accepted if the two
-  are neighbours.
+- **The session, the reports about the player and the places are judged first.** A layout is read only for a report
+  that would be accepted if the two are neighbours. One search reads all reports of the room, at most three a user,
+  for the limit of two users and for the user's places.
 - **The layout just before the stored one** is not kept as such: the stored row is replaced. It is read from the
   publication of that version, which is kept for 24 hours, and only when the stored layout does not name the pair. A
   layout that was stored without being published is not found, and then the report is refused.
 - **The receipt** is the result AppInbox keeps: at least one hour, 24 hours by default.
 - **A second report of the same link under a new id, while the first still counts**, takes a place of its own, with
-  its own 150 s. The first one keeps its end. So a page that repeats too early only uses up its user's places.
-- **The three places are three keys per user and room.** Two servers that both see the last place free insert the same
-  key. One is a conflict, reads again and is refused.
-- **Clocks:** as for the RTT rows, the server's clock sets and judges the end of a report and the database's clock frees
-  its row, so a server that is ahead tries a report for a place that has just ended again until the database agrees, and
-  between servers a report lasts longer or shorter by the difference of their clocks. A server whose clock is behind and
-  that plans the room, for another reason, just after another has handled the end still counts the report. The layout then
-  keeps it until the room is planned again.
-- **The plan's reason:** a new layout says `dead-link` when a report starts, `dead-link-end` when one ends. The change is a
+  its own 150 s, and the first one keeps its end. So a page that repeats too early only uses up its user's places.
+- **The three places are three keys per user and room.** Two servers that both see the last place free write the same
+  key, as an insert or over the version of the ended report that both read. One is a conflict, reads again and is
+  refused.
+- **Who left is not judged by a time.** The row names the stay of both players in the room: the id that the page draws
+  for each join and the time the server noted. A heartbeat and the same join sent twice keep both; a reload, another tab
+  on the same session and a new join after a lost connection change them. Comparing the time of joining with the time of
+  the report was rejected: a player who joined on a server whose clock is ahead would lose a true report without a word.
+- **Clocks:** the server's clock sets and judges the end of a report. The database's clock only deletes the row. A
+  plan judges the reports at its server's clock or at the time of the stored layout, whichever is later. So a report that
+  ended for one layout has ended for the next one too, also on a server whose clock is behind. A server whose clock is
+  ahead ends a report too early, for all servers, by no more than its clock is ahead.
+- **Two small effects of a clock that is behind remain.** When the end of a report changed no layout, such a server can
+  count the report again until its own clock passes the end. A layout that it stores in that time keeps the report until
+  the room is planned again. And a formation view that it answers can call a layout out of date for that long.
+- **The plan's reason:** a new layout says `dead-link` when a report starts, `dead-link-end` when one ends, also when
+  others about the same player still count. Both are read from the two layouts: the reported player is now where the
+  report wants it, or it had one link and was given others. A reported player that leaves is a `leave` alone. The change is a
   `repair` at the start and an `attach` at the end, unless the whole room is rebuilt.
 - **A frozen room:** where only a command moves the layout, or in a frozen stage, a report changes nothing. A layout that
   was planned with a report before the room was frozen keeps it, and the room's status says that the layout is out of
-  date (`layoutStale`). The next command gives the links back.
+  date (`layoutStale`). The next command gives the links back, unless it comes more than ten minutes after the report's
+  end: then the row is gone, and a player of a mesh keeps its one link until its place in the room changes.
+- **Old and new processes:** a process without this code plans a room with reports as if there were none, because no row it
+  reads has changed its shape. It leaves the report rows alone. It cannot read the two works of a report: each fails for
+  good at its first try and holds up no other work.
+- **The hosted rollout stops every API process before it starts the first new one** (`08-rollout-controller.sh`), so the
+  two do not run at once. One gap: the checkout changes before the stop, so a process that crashes in between restarts
+  from the new files.
+- **A rollback is the same rollout with an older ref, and it keeps the store.** It needs no release in between and nothing
+  has to be deleted. This was run on PostgreSQL with the code of `main` itself, after this code had planned the room, in
+  a star and in a mesh: with a report in force, with a report that ended while no process ran, and with both works still
+  queued. A player then joined. The code of `main` planned the room in all six cases, wrote its row, and the works failed
+  at their first try. Two things stay different:
+  - The reported player gets the dead link back as soon as the repair chooses it, and stays without its other links
+    in a mesh until its place in the room changes. The room is then as on `main` after such a link has died.
+  - When this code runs again, it plans with a report that is still in force. When the report has ended meanwhile, it does
+    not find out that the older layout has a player with one link because of it: that layout is newer than the end. That
+    player gets its links at its next change of place.
 - **Session ids** in a report have at most 128 characters, as other identifiers do.
 
 ## Slices
@@ -495,11 +574,11 @@ Each starts with a failing test, and each is reviewed before the next.
    60 s. With it, 14 runs, when a closed lane still had 1 s: both ends reported after 1.0 s, the new layouts came
    after 1.3 to 1.9 s, and the last missed update was sent after 1.0 to 1.9 s. In 7 of the 14, players who were not
    behind the link also missed an update. One run with the 1.5 s: the report after 1.5 s, the last missed update
-   after 1.9 s. In 3 of the 14 runs one of the two cut players, and nobody else, missed updates until 9 s. There the
-   two reports gave two layouts 0.2 to 0.4 s apart, and that player never took the first. The trace of one run shows
-   the rest: a neighbour that it had only in the first layout still sends to it for the 7.5 s in which pages also
-   forward by a replaced layout, and names it as served. So its real neighbour skips it, while nothing arrives. The
-   fault is in the forwarding, not in the report.
+   after 1.9 s. All of these were made before the server refused the second end's report. In 3 of the 14 runs one of
+   the two cut players, and nobody else, missed updates until 9 s. There the two reports gave two layouts 0.2 to 0.4 s
+   apart, and that player never took the first. The trace of one run shows the rest: a neighbour that it had only in
+   the first layout still sends to it for the 7.5 s in which pages also forward by a replaced layout, and names it as
+   served. So its real neighbour skips it, while nothing arrives. The fault is in the forwarding, not in the report.
 6. **The stopping server.** After slice 5, because it relies on the reports.
 7. **The figures**, in the final form and before the merge (D1227), three runs each:
    - recovery times in rooms of 8, 15 and 30 players, tree, and mesh and star where they apply: a link closed at both

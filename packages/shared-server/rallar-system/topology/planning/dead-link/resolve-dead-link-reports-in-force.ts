@@ -1,42 +1,104 @@
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import { readGroupMemberSessionIds } from '@shared/api/group-client-views.ts';
+import type { GroupPresenceSession, GroupSnapshot } from '@shared/api/group-types.ts';
 
+import { compareRtcTopologyIdentifiers } from '../../persistence/rtc-topology-identifiers.ts';
 import { toTopologyPlanningGroup } from '../canonical-topology-planning-input.ts';
 import { holdsLayoutAgainstAutomaticWork, type GroupTopologyReplanningRead } from '../resolve-topology-plan-action.ts';
 import type { RtcDeadLinkReport } from './rtc-dead-link-report.ts';
 
-/** A report as its room's rows hold it. */
-export interface TimedRtcDeadLinkReport extends RtcDeadLinkReport {
+/** One stay of a session in the room: a session that left and came back under its id has another. */
+export interface DeadLinkPlayerPresence {
+    readonly generationId: string;
+    readonly generationVersion: number;
+}
+
+/** What a plan still needs of a report that has ended. */
+export interface EndedRtcDeadLinkReport {
+    readonly reportedSessionId: string;
     readonly endsAtEpochMs: number;
 }
 
-export interface ResolveDeadLinkReportsInForceInput {
-    readonly reports: readonly TimedRtcDeadLinkReport[];
-    readonly group: GroupSnapshot;
-    readonly replanning: GroupTopologyReplanningRead;
-    readonly nowEpochMs: number;
+/** A report as its room's rows hold it. */
+export interface TimedRtcDeadLinkReport extends RtcDeadLinkReport {
+    readonly endsAtEpochMs: number;
+    /** The stays that the report was accepted in. */
+    readonly reporterPresence: DeadLinkPlayerPresence;
+    readonly reportedPresence: DeadLinkPlayerPresence;
+    /** The ended report that had this one's place, in case no plan has followed its end yet. */
+    readonly replaced: EndedRtcDeadLinkReport | null;
 }
 
-/**
- * The reports that a plan at `nowEpochMs` follows: those that have not ended and whose two players are in the layout.
- * A room whose layout moves only on command, or stands still in its stage, follows none.
- */
+export interface ResolveCountingDeadLinkReportsInput {
+    readonly reports: readonly TimedRtcDeadLinkReport[];
+    readonly group: GroupSnapshot;
+    readonly atEpochMs: number;
+}
+
+export interface ResolveDeadLinkEndSessionIdsInput extends ResolveCountingDeadLinkReportsInput {
+    readonly layoutUpdatedAtEpochMs: number;
+}
+
+export interface ResolveDeadLinkReportsInForceInput extends ResolveCountingDeadLinkReportsInput {
+    readonly replanning: GroupTopologyReplanningRead;
+}
+
+/** The reports that a plan at `atEpochMs` follows: none while the room's layout moves only on command, or stands still in its stage. */
 export function resolveDeadLinkReportsInForce(
-    { reports, group, replanning, nowEpochMs }: ResolveDeadLinkReportsInForceInput
+    { replanning, ...input }: ResolveDeadLinkReportsInForceInput
 ): readonly RtcDeadLinkReport[] {
-    if (holdsLayoutAgainstAutomaticWork(group.group.lifecycleState, replanning)) {
+    if (holdsLayoutAgainstAutomaticWork(input.group.group.lifecycleState, replanning)) {
         return [];
     }
-    const playerIds = new Set(toTopologyPlanningGroup(group).activeSessions.map((session) => session.sessionId));
-    return reports
-        .filter((report) =>
-            report.endsAtEpochMs > nowEpochMs &&
-            playerIds.has(report.reporterSessionId) &&
-            playerIds.has(report.reportedSessionId)
-        )
+    return resolveCountingDeadLinkReports(input)
         .map(({ reporterSessionId, reporterPrincipalId, reportedSessionId, acceptedAtEpochMs }) => ({
             reporterSessionId,
             reporterPrincipalId,
             reportedSessionId,
             acceptedAtEpochMs
         }));
+}
+
+/**
+ * The players in the room about whom a report no longer counts that the stored layout may have been planned with. A plan
+ * follows a report only before its end and stamps the layout with the same clock, so a layout from after the end was
+ * planned without it, whatever the clock of the server that accepted it. One from before the end may never have followed
+ * the report. Then the player keeps its links, or is given those of a player that joins.
+ */
+export function resolveDeadLinkEndSessionIds(
+    { layoutUpdatedAtEpochMs, ...input }: ResolveDeadLinkEndSessionIdsInput
+): readonly string[] {
+    const counting = new Set(resolveCountingDeadLinkReports(input));
+    const ended = input.reports.flatMap((report): readonly EndedRtcDeadLinkReport[] => [
+        ...(counting.has(report) ? [] : [report]),
+        ...(report.replaced === null ? [] : [report.replaced])
+    ]);
+    const endedSessionIds = new Set(
+        ended.filter((report) => report.endsAtEpochMs > layoutUpdatedAtEpochMs).map((report) =>
+            report.reportedSessionId
+        )
+    );
+    return readGroupMemberSessionIds(toTopologyPlanningGroup(input.group))
+        .filter((sessionId) => endedSessionIds.has(sessionId))
+        .sort(compareRtcTopologyIdentifiers);
+}
+
+/**
+ * The reports that have not ended and whose two players are in the layout and have not left since. That is judged by their
+ * presence, not by a time, so no server's clock can lose or revive a report.
+ */
+export function resolveCountingDeadLinkReports(
+    { reports, group, atEpochMs }: ResolveCountingDeadLinkReportsInput
+): readonly TimedRtcDeadLinkReport[] {
+    const players = new Map(
+        toTopologyPlanningGroup(group).activeSessions.map((session) => [session.sessionId, session])
+    );
+    return reports.filter((report) =>
+        report.endsAtEpochMs > atEpochMs &&
+        isSamePresence(players.get(report.reporterSessionId), report.reporterPresence) &&
+        isSamePresence(players.get(report.reportedSessionId), report.reportedPresence)
+    );
+}
+
+function isSamePresence(session: GroupPresenceSession | undefined, presence: DeadLinkPlayerPresence): boolean {
+    return session?.generationId === presence.generationId && session.generationVersion === presence.generationVersion;
 }

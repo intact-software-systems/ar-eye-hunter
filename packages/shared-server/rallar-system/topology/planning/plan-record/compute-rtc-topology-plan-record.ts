@@ -8,7 +8,11 @@ import {
 } from '@shared/api/topology-plan/rtc-topology-plan-record.ts';
 import type { HeldTopologyReshapeReason } from '@shared/api/topology-plan/topology-reshape-gate.ts';
 
-import type { DeadLinkReportChange } from '../dead-link/compute-dead-link-report-change.ts';
+import {
+    computeDeadLinkLayoutChange,
+    type DeadLinkLayoutChange
+} from '../dead-link/compute-dead-link-layout-change.ts';
+import type { GroupTopologyPlanningAuthority } from '../group-topology-planning-authority.ts';
 import { computeLongestHopPath } from './compute-longest-hop-path.ts';
 import { computeTopologyLayoutDelta } from './compute-topology-layout-delta.ts';
 import { resolveTopologyPlanChange } from './resolve-topology-plan-change.ts';
@@ -21,8 +25,10 @@ export interface ComputeRtcTopologyPlanRecordInput {
     readonly changeGated: boolean;
     readonly derivation: RtcTopologyPlanDerivation;
     readonly heldReshapeReasons: readonly HeldTopologyReshapeReason[];
-    readonly deadLinks: DeadLinkReportChange;
-    readonly nowEpochMs: number;
+    readonly authority: Pick<
+        GroupTopologyPlanningAuthority,
+        'deadLinkReports' | 'deadLinkEndSessionIds' | 'nowEpochMs'
+    >;
 }
 
 interface ResolveTopologyReplanCausesInput {
@@ -32,13 +38,15 @@ interface ResolveTopologyReplanCausesInput {
     readonly rttRefresh: boolean;
     readonly changeGated: boolean;
     readonly derivation: RtcTopologyPlanDerivation;
-    readonly deadLinks: DeadLinkReportChange;
+    readonly deadLinks: DeadLinkLayoutChange;
 }
 
 export function computeRtcTopologyPlanRecord(input: ComputeRtcTopologyPlanRecordInput): RtcTopologyPlanRecord {
-    const { stored, planned, nowEpochMs } = input;
+    const { stored, planned, authority } = input;
+    const { deadLinkReports, deadLinkEndSessionIds, nowEpochMs } = authority;
     const replaced = stored?.state === 'active' ? stored : null;
     const delta = computeTopologyLayoutDelta(replaced, planned);
+    const deadLinks = computeDeadLinkLayoutChange({ replaced, planned, deadLinkReports, deadLinkEndSessionIds });
     return {
         plannedAtEpochMs: nowEpochMs,
         replaced: replaced === null ? null : {
@@ -52,14 +60,14 @@ export function computeRtcTopologyPlanRecord(input: ComputeRtcTopologyPlanRecord
             rttRefresh: input.rttRefresh,
             changeGated: input.changeGated,
             derivation: input.derivation,
-            deadLinks: input.deadLinks
+            deadLinks
         }),
         delta,
         longestPathHops: computeLongestHopPath(planned),
         change: resolveTopologyPlanChange({
             derivation: input.derivation,
             delta,
-            deadLinkStarted: input.deadLinks.started
+            deadLinkStarted: deadLinks.started
         }),
         heldReshapeReasons: input.heldReshapeReasons
     };
@@ -76,7 +84,7 @@ function resolveTopologyReplanCauses(input: ResolveTopologyReplanCausesInput): r
         config: (!input.rttRefresh && !input.changeGated) || configChanged,
         rtt: input.rttRefresh,
         'dead-link': input.deadLinks.started,
-        'dead-link-end': input.deadLinks.endedSessionIds.length > 0
+        'dead-link-end': input.deadLinks.ended
     };
     return TOPOLOGY_REPLAN_CAUSES.filter((cause) => present[cause]);
 }

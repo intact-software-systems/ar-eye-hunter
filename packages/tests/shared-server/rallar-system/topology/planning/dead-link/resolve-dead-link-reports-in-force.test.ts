@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { resolveDeadLinkReportsInForce } from '@shared-server/rallar-system/topology/planning/dead-link/resolve-dead-link-reports-in-force.ts';
+import {
+    resolveDeadLinkEndSessionIds,
+    resolveDeadLinkReportsInForce,
+    type DeadLinkPlayerPresence
+} from '@shared-server/rallar-system/topology/planning/dead-link/resolve-dead-link-reports-in-force.ts';
 import type { GroupLifecycleState } from '@shared/api/group-lifecycle/group-lifecycle-policy.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
 import type { StoredRtcDeadLinkReport } from '@shared-server/rallar-system/topology/dead-link-report/stored-rtc-dead-link-report.ts';
 import { createRtcTopologyGroupSnapshot, toDrainingGroupSnapshot } from '../../rtc-topology-test-fixtures.ts';
 
-const NOW_EPOCH_MS = 200_000;
+const AT_EPOCH_MS = 200_000;
 const ROOM = toStage(createRtcTopologyGroupSnapshot('room-1', ['alice', 'bob', 'carol']), 'active');
 const STORED: StoredRtcDeadLinkReport = {
     place: 1,
@@ -16,7 +20,10 @@ const STORED: StoredRtcDeadLinkReport = {
     reporterPrincipalId: 'user-alice',
     reportedSessionId: 'bob',
     acceptedAtEpochMs: 100_000,
-    endsAtEpochMs: 250_000
+    endsAtEpochMs: 250_000,
+    reporterPresence: readPresence('alice'),
+    reportedPresence: readPresence('bob'),
+    replaced: null
 };
 const IN_FORCE = {
     reporterSessionId: 'alice',
@@ -31,8 +38,8 @@ describe('resolveDeadLinkReportsInForce', () => {
     });
 
     it('drops a report from the moment it ends', () => {
-        expect(resolve({ nowEpochMs: 249_999 })).toEqual([IN_FORCE]);
-        expect(resolve({ nowEpochMs: 250_000 })).toEqual([]);
+        expect(resolve({ atEpochMs: 249_999 })).toEqual([IN_FORCE]);
+        expect(resolve({ atEpochMs: 250_000 })).toEqual([]);
     });
 
     it.each(['alice', 'bob'])('drops a report when %s is gone or leaves', (sessionId) => {
@@ -40,6 +47,13 @@ describe('resolveDeadLinkReportsInForce', () => {
 
         expect(resolve({ group: gone })).toEqual([]);
         expect(resolve({ group: toDrainingGroupSnapshot(ROOM, sessionId, 150_000) })).toEqual([]);
+    });
+
+    it.each(['alice', 'bob'])('drops a report when %s left and is back, under another generation or only another version of it', (sessionId) => {
+        const { generationVersion } = readPresence(sessionId);
+
+        expect(resolve({ group: toReturned(sessionId, { generationId: 'another', generationVersion }) })).toEqual([]);
+        expect(resolve({ group: toReturned(sessionId, { ...readPresence(sessionId), generationVersion: generationVersion + 1 }) })).toEqual([]);
     });
 
     it('keeps a report when somebody else leaves', () => {
@@ -55,14 +69,70 @@ describe('resolveDeadLinkReportsInForce', () => {
     });
 });
 
+describe('resolveDeadLinkEndSessionIds', () => {
+    it('names no player while the report counts, and the reported one from its end on', () => {
+        expect(resolveEnd({ atEpochMs: 249_999 })).toEqual([]);
+        expect(resolveEnd({ atEpochMs: 250_000 })).toEqual(['bob']);
+    });
+
+    it.each([
+        { layoutUpdatedAtEpochMs: 249_999, ended: ['bob'] },
+        { layoutUpdatedAtEpochMs: 250_000, ended: [] }
+    ])('names the player until a layout is from after the end: $layoutUpdatedAtEpochMs', ({ layoutUpdatedAtEpochMs, ended }) => {
+        expect(resolveEnd({ atEpochMs: 260_000, layoutUpdatedAtEpochMs })).toEqual(ended);
+    });
+
+    it('needs no acceptance before the layout, so a server whose clock was ahead of the planning one loses no player', () => {
+        expect(resolveEnd({ atEpochMs: 260_000, layoutUpdatedAtEpochMs: STORED.acceptedAtEpochMs - 10_000 })).toEqual(['bob']);
+    });
+
+    it('names the player when only the reporter left, and not a player that left', () => {
+        expect(resolveEnd({ group: withoutSession('alice') })).toEqual(['bob']);
+        expect(resolveEnd({ group: withoutSession('bob') })).toEqual([]);
+    });
+
+    it('names the player whose report a new one replaced, also while the new one counts', () => {
+        const replaced = { reportedSessionId: 'carol', endsAtEpochMs: 190_000 };
+
+        expect(resolveEnd({ reports: [{ ...STORED, replaced }] })).toEqual(['carol']);
+        expect(resolveEnd({ reports: [{ ...STORED, replaced }], layoutUpdatedAtEpochMs: 190_000 })).toEqual([]);
+    });
+});
+
+function resolveEnd(overrides: Partial<Parameters<typeof resolveDeadLinkEndSessionIds>[0]>) {
+    return resolveDeadLinkEndSessionIds({
+        reports: [STORED],
+        group: ROOM,
+        atEpochMs: AT_EPOCH_MS,
+        layoutUpdatedAtEpochMs: 110_000,
+        ...overrides
+    });
+}
+
+function withoutSession(sessionId: string): GroupSnapshot {
+    return { ...ROOM, activeSessions: ROOM.activeSessions.filter((session) => session.sessionId !== sessionId) };
+}
+
 function resolve(overrides: Partial<Parameters<typeof resolveDeadLinkReportsInForce>[0]>) {
     return resolveDeadLinkReportsInForce({
         reports: [STORED],
         group: ROOM,
         replanning: 'auto',
-        nowEpochMs: NOW_EPOCH_MS,
+        atEpochMs: AT_EPOCH_MS,
         ...overrides
     });
+}
+
+function readPresence(sessionId: string): DeadLinkPlayerPresence {
+    const { generationId, generationVersion } = ROOM.activeSessions.find((session) => session.sessionId === sessionId)!;
+    return { generationId, generationVersion };
+}
+
+function toReturned(sessionId: string, presence: DeadLinkPlayerPresence): GroupSnapshot {
+    return {
+        ...ROOM,
+        activeSessions: ROOM.activeSessions.map((session) => session.sessionId === sessionId ? { ...session, ...presence } : session)
+    };
 }
 
 function toStage(group: GroupSnapshot, lifecycleState: GroupLifecycleState): GroupSnapshot {

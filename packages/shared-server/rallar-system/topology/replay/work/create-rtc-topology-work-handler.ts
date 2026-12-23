@@ -40,7 +40,7 @@ import {
     type RtcTopologyWorkFacts
 } from './compute-rtc-topology-work.ts';
 import type { GroupFormationAutomationPort } from './create-group-connect-trigger-work-handler.ts';
-import type { StoredRtcTopologyPlanInputs } from './rtc-topology-input-fingerprint.ts';
+import type { StoredRtcTopologyInputFingerprintRow } from './rtc-topology-input-fingerprint.ts';
 import {
     readRtcTopologyWorkEnvelope,
     toRtcTopologyExecutionId,
@@ -112,7 +112,7 @@ interface RtcTopologyWorkAttemptInput {
     readonly options: RtcTopologyWorkHandlerOptions;
     readonly facts: RtcTopologyWorkFacts;
     readonly mutationRead: RtcTopologyMutationRead;
-    readonly storedPlanInputs: StoredRtcTopologyPlanInputs | null;
+    readonly storedInputFingerprint: StoredRtcTopologyInputFingerprintRow | null;
 }
 
 export function createRtcTopologyWorkHandler(
@@ -144,9 +144,9 @@ async function writeRtcTopologyWork(input: WriteRtcTopologyWorkInput): Promise<v
     const workId = toRtcTopologyExecutionId(workEnvelope, message.id.ts);
     const groupRef = toRtcTopologyWorkGroupRef(workEnvelope.data);
     // The plan inputs' row is read before the inputs themselves: a layout stored in between makes its write conflict.
-    const [mutationRead, storedPlanInputs] = await Promise.all([
+    const [mutationRead, storedInputFingerprint] = await Promise.all([
         options.executionRepository.readTopologyMutation(groupRef, workId),
-        options.executionRepository.readTopologyPlanInputs(groupRef)
+        options.executionRepository.readTopologyInputFingerprint(groupRef)
     ]);
     if (mutationRead.publicationClaim) {
         const replayRead = await readLoadedRtcTopologyWork(options, mutationRead);
@@ -154,7 +154,7 @@ async function writeRtcTopologyWork(input: WriteRtcTopologyWorkInput): Promise<v
         return;
     }
     const facts = toRtcTopologyWorkFacts({ options, message, entry, workEnvelope, workId, nowEpochMs });
-    const attempt = { options, facts, mutationRead, storedPlanInputs };
+    const attempt = { options, facts, mutationRead, storedInputFingerprint };
     const accepted = claimRttRefinementSkip(attempt);
     if (accepted !== null) {
         await writeSkippedRttRefinement({ options, entry, facts, reservationFinish, accepted });
@@ -227,7 +227,7 @@ interface ReadRtcTopologyWorkComputationInput extends RtcTopologyWorkAttemptInpu
 async function readRtcTopologyWorkComputationInput(
     input: ReadRtcTopologyWorkComputationInput
 ): Promise<ComputeRtcTopologyWorkInput | null> {
-    const { options, facts, mutationRead, storedPlanInputs, entry, reservationFinish } = input;
+    const { options, facts, mutationRead, storedInputFingerprint, entry, reservationFinish } = input;
     const { workEnvelope } = facts;
     const work = workEnvelope.data;
     const groupRef = toRtcTopologyWorkGroupRef(work);
@@ -237,6 +237,7 @@ async function readRtcTopologyWorkComputationInput(
         options.topologyPlanning.readTopologyPlanningAuthorityIfPresent({
             groupRef,
             requestOptions: fromCanonicalGroupTopologyConfigPatch(work.requestOptions),
+            layoutUpdatedAtEpochMs: mutationRead.snapshot?.value.updatedAtEpochMs,
             ...(work.kind === 'rtt-refresh' ? { knownGroup: work.groupSnapshot } : {})
         }),
         readTopologyPromotion({
@@ -250,7 +251,7 @@ async function readRtcTopologyWorkComputationInput(
     }
     return {
         facts,
-        read: { mutation: mutationRead, authority, promotion: promotionRead, storedPlanInputs, reshapeGate },
+        read: { mutation: mutationRead, authority, promotion: promotionRead, storedInputFingerprint, reshapeGate },
         publicationExpireAtTimestamp: facts.workEnvelope.data.publish
             ? options.executionRepository.publicationExpireAtTimestamp()
             : null,
@@ -312,7 +313,7 @@ async function writeSkippedRttRefinement(input: WriteSkippedRttRefinementInput):
         traceId: facts.traceId,
         // A skipped refinement is decided before these are read, and it writes neither.
         storedReshapeGateRevision: null,
-        storedPlanInputs: null
+        storedInputFingerprint: null
     };
     const computedWrite = computeRtcTopologyWorkWrite(writeInput);
     const issues = validateRtcTopologyWorkWrite(writeInput, computedWrite);

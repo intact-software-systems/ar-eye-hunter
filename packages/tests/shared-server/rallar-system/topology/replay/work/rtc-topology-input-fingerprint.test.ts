@@ -44,31 +44,25 @@ const REPORT: RtcDeadLinkReport = {
 };
 
 describe('RTC topology input fingerprint persistence', () => {
-    it.each([
-        { label: 'without reports', deadLinkReports: [] },
-        { label: 'with the reports the layout was planned with', deadLinkReports: [REPORT] }
-    ])('reads back what the work transaction writes, $label', async ({ deadLinkReports }) => {
+    it('reads back what the work transaction writes', async () => {
         const runtime = new FakeRuntimeStateRepository();
         const repository = new RtcTopologyInputFingerprintRepository(runtime);
-        const inputs = { fingerprint: FINGERPRINT, deadLinkReports };
 
-        await runtime.upsert(computeRtcTopologyInputFingerprintWrite(GROUP_REF, inputs, null));
+        await runtime.upsert(computeRtcTopologyInputFingerprintWrite(GROUP_REF, FINGERPRINT, null));
 
-        await expect(repository.findPlanInputs(GROUP_REF)).resolves.toEqual({ ...inputs, revision: 0 });
+        await expect(repository.findRow(GROUP_REF)).resolves.toEqual({ fingerprint: FINGERPRINT, revision: 0 });
         await expect(repository.findFingerprint(GROUP_REF)).resolves.toBe(FINGERPRINT);
     });
 
-    it('writes the row of a room without reports as before reports existed', () => {
-        const write = computeRtcTopologyInputFingerprintWrite(GROUP_REF, { fingerprint: FINGERPRINT, deadLinkReports: [] }, null);
+    it('keeps the exact fields that a process from before reports accepts', () => {
+        const write = computeRtcTopologyInputFingerprintWrite(GROUP_REF, FINGERPRINT, null);
 
         expect(write.value).toBe(JSON.stringify({ groupRef: GROUP_REF, fingerprint: FINGERPRINT }));
     });
 
     it('replaces the row only at the revision that was read', () => {
-        const inputs = { fingerprint: FINGERPRINT, deadLinkReports: [] };
-
-        expect(computeRtcTopologyInputFingerprintWrite(GROUP_REF, inputs, null)).toMatchObject({ operation: 'insert' });
-        expect(computeRtcTopologyInputFingerprintWrite(GROUP_REF, inputs, 4)).toMatchObject({ operation: 'update', expectedRevision: 4 });
+        expect(computeRtcTopologyInputFingerprintWrite(GROUP_REF, FINGERPRINT, null)).toMatchObject({ operation: 'insert' });
+        expect(computeRtcTopologyInputFingerprintWrite(GROUP_REF, FINGERPRINT, 4)).toMatchObject({ operation: 'update', expectedRevision: 4 });
     });
 
     it.each([
@@ -86,14 +80,6 @@ describe('RTC topology input fingerprint persistence', () => {
         {
             label: 'an invalid digest',
             value: { groupRef: GROUP_REF, fingerprint: 'not-a-digest' }
-        },
-        {
-            label: 'an empty list of reports',
-            value: { groupRef: GROUP_REF, fingerprint: FINGERPRINT, deadLinkReports: [] }
-        },
-        {
-            label: 'a report without its user',
-            value: { groupRef: GROUP_REF, fingerprint: FINGERPRINT, deadLinkReports: [{ ...REPORT, reporterPrincipalId: undefined }] }
         }
     ])('rejects $label at the current fingerprint corruption boundary', async ({ value }) => {
         const runtime = new FakeRuntimeStateRepository();
@@ -125,7 +111,7 @@ describe('RTC topology input fingerprint persistence', () => {
     });
 
     it('rejects an invalid fingerprint before computing its write', () => {
-        expect(() => computeRtcTopologyInputFingerprintWrite(GROUP_REF, { fingerprint: 'not-a-digest', deadLinkReports: [] }, null)).toThrow(
+        expect(() => computeRtcTopologyInputFingerprintWrite(GROUP_REF, 'not-a-digest', null)).toThrow(
             'RTC topology input fingerprint is invalid'
         );
     });
@@ -256,8 +242,10 @@ describe('RTC topology input fingerprint inputs', () => {
         expect(new Set([digestOf([]), digestOf([REPORT]), digestOf([{ ...REPORT, ...changed }])]).size).toBe(3);
     });
 
-    it('is the same whatever order the dead-link reports are read in', () => {
-        const second = { ...REPORT, reporterSessionId: 'peer-3', reporterPrincipalId: 'user-3' };
+    it.each([
+        { reports: 'two players', second: { ...REPORT, reporterSessionId: 'peer-3', reporterPrincipalId: 'user-3' } },
+        { reports: 'one player at two times', second: { ...REPORT, acceptedAtEpochMs: 2_000 } }
+    ])('is the same whatever order the dead-link reports of $reports are read in', ({ second }) => {
         const digestOf = (deadLinkReports: readonly RtcDeadLinkReport[]) => computeRtcTopologyInputFingerprint({ ...fingerprintFacts({}), deadLinkReports });
 
         expect(digestOf([REPORT, second])).toBe(digestOf([second, REPORT]));

@@ -1,4 +1,3 @@
-import { requireEpoch, requireExactKeys, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
 import type { EffectiveGroupTopologyConfig } from '@shared/api/graph-topology-management-types.ts';
 import { readGroupDisplayName, readGroupMemberSessionIds } from '@shared/api/group-client-views.ts';
 import { resolveRallarGroupLeaderSessionId } from '@shared/api/group-director.ts';
@@ -22,13 +21,6 @@ import type { RtcTopologyKindHysteresisWidths } from '../../runtime/rallar-rtc-t
 
 export const RTC_TOPOLOGY_INPUT_FINGERPRINTS_NAMESPACE = 'rtc-topology:input-fingerprints';
 
-const DEAD_LINK_REPORT_KEYS = [
-    'reporterSessionId',
-    'reporterPrincipalId',
-    'reportedSessionId',
-    'acceptedAtEpochMs'
-] as const satisfies readonly (keyof RtcDeadLinkReport)[];
-
 export interface RtcTopologyInputFingerprintFacts {
     readonly group: GroupSnapshot;
     readonly effectiveConfig: EffectiveGroupTopologyConfig;
@@ -37,13 +29,8 @@ export interface RtcTopologyInputFingerprintFacts {
     readonly deadLinkReports: readonly RtcDeadLinkReport[];
 }
 
-/** What the stored layout was planned from, as far as a later plan needs it. */
-export interface RtcTopologyPlanInputs {
+export interface StoredRtcTopologyInputFingerprintRow {
     readonly fingerprint: string;
-    readonly deadLinkReports: readonly RtcDeadLinkReport[];
-}
-
-export interface StoredRtcTopologyPlanInputs extends RtcTopologyPlanInputs {
     readonly revision: number;
 }
 
@@ -62,14 +49,12 @@ export function computeAuthorityTopologyInputFingerprint(
 interface StoredRtcTopologyInputFingerprint {
     readonly groupRef: GroupRef;
     readonly fingerprint: string;
-    /** Absent for a layout planned without reports. */
-    readonly deadLinkReports?: readonly RtcDeadLinkReport[];
 }
 
 /** A null revision inserts where the room holds no row; otherwise the row is replaced only at that revision. */
 export function computeRtcTopologyInputFingerprintWrite(
     ref: GroupRef,
-    { fingerprint, deadLinkReports }: RtcTopologyPlanInputs,
+    fingerprint: string,
     expectedRevision: number | null
 ): RuntimeStateConditionalWrite {
     if (!/^sha256:[0-9a-f]{64}$/u.test(fingerprint)) {
@@ -81,8 +66,7 @@ export function computeRtcTopologyInputFingerprintWrite(
             workspaceId: ref.workspaceId,
             groupId: ref.groupId
         },
-        fingerprint,
-        ...(deadLinkReports.length === 0 ? {} : { deadLinkReports: toCanonicalDeadLinkReports(deadLinkReports) })
+        fingerprint
     };
     const row = {
         namespace: RTC_TOPOLOGY_INPUT_FINGERPRINTS_NAMESPACE,
@@ -156,10 +140,10 @@ export class RtcTopologyInputFingerprintRepository {
     }
 
     async findFingerprint(ref: GroupRef): Promise<string | null> {
-        return (await this.findPlanInputs(ref))?.fingerprint ?? null;
+        return (await this.findRow(ref))?.fingerprint ?? null;
     }
 
-    async findPlanInputs(ref: GroupRef): Promise<StoredRtcTopologyPlanInputs | null> {
+    async findRow(ref: GroupRef): Promise<StoredRtcTopologyInputFingerprintRow | null> {
         const storageKey = groupStateGroupStorageKey(ref);
         const entry = await this.runtimeRepository.findEntry(
             RTC_TOPOLOGY_INPUT_FINGERPRINTS_NAMESPACE,
@@ -173,8 +157,8 @@ export class RtcTopologyInputFingerprintRepository {
                 JSON.parse(entry.value),
                 'Stored RTC topology input fingerprint'
             );
-            const { fingerprint, deadLinkReports = [] } = decodeStoredRtcTopologyInputFingerprint(stored, ref);
-            return { fingerprint, deadLinkReports, revision: entry.revision };
+            const { fingerprint } = decodeStoredRtcTopologyInputFingerprint(stored, ref);
+            return { fingerprint, revision: entry.revision };
         }
         catch (error) {
             throw new RtcTopologyRepositoryInvariantCorruptionError(
@@ -191,10 +175,7 @@ function decodeStoredRtcTopologyInputFingerprint(
     value: JsonWireValue,
     expectedRef: GroupRef
 ): StoredRtcTopologyInputFingerprint {
-    const reportKeys = value !== null && typeof value === 'object' && 'deadLinkReports' in value
-        ? ['deadLinkReports']
-        : [];
-    if (!isExactJsonWireObject(value, ['groupRef', 'fingerprint', ...reportKeys])) {
+    if (!isExactJsonWireObject(value, ['groupRef', 'fingerprint'])) {
         throw new TypeError('Stored RTC topology input fingerprint fields are invalid');
     }
     if (!isExactJsonWireObject(value.groupRef, ['applicationId', 'workspaceId', 'groupId'])) {
@@ -216,32 +197,8 @@ function decodeStoredRtcTopologyInputFingerprint(
             workspaceId: value.groupRef.workspaceId,
             groupId: value.groupRef.groupId
         },
-        fingerprint: value.fingerprint,
-        ...(value.deadLinkReports === undefined
-            ? {}
-            : { deadLinkReports: decodeStoredDeadLinkReports(value.deadLinkReports) })
+        fingerprint: value.fingerprint
     };
-}
-
-function decodeStoredDeadLinkReports(value: JsonWireValue): readonly RtcDeadLinkReport[] {
-    if (!Array.isArray(value) || value.length === 0) {
-        throw new TypeError('Stored RTC topology input dead-link reports are invalid');
-    }
-    return value.map((entry) => {
-        const label = 'Stored RTC topology input dead-link report';
-        const report = requireRecord(entry, label);
-        requireExactKeys(report, DEAD_LINK_REPORT_KEYS, label);
-        requireString(report.reporterSessionId, `${label} reporterSessionId`);
-        requireString(report.reporterPrincipalId, `${label} reporterPrincipalId`);
-        requireString(report.reportedSessionId, `${label} reportedSessionId`);
-        requireEpoch(report.acceptedAtEpochMs, `${label} acceptedAtEpochMs`);
-        return {
-            reporterSessionId: report.reporterSessionId,
-            reporterPrincipalId: report.reporterPrincipalId,
-            reportedSessionId: report.reportedSessionId,
-            acceptedAtEpochMs: report.acceptedAtEpochMs
-        };
-    });
 }
 
 function isExactJsonWireObject(

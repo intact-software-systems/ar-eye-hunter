@@ -6,12 +6,17 @@ import { PSqlQueueBox } from '@shared-server/queuebox/postgres/p-sql-queue-box.t
 import { ResourceInboxResultsRepository } from '@shared-server/queuebox/postgres/resource-inbox-results-repository.ts';
 import { AppOutboxType } from '@shared-server/rallar-system/app-outbox/app-outbox-type.ts';
 import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
+import {
+    toRtcRttMutationReceiptId,
+    toRtcRttTopologyOutboxId
+} from '@shared-server/rallar-system/rtc-rtt/mutation/rtc-rtt-mutation-identifiers.ts';
 import { PSqlGroupStateEventRepository } from '@shared-server/rallar-system/state-events/postgres/p-sql-group-state-event-repository.ts';
 import { GroupTopologyConfigRepository } from '@shared-server/rallar-system/topology/config/persistence/group-topology-config-repository.ts';
 import type { RtcDeadLinkReportResult } from '@shared-server/rallar-system/topology/dead-link-report/compute-rtc-dead-link-report.ts';
 import { RtcDeadLinkReportInboxService } from '@shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-inbox-service.ts';
 import { readRtcDeadLinkReportsOfRoom } from '@shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-repository.ts';
 import type { StoredRtcDeadLinkReport } from '@shared-server/rallar-system/topology/dead-link-report/stored-rtc-dead-link-report.ts';
+import { computeRtcTopologyOutboxInsert } from '@shared-server/rallar-system/topology/mutation/rtc-topology-outbox-entry.ts';
 import { RtcTopologyExecutionRepository } from '@shared-server/rallar-system/topology/persistence/rtc-topology-execution-repository.ts';
 import { RtcTopologySnapshotRepository } from '@shared-server/rallar-system/topology/persistence/rtc-topology-snapshot-repository.ts';
 import { createRtcTopologyWorkHandler } from '@shared-server/rallar-system/topology/replay/work/create-rtc-topology-work-handler.ts';
@@ -20,7 +25,8 @@ import { createGroupTopologyRuntimeOwners } from '@shared-server/rallar-system/t
 import { RallarRtcTopologyService } from '@shared-server/rallar-system/topology/runtime/rallar-rtc-topology-service.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
-import type { GroupRef } from '@shared/api/group-types.ts';
+import { toCanonicalGroupTopologyConfigPatch } from '@shared/api/group-topology-config-canonical.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 import { RTC_TOPOLOGY_OUTBOX_TOPIC } from '@shared/queuebox/rtc-topology-work-entry-contract.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
@@ -34,6 +40,7 @@ import {
     seedDeadLinkRoom,
     seedLayouts
 } from '../../../rallar-system/topology/dead-link-report/rtc-dead-link-report-test-fixtures.ts';
+import { createRtcTopologyRttMeasurement } from '../../../rallar-system/topology/rtc-topology-test-fixtures.ts';
 import {
     createRuntimeStatePostgresSql,
     requirePostgresClient,
@@ -45,8 +52,8 @@ import { deletePostgresRunRows } from './delete-postgres-run-rows.ts';
 import { recordPostgresStatements, type PostgresStatementLog } from './record-postgres-statements.ts';
 import { toPostgresRunAuthSession } from './to-postgres-run-auth-session.ts';
 
-export interface AliceReport {
-    readonly device: 'phone' | 'laptop';
+export interface PlayerReport {
+    readonly device: 'phone' | 'laptop' | 'bob';
     readonly reportId: string;
     /** Bob when absent. */
     readonly reportedSessionId?: string;
@@ -59,10 +66,12 @@ export interface Hold {
 }
 
 export interface DeadLinkServer {
-    report(input: AliceReport): Promise<RtcDeadLinkReportResult>;
+    report(input: PlayerReport): Promise<RtcDeadLinkReportResult>;
     holdAfterNextRead(): Hold;
     /** Runs the room's due plan work until none is left. */
     plan(): Promise<void>;
+    /** Settles when the next plan has read either the room's reports or the inputs of its stored layout, not both. */
+    holdBetweenNextPlanReads(): Hold;
     /** Settles when the next plan was computed from what it read and is about to be written. */
     holdBeforeNextPlanWrite(): Hold;
 }
@@ -79,6 +88,8 @@ export interface DeadLinkPostgresRoom {
     letTimePass(durationMs: number): Promise<void>;
     /** Queues the plan work that a change of the room's players or configuration queues. */
     enqueueMembershipPlan(): Promise<void>;
+    /** Queues the plan work of a round-trip time measured between Carol and Bob. */
+    enqueueRttRefresh(): Promise<void>;
     /** Changes a threshold that no layout of so small a room depends on. */
     changeUnusedThreshold(): Promise<void>;
     session(name: 'phone' | 'laptop' | 'bob' | 'carol'): string;
@@ -118,16 +129,24 @@ export async function withDeadLinkPostgresRoom(nowEpochMs: number, run: (room: D
                     { principalId: 'carol', sessionId: `carol-${runId}` }
                 ]
             });
-            for (const device of ['phone', 'laptop']) {
+            for (const device of ['phone', 'laptop', 'bob']) {
+                const username = device === 'bob' ? 'bob' : 'alice';
                 await sessions.putSession({
                     ...toPostgresRunAuthSession(device, runId, nowEpochMs),
-                    clientId: 'alice',
-                    username: 'alice'
+                    clientId: username,
+                    username
                 });
             }
             await seedLayouts(runtimeState, [
                 createLayout(groupRef, 7, ['phone', 'laptop', 'carol'].map((name) => [`bob-${runId}`, `${name}-${runId}`]))
             ]);
+            const readLayout = async (): Promise<RallarOverlayTopologySnapshot> => {
+                const layout = await new RtcTopologySnapshotRepository(runtimeState).findSnapshot(groupRef);
+                if (layout === undefined) {
+                    throw new Error('Expected the room to have a layout');
+                }
+                return layout;
+            };
             await run({
                 sql,
                 log,
@@ -136,10 +155,12 @@ export async function withDeadLinkPostgresRoom(nowEpochMs: number, run: (room: D
                     createDeadLinkServer({ sql, groupRef, runId, clock }),
                     createDeadLinkServer({ sql: requirePostgresClient(clients, 1), groupRef, runId, clock })
                 ],
-                storeNextLayout: async (pairs) =>
+                storeNextLayout: async (pairs) => {
+                    const { version } = await readLayout();
                     await seedLayouts(runtimeState, [
-                        createLayout(groupRef, 8, pairs.map(([left, right]) => [`${left}-${runId}`, `${right}-${runId}`]))
-                    ]),
+                        createLayout(groupRef, version + 1, pairs.map(([left, right]) => [`${left}-${runId}`, `${right}-${runId}`]))
+                    ]);
+                },
                 readReports: async () => await readRtcDeadLinkReportsOfRoom(runtimeState, groupRef),
                 letTimePass: async (durationMs) => {
                     clock.nowEpochMs += durationMs;
@@ -150,14 +171,9 @@ export async function withDeadLinkPostgresRoom(nowEpochMs: number, run: (room: D
                           and next_ts <= ${new Date(clock.nowEpochMs).toISOString()}::timestamptz at time zone 'utc'
                     `;
                 },
-                readLayout: async () => {
-                    const layout = await new RtcTopologySnapshotRepository(runtimeState).findSnapshot(groupRef);
-                    if (layout === undefined) {
-                        throw new Error('Expected the room to have a layout');
-                    }
-                    return layout;
-                },
+                readLayout,
                 enqueueMembershipPlan: async () => await enqueueMembershipPlan({ sql, groupRef, runId, clock }),
+                enqueueRttRefresh: async () => await enqueueRttRefresh({ sql, groupRef, runId, clock }),
                 changeUnusedThreshold: async () => {
                     await new GroupTopologyConfigRepository(runtimeState).commitConfig({
                         groupRef,
@@ -235,7 +251,9 @@ function createDeadLinkServer({ sql, groupRef, runId, clock }: CreateDeadLinkSer
     };
 }
 
-function createPlanServer({ sql, groupRef, runId, clock }: CreateDeadLinkServerInput): Pick<DeadLinkServer, 'plan' | 'holdBeforeNextPlanWrite'> {
+function createPlanServer(
+    { sql, groupRef, runId, clock }: CreateDeadLinkServerInput
+): Pick<DeadLinkServer, 'plan' | 'holdBeforeNextPlanWrite' | 'holdBetweenNextPlanReads'> {
     const now = () => clock.nowEpochMs;
     const reader = new OutboxQueueReader(
         new PSqlQueueBox(createPSqlResourceInboxRepository(sql, () => new Date(now())), () => Temporal.Instant.fromEpochMilliseconds(now()))
@@ -243,11 +261,18 @@ function createPlanServer({ sql, groupRef, runId, clock }: CreateDeadLinkServerI
     const runtimeState = new PSqlRuntimeStateRepository(sql);
     const groups = createTestGroupStateRepository(runtimeState, new PSqlGroupStateEventRepository(sql));
     const hold = createHoldPoint();
+    const readHold = createHoldPoint();
+    const executions = new RtcTopologyExecutionRepository(runtimeState, undefined, now);
+    const readPlanInputs = executions.readTopologyInputFingerprint.bind(executions);
     const { planning } = createGroupTopologyRuntimeOwners({
         findGroupSnapshotByRef: async (ref) => await groups.readSnapshot(ref),
         readCurrentGroupSnapshot: async (ref) => await groups.readSnapshot(ref),
         readRttMeasurements: () => [],
-        readDeadLinkReports: async (ref) => await readRtcDeadLinkReportsOfRoom(runtimeState, ref),
+        readDeadLinkReports: async (ref) => {
+            const reports = await readRtcDeadLinkReportsOfRoom(runtimeState, ref);
+            await readHold.pass();
+            return reports;
+        },
         readLifecyclePolicy: async (ref) => await groups.readLifecyclePolicy(ref),
         configRepository: new GroupTopologyConfigRepository(runtimeState),
         topologySnapshotRepository: new RtcTopologySnapshotRepository(runtimeState),
@@ -267,7 +292,13 @@ function createPlanServer({ sql, groupRef, runId, clock }: CreateDeadLinkServerI
             outboxQueueReader: reader,
             database,
             topologyPlanning: planning,
-            executionRepository: new RtcTopologyExecutionRepository(runtimeState, undefined, now),
+            executionRepository: Object.assign(executions, {
+                readTopologyInputFingerprint: async (ref: GroupRef) => {
+                    const planInputs = await readPlanInputs(ref);
+                    await readHold.pass();
+                    return planInputs;
+                }
+            }),
             serviceId: runId
         }),
         [RTC_TOPOLOGY_OUTBOX_TOPIC]
@@ -279,7 +310,8 @@ function createPlanServer({ sql, groupRef, runId, clock }: CreateDeadLinkServerI
                 await new Promise((resolve) => setTimeout(resolve, 5));
             }
         },
-        holdBeforeNextPlanWrite: hold.holdNext
+        holdBeforeNextPlanWrite: hold.holdNext,
+        holdBetweenNextPlanReads: readHold.holdNext
     };
 }
 
@@ -295,11 +327,7 @@ async function countDuePlanWork(sql: PSqlSql, runId: string): Promise<number> {
 }
 
 async function enqueueMembershipPlan({ sql, groupRef, runId, clock }: CreateDeadLinkServerInput): Promise<void> {
-    const runtimeState = new PSqlRuntimeStateRepository(sql);
-    const group = await createTestGroupStateRepository(runtimeState, new PSqlGroupStateEventRepository(sql)).readSnapshot(groupRef);
-    if (group === undefined) {
-        throw new Error('Expected the seeded room');
-    }
+    const group = await readSeededRoom(sql, groupRef);
     const { entries } = createPSqlResourceInboxRepository(sql, () => new Date(clock.nowEpochMs));
     const { entry } = computeCoalescedRtcTopologyGroupRevisionWork({
         traceId: `${runId}-trace`,
@@ -314,6 +342,40 @@ async function enqueueMembershipPlan({ sql, groupRef, runId, clock }: CreateDead
     }).entryWrite;
     await sql`delete from resource_inbox where ri_resource_id = ${entry.key.resourceId} and fk_ext_bank_id = ${entry.key.contextId}`;
     await entries.writeIfAbsentOrMatch(entry);
+}
+
+async function enqueueRttRefresh({ sql, groupRef, runId, clock }: CreateDeadLinkServerInput): Promise<void> {
+    const group = await readSeededRoom(sql, groupRef);
+    const rtt = createRtcTopologyRttMeasurement({ sessionIdFrom: `carol-${runId}`, sessionIdTo: `bob-${runId}`, rttMs: 40, version: 1 });
+    const receiptId = toRtcRttMutationReceiptId(rtt);
+    const resourceId = toRtcRttTopologyOutboxId(receiptId, groupRef, `sha256:${'a'.repeat(64)}`);
+    const { entry } = computeRtcTopologyOutboxInsert({
+        traceId: `${runId}-trace`,
+        commandId: resourceId,
+        aggregateRef: groupRef,
+        acceptedCausalRevision: group.causalRevision,
+        groupSnapshot: group,
+        effectKind: 'rtc-topology-recompute',
+        createdAtEpochMs: clock.nowEpochMs,
+        expireAtEpochMs: clock.nowEpochMs + 600_000,
+        senderId: runId,
+        resourceId,
+        requestOptions: toCanonicalGroupTopologyConfigPatch({}),
+        publish: true,
+        payloadKind: 'rtt-refresh',
+        rtt,
+        refinementObservationId: receiptId
+    });
+    await createPSqlResourceInboxRepository(sql, () => new Date(clock.nowEpochMs)).entries.writeIfAbsentOrMatch(entry);
+}
+
+async function readSeededRoom(sql: PSqlSql, groupRef: GroupRef): Promise<GroupSnapshot> {
+    const groups = createTestGroupStateRepository(new PSqlRuntimeStateRepository(sql), new PSqlGroupStateEventRepository(sql));
+    const group = await groups.readSnapshot(groupRef);
+    if (group === undefined) {
+        throw new Error('Expected the seeded room');
+    }
+    return group;
 }
 
 interface HoldPoint {

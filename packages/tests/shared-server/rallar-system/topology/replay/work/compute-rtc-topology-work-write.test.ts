@@ -34,7 +34,10 @@ import {
     type ComputeRtcTopologyWorkInput
 } from '@shared-server/rallar-system/topology/replay/work/compute-rtc-topology-work.ts';
 import { computeCoalescedRtcTopologyGroupRevisionWork } from '@shared-server/rallar-system/topology/replay/work/rtc-topology-coalesced-group-revision-work.ts';
-import { computeAuthorityTopologyInputFingerprint } from '@shared-server/rallar-system/topology/replay/work/rtc-topology-input-fingerprint.ts';
+import {
+    computeAuthorityTopologyInputFingerprint,
+    type StoredRtcTopologyInputFingerprintRow
+} from '@shared-server/rallar-system/topology/replay/work/rtc-topology-input-fingerprint.ts';
 import { readRtcTopologyWorkEnvelope, toRtcTopologyExecutionId } from '@shared-server/rallar-system/topology/replay/work/rtc-topology-work-codec.ts';
 import { WS_OUTBOX_PROVENANCE_NAMESPACE } from '@shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
@@ -133,7 +136,7 @@ describe('RTC topology complete write computation', () => {
                 },
                 authority: { ...initialAuthority, group: returned, nowEpochMs: 2_000 },
                 promotion: { group: returned.group, policy: { status: 'present', policy: createDefaultGroupLifecyclePolicy() } },
-                storedPlanInputs: { fingerprint: computeAuthorityTopologyInputFingerprint(initialAuthority), deadLinkReports: [], revision: 0 },
+                storedInputFingerprint: { fingerprint: computeAuthorityTopologyInputFingerprint(initialAuthority), revision: 0 },
                 reshapeGate: null
             }
         };
@@ -199,18 +202,21 @@ describe('RTC topology complete write computation', () => {
         });
     });
 
-    it('replaces the row of the plan inputs only at the revision the work read, and leaves it when it already says the same', () => {
-        const input = createWriteInput();
-        const other = { fingerprint: `sha256:${'b'.repeat(64)}`, deadLinkReports: [], revision: 7 };
-        const same = { ...other, fingerprint: `sha256:${'a'.repeat(64)}` };
-        const readWrite = (storedPlanInputs: ComputeRtcTopologyWorkWriteInput['storedPlanInputs']) => {
-            const write = computeRtcTopologyWorkWrite({ ...input, storedPlanInputs });
-            return write.kind === 'transaction' ? write.transaction.fingerprint : undefined;
-        };
+    it.each(
+        [
+            { stored: 'no row', storedInputFingerprint: null, write: { operation: 'insert' } },
+            { stored: 'other inputs', storedInputFingerprint: toStoredInputFingerprint('b'), write: { operation: 'update', expectedRevision: 7 } },
+            { stored: 'the same inputs', storedInputFingerprint: toStoredInputFingerprint('a'), write: { operation: 'update', expectedRevision: 7 } }
+        ] as const
+    )('writes the plan inputs with every layout, at the revision the work read, when the room holds $stored', ({ storedInputFingerprint, write }) => {
+        expect(readInputFingerprintWrite({ ...createWriteInput(), storedInputFingerprint })).toMatchObject(write);
+    });
 
-        expect(readWrite(null)).toMatchObject({ operation: 'insert' });
-        expect(readWrite(other)).toMatchObject({ operation: 'update', expectedRevision: 7 });
-        expect(readWrite(same)).toBeNull();
+    it('leaves the row of the plan inputs when the layout stays and the row already says them', () => {
+        const input = toUnchangedWork(createWriteInput());
+
+        expect(readInputFingerprintWrite({ ...input, storedInputFingerprint: toStoredInputFingerprint('b') })).toMatchObject({ operation: 'update' });
+        expect(readInputFingerprintWrite({ ...input, storedInputFingerprint: toStoredInputFingerprint('a') })).toBeNull();
     });
 
     it.each(['matching', 'absent'] as const)('preserves newer stored presence when queued authority is older and fingerprint is %s', (fingerprint) => {
@@ -242,8 +248,8 @@ describe('RTC topology complete write computation', () => {
                         }
                     }
                 },
-                storedPlanInputs: fingerprint === 'matching'
-                    ? { fingerprint: computeAuthorityTopologyInputFingerprint(fixture.read.authority), deadLinkReports: [], revision: 0 }
+                storedInputFingerprint: fingerprint === 'matching'
+                    ? { fingerprint: computeAuthorityTopologyInputFingerprint(fixture.read.authority), revision: 0 }
                     : null
             }
         };
@@ -608,6 +614,37 @@ describe('RTC topology reshape wake-up', () => {
     });
 });
 
+function toStoredInputFingerprint(digit: string): StoredRtcTopologyInputFingerprintRow {
+    return { fingerprint: `sha256:${digit.repeat(64)}`, revision: 7 };
+}
+
+function readInputFingerprintWrite(input: ComputeRtcTopologyWorkWriteInput) {
+    const write = computeRtcTopologyWorkWrite(input);
+    return write.kind === 'transaction' ? write.transaction.fingerprint : undefined;
+}
+
+/** The same work, had its plan equalled the stored layout. */
+function toUnchangedWork(input: ComputeRtcTopologyWorkWriteInput): ComputeRtcTopologyWorkWriteInput {
+    if (input.accepted.decision !== 'accepted') {
+        throw new Error('The write fixture must hold an accepted work');
+    }
+    const { work, group, inputFingerprint, promotionRead, criterionPetition, planningObservation, reshape, reshapeGate } = input.accepted;
+    return {
+        ...input,
+        accepted: {
+            decision: 'skipped-unchanged',
+            work,
+            group,
+            inputFingerprint,
+            promotionRead,
+            criterionPetition,
+            planningObservation,
+            reshape,
+            reshapeGate
+        }
+    };
+}
+
 interface HeldReshapeGate {
     readonly previous: TopologyReshapeGateState;
     readonly heldReasons: readonly HeldTopologyReshapeReason[];
@@ -657,13 +694,14 @@ function createCompleteWorkInput(): ComputeRtcTopologyWorkInput {
                 rttReportingDegreeLimit: 5,
                 rttMeasurements: [],
                 deadLinkReports: [],
+                deadLinkEndSessionIds: [],
                 rttReplanMinimumLayoutAgeMs: 15_000,
                 replanning: 'auto',
                 reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),
                 nowEpochMs: 1
             },
             promotion: { group: group.group, policy: { status: 'absent' } },
-            storedPlanInputs: null,
+            storedInputFingerprint: null,
             reshapeGate: null
         },
         publicationExpireAtTimestamp: null,
@@ -705,7 +743,7 @@ function createWriteInput(): ComputeRtcTopologyWorkWriteInput {
         computed,
         mutationInput,
         publication: null,
-        planInputs: { fingerprint: `sha256:${'a'.repeat(64)}`, deadLinkReports: [] },
+        inputFingerprint: `sha256:${'a'.repeat(64)}`,
         promotionRead: { group: group.group, policy: { status: 'absent' } },
         criterionPetition: null,
         planningObservation: null,
@@ -730,7 +768,7 @@ function createWriteInput(): ComputeRtcTopologyWorkWriteInput {
         serviceId: 'topology-service',
         publisherStreamId: undefined,
         storedReshapeGateRevision: null,
-        storedPlanInputs: null
+        storedInputFingerprint: null
     };
 }
 

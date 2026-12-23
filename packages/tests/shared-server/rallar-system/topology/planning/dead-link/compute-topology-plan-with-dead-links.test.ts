@@ -465,6 +465,26 @@ describe('a player whose report has ended', () => {
         expect(after.snapshot).toEqual(during);
     });
 
+    // A report that ended because its reporter left is named by every plan until its time is over.
+    it.each(['membership-delta', 'full-rebuild'] as const)('is planned once, and the same again however often it is named: %s', (intent) => {
+        const random = createSeededRandom(11);
+        for (let round = 0; round < 300; round += 1) {
+            const members = createRtcTopologyMemberIds(3 + Math.floor(random() * (round % 3 === 2 ? 4 : 18)));
+            const group = createDeadLinkFixtureRoom(members.length);
+            const config = [TREE, MESH, STAR][round % 3];
+            const formed = computeDeadLinkFixturePlan({ group, reports: [], previous: undefined, config }).snapshot;
+            const reported = members[Math.floor(random() * members.length)];
+            const reports = [createDeadLinkFixtureReport(readNextHops(formed, reported)[0], reported)];
+            const during = computeDeadLinkFixturePlan({ group, reports, previous: formed, config }).snapshot;
+            const ended = { group, reports: [], returning: [reported], config, intent };
+
+            const after = computeDeadLinkFixturePlan({ ...ended, previous: during }).snapshot;
+
+            expect(readLayoutFaults(after, group)).toEqual([]);
+            expect(computeDeadLinkFixturePlan({ ...ended, previous: after }).snapshot).toEqual(after);
+        }
+    });
+
     it('is the middle of a star again', () => {
         const group = createDeadLinkFixtureRoom(4);
         const formed = formRoom(group);

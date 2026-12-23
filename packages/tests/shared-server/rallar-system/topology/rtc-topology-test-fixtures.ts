@@ -213,8 +213,7 @@ export function createRtcTopologyPublicationPlan(snapshot: RallarOverlayTopology
         changeGated: true,
         derivation: RTC_TOPOLOGY_ESTABLISHED_DERIVATION,
         heldReshapeReasons: [],
-        deadLinks: { started: false, endedSessionIds: [] },
-        nowEpochMs: snapshot.updatedAtEpochMs
+        authority: { deadLinkReports: [], deadLinkEndSessionIds: [], nowEpochMs: snapshot.updatedAtEpochMs }
     });
 }
 

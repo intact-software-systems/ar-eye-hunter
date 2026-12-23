@@ -21,7 +21,7 @@ import type { RtcTopologyMutationComputed, RtcTopologyMutationRead } from '../mu
 import { RTC_TOPOLOGY_REPLAY_RETENTION_MS } from '../replay/consumer/rtc-topology-replay-policy.ts';
 import {
     RtcTopologyInputFingerprintRepository,
-    type StoredRtcTopologyPlanInputs
+    type StoredRtcTopologyInputFingerprintRow
 } from '../replay/work/rtc-topology-input-fingerprint.ts';
 import { RtcTopologyRepositoryInvariantCorruptionError } from './rtc-topology-errors.ts';
 import {
@@ -64,9 +64,9 @@ export class RtcTopologyExecutionRepository {
             .findSnapshot(groupRef);
     }
 
-    async readTopologyPlanInputs(groupRef: GroupRef): Promise<StoredRtcTopologyPlanInputs | null> {
+    async readTopologyInputFingerprint(groupRef: GroupRef): Promise<StoredRtcTopologyInputFingerprintRow | null> {
         return await new RtcTopologyInputFingerprintRepository(this.runtimeRepository)
-            .findPlanInputs(groupRef);
+            .findRow(groupRef);
     }
 
     /** Compare-and-set, so a plan that read before another server's layout does not describe that layout. */
