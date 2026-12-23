@@ -9,6 +9,9 @@ import {
     toAuthorisedWsClientConnection,
     type ToAuthorisedWsClientConnectEnqueueInput
 } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
+import type { SessionRouteHandover } from '@shared-server/rallar-system/websocket/session-route/session-route-handover.ts';
+import type { SessionRouteWireNotice } from '@shared-server/rallar-system/websocket/session-route/session-route-notice.ts';
+import type { SessionRouteView } from '@shared-server/rallar-system/websocket/session-route/session-route-view.ts';
 import { toResourceEntryWithKey } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
@@ -21,6 +24,7 @@ import {
     releaseAuthorisedWsCloseFacts
 } from '../src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
 import { createActiveClientSession, createClientSnapshot } from './client-state/client-state-route-test-runtime.ts';
+import { createTestSessionRouteHandover } from './create-test-session-route-handover.ts';
 import { PGliteTestSocket } from './db/pglite-test-socket.ts';
 import { createTracedApiTestApp } from './services/create-traced-api-test-app.ts';
 
@@ -309,6 +313,121 @@ test('a written connect that a newer connection of its session overtook is answe
     }
 });
 
+const OTHER_HOLDER_ID = '00000000-0000-4000-8000-0000000000b2';
+
+test('a written connect claims its session from the process that still holds an older socket, once its own is open', async () => {
+    const other = createOtherProcess(async () => [OTHER_HOLDER_ID]);
+    const publishedAtUpgrade: number[] = [];
+    const route = createConnectRouteApp({
+        writeConnect: toWrittenConnect,
+        upgrade: async () => {
+            publishedAtUpgrade.push(other.published.length);
+            return new Response(null);
+        },
+        cluster: other.cluster
+    });
+
+    const response = await route.app.request('http://localhost/api/ws/session-1?ticket=ticket-1', { headers: { upgrade: 'websocket' } });
+
+    assert.equal(response.status, 101);
+    assert.deepEqual(publishedAtUpgrade, [0]);
+    assert.deepEqual(other.published.map((notice) => [notice.kind, notice.sessionId, notice.awaitedHolderIds]), [
+        ['session-route-claim', 'session-1', [OTHER_HOLDER_ID]]
+    ]);
+});
+
+test('a written connect whose predecessors cannot be read upgrades nothing, claims nothing and is disconnected', async () => {
+    const other = createOtherProcess(() => Promise.reject(new Error('the database is away')));
+    const route = createConnectRouteApp({
+        writeConnect: toWrittenConnect,
+        upgrade: () => Promise.reject(new Error('A connect with unread predecessors must not upgrade')),
+        cluster: other.cluster
+    });
+    const errors = spyOn(console, 'error').mockImplementation(() => {});
+    try {
+        const response = await route.app.request('http://localhost/api/ws/session-1?ticket=ticket-1', { headers: { upgrade: 'websocket' } });
+
+        assert.equal(response.status, 500);
+        assert.deepEqual(route.upgrades, []);
+        assert.deepEqual(other.published, []);
+        assert.deepEqual(route.ends.map((end) => end.reason), ['websocket-predecessors-unread']);
+        assert.equal(route.socketServer.expectedConnections.hasExpectations(), false);
+        assert.equal(errors.mock.calls.length, 1);
+    }
+    finally {
+        errors.mockRestore();
+    }
+});
+
+test('a written connect claimed by a newer connection elsewhere before it registered is answered 409', async () => {
+    const other = createOtherProcess(async () => {
+        other.notify({
+            kind: 'session-route-claim',
+            version: 1,
+            channel: 'ws-session-route',
+            sessionId: 'session-1',
+            generationVersion: 1_000,
+            awaitedHolderIds: []
+        });
+        return [OTHER_HOLDER_ID];
+    });
+    const route = createConnectRouteApp({
+        writeConnect: toWrittenConnect,
+        upgrade: () => Promise.reject(new Error('A superseded connect must not upgrade')),
+        cluster: other.cluster
+    });
+
+    const response = await route.app.request('http://localhost/api/ws/session-1?ticket=ticket-1', { headers: { upgrade: 'websocket' } });
+
+    assert.equal(response.status, 409);
+    assert.deepEqual(route.upgrades, []);
+    assert.deepEqual(route.ends.map((end) => end.reason), ['connection-replaced']);
+});
+
+test('a registered connect whose upgrade failed leaves no claim to repeat: no close event will end it', async () => {
+    const other = createOtherProcess(async () => [OTHER_HOLDER_ID]);
+    const route = createConnectRouteApp({
+        writeConnect: toWrittenConnect,
+        upgrade: () => {
+            assert.equal(route.view.getUnansweredClaims().length, 1);
+            throw new TypeError('client went away before the upgrade');
+        },
+        cluster: other.cluster
+    });
+
+    const response = await route.app.request('http://localhost/api/ws/session-1?ticket=ticket-1', { headers: { upgrade: 'websocket' } });
+
+    assert.equal(response.status, 500);
+    assert.deepEqual(route.view.getUnansweredClaims(), []);
+    assert.deepEqual(other.published, []);
+});
+
+test('the socket registers inside the upgrade call, so no claim can arrive between the two', async () => {
+    const registeredWithinCall: boolean[] = [];
+    const route = createConnectRouteApp({
+        writeConnect: toWrittenConnect,
+        upgrade: (context, events) => {
+            const upgrading = upgradeWebSocket(context, events);
+            registeredWithinCall.push(route.socketServer.connections.has('session-1'));
+            return upgrading;
+        }
+    });
+    const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: route.app.fetch, websocket });
+    const client = new WebSocket(`ws://127.0.0.1:${server.port}/api/ws/session-1?ticket=ticket-1`);
+    try {
+        await new Promise((resolve, reject) => {
+            client.onopen = resolve;
+            client.onerror = reject;
+        });
+
+        assert.deepEqual(registeredWithinCall, [true]);
+    }
+    finally {
+        client.close();
+        await server.stop(true);
+    }
+});
+
 test('a socket is known as it opens, so a row held for it finds its connection', async () => {
     const known: boolean[] = [];
     const route = createConnectRouteApp({
@@ -384,6 +503,7 @@ interface GenerationEnd {
 type ConnectOutcome = Awaited<ReturnType<AppClientInboxService['writeAuthorisedWsClientConnect']>>;
 
 interface WrittenConnectRoute {
+    readonly view: SessionRouteView;
     readonly socketServer: JsonWebSocketServer;
     readonly app: ReturnType<typeof createTracedApiTestApp>;
     readonly enqueued: ToAuthorisedWsClientConnectEnqueueInput[];
@@ -425,11 +545,44 @@ interface ConnectRouteInput {
     readonly upgrade: RegisterWsRoutesInput['upgradeWebSocket'];
     /** Whether the inbox refuses the end of a generation, as it does when its database is away. */
     readonly refusesEnds?: boolean;
+    /** The other processes; absent where the route's process is the only one. */
+    readonly cluster?: SessionRouteHandover.Cluster;
 }
 
-function createConnectRouteApp({ writeConnect, upgrade, refusesEnds = false }: ConnectRouteInput): WrittenConnectRoute {
+interface OtherProcess {
+    readonly cluster: SessionRouteHandover.Cluster;
+    readonly published: SessionRouteWireNotice[];
+    /** Sends the route's process one notice, as the database's channel does. */
+    readonly notify: (notice: SessionRouteWireNotice) => void;
+}
+
+/** A cluster in which another process has a holder record of every session. */
+function createOtherProcess(readSessionHolderIds: () => Promise<readonly string[]>): OtherProcess {
+    const published: SessionRouteWireNotice[] = [];
+    const receivers: ((notice: SessionRouteWireNotice) => void)[] = [];
+    return {
+        published,
+        notify: (notice) => receivers.forEach((receive) => receive(notice)),
+        cluster: {
+            channel: 'ws-session-route',
+            transport: {
+                publish: async (notice) => {
+                    published.push(notice);
+                },
+                subscribe: async (_channel, onNotice) => {
+                    receivers.push(onNotice);
+                }
+            },
+            sessionHolders: { readSessionHolderIds },
+            leases: { readHolderLeases: async (holderIds) => holderIds.map((holderId) => ({ holderId, state: 'live' })) }
+        }
+    };
+}
+
+function createConnectRouteApp({ writeConnect, upgrade, refusesEnds = false, cluster }: ConnectRouteInput): WrittenConnectRoute {
     const socketServer = new JsonWebSocketServer();
-    const route: WrittenConnectRoute = { socketServer, app: createTracedApiTestApp(), enqueued: [], upgrades: [], ends: [] };
+    const { view, sessionRoutes } = createTestSessionRouteHandover(socketServer, cluster);
+    const route: WrittenConnectRoute = { socketServer, view, app: createTracedApiTestApp(), enqueued: [], upgrades: [], ends: [] };
     const recordEnd = (end: GenerationEnd): void => {
         if (refusesEnds) {
             throw new Error('the inbox is away');
@@ -440,6 +593,7 @@ function createConnectRouteApp({ writeConnect, upgrade, refusesEnds = false }: C
         ...ROUTE_INPUT,
         readiness: Promise.resolve(),
         socketServer,
+        sessionRoutes,
         appClientInboxService: {
             writeAuthorisedWsClientConnect: async (input) => {
                 route.enqueued.push(input);
@@ -492,10 +646,12 @@ function createInactiveConnectRouteApp(
     readiness: Promise<void>
 ): ReturnType<typeof createTracedApiTestApp> {
     const app = createTracedApiTestApp();
+    const socketServer = new JsonWebSocketServer();
     registerWsRoutes(app, {
         ...ROUTE_INPUT,
         readiness,
-        socketServer: new JsonWebSocketServer(),
+        socketServer,
+        sessionRoutes: createTestSessionRouteHandover(socketServer, undefined).sessionRoutes,
         appClientInboxService: {
             writeAuthorisedWsClientConnect: async (input) => {
                 enqueued.push(input);

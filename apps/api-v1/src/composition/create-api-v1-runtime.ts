@@ -142,6 +142,7 @@ import {
     type ApiV1MutationRuntime,
     type CreateApiV1MutationRuntimeInput
 } from './create-api-v1-mutation-runtime.ts';
+import { createApiV1SessionRouteHandover } from './create-api-v1-session-route-handover.ts';
 import {
     createApiV1TopologyServices,
     type ApiV1TopologyServices,
@@ -322,6 +323,14 @@ function startApiV1RuntimeServices(services: StartApiV1RuntimeServicesInput): Ap
     const appInbox = createApiV1AppInbox({ mutation, runtime, timing: input.timing });
     input.backgroundTasks.register(() => appInbox.stop());
     startGroupMaintenance({ runtime, mutation, input });
+    const sessionRoutes = createApiV1SessionRouteHandover({
+        holderId: input.publisherStreamId,
+        socketServer: mutation.webSocketServer,
+        database: input.database,
+        mode: input.databasePubSubMode,
+        notification: input.databaseNotification
+    });
+    input.backgroundTasks.register(sessionRoutes.start());
     startSessionDeadlines({ appInbox, runtime, mutation, input });
     startGroupLobbyExpiry({ appInbox, runtime, mutation, input });
     installGroupDurableDeadlines({ runtime, input });
@@ -330,6 +339,7 @@ function startApiV1RuntimeServices(services: StartApiV1RuntimeServicesInput): Ap
         runtime,
         appInbox,
         viewWatches,
+        sessionRoutes,
         authSessionRepository: mutation.authSessionRepository,
         passwordDerivationAdmission: mutation.passwordDerivationAdmission,
         ...createRuntimeStateQueries(mutation, input.timing),

@@ -15,6 +15,8 @@ import {
 import type { AuthorisedWsClientMutationResult } from '@shared-server/rallar-system/client-state/inbox/client-state-inbox-result-codec.ts';
 import { resolveAuthorisedWsConnectGenerationVersion } from '@shared-server/rallar-system/client-state/inbox/resolve-authorised-ws-connect-generation-version.ts';
 import { type GroupPresenceSessionCleanupAppInboxPayload } from '@shared-server/rallar-system/group-state/presence/group-presence-session-cleanup-app-inbox-payload.ts';
+import type { SessionRouteHandover } from '@shared-server/rallar-system/websocket/session-route/session-route-handover.ts';
+import type { SessionRouteClaim } from '@shared-server/rallar-system/websocket/session-route/session-route-notice.ts';
 import type { RallarWsLifecycleCloseInput } from '@shared-server/rallar-system/websocket/ws-lifecycle-service.ts';
 import type { PlatformBuild } from '@shared/api/api-config.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
@@ -52,6 +54,15 @@ export interface RegisterWsRoutesInput {
         | 'enqueueAuthorisedWsClientDisconnect'
         | 'enqueueAuthorisedWsClientConnectAbandon'
     >;
+    /** Which process serves each session: a committed connect registers there and claims the session from the others. */
+    readonly sessionRoutes: Pick<
+        SessionRouteHandover,
+        | 'getConnectStartMs'
+        | 'readPredecessorHolderIds'
+        | 'registerConnect'
+        | 'publishClaim'
+        | 'closeGeneration'
+    >;
     readonly readGuestRoom?: (ref: GroupRef) => Promise<GroupSnapshot | undefined>;
     readonly readWsConnectTicket: (ticketDigest: string) => Promise<PersistedWebSocketTicket | undefined>;
     readonly readWsConnectSession: (sessionId: string) => Promise<PersistedAuthSession | undefined>;
@@ -67,6 +78,7 @@ interface AuthorisedWsConnect {
     readonly enqueue: ToAuthorisedWsClientConnectEnqueueInput;
     readonly generation: JsonWebSocketServer.ConnectionGeneration;
     readonly expected: ExpectedConnectionHolds.Expectation;
+    readonly startedAtMs: number;
 }
 
 export function registerWsRoutes(app: Hono, input: RegisterWsRoutesInput): void {
@@ -213,7 +225,8 @@ function createAuthorisedWsConnect(
             id: request.session.sessionId,
             generationId: generation.generationId,
             expiresAtEpochMs: generation.generationStartedAtEpochMs + EXPECTED_CONNECTION_TTL_MS
-        }
+        },
+        startedAtMs: input.sessionRoutes.getConnectStartMs()
     };
 }
 
@@ -255,21 +268,66 @@ interface RegisterSocketConnection {
     readonly guestSocket?: RoomGuestSocket;
 }
 
+/** Nothing is awaited between the registration and the upgrade: a claim closes only a socket it finds open. */
 async function registerAuthorisedWebSocket(
     context: Context,
     input: RegisterWsRoutesInput,
-    { connect, generationVersion, guestSocket }: RegisterSocketConnection
+    registering: RegisterSocketConnection
 ): Promise<Response> {
+    const { connect, generationVersion } = registering;
+    const predecessorHolderIds = await readPredecessorHolderIds(input, connect.expected.id);
+    if (predecessorHolderIds === undefined) {
+        return await writeClosedGenerationResponse(context, input, {
+            connect,
+            reason: 'websocket-predecessors-unread'
+        });
+    }
     if (context.req.raw.signal.aborted) {
         return await writeClosedGenerationResponse(context, input, { connect, reason: 'websocket-upgrade-abandoned' });
     }
     if (!input.socketServer.isAcceptingConnections) {
         return await writeClosedGenerationResponse(context, input, { connect, reason: 'server-shutting-down' });
     }
-    if (input.socketServer.isOvertaken(connect.expected.id, generationVersion)) {
-        await writeClosedGeneration(input, { connect, reason: CONNECTION_REPLACED_CLOSE.reason });
+    const registered = input.sessionRoutes.registerConnect({
+        sessionId: connect.expected.id,
+        generationId: connect.generation.generationId,
+        generationVersion,
+        predecessorHolderIds,
+        startedAtMs: connect.startedAtMs
+    });
+    if (registered.status !== 'registered') {
+        const reason = registered.status === 'superseded'
+            ? CONNECTION_REPLACED_CLOSE.reason
+            : 'websocket-connect-too-late';
+        await writeClosedGeneration(input, { connect, reason });
         return toInactiveGenerationResponse(context);
     }
+    return await openRegisteredWebSocket(context, input, { ...registering, claim: registered.claim });
+}
+
+/** Undefined when the read failed: the connection could not tell which processes may still serve an older one. */
+async function readPredecessorHolderIds(
+    input: RegisterWsRoutesInput,
+    sessionId: string
+): Promise<readonly string[] | undefined> {
+    try {
+        return await input.sessionRoutes.readPredecessorHolderIds(sessionId);
+    }
+    catch (error) {
+        console.error('WebSocket predecessor holders could not be read after the connect committed', error);
+        return undefined;
+    }
+}
+
+interface OpenRegisteredSocket extends RegisterSocketConnection {
+    readonly claim: SessionRouteClaim | undefined;
+}
+
+async function openRegisteredWebSocket(
+    context: Context,
+    input: RegisterWsRoutesInput,
+    { connect, generationVersion, guestSocket, claim }: OpenRegisteredSocket
+): Promise<Response> {
     // Bun opens the socket inside the upgrade call, and a row held for it re-checks whose socket it is as it opens.
     rememberAuthorisedWsConnection(connect.expected.id, connect.generation.generationId, {
         connection: toAuthorisedWsClientConnection(connect.enqueue),
@@ -289,14 +347,18 @@ async function registerAuthorisedWebSocket(
                 guestSocket
             })
         );
-        // Bun answers the upgrade itself; the 101 keeps the request's timing and trace on the upgrade path.
-        return new Response(null, { status: 101 });
     }
     catch (error) {
         console.error('WebSocket upgrade failed after its connect committed', error);
+        input.sessionRoutes.closeGeneration(connect.expected.id, connect.generation.generationId);
         forgetAuthorisedWsConnection(connect.expected.id, connect.generation.generationId);
         return await writeClosedGenerationResponse(context, input, { connect, reason: 'websocket-upgrade-failed' });
     }
+    if (claim !== undefined) {
+        input.sessionRoutes.publishClaim(claim);
+    }
+    // Bun answers the upgrade itself; the 101 keeps the request's timing and trace on the upgrade path.
+    return new Response(null, { status: 101 });
 }
 
 interface ClosedGeneration {

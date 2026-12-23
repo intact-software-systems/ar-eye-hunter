@@ -108,6 +108,46 @@ authorised socket generation. Its owner is
   confirms it cancelled the renewal statement on timeout, the process warns
   and waits for the next scheduled heartbeat. Only a successful renewal
   grants more time. Repeated timeouts never postpone fencing.
+
+#### Handover between API processes
+
+When a session connects while another API process still holds an older socket of
+it, the new process asks that process to close the socket and learns when it has
+(`rallar-system/websocket/session-route/`, D1149). It writes no row.
+
+- **Who is asked:** after the connect's AppInbox commit and before the upgrade,
+  one read (`readRtcTopologyDeliveryStreamsWithHoldingRows`) answers every other
+  process that has a live record of the session and a stream row. It looks up
+  one short key range per stream row, so its cost follows the number of
+  processes, not of records. The direct predecessor alone would not be enough:
+  its socket can close while an older one is open elsewhere. A record outlives
+  its generation being superseded; only its own disconnect, a survivor's close
+  or its expiry ends it. The read misses no older connection of the same scope:
+  an older connect that commits later is answered `inactive` and writes no
+  record. A session id used under two scopes has a session row in each, so there
+  an older connect can still commit later; its route then stays uncertain, never
+  wrong. When the read fails, the connect is refused with 500 and its
+  disconnect is enqueued.
+- **Claim and release:** the claim names the new generation's number and the
+  processes asked. A process named in it closes its socket of the session
+  (1000, `connection-replaced`) when that socket is older, in the same turn, and
+  answers with a release. The closed socket's disconnect goes through AppInbox
+  as after any close. A session that no other process holds sends nothing.
+- **Lost notices:** an unanswered claim is repeated after 1, 2, 4 and 8 s and
+  then each 16 s, one notice at a time. When a process dies, each session that
+  left it for another therefore sends at most 11 notices until the lease lapses:
+  825 for 75 sessions, where one a second would send about 9,000.
+- **No answer:** at most 5 s apart, the processes still awaited are read by
+  their leases. `lapsed` ends the wait, and so does `absent`: a connect commits
+  only while its holder's stream row exists and is live, a process registers
+  that row once and stops itself when a renewal does not find it, and retirement
+  deletes it only long after its lapse.
+- **Stopping:** a process whose delivery health failed, or that is stopping,
+  answers no claim from then on, as it drops the other cluster notices.
+- **Rolling deployment:** a process of a version without this handover never
+  answers. A session that left it keeps an uncertain route, and its old socket
+  stays open, until that process closes the socket or its lease lapses.
+- **One process:** without PostgreSQL there is no other process and no notice.
 - **A server that misses its lease is fenced as a whole.** A process stops
   when renewal is refused, the outcome is uncertain, another error occurs,
   or its monotonic clock reaches the send time of the last confirmed
