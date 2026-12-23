@@ -294,6 +294,11 @@ EOF
 	rm -f "${tmp_file}"
 }
 
+# Whether a name is an api-v1 replica unit: the first replica, or one numbered after it.
+is_rallar_api_replica_unit() {
+	[[ "$1" =~ ^rallar-api-v1(-[0-9]+)?\.service$ ]]
+}
+
 # The app directory each of the role's services runs, once each.
 rallar_role_app_dirs() {
 	local service
@@ -309,6 +314,32 @@ rallar_role_app_dirs() {
 			;;
 		esac
 	done | sort -u
+}
+
+# Polls a URL until it answers: the given number of tries, one second apart. Arguments after the URL go to curl.
+wait_for_url_attempts() {
+	local attempts="$1"
+	local label="$2"
+	local url="$3"
+	shift 3
+	local delay_seconds=1
+
+	echo "Waiting for ${label}: ${url}"
+	for _ in $(seq 1 "${attempts}"); do
+		if curl -fsS "$@" "${url}" >/dev/null; then
+			echo "  ok"
+			return 0
+		fi
+		sleep "${delay_seconds}"
+	done
+
+	echo "Timed out waiting for ${label}." >&2
+	return 1
+}
+
+# The start and rollout scripts' wait for a service they have just started: 30 tries.
+wait_for_url() {
+	wait_for_url_attempts 30 "$@"
 }
 
 run_rallar_controller_role_self_test() {

@@ -54,6 +54,7 @@ describe('Rallar companion coverage boundaries', () => {
             'ws.send',
             'ws.close',
             'http.request',
+            'clock.offset',
             'crdt.open',
             'crdt.apply',
             'crdt.read',

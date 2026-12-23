@@ -853,6 +853,7 @@ it('capture dependency fix1 consumes explicit browser session, request ID, clock
         defaultWsOpenTimeoutMs: 500,
         defaultHttpBodyLimit: 1_000,
         now: () => 2_000,
+        nowMonotonicMs: () => 0,
         readSession: () => ({
             clientId: 'owned-client',
             accessToken: 'fixture-token',
@@ -902,6 +903,7 @@ it('capture dependency fix1 keeps explicit unavailable fetch unavailable despite
         defaultWsOpenTimeoutMs: 500,
         defaultHttpBodyLimit: 1_000,
         now: () => 2_000,
+        nowMonotonicMs: () => 0,
         readSession: () => undefined,
         requestId: () => 'owned-request',
         sleep: async () => undefined,
