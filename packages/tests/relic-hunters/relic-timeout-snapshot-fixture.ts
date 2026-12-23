@@ -3,6 +3,7 @@ import {
     createRelicGame,
     RELIC_PROTOCOL_VERSION,
     toPublicRelicSnapshot,
+    toRelicPlannedRound,
     type RelicGameState,
     type RelicPublicSnapshot
 } from '@relic-hunters/mod.ts';
@@ -65,7 +66,7 @@ function submitAliceTimeoutAction(
     return requireRelicCommandApplied(applyRelicCommand(state, {
         protocolVersion: RELIC_PROTOCOL_VERSION,
         kind: 'submit-action',
-        round: 1,
+        ...toRelicPlannedRound(state),
         gameId: 'room-1',
         username: 'Alice',
         action: { kind: 'move', targetRoomId: 'hallway' }

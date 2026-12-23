@@ -9,7 +9,8 @@ import * as relicRules from '@relic-hunters/mod.ts';
 import {
     createRelicGame,
     isRelicHunterEvent,
-    RELIC_PROTOCOL_VERSION
+    RELIC_PROTOCOL_VERSION,
+    toRelicPlannedRound
 } from '@relic-hunters/mod.ts';
 import { decodeRelicGameCommand } from '@relic-hunters/server/relic-game-mutation-service.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
@@ -142,7 +143,7 @@ describe('Relic AppInbox ownership', () => {
                 move: {
                     protocolVersion: RELIC_PROTOCOL_VERSION,
                     kind: 'submit-action',
-                    round: 1,
+                    ...toRelicPlannedRound(await proposal()),
                     gameId: fixture.ref.groupId,
                     username: 'owner',
                     action: { kind: 'search' }
@@ -244,6 +245,7 @@ describe('Relic AppInbox ownership', () => {
         const fixture = await createInboxFixture();
         try {
             await connectGameSession(fixture, fixture.owner);
+            const proposal = async () => createRelicGame(fixture.ref.groupId, fixture.ref.groupId, fixture.nowEpochMs);
             const command = {
                 ...fixture.command,
                 operation: 'command' as const,
@@ -251,13 +253,12 @@ describe('Relic AppInbox ownership', () => {
                 move: {
                     protocolVersion: RELIC_PROTOCOL_VERSION,
                     kind: 'submit-action' as const,
-                    round: 1,
+                    ...toRelicPlannedRound(await proposal()),
                     gameId: fixture.ref.groupId,
                     username: 'owner',
                     action: { kind: 'search' as const }
                 }
             };
-            const proposal = async () => createRelicGame(fixture.ref.groupId, fixture.ref.groupId, fixture.nowEpochMs);
             const refused = await fixture.inbox.enqueue(command, proposal);
             await fixture.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
             expect(await fixture.inbox.wait(refused)).toMatchObject({ status: 'refused', code: 'rule-refused', httpStatus: 409 });

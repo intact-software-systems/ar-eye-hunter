@@ -86,7 +86,7 @@ describe('a Relic Hunters tab the platform disconnected', () => {
             roomId: 'room-1',
             snapshot: { updatedAtEpochMs: 20 }
         });
-        await runtime.getState().submitAction({ kind: 'hide' });
+        await runtime.getState().submitAction({ kind: 'search' }, { plannedGameId: 'room-1:20', round: 1 });
         await runtime.getState().leaveRoom();
         await runtime.getState().joinRoom('room-2');
         await runtime.getState().refreshRooms();

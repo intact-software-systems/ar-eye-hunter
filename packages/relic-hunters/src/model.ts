@@ -269,6 +269,13 @@ export type RelicRematchCommand =
         | Readonly<{ kind: 'set-rematch-round-limit'; timeLimitMs: number; }>
     );
 
+/** The round a plan was made in, as its snapshot showed it; the rules refuse the plan in any other. */
+export type RelicPlannedRound = Readonly<{
+    /** The game of the room the plan was made in, as `toRelicRoundTrackKey` names it: a reset or rematch starts another. */
+    plannedGameId: string;
+    round: number;
+}>;
+
 export type RelicCommand =
     | RelicRematchCommand
     | Readonly<{
@@ -296,15 +303,15 @@ export type RelicCommand =
         gameId: string;
         username: string;
     }>
-    | Readonly<{
-        protocolVersion: typeof RELIC_PROTOCOL_VERSION;
-        kind: 'submit-action';
-        gameId: string;
-        username: string;
-        /** The round on the snapshot the plan was made on; the rules refuse the plan in any other round. */
-        round: number;
-        action: RelicActionInput;
-    }>
+    | Readonly<
+        {
+            protocolVersion: typeof RELIC_PROTOCOL_VERSION;
+            kind: 'submit-action';
+            gameId: string;
+            username: string;
+            action: RelicActionInput;
+        } & RelicPlannedRound
+    >
     | Readonly<{
         protocolVersion: typeof RELIC_PROTOCOL_VERSION;
         kind: 'force-resolve-round';
@@ -389,6 +396,12 @@ export type RelicHunterEvent =
  */
 export function toRelicRoundTrackKey(game: Pick<RelicPublicSnapshot, 'gameId' | 'createdAtEpochMs'>): string {
     return `${game.gameId}:${game.createdAtEpochMs}`;
+}
+
+export function toRelicPlannedRound(
+    game: Pick<RelicPublicSnapshot, 'gameId' | 'createdAtEpochMs' | 'round'>
+): RelicPlannedRound {
+    return { plannedGameId: toRelicRoundTrackKey(game), round: game.round };
 }
 
 /** A round track of any incarnation of the game: its key is the game id, a colon and a creation time. */
@@ -500,7 +513,8 @@ export function isRelicCommand(value: unknown): value is RelicCommand {
         case 'pickup-relic':
             return typeof value.relicId === 'string' && value.relicId.length > 0;
         case 'submit-action':
-            return Number.isSafeInteger(value.round) && isApiJsonObject(value.action) &&
+            return typeof value.plannedGameId === 'string' && value.plannedGameId.length > 0 &&
+                Number.isSafeInteger(value.round) && isApiJsonObject(value.action) &&
                 isRelicActionKind(value.action.kind);
         default:
             return false;

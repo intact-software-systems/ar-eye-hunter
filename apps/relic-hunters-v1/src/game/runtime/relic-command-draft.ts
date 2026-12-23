@@ -1,4 +1,4 @@
-import type { RelicActionInput, RelicCharacterId, RelicPublicSnapshot } from '@relic-hunters/mod.ts';
+import type { RelicActionInput, RelicCharacterId, RelicPlannedRound, RelicPublicSnapshot } from '@relic-hunters/mod.ts';
 import { createRelicRematch } from '@relic-hunters/src/relic-rematch.ts';
 import {
     readRallarGameRoomParticipants,
@@ -25,7 +25,7 @@ export type RelicCommandDraft =
     | { readonly kind: 'join-expedition'; readonly characterId?: RelicCharacterId; }
     | { readonly kind: 'start-expedition'; }
     | { readonly kind: 'take-keeper'; }
-    | { readonly kind: 'submit-action'; readonly round: number; readonly action: RelicActionInput; }
+    | ({ readonly kind: 'submit-action'; readonly action: RelicActionInput; } & RelicPlannedRound)
     | { readonly kind: 'force-resolve-round'; }
     | { readonly kind: 'pickup-relic'; readonly relicId: string; }
     | { readonly kind: 'continue-review'; }

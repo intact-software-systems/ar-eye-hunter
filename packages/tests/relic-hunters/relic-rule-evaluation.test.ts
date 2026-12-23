@@ -3,7 +3,8 @@ import {
     createProceduralRelicExpeditionBlueprint,
     createRelicGame,
     createRelicGameFromBlueprint,
-    RELIC_PROTOCOL_VERSION
+    RELIC_PROTOCOL_VERSION,
+    toRelicPlannedRound
 } from '@relic-hunters/mod.ts';
 import {
     describe,
@@ -20,7 +21,7 @@ describe('Relic command evaluation', () => {
         const result = applyRelicCommand(state, {
             protocolVersion: RELIC_PROTOCOL_VERSION,
             kind: 'submit-action',
-            round: 1,
+            ...toRelicPlannedRound(state),
             gameId: 'room-1',
             username: 'Alice',
             action: { kind: 'search' }
@@ -58,7 +59,7 @@ describe('Relic command evaluation', () => {
             applyRelicCommand(state, { ...command, kind: 'start-expedition' }, { presentPlayerIds: ['alice'], senderId: 'alice', now: 3 })
         ).state;
         state = requireRelicCommandApplied(
-            applyRelicCommand(state, { ...command, kind: 'submit-action', round: 1, action: { kind: 'search' } }, {
+            applyRelicCommand(state, { ...command, kind: 'submit-action', ...toRelicPlannedRound(state), action: { kind: 'search' } }, {
                 presentPlayerIds: ['alice'],
                 senderId: 'alice',
                 now: 4

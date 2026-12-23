@@ -5,7 +5,7 @@ import {
     startRelicExpedition,
     type RelicPlayerAdmissionResult
 } from './expedition-preparation.ts';
-import { RELIC_EXPEDITION_CAPACITY } from './model.ts';
+import { RELIC_EXPEDITION_CAPACITY, toRelicRoundTrackKey } from './model.ts';
 import { applyRelicRematchCommand, withdrawRelicRematch } from './relic-rematch.ts';
 
 import {
@@ -294,6 +294,9 @@ function validateRelicCommand(
 
 function validateRoundCommand({ state, player, command, now }: RelicRoundCommandInput): readonly RelicRuleRefusal[] {
     const issues: RelicRuleRefusal[] = [];
+    if (command.kind === 'submit-action' && command.plannedGameId !== toRelicRoundTrackKey(state)) {
+        issues.push({ code: 'game-changed', message: 'That plan was for an earlier expedition.' });
+    }
     if (state.phase === 'lobby') {
         issues.push({ code: 'expedition-not-started', message: 'The expedition has not started.' });
     }

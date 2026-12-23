@@ -679,11 +679,17 @@ components:
       allOf:
         - $ref: '#/components/schemas/RelicCommandRequestBase'
         - type: object
-          required: [kind, round, action]
+          required: [kind, plannedGameId, round, action]
           properties:
             kind:
               type: string
               const: submit-action
+            plannedGameId:
+              type: string
+              minLength: 1
+              description: >-
+                The game of the snapshot the plan was made on: its gameId and createdAtEpochMs joined by a colon. A
+                reset or a rematch starts another game in the same room. A plan for any other game is refused with 409.
             round:
               type: integer
               description: The round of the snapshot the plan was made on. A plan for any other round is refused with 409.

@@ -13,6 +13,7 @@ import {
     toPublicRelicSnapshot,
     type RelicCommand,
     type RelicHunterEvent,
+    type RelicPlannedRound,
     type RelicPublicSnapshot
 } from '@relic-hunters/mod.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
@@ -389,13 +390,13 @@ describe('RelicHuntersRuntime', () => {
         backend.sendWsCommand = async () => {
             throw new Error('Connection unavailable');
         };
-        await runtime.getState().submitAction({ kind: 'search' }, 1);
+        await runtime.getState().submitAction({ kind: 'search' }, ROUND_ONE);
         expect(runtime.getState().error).toBe('Connection unavailable');
         backend.deliverSnapshot({ ...relicSnapshot('room-1', 21), phase: 'finished' });
         expect(runtime.getState().error).toBe('Connection unavailable');
     });
 
-    it('keeps the round a plan was made in while its delivery waits and moves to REST', async () => {
+    it('keeps the game and round a plan was made in while its delivery waits and moves to REST', async () => {
         const backend = new RelicRuntimeBackend();
         const runtime = createRuntime(backend);
         await runtime.start();
@@ -407,14 +408,14 @@ describe('RelicHuntersRuntime', () => {
             return await wsAttempt.promise;
         };
 
-        const sending = runtime.getState().submitAction({ kind: 'search' }, 1);
+        const sending = runtime.getState().submitAction({ kind: 'search' }, ROUND_ONE);
         backend.deliverSnapshot({ ...relicSnapshot('room-1', 22), phase: 'planning', round: 2 });
-        expect(runtime.getState().snapshot?.round).toBe(2);
+        expect(runtime.getState().snapshot).toMatchObject({ createdAtEpochMs: 22, round: 2 });
         wsAttempt.resolve(undefined);
         await sending;
 
-        expect(attempted).toMatchObject([{ kind: 'submit-action', round: 1 }]);
-        expect(backend.commands).toMatchObject([{ transport: 'rest', command: { kind: 'submit-action', round: 1 } }]);
+        expect(attempted).toMatchObject([{ kind: 'submit-action', ...ROUND_ONE }]);
+        expect(backend.commands).toMatchObject([{ transport: 'rest', command: { kind: 'submit-action', ...ROUND_ONE } }]);
     });
 
     it('shows a plan refused by the rules as the server\'s answer, not as a lost connection, and sends it once', async () => {
@@ -430,7 +431,7 @@ describe('RelicHuntersRuntime', () => {
             throw new RelicCommandRefusedError('rule-refused', text);
         };
 
-        await runtime.getState().submitAction({ kind: 'search' }, 1);
+        await runtime.getState().submitAction({ kind: 'search' }, ROUND_ONE);
         expect(runtime.getState().error).toBe(text);
         expect(runtime.getState().diagnostics.phase).toBe('ready');
         expect(runtime.getState().diagnostics.commandInFlight).toBeUndefined();
@@ -1478,6 +1479,8 @@ function directoryEntry(groupId: string): GroupDirectoryEntry {
         peerRttMs: null
     };
 }
+
+const ROUND_ONE: RelicPlannedRound = { plannedGameId: 'room-1:20', round: 1 };
 
 function refusedPlan(): Extract<RelicHunterEvent, { readonly kind: 'command-refused'; }> {
     return {

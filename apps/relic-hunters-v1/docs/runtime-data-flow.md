@@ -100,7 +100,8 @@ Relic keys its players by session, so the event names the session that sent the 
 session uses it; the hunter's other sessions are other players and drop it. After a submitted plan it carries the
 recorded action for the round (`action-recorded`), which the page does not render because the locked-plan card
 already shows the plan it submitted; after a command a rule refused it carries the rule's text (`command-refused`),
-which the page shows as the command error. Accepted phase, round or expedition changes expire that refusal;
+which the page shows as the command error. Accepted phase, round or expedition changes expire that refusal. The one exception is
+the refusal of a plan on a page still planning an ended round: it outlives the snapshot of the next round or expedition;
 a later action receipt also clears the displayed refusal while preserving unrelated transport failures.
 Late refusal events cannot restore a stale gameplay error over the finale. The committed provenance captures
 the private recipient audience; a session joining later does not receive historical feedback.
@@ -109,14 +110,16 @@ sends no reply to a command. Rallar's reply channel (`handle.awaitReply`,
 `message.reply`) exists, and the planning companion below is its one Relic user.
 
 ```text
-submit-action (round) -> applyCommand -> outbox snapshot (room) -> outbox hunter event (the hunter's principal in the room)
+submit-action (plannedGameId, round) -> applyCommand -> outbox snapshot (room) -> outbox hunter event (the hunter's principal in the room)
 refused command -> outbox hunter event with the rule's text (the hunter's principal in the room)
 ```
 
-A plan carries the `round` of the snapshot it was made on, taken at the press or at the page's own submit. A wait, a
-resend or the REST fallback never changes it. The rules refuse a plan for any other round, so a plan that arrives late
-cannot land in the next one. A server refuses a plan without a `round` before AppInbox (`400` over REST, a refused
-receipt over WS), and ends one that was already queued when the server was updated.
+A plan carries the game (`plannedGameId`) and the `round` of the snapshot it was made on, taken together at the press or
+at the page's own submit (`toRelicPlannedRound`). A wait, a resend or the REST fallback never changes them. The game is
+the room's `gameId` with the time that game was created, because a reset or a rematch starts another game in the same
+room. The rules refuse a plan for any other game or round, so a plan that arrives late cannot land in the next one. A
+server refuses a plan without either field before AppInbox (`400` over REST, a refused receipt over WS), and ends one
+that was already queued when the server was updated.
 
 ## Expedition Setup Path
 

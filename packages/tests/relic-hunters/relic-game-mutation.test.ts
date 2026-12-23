@@ -1,4 +1,4 @@
-import { createRelicGame, RELIC_PROTOCOL_VERSION } from '@relic-hunters/mod.ts';
+import { createRelicGame, RELIC_PROTOCOL_VERSION, toRelicPlannedRound } from '@relic-hunters/mod.ts';
 import { captureRelicGameCommand } from '@relic-hunters/server/relic-game-mutation-service.ts';
 import { writeAppOutboxInserts } from '@shared-server/rallar-system/app-outbox/app-outbox-insert.ts';
 import {
@@ -350,7 +350,7 @@ describe('Relic authoritative save mutations', () => {
                     protocolVersion: RELIC_PROTOCOL_VERSION,
                     gameId: fixture.ref.groupId,
                     kind: 'submit-action',
-                    round: 1,
+                    ...toRelicPlannedRound(fixture.initial),
                     username: fixture.guest.username,
                     action: { kind: 'move', targetRoomId: 'hallway' }
                 }
@@ -409,7 +409,7 @@ describe('Relic authoritative save mutations', () => {
                     protocolVersion: RELIC_PROTOCOL_VERSION,
                     gameId: fixture.ref.groupId,
                     kind: 'submit-action',
-                    round: 1,
+                    ...toRelicPlannedRound(fixture.initial),
                     username: fixture.owner.username,
                     action: { kind: 'search' }
                 }
@@ -450,5 +450,5 @@ async function createJoinedContinuityFixture() {
         }, null);
         await fixture.storage.sql.begin((transaction) => fixture.service.write(transaction, joined.computed));
     }
-    return Object.assign(fixture, { guest });
+    return Object.assign(fixture, { guest, initial });
 }

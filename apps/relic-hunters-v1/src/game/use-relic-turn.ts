@@ -6,6 +6,7 @@ import {
 } from 'react';
 
 import {
+    toRelicPlannedRound,
     type RelicActionInput,
     type RelicActionKind,
     type RelicEvent,
@@ -157,7 +158,7 @@ function useRelicTurnActions({ game, selection, viewModel, enableAmbient }: Reli
         playActionSound(action.kind);
         enableAmbient();
         // A submission cut off by a disconnection has no answer, and the round clock sends it again.
-        const result = await game.submitAction(action, game.snapshot.round);
+        const result = await game.submitAction(action, toRelicPlannedRound(game.snapshot));
         if (result !== 'interrupted') {
             answeredAtMonotonicMs.current = performance.now();
         }

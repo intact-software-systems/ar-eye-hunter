@@ -7,6 +7,7 @@ import {
     RELIC_EXPEDITION_VISUAL_THEMES,
     RELIC_PROTOCOL_VERSION,
     toPublicRelicSnapshot,
+    toRelicPlannedRound,
     type RelicCommand,
     type RelicExpeditionBlueprint,
     type RelicGameState
@@ -436,7 +437,7 @@ function submitAndContinue(
             kind: 'submit-action',
             gameId: 'room-1',
             username: 'Alice',
-            round: state.round,
+            ...toRelicPlannedRound(state),
             action
         },
         { presentPlayerIds: ['alice'], senderId: 'alice', now: now }

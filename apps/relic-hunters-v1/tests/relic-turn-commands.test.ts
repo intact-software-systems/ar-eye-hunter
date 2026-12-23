@@ -8,6 +8,7 @@ import {
     createRelicGame,
     RELIC_PROTOCOL_VERSION,
     toPublicRelicSnapshot,
+    toRelicPlannedRound,
     type RelicCommand,
     type RelicPublicSnapshot
 } from '@relic-hunters/mod.ts';
@@ -183,7 +184,8 @@ describe('a hunter turn while an earlier command is pending', () => {
         await settle();
         await pass(10 * COMMAND_ECHO_MS);
 
-        expect(sentRounds()).toEqual([1, 1]);
+        const planned = toRelicPlannedRound(planning);
+        expect(backend.commands.map(({ command }) => command)).toMatchObject([planned, planned]);
         expect(runtime.getState()).toMatchObject({ connectionState: 'ready', error: ROUND_REFUSAL });
         await act(async () => backend.deliverSnapshot(roundTwo(planning)));
         await pass(COMMAND_ECHO_MS);
@@ -470,7 +472,7 @@ function expedition(phase: keyof typeof COMMANDS_BEFORE): RelicPublicSnapshot {
     for (const kind of kinds.slice(0, COMMANDS_BEFORE[phase])) {
         const identity = { protocolVersion: RELIC_PROTOCOL_VERSION, gameId: 'room-1', username: 'Alice' } as const;
         const command: RelicCommand = kind === 'submit-action'
-            ? { ...identity, kind, round: 1, action: { kind: 'search' } }
+            ? { ...identity, kind, ...toRelicPlannedRound(state), action: { kind: 'search' } }
             : { ...identity, kind };
         state = requireRelicCommandApplied(
             applyRelicCommand(state, command, { presentPlayerIds: [PLAYER], senderId: PLAYER, now: START })

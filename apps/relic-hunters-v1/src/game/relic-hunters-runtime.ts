@@ -5,6 +5,7 @@ import {
     type RelicCharacterId,
     type RelicCommand,
     type RelicHunterEvent,
+    type RelicPlannedRound,
     type RelicPublicSnapshot,
     type RelicRoundTransitionEvent,
     type RelicServerEvent
@@ -187,8 +188,8 @@ export namespace RelicHuntersRuntime {
         setRematchReady(ready: boolean, characterId: RelicCharacterId): Promise<RelicCommandResult>;
         startRematch(): Promise<RelicCommandResult>;
         setRematchRoundLimit(timeLimitMs: number): Promise<RelicCommandResult>;
-        /** `round` is that of the snapshot the plan was made on, which may be older than the runtime's. */
-        submitAction(action: RelicActionInput, round: number): Promise<RelicCommandResult>;
+        /** `planned` is of the snapshot the plan was made on, which may be older than the runtime's. */
+        submitAction(action: RelicActionInput, planned: RelicPlannedRound): Promise<RelicCommandResult>;
         forceResolveRound(): Promise<RelicCommandResult>;
         pickupRelic(relicId: string): Promise<RelicCommandResult>;
         continueReview(): Promise<RelicCommandResult>;
@@ -330,7 +331,7 @@ export class RelicHuntersRuntime {
             startRematch: () => this.sendRematchCommand({ kind: 'start-rematch' }),
             setRematchRoundLimit: (timeLimitMs) =>
                 this.sendRematchCommand({ kind: 'set-rematch-round-limit', timeLimitMs }),
-            submitAction: (action, round) => this.sendCommand({ kind: 'submit-action', round, action }),
+            submitAction: (action, planned) => this.sendCommand({ kind: 'submit-action', ...planned, action }),
             forceResolveRound: () => this.sendCommand({ kind: 'force-resolve-round' }),
             pickupRelic: (relicId) => this.sendCommand({ kind: 'pickup-relic', relicId }),
             continueReview: () => this.sendCommand({ kind: 'continue-review' }),
