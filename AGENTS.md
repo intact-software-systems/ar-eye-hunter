@@ -155,8 +155,10 @@ limit.
   run before classifying the old refusal as a test failure.
 - Return to draft before pushing a batch of review fixes, then mark ready once
   for the completed revision. Ready-PR pushes still require validation for the
-  new candidate. Rerun failed jobs only after classifying their failure; never
-  claim an older revision, a skipped check, or a draft refusal as passing evidence.
+  new candidate. Rerun failed jobs only after classifying their failure, and
+  an ALM `alm-full` job only once its cause is written down
+  (`publishing-plan-progress`); never claim an older revision, a skipped check,
+  or a draft refusal as passing evidence.
 - Retained production legacy remains a meaningful durable policy decision. It
   requires the focused exception registry and explicit human approval; ordinary
   delivery metadata never substitutes for that decision.

@@ -320,6 +320,7 @@ export class BlackBoxRallarTypedChannels {
                 topicId: message.topicId,
                 transport: message.transport,
                 payload: message.payload,
+                ...(message.raw.ordering === undefined ? {} : { seq: message.raw.ordering.seq }),
                 ...toALMessageTrace(message.raw)
             }
         });

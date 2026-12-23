@@ -553,9 +553,9 @@ after the new one still waits for that timeout.
 under `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/` over `ws`, `rtc` and
 `rtc-with-ws-fallback` and asserts the same logical outcome on every carrier a scenario names. It
 runs its `smoke` scope as the required `alm-smoke` lane of the Release Gate, and its `full` scope on
-the PostgreSQL API in `.github/workflows/alm-conformance-observation.yml`, an observation nothing
-waits for, which starts itself on `main` pushes, on ready pull requests that can change the lane,
-and on dispatch.
+the PostgreSQL API as the required `alm-full` lane, on every pull request that can change the lane.
+`.github/workflows/alm-conformance-observation.yml` runs the `full` scope again on `main` pushes and on
+dispatch, an observation nothing waits for.
 
 ## QoS negotiation
 
@@ -1632,10 +1632,9 @@ The conformance lane (roadmap F1) is the acceptance authority for carrier
 conformance: one scenario catalog run over `ws`, `rtc` and
 `rtc-with-ws-fallback`. Its `smoke` scope is the required `alm-smoke` lane of
 the Release Gate, on the in-memory API. Its `full` scope runs on the PostgreSQL
-API: over `ws` as the Release Gate's `alm-full` lane, which every pull request
-the lane selects waits for (D794), and over `rtc` and `rtc-with-ws-fallback` as
-an observation nothing waits for (D702). Hosted runs are guidance, not
-acceptance (D434); the
+API over all three carriers as the Release Gate's `alm-full` lane, which every
+pull request the lane selects waits for (D794, D1236). Hosted runs are guidance,
+not acceptance (D434); the
 [first hosted campaign targets](./alm-first-hosted-campaign-targets.md) state
 what the first hosted campaign must show (D643).
 
@@ -1657,10 +1656,9 @@ by release.
    **Partial.** Evidenced: one scenario catalog runs over `ws`, `rtc` and
    `rtc-with-ws-fallback` and asserts the same logical outcome on every carrier a scenario names
    (`tests/playwright/rallar-black-box/full-stack-alm-conformance.spec.ts`), and its `smoke`
-   scope is required (D702). Not evidenced: 3 proofs of the carrier matrix are `unproven`, each for a sender that left before it sent
-   (`packages/shared-test/rallar-bb-test/conformance/alm/carrier-matrix/alm-carrier-matrix.ts`),
-   and the `full` scope gates only `ws` (D794); over `rtc` and
-   `rtc-with-ws-fallback` it is an observation (D702).
+   and `full` scopes are required over every carrier (D702, D794, D1236). Not evidenced: 3 proofs of
+   the carrier matrix are `unproven`, each for a sender that left before it sent
+   (`packages/shared-test/rallar-bb-test/conformance/alm/carrier-matrix/alm-carrier-matrix.ts`).
 2. Every live/persisted envelope and control message is bounded, decoded, and
    identity-bound before admitted-state mutation. Pure compute/validate and
    immutable write/send candidates preserve the same decisions across carriers.
