@@ -1,5 +1,8 @@
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 
+/** Starts a `disconnected` event's reason when the page was hidden, frozen or offline for too long. */
+export const SERVER_CLOCK_ENDED_REASON_PREFIX = 'server-clock-ended: ';
+
 /**
  * Why a connection ended: the session's own disconnect, its server clock's lifetime, with the reason that ended it, or
  * the server giving its socket to a later connect of the same session.

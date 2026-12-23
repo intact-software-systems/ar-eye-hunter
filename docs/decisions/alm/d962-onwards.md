@@ -7182,6 +7182,72 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; #1225.
 
+### D1163
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: none. Dropworks has no index of its own; the id was assigned by the coordinating
+  session.
+- Question: what should happen to a drawing a Dropworks guest finished before the host granted its
+  place on the board, when the guest then loses its host? As the coordinating session put the
+  finding: the host answers a guest's hello in the same serial queue as its checkpoint saves; after
+  6.5 s of silence the guest pauses, and a stroke whose reservation is not granted yet is dropped.
+  The card's own wording of the question was not passed on.
+- Options, word for word, in the order shown:
+  - "Keep and resend it (Recommended)": "Own PR, failing test first: a finished drawing is kept from
+    the moment the player lifts the pen, and sent after reconnecting. Changes that existing test, and
+    storage must hold up to 16 waiting drawings instead of one. The host also answers guests while it
+    saves."
+  - "Only answer during saves": "Smaller: the host no longer looks silent while saving, so this case
+    stops. A real disconnect at that moment still loses the drawing."
+  - "Lose it, but tell the player": "Keeps today's rule, with a clear message that the drawing was
+    not saved."
+  - "Not now": "Backlog. The gate keeps failing at random on this test, about 1 run in 8."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Keep and resend it
+  (Recommended)". Worded by the implementing session, not said by the maintainer: a command queue
+  still ends with its connection, so nothing stamped with an earlier join enters a later one; what
+  is sent after a reconnect is the kept drawing, under the new join. A drawing is refused only
+  when the board has no place for it: the player is told and it is not sent again. After any other
+  failure it stays kept, no later drawing or Undo of its player overtakes it, and the player's Ready
+  waits for it. A drawing still under the pen is not kept. While the host saves, it answers a joined
+  guest only from the round it last published.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `apps/dropworks/src/multiplayer/`;
+  `packages/tests/dropworks/multiplayer/workshop-kept-strokes.test.ts`, and
+  `workshop-kept-order.test.ts` and `workshop-host-answers.test.ts` beside it. The test it changes,
+  "admits up to sixteen local gestures and sends none of the queued ones after a disconnect", came
+  from #1103, whose JavaScript form gave its reason: "no queued reservation, finish or release may
+  enter a later connection".
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it.
+
+### D1168
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1163 (the lost drawing whose test runs showed the slow saves).
+- Question, as the coordinating session relayed it: "How should Dropworks send its own small control
+  messages (a guest's regular "I'm here", a player's commands, the host's round state)?", with the
+  figures below.
+- Options, word for word, in the order shown:
+  - "All without confirmation (Recommended)": "About 3 lines in Dropworks plus tests. A lost message
+    shows as a delay of up to about 1.5 seconds instead of being retried by the platform."
+  - "Only "I'm here"": "Commands and round state stay confirmed. Little gain."
+  - "Change nothing": "Saves stay slow, and the gate keeps failing now and then on this test."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "All without
+  confirmation (Recommended)". Worded by the implementing session, not said by the maintainer: a
+  guest's hello goes to the host alone, the one seat that answers it. Added by the implementing
+  session on the coordinating session's request, not ruled: a save, a read-back, or a reconnect's
+  reads that the room has not answered after 15 s have failed, so nothing waits behind them for good.
+- Figures: four players draw one shape each, 4 cores, in-memory API, 3 runs and 24 saves per option.
+  Today: median save 0.52 s, slowest 1.29 s, boards agree after 4.8 to 7.1 s. Only the hello: 0.45 s,
+  1.01 s, 5.1 to 6.2 s. All: 0.13 s, 0.37 s, 2.8 to 2.9 s. The API's one thread was full in the first
+  case: about 8 durable, receipted messages a second at over 100 SQL statements each.
+- Code and tests: `apps/dropworks/src/multiplayer/workshop-transport.ts`, `guest/workshop-guest.ts`;
+  `packages/tests/dropworks/multiplayer/workshop-lost-messages.test.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it.
+
 ### D1135
 
 - Date: 2026-12-21
@@ -7725,6 +7791,64 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
 
+### D1158
+
+- Date: 2026-12-22
+- Status: In force
+- Question: as the coordinating session put it on a question card: "If a player duplicates their AR
+  Eye Hunter tab, the new tab takes over the connection. The old tab keeps showing its arena, score
+  and Quick Join as if nothing happened, with no notice at the top. In a browser run, New Arena in
+  the old tab then made no arena; the only hint was an error further down the panel. Reloading the
+  old tab reconnects it and cuts off the other one. Only one tab being live is a limit you already
+  accepted. The gap is that the app does not say so: by reading, it never updates its connection
+  state after a disconnect. The run used a script to stand in for the browser's Duplicate command.
+  Should this be fixed now?"
+- Options, word for word, in the order shown:
+  - "Own small PR now (Recommended)": "A new session, test first: the app notices it was
+    disconnected and says so, with a way to reconnect in that tab. Game code only, no platform
+    change expected. Cost not measured."
+  - "After the current PRs": "Goes in the backlog with the evidence. Nothing is lost by waiting
+    except that players see the silent state until then."
+  - "Leave it": "No change. The limits page tells developers that only one tab is live; the game
+    shows players nothing."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Own small PR now
+  (Recommended)".
+- Second question, the same day, after a run in a windowed browser showed that a hidden page loses its
+  connection for another reason than a takeover: "How should AR Eye Hunter recover when a player
+  switches to another browser tab and comes back?
+
+  In a real Chrome run on today's main, with only one tab playing, switching away for 10 seconds and
+  returning lost the arena with no message. The platform ends a page's connection as soon as the page
+  is hidden, on purpose. By reading, Dropworks and Grumpy Town already recover by themselves; AR Eye
+  Hunter does not re-enter its room.
+
+  It also changes the duplicate-tab case: the old tab is hidden, so it loses its connection for this
+  reason, and only the tab being looked at is normally connected. The separate "another tab took over"
+  ending appears only when both tabs are visible, such as in two windows."
+- Options, word for word, in the order shown:
+  - "Rejoin automatically (Recommended)": "Looking at the tab again reconnects and re-enters the same
+    room, as the other two games do. The notice with a Reconnect button is kept for a real takeover
+    between two visible tabs, or when rejoining fails. The two-window case must be shown not to pass
+    the connection back and forth."
+  - "Always a button": "What the session is building now: every return shows a notice and the player
+    presses Reconnect once, even with one tab. Never takes a connection without a click."
+  - "Notice only for duplicates": "Only the original case is fixed; a single-tab player still loses
+    the arena silently after switching away."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Rejoin automatically
+  (Recommended)".
+- The way back is a public part of shared-web rather than game code. The coordinating session chose
+  that place for it the same day and relayed a further ruling of the maintainer, D1165, which makes
+  it the way back the platform offers.
+- Reason, as the chosen options give it: the options' own texts above.
+- Code and tests: `packages/shared-web/browser/connection/server-clock/rejoin-after-suspension.ts`,
+  `packages/tests/shared-web/connection/rejoin-after-suspension.test.ts`,
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-connection-session-lifecycle.ts`,
+  `apps/ar-eye-hunter-v1/src/arena-ui/arena-disconnection-notice.tsx`,
+  `packages/tests/ar-eye-hunter-v1/arena-disconnection.test.ts`,
+  `tests/playwright/ar-eye-hunter/disconnected-tab.spec.ts`.
+- Source: the maintainer's answers of 2026-12-22 to two question cards of the coordinating session,
+  relayed by it.
+
 ### D1160
 
 - Date: 2026-12-22
@@ -7926,73 +8050,7 @@ Card G, a dead tab's message, asked on its own after the six:
   part (Recommended)". The entry stands under "Carriers" on the limits page. It names the shared part
   as the standard way back once #1246 is on `main`.
 - Reason, as the chosen option gives it: the option's own text above.
-- Code and tests: none here; the part is planned for #1246 and was not in its pushed commits when this was
-  written. The run's scripts are not kept.
+- Code and tests: none here; the part is `startRejoinAfterSuspension` of #1246 (D1158). The run's
+  scripts are not kept.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
-
-### D1163
-
-- Date: 2026-12-22
-- Status: In force
-- Other entries: none. Dropworks has no index of its own; the id was assigned by the coordinating
-  session.
-- Question: what should happen to a drawing a Dropworks guest finished before the host granted its
-  place on the board, when the guest then loses its host? As the coordinating session put the
-  finding: the host answers a guest's hello in the same serial queue as its checkpoint saves; after
-  6.5 s of silence the guest pauses, and a stroke whose reservation is not granted yet is dropped.
-  The card's own wording of the question was not passed on.
-- Options, word for word, in the order shown:
-  - "Keep and resend it (Recommended)": "Own PR, failing test first: a finished drawing is kept from
-    the moment the player lifts the pen, and sent after reconnecting. Changes that existing test, and
-    storage must hold up to 16 waiting drawings instead of one. The host also answers guests while it
-    saves."
-  - "Only answer during saves": "Smaller: the host no longer looks silent while saving, so this case
-    stops. A real disconnect at that moment still loses the drawing."
-  - "Lose it, but tell the player": "Keeps today's rule, with a clear message that the drawing was
-    not saved."
-  - "Not now": "Backlog. The gate keeps failing at random on this test, about 1 run in 8."
-- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Keep and resend it
-  (Recommended)". Worded by the implementing session, not said by the maintainer: a command queue
-  still ends with its connection, so nothing stamped with an earlier join enters a later one; what
-  is sent after a reconnect is the kept drawing, under the new join. A drawing is refused only
-  when the board has no place for it: the player is told and it is not sent again. After any other
-  failure it stays kept, no later drawing or Undo of its player overtakes it, and the player's Ready
-  waits for it. A drawing still under the pen is not kept. While the host saves, it answers a joined
-  guest only from the round it last published.
-- Reason, as the chosen option gives it: the option's own text above.
-- Code and tests: `apps/dropworks/src/multiplayer/`;
-  `packages/tests/dropworks/multiplayer/workshop-kept-strokes.test.ts`, and
-  `workshop-kept-order.test.ts` and `workshop-host-answers.test.ts` beside it. The test it changes,
-  "admits up to sixteen local gestures and sends none of the queued ones after a disconnect", came
-  from #1103, whose JavaScript form gave its reason: "no queued reservation, finish or release may
-  enter a later connection".
-- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
-  relayed by it.
-
-### D1168
-
-- Date: 2026-12-22
-- Status: In force
-- Other entries: D1163 (the lost drawing whose test runs showed the slow saves).
-- Question, as the coordinating session relayed it: "How should Dropworks send its own small control
-  messages (a guest's regular "I'm here", a player's commands, the host's round state)?", with the
-  figures below.
-- Options, word for word, in the order shown:
-  - "All without confirmation (Recommended)": "About 3 lines in Dropworks plus tests. A lost message
-    shows as a delay of up to about 1.5 seconds instead of being retried by the platform."
-  - "Only "I'm here"": "Commands and round state stay confirmed. Little gain."
-  - "Change nothing": "Saves stay slow, and the gate keeps failing now and then on this test."
-- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "All without
-  confirmation (Recommended)". Worded by the implementing session, not said by the maintainer: a
-  guest's hello goes to the host alone, the one seat that answers it. Added by the implementing
-  session on the coordinating session's request, not ruled: a save, a read-back, or a reconnect's
-  reads that the room has not answered after 15 s have failed, so nothing waits behind them for good.
-- Figures: four players draw one shape each, 4 cores, in-memory API, 3 runs and 24 saves per option.
-  Today: median save 0.52 s, slowest 1.29 s, boards agree after 4.8 to 7.1 s. Only the hello: 0.45 s,
-  1.01 s, 5.1 to 6.2 s. All: 0.13 s, 0.37 s, 2.8 to 2.9 s. The API's one thread was full in the first
-  case: about 8 durable, receipted messages a second at over 100 SQL statements each.
-- Code and tests: `apps/dropworks/src/multiplayer/workshop-transport.ts`, `guest/workshop-guest.ts`;
-  `packages/tests/dropworks/multiplayer/workshop-lost-messages.test.ts`.
-- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
-  relayed by it.
