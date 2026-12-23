@@ -8673,7 +8673,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1160
 
 - Date: 2026-12-22
-- Status: In force; card A corrected on one point by D1220
+- Status: In force; amended by D1220
 - Other entries: D1157 (which entries need a ruling), D1120, D1126, D1129.
 - Question: eight question cards of the coordinating session, each quoted word for word below, on the
   limits page's entries that can lose, repeat or hold back a 1.0 message.
