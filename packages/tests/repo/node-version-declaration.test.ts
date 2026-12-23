@@ -1,34 +1,50 @@
+import { load } from 'js-yaml';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 interface RootPackage {
-    readonly engines: { readonly node: string; };
+    readonly engines?: Readonly<Record<string, string>>;
+}
+
+interface AutomationStep {
+    readonly uses?: string;
+    readonly with?: Readonly<Record<string, unknown>>;
+}
+
+interface AutomationStepOwner {
+    readonly steps?: readonly AutomationStep[];
+}
+
+interface AutomationDocument {
+    readonly jobs?: Readonly<Record<string, AutomationStepOwner>>;
+    readonly runs?: AutomationStepOwner;
 }
 
 const repoRoot = path.resolve(__dirname, '../../..');
 const githubAutomationRoot = '.github';
-const nodeVersionPin = /^\s*node-version:\s*(.+?)\s*$/gmu;
 
 async function readDeclaredNodeMajor(): Promise<string> {
     return (await readFile(path.join(repoRoot, '.nvmrc'), 'utf8')).trim();
 }
 
-async function readNodeVersionPins(): Promise<string[]> {
+async function readNodeInstalls(): Promise<string[]> {
     const entries = await readdir(path.join(repoRoot, githubAutomationRoot), { recursive: true });
-    const pins: string[] = [];
+    const installs: string[] = [];
 
     for (const entry of entries.filter((name) => /\.ya?ml$/u.test(name)).sort()) {
         const relativePath = path.join(githubAutomationRoot, entry);
-        const source = await readFile(path.join(repoRoot, relativePath), 'utf8');
+        const document = load(await readFile(path.join(repoRoot, relativePath), 'utf8')) as AutomationDocument;
+        const stepOwners = [...Object.values(document.jobs ?? {}), document.runs ?? {}];
 
-        for (const match of source.matchAll(nodeVersionPin)) {
-            const line = source.slice(0, match.index).split('\n').length;
-            pins.push(`${relativePath}:${line} installs Node ${match[1]}`);
+        for (const step of stepOwners.flatMap((owner) => owner.steps ?? [])) {
+            if (step.uses?.startsWith('actions/setup-node@')) {
+                installs.push(`${relativePath} installs Node ${String(step.with?.['node-version'])}`);
+            }
         }
     }
 
-    return pins;
+    return installs;
 }
 
 describe('Node version declaration', () => {
@@ -41,16 +57,17 @@ describe('Node version declaration', () => {
             await readFile(path.join(repoRoot, 'package.json'), 'utf8')
         ) as RootPackage;
 
-        expect(rootPackage.engines.node).toBe(`>=${await readDeclaredNodeMajor()}`);
+        expect(rootPackage.engines).toEqual({ node: `>=${await readDeclaredNodeMajor()}` });
     });
 
-    // A workflow step reads its version from its own text, not from the checkout: a pull request's
-    // gate runs the base branch's workflow against the head commit, which may predate `.nvmrc`.
-    it('installs the declared major in every workflow and action', async () => {
+    // A step states its version in its own text instead of reading `.nvmrc`: a pull request's gate
+    // takes its workflow from the merge with the base branch but checks out the head commit, which
+    // may predate `.nvmrc`.
+    it('installs the declared major in every step that sets up Node', async () => {
         const declaredMajor = await readDeclaredNodeMajor();
-        const pins = await readNodeVersionPins();
+        const installs = await readNodeInstalls();
 
-        expect(pins.length).toBeGreaterThan(0);
-        expect(pins.filter((pin) => !pin.endsWith(` installs Node ${declaredMajor}`))).toEqual([]);
+        expect(installs.length).toBeGreaterThan(0);
+        expect(installs.filter((install) => !install.endsWith(` installs Node ${declaredMajor}`))).toEqual([]);
     });
 });

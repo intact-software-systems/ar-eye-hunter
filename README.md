@@ -16,10 +16,10 @@ People changing the repository start at [AGENTS.md](AGENTS.md).
 
 ## Prerequisites
 
-- Node 26 or later for everything npm runs: installs, builds, type checks, Vitest and Playwright.
-  `.nvmrc` names the major (`nvm use`, `fnm use`), the root `package.json` `engines` field repeats it
-  for npm, and every workflow installs the same major. Below Node 26 there is no native `Temporal`,
-  and each unit test that calls `vi.useFakeTimers()` fails with `Cannot redefine property: Now`.
+- Node 26 or later for npm, Vitest and the other Node tooling. `.nvmrc` names the major (`nvm use`,
+  `fnm use`), the root `package.json` `engines` field repeats it for npm, and every workflow step that
+  sets up Node installs it. Below Node 26 there is no native `Temporal`, and each unit test that calls
+  `vi.useFakeTimers()` fails with `Cannot redefine property: Now`.
 - Bun for the server apps and their tests. Bun does not read the Node version.
 
 ## Common Commands

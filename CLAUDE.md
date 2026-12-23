@@ -103,7 +103,7 @@ This monorepo runs **two runtimes** and you must know which one owns the file yo
   `apps/relic-hunters-v1`, `apps/rallar-black-box`, `apps/rallar-black-box-headless`). Vite + React;
   tested with Vitest and Playwright.
   Needs Node 26 or later: `.nvmrc` names the major, the root `package.json` `engines` field and every
-  workflow's `node-version` repeat it, and `packages/tests/repo/node-version-declaration.test.ts` fails
+  workflow step that sets up Node repeat it, and `packages/tests/repo/node-version-declaration.test.ts` fails
   when they disagree. Below 26 there is no native `Temporal` and tests that call `vi.useFakeTimers()`
   fail with `Cannot redefine property: Now`; check `node -v` before reading such a failure as a bug.
 - **Bun** — `apps/api-v1`, `apps/rallar-black-box-control-server`, `apps/relic-hunter-server-v1`,

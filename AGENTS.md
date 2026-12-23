@@ -251,9 +251,9 @@ limit.
 
 - Use `rallar-testing` to select affected checks and `adaptive-plan-execution`
   for working-plan and proportional-validation judgment.
-- npm, Vitest and Playwright need the Node major in `.nvmrc` or later. Check `node -v` first: below
-  it, tests that call `vi.useFakeTimers()` fail with `Cannot redefine property: Now`. Bun apps do not
-  read it.
+- npm and Vitest need the Node major in `.nvmrc` or later. Check `node -v`
+  first: below that major, tests that call `vi.useFakeTimers()` fail with
+  `Cannot redefine property: Now`. Bun does not read the Node version.
 - Run focused tests for the touched package or app before broader suites.
 - When adding or changing REST API behavior, add or adjust Rallar black-box
   recipes/tests in `packages/shared-test/black-box-runner` as part of the same
