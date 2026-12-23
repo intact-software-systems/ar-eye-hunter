@@ -297,8 +297,7 @@ describe('room group-state workflows', () => {
             groupId: 'group-1',
             principalId: 'principal-1',
             sessionId: 'session-1',
-            generationId: 'generation-1',
-            onPresenceEnded: () => {}
+            generationId: 'generation-1'
         });
 
         expect(fetchCalls.map(({ url, requestId, method, body }) => ({ url, requestId, method, body }))).toEqual([
@@ -337,7 +336,6 @@ describe('room group-state workflows', () => {
             principalId: 'principal-1',
             sessionId: 'session-1',
             generationId: 'generation-1',
-            onPresenceEnded: () => {},
             policies: { command: { maxAttempts: 2 } }
         });
 

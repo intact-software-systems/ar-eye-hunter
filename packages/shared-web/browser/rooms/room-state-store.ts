@@ -56,13 +56,14 @@ export interface RallarRoomStateStorePort {
     departRoom(room: GroupRef): boolean;
     departEveryRoom(): boolean;
     /**
-     * The server refused the page the room or its presence there. The room is not current again before the page enters or
+     * The server refused the page the room or its presence there, or no longer lists it as a member. The room is not current again before the page enters or
      * returns to it, or a snapshot lists a later presence. True when it was the selected one.
      */
     refuseReturn(room: GroupRef): boolean;
     /**
-     * The page ended its own presence in the room, which it may still have to leave: it is not on its way back there.
-     * The room is current for as long as the snapshot lists the ended presence.
+     * The page asks to leave the room, which can end its presence and still keep it a member. The room is then current
+     * only for as long as the snapshot lists that presence. It stays entered until the leave succeeds, so the page still
+     * returns to it on its next socket.
      */
     withdrawPresence(room: string | GroupRef): void;
     /** Drops what is recorded of a refused or withdrawn presence once a snapshot lists a later one. */
@@ -89,7 +90,7 @@ export interface RallarRoomStateRuntimePort {
     resolveOperationScope(scope?: StateScope): StateScope | undefined;
 }
 
-/** A room this page is still to be in but is not on its way back to, until it enters it, returns to it or is seen there. */
+/** Why a room is not named although the page may still be a member: no return to it is to be assumed. */
 interface RoomAbsence {
     readonly session: string;
     readonly room: GroupRef;
@@ -293,7 +294,8 @@ export class RoomStateStore implements RallarRoomStateStorePort {
 
     withdrawPresence(room: string | GroupRef): void {
         const withdrawn = this.resolveRoomRef(room);
-        if (withdrawn) {
+        const session = this.input.readSession();
+        if (withdrawn && session && !this.findAbsence(withdrawn, session)) {
             this.recordAbsence(withdrawn, 'withdrawn');
         }
     }
@@ -375,6 +377,7 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         }
         const departed = this.resolveRoomRef(room);
         if (departed) {
+            this.clearAbsence(departed);
             this.entered.leave(departed);
         }
         this.input.runtime.clearCurrentRoomIfMatches(room, clearCurrent);

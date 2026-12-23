@@ -152,7 +152,6 @@ function toLeaveStateGroupInput(
         scope: target.scope,
         authSession: session,
         assertCurrent: fence.assertCurrent,
-        onPresenceEnded: () => input.stateStore.withdrawPresence(target.roomRef ?? target.roomId),
         policies: toRallarWorkflowPolicies<StateGroupWorkflowValue>(operationOptions)
     };
 }
@@ -164,6 +163,8 @@ async function departRoom(
     fence: RoomSessionFence
 ): Promise<GroupSnapshot | undefined> {
     const { input, context, target, leaveOptions } = departure;
+    // Before the request: its answer can be lost, or the membership kept, although the presence ended.
+    input.stateStore.withdrawPresence(target.roomRef ?? target.roomId);
     const snapshot = await leaveStateGroup(leave);
     fence.assertCurrent();
     input.stateStore.clearCurrentRoomIfMatches(target.roomRef ?? target.roomId, leaveOptions.clearCurrent ?? true);

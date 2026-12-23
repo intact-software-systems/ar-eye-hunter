@@ -544,8 +544,8 @@ failing (`retrying`) the room stays named. It is no longer named as soon as the 
 player left or was removed, that the room is archived or deleted, that the server refused the return
 (a 403 or 404: `ended` for the room itself, `failed` for the presence write), or that the session
 signed out. `rooms.current()` is then empty, or, unless the refused room is still to be returned to,
-another room this page is present in. The same holds, once a snapshot shows it, for a leave that ended
-this page's presence but not the membership. After `failed` the room is named again once a later return
+another room this page is present in. It is also empty once a snapshot
+shows that a leave which failed did end this page's presence. After `failed` the room is named again once a later return
 succeeds or the player enters it again. A return that `failed` for another reason, such as a reply the
 page could not read, leaves the room named. A page that hears nothing of the room for 60 s drops its snapshot, and
 `rooms.current()` is then empty too; `rooms.onChange` reports that only with the next change.

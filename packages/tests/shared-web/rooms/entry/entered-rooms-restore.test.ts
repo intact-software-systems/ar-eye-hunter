@@ -345,6 +345,36 @@ describe('the rooms a page returns to when its socket is replaced', { timeout: 2
         expect(server.isMember('a')).toBe(false);
     });
 
+    it('names no room once it withdrew its presence, though the answer to that was lost', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        server.loseDisconnectAnswers();
+        await expect(page.rooms.leave({ timeoutMs: 1_000 })).rejects.toThrow();
+        expect([server.isMember('a'), server.isPresent('a')]).toEqual([true, false]);
+
+        await publishRoomSnapshots([server.snapshot('a')]);
+
+        expect(page.rooms.current()).toBeUndefined();
+    });
+
+    it('keeps a room that refused the page unnamed when the page then fails to leave it', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        const listed = server.snapshot('a');
+        const statuses: string[] = [];
+        onTestFinished(page.rooms.onPresenceRestore((event) => void statuses.push(event.status)));
+        server.refusePresence('a', true);
+        server.dropSocket();
+        seedRoomSnapshots([listed]);
+        server.reopenSocket();
+        await vi.waitFor(() => expect(statuses).toEqual(['failed']));
+        server.refuseDeparture('a', true);
+
+        await expect(page.rooms.leave()).rejects.toThrow();
+
+        expect(page.rooms.current()).toBeUndefined();
+    });
+
     it('names the other room it is in at once when the server refuses the selected one', async () => {
         const page = await openPage(server);
         await page.rooms.join('b', { scope });
@@ -714,6 +744,7 @@ class RoomServer {
     private readonly refusingPresence = new Set<string>();
     private readonly garbled = new Set<string>();
     private keeping: string | undefined;
+    private losingDisconnectAnswers = false;
     private readonly lagging = new Map<string, number | undefined>();
     private readonly held = new Map<string, Promise<void>>();
     private requests: string[] = [];
@@ -741,6 +772,10 @@ class RoomServer {
         else {
             this.refusingPresence.delete(room);
         }
+    }
+
+    loseDisconnectAnswers(): void {
+        this.losingDisconnectAnswers = true;
     }
 
     /** The room lets the session's presence go but keeps the member, as with its last owner. */
@@ -842,6 +877,9 @@ class RoomServer {
         const room = this.rooms.get(id) ?? { snapshot: withPresence(createRoomSnapshot(id, ['other', 'session-1']), undefined), member: false };
         const next = answerRoom(room, url, method, init);
         this.rooms.set(id, next);
+        if (this.losingDisconnectAnswers && url.includes('/disconnect/')) {
+            throw new TypeError('Failed to fetch');
+        }
         if (method !== 'GET' && this.lagging.has(id)) {
             this.fail(id, this.lagging.get(id));
             return toResponse(room.snapshot, room.snapshot);
