@@ -4310,9 +4310,10 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   After `ended` another room the page is present in may be named. Any other `failed` return is no refusal, and the room
   stays named.
 - A leave that fails can still have ended the page's presence: the server keeps its last owner a member, or the answer was
-  lost. No return is assumed then: the page names the room only until a snapshot shows the presence gone, as before this
-  change, and names it again if its next socket or its presence policy brings it back. Without this rule Relic Hunters entered the room again from its link in 0
-  of 3 runs of `full-stack-continuity.spec.ts`; with it 3 of 3, as on `main`.
+  lost. No return is assumed then, as before this change: the page names the room only until a snapshot shows the presence
+  gone, whatever ended it, and names it again if its next socket or its presence policy brings it back. Without this rule
+  Relic Hunters entered the room again from its link in 0 of 3 runs of `full-stack-continuity.spec.ts`; with it 3 of 3, as
+  on `main`.
 - Limit: a page that hears nothing of the room for 60 s drops its snapshot, and then names no room
   (`BROWSER_STATE_CACHE_TTL_MS`). `rooms.onChange` reports that only with the next change.
 - Result in AR Eye Hunter: the match started over in none of 7 runs where the socket came back into the

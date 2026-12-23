@@ -56,8 +56,9 @@ export interface RallarRoomStateStorePort {
     departRoom(room: GroupRef): boolean;
     departEveryRoom(): boolean;
     /**
-     * The server refused the page the room or its presence there, or no longer lists it as a member. The room is not current again before the page enters or
-     * returns to it, or a snapshot lists a later presence. True when it was the selected one.
+     * The server refused the page the room or its presence there, or no longer lists it as a member. The room is not
+     * current again before the page enters or returns to it, or a snapshot lists a later presence. True when it was the
+     * selected one.
      */
     refuseReturn(room: GroupRef): boolean;
     /**
