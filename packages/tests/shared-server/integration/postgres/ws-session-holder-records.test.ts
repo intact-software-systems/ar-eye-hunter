@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
+import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
+import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import { createPSqlNewerWsConnectionReader } from '@shared-server/rallar-system/client-state/connection-holder/postgres/create-p-sql-newer-ws-connection-reader.ts';
 import type { WsSessionHolderReader } from '@shared-server/rallar-system/client-state/connection-holder/ws-session-holder-reader.ts';
+import { toAuthenticatedClientMutationContextId } from '@shared-server/rallar-system/client-state/inbox/authenticated-client-mutation-ingress.ts';
 import { toAuthorisedWsClientConnection } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
+import type { ClientTransport } from '@shared/api/client-types.ts';
 
 import { createApiV1WsSessionHolderReader } from '../../../../../apps/api-v1/src/composition/create-api-v1-ws-connection-holder-leases.ts';
 import {
@@ -18,11 +22,26 @@ import {
     writeSocketConnectTicket,
     type HeldSocket
 } from './test-support/lost-ws-connection-holder-sockets.ts';
+import { unwrapAppInboxResult } from './test-support/postgres-group-app-inbox-mutation.ts';
 import { readPostgresHeldGenerations } from './test-support/read-postgres-held-generations.ts';
 
 const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.skip;
 
 type HolderCluster = LostHolderCluster<'a' | 'b' | 'c'>;
+
+const HTTP_GENERATION_ID = 'http-generation';
+
+/** What the caller of an HTTP connect says of its own connection. */
+interface HttpConnect {
+    readonly authSession: IssuedAuthSession;
+    readonly transport: ClientTransport | undefined;
+    readonly connectionId: string | undefined;
+}
+
+interface HttpConnectNaming extends Pick<HttpConnect, 'transport' | 'connectionId'> {
+    readonly named: string;
+    readonly isTakenForSocket: boolean;
+}
 
 describe('The holder records of one session that moves between instances, on PostgreSQL', () => {
     postgresIt('keeps a superseded generation\'s record until that generation\'s own disconnect', async () => {
@@ -141,7 +160,7 @@ describe('The newer connections of the sessions a process holds, on PostgreSQL',
         });
     }, 60_000);
 
-    postgresIt('takes the newest row of the session\'s scopes, and none an HTTP connect wrote', async () => {
+    postgresIt('takes the newest row of the session\'s scopes', async () => {
         await withHolderCluster(async (cluster) => {
             const { a, b } = cluster.instances;
             const reader = createPSqlNewerWsConnectionReader(cluster.setupSql);
@@ -154,15 +173,28 @@ describe('The newer connections of the sessions a process holds, on PostgreSQL',
             const held = [{ sessionId, generationVersion: older.ticketGenerationVersion }];
             expect(await reader.readNewerConnections(held))
                 .toEqual([{ sessionId, generationVersion: newer.ticketGenerationVersion, isCountedOpen: true }]);
+        });
+    }, 60_000);
 
-            // As an HTTP connect stores a caller that names no connection.
-            await cluster.setupSql`
-                update runtime_state_store
-                set store_value = (store_value::jsonb || '{"transport":"unknown","connectionId":null}')::text
-                where store_namespace = 'client-state:sessions' and store_key like ${`%:session=${sessionId}`}
-                  and store_value::jsonb ->> 'generationId' = ${newer.generationId}
-            `;
-            expect(await reader.readNewerConnections(held)).toEqual([]);
+    postgresIt.each<HttpConnectNaming>([
+        { named: 'neither transport nor connection id', transport: undefined, connectionId: undefined, isTakenForSocket: false },
+        { named: 'ws and another connection id', transport: 'ws', connectionId: 'caller-connection', isTakenForSocket: false },
+        { named: 'its generation, not the transport', transport: undefined, connectionId: HTTP_GENERATION_ID, isTakenForSocket: false },
+        // Only the caller's own values tell the two connects apart, and these are what a WebSocket connect stores.
+        { named: 'ws and its generation', transport: 'ws', connectionId: HTTP_GENERATION_ID, isTakenForSocket: true }
+    ])('takes an HTTP connect that names $named for a newer socket: $isTakenForSocket', async ({ transport, connectionId, isTakenForSocket }) => {
+        await withHolderCluster(async (cluster) => {
+            const { a } = cluster.instances;
+            const reader = createPSqlNewerWsConnectionReader(cluster.setupSql);
+            const older = toHeldSocket(cluster, 'player');
+            const { sessionId } = older.authSession;
+            await connect(cluster, a, older);
+
+            const generationVersion = await connectOverHttp(cluster, a, { authSession: older.authSession, transport, connectionId });
+
+            expect(generationVersion).toBeGreaterThan(older.ticketGenerationVersion);
+            expect(await reader.readNewerConnections([{ sessionId, generationVersion: older.ticketGenerationVersion }]))
+                .toEqual(isTakenForSocket ? [{ sessionId, generationVersion, isCountedOpen: true }] : []);
         });
     }, 60_000);
 });
@@ -183,6 +215,44 @@ async function withHolderCluster(test: (cluster: HolderCluster) => Promise<void>
 async function connect(run: LostHolderRun, instance: LostHolderInstance, socket: HeldSocket): Promise<string | undefined> {
     const result = await instance.runtime.runUntilCompletion(await writeSocketConnectTicket(run, instance, socket));
     return result.right?.status;
+}
+
+/** An HTTP connect of the login's session, as the API's route enqueues it; answers the version the session's row then has. */
+async function connectOverHttp(
+    { scope, requestIdFor }: LostHolderRun,
+    { runtime }: LostHolderInstance,
+    { authSession, transport, connectionId }: HttpConnect
+): Promise<number | undefined> {
+    const { clientId, sessionId, expiresAtEpochMs } = authSession;
+    const requestId = requestIdFor('http-connect');
+    const written = unwrapAppInboxResult(
+        await runtime.runUntilCompletion(async () =>
+            await runtime.client.writeAuthenticatedEntryUntilCompletion({
+                traceId: 'trace-ws-session-holder-records',
+                type: AppInboxType.CLIENT_SESSION_CONNECT,
+                topicId: AppInboxType.CLIENT_SESSION_CONNECT,
+                resourceId: requestId,
+                contextId: toAuthenticatedClientMutationContextId({ scope, principalId: clientId, callerClientId: clientId, callerSessionId: sessionId }),
+                senderId: clientId,
+                data: {
+                    scope,
+                    principalId: clientId,
+                    clientInstanceId: 'browser',
+                    sessionId,
+                    request: {
+                        generationId: HTTP_GENERATION_ID,
+                        ...(transport === undefined ? {} : { transport }),
+                        ...(connectionId === undefined ? {} : { connectionId }),
+                        expiresAtEpochMs,
+                        actorPrincipalId: clientId,
+                        actorSessionId: sessionId,
+                        requestId
+                    }
+                }
+            }, authSession)
+        )
+    );
+    return written.result.snapshot.activeSessions.find((session) => session.generationId === HTTP_GENERATION_ID)?.generationVersion;
 }
 
 /** The close of the socket itself, as its own process enqueues it. */
