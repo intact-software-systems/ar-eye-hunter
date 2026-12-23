@@ -310,6 +310,7 @@ describe('ALWorkLoop', () => {
             releaseDurationMs: PHASE_RELEASE_MS,
             queueWaitMs: PHASE_QUEUE_WAIT_MS,
             lostClaimCount: 0,
+            lapseReleasedCount: 0,
             startedAtMs: runLoopStartedAtMs,
             end: 'drained'
         }]);
@@ -360,6 +361,7 @@ describe('ALWorkLoop', () => {
             releaseDurationMs: PHASE_RELEASE_MS,
             queueWaitMs: 0,
             lostClaimCount: 0,
+            lapseReleasedCount: 0,
             startedAtMs: PHASE_BATCH_START_MS,
             end: 'drained'
         }]);

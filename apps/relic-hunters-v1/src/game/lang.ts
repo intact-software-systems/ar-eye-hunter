@@ -13,6 +13,7 @@ export interface UIStrings {
     readonly phaseFinished: string;
     readonly phaseConnected: string;
     readonly phaseConnecting: string;
+    readonly phaseRejoining: string;
     readonly phaseSignedOut: string;
     readonly phaseBannerPlanning: string;
     readonly submitButton: string;
@@ -46,6 +47,7 @@ export const UI: Record<Lang, UIStrings> = {
         phaseFinished: 'Expedition complete',
         phaseConnected: 'Choose a room',
         phaseConnecting: 'Opening the gate',
+        phaseRejoining: 'Returning to your expedition',
         phaseSignedOut: 'Sign in',
         phaseBannerPlanning: '⚔  The Hunt Begins!',
         submitButton: 'Submit Plan',
@@ -77,6 +79,7 @@ export const UI: Record<Lang, UIStrings> = {
         phaseFinished: 'Ekspedisjonen er over',
         phaseConnected: 'Velg et rom',
         phaseConnecting: 'Åpner porten',
+        phaseRejoining: 'Går tilbake til ekspedisjonen',
         phaseSignedOut: 'Logg inn',
         phaseBannerPlanning: '⚔  Jakten begynner!',
         submitButton: 'Send plan',
@@ -126,6 +129,8 @@ export function phaseLabel(value: string, lang: Lang): string {
             return u.phaseConnected;
         case 'connecting':
             return u.phaseConnecting;
+        case 'rejoining':
+            return u.phaseRejoining;
         case 'signed-out':
             return u.phaseSignedOut;
         case 'authenticating':
