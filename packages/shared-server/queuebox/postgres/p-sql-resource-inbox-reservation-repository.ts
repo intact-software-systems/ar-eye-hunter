@@ -42,7 +42,9 @@ import {
 import { requeueObservedResourceInboxDeliveryFailure } from './requeue-observed-resource-inbox-delivery-failure.ts';
 import {
     resolveResourceInboxDueWorkPosition,
-    resolveResourceInboxWorkPosition
+    resolveResourceInboxWorkPosition,
+    toResourceInboxDueWorkPageAfterPredicate,
+    toResourceInboxDueWorkPageNextCursor
 } from './resolve-resource-inbox-work-position.ts';
 import {
     parseTemporalPlainDateTime,
@@ -183,18 +185,15 @@ export class PSqlResourceInboxReservationRepository {
             select * from resource_inbox
             where ri_type_id = ${request.typeId} and ri_status = ${request.status}
               and expire_ts > (now() at time zone 'UTC')
-              and ${toDueWorkPageAfterPredicate(validatedPosition.right!, reserved)}
+              and ${toResourceInboxDueWorkPageAfterPredicate(validatedPosition.right!, reserved)}
             order by ${orderBy}
             limit ${request.maxToRead}
         `;
         const rows = await this.sql<ResourceInboxRow[]>(...statement.toStatement());
         const entries = rows.map(toDomain);
-        const last = entries.at(-1);
         return {
             entries,
-            nextCursor: entries.length === request.maxToRead && last !== undefined
-                ? { typeId: request.typeId, status: request.status, position: toDueWorkPosition(last, reserved) }
-                : null,
+            nextCursor: toResourceInboxDueWorkPageNextCursor(request, entries),
             expiredBoundDueTs: null
         };
     }
@@ -646,34 +645,4 @@ function toReleasedEntry(row: ResourceInboxRow, release: ResourceInboxObservedRe
         );
     }
     return released;
-}
-
-/**
- * The rows after `position` in a `due` page's order. A pending page orders rows with no next time first, a reserved
- * page rows with no reservation start last, so a row without the time is compared apart from the rows that carry it.
- */
-function toDueWorkPageAfterPredicate(
-    position: PSqlResourceInboxReservationRepository.DueWorkPosition | null,
-    reserved: boolean
-): PSqlFragment {
-    if (position === null) {
-        return PSqlFragment.of`true`;
-    }
-    const { dueAt, expireAt, rowId } = position;
-    if (reserved) {
-        return dueAt === null
-            ? PSqlFragment.of`(start_ts is null
-                and (expire_ts, ri_row_id) > (${expireAt}::timestamp, ${rowId}::bigint))`
-            : PSqlFragment.of`(start_ts is null
-                or (start_ts, expire_ts, ri_row_id) > (${dueAt}::timestamp, ${expireAt}::timestamp, ${rowId}::bigint))`;
-    }
-    return dueAt === null
-        ? PSqlFragment.of`(next_ts is not null or ri_row_id > ${rowId}::bigint)`
-        : PSqlFragment.of`(next_ts, ri_row_id) > (${dueAt}::timestamp, ${rowId}::bigint)`;
-}
-
-function toDueWorkPosition(entry: ResourceEntry, reserved: boolean): string {
-    const toTimestamp = (instant: Temporal.Instant) => instant.toZonedDateTimeISO('UTC').toPlainDateTime().toString();
-    const dueTs = reserved ? entry.dequeueAudit.startTs : entry.dequeueAudit.nextTs;
-    return `${dueTs === undefined ? '' : toTimestamp(dueTs)}/${toTimestamp(entry.audit.expiryTs)}/${entry.db!.id}`;
 }

@@ -1,6 +1,9 @@
 import { Temporal } from '@js-temporal/polyfill';
+import type { ResourceInboxWorkPage } from '@shared/queuebox/queue-box-types.ts';
+import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
+import { PSqlFragment } from '../../postgres/p-sql-fragment.ts';
 import type { PSqlResourceInboxReservationRepository } from './p-sql-resource-inbox-reservation-repository.ts';
 
 export function resolveResourceInboxWorkPosition(
@@ -69,4 +72,49 @@ function validateWorkPositionRowId(rowId: string): string[] {
     return !/^[1-9]\d{0,18}$/u.test(rowId) || BigInt(rowId) > 9_223_372_036_854_775_807n
         ? ['PostgreSQL queue work cursor requires a positive row identity within bigint range']
         : [];
+}
+
+/**
+ * The rows after `position` in a `due` page's order. A pending page orders rows with no next time first, a reserved
+ * page rows with no reservation start last, so a row without the time is compared apart from the rows that carry it.
+ */
+export function toResourceInboxDueWorkPageAfterPredicate(
+    position: PSqlResourceInboxReservationRepository.DueWorkPosition | null,
+    reserved: boolean
+): PSqlFragment {
+    if (position === null) {
+        return PSqlFragment.of`true`;
+    }
+    const { dueAt, expireAt, rowId } = position;
+    if (reserved) {
+        return dueAt === null
+            ? PSqlFragment.of`(start_ts is null
+                and (expire_ts, ri_row_id) > (${expireAt}::timestamp, ${rowId}::bigint))`
+            : PSqlFragment.of`(start_ts is null
+                or (start_ts, expire_ts, ri_row_id) > (${dueAt}::timestamp, ${expireAt}::timestamp, ${rowId}::bigint))`;
+    }
+    return dueAt === null
+        ? PSqlFragment.of`(next_ts is not null or ri_row_id > ${rowId}::bigint)`
+        : PSqlFragment.of`(next_ts, ri_row_id) > (${dueAt}::timestamp, ${rowId}::bigint)`;
+}
+
+/**
+ * The cursor a full `due` page names: its last row's place in the page's order, which is its due time (its next time,
+ * or a reserved row's reservation start), its expiry and its row identity.
+ */
+export function toResourceInboxDueWorkPageNextCursor(
+    request: ResourceInboxWorkPage.Request,
+    entries: readonly ResourceEntry[]
+): ResourceInboxWorkPage.Cursor | null {
+    const last = entries.at(-1);
+    if (last === undefined || entries.length < request.maxToRead) {
+        return null;
+    }
+    const toTimestamp = (instant: Temporal.Instant) => instant.toZonedDateTimeISO('UTC').toPlainDateTime().toString();
+    const dueTs = request.status === EntityStatus.RESERVED ? last.dequeueAudit.startTs : last.dequeueAudit.nextTs;
+    return {
+        typeId: request.typeId,
+        status: request.status,
+        position: `${dueTs === undefined ? '' : toTimestamp(dueTs)}/${toTimestamp(last.audit.expiryTs)}/${last.db!.id}`
+    };
 }
