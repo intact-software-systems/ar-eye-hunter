@@ -5274,8 +5274,10 @@ The question and its options, word for word as put to the maintainer:
     predecessor the question speaks of. A model of three processes showed two owners otherwise: the
     direct predecessor can close, or never open its socket, while an older one is still open elsewhere.
   - A claim says whether its own connection is open. An older socket is closed as `connection-replaced`,
-    after which a browser stays away, only for a newer one that is open; otherwise with `1012`
-    `replacement-not-open`, after which it reconnects.
+    after which a browser stays away, only for a newer one that is counted open; otherwise with `1012`
+    `replacement-not-open`, after which it reconnects. A claim counts its connection open while its socket
+    is. The session row counts one open from its commit, and one of a dead process until its lease lapses:
+    then both tabs of a session can end up disconnected, a stated limit in `docs/rallar-alm-limits.md`.
   - Where no notice arrives, reads end the handover and nothing is written: the claimant stops awaiting
     a connection whose holder record is gone, and every 15 s each process closes a socket whose session
     row names a newer WebSocket connection. The lease stays the bound for a killed or frozen process
@@ -7894,6 +7896,10 @@ option texts were the drafted options with their costs. The shortened wording sh
     second job with no new row or column.
   - A healthy old server confirms at once, measured usable in 65 to 71 ms. If the old server froze or died, the only
     proof is its lease running out. How often a server freezes or dies is not measured.
+- Added on 2026-12-23 by the implementing session, not said by the maintainer: the second question did not state that
+  live messages reach the new connection without any wait today, and that it is holding them back that would make
+  them wait. What each costs is measured since (`plans/active/live-delivery.md`, slice 1, "What dropping while
+  uncertain would cost"). Dropping is not built until the maintainer has weighed that; the ruling stands as given.
 - Code and tests: none. `plans/active/live-delivery.md`.
 - Source: the maintainer in person, 2026-12-21, by question cards of the coordinating session, relayed by it; #1219.
 

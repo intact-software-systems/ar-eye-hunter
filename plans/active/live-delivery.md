@@ -5,14 +5,16 @@ its local transport accepted it, and move on. A game may instead want to keep it
 until the next tick. Both use the same delivery code once a value is released. Neither should
 wait for a worker, a session lookup or a reconnect.
 
-This is a design for implementation. It changes no running service, API, schema or default.
+This is a design for implementation. Of it, the session handover between API processes is built (slice 1): it
+changes how every API-v1 cluster on PostgreSQL ends a session's old socket. It changes no public API, schema or
+default, and nothing else of the design runs yet.
 The binding decisions cover [delivery](../../docs/decisions/alm/d962-onwards.md#d1121),
 [ownership](../../docs/decisions/alm/d962-onwards.md#d1122),
 [replica transport](../../docs/decisions/alm/d962-onwards.md#d1123),
 [qualification](../../docs/decisions/alm/d962-onwards.md#d1124) and
 [slice 1's lease reliance and reconnect bound](../../docs/decisions/alm/d962-onwards.md#d1132).
 [#1219](https://github.com/intact-software-systems/ar-eye-hunter/pull/1219) is the record of slice
-1's rulings and baseline. The implementation goes in its own pull request. [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194)
+1's rulings and baseline. The implementation goes in two pull requests (slice 1, "Two pull requests"). [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194)
 holds the investigation. The diagnostic work landed on `main` in
 [#1208](https://github.com/intact-software-systems/ar-eye-hunter/pull/1208) on 2026-12-19.
 Reproduce measurements with those instruments present on both sides of a comparison, so
@@ -191,10 +193,12 @@ receipt and fan-out. Keep a cheap final local generation and eligibility check a
    Built: the connect claims the session from every other process that holds a record of it, not only
    from the direct predecessor; the predecessor closes that socket and then answers; an unanswered
    claim is repeated with a growing delay, also after the new connection closed, until the old
-   connection's record is gone or the lease lapses. A process past its own lease deadline serves and answers nothing. The details stand in
+   connection's record is gone or the lease lapses. A process past its own lease deadline registers no
+   new connect and answers no claim; it still delivers on its open sockets until its fence closes them.
+   The details stand in
    [WebSocket connection holders](../../packages/shared-server/docs/persistence-and-replay.md#handover-between-api-processes).
-   Not built yet: the relay and the receiver do not consult the route, so a signal sent while it is
-   uncertain is still delivered as before.
+   Not built: no delivery consults the route, so a signal sent while it is uncertain is still
+   delivered as before.
 3. **Partition.** Safe expiry requires evidence that the old owner cannot still serve. Require a
    local fail-closed deadline checked even on resume from a stalled process, and authoritative
    expiry with the existing safety margin before takeover. If these cannot be established, keep
@@ -398,9 +402,55 @@ Ruled on 2026-12-22, the maintainer's words: "1219 option B2". Option B2, as it 
 lands as the record it is (this plan, D1132 and the baseline), and the three-process proof
 scenarios start on a separate branch as the first commit of the implementation pull request, "so
 they exist and fail for the right reason when the view arrives". The question and all four options
-are in #1219's description. The view itself is not built before the order of connections that
-#1224 adds and the close-before-queue-work sequence that #1225 adds are on `main`; with #1224
-merged, both are.
+are in #1219's description. The view waited for the order of connections that #1224 adds and the
+close-before-queue-work sequence that #1225 adds. Both are on `main`, and the view is built on them.
+
+**Two pull requests.** The first, the takeover, holds the ownership view, the takeover between
+processes, its recovery without a notice, a lapsed lease read at each decision, and the proof
+scenarios. The second, #1229, holds what changes a delivery:
+
+- The relay's read of the session's current connection after its local send
+  (`install-rtc-signaling-ws-topic.ts`) becomes a question to the view, and the read is deleted.
+- So does the second read of that kind: a unicast the server itself publishes is written locally
+  first, and the session's row is read uncached to tell whether that socket was current
+  (`publishLocalFirstOrLiveWsNotice` in `publish-rallar-server-live-ws-notice.ts`, wired in
+  `create-api-v1-ws-live-publication.ts`).
+- Dropping and counting signals while the route is uncertain, once the maintainer has weighed what
+  it costs (below).
+- The 75-agent comparison with the baseline.
+- An owner for "no unauthorized receipt" after a membership or a grant is revoked. None is named yet.
+
+Which of the two meets each condition of "Done when" below:
+
+| Condition                                                    | Met by                                                                                                                                                                       |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Baseline recorded                                            | #1219.                                                                                                                                                                       |
+| No overlapping active owners                                 | The takeover, for the view: it answers "here" on at most one process. #1229, for delivery: until the relay asks the view, a signal reaches an old socket that is still open. |
+| No send to an obsolete socket after fencing                  | The takeover (pause-past-expiry), on #1225.                                                                                                                                  |
+| No unauthorized receipt                                      | The takeover, after a logout (D1141, both revocation scenarios). #1229, after a membership or a grant is revoked.                                                            |
+| No database lookup during resolution                         | #1229. The view answers from memory, but both reads above still run, once for each message they cover.                                                                       |
+| Eventual recovery after reconciliation                       | The takeover (the four recovery scenarios).                                                                                                                                  |
+| Drops counted while uncertain                                | #1229, after the maintainer has weighed the evidence.                                                                                                                        |
+| Reconnect delay measured in the three cases, its bound ruled | #1219 and D1132.                                                                                                                                                             |
+| #1224 and #1225 on `main`                                    | Both are.                                                                                                                                                                    |
+| Medium-scale PostgreSQL gate and topology replay, unweakened | Each of the two, on its own final revision.                                                                                                                                  |
+
+Slice 1 is done when both are merged. The takeover alone does not finish it.
+
+**What dropping while uncertain would cost.** Measured on 2026-12-23 at `86e8a0785`, on three API
+processes on one busy 4-core machine, the session's old connection on B and its new one on C:
+
+| B at the reconnect | The new connection opens             | 5 of 5 relayed signals on it, from its opening | C certain that B stopped                     |
+| ------------------ | ------------------------------------ | ---------------------------------------------- | -------------------------------------------- |
+| Healthy            | median 260 ms, at most 471 ms (n 20) | 75 to 131 ms (n 10)                            | median 7.5 ms after the claim, at most 23 ms |
+| Frozen             | at most 1.36 s (three runs of 20)    | 26 to 110 ms (n 10)                            | 113.6 to 119.1 s after the freeze            |
+| Killed             | at most 1.36 s (three runs of 20)    | 50 to 81 ms (n 10)                             | 113.6 to 118.4 s after the kill              |
+
+The signals were counted in a separate, quieter run; none reached the old connection. So a
+reconnected browser waits for no proof that its old server stopped, neither on `main` nor with the
+takeover. The step that drops while uncertain would make it wait: about 8 ms after a healthy server,
+nearly two minutes of dropped signals after one that froze or died. D1132's question did not say so.
+Its ruling stands, and the step is not built until the maintainer has weighed this.
 
 Start with the [stale-socket regression](../../packages/tests/shared-server/rallar-system/communication/rtc-signaling-cluster-delivery.test.ts),
 the [authorized socket registry](../../apps/api-v1/src/runtime/rtc-topology/authorised-ws-connection-registry.ts)
