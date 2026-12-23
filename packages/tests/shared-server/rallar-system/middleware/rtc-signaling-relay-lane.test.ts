@@ -3,7 +3,8 @@ import {
     describe,
     expect,
     it,
-    onTestFinished
+    onTestFinished,
+    vi
 } from 'vitest';
 
 import { createPSqlALInboundRuntimeStores } from '@shared-server/al-runtime/postgres/create-p-sql-al-runtime-stores.ts';
@@ -47,10 +48,9 @@ const SCOPE = { applicationId: LIVE_ROOM_REF.applicationId, workspaceId: LIVE_RO
 const APPLICATION_TOPIC_ID = 'app.notes';
 
 /**
- * What one application best-effort unicast event costs the shared store today, beside other instances: 23 statements,
- * 7 of them in 5 transactions. Its admission reads 11 keys and one work row, then writes its keys and its work row in
- * one transaction. The worker scans the work four times, twice in a transaction of its own, reads two keys, and
- * reserves and releases the row in one transaction each.
+ * What one application best-effort unicast event costs the shared store today, beside other instances: 23 statements
+ * with no BEGIN or COMMIT counted. Its admission reads 11 keys and one work row, then writes its keys and its work row.
+ * The worker scans the work four times, reads two keys, and reserves and releases the row.
  */
 const APPLICATION_EVENT_STATEMENTS_TODAY = {
     'read key msg-owner': 3,
@@ -69,7 +69,21 @@ const APPLICATION_EVENT_STATEMENTS_TODAY = {
     'reserve work row': 1,
     'release work row': 1
 };
-const APPLICATION_EVENT_TRANSACTIONS_TODAY = 5;
+
+/** The 7 of those statements that run inside a transaction, by transaction in the order the five were opened. */
+const APPLICATION_EVENT_TRANSACTIONS_TODAY = [
+    ['write admission keys', 'insert work row'],
+    ['scan RESERVED work'],
+    ['scan RESERVED work'],
+    ['select work to claim', 'reserve work row'],
+    ['release work row']
+];
+
+/** The same cost as `statements()` counts it, with each transaction's BEGIN and COMMIT: 23 + 2 x 5. */
+const APPLICATION_EVENT_STATEMENTS_WITH_BEGIN_AND_COMMIT_TODAY = 33;
+
+/** Longer than the engine's longest idle delay of 3 s: every round an event starts, and one idle round, has run. */
+const EVENT_SETTLED_MS = 5_000;
 
 interface RelayServer {
     readonly runtime: RallarMiddlewareRuntime;
@@ -130,7 +144,12 @@ describe('the WS server relay lane', () => {
             .toBeUndefined();
     });
 
-    it('baseline, beside other instances: an application best-effort unicast event costs 23 SQL statements and one notice', async () => {
+    it('baseline, beside other instances: an application best-effort unicast event costs 23 SQL statements (33 with each BEGIN and COMMIT) and one notice', async () => {
+        // The engine's timers and the store's clock advance together: the count is taken once every round has run.
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
         const server = await createRelayServer(CLUSTER);
         const publication = createRecordingLiveWsPublication();
         const room = new LiveRoom(['sender', 'receiver']);
@@ -144,21 +163,23 @@ describe('the WS server relay lane', () => {
         // The first arrival also starts the durable lane, whose recovery scans its work pages once.
         const warmup = applicationEvent('warm-up');
         await server.sender.receive(JSON.stringify(warmup));
-        await expect.poll(() => countStatementKinds(server.recorded.statements())['release work row']).toBe(1);
+        await vi.advanceTimersByTimeAsync(EVENT_SETTLED_MS);
         const event = applicationEvent('measured');
         const before = {
             statements: server.recorded.statements().length,
             transactions: server.recorded.transactions(),
+            withBeginAndCommit: server.statements(),
             notices: publication.notices.length
         };
 
         await server.sender.receive(JSON.stringify(event));
+        await vi.advanceTimersByTimeAsync(EVENT_SETTLED_MS);
 
-        const sinceEvent = () => countStatementKinds(server.recorded.statements().slice(before.statements));
-        await expect.poll(() => sinceEvent()['release work row']).toBe(1);
         expect(server.receiver.sent).toEqual([JSON.stringify(warmup), JSON.stringify(event)]);
-        expect(sinceEvent()).toEqual(APPLICATION_EVENT_STATEMENTS_TODAY);
-        expect(server.recorded.transactions() - before.transactions).toBe(APPLICATION_EVENT_TRANSACTIONS_TODAY);
+        expect(countStatementKinds(server.recorded.statements().slice(before.statements))).toEqual(APPLICATION_EVENT_STATEMENTS_TODAY);
+        expect(server.recorded.eachTransaction().slice(before.transactions).map((statements) => statements.map(toStatementKind)))
+            .toEqual(APPLICATION_EVENT_TRANSACTIONS_TODAY);
+        expect(server.statements() - before.withBeginAndCommit).toBe(APPLICATION_EVENT_STATEMENTS_WITH_BEGIN_AND_COMMIT_TODAY);
         // In api-v1 the notice is one more statement, a PostgreSQL NOTIFY this store does not run.
         expect(publication.notices.length - before.notices).toBe(1);
         expect(await server.volatile.admissionStore.readDeliverySurface(toReference(event), Date.now()))
