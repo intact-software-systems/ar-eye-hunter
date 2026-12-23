@@ -10955,6 +10955,35 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: none changed; the trial repair was not kept. The [limits page](../../rallar-alm-limits.md), the [API reference](../../rallar-api-reference.md#edge-order) and the browser README no longer say "arrival order".
 - Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, word for word in [#1301](https://github.com/intact-software-systems/ar-eye-hunter/issues/1301#issuecomment-8011802028); #1309, #1298.
 
+### D1292
+
+- Date: 2026-12-23
+- Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026; the maintainer can
+  change it.
+- Other entries: found beside D1243.
+- Question: the server answers "admitted" to a message on an `outbox` topic and then cannot store it. The sender hears
+  nothing and the server prints nothing. What is done about it?
+- Options, as the implementing session listed them:
+  - A: state it on the limits page, no code.
+  - B: one warning when the outbox answers `failed`.
+  - C: B, and a line at each failed try, up to 8 for a message that lives 10 s.
+  - D: one line where the retries end, for every kind of topic.
+- Decision: A. D is kept as a backlog line.
+- Reason: no topic we ship that a client sends on is affected. B was built (#1319, closed) and catches little: a
+  database error is not answered `failed`, it is thrown, and the queue retries it until the deadline. Where the retries
+  end is code that every kind of topic shares.
+- Replaces an earlier decision of the same day, the limit with B. It rested on a wrong test: the store was made to throw a
+  non-retryable error, which the PostgreSQL store does not throw. The review of #1319 found it.
+- Figures, real router, in-memory stores, simulated database faults; none provoked in PostgreSQL:
+  - An error shaped like PostgreSQL's, code 22001: 8 tries in 10 s, no copy, nothing printed.
+  - JSON of 64 KiB, the payload limit, made an envelope of 79,548 bytes. Only a payload made almost wholly of quotes
+    came near 131,072.
+  - A message with a deadline and no `qos.expiry` was lost up to 98 bytes below the limit; one with neither, up to 142
+    bytes. A real page already sends both.
+  - One failed write, or one write conflict, loses nothing.
+- Database writes outside AppInbox: none.
+- Source: the implementing session's runs, the review of #1319 and the orchestrator's messages of 2026-12-23.
+
 ### D1242
 
 - Date: 2026-12-23

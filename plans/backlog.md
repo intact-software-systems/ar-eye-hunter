@@ -1736,6 +1736,9 @@ and it has no status list.
   stores are `approved` since D1232 (2026-12-23). Wording only: no write, class
   or count changes. Left alone because a change to the register needs the
   maintainer's own yes.
+- One line in the server's log where the retries of an admitted message end
+  without delivery, for every kind of topic. Today a message whose handling
+  fails until its deadline ends with nothing printed (D1292). Not measured.
 - A queue task that runs one at a time misses the ask right after its run has
   finished (D1290, evidence only; no change now). `runRound` in
   `packages/shared/resilience/ComputeAsyncTask.ts` checks the concurrency
