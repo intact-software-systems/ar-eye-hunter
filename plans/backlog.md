@@ -1716,3 +1716,19 @@ and it has no status list.
   stores are `approved` since D1232 (2026-12-23). Wording only: no write, class
   or count changes. Left alone because a change to the register needs the
   maintainer's own yes.
+- A queue task that runs one at a time misses the ask right after its run has
+  finished (D1290, evidence only; no change now). `runRound` in
+  `packages/shared/resilience/ComputeAsyncTask.ts` checks the concurrency
+  limit before it drops finished runs, so a finished run still counts and the
+  task waits one more round, as long as the slowest readiness check. Reported
+  figures, three API servers on PostgreSQL, two medium-scale runs on `main`:
+  APP_INBOX, 225 of 2373 and 202 of 1945 starts came after a skipped ask, about
+  25 ms in the middle, longest 300 ms; APP_OUTBOX, 57 of 270 and 55 of 243, 12
+  to 28 ms, longest 102 ms. They are upper limits, since the work may have come
+  due later. In the browser only AR Eye's paced live channel met it, and #1310
+  gave that its own way to send. The change is one line before the limit check,
+  `ct.tasksInFlight = filterOutFinishedTasks(ct.tasksInFlight);`: with it one
+  server run had no skips and no more storage checks, and the existing tests
+  passed. A task that always has work could then keep a pass going, up to 1000
+  checks. A failing test is in #1309's text. Take it up if a player or an
+  operator notices such a wait, or readiness checks get slower.
