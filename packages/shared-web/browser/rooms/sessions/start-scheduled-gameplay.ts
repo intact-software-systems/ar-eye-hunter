@@ -1,6 +1,9 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import { groupSessionStartRefusal } from '@shared/api/group-sessions/group-session-schedule.ts';
+import {
+    groupSessionStartRefusal,
+    type GroupSessionStartRefusal
+} from '@shared/api/group-sessions/group-session-schedule.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { GuestSessionBooking } from './guest-session-booking.ts';
 import { scheduledSessionHttpApi } from './scheduled-session-http-api.ts';
@@ -11,18 +14,27 @@ interface StartScheduledGameplayInput {
     readonly isCurrent: () => boolean;
 }
 
-/** A host starting a game also commits the scheduled session start before dispatching the game move. */
-export async function startScheduledGameplay({ room, session, isCurrent }: StartScheduledGameplayInput): Promise<void> {
+export type ScheduledGameplayRefusal =
+    | GroupSessionStartRefusal
+    | Readonly<{ code: 'lobby-unavailable'; message: string; }>;
+
+/**
+ * A host starting a game also commits the scheduled session start before dispatching the game move. Returns why the
+ * session does not start, if it does not; a server that does not answer within 10 s, or fails, throws.
+ */
+export async function startScheduledGameplay(
+    { room, session, isCurrent }: StartScheduledGameplayInput
+): Promise<ScheduledGameplayRefusal | undefined> {
     const signal = AbortSignal.timeout(10_000);
     const guest = session.guestRoom ? new GuestSessionBooking(room) : undefined;
     const preview = guest ? await guest.preview(signal) : await scheduledSessionHttpApi.read(room, session, signal);
     if (!isCurrent()) {
-        return;
+        return undefined;
     }
     if (
         !preview || !isSameGroupRef(preview.roomRef, room) || !preview.canEnter || preview.participation !== 'admitted'
     ) {
-        throw new Error('This scheduled lobby is not available to your account.');
+        return { code: 'lobby-unavailable', message: 'This scheduled lobby is not available to your account.' };
     }
     if (
         preview.schedule.liveStandby && preview.schedule.startedAtEpochMs === undefined && preview.standbyOpen &&
@@ -45,13 +57,10 @@ export async function startScheduledGameplay({ room, session, isCurrent }: Start
                 }
             });
         }
-        return;
+        return undefined;
     }
-    const refusal = groupSessionStartRefusal(
+    return groupSessionStartRefusal(
         { rallarSessionSchedule: { ...preview.schedule } },
         preview.serverNowEpochMs
-    );
-    if (refusal) {
-        throw new Error(refusal.message);
-    }
+    ) ?? undefined;
 }

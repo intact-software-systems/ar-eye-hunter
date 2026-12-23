@@ -163,7 +163,8 @@ function useArenaMessageAcceptance(
     publishMatchLifecycleOutput: ArenaMatchDelivery['publishMatchLifecycleOutput']
 ) {
     const stateAcceptance = useArenaStateAcceptance({
-        setError: state.setError,
+        completeMatchStart: state.completeMatchStart,
+        refuseMatchStart: state.refuseMatchStart,
         nowMs: Date.now,
         publishMatchLifecycleOutput,
         arenaMatchRef: state.arenaMatchRef,
@@ -365,6 +366,8 @@ function useArenaGameActions(
     });
     const worldActions = useArenaWorldActions({
         nowMs: Date.now,
+        beginMatchStart: state.beginMatchStart,
+        refuseMatchStart: state.refuseMatchStart,
         publishMatchLifecycleOutput: world.publishMatchLifecycleOutput,
         stateRecovery: world.stateRecovery,
         isCurrentNetworkGeneration: state.isCurrentNetworkGeneration,
@@ -423,6 +426,7 @@ function toArenaConnectionView(input: ArenaConnectionViewInput): ArenaConnection
         aiError: state.aiError,
         activeEvent: state.activeEvent,
         arenaSnapshot,
+        matchStart: state.matchStart,
         getArenaSnapshot: () => tournament.mode === 'casual' ? state.arenaSnapshotRef.current : arenaSnapshot,
         remoteEvents: state.remoteEvents,
         remotePlayers: state.remotePlayers,

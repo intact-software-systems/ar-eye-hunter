@@ -19,6 +19,7 @@ import type { GroupJoinMode, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { ArenaSceneState } from '../scene/arena-scene-state.ts';
 import type { useArenaTournament } from '../tournament/use-arena-tournament.ts';
 import type { ArenaDirectorRelease } from './match/hand-over-arena-director.ts';
+import type { ArenaMatchStart } from './state/use-arena-match-start-state.ts';
 
 import type {
     ArenaEvent,
@@ -173,6 +174,7 @@ export interface ArenaConnection {
     readonly aiError?: string;
     readonly activeEvent?: ArenaEvent;
     readonly arenaSnapshot?: ArenaSnapshot;
+    readonly matchStart: ArenaMatchStart;
     readonly remoteEvents: readonly ArenaEvent[];
     readonly remotePlayers: ReadonlyMap<string, RemotePlayer>;
     readonly remoteShots: readonly RemoteShot[];

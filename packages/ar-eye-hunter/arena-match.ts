@@ -14,8 +14,10 @@ import {
 import { createSystemEvent } from './arena-events.ts';
 import { round2 } from './arena-math.ts';
 
+export type ArenaMatchStartRefusalReason = 'invalid-duration' | 'match-active';
+
 export type ArenaMatchStartResolution =
-    | Readonly<{ accepted: false; state: ArenaSimulationState; reason: string; }>
+    | Readonly<{ accepted: false; state: ArenaSimulationState; reason: ArenaMatchStartRefusalReason; }>
     | Readonly<{ accepted: true; state: ArenaSimulationState; acceptedMatch: MatchStartedAccepted; }>;
 
 export function startArenaMatch(
@@ -28,9 +30,6 @@ export function startArenaMatch(
     }
     if (state.match?.status === 'active' && state.match.endsAtEpochMs > nowEpochMs) {
         return { accepted: false, state, reason: 'match-active' };
-    }
-    if (Math.abs(nowEpochMs - intent.sentAtEpochMs) > 5_000) {
-        return { accepted: false, state, reason: 'stale-match-intent' };
     }
 
     const baseline = createArenaMatchBaseline(state.players);

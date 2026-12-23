@@ -7591,6 +7591,38 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer in person, 2026-12-23, by a question card of the coordinating session,
   relayed by it.
 
+### D1234
+
+- Date: 2026-12-23
+- Status: In force
+- Question: AR Eye Hunter refused a match start that was judged more than 5 s after the host's click,
+  and said nothing. How should a start that has to wait be judged, and what does the host see?
+- Facts, found by reading and by tests on `68127ebd`: a start can wait twice. A new director first asks
+  its players for the room's arena, up to 5 s (D1116 Q9): with one silent player and timers 100 ms late
+  the start was judged after 5,100 ms and refused. In a scheduled room the page then makes two server
+  calls, bounded by 10 s together: at 2.6 s each the start was refused, while the server had already
+  started the session and closed standby. A second click then started the match, with no second session
+  start.
+- Facts, what only the age stopped: a page that slept 180 s inside either wait woke as the director of the
+  same epoch and, without the age check, started the match. Leaving the room, becoming a spectator and a
+  new director epoch were stopped by the other fences. A player who left during the wait was stopped by
+  nothing before either; a match has no minimum number of players and stays open to later ones.
+- Facts, two quick clicks: they started one match but sent two session starts, and the server's refusal
+  of the second was shown as an error.
+- Decision: the age check goes, and the fences stay: the same room, the same connection, still the
+  director in the same epoch, no match in the arena. From the click until the match runs or the start is
+  refused the page shows "Starting…" with the start buttons off. A refusal shows a plain text, and the
+  buttons come back.
+- As built, a start older than 30 s is refused as one of a page that slept: twice the 15 s that the two
+  waits can take on a page that is awake. It is read again before the session start is sent, so a page
+  that slept through the first call starts no session.
+- As built, there is no cancel button. An awake page waits 15 s at most, leaving the room ends the start,
+  and the length cannot be changed meanwhile because the buttons are off.
+- As built, the host can start alone, as before, also when the other players left during the wait.
+- As built, `useArenaMatchStartState` owns the state, and refusals are values with a reason. The scheduled
+  session's own refusal moved from the page's error line to the match panel.
+- Source: the coordinating session, 2026-12-23, under the maintainer's delegation.
+
 ### D1129
 
 - Date: 2026-12-20

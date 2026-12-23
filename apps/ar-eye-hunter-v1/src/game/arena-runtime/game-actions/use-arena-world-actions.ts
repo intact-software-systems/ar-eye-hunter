@@ -27,8 +27,12 @@ import type { ArenaConnection } from '../arena-connection-contracts.ts';
 import { isCurrentArenaSpectator } from '../arena-participation.ts';
 import type { ArenaDirectorStateRecovery } from '../match/arena-director-state-recovery.ts';
 import type { ArenaMatchDelivery } from '../match/use-arena-match-delivery.ts';
+import type { ArenaMatchStartState } from '../state/use-arena-match-start-state.ts';
 
-interface ArenaWorldActionsInput extends Pick<ArenaMatchDelivery, 'publishMatchLifecycleOutput'> {
+interface ArenaWorldActionsInput
+    extends
+        Pick<ArenaMatchDelivery, 'publishMatchLifecycleOutput'>,
+        Pick<ArenaMatchStartState, 'beginMatchStart' | 'refuseMatchStart'> {
     readonly nowMs: () => number;
     readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
     readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
@@ -65,7 +69,8 @@ export function useArenaWorldActions(
     const startArenaMatch = useCallback(
         (durationMs: ArenaMatchDurationMs) => startArenaMatchFromIntent(input, durationMs),
         [
-            input.isNetworkEnabled,
+            input.beginMatchStart,
+            input.refuseMatchStart,
             input.nowMs
         ]
     );
@@ -128,10 +133,7 @@ async function startArenaMatchFromIntent(
     const session = input.sessionRef.current;
     const roomId = input.roomIdRef.current;
     const match = input.arenaMatchRef.current;
-    if (
-        !session || !roomId || !input.isNetworkEnabled() || isCurrentArenaSpectator() ||
-        !match?.status().directorIsFresh
-    ) {
+    if (!session || !roomId || !match || isCurrentArenaSpectator()) {
         return;
     }
     const nowEpochMs = input.nowMs();
@@ -141,7 +143,16 @@ async function startArenaMatchFromIntent(
         durationMs,
         sentAtEpochMs: nowEpochMs
     };
-    await match.sendIntent({ protocol: GAME_PROTOCOL, kind: 'match-start-intent', intent });
+    if (!input.beginMatchStart(intent.matchId)) {
+        return;
+    }
+    try {
+        await match.sendIntent({ protocol: GAME_PROTOCOL, kind: 'match-start-intent', intent });
+    }
+    finally {
+        // The director's page settles its own start before the send ends; one it did not judge lost its director.
+        input.refuseMatchStart(intent.matchId, { reason: 'interrupted' });
+    }
 }
 
 export type ArenaRematchDraft =

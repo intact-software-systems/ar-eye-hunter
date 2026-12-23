@@ -33,6 +33,10 @@ import type { GameRealtimeMessage } from '../../arena-contracts.ts';
 import type { ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
 import type { ArenaMatchDelivery } from '../match/use-arena-match-delivery.ts';
 import { resolveArenaActiveEvent } from './resolve-arena-active-event.ts';
+import type { ArenaMatchStartRefusal, ArenaMatchStartState } from './use-arena-match-start-state.ts';
+
+/** Twice the longest wait of a start on a page that stayed awake (`readArenaMatchStartRefusal`). */
+const SLEPT_START_AGE_MS = 30_000;
 
 export interface ArenaStateAcceptance {
     readonly acceptPlayerHit: (accepted: PlayerHitAccepted, isCurrent: () => boolean) => void;
@@ -42,8 +46,10 @@ export interface ArenaStateAcceptance {
     readonly acceptMatchStartIntent: (intent: MatchStartIntent, isCurrent: () => boolean) => Promise<void>;
 }
 
-interface ArenaStateAcceptanceInput extends Pick<ArenaMatchDelivery, 'publishMatchLifecycleOutput'> {
-    readonly setError: Dispatch<SetStateAction<string | undefined>>;
+interface ArenaStateAcceptanceInput
+    extends
+        Pick<ArenaMatchDelivery, 'publishMatchLifecycleOutput'>,
+        Pick<ArenaMatchStartState, 'completeMatchStart' | 'refuseMatchStart'> {
     readonly nowMs: () => number;
     readonly arenaMatchRef: RefObject<
         Pick<ArenaRallarGameMatchHandle, 'publishEvent' | 'publishSnapshot' | 'status'> | undefined
@@ -85,7 +91,8 @@ export function useArenaStateAcceptance(input: ArenaStateAcceptanceInput): Arena
         acceptMatchStartIntent: (intent: MatchStartIntent, isCurrent: () => boolean) =>
             acceptArenaMatchStart(input, intent, isCurrent)
     }), [
-        input.setError,
+        input.completeMatchStart,
+        input.refuseMatchStart,
         input.nowMs,
         input.publishMatchLifecycleOutput,
         input.arenaMatchRef,
@@ -154,73 +161,92 @@ async function acceptArenaMatchStart(
     intent: MatchStartIntent,
     isCurrent: () => boolean
 ): Promise<void> {
-    const previous = input.arenaSnapshotRef.current;
-    const roomId = input.roomIdRef.current;
     const match = input.arenaMatchRef.current;
-    if (
-        !isCurrent() || !roomId || !match || previous?.match?.status === 'complete' ||
-        (previous?.roomId !== undefined && previous.roomId !== roomId)
-    ) {
+    const roomId = input.roomIdRef.current;
+    if (!match || !roomId) {
         return;
     }
-    const isCurrentOwner = () =>
-        isCurrent() && input.arenaMatchRef.current === match && input.roomIdRef.current === roomId;
-    if (!await canStartScheduledArenaMatch(input, roomId, isCurrentOwner) || !isCurrentOwner()) {
+    const readRefusal = () => readArenaMatchStartRefusal(input, { intent, roomId, isCurrent });
+    const refusal = await readScheduledArenaStartRefusal(readRefusal) ?? readRefusal();
+    if (refusal) {
+        input.refuseMatchStart(intent.matchId, refusal);
         return;
     }
     // Movement continues while permission is read; start from the latest state in this same match owner.
     const current = input.arenaSnapshotRef.current;
-    if ((current?.roomId !== undefined && current.roomId !== roomId) || current?.match !== undefined) {
-        return;
-    }
     const nowEpochMs = input.nowMs();
     const state = current ? hydrateArenaSnapshot(current) : createInitialArenaState(undefined, nowEpochMs);
     const result = startArenaMatch(state, intent, nowEpochMs);
     if (!result.accepted) {
+        input.refuseMatchStart(intent.matchId, { reason: result.reason });
         return;
     }
-    const snapshot = toArenaSnapshot(result.state, current?.roomId ?? roomId, nowEpochMs);
+    const snapshot = toArenaSnapshot(result.state, roomId, nowEpochMs);
     input.setArenaSnapshot(snapshot);
-    publishAcceptedArenaEvents(input, snapshot, isCurrentOwner);
+    input.completeMatchStart(intent.matchId);
+    publishAcceptedArenaEvents(input, snapshot, isCurrent);
     await input.publishMatchLifecycleOutput(match, {
         protocol: GAME_PROTOCOL,
         kind: 'director-match-started',
         accepted: result.acceptedMatch
     });
-    if (isCurrentOwner()) {
+    if (isCurrent()) {
         await match.publishSnapshot(snapshot, { reliable: false });
     }
 }
 
-async function canStartScheduledArenaMatch(
+interface ArenaMatchStartAttempt {
+    readonly intent: MatchStartIntent;
+    readonly roomId: string;
+    /** Whether the page still has the room, match and connection of the click, and directs in the same epoch. */
+    readonly isCurrent: () => boolean;
+}
+
+/**
+ * What stops a start, read again after each wait. The waits end within 15 s (one reconnect window of
+ * `ArenaDirectorStateRecovery`, then 10 s of `startScheduledGameplay`), so a start older than the bound belongs to a
+ * page that slept, whose host no longer expects it.
+ */
+function readArenaMatchStartRefusal(
     input: ArenaStateAcceptanceInput,
-    roomId: string,
-    isCurrentOwner: () => boolean
-): Promise<boolean> {
+    { intent, roomId, isCurrent }: ArenaMatchStartAttempt
+): ArenaMatchStartRefusal | undefined {
+    const current = input.arenaSnapshotRef.current;
+    if (!isCurrent() || (current?.roomId !== undefined && current.roomId !== roomId)) {
+        return { reason: 'interrupted' };
+    }
+    if (current?.match !== undefined) {
+        return { reason: 'match-active' };
+    }
+    return input.nowMs() - intent.sentAtEpochMs > SLEPT_START_AGE_MS ? { reason: 'page-slept' } : undefined;
+}
+
+/** A scheduled room's session starts on the server before its match does. */
+async function readScheduledArenaStartRefusal(
+    readRefusal: () => ArenaMatchStartRefusal | undefined
+): Promise<ArenaMatchStartRefusal | undefined> {
     const room = rallar.rooms.state().currentRoom;
-    if (!room || room.group.groupId !== roomId) {
-        return false;
+    if (!room) {
+        return { reason: 'interrupted' };
     }
     if (readGroupSessionSchedule(room.group.metadata) === null) {
-        return true;
+        return undefined;
     }
     const session = rallar.session();
     if (!session) {
-        return false;
+        return { reason: 'interrupted' };
     }
     try {
-        await startScheduledGameplay({ room: room.group, session, isCurrent: isCurrentOwner });
-        if (!isCurrentOwner()) {
-            return false;
-        }
-        input.setError(undefined);
-        return true;
+        const refusal = await startScheduledGameplay({
+            room: room.group,
+            session,
+            isCurrent: () => readRefusal() === undefined
+        });
+        return refusal && { reason: 'session-refused', message: refusal.message };
     }
     catch (error) {
-        input.setError((previous) =>
-            isCurrentOwner() ? (error instanceof Error ? error.message : String(error)) : previous
-        );
-        return false;
+        console.error(`The server did not confirm the session start of room ${room.group.groupId}:`, error);
+        return { reason: 'server-unconfirmed' };
     }
 }
 

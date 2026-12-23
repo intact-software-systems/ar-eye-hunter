@@ -29,6 +29,7 @@ import { createInitialLoadoutState } from '@ar-eye-hunter/arena-weapons.ts';
 import { createInitialArenaState, hydrateArenaSnapshot, toArenaSnapshot, upsertPlayerPose } from '@ar-eye-hunter/simulation.ts';
 import type { RallarDirectorStatus } from '@shared-web/browser/rallar.ts';
 import type { ArenaDirectorRelease } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/hand-over-arena-director.ts';
+import type { ArenaMatchStartRefusal } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-match-start-state.ts';
 import type { ArenaRallarGameMatchHandle } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 
 import { createDefaultTestSession } from '../shared-web/api-middleware-test-double.ts';
@@ -80,6 +81,8 @@ interface ArenaPage extends LiveArenaSnapshotFixture {
     readonly network: AbortController;
     /** Every director status the page's appointment set. */
     readonly directorStatuses: RallarDirectorStatus[];
+    /** Why the page refused its host's match starts. */
+    readonly startRefusals: ArenaMatchStartRefusal[];
     /** Whether the page holds its arena back while it asks its players for theirs (`ArenaDirectorStateRecovery`). */
     holdsArena(): boolean;
     /** The page's director hand-over before its reload, as its "Play again" runs it (`ArenaDirectorAppointment`). */
@@ -586,6 +589,31 @@ describe('an AR Eye page that becomes its room\'s director', () => {
 
         expect(late.arenaSnapshotRef.current?.revision).toBe(own.revision);
     });
+
+    // The start waits for the director's reconnect window, which a player that stays silent holds open to its end. The
+    // age is what the page's clock shows then: its timers ran 100 ms late, or its machine slept 2 s into the window.
+    it.each([
+        { waitedMs: 0, lateMs: 100, started: true, refusals: [] },
+        { waitedMs: 2_000, lateMs: 180_000, started: false, refusals: [{ reason: 'page-slept' }] }
+    ])('judges its host\'s start after the window when its clock is $lateMs ms late', async ({ waitedMs, lateMs, started, refusals }) => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, LATE_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const silent = await startArenaPage(LATE_SESSION_ID, room);
+        director.setArenaSnapshot(toArenaSnapshot(createInitialArenaState(undefined, Date.now()), ROOM_REF.groupId, Date.now()));
+        // These pages have no motion lane, so the send of a started match fails at the snapshot that follows the start.
+        void director.match.sendIntent({
+            protocol: GAME_PROTOCOL,
+            kind: 'match-start-intent',
+            intent: { matchId: 'waited-start', directorSessionId: DIRECTOR_SESSION_ID, durationMs: 60_000, sentAtEpochMs: Date.now() }
+        }).catch(() => {});
+        await deliverFor(waitedMs, [[director, silent]]);
+        vi.setSystemTime(Date.now() + lateMs);
+        expect(director.holdsArena()).toBe(true);
+        await deliverUntil(() => !director.holdsArena(), [[director, silent]]);
+
+        expect(director.arenaSnapshotRef.current?.match !== undefined).toBe(started);
+        expect(director.startRefusals).toEqual(refusals);
+    });
 });
 
 interface ArenaRoomInput {
@@ -934,9 +962,11 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
     const timers = createDefaultTimers();
     const offerAnswers = new ArenaDirectorOfferAnswers();
     const stateRecovery = new ArenaDirectorStateRecovery({ timers, answers: offerAnswers });
+    const startRefusals: ArenaMatchStartRefusal[] = [];
     const ignore = () => {};
     const stateInput = {
-        setError: ignore,
+        completeMatchStart: ignore,
+        refuseMatchStart: (_matchId: string, refusal: ArenaMatchStartRefusal) => void startRefusals.push(refusal),
         nowMs: () => Date.now(),
         arenaMatchRef,
         ...live,
@@ -998,6 +1028,7 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
         roomIdRef,
         network,
         directorStatuses,
+        startRefusals,
         holdsArena: () => stateRecovery.holds(),
         delivered: { ws: relay.page.sent.ws.length, rtc: relay.page.sent.rtc.length },
         handOver: (signal = new AbortController().signal) => rendered.value.appointment.handOverDirector(signal),
