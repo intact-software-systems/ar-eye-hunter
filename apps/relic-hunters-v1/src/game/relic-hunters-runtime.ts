@@ -813,7 +813,8 @@ export class RelicHuntersRuntime {
         }
         const { roomId, session } = attempt;
         const request = ++this.snapshotRequest;
-        const refreshesConnection = source === 'bootstrap' || source === 'room-hydration';
+        const refreshesConnection = source === 'bootstrap' || source === 'room-hydration' ||
+            !this.connection.diagnostics.gameRead;
         try {
             if (this.admission.hasPending(roomId, session.sessionId)) {
                 const reconcile = () => this.admission.reconcile(roomId, session.sessionId);
@@ -1243,14 +1244,13 @@ export class RelicHuntersRuntime {
     }
 
     private finishHydration(refreshesConnection: boolean): void {
-        const { connectionState, diagnostics, snapshot } = this.connection;
-        this.roundRepair.observe(snapshot);
-        if (refreshesConnection || connectionState === 'connected' || !diagnostics.gameRead) {
-            this.phase(snapshot ? 'ready' : 'connected', {
+        this.roundRepair.observe(this.connection.snapshot);
+        if (refreshesConnection) {
+            this.phase(this.connection.snapshot ? 'ready' : 'connected', {
                 ...toRelicRoomDiagnostics(this.connection, this.deps.authorityStatus()),
                 gameRead: true,
                 lastError: undefined
-            });
+            }, this.connection.connectionState === 'degraded' ? { error: undefined } : {});
         }
         else {
             this.diagnose({ lastError: undefined });

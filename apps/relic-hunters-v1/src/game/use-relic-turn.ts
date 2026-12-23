@@ -224,6 +224,7 @@ function cycleRelicTarget(
 /** The playback asks once, so a request that cannot be sent now, or is interrupted, waits. */
 function useRelicReviewContinuation(game: RelicHuntersRuntime.Connection, isAdmin: boolean): () => Promise<void> {
     const accepted = useRef<{ readonly key: string; readonly atEpochMs: number; } | undefined>(undefined);
+    const unanswered = useRef<string | undefined>(undefined);
     const [waiting, setWaiting] = useState<string | undefined>();
     const snapshot = game.snapshot;
     const key = snapshot?.phase === 'review' && isAdmin
@@ -235,11 +236,15 @@ function useRelicReviewContinuation(game: RelicHuntersRuntime.Connection, isAdmi
             return;
         }
         if (!game.canCommand) {
-            setWaiting(key);
+            if (unanswered.current !== key) {
+                setWaiting(key);
+            }
             return;
         }
         playUiSound('start');
+        unanswered.current = key;
         const result = await game.continueReview();
+        unanswered.current = undefined;
         if (result === 'accepted') {
             accepted.current = { key, atEpochMs: Date.now() };
         }

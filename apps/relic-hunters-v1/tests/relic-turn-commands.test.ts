@@ -25,11 +25,15 @@ const ROUND_ENDED_MS = 400_000;
 const COMMANDS_BEFORE = { lobby: 0, joined: 1, planning: 2, review: 3 } as const;
 const COMMAND_ECHO_MS = 5_000;
 const PAGE_HIDDEN = 'server-clock-ended: The page was hidden.';
-const preferences = {
+const preferences: RelicPreferences = {
     lang: 'en',
+    ambientEnabled: false,
+    helpVisible: false,
+    toggleLanguage: () => undefined,
+    toggleAmbient: () => undefined,
     enableAmbient: () => undefined,
     setHelpVisible: () => undefined
-} as unknown as RelicPreferences;
+};
 
 describe('a hunter turn while an earlier command is pending', () => {
     let root: Root;
@@ -233,6 +237,25 @@ describe('a hunter turn while an earlier command is pending', () => {
         expect(runtime.getState()).toMatchObject({ connectionState: 'ready', canCommand: true });
     });
 
+    it('reads again when the read that overtook the first one after a return fails', async () => {
+        const runtime = await play(expedition('planning'));
+        const fetch = backend.fetchSnapshot;
+        const read = Promise.withResolvers<RelicPublicSnapshot>();
+        const reads = [() => read.promise, () => Promise.reject(new Error('read failed'))];
+        backend.fetchSnapshot = async (roomId) => await (reads.shift() ?? (() => fetch(roomId)))();
+        await act(async () => backend.disconnect(PAGE_HIDDEN));
+        await settle();
+        await act(async () => backend.recovery.publishLatest(undefined));
+        await act(async () => void await backend.timers.advance(1));
+        await settle();
+        await act(async () => read.resolve(expedition('planning')));
+        await settle();
+        expect(runtime.getState()).toMatchObject({ canCommand: false, error: 'read failed' });
+        await act(async () => void await backend.timers.advance(10_000));
+        await settle();
+        expect(runtime.getState()).toMatchObject({ connectionState: 'ready', canCommand: true, error: undefined });
+    });
+
     it('sends no plan while the read after a return fails, and one once a later read succeeds', async () => {
         await play(expedition('planning'));
         const fetch = backend.fetchSnapshot;
@@ -275,6 +298,26 @@ describe('a hunter turn while an earlier command is pending', () => {
         await act(async () => backend.disconnect(PAGE_HIDDEN));
         await settle();
         await act(async () => await turn?.actions.continueReview());
+        expect(sentKinds()).toEqual(['continue-review']);
+    });
+
+    it('continues a review once when its playback ends while Skip review is pending', async () => {
+        await play(expedition('review'));
+        const answer = Promise.withResolvers<RelicWsCommandDelivery>();
+        backend.sendWsCommand = async (roomId, command) => {
+            backend.commands.push({ transport: 'ws', roomId, command });
+            return await answer.promise;
+        };
+        // act() would run the answer's effects later than a page does.
+        vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
+        const rendered = () => new Promise((resolve) => setTimeout(resolve, 50));
+        void turn?.actions.continueReview();
+        await rendered();
+        void turn?.actions.continueReview();
+        await rendered();
+        answer.resolve({ state: 'acknowledged', reason: undefined });
+        await rendered();
+        vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
         expect(sentKinds()).toEqual(['continue-review']);
     });
 

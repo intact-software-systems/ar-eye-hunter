@@ -8072,11 +8072,16 @@ option texts were the drafted options with their costs. The shortened wording sh
   succeeded. An unfinished expedition is not left for a room chosen while the page returns.
 - The coordinating session added a second fault to the same pull request: a room link opened while a
   leave is still finishing was dropped. The entry now waits for the leave.
+- It added a third: Begin, Submit Plan and other controls dropped a click while an earlier command was
+  pending. They now wait disabled, and offer nothing until the page has read the game after a
+  connection. A round that runs out meanwhile, or while the page is disconnected, still submits the
+  player's plan afterwards.
 - Reason, as the chosen option gives it: the option's own text above.
 - Code and tests: `apps/relic-hunters-v1/src/game/relic-hunters-runtime.ts`,
   `apps/relic-hunters-v1/src/game/scene/neon/relic-scene-lifecycle.ts`,
   `packages/shared-react/disconnection/tab-disconnection-notice.tsx`,
   `apps/relic-hunters-v1/tests/relic-tab-return.test.ts`,
+  `apps/relic-hunters-v1/tests/relic-turn-commands.test.ts`,
   `apps/relic-hunters-v1/tests/relic-room-entry-recovery.test.ts`,
   `tests/playwright/relic-hunters/full-stack-continuity.spec.ts`.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
