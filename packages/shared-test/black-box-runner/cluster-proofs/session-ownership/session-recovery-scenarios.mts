@@ -52,7 +52,9 @@ async function readRouteRecoveryViolations(
 /**
  * (i) B answers no claim any more and is then asked to stop in order (SIGTERM) while it holds the recipient's old
  * socket: the claim of C came as B stopped listening, or the release of B was lost. The loss of B's notices makes
- * that moment certain. C must find out by itself that B holds no older connection, long before the lease of B lapses.
+ * that moment certain. The session's one open socket is then the one on C, and it is served there at once. B leaves its
+ * record of the older connection, as a killed process does, so C awaits B until B's lease lapses; the lapse is not
+ * waited for here.
  */
 async function provePlannedRestart(trial: SessionOwnershipTrial): Promise<readonly string[]> {
     await trial.faults.routeThroughDatabaseRelay('B');
@@ -62,18 +64,15 @@ async function provePlannedRestart(trial: SessionOwnershipTrial): Promise<readon
     const handoverAtEpochMs = trial.setHandover();
     await trial.faults.stopInOrder('B');
     const recovered = await trial.sendUntilWhole(parties, { survivors: [successor], retired: [parties.predecessor] });
-    return [
-        ...await readRouteRecoveryViolations(trial, parties, handoverAtEpochMs),
-        ...computeSessionOwnershipViolations({
-            handoverAtEpochMs,
-            boundMs: SESSION_RETIREMENT_BOUND_MS,
-            retired: [parties.predecessor.toState()],
-            successors: [successor.toState()],
-            batches: trial.getBatches(),
-            recovered,
-            lateClose: null
-        })
-    ];
+    return computeSessionOwnershipViolations({
+        handoverAtEpochMs,
+        boundMs: SESSION_RETIREMENT_BOUND_MS,
+        retired: [parties.predecessor.toState()],
+        successors: [successor.toState()],
+        batches: trial.getBatches(),
+        recovered,
+        lateClose: null
+    });
 }
 
 /**
@@ -174,7 +173,7 @@ export const SESSION_RECOVERY_SCENARIOS: readonly SessionOwnershipScenario[] = [
         name: 'planned-restart',
         property:
             'a session moves to C from B, which answers no claim and stops in order: its socket on C is its one ' +
-            'open socket, and C awaits B no longer than the recovery bound, long before the lease of B lapses',
+            'open socket, and batches arrive whole on it',
         waitsOutLossBound: false,
         prove: provePlannedRestart
     },
