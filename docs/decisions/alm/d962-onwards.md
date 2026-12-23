@@ -7486,6 +7486,25 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1231.
 
+### D1184
+
+- Date: 2026-12-22
+- Status: In force
+- Question: should HTTP and the live connection decide who may read a shared document by one rule?
+  (A summary, not the card's own words.)
+- Options: not recorded.
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "The live connection
+  gets the same access check as HTTP", in its own pull request. Later the same day the coordinating
+  session decided, under the maintainer's delegation, that a principal document's peer sync frames
+  go to that principal's own sessions, in the same pull request.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `apps/api-v1/src/crdt/create-api-crdt-document-read-authorizer.ts` holds the one
+  read rule, by client id; `install-rallar-crdt-ws-topics.ts` relays the peer frames;
+  `resolve-ws-crdt-principal-target.ts` finds a principal's sockets by session id. The black-box
+  recipe is `api-v1-crdt-live-read-access`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it.
+
 ### D1147
 
 - Date: 2026-12-22
@@ -7930,22 +7949,3 @@ Card G, a dead tab's message, asked on its own after the six:
   written. The run's scripts are not kept.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
-
-### D1184
-
-- Date: 2026-12-22
-- Status: In force
-- Question: should HTTP and the live connection decide who may read a shared document by one rule?
-  (A summary, not the card's own words.)
-- Options: not recorded.
-- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "The live connection
-  gets the same access check as HTTP", in its own pull request. Later the same day the coordinating
-  session decided, under the maintainer's delegation, that a principal document's peer sync frames
-  go to that principal's own sessions, in the same pull request.
-- Reason, as the chosen option gives it: the option's own text above.
-- Code and tests: `apps/api-v1/src/crdt/create-api-crdt-document-read-authorizer.ts` holds the one
-  read rule, by client id; `install-rallar-crdt-ws-topics.ts` relays the peer frames;
-  `resolve-ws-crdt-principal-target.ts` finds a principal's sockets by session id. The black-box
-  recipe is `api-v1-crdt-live-read-access`.
-- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
-  relayed by it.
