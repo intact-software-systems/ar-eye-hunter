@@ -42,7 +42,11 @@ export function CheckersTable(props: CheckersTableProps) {
     const match = view?.match;
     const seat = view?.seat;
     const ended = !!(match?.result || view?.interrupted);
-    const label = status === 'offline' ? 'Connection lost' : status === 'gone'
+    const label = status === 'storage'
+        ? 'Allow browser storage or free space to reconnect.'
+        : status === 'offline'
+        ? 'Connection lost'
+        : status === 'gone'
         ? 'Round unavailable. Check the lobby.'
         : status === 'joining'
         ? 'Connecting…'
@@ -52,10 +56,12 @@ export function CheckersTable(props: CheckersTableProps) {
     return (
         <section aria-label="Checkers round" className="night-round">
             <div className="round-status" role="status">
-                <span>{props.watch ? 'Watching' : seat != null ? 'You · ' + colours[seat] : 'Joining'}</span>
+                <span>{props.watch ? 'Watching' : seat != null ? 'You · ' + colours[seat] : 'Player'}</span>
                 <strong>{label}</strong>
             </div>
-            {status === 'offline' && <button onClick={retry}>Reconnect</button>}
+            {(status === 'offline' || status === 'gone' || status === 'storage') && (
+                <button onClick={retry}>Reconnect</button>
+            )}
             {match && (
                 <>
                     <div className="play">

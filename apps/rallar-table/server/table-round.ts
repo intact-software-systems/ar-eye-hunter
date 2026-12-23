@@ -41,8 +41,8 @@ export class TableRound {
 
     connect(peer: TableRound.Peer) {
         const { socket, access, ticket } = peer;
-        if (isApiJsonObject(ticket) && ticket.reconnect === true && !this.match) {
-            return socket.close(4004);
+        if (!this.match && access.offerRevision !== null && isApiJsonObject(ticket) && ticket.reconnect === true) {
+            this.interrupted = true;
         }
         for (const previous of this.peers) {
             if (
@@ -84,7 +84,7 @@ export class TableRound {
     private async publish(command?: TableRound.Command) {
         const current = await this.readPeers();
         const players = current.filter((peer) => peer.access.offerRevision !== null);
-        if (!this.match && players.length === 2) {
+        if (!this.match && !this.interrupted && players.length === 2) {
             this.roster = players.map((peer) => peer.access).sort(compareSeats).map((access) => access.principalId);
             this.match = createMatch(checkers, this.config.newMatchId());
         }
@@ -126,7 +126,7 @@ export class TableRound {
     }
 
     private resolveSeat(peer: TableRound.Peer): Seat | null {
-        if (peer.access.offerRevision === null) {
+        if (!this.match || peer.access.offerRevision === null) {
             return null;
         }
         return this.roster[1] === peer.access.principalId ? 1 : 0;

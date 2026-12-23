@@ -11,9 +11,9 @@ import { WebSocket } from 'ws';
 
 import { isApiJsonObject, type ApiJsonObject } from '@shared/api/api-json-value.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
-import { createGroupSnapshotFixture } from '../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
+import { createGroupSnapshotFixture } from '../../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
 
-import { attachTables } from '../server/attach-tables.ts';
+import { attachTables } from '../../server/attach-tables.ts';
 
 interface RoundClient {
     readonly socket: WebSocket;
@@ -103,7 +103,53 @@ it('requires both a confirmed offer and its active court session', async () => {
 it('never starts a replacement match when asked to recover a lost position', async () => {
     const table = await startTable();
     const returning = await table.connect('player-a', false, { reconnect: true });
-    expect(await returning.read()).toEqual({ closed: 4004 });
+
+    const interrupted = { interrupted: true, paused: false };
+    expect(await returning.read()).toMatchObject(interrupted);
+    const opposite = await table.connect('player-b', false);
+    expect(await opposite.read()).toMatchObject(interrupted);
+    const replacement = await table.connect('player-a', false, { reconnect: false });
+    const view = await replacement.read();
+    expect(view).toMatchObject(interrupted);
+    expect(view).not.toHaveProperty('match');
+    const watcher = await table.connect('organizer', true);
+    expect(await watcher.read()).toMatchObject(interrupted);
+
+    table.event.occurrence++;
+    await startMatch(table);
+});
+
+it('cannot interrupt a fresh round by reconnecting as a watcher', async () => {
+    const table = await startTable();
+    const watcher = await table.connect('visitor', true, { reconnect: true });
+    expect(await watcher.read()).toMatchObject({ ready: 0, interrupted: false });
+    await startMatch(table);
+});
+
+it.each(['event', 'court', 'timeout'])('keeps a seat recoverable on a temporary %s failure', async (failure) => {
+    const table = await startTable();
+    const { red, ivory, match, opening } = await startMatch(table);
+    const available = fetch;
+    vi.stubGlobal('fetch', async (url: string, request: RequestInit) => {
+        if (new Headers(request.headers).get('x-client-id') === 'player-a') {
+            if (failure === 'timeout') {
+                throw new DOMException('Timeout', 'TimeoutError');
+            }
+            if (url.endsWith('/' + failure)) {
+                return new Response(null, { status: 503 });
+            }
+        }
+        return available(url, request);
+    });
+    red.send(opening);
+    expect(await red.read()).toEqual({ closed: 1013 });
+    expect(await ivory.read()).toMatchObject({ match, paused: true });
+
+    vi.stubGlobal('fetch', available);
+    const restored = await table.connect('player-a', false, { reconnect: true });
+    expect(await restored.read()).toMatchObject({ match, paused: false });
+    restored.send(opening);
+    expect(await restored.read()).toMatchObject({ match: { revision: 1 } });
 });
 
 it('counts a claimed seat only once and binds colors to the offers even when the second player arrives first', async () => {

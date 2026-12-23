@@ -4,7 +4,7 @@ import {
     readGameNightInvitation,
     readInvitation,
     toGameNightLink
-} from '../src/read-invitation.ts';
+} from '../../src/read-invitation.ts';
 
 const base = new URL('https://table.test/play/');
 const invitationSecret = 'ab'.repeat(32);

@@ -21,6 +21,7 @@
 | [RT17](#rt17) | Require every seat to agree to a new game                   | In force |
 | [RT18](#rt18) | Score 9×9 Go by agreement with dispute resumption           | In force |
 | [RT19](#rt19) | Opt into guest event hosting per deployment                 | In force |
+| [RT20](#rt20) | Verify guest players and spectators for each round          | In force |
 
 ### RT1
 
@@ -331,5 +332,5 @@
   This leaves account verification intact for friend games. A disconnected player can resume while the referee lives.
   Release an interrupted table without awarding a winner. A process restart loses the position.
 - Code and tests: `apps/rallar-table/server/verify-round.ts`, `apps/rallar-table/server/table-round.ts`,
-  `apps/rallar-table/tests/game-night-round.test.ts`, `apps/rallar-table/browser/game-night/rotation.spec.ts`
+  `apps/rallar-table/tests/game-night/round.test.ts`, `apps/rallar-table/browser/game-night/rotation.spec.ts`
 - Source: [Game Night](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)

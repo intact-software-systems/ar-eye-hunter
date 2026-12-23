@@ -8,7 +8,11 @@ import { CheckersTable } from './checkers-table.tsx';
 import type { GameNightEntry } from './event.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import { OrganizerControls } from './organizer-controls.tsx';
-import { ReleaseTable, Seating, type EventActions } from './seating.tsx';
+import {
+    ReleaseTable,
+    Seating,
+    type EventActions
+} from './seating.tsx';
 import type { RoundSelection } from './use-round.ts';
 
 function useCourts(event: RallarRoomEvent) {
@@ -101,7 +105,7 @@ export function ActiveLobby({ event, visit }: Extract<GameNightEntry, { kind: 'a
                 </>
             )}
             {view && error && <p role="alert">Could not complete the action. Check your connection.</p>}
-            {failure && <p role="alert">{failure}</p>}
+            {open && failure && <p role="alert">{failure}</p>}
             {busy && pending && <p role="status">Pending {pending}…</p>}
             {retryPending && pending && <button disabled={busy} onClick={() => event.retry()}>Retry {pending}</button>}
             <OrganizerControls event={event} visit={visit} {...actions} visible={open && view.isOrganizer} />

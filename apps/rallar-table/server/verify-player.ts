@@ -152,5 +152,9 @@ export async function readState(path: string, request: RequestInit) {
         await response.body?.cancel();
         throw new StateReadThrottled();
     }
+    if (response.status === 408 || response.status >= 500) {
+        await response.body?.cancel();
+        throw new Error('State read unavailable');
+    }
     return response;
 }

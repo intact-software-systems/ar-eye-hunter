@@ -5,8 +5,8 @@ import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-ro
 import { toGameNightLink } from '../read-invitation.ts';
 import { GameNightShare } from '../table-invitation.tsx';
 import { followMembers, type GameNightVisit } from './event.ts';
-
 import type { EventActions } from './seating.tsx';
+
 interface OrganizerControlsProps extends EventActions {
     readonly event: RallarRoomEvent;
     readonly visit: GameNightVisit;
@@ -18,19 +18,19 @@ export function OrganizerControls({ event, visit, act, disabled, visible }: Orga
         return null;
     }
     function remove(principalId: string, displayName: string) {
+        act('removing ' + displayName, { action: 'remove', targetId: principalId });
     }
 
     function close() {
+        act('closing Game Night', { action: 'close' });
     }
 
     return (
-        <>
-            <fieldset disabled={disabled}>
-                <Participants event={event} visit={visit} remove={remove} />
-                <GameNightShare link={toGameNightLink(visit)} />
-                <CloseGameNight close={close} />
-            </fieldset>
-        </>
+        <fieldset disabled={disabled}>
+            <Participants event={event} visit={visit} remove={remove} />
+            <GameNightShare link={toGameNightLink(visit)} />
+            <CloseGameNight close={close} />
+        </fieldset>
     );
 }
 
@@ -79,7 +79,7 @@ interface ParticipantsProps {
     readonly remove: RemoveParticipantProps['remove'];
 }
 
-function Participants({ event, visit, remove }: ParticipantsProps) {
+function useRoster(event: RallarRoomEvent, visit: GameNightVisit) {
     const [roster] = useState(() => event.organizerView());
     const [state, setState] = useState(roster.getState());
     useEffect(() => {
@@ -92,19 +92,39 @@ function Participants({ event, visit, remove }: ParticipantsProps) {
             roster.stop();
         };
     }, [roster, visit]);
+
+    const revision = event.getState().view?.revision;
+    const stale = revision !== undefined && state.view !== null && state.view.revision < revision;
+    useEffect(() => {
+        if (stale) {
+            void roster.refresh();
+        }
+    }, [roster, stale, revision]);
+
+    return { roster, state, stale };
+}
+
+function Participants({ event, visit, remove }: ParticipantsProps) {
+    const { roster, state, stale } = useRoster(event, visit);
+    const view = stale || state.error ? null : state.view;
+    const seats = view?.courts.flatMap((court) => court.seats);
     return (
         <>
             <h2>Participants</h2>
             {state.error && <p role="alert">Cannot load participants.</p>}
             <ul aria-label="Participants" aria-live="polite">
-                {state.view?.players.map((player) => (
+                {view?.players.map((player) => (
                     <li key={player.principalId}>
-                        {player.principalId === state.view?.organizerId
+                        {player.principalId === view.organizerId
                             ? <bdi>{visit.displayName} · Host</bdi>
                             : (
                                 <>
                                     <bdi>{player.displayName}</bdi>
-                                    <RemoveParticipant remove={remove} {...player} />
+                                    {seats?.some((seat) =>
+                                            seat.principalId === player.principalId && seat.deadline === null
+                                        )
+                                        ? <span>Release the table before removing this player.</span>
+                                        : <RemoveParticipant remove={remove} {...player} />}
                                 </>
                             )}
                     </li>

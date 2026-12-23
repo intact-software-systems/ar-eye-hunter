@@ -31,7 +31,7 @@ interface RoundRequest {
     readonly credentials: TableCredentials;
 }
 
-export async function verifyRound(target: string, ticket: ApiJsonValue): Promise<RoundAccess | 4001 | 4004> {
+export async function verifyRound(target: string, ticket: ApiJsonValue): Promise<RoundAccess | 1013 | 4001 | 4004> {
     const credentials = readCredentials(ticket);
     if (!credentials || !isApiJsonObject(ticket)) {
         return 4001;
@@ -53,7 +53,7 @@ export async function verifyRound(target: string, ticket: ApiJsonValue): Promise
         );
     }
     catch {
-        return 4001;
+        return 1013;
     }
 }
 
