@@ -1,4 +1,5 @@
 import {
+    beforeEach,
     describe,
     expect,
     it
@@ -11,6 +12,7 @@ import {
     toArenaSnapshot
 } from '@ar-eye-hunter/simulation.ts';
 import { ArenaSceneState } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-state.ts';
+import { compareTestDeadline } from '../shared-web/compare-test-deadline.ts';
 
 const initial = createInitialArenaState(44, 1_000);
 const peer: ArenaSceneState.Authority = { roomId: 'arena', sessionId: 'host', epoch: 1, local: false, fresh: true, freshUntilEpochMs: 120_000 };
@@ -36,20 +38,28 @@ function activeSnapshot(): ArenaSnapshot {
     };
 }
 
+/** The server's time; each test's frame times are the device's own. */
+let serverEpochMs = 1_000;
+const serverClock = { compareDeadline: compareTestDeadline(() => serverEpochMs) };
+
 describe('scene authority and prediction', () => {
+    beforeEach(() => {
+        serverEpochMs = 1_000;
+    });
+
     it('reconciles an accepted match despite a higher predicted revision and never completes it as a peer', () => {
-        const scene = new ArenaSceneState(initial);
+        const scene = new ArenaSceneState(initial, serverClock);
         scene.reconcile(observation(undefined));
         scene.setPrediction({ ...initial, revision: 100 });
         scene.reconcile(observation(activeSnapshot()));
         scene.advance(100_000);
         expect(scene.getSimulation().match?.status).toBe('active');
         expect(scene.getSimulation().revision).toBe(1);
-        expect(scene.canPublish(62_001)).toBe(false);
+        expect(scene.canPublish()).toBe(false);
     });
 
     it('applies same-revision accepted players without resetting director pickup scheduling', () => {
-        const scene = new ArenaSceneState(initial);
+        const scene = new ArenaSceneState(initial, serverClock);
         const snapshot = toArenaSnapshot(initial, 'arena', 1_000);
         scene.reconcile(observation(snapshot, director));
         const scheduled = scene.getSimulation().nextPickupAtEpochMs;
@@ -73,7 +83,7 @@ describe('scene authority and prediction', () => {
     it('does not apply snapshot-represented events or local publication echoes twice', () => {
         const dropped = spawnWeaponPickup(initial, 2_000);
         const snapshot = toArenaSnapshot(dropped, 'arena', 2_000);
-        const scene = new ArenaSceneState(initial);
+        const scene = new ArenaSceneState(initial, serverClock);
         scene.reconcile(observation(snapshot, director));
         for (const event of snapshot.events) {
             scene.applyEvent(event);
@@ -88,7 +98,7 @@ describe('scene authority and prediction', () => {
     });
 
     it('rebases a newly appointed director on canonical state instead of speculative history', () => {
-        const scene = new ArenaSceneState(initial);
+        const scene = new ArenaSceneState(initial, serverClock);
         const snapshot = activeSnapshot();
         scene.reconcile(observation(snapshot));
         scene.setPrediction({ ...scene.getSimulation(), revision: 100, match: undefined });
@@ -99,27 +109,50 @@ describe('scene authority and prediction', () => {
     });
 
     it('keeps a selected room frozen without fresh authority even when local prediction changes', () => {
-        const scene = new ArenaSceneState(initial);
+        const scene = new ArenaSceneState(initial, serverClock);
         scene.reconcile(observation(activeSnapshot(), { ...director, fresh: false }));
         scene.advance(62_001);
         expect(scene.getSimulation().match?.status).toBe('active');
-        expect(scene.canPublish(62_001)).toBe(false);
+        expect(scene.canPublish()).toBe(false);
     });
 
     it('stops shared decisions when the observed director heartbeat expires between renders', () => {
-        const scene = new ArenaSceneState(initial);
+        const scene = new ArenaSceneState(initial, serverClock);
         scene.reconcile(observation(activeSnapshot(), { ...director, freshUntilEpochMs: 3_000 }));
+        serverEpochMs = 3_000;
         scene.advance(62_001);
         expect(scene.getSimulation().match?.status).toBe('active');
+        expect(scene.canPublish()).toBe(false);
+    });
+
+    it.each([11_000, -11_000])('directs by server time on a device %i ms from the server', (skewMs) => {
+        const scene = new ArenaSceneState(initial, serverClock);
+        scene.reconcile(observation(toArenaSnapshot(initial, 'arena', 1_000), { ...director, freshUntilEpochMs: 10_000 }));
+        const revision = scene.getSimulation().revision;
+        serverEpochMs = 9_999;
+        expect(scene.canPublish()).toBe(true);
+        scene.advance(60_000 + skewMs);
+        expect(scene.getSimulation().revision).toBeGreaterThan(revision);
+        serverEpochMs = 10_000;
+        expect(scene.canPublish()).toBe(false);
+    });
+
+    it('keeps the arena it shows, unmoved, while the page holds no server time', () => {
+        const scene = new ArenaSceneState(initial, { compareDeadline: () => 'unavailable' });
+        scene.reconcile(observation(activeSnapshot(), director));
+        const shown = scene.getSimulation();
+        scene.advance(62_001);
+        expect(scene.canPublish()).toBe(false);
+        expect(scene.getSimulation()).toBe(shown);
     });
 
     it('runs an isolated preview only when there is no selected room', () => {
-        const scene = new ArenaSceneState(initial);
+        const scene = new ArenaSceneState(initial, serverClock);
         scene.reconcile(
             observation(undefined, { roomId: undefined, sessionId: undefined, epoch: undefined, local: false, fresh: false, freshUntilEpochMs: 0 })
         );
         scene.advance(60_000);
         expect(scene.getSimulation().wave.phase).toBe('active');
-        expect(scene.canPublish(62_001)).toBe(false);
+        expect(scene.canPublish()).toBe(false);
     });
 });

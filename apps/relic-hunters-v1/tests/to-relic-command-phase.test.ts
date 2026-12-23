@@ -1,13 +1,14 @@
 import { createRelicGame, toPublicRelicSnapshot } from '@ar-eye-hunter/relic-hunters/mod.ts';
 import { describe, expect, it } from 'vitest';
-import { toRelicCommandPhase } from '../src/game/to-relic-command-phase.ts';
+import { RelicCommandRefusedError } from '../src/game/api.ts';
+import { toFailedRelicCommandPhase, toRelicCommandPhase } from '../src/game/to-relic-command-phase.ts';
 
 describe('what the hunter sees after a command (D57 as applied, D72)', () => {
     it('reads an acknowledged WS command as ready; its snapshot arrives on the snapshot channel', () => {
         expect(
             toRelicCommandPhase({
                 transport: 'ws',
-                delivery: { state: 'acknowledged', reason: undefined }
+                delivery: { state: 'acknowledged', reason: undefined, unanswered: false }
             }, true)
         ).toEqual({
             phase: 'ready',
@@ -28,7 +29,8 @@ describe('what the hunter sees after a command (D57 as applied, D72)', () => {
             transport: 'ws',
             delivery: {
                 state: 'failed',
-                reason: 'Hop default-qbox-server refused the message: unauthorized.'
+                reason: 'Hop default-qbox-server refused the message: unauthorized.',
+                unanswered: false
             }
         }, true);
 
@@ -41,6 +43,21 @@ describe('what the hunter sees after a command (D57 as applied, D72)', () => {
             lastCommandDelivery: 'failed',
             lastError: phase.error
         });
+    });
+
+    it.each(
+        [
+            ['failed', 'The receipt ran out of retries after 3 of 3.'],
+            ['expired', 'The deadline elapsed before a terminal settlement.']
+        ] as const
+    )('says what to do after a command that %s unanswered, and keeps the reason for the diagnostics', (state, reason) => {
+        const phase = toRelicCommandPhase({ transport: 'ws', delivery: { state, reason, unanswered: true } }, true);
+
+        expect(phase.error).toBe(
+            'The server did not confirm the command. If the game is being updated, wait a minute, then reload the page.'
+        );
+        expect(phase.phase).toBe('degraded');
+        expect(phase.patch.lastError).toBe(`The server did not confirm the command (${state}): ${reason}`);
     });
 
     it('keeps the REST reply\'s reading while REST is the fallback', () => {
@@ -58,5 +75,19 @@ describe('what the hunter sees after a command (D57 as applied, D72)', () => {
                 phase: 'degraded',
                 patch: { lastError: 'No relic snapshot returned for command.' }
             });
+    });
+
+    it.each(
+        [
+            ['rule-refused', 'refused', 'ready'],
+            ['active-membership-required', 'failed', 'degraded'],
+            ['room-unavailable', 'failed', 'degraded'],
+            ['invalid-session', 'failed', 'degraded']
+        ] as const
+    )('reads a command the server ended with %s as %s', (code, result, phase) => {
+        const snapshot = toPublicRelicSnapshot(createRelicGame('room-1', 'room-1', 1_700_000_000_000));
+
+        expect(toFailedRelicCommandPhase('submit-action', new RelicCommandRefusedError(code, 'The server said no.'), snapshot))
+            .toEqual({ phase, patch: { lastError: 'The server said no.' }, error: 'The server said no.', result });
     });
 });

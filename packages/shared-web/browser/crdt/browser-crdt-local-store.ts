@@ -86,6 +86,10 @@ export type RallarCrdtLocalStore = Readonly<{
     writeFailedPendingUpdate<TPayload extends RallarCrdtOperationBatch>(
         failed: RallarCrdtFailedPendingUpdate<TPayload>
     ): Promise<void>;
+    removeFailedPendingUpdate(
+        ref: RallarCrdtDocumentRef,
+        updateId: string
+    ): Promise<boolean>;
     writeDependencyBlockedUpdate<TPayload extends RallarCrdtOperationBatch>(
         blocked: RallarCrdtDependencyBlockedUpdate<TPayload>
     ): Promise<void>;
@@ -258,6 +262,15 @@ class DataBackedRallarCrdtLocalStore implements RallarCrdtLocalStore {
                 failed.update.updateId
             ),
             failed
+        );
+    }
+
+    public async removeFailedPendingUpdate(
+        ref: RallarCrdtDocumentRef,
+        updateId: string
+    ): Promise<boolean> {
+        return await this.stores.failedPendingUpdates.delete(
+            toDocumentArtifactKey(toRallarCrdtDocumentKey(ref), updateId)
         );
     }
 

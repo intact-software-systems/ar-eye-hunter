@@ -600,7 +600,6 @@ export class BlackBoxRallarCrdtController implements BlackBoxRallarCrdtRuntime {
             ...(input.policies ? { policies: input.policies } : {}),
             ...(input.validation ? { validation: input.validation } : {}),
             ...(input.encryption ? { encryption: input.encryption } : {}),
-            ...(input.actor ? { actorId: input.actor } : {}),
             ...(input.sessionId ? { sessionId: input.sessionId } : {}),
             ...(input.durableCatchUp === 'http'
                 ? { durableCatchUp: crdtCatchUpHttpApi.catchUpDocument }

@@ -3,6 +3,7 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import type { RallarDataScope } from '../rallar-data.ts';
 
 export interface RallarSessionIdentity {
+    readonly readClientId: () => string | undefined;
     resolveDataScopeKey(scope: RallarDataScope): string;
 }
 
@@ -14,6 +15,7 @@ export function createRallarSessionIdentity(
     input: CreateRallarSessionIdentityInput
 ): RallarSessionIdentity {
     return {
+        readClientId: () => input.readSession()?.clientId,
         resolveDataScopeKey: (scope): string => {
             if (scope === 'app') {
                 return 'app';

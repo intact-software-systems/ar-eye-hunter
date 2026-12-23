@@ -22,6 +22,7 @@ const host: ArenaSceneState.Authority = {
     fresh: true,
     freshUntilEpochMs: Infinity
 };
+const connectedClock = { compareDeadline: () => 'before' as const };
 const guest: ArenaSceneState.Authority = { ...host, local: false };
 const alice = createPlayer('alice', { score: 10 });
 const bob = createPlayer('bob', { score: 191, kills: 3, deaths: 2 });
@@ -34,7 +35,7 @@ describe('the score of a player who is not in the arena when the match ends (D12
         { pose: 'last pose at the end', posedAt: ENDS_AT, expected: bobsResult },
         { pose: 'last pose more than 20 s before the end', posedAt: ENDS_AT - 20_001, expected: nothing }
     ])('$pose', ({ posedAt, expected }) => {
-        const scene = new ArenaSceneState(initial);
+        const scene = new ArenaSceneState(initial, connectedClock);
         show(scene, createSnapshot([alice, bob]), posedAt - 1_000);
         show(scene, createSnapshot([alice, bob]), posedAt);
         show(scene, createSnapshot([alice]), posedAt + 100);
@@ -43,12 +44,12 @@ describe('the score of a player who is not in the arena when the match ends (D12
     });
 
     it('is not kept because the page paused, or held no arena, while the player left', () => {
-        const paused = new ArenaSceneState(initial);
+        const paused = new ArenaSceneState(initial, connectedClock);
         show(paused, createSnapshot([alice, bob]), 12_000);
         paused.advance(61_000);
         show(paused, createSnapshot([alice]), ENDS_AT);
         expect(getResult(paused, 'bob')).toMatchObject(nothing);
-        const cleared = new ArenaSceneState(initial);
+        const cleared = new ArenaSceneState(initial, connectedClock);
         show(cleared, createSnapshot([alice, bob]), 12_000);
         cleared.reconcile({ snapshot: undefined, authority: host });
         cleared.advance(61_000);
@@ -57,14 +58,14 @@ describe('the score of a player who is not in the arena when the match ends (D12
     });
 
     it('leaves the end of the match the last event of its frame', () => {
-        const scene = new ArenaSceneState(initial);
+        const scene = new ArenaSceneState(initial, connectedClock);
         show(scene, createSnapshot([alice]), ENDS_AT);
         expect(scene.getSimulation().events.length).toBeGreaterThan(1);
         expect(scene.getSimulation().activeEvent?.kind).toBe('match-ended');
     });
 
     it('is kept by the page that becomes the host after the player left', () => {
-        const scene = new ArenaSceneState(initial);
+        const scene = new ArenaSceneState(initial, connectedClock);
         show(scene, createSnapshot([alice, bob]), 55_000, guest);
         show(scene, createSnapshot([alice]), 56_000, guest);
         scene.advance(ENDS_AT);
@@ -74,7 +75,7 @@ describe('the score of a player who is not in the arena when the match ends (D12
     });
 
     it('is kept for the host who left, by the page that takes over', () => {
-        const scene = new ArenaSceneState(initial);
+        const scene = new ArenaSceneState(initial, connectedClock);
         show(scene, createSnapshot([alice, bob]), 58_000, { ...guest, sessionId: 'bob' });
         show(scene, createSnapshot([bob]), 59_000, { ...guest, sessionId: 'bob' });
         show(scene, createSnapshot([bob]), ENDS_AT, { ...host, sessionId: 'bob', epoch: 2 });
@@ -82,7 +83,7 @@ describe('the score of a player who is not in the arena when the match ends (D12
     });
 
     it('is their present score, once, when they are back before the end', () => {
-        const scene = new ArenaSceneState(initial);
+        const scene = new ArenaSceneState(initial, connectedClock);
         show(scene, createSnapshot([alice, bob]), 50_000);
         show(scene, createSnapshot([alice]), 51_000);
         show(scene, createSnapshot([alice, createPlayer('bob', { score: 231, kills: 4, deaths: 2 })]), 59_000);
@@ -94,7 +95,7 @@ describe('the score of a player who is not in the arena when the match ends (D12
     });
 
     it('is the one they left with last when they leave twice', () => {
-        const scene = new ArenaSceneState(initial);
+        const scene = new ArenaSceneState(initial, connectedClock);
         show(scene, createSnapshot([alice, bob]), 50_000);
         show(scene, createSnapshot([alice]), 51_000);
         show(scene, createSnapshot([alice, createPlayer('bob', { score: 231 })]), 58_000);
@@ -104,7 +105,7 @@ describe('the score of a player who is not in the arena when the match ends (D12
     });
 
     it('counts from zero for a player who joined an open match after its start', () => {
-        const scene = new ArenaSceneState(initial);
+        const scene = new ArenaSceneState(initial, connectedClock);
         const match = { ...createMatch(), baseline: {} };
         show(scene, createSnapshot([alice, bob], match), 58_000);
         show(scene, createSnapshot([alice], match), 59_000);
@@ -113,7 +114,7 @@ describe('the score of a player who is not in the arena when the match ends (D12
     });
 
     it('is zero while the match still awaits their start values', () => {
-        const scene = new ArenaSceneState(initial);
+        const scene = new ArenaSceneState(initial, connectedClock);
         const { baseline, ...match } = createMatch();
         const awaited = { ...match, baseline: { ...baseline, bob: { ...baseline.bob, startValues: 'awaiting-page' as const } } };
         show(scene, createSnapshot([alice, bob], awaited), 58_000);
@@ -123,7 +124,7 @@ describe('the score of a player who is not in the arena when the match ends (D12
     });
 
     it('stays out of the next match, and the player out of the arena', () => {
-        const scene = new ArenaSceneState(initial);
+        const scene = new ArenaSceneState(initial, connectedClock);
         show(scene, createSnapshot([alice, bob]), 58_000);
         show(scene, createSnapshot([alice]), 59_000);
         scene.advance(ENDS_AT);
@@ -135,7 +136,7 @@ describe('the score of a player who is not in the arena when the match ends (D12
     });
 
     it('is the same on every page, as the others take the standings of the host', () => {
-        const pages = [new ArenaSceneState(initial), new ArenaSceneState(initial)] as const;
+        const pages = [new ArenaSceneState(initial, connectedClock), new ArenaSceneState(initial, connectedClock)] as const;
         for (const [page, authority] of [[pages[0], host], [pages[1], guest]] as const) {
             show(page, createSnapshot([alice, bob]), 58_000, authority);
             show(page, createSnapshot([alice]), 59_000, authority);

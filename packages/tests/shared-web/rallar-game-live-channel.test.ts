@@ -185,6 +185,7 @@ function createLiveFacade(input: LivePageInput, port: LiveChannelPort): RallarGa
     const directorStatus = toDirectorStatus(input.director);
     const refuseRelaySend = () => Promise.reject(new Error('No test here sends on the director relay.'));
     return {
+        deadlineAfter: (durationMs) => Date.now() + durationMs,
         session: () => LOCAL_SESSION,
         subscriptions: base.subscriptions,
         rooms: {

@@ -13,6 +13,7 @@ import {
     it,
     vi
 } from 'vitest';
+import { compareTestDeadline } from '../shared-web/compare-test-deadline.ts';
 
 import { FALLBACK_ARENA_LAYOUT } from '@ar-eye-hunter/arena-layout.ts';
 import { createInitialArenaState, toArenaSnapshot } from '@ar-eye-hunter/simulation.ts';
@@ -62,7 +63,7 @@ class PreviewFixture {
             props: this.props,
             mobileSettings: createDefaultMobileControlSettings(),
             audioSettings: createDefaultArenaAudioSettings(),
-            clock: { nowEpochMs: () => this.now, nowMonotonicMs: () => this.now },
+            clock: { nowEpochMs: () => this.now, nowMonotonicMs: () => this.now, compareDeadline: compareTestDeadline(() => this.now) },
             tabStorage: sessionStorage
         });
         // NullEngine has no shader compiler; browser coverage checks actual material readiness.
@@ -223,7 +224,7 @@ describe('untouched arena preview', () => {
             fixture.runtime.input.fire = true;
             fixture.frames(2);
             expect(fixture.runtime.shotSeqRef.current).toBeGreaterThan(0);
-            expect(fixture.runtime.simulation.canPublish(fixture.now)).toBe(false);
+            expect(fixture.runtime.simulation.canPublish()).toBe(false);
         }
         finally {
             fixture.dispose();

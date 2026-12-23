@@ -152,7 +152,7 @@ export class ArenaSceneRuntime {
         const initial = snapshot
             ? hydrateArenaSnapshot(snapshot)
             : createInitialArenaState(undefined, this.lastFrameEpochMs);
-        this.simulation = new ArenaSceneState(initial);
+        this.simulation = new ArenaSceneState(initial, input.clock);
         this.localPlayer = createInitialPlayerState(this.lastFrameEpochMs);
         this.audio = new ProceduralArenaAudio(input.audioSettings);
         this.linkTone = input.props.current.linkState.tone;
