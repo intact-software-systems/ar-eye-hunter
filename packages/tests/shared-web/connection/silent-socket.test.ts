@@ -244,7 +244,8 @@ describe('an open socket that gives no good clock answer', () => {
         expect(page.clock.readWindow().right).toBeDefined();
         await vi.advanceTimersByTimeAsync(1 + MAX_LATE_MS);
 
-        expect(end.atMs()).toBeDefined();
+        expect((end.atMs() ?? 0) - LAST_GOOD_ANSWER_AT_MS).toBeGreaterThan(65_000);
+        expect((end.atMs() ?? 0) - LAST_GOOD_ANSWER_AT_MS).toBeLessThanOrEqual(71_000);
         expect((page.clock.signal.reason as Error).message).toBe('No good clock answer over the open socket in time.');
         expect(page.renewalFailures.at(-2)?.afterClockEnd).toBe(false);
         expect(page.renewalFailures.at(-1)?.afterClockEnd).toBe(true);

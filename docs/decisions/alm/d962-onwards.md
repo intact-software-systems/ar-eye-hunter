@@ -10082,9 +10082,10 @@ Card G, a dead tab's message, asked on its own after the six:
     reading that takes about 8 minutes of answers that are all too slow.
   - A message is dated at the earliest possible server time and its lifetime starts at the latest possible one. No check
     of a deadline changed. A deadline can lie later than before, by the sender's uncertainty.
-  - An open socket whose clock requests keep failing ends the connection 60 s after the first failure since its last good
-    answer (provisional; recordings of quiet pages set the final value). A steadily slow page therefore ends up to about
-    81 s after its last good answer. Not counted from the good answer, because a page that stood still, behind a dialog
+  - An open socket whose clock requests keep failing ends the connection 50 s after the first failure since its last good
+    answer. That is the smallest value of at least 1.5 times the longest run of failures measured on pages in ordinary
+    play, which was 32.1 s; by the coordinating session's rule it had to lie from 45 to 90 s. A steadily slow page
+    therefore ends up to about 71 s after its last good answer. Not counted from the good answer, because a page that stood still, behind a dialog
     for example, would then lose a healthy connection on one late answer.
   - The old 30 s also ended pages whose connection was gone, and three things took that over. A page that gives up
     reconnecting ends its connection as `reconnect-exhausted`. A socket that is open but dead is closed 11.5 to 26.5 s
@@ -10100,7 +10101,7 @@ Card G, a dead tab's message, asked on its own after the six:
   to a 2500 ms round trip lost every 1 s message, hosting moved away after 81 s, and its page said "You host" until the
   run ended at 161 s. `main` cut that host off after 21 s. One run each.
 - Costs: a page whose round trip is always about 1 s or more cannot connect. A page that turns slow after a good reading
-  stays connected for up to about 81 s, where it was cut off after 17 to 31 s, and may lose messages that live 1 s
+  stays connected for up to about 71 s, where it was cut off after 17 to 31 s, and may lose messages that live 1 s
   meanwhile. One good answer within the limit keeps it connected, even if most are bad. A device clock set back by the
   limit on the uncertainty or more and then corrected ends the connection once. A server outage of 2 to 4 minutes ends a
   match that still runs over RTC, where it ended after about 30 s before.
