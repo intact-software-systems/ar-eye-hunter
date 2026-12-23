@@ -7,7 +7,12 @@ import type {
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
 import { computeCrdtOutboxWrites } from './compute-crdt-outbox-writes.ts';
-import { appendRejectionReason, isAppendRejectionRetryable, toAppendRejectionCode } from './crdt-append-rejection.ts';
+import {
+    appendRejectionReason,
+    CRDT_DOCUMENT_ACCESS_DENIED_CODE,
+    isAppendRejectionRetryable,
+    toAppendRejectionCode
+} from './crdt-append-rejection.ts';
 import type {
     CrdtAppendCommand,
     CrdtCanonicalSnapshotEnvelope,
@@ -182,11 +187,15 @@ export function computeCrdtRejectedOutcome(
             code
         });
     const outboxEntries = command.operation === 'append' &&
-            result.operation === 'append' &&
-            read.authorized &&
-            !code.startsWith('authorization-') &&
-            !code.startsWith('authentication-')
-        ? toAppendOutbox({ command, response: result.appendResult, serviceId, traceId, fanout: false })
+            (read.authorized || code === CRDT_DOCUMENT_ACCESS_DENIED_CODE)
+        ? toAppendOutbox({
+            command,
+            // The document's own facts are for a sender who may read it.
+            response: toCrdtAppendRejection(command, read.authorized ? read.document : null, code),
+            serviceId,
+            traceId,
+            fanout: false
+        })
         : [];
     return {
         ...createCrdtMutationComputedBase({

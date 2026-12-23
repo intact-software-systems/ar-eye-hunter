@@ -85,6 +85,16 @@ export class RetainedPeerConnections {
         }
     }
 
+    /** A member the room removed or banned gets no grace: the retention of its connection ends now. */
+    expireRevokedPeers(revokedPeerIds: readonly PeerId[]): void {
+        for (const peerId of revokedPeerIds) {
+            const retained = this.retainedPeerConnections.get(peerId);
+            if (retained) {
+                this.retainedPeerConnections.set(peerId, { ...retained, expiresAtEpochMs: this.nowEpochMs() });
+            }
+        }
+    }
+
     disconnectExpiredRetainedPeers(
         knownPeerIds: Set<PeerId>,
         peers: WebRtcConnectionService.ClosableAdmissionPeers

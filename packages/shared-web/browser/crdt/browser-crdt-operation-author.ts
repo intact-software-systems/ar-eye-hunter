@@ -18,17 +18,19 @@ import {
 export namespace BrowserCrdtOperationAuthor {
     export type Options = Readonly<{
         actorId?: string;
+        /** The signed-in account, which an undo or redo names; none while nobody is signed in. */
+        readClientId?: () => string | undefined;
         replicaId: string;
     }>;
 }
 
 /** Owns the translation from ergonomic document operations to CRDT batches. */
 export class BrowserCrdtOperationAuthor<TPayload extends RallarCrdtOperationBatch> {
-    private readonly actorId: string;
+    private readonly options: BrowserCrdtOperationAuthor.Options;
     private readonly operationGroups = new Map<string, Set<string>>();
 
     public constructor(options: BrowserCrdtOperationAuthor.Options) {
-        this.actorId = options.actorId ?? options.replicaId;
+        this.options = options;
     }
 
     public sequenceInsert(
@@ -143,7 +145,7 @@ export class BrowserCrdtOperationAuthor<TPayload extends RallarCrdtOperationBatc
             operationGroupId: input.operationGroupId ??
                 `undo:${input.targetOperationGroupId}`,
             undo: {
-                actorId: this.actorId,
+                actorId: this.resolveActorId(),
                 targetOperationGroupId: input.targetOperationGroupId,
                 targetUpdateIds
             }
@@ -159,11 +161,15 @@ export class BrowserCrdtOperationAuthor<TPayload extends RallarCrdtOperationBatc
             operationGroupId: input.operationGroupId ??
                 `redo:${input.targetOperationGroupId}`,
             redo: {
-                actorId: this.actorId,
+                actorId: this.resolveActorId(),
                 targetOperationGroupId: input.targetOperationGroupId,
                 targetUpdateIds
             }
         }) as TPayload;
+    }
+
+    private resolveActorId(): string {
+        return this.options.actorId ?? this.options.readClientId?.() ?? this.options.replicaId;
     }
 
     public remember(update: RallarCrdtUpdateEnvelope<TPayload>): void {

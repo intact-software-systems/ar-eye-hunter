@@ -8,6 +8,7 @@ import {
     it,
     vi
 } from 'vitest';
+import { compareTestDeadline } from '../shared-web/compare-test-deadline.ts';
 
 import { createInitialArenaState, spawnWeaponPickup } from '@ar-eye-hunter/simulation.ts';
 import { createRallarMotionBuffer } from '@shared/rallar-motion/mod.ts';
@@ -49,7 +50,7 @@ it.each(['targets', 'pickups', 'peers'] as const)('releases %s resources across 
         avatars: new Map<string, RemoteAvatar>(),
         motionBuffer: createRallarMotionBuffer<PlayerPose>({ interpolationDelayMs: 75, maxExtrapolationMs: 130 }),
         motionSampleKeys: new Map<string, string>(),
-        clock: { nowEpochMs: () => 1000, nowMonotonicMs: () => 1000 }
+        clock: { nowEpochMs: () => 1000, nowMonotonicMs: () => 1000, compareDeadline: compareTestDeadline(() => 1000) }
     };
     const populated = runtime.arenaState;
     const remote: RemotePlayer = {
@@ -113,7 +114,7 @@ it.each(['ultra', 'low'] as const)('greets once on the first grounded peer strid
         avatars: new Map<string, RemoteAvatar>(),
         motionBuffer: createRallarMotionBuffer<PlayerPose>({ interpolationDelayMs: 75, maxExtrapolationMs: 130 }),
         motionSampleKeys: new Map<string, string>(),
-        clock: { nowEpochMs: () => now, nowMonotonicMs: () => now }
+        clock: { nowEpochMs: () => now, nowMonotonicMs: () => now, compareDeadline: compareTestDeadline(() => now) }
     };
     const pose: PlayerPose = {
         sessionId: 'peer',
