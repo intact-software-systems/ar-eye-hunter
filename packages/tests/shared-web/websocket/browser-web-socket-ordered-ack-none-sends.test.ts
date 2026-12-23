@@ -115,6 +115,7 @@ async function openOrderedSender(leaseMs: number): Promise<OrderedSender> {
         newConnectionRequestId: undefined,
         qboxEngine: engine,
         socket,
+        ownWsConnectionGeneration: { readKnown: () => `ws-generation-${sessionId}` },
         clientData: { clientId: sessionId, sessionId, isOnline: true },
         serverPeerId: 'server',
         inboundStores: resolveBrowserSessionALInboundRuntimeStores(sessionId),
