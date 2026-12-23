@@ -319,7 +319,9 @@ Still to be asked, each when its slice has the evidence:
   1. **Client rows (step 2).** Client-state and personal CRDT rows name each WebSocket session's
      connection from the client rows their producers already read. The live send refuses a socket
      whose id differs from the named one and whose number is smaller; a refused row waits for a
-     connection of that session still opening here. It needs #1230 released first.
+     connection of that session still opening here. It needs #1230 released first, and
+     it merges after slice 1's takeover, which closes a session's older socket on another process:
+     without that, a second tab there would stay open and miss these rows without being told.
      Done when the send, producer and hold tests are green and the three-process measurement counts
      no client-state frame, created after the reconnect, on the old socket. Measured on 2026-12-23, 10
      reconnects: 1,036 before and 0 after, with none missing on the new socket.
