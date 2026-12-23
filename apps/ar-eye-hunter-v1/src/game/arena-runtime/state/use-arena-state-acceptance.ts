@@ -1,8 +1,11 @@
 import { applyArenaRematchCommand, type ArenaRematchCommand } from '@ar-eye-hunter/arena-rematch.ts';
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
+import { isDefinitiveApiMutationFailure } from '@shared-web/browser/api/is-definitive-api-mutation-failure.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { startScheduledGameplay } from '@shared-web/browser/rooms/sessions/start-scheduled-gameplay.ts';
 import { readRallarGameRoomParticipants } from '@shared-web/game/match/rallar-game-participation.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import type {
     Dispatch,
     RefObject,
@@ -36,7 +39,7 @@ import { resolveArenaActiveEvent } from './resolve-arena-active-event.ts';
 import type { ArenaMatchStartRefusal, ArenaMatchStartState } from './use-arena-match-start-state.ts';
 
 /** Twice the longest wait of a start on a page that stayed awake (`readArenaMatchStartRefusal`). */
-const SLEPT_START_AGE_MS = 30_000;
+const START_AGE_BOUND_MS = 30_000;
 
 export interface ArenaStateAcceptance {
     readonly acceptPlayerHit: (accepted: PlayerHitAccepted, isCurrent: () => boolean) => void;
@@ -167,7 +170,7 @@ async function acceptArenaMatchStart(
         return;
     }
     const readRefusal = () => readArenaMatchStartRefusal(input, { intent, roomId, isCurrent });
-    const refusal = await readScheduledArenaStartRefusal(readRefusal) ?? readRefusal();
+    const refusal = readRefusal() ?? await readScheduledArenaStartRefusal(readRefusal) ?? readRefusal();
     if (refusal) {
         input.refuseMatchStart(intent.matchId, refusal);
         return;
@@ -205,7 +208,7 @@ interface ArenaMatchStartAttempt {
 /**
  * What stops a start, read again after each wait. The waits end within 15 s (one reconnect window of
  * `ArenaDirectorStateRecovery`, then 10 s of `startScheduledGameplay`), so a start older than the bound belongs to a
- * page that slept, whose host no longer expects it.
+ * page that slept, whose host no longer expects it, or to a device whose clock was put forward.
  */
 function readArenaMatchStartRefusal(
     input: ArenaStateAcceptanceInput,
@@ -218,7 +221,7 @@ function readArenaMatchStartRefusal(
     if (current?.match !== undefined) {
         return { reason: 'match-active' };
     }
-    return input.nowMs() - intent.sentAtEpochMs > SLEPT_START_AGE_MS ? { reason: 'page-slept' } : undefined;
+    return input.nowMs() - intent.sentAtEpochMs > START_AGE_BOUND_MS ? { reason: 'not-in-time' } : undefined;
 }
 
 /** A scheduled room's session starts on the server before its match does. */
@@ -245,9 +248,22 @@ async function readScheduledArenaStartRefusal(
         return refusal && { reason: 'session-refused', message: refusal.message };
     }
     catch (error) {
+        const refusal = toServerStartRefusal(toError(error));
+        if (refusal) {
+            return refusal;
+        }
         console.error(`The server did not confirm the session start of room ${room.group.groupId}:`, error);
         return { reason: 'server-unconfirmed' };
     }
+}
+
+/** The server's own answer that the session does not start; undefined when it may have started. */
+function toServerStartRefusal(error: Error): ArenaMatchStartRefusal | undefined {
+    if (!(error instanceof ApiHttpError) || !isDefinitiveApiMutationFailure(error)) {
+        return undefined;
+    }
+    const message = error.mutationFailure?.message;
+    return message === undefined ? { reason: 'server-refused' } : { reason: 'session-refused', message };
 }
 
 async function acceptArenaRematch(

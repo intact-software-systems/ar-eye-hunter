@@ -14,16 +14,11 @@ import { ARENA_ROOM_SCOPE, arenaRoomEntry } from '../game/arena-runtime/arena-ro
 import { ArenaRoomMove } from './arena-room-move.tsx';
 
 import type { ArenaConnection } from '../game/arena-runtime/arena-connection-contracts.ts';
+import { canStartArenaMatch, toArenaMatchLabel, toArenaMatchStartRefusal } from './arena-match-start.ts';
 import { ArenaRoomEntry } from './arena-room-entry.tsx';
 import { ArenaRoomHosting } from './arena-room-hosting.tsx';
 import { ArenaRoomList } from './arena-room-list.tsx';
-import {
-    toDirectorAttemptLabel,
-    toDirectorLabel,
-    toMatchLabel,
-    toShortId
-} from './to-arena-labels.ts';
-import { toMatchStartRefusalLabel } from './to-match-start-refusal-label.ts';
+import { toDirectorAttemptLabel, toDirectorLabel, toShortId } from './to-arena-labels.ts';
 
 interface ArenaOperationsProps {
     readonly arena: ArenaConnection;
@@ -291,36 +286,26 @@ function ArenaQuickJoin({ arena }: Pick<ArenaOperationsProps, 'arena'>) {
 }
 
 function ArenaMatchControls({ arena, matchRemainingMs }: Pick<ArenaOperationsProps, 'arena' | 'matchRemainingMs'>) {
-    const match = arena.arenaSnapshot?.match;
-    const start = arena.matchStart;
+    const refusal = toArenaMatchStartRefusal(arena);
     return (
         <div className="match-panel">
             <div>
                 <span>Match</span>
-                <strong>
-                    {!match && start.status === 'starting'
-                        ? 'Starting…'
-                        : toMatchLabel(match, matchRemainingMs, arena.tournament.mode === 'tournament')}
-                </strong>
+                <strong>{toArenaMatchLabel(arena, matchRemainingMs)}</strong>
             </div>
             <div className="match-buttons">
                 {([60_000, 180_000, 300_000] as const).map((duration) => (
                     <button
                         type="button"
                         key={duration}
-                        disabled={arena.tournament.mode !== 'casual' || arena.spectating ||
-                            !arena.directorStatus.isDirector ||
-                            !arena.directorStatus.isFresh ||
-                            match !== undefined || start.status === 'starting'}
+                        disabled={!canStartArenaMatch(arena)}
                         onClick={() => void arena.startArenaMatch(duration)}
                     >
                         {duration / 60_000}m
                     </button>
                 ))}
             </div>
-            {!match && start.status === 'refused' && (
-                <p className="error-panel" role="alert">{toMatchStartRefusalLabel(start.refusal)}</p>
-            )}
+            {refusal && <p className="error-panel" role="alert">{refusal}</p>}
         </div>
     );
 }

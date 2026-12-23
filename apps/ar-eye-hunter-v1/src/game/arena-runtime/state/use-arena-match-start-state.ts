@@ -2,10 +2,17 @@ import { useCallback, useRef, useState } from 'react';
 
 import type { ArenaMatchStartRefusalReason } from '@ar-eye-hunter/arena-match.ts';
 
-/** Why the match the host asked for did not start; the scheduled session's own refusal brings its own text. */
+/** Why the match the host asked for did not start; a refused session start brings its own text. */
 export type ArenaMatchStartRefusal =
     | Readonly<{ reason: 'session-refused'; message: string; }>
-    | Readonly<{ reason: ArenaMatchStartRefusalReason | 'interrupted' | 'page-slept' | 'server-unconfirmed'; }>;
+    | Readonly<{
+        reason:
+            | ArenaMatchStartRefusalReason
+            | 'interrupted'
+            | 'not-in-time'
+            | 'server-refused'
+            | 'server-unconfirmed';
+    }>;
 
 export type ArenaMatchStart =
     | Readonly<{ status: 'idle'; }>

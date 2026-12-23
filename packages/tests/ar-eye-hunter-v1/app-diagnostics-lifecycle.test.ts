@@ -73,6 +73,27 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         expect(status?.querySelector('[data-stat="Match"] strong')?.textContent).toBeTruthy();
     });
 
+    it('shows the host\'s waiting start in the status strip', async () => {
+        mockArena.current = createArenaConnection({ matchStart: { status: 'starting' } });
+        root = createRoot(container);
+        await act(async () => root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() })));
+        expect(container.querySelector('[data-stat="Match"] strong')?.textContent).toBe('Starting…');
+    });
+
+    it('shows a refused start outside Ops while Ops is closed, and in Ops alone once it is open', async () => {
+        vi.stubGlobal('matchMedia', () => ({ matches: false }));
+        mockArena.current = createArenaConnection({ matchStart: { status: 'refused', refusal: { reason: 'server-unconfirmed' } } });
+        root = createRoot(container);
+        await act(async () => root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() })));
+        const readTexts = (scope: string) => [...container.querySelectorAll(`${scope}[role="alert"]`)].map((line) => line.textContent);
+        const refusal = 'The match did not start: the server did not confirm it. Start it again.';
+        expect(readTexts('.presence-toasts ')).toEqual([refusal]);
+
+        await act(async () => findButton('Ops').click());
+        expect(readTexts('')).toEqual([refusal]);
+        expect(readTexts('.match-panel ')).toEqual([refusal]);
+    });
+
     it('stops diagnostics polling when the arena network is disabled', async () => {
         root = createRoot(container);
         await act(async () => {

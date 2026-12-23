@@ -1,9 +1,6 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import {
-    groupSessionStartRefusal,
-    type GroupSessionStartRefusal
-} from '@shared/api/group-sessions/group-session-schedule.ts';
+import { groupSessionStartRefusal } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { GuestSessionBooking } from './guest-session-booking.ts';
 import { scheduledSessionHttpApi } from './scheduled-session-http-api.ts';
@@ -14,13 +11,14 @@ interface StartScheduledGameplayInput {
     readonly isCurrent: () => boolean;
 }
 
-export type ScheduledGameplayRefusal =
-    | GroupSessionStartRefusal
-    | Readonly<{ code: 'lobby-unavailable'; message: string; }>;
+export interface ScheduledGameplayRefusal {
+    readonly message: string;
+}
 
 /**
  * A host starting a game also commits the scheduled session start before dispatching the game move. Returns why the
- * session does not start, if it does not; a server that does not answer within 10 s, or fails, throws.
+ * session does not start, if it does not. Throws when the server refuses or fails the start, or does not answer both
+ * requests within 10 s; a guest's reads of this browser's credential store are outside those 10 s.
  */
 export async function startScheduledGameplay(
     { room, session, isCurrent }: StartScheduledGameplayInput
@@ -34,7 +32,7 @@ export async function startScheduledGameplay(
     if (
         !preview || !isSameGroupRef(preview.roomRef, room) || !preview.canEnter || preview.participation !== 'admitted'
     ) {
-        return { code: 'lobby-unavailable', message: 'This scheduled lobby is not available to your account.' };
+        return { message: 'This scheduled lobby is not available to your account.' };
     }
     if (
         preview.schedule.liveStandby && preview.schedule.startedAtEpochMs === undefined && preview.standbyOpen &&

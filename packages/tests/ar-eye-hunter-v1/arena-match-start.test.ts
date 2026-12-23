@@ -8,11 +8,13 @@ import { createRallarGameEnvelope } from '@shared-web/game/mod.ts';
 import type { GroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { toGroupSessionTiming } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import type { ApiMutationFailure } from '@shared/api/mutation/api-mutation-failure.ts';
 
 import type { GameRealtimeMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import {
     arenaRoomRef,
     ArenaRuntimeTestHarness,
+    emitSocketLifecycle,
     freshDirectorStatus,
     mockMatch,
     mockRallar,
@@ -23,6 +25,7 @@ import {
 } from './arena-runtime-test-harness.ts';
 
 // The harness registers the mocked match adapter, so it is imported first.
+import { arenaRoomEntry } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 import { createPlayerPoseFixture } from './player-pose-fixture.ts';
 
@@ -30,7 +33,25 @@ import { createPlayerPoseFixture } from './player-pose-fixture.ts';
  * The host's start in a scheduled room, through the page's own Ops buttons (D1234). The room's two session calls, the
  * preview and the session start, are answered by `ScheduledRoomServer` at the test clock.
  */
+const NOT_IN_TIME = 'The match did not start in time. Start it again.';
+const INTERRUPTED = 'The match did not start: this page lost its connection or its place as the arena\'s director.';
+const SUSPENDED = {
+    kind: 'disconnected',
+    reason: 'server-clock-ended: Browser page suspension invalidated its server clock.'
+} as const;
 const arena = new ArenaRuntimeTestHarness();
+/** The harness's hold on its players' answers, still open when the page is ready. */
+const HOLD_OPEN_MS = 500;
+const SCHEDULE_CHANGED: ApiMutationFailure = {
+    type: 'api-mutation-failure',
+    version: 'canonical.v2',
+    code: 'group-mutation-rejected',
+    status: 400,
+    message: 'The schedule has changed. Review it again.',
+    issues: null,
+    denial: null,
+    retry: null
+};
 let operations: { readonly root: Root; readonly container: HTMLDivElement; };
 
 beforeEach(() => {
@@ -66,6 +87,102 @@ describe('the host\'s match start', () => {
         expect(server.calls).toEqual(['GET', 'POST']);
     });
 
+    it('starts after the players\' whole answer window and slow server calls together', async () => {
+        const server = await openScheduledArena([session.sessionId, 'peer-1'], HOLD_OPEN_MS);
+        server.delaysMs = [4_500, 4_500];
+
+        await clickStart('5m');
+        await pass(13_000);
+        expect(readMatchLabel()).toBe('Starting…');
+        expect(server.calls).toEqual(['GET', 'POST']);
+
+        await pass(1_000);
+        expect(arena.current?.arenaSnapshot?.match).toMatchObject({ status: 'active', durationMs: 300_000 });
+        expect(readRefusal()).toBeUndefined();
+    });
+
+    it.each([
+        { ageMs: 29_900, starts: true },
+        { ageMs: 30_100, starts: false }
+    ])('starts at an age of $ageMs ms: $starts', async ({ ageMs, starts }) => {
+        const server = await openScheduledArena([session.sessionId, 'peer-1']);
+        server.delaysMs = [1_000];
+        await clickStart('1m');
+        await pass(500);
+        // A device clock put forward reads the same as a page that slept.
+        vi.setSystemTime(Date.now() + ageMs - 1_000);
+        await pass(550);
+
+        expect(arena.current?.arenaSnapshot?.match !== undefined).toBe(starts);
+        expect(readRefusal()).toBe(starts ? undefined : NOT_IN_TIME);
+    });
+
+    it('waits for its players no longer when the device clock is set back meanwhile', async () => {
+        await openScheduledArena([session.sessionId, 'peer-1'], HOLD_OPEN_MS);
+        await clickStart('1m');
+        await pass(500);
+        vi.setSystemTime(Date.now() - 600_000);
+        await pass(5_000);
+
+        expect(arena.current?.arenaSnapshot?.match).toMatchObject({ status: 'active' });
+    });
+
+    it('asks the server nothing for a start that came too late while it waited for its players', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const server = await openScheduledArena([session.sessionId, 'peer-1'], HOLD_OPEN_MS);
+        server.failing = true;
+        await clickStart('1m');
+        await pass(500);
+        vi.setSystemTime(Date.now() + 180_000);
+        await pass(8_000);
+
+        expect(server.calls).toEqual([]);
+        expect(readRefusal()).toBe(NOT_IN_TIME);
+    });
+
+    it.each([
+        { moment: 'before the session start was sent', delaysMs: [1_000], calls: ['GET'] },
+        { moment: 'after the session start was sent', delaysMs: [0, 1_000], calls: ['GET', 'POST'] }
+    ])('ends when the page is hidden $moment, and starts at the next click', async ({ delaysMs, calls }) => {
+        const server = await openScheduledArena([session.sessionId, 'peer-1']);
+        enterArenaRoom();
+        server.delaysMs = [...delaysMs];
+        await clickStart('1m');
+        await pass(500);
+
+        const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        await emitSocketLifecycle(SUSPENDED);
+        await pass(1_000);
+        expect(arena.current?.connectionState).toBe('rejoining');
+        expect(server.calls).toEqual(calls);
+        expect(arena.current?.arenaSnapshot?.match).toBeUndefined();
+        expect(readRefusal()).toBe(INTERRUPTED);
+        expect(readEnabledStartButtons()).toEqual([]);
+
+        visibility.mockReturnValue('visible');
+        await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+        await pass(6_000);
+        expect(arena.current?.connectionState).toBe('connected');
+        expect(readRefusal()).toBe(`${INTERRUPTED} Start it again.`);
+        expect(readEnabledStartButtons()).toEqual(['1m', '3m', '5m']);
+
+        await clickStart('3m');
+        await pass(6_000);
+        expect(arena.current?.arenaSnapshot?.match).toMatchObject({ status: 'active', durationMs: 180_000 });
+        expect(readRefusal()).toBeUndefined();
+    });
+
+    it('keeps the start buttons off while the page is not connected', async () => {
+        await openScheduledArena([session.sessionId, 'peer-1']);
+        expect(readEnabledStartButtons()).toEqual(['1m', '3m', '5m']);
+        mockRallar.start.mockReturnValue(new Promise(() => {}));
+        await act(async () => arena.current?.reconnect());
+        await pass(100);
+
+        expect(arena.current?.connectionState).toBe('rejoining');
+        expect(readEnabledStartButtons()).toEqual([]);
+    });
+
     it('starts one match for two quick clicks', async () => {
         const server = await openScheduledArena([session.sessionId, 'peer-1']);
         server.delaysMs = [200, 200, 200, 200];
@@ -93,7 +210,7 @@ describe('the host\'s match start', () => {
 
         expect(arena.current?.arenaSnapshot?.match).toBeUndefined();
         expect(server.calls).toEqual(['GET']);
-        expect(readRefusal()).toBe('The match did not start: this page was asleep. Start it again.');
+        expect(readRefusal()).toBe(NOT_IN_TIME);
         expect(readEnabledStartButtons()).toEqual(['1m', '3m', '5m']);
 
         await clickStart('1m');
@@ -113,7 +230,7 @@ describe('the host\'s match start', () => {
         await pass(1_000);
         expect(server.schedule.startedAtEpochMs).toBeDefined();
         expect(arena.current?.arenaSnapshot?.match).toBeUndefined();
-        expect(readRefusal()).toBe('The match did not start: this page was asleep. Start it again.');
+        expect(readRefusal()).toBe(NOT_IN_TIME);
 
         await clickStart('3m');
         await pass(100);
@@ -137,6 +254,21 @@ describe('the host\'s match start', () => {
         expect(arena.current?.arenaSnapshot?.match).toMatchObject({ status: 'active' });
     });
 
+    it.each([
+        { body: JSON.stringify(SCHEDULE_CHANGED), text: SCHEDULE_CHANGED.message },
+        { body: 'refused', text: 'The match did not start: the server refused it.' }
+    ])('shows the server\'s refusal of the session start: $text', async ({ body, text }) => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const server = await openScheduledArena([session.sessionId, 'peer-1']);
+        server.startRefusal = body;
+        await clickStart('1m');
+        await pass(2_000);
+
+        expect(server.calls).toEqual(['GET', 'POST']);
+        expect(arena.current?.arenaSnapshot?.match).toBeUndefined();
+        expect(readRefusal()).toBe(text);
+    });
+
     it('shows the scheduled session\'s own refusal', async () => {
         const server = await openScheduledArena([session.sessionId, 'peer-1']);
         server.schedule = { ...server.schedule, startsAtEpochMs: Date.now() + 60_000 };
@@ -158,7 +290,7 @@ describe('the host\'s match start', () => {
 
         expect(server.calls).toEqual(['GET']);
         expect(arena.current?.arenaSnapshot?.match).toBeUndefined();
-        expect(readRefusal()).toBe('The match did not start: this page lost its connection or no longer directs the arena.');
+        expect(readRefusal()).toBe(`${INTERRUPTED} Start it again.`);
     });
 
     it('says so when the page\'s director heartbeat ended before the click', async () => {
@@ -167,7 +299,7 @@ describe('the host\'s match start', () => {
         await clickStart('1m');
         await pass(0);
 
-        expect(readRefusal()).toBe('The match did not start: this page lost its connection or no longer directs the arena.');
+        expect(readRefusal()).toBe(`${INTERRUPTED} Start it again.`);
         expect(readEnabledStartButtons()).toEqual(['1m', '3m', '5m']);
     });
 
@@ -239,7 +371,15 @@ class ScheduledRoomServer {
     /** How long each next call takes; a call without an entry is answered at once. */
     delaysMs: number[] = [];
     failing = false;
+    /** The body of the server's refusal of the session start. */
+    startRefusal: string | undefined;
     readonly calls: string[] = [];
+    private readonly aheadOfElapsedMs = Date.now() - performance.now();
+
+    /** The server's own time, which the page's device clock does not move. */
+    private readNowEpochMs(): number {
+        return this.aheadOfElapsedMs + performance.now();
+    }
 
     async answer(init: RequestInit | undefined): Promise<Response> {
         const method = init?.method ?? 'GET';
@@ -248,11 +388,14 @@ class ScheduledRoomServer {
         if (this.failing) {
             return new Response('unavailable', { status: 503 });
         }
+        if (method === 'POST' && this.startRefusal !== undefined) {
+            return new Response(this.startRefusal, { status: 400 });
+        }
         if (method === 'POST') {
-            this.schedule = { ...this.schedule, revision: this.schedule.revision + 1, startedAtEpochMs: Date.now() };
+            this.schedule = { ...this.schedule, revision: this.schedule.revision + 1, startedAtEpochMs: this.readNowEpochMs() };
             return Response.json({ accepted: true });
         }
-        const nowEpochMs = Date.now();
+        const nowEpochMs = this.readNowEpochMs();
         return Response.json({
             roomRef: arenaRoomRef,
             displayName: 'Scheduled arena',
@@ -272,8 +415,11 @@ class ScheduledRoomServer {
     }
 }
 
-/** The page directs its scheduled room, has recovered the room's arena from its players, and shows its Ops panel. */
-async function openScheduledArena(playerSessionIds: readonly string[]): Promise<ScheduledRoomServer> {
+/**
+ * The page directs its scheduled room, asked the room's players for its arena `heldMs` ago, and shows its Ops panel. By
+ * default the players' answer window is over.
+ */
+async function openScheduledArena(playerSessionIds: readonly string[], heldMs = 5_100): Promise<ScheduledRoomServer> {
     const server = new ScheduledRoomServer();
     mockMatch.status.mockReturnValue({
         ...mockMatch.status(),
@@ -303,13 +449,19 @@ async function openScheduledArena(playerSessionIds: readonly string[]): Promise<
     await act(async () => readMatchConfig().onSnapshot?.(toEnvelope('snapshot', toArenaSnapshot(simulation, 'arena-1', Date.now()))));
     // The arena's other players answer nothing, so the page's hold ends with its reconnect window.
     await act(async () => void readMatchConfig().readSnapshot?.());
-    await act(async () => void await vi.advanceTimersByTimeAsync(5_100));
+    await act(async () => void await vi.advanceTimersByTimeAsync(heldMs));
     mockMatch.sendIntent.mockImplementation(async (payload) => {
         await readMatchConfig().onIntent?.(toEnvelope('intent', payload as GameRealtimeMessage));
         return { status: 'sent', transport: 'local' };
     });
     await renderArenaOperations(arena, operations.root);
     return server;
+}
+
+/** The tab's room entry holds the arena, so a page that connects again enters it. */
+function enterArenaRoom(): void {
+    arenaRoomEntry.start();
+    arenaRoomEntry.enter({ intent: 'join', roomRef: arenaRoomRef, joinCode: null, participation: 'preserve' });
 }
 
 function readMatchConfig() {

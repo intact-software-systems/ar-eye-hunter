@@ -505,6 +505,12 @@ label {
     text-align: left;
 }
 
+p.presence-toast {
+    margin: 0;
+    border: 1px solid;
+    font-size: 13px;
+}
+
 .presence-toast[data-kind="left"],
 .presence-toast[data-kind="link-degraded"] {
     border-color: rgba(255, 77, 125, 0.42);

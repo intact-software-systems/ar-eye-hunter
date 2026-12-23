@@ -7613,14 +7613,30 @@ option texts were the drafted options with their costs. The shortened wording sh
   director in the same epoch, no match in the arena. From the click until the match runs or the start is
   refused the page shows "Starting…" with the start buttons off. A refusal shows a plain text, and the
   buttons come back.
-- As built, a start older than 30 s is refused as one of a page that slept: twice the 15 s that the two
-  waits can take on a page that is awake. It is read again before the session start is sent, so a page
-  that slept through the first call starts no session.
-- As built, there is no cancel button. An awake page waits 15 s at most, leaving the room ends the start,
-  and the length cannot be changed meanwhile because the buttons are off.
-- As built, the host can start alone, as before, also when the other players left during the wait.
+- As built, a start older than 30 s is refused as "The match did not start in time. Start it again.": twice
+  the 15 s that the two waits can take on a page that is awake. The age is read from the device's clock, so
+  a clock put forward by 30 s reads as a page that slept, and the text is true for both. The age is read
+  before the server is asked, and again before the session start is sent, so a page that slept through a
+  wait starts no session.
+- As built, there is no cancel button. An awake page waits 15 s at most: the wait for the players runs on
+  elapsed time, which a device clock set back does not lengthen, and the two server calls have 10 s
+  together. A guest host's reads of this browser's credential store are outside those 10 s. The length
+  cannot be changed meanwhile because the buttons are off.
+- As built, what ends a waiting start: a hidden tab, because the page's suspension ends its connection; and
+  New Arena, Quick Join and leaving the room. None of them takes back a session start already sent: the
+  server's session is started then, and the next click starts the match without a second one. After a
+  hidden tab the page connects again and the text says "Start it again." as soon as its buttons are on.
+- As built, the start buttons are off while the page is not connected.
+- As built, the server's own refusal of the session start (a 4xx) is shown in the server's words; any other
+  failure is "the server did not confirm it". Relic Hunters shows what it showed before.
+- The schedule cannot change once the lobby is open, and a session start that names another revision than
+  the server's is refused.
+- As built, the host can start alone, as before, also when the other players left during the wait. The other
+  players see nothing until the match runs. The arena has no team setting that could change meanwhile.
 - As built, `useArenaMatchStartState` owns the state, and refusals are values with a reason. The scheduled
-  session's own refusal moved from the page's error line to the match panel.
+  session's own refusal moved from the page's error line to the match panel. The status strip shows
+  "Starting…" too, and with the Ops drawer closed the refusal shows among the squad notices. On a narrow or
+  touch screen the strip hides the match for players, as before, and "Starting…" is under Stats and in Ops.
 - Source: the coordinating session, 2026-12-23, under the maintainer's delegation.
 
 ### D1129

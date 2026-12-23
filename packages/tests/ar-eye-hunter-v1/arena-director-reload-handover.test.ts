@@ -19,7 +19,7 @@ import {
     type RoomDirectorSuccession
 } from '@shared/api/room-directors/room-director-succession-record.ts';
 import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { createDefaultElapsedTimers, createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { GAME_PROTOCOL, type ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import { finishArenaMatchIfDue, startArenaMatch } from '@ar-eye-hunter/arena-match.ts';
@@ -594,7 +594,7 @@ describe('an AR Eye page that becomes its room\'s director', () => {
     // age is what the page's clock shows then: its timers ran 100 ms late, or its machine slept 2 s into the window.
     it.each([
         { waitedMs: 0, lateMs: 100, started: true, refusals: [] },
-        { waitedMs: 2_000, lateMs: 180_000, started: false, refusals: [{ reason: 'page-slept' }] }
+        { waitedMs: 2_000, lateMs: 180_000, started: false, refusals: [{ reason: 'not-in-time' }] }
     ])('judges its host\'s start after the window when its clock is $lateMs ms late', async ({ waitedMs, lateMs, started, refusals }) => {
         const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, LATE_SESSION_ID] });
         const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
@@ -961,7 +961,7 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
     const directorStatuses: RallarDirectorStatus[] = [];
     const timers = createDefaultTimers();
     const offerAnswers = new ArenaDirectorOfferAnswers();
-    const stateRecovery = new ArenaDirectorStateRecovery({ timers, answers: offerAnswers });
+    const stateRecovery = new ArenaDirectorStateRecovery({ timers: createDefaultElapsedTimers(), answers: offerAnswers });
     const startRefusals: ArenaMatchStartRefusal[] = [];
     const ignore = () => {};
     const stateInput = {
