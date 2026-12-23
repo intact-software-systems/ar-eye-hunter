@@ -38,6 +38,9 @@ it('reconciles Visor entry and Overview redraw before a requested terminal image
             resetTiming: () => undefined
         },
         nowMs: () => nowMs,
+        reportError: (error) => {
+            throw error;
+        },
         renderFrame: () => {
             syncRelicAvatarPresentation({ avatars, firstPersonRig: { root }, firstPersonPlayerId });
             scene.render();

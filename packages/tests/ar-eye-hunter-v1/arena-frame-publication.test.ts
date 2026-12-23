@@ -18,6 +18,7 @@ import {
 } from './arena-runtime-test-harness.ts';
 
 import type {
+    ArenaRecentTotals,
     ArenaSimulationState,
     PlayerArenaState,
     PlayerHitAccepted,
@@ -32,7 +33,7 @@ import {
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
 import { createRallarGameEnvelope, type RallarGameEnvelope } from '@shared-web/game/mod.ts';
 import { createDefaultArenaAudioSettings } from '../../../apps/ar-eye-hunter-v1/src/game/arena-audio.ts';
-import type { PlayerPose } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
+import type { GameRealtimeMessage, PlayerPose } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import { createDefaultMobileControlSettings } from '../../../apps/ar-eye-hunter-v1/src/game/mobile-input.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 import type { BabylonArenaProps } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-contracts.ts';
@@ -40,6 +41,7 @@ import { ArenaSceneRuntime } from '../../../apps/ar-eye-hunter-v1/src/game/scene
 import { runFrame } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-step.ts';
 import { createPlayerPoseFixture } from './player-pose-fixture.ts';
 
+type PlayerPoseIntentMessage = Extract<GameRealtimeMessage, { kind: 'player-pose-intent'; }>;
 type ArenaMatchConfig = Parameters<typeof createArenaRallarGameMatch>[0];
 
 interface ArenaSceneFixture {
@@ -220,6 +222,166 @@ it('keeps and sends a hit guest\'s damage when the director\'s next snapshot sti
         { kind: 'player-pose-intent', pose: { sessionId: session.sessionId, vitals: damaged } }
     ]);
 });
+
+it('states no totals for a match that ended while it still awaited them', async () => {
+    const { config, runtime } = await mountGuestScene(createInitialArenaState(44, now));
+    const ended = { ...createAwaitingArena({ awaited: true, startedAtEpochMs: 1 }), revision: 12 };
+    const snapshot = toArenaSnapshot({ ...ended, match: { ...ended.match!, status: 'complete', completedAtEpochMs: now, results: [] } }, 'arena-1', now);
+    await act(async () => config.onSnapshot?.(toArenaEnvelope('snapshot', 'director-session', snapshot)));
+    await showTotals(runtime, 140);
+    expect(arena.current!.getArenaSnapshot()?.match?.status).toBe('complete');
+    expect(getLastSentTotals()).toBeUndefined();
+});
+
+it('states its recent totals by age while the match awaits them, and only then', async () => {
+    const { config, runtime } = await mountGuestScene(createInitialArenaState(44, now));
+    await showTotals(runtime, 100);
+    now += 5_000;
+    await showTotals(runtime, 140);
+    expect(getLastSentTotals()).toBeUndefined();
+
+    now += 1_000;
+    await receiveMatch(config, { awaited: true });
+    await showTotals(runtime, 140);
+    expect(getLastSentPose().score).toBe(140);
+    expect(getLastSentTotals()).toEqual([
+        { agoMs: 6_000, score: 100, kills: 0, deaths: 0 },
+        { agoMs: 1_000, score: 140, kills: 0, deaths: 0 }
+    ]);
+
+    now += 1_000;
+    await receiveMatch(config, { awaited: false });
+    await showTotals(runtime, 140);
+    expect(getLastSentTotals()).toBeUndefined();
+});
+
+it('forgets totals that had already changed again thirty seconds ago', async () => {
+    const { config, runtime } = await mountGuestScene(createInitialArenaState(44, now));
+    for (const score of [10, 20, 30]) {
+        await showTotals(runtime, score);
+        now += 20_000;
+    }
+    await receiveMatch(config, { awaited: true });
+    await showTotals(runtime, 40);
+    expect(getLastSentTotals()?.map((totals) => totals.score)).toEqual([20, 30, 40]);
+});
+
+it('credits a guest who learns of the match late with all points since its start, on clocks an hour apart', async () => {
+    const guest = await mountGuestScene(createInitialArenaState(44, now));
+    await showTotals(guest.runtime, 100);
+    now += 5_000;
+    const startedAt = now;
+    now += 1_000;
+    await showTotals(guest.runtime, 140);
+    now += 3_000;
+    await receiveMatch(guest.config, { awaited: true });
+    await showTotals(guest.runtime, 160);
+
+    const hostAheadMs = 3_600_000;
+    const host = createAwaitingArena({ awaited: true, startedAtEpochMs: startedAt + hostAheadMs });
+    const accepted = upsertPlayerPose(host, { ...getLastSentPose(), recentTotals: getLastSentTotals() }, now + hostAheadMs);
+    expect(accepted.match?.baseline[session.sessionId]).toMatchObject({ score: 100 });
+    expect(accepted.match?.baseline[session.sessionId]).not.toHaveProperty('startValues');
+});
+
+it('dates points from the last frame before a pause at that frame, not at the return', async () => {
+    const { config, runtime } = await mountGuestScene(createInitialArenaState(44, now));
+    await showTotals(runtime, 1_400);
+    const earned = await hitAnyTarget(runtime);
+    now += 20_000;
+    await receiveMatch(config, { awaited: true });
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    expect(getLastSentTotals()?.at(-1)).toEqual({ agoMs: 20_000, score: earned, kills: 0, deaths: 0 });
+});
+
+it('takes the start values on the host alone, and passes the totals on to no other page', async () => {
+    const awaiting = createAwaitingArena({ awaited: true, startedAtEpochMs: now });
+    const baseline = { ...awaiting.match!.baseline[session.sessionId], sessionId: GUEST, username: GUEST };
+    const { config } = await mountDirectorScene({ ...awaiting, match: { ...awaiting.match!, baseline: { [GUEST]: baseline } } });
+    now += 2_000;
+    await act(async () =>
+        config.onInput?.(toArenaEnvelope('input', GUEST, {
+            protocol: 'ar-eye-hunter.v1',
+            kind: 'player-pose-intent',
+            pose: { ...createPlayerPoseFixture(GUEST, 1, now), score: 140 },
+            recentTotals: [{ agoMs: 5_000, score: 100, kills: 0, deaths: 0 }, { agoMs: 1_000, score: 140, kills: 0, deaths: 0 }]
+        }))
+    );
+    expect(arena.current!.getArenaSnapshot()?.match?.baseline[GUEST]).toMatchObject({ score: 100 });
+    const frame = mockMatch.publishLive.mock.calls.at(-1)![0];
+    expect(frame).toMatchObject({ kind: 'director-pose-frame', poses: [{ sessionId: GUEST, score: 140 }] });
+    expect(JSON.stringify(frame)).not.toContain('agoMs');
+});
+
+/** Fires real shots, each in a frame of its own, until one scores; that frame is the last one. */
+async function hitAnyTarget(runtime: ArenaSceneRuntime): Promise<number> {
+    const before = runtime.localPlayer.combat.score;
+    for (const target of runtime.arenaState.targets) {
+        now += 1_000;
+        const [dx, dy, dz] = target.position.map((value, axis) => value - runtime.localPlayer.position[axis]);
+        runtime.localPlayer = { ...runtime.localPlayer, yaw: Math.atan2(dx, dz), pitch: -Math.atan2(dy, Math.hypot(dx, dz)) };
+        runtime.input.fire = true;
+        await act(async () => runFrame({ ...frameProps(), runtime }));
+        runtime.input.fire = false;
+        if (runtime.localPlayer.combat.score > before) {
+            break;
+        }
+    }
+    expect(runtime.localPlayer.combat.score).toBeGreaterThan(before);
+    return runtime.localPlayer.combat.score;
+}
+
+async function showTotals(runtime: ArenaSceneRuntime, score: number): Promise<void> {
+    runtime.localPlayer = { ...runtime.localPlayer, combat: { ...runtime.localPlayer.combat, score } };
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+}
+
+function getLastSentPose(): PlayerPose {
+    return getLastSentInput().pose;
+}
+
+function getLastSentTotals(): readonly ArenaRecentTotals[] | undefined {
+    return getLastSentInput().recentTotals;
+}
+
+function getLastSentInput(): PlayerPoseIntentMessage {
+    return mockMatch.sendInput.mock.calls.at(-1)![0];
+}
+
+/** The host's `director-match-started`, which carries no send time a page could use. */
+async function receiveMatch(config: ArenaMatchConfig, { awaited }: Readonly<{ awaited: boolean; }>): Promise<void> {
+    const state = createAwaitingArena({ awaited, startedAtEpochMs: 1 });
+    await act(async () =>
+        config.onEvent?.(toArenaEnvelope('event', 'director-session', {
+            protocol: 'ar-eye-hunter.v1',
+            kind: 'director-match-started',
+            accepted: {
+                intent: { matchId: 'late', directorSessionId: 'director-session', durationMs: 60_000, sentAtEpochMs: 1 },
+                match: state.match!,
+                revision: state.revision,
+                acceptedAtEpochMs: 1
+            }
+        }))
+    );
+}
+
+function createAwaitingArena(match: Readonly<{ awaited: boolean; startedAtEpochMs: number; }>): ArenaSimulationState {
+    const baseline = { sessionId: session.sessionId, username: session.username, score: 0, kills: 0, deaths: 0, joinedOrder: 0 };
+    return {
+        ...createInitialArenaState(44, match.startedAtEpochMs),
+        revision: match.awaited ? 10 : 11,
+        match: {
+            matchId: 'late',
+            status: 'active',
+            enrollment: 'confirmed',
+            durationMs: 60_000,
+            directorSessionId: 'director-session',
+            startedAtEpochMs: match.startedAtEpochMs,
+            endsAtEpochMs: match.startedAtEpochMs + 60_000,
+            baseline: { [session.sessionId]: match.awaited ? { ...baseline, startValues: 'awaiting-page' } : baseline }
+        }
+    };
+}
 
 async function mountDirectorScene(initial: ArenaSimulationState): Promise<ArenaSceneFixture> {
     mockRallar.director.status.mockReturnValue(freshDirectorStatus());

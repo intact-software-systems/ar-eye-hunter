@@ -439,10 +439,9 @@ identities do not rewind during a temporary pause. An authority generation chang
 instead rebases the dash counter to the restored checkpoint, discarding unconfirmed
 pre-loss actions. `TownMatchControls` owns that translation independently of rendering.
 
-Static inspection also found that the browser's default room-presence lease is
-120 seconds. The appointment policy refuses fallback while an owner/admin session
-remains active. A socket-close cleanup may remove that presence sooner; a suspended
-page with a live socket is a different failure. Do not substitute the four-second
+Grumpy Town renews an 11-second room-presence lease every second. The server records a host's loss when
+its socket closes or that lease ends; 500 ms later any present non-spectator may claim the role, even
+while an owner is online. A suspended page with a live socket is a different failure. Do not substitute the four-second
 director heartbeat timeout for server authorization, shorten leases through an
 app-local heartbeat loop, or claim background-host recovery from the temporary
 message-loss test. The socket-close path is now verified below; the live-socket
@@ -1010,8 +1009,9 @@ The combined 21-scenario match/recovery browser run passes, including the full
 three-minute round with committed-state observations and a clean rematch. All
 128 Grumpy Town domain tests, focused typecheck and production build pass. Review corrected
 both premature test observation of commit messages and names lost during recovery;
-regressions protect those cases. Grumpy Town browser tests are explicitly owned as manual
-trials in `tests/manual-suites.json`; test reachability passes. These results do
+regressions protect those cases. The `grumpy-town` lane of the games release gate runs five
+shared-round files; the other Grumpy Town browser tests are explicitly owned as manual trials in
+`tests/manual-suites.json`; test reachability passes. These results do
 not by themselves close human-rescue, multiple-qualifier or physical-phone checks.
 
 A further real two-account browser trial now proves human freeze/rescue and two

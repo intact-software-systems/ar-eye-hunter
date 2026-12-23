@@ -187,13 +187,14 @@ describe('group-topology position-balanced state-write pooling', { timeout: 180_
         );
     });
 
-    it('fails closed without letting one valid block mask invalid mirrored evidence', () => {
-        for (const [expected, mutate] of failures()) {
+    it.each(failures())(
+        'fails closed without letting one valid block mask invalid mirrored evidence: %s',
+        (expected, mutate) => {
             const input = createInput();
             mutate(input);
             expect(() => poolGroupTopologyStateWritePositionBalancedResults(input)).toThrow(expected);
         }
-    });
+    );
 
     it('writes four pooled artifacts and both inner manifests before the outer manifest', async () => {
         await mkdir('tmp/perf', { recursive: true });
@@ -269,14 +270,11 @@ function expectPooledSources(
     input: BalancedPoolingInput,
     sourceKeys: readonly string[]
 ): void {
+    const artifacts = sourceKeys.map((key) => decodeStateWritePerformanceArtifact(input.sources[key].artifactText));
     for (const [workloadIndex, workload] of pooled.workloads.entries()) {
-        const sources = sourceKeys.flatMap(
-            (key) =>
-                decodeStateWritePerformanceArtifact(input.sources[key].artifactText)
-                    .workloads[workloadIndex].samples
-        );
+        const samples = artifacts.flatMap((artifact) => artifact.workloads[workloadIndex].samples);
         expect(workload.samples).toEqual(
-            sources.map((sample, runIndex) => ({ ...structuredClone(sample), runIndex }))
+            samples.map((sample, runIndex) => ({ ...structuredClone(sample), runIndex }))
         );
     }
 }
@@ -295,18 +293,7 @@ function createInput(): BalancedPoolingInput {
             candidateTree: CANDIDATE_TREE,
             reasons: createReasons()
         }),
-        sources: Object.fromEntries(
-            ([
-                ['approvedBaseFirst', false, 'a1', '00:01:00'],
-                ['candidateFirst', true, 'b1', '00:02:00'],
-                ['candidateSecond', true, 'b2', '00:03:00'],
-                ['approvedBaseSecond', false, 'a2', '00:04:00'],
-                ['candidateThird', true, 'b3', '00:05:00'],
-                ['approvedBaseThird', false, 'a3', '00:06:00'],
-                ['approvedBaseFourth', false, 'a4', '00:07:00'],
-                ['candidateFourth', true, 'b4', '00:08:00']
-            ] as const).map(([key, candidate, id, time]) => [key, createSource(candidate, id, time)])
-        ),
+        sources: Object.fromEntries(Object.entries(VALID_SOURCES).map(([key, source]) => [key, { ...source }])),
         outputs: { ...OUTPUTS },
         toolSha256: { ...HASHES }
     };
@@ -342,10 +329,9 @@ function createReasons(): StateWriteBenchmarkRegressionReason[] {
     return ['uncontended', 'shared', 'hot'].flatMap((workload) => metrics.map((metric) => ({ workload, metric, reason: GROUP_TOPOLOGY_CONFLICT_REASON })));
 }
 
-const failures = (): readonly BalancedPoolingFailure[] => [
-    ...measurementFailures(),
-    ...protocolFailures()
-];
+function failures(): readonly BalancedPoolingFailure[] {
+    return [...measurementFailures(), ...protocolFailures()];
+}
 
 function measurementFailures(): readonly BalancedPoolingFailure[] {
     return [
@@ -489,6 +475,18 @@ const ENVIRONMENT = `${
         'preflight_automatic_maintenance_count=0\npostflight_automatic_maintenance_count=0'
     ].join('\n')
 }\n`;
+
+/** The eight valid sources, about 58 MB of text each, built once: every input copies the records and shares the text. */
+const VALID_SOURCES: Readonly<Record<string, Readonly<BalancedPoolingSource>>> = {
+    approvedBaseFirst: createSource(false, 'a1', '00:01:00'),
+    candidateFirst: createSource(true, 'b1', '00:02:00'),
+    candidateSecond: createSource(true, 'b2', '00:03:00'),
+    approvedBaseSecond: createSource(false, 'a2', '00:04:00'),
+    candidateThird: createSource(true, 'b3', '00:05:00'),
+    approvedBaseThird: createSource(false, 'a3', '00:06:00'),
+    approvedBaseFourth: createSource(false, 'a4', '00:07:00'),
+    candidateFourth: createSource(true, 'b4', '00:08:00')
+};
 
 async function writeCliEvidence(
     directory: string,

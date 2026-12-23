@@ -1,16 +1,16 @@
 # Database writes outside AppInbox: what exists, how it came to be built, and what is asked
 
-Status: a review ruled on but for the receipt record. All ten questions of section 11 are answered:
+Status: a review ruled on but for the receipt record's own state. All ten questions of section 11 are answered:
 1, 4, 5, 6, 7, 8, 9 and 10 on 2026-11-29, 2 and 3 on 2026-11-28. The receipt record's `open` and
-`end` were left open by question 2's answer: the `open` is still not ruled and follows question 1's
-answer unless the maintainer rules otherwise. The `end` was measured on 2026-12-22 on a shared machine,
+`end` were left open by question 2's answer. The `end` was measured on 2026-12-22 on a shared machine,
 not the quiet machine the ruling named, and ruled the same day on that measurement: a written
 exception, D1147 (section 12, whose times and rates were measured again and corrected on 2026-12-23).
 The `open`, and the count a cluster notice or a socket opening writes, were measured on 2026-12-23;
-section 13 holds that evidence and a question for each, neither of them asked yet. The inbound and
+section 13 holds that evidence, and the maintainer ruled on both the same day: written exceptions,
+D1214. The inbound and
 outbound admission stores are recorded as `approved` on the transport admission path in
-`docs/app-inbox-direct-write-registry.md`, and two single-row exceptions are recorded there, both
-`approved` since #988 met the parked message's conditions P5 and P6. It answers nothing on the
+`docs/app-inbox-direct-write-registry.md`, and its "Exceptions" lists every written
+exception with its state. It answers nothing on the
 maintainer's behalf.
 
 The answers to questions 4, 7, 8, 9 and 10 were recorded by the session that asked them, while
@@ -62,7 +62,8 @@ those of the exception-candidate review of 2026-11-28, not the R-items of the 1.
    exception; log both gaps (Recommended)". Its two findings are recorded under question 1 below.
 4. The receipt record's `open` (R2), the head and its `AL_RECEIPT_DEADLINE` row: "Decide with the
    inbound store (Recommended)". No exception now; it is decided with question 1, and the cases where
-   a lost open is never repaired are recorded there.
+   a lost open is never repaired are recorded there. Measured and ruled on 2026-12-23: a written
+   exception, D1214 (section 13).
 5. The receipt record's `end` (R3), the ended head and its `AL_RECEIPT_ENDED` row: "Measure first, then
    decide (Recommended)". The one-command-per-message AppInbox `end` is measured once on a quiet
    machine, then the choice between a written exception and AppInbox is put to the maintainer; in the
@@ -1237,8 +1238,9 @@ opening, the maintainer then ruled on 2026-11-29, asked as "This writes outside 
 store stays under review (Recommended)". They are incoming writes of the receipt record store, outside
 the confirmation-row exception, and stay with the store, under review, until its own ruling; nothing is
 approved or widened. (A first version of that question wrongly put these writes on the transport
-admission path, which the receipt record is not on; its answer is superseded.) The registry's
-confirmation-row entry now says so in its `excludedPaths`.
+admission path, which the receipt record is not on; its answer is superseded.) On
+2026-12-23 the maintainer ruled on the two writes: the confirmation-row exception covers them
+(section 13, D1214).
 
 ## 12. The receipt record's `end`, measured (2026-12-22, times and rates corrected 2026-12-23)
 
@@ -1489,15 +1491,15 @@ AppInbox `end`s and 62 percent beside direct ones.
   with the maintainer's quoted approval". The `end` now has one (D1147). The `end` was not the last
   such write in this store: the `open` has no ruling of its own, and the confirmation rows a
   cluster notice or a socket opening writes are "Incoming, store stays under review", so the
-  receipt record stays `under-review` and criterion 8 cannot be marked on the `end`'s ruling alone. The `open` still follows question 1's
-  answer "unless the maintainer rules otherwise", with no ruling of its own.
+  receipt record stays `under-review` and criterion 8 cannot be marked on the `end`'s ruling alone. Both
+  were ruled on 2026-12-23 (section 13, D1214).
 
 ## 13. The receipt record's `open` and the server-made count, measured (2026-12-23)
 
-Two writes of the store `alm-receipt-record` on incoming paths have no ruling: the record's `open`,
+Two writes of the store `alm-receipt-record` on incoming paths had no ruling: the record's `open`,
 and the count that a cluster notice or a socket opening writes. This section holds the evidence and
-the question text for each. It answers nothing on the maintainer's behalf, and nothing in the
-product or in the registry's states changes with it. Every figure is `[ran]` unless it says
+the question text prepared for each; "The rulings" at its end holds what was asked and answered.
+Up to there it is the record as it stood before the answers. Every figure is `[ran]` unless it says
 `[read]` or `[derived]`.
 
 **What the record says about the `open` today, and where two documents differ.** The registry says
@@ -1790,3 +1792,30 @@ again.
 Why the exception is recommended: the row, the guard and the function are the ones already approved,
 and moving only these two entries would give one row two write paths. The cost weighs less here than
 for the `open`, since the write is made only for a recipient the server did not send to.
+
+### The rulings (2026-12-23, D1214)
+
+The coordinating session put both questions to the maintainer on two cards, shorter than the texts
+above; the cards' words, every option and the answers stand in the registry, in
+`alm-receipt-record/open-head` and in the last ruling of `alm-receipt-record/confirmation-row`.
+Question 1: "Allow it as an exception (Recommended)". Question 2: "Add both to the exception
+(Recommended)". Both writes write outside AppInbox and stay as they were: no row, path or statement
+was added.
+
+The conditions, built test first on `main` at `d17f12d`, all `[ran]`:
+
+- A failed `open` and a failed count are counted in the WS server's memory, as `failedOpens` and
+  `failedCounts` of `almReceipts.losses`, beside `failedEnds`. Eight tests were red for want of the
+  counts alone before the counting was wired.
+- PostgreSQL tests pin the `open` at one transaction and 7 round trips, and the server's `not-sent`
+  count at one transaction and 5. A third shows that an `open` that loses to another, or finds a
+  head, writes nothing.
+- What the second question called not verified, a count that arrives before the receipt is opened, ran
+  on PostgreSQL. Written while the `open` is uncommitted, the record a cluster notice makes, and the
+  one a socket opening makes by each of its two routes, is written ahead and the opened receipt
+  reads it: three tests, each through its own path. The other order ran on the record alone, not
+  through the paths: a `not-sent` record written ahead that commits after the `open` finds the head
+  and is counted in it. No count was lost in either. With the ahead write switched off, the three
+  path tests fail, so they would show a loss.
+
+The store's state is still `under-review`: neither answer rules on it.

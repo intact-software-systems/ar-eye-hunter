@@ -38,9 +38,8 @@ export function validateWsOutboxProvenance(input: WsOutboxProvenanceValidation):
         issues.push('WS producer kind differs from authority variant');
     }
     if (
-        (proof.target.kind === 'scoped-world-broadcast' || proof.target.kind === 'scoped-principal-unicast') &&
-        proof.producerKind !== 'crdt' &&
-        !(proof.target.kind === 'scoped-world-broadcast' && proof.producerKind === 'view-invalidation')
+        proof.target.kind === 'scoped-world-broadcast' && proof.producerKind !== 'crdt' &&
+        proof.producerKind !== 'view-invalidation'
     ) {
         issues.push('CRDT publication variant has another producer');
     }

@@ -5,17 +5,14 @@ import {
     validatePublicationWorkloadParameters,
     type PublicationWorkloadParameters
 } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/validate-publication-workload-parameters.ts';
-import { validateRallarBlackBoxTestCommand } from '@shared-test/rallar-bb-test/control/validate-rallar-black-box-test-command.ts';
-import { distributedRecipePreflight } from '@shared-test/rallar-bb-test/distributed-recipe-preflight/distributed-recipe-preflight.ts';
 import type { RallarBlackBoxTestCommand, RallarBlackBoxTestRecipe } from '@shared-test/rallar-bb-test/mod.ts';
-import { RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA } from '@shared-test/rallar-bb-test/schema.ts';
-import { validateJsonSchema } from '@shared-test/rallar-bb-test/schema/json-schema-validation.ts';
 import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 
 import { toNestedCommands } from '../to-nested-commands.ts';
 import {
     createRecipes,
     createRoles,
+    expectAdmittedRecipe,
     GRANTED_POINT,
     ONE_CHURNER,
     POINT,
@@ -297,11 +294,8 @@ describe('the recipes of a point that measures its lateness', () => {
     });
 
     it('builds recipes of a point above the cadence that the schema, the control validation and the preflight admit', () => {
-        for (const { role, recipe } of createRoles(ABOVE_CADENCE_POINT)) {
-            expect(validateJsonSchema(RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA, recipe), role).toEqual({ ok: true, errors: [] });
-            expect(toNestedCommands(recipe.commands).map((command) => validateRallarBlackBoxTestCommand(command)), role)
-                .toEqual(toNestedCommands(recipe.commands).map(() => ({ ok: true })));
-            expect(distributedRecipePreflight(recipe).errors, role).toEqual([]);
+        for (const { recipe } of createRoles(ABOVE_CADENCE_POINT)) {
+            expectAdmittedRecipe(recipe);
         }
     });
 });

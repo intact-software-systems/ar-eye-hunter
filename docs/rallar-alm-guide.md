@@ -24,9 +24,11 @@ limit is on the [ALM limits page](./rallar-alm-limits.md), and what a release ma
 The maintainer ruled on 2026-11-27 that 1.0 covers "the modes with consumers and evidence". The
 modes are the carriers `ws`, `rtc` and `rtc-with-ws-fallback`; the purposes `command`,
 `notification` and `live`; unicast, room, principal and fixed-list audiences; the receipts `none`,
-`receiver`, `all-logical-recipients` and `group-leader`; the four durability tiers; ordering with
-gap repair; and replies over WS. Asked on 2026-11-29, the maintainer added edge order to the 1.0
-modes ("1.0 mode (Recommended)"), since the ruling on hop order sends a fast ordered stream to it;
+`receiver`, `all-logical-recipients` and `group-leader`; the durability tiers `volatile` and
+`local-checkpoint`; ordering with gap repair; and replies over WS. That ruling counted all four
+tiers; on 2026-12-22 the maintainer made `local-outbox` and `local-inbox` preview (D1169, D1170).
+Asked on 2026-11-29, the maintainer added edge order to the 1.0 modes ("1.0 mode (Recommended)"),
+since the ruling on hop order sends a fast ordered stream to it;
 put the `world` broadcast with the preview capabilities ("Preview, both (Recommended)"); and, asked
 again once AR Eye Hunter was found to send exclusive claims, made the exclusive claim a 1.0 mode
 ("1.0 mode (Recommended)"). Each name below is the value the code takes:
@@ -53,7 +55,7 @@ scope is the release gate's `alm-full` lane, which a pull request that can chang
 | Purpose `live`                                                           | Best-effort, no receipt, volatile, 1 s, paced before admission; each value is the newest of its stream. A lost value is never sent again.                                                                                                                                                                                                                         | `paced-latest`, `paced-newest-n` and `paced-expiry`, all smoke.                                                                                                                                                                                                   | [Capacity](./rallar-alm-limits.md#capacity)                         |
 | Audiences: unicast, room, principal, fixed list                          | A room audience resolves to the room's live sessions at the sender's room snapshot. A principal or a list narrows it and never widens it. A unicast (`peerId`) reaches one session.                                                                                                                                                                               | `ws-unicast-receipt`, `delivery-baseline`, `principal-delivery`, `fixed-list-delivery`.                                                                                                                                                                           | [Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats) |
 | Receipts `none`, `receiver`, `all-logical-recipients`, `group-leader`    | See [Receipts](#receipts).                                                                                                                                                                                                                                                                                                                                        | `seeded-loss-unreceipted-stream` (`none`), `ws-unicast-receipt`, `aggregated-receipt`, `missing-recipient-retry`, `leader-confirms`, `no-leader-refused`.                                                                                                         | [Receipts](./rallar-alm-limits.md#receipts)                         |
-| Durability `volatile`, `local-checkpoint`, `local-outbox`, `local-inbox` | `volatile` keeps the send in memory. `local-checkpoint` checkpoints it to IndexedDB about once a second and on hide. `local-outbox` stores the sender's copy. `local-inbox` stores the receiver's copy too.                                                                                                                                                       | `volatile-default` (smoke), `checkpoint-recovery`, `flush-on-hide`, `delivery-reload`, `durable-takeover`, `durable-opt-in` (smoke), `storage-unavailable`.                                                                                                       | [Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats) |
+| Durability `volatile`, `local-checkpoint`                                | `volatile` keeps the send in memory. `local-checkpoint` checkpoints it to IndexedDB about once a second and on hide. `local-outbox` and `local-inbox` are [preview](#preview-capabilities).                                                                                                                                                                       | `volatile-default` (smoke), `checkpoint-recovery`, `flush-on-hide`.                                                                                                                                                                                               | [Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats) |
 | Ordering with gap repair                                                 | A hop-ordered track is delivered in sequence; a missing sequence is asked for and repaired; a browser session gives up one it cannot get 7 to 10.5 s after the gap opened, delivers the rest in order and tells `rallar.messages.onOrderingTrackBreak`; at the WS server a passed sequence with no stored copy is skipped unannounced. See [Ordering](#ordering). | `ordering-gap-repair`, `repair-exhausted`, `ordering-resync`, `seeded-loss-unreceipted-stream`; matrix rows `ordered-gap-repair`, `repair-budget-exhausted`, `resync-recovery-owner`.                                                                             | [Ordering](./rallar-alm-limits.md#ordering)                         |
 | Replies over WS                                                          | `message.reply(payload)` travels WS on the request's topic, whichever carrier the request came over. `awaitReply` never throws.                                                                                                                                                                                                                                   | `reply-correlated`, `reply-first-wins`, `reply-timeout-late`, `reply-undelivered`; matrix rows `reply`, `reply-wait-on-topic-ws-cannot-carry`.                                                                                                                    | [Carriers](./rallar-alm-limits.md#carriers)                         |
 | Edge order                                                               | Listeners see one sender page's messages in the order it called `send`, whichever carrier each came over; a message that can no longer arrive is skipped and reported to `onOrderGap`. Volatile only; no order across a reload or between senders. See [Ordering](#ordering).                                                                                     | `edge-order-stream`, `edge-order-jitter-stream`, `edge-order-loss-stream`, `edge-order-unretried-loss-stream`, `edge-order-late-join`, `edge-order-reload`, `edge-order-supersedence`, `edge-order-audiences`, `edge-order-live-stream`; the measurement of #946. | [Ordering](./rallar-alm-limits.md#ordering)                         |
@@ -85,6 +87,14 @@ rehearsal, whose local script ran on 2026-12-21; and a game consumer for each mo
 The maintainer ruled on 2026-11-27: the application contract is at-least-once, documented, with
 idempotent handlers. A handler can be handed the same message twice. Write every handler so a
 second run changes nothing.
+
+### A message the page still holds when it ends
+
+With `local-checkpoint`, `admittedDurable: true` does not mean the message is saved yet: it can still
+be lost for up to about a second if the page is ended. For a message that must survive the page being
+ended, use `local-outbox` and wait until its handle reads `admittedDurable: true`. Until then it can be
+lost, and the next page is not told ([D1223](decisions/alm/d962-onwards.md#d1223);
+[limits page](rallar-alm-limits.md#delivery-and-repeats)).
 
 ### What the page already drops
 
@@ -275,6 +285,12 @@ What the sender reads, on the handle's `lifecycle()`
 - **`rejected`.** A carrier, the server or a peer refused the send; `evidence.failure` or
   `evidence.relayRejection` names who and why.
 
+`acknowledged` speaks for the members that were in the room when the message was admitted. A member
+whose connection to the API was down then never gets the message, and nothing tells its application
+so ([Carriers](./rallar-alm-limits.md#carriers), D1221). Read the current state again after every
+reconnect: `rallar.ws.onLifecycle` delivers `close` when the connection drops and `open` when it is
+back.
+
 `timed-out` does not prove the recipient lacks the message. A recipient whose ACK was lost still
 has it, and a message whose publishing server stopped is not sent again and reads `timed-out` at
 its deadline (WS server README, stated limits 2 and 7).
@@ -365,12 +381,15 @@ The two orders are different promises
   After a connection loss it can also lose almost everything the page sent meanwhile without a
   receipt, and what it sends afterwards, because the server admits only 2 such sends a second on a
   track: 42 of 45 sends at a 2 s outage, which leaves the page without a socket for about 15 s
-  ([limits page](rallar-alm-limits.md#delivery-and-repeats)).
+  ([limits page](rallar-alm-limits.md#delivery-and-repeats)). Do not use hop order over WebSocket for anything that must
+  survive an outage: send without order, ask a `receiver` receipt, and send again what is reported as failed
+  ([D1220](decisions/alm/d962-onwards.md#d1220)).
 
   Values that replace each other (`supersedenceKey`) leave their sequences behind on any hop-ordered
   track: the receiving app is told `gave-up` for replaced values it was never sent, and the newest
-  value can wait about 7 s for them. Send such values without an `orderingKey`. An `orderingKey` of
-  their own only keeps other messages from waiting with them.
+  value can wait about 7 s for them. A newer value whose lifetime ends first is
+  lost. Send such values without an `orderingKey`; if they need one, let them live well over 10 s or, over `ws`, declare
+  the topic `outbox`. An `orderingKey` of their own only keeps other messages from waiting with them.
 
 One hop-ordered track keeps up at about 2 messages a second at +5 ms of database latency on
 `main`. The maintainer ruled on 2026-11-29 that a hop-ordered track faster than that, sent from a
@@ -415,12 +434,20 @@ These ship as preview, the first four by the ruling of 2026-11-27:
   [`ALAckAlgo`](../packages/shared/al-contracts/al-policy.ts));
 - the `world` broadcast (`scope: 'world'`, over WS only), by the ruling of 2026-11-29 ("Preview,
   both (Recommended)"; the exclusive claim asked with it was made a 1.0 mode the same day). No game
-  sends one.
+  sends one;
+- the durability tiers `local-outbox`, which stores the sender's copy before the send leaves, and
+  `local-inbox`, which stores the receiver's copy too, by the rulings of 2026-12-22 ("Preview, find
+  the cause (Recommended)", "Preview too (Recommended)"). No game uses either. Admitting such a send
+  waits for a chain of IndexedDB results, and the page receives them only between its frames, so
+  admission grows with the page's frame time. In Relic Hunters without a GPU, at about 0.4 s a frame,
+  it took 6 to 12 s and the commands expired; with the scene not drawing, 9 to 136 ms (D1169). It has
+  not been measured with a GPU. The conformance lane covers them in
+  `delivery-reload`, `durable-takeover`, `durable-opt-in` (smoke) and `storage-unavailable`.
 
 Each is promoted to 1.0 on its own, "when each has a consumer, hosted evidence and its open items
 closed". On 2026-12-09 the maintainer adopted the publication contracts as `main` ships them
-("Adopt as shipped (Recommended)"). Their scope is the ruling of 2026-11-27: the 1.0 modes above,
-and these capabilities as preview. Their default is `members` with no default grants: a room
+("Adopt as shipped (Recommended)"). Their scope is the ruling of 2026-11-27, as amended above: the 1.0
+modes, and these capabilities as preview. Their default is `members` with no default grants: a room
 session's `message<T>('name')` fills `access: 'members'`
 ([`room-session.ts`](../packages/shared-web/browser/rooms/room-session.ts)), a lane send names no
 channel and is `members`
@@ -481,6 +508,12 @@ the limits page states as 20 to 60 s ([Carriers](./rallar-alm-limits.md#carriers
 
 **What a revoked or departed party can still cause.**
 
+- A logged-out session's WebSocket stays open on a server process that does not get the notices
+  between processes, and it can still receive and send. When several API processes share one
+  PostgreSQL, run every one of them with `RALLAR_DB_PUBSUB=postgres`, which the `prod` and
+  `prod-hardened` profiles set; never `disabled`
+  ([Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats);
+  [D1219](decisions/alm/d962-onwards.md#d1219)).
 - An unsubscribe followed by a subscribe on one connection, before the earlier row's lease ends, is
   one subscription, so repair can send that session a message published in between
   ([Preview capabilities](./rallar-alm-limits.md#preview-capabilities); the row's key

@@ -8,7 +8,10 @@ import type { PublicationWorkloadParameters } from './validate-publication-workl
 /** No other command of a run sends this type: a subscriber counts every message of it on its page's inbound log. */
 export const PUBLICATION_WORKLOAD_FRAME_TYPE_ID = 'room.publication-workload.frame.v1';
 
-/** The payload field that carries the publisher's clock at the send, which a receiver's sample age is read from. */
+/**
+ * The payload field that carries the instant of the send, which a receiver's sample age is read from: on the clock the
+ * point states, the publisher's own or the API's.
+ */
 export const PUBLICATION_WORKLOAD_SENT_AT_FIELD = 'sentAtEpochMs';
 
 /** A loop child resolves a string that is exactly one placeholder to a number, so each serialises as bare digits. */
