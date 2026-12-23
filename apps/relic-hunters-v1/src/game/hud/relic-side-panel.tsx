@@ -198,7 +198,7 @@ function RelicExpeditionPanel({ game, turn, preferences, reset }: RelicExpeditio
         snapshot: game.snapshot,
         localPlayerId: game.participation === 'player' ? game.playerId : undefined,
         localPrincipalId: game.session?.clientId,
-        draft: turn.selection.draft,
+        draft: turn.viewModel.selectedAction,
         lang: preferences.lang,
         viewModel: turn.viewModel,
         sceneObjective: turn.sceneObjective
@@ -244,7 +244,7 @@ function RelicExplorationPanels({ game, turn, playback }: RelicSidePanelProps) {
             />
         );
     }
-    const coordination = computePartyCoordination(snapshot, game.playerId, turn.selection.draft.kind);
+    const coordination = computePartyCoordination(snapshot, game.playerId, turn.viewModel.selectedAction.kind);
     return (
         <>
             <EscapeDecisionPanel snapshot={snapshot} localPlayerId={game.playerId} />

@@ -114,6 +114,7 @@ class SessionTab {
             newConnectionRequestId: () => crypto.randomUUID(),
             qboxEngine,
             socket,
+            ownWsConnectionGeneration: { readKnown: () => `ws-generation-${SESSION_ID}` },
             clientData: { clientId: CLIENT_ID, sessionId: SESSION_ID, isOnline: true },
             serverPeerId: 'server',
             inboundStores: resolveBrowserSessionALInboundRuntimeStores(SESSION_ID),

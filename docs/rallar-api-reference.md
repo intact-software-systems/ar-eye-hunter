@@ -543,6 +543,25 @@ and the stated limits.
 
 `rooms.current()` returns the current room snapshot.
 
+After a dropped connection the page keeps naming its selected room while it returns to
+it, so an app does not hear "no room" and then the same room again (D1200,
+[`docs/decisions/alm/d962-onwards.md`](decisions/alm/d962-onwards.md#d1200)). This page's own session
+is missing from the snapshot meanwhile: `rooms.current()` says which room the player is
+in, and `rooms.onPresenceRestore` whether the page is back in it. While the return keeps
+failing (`retrying`) the room stays named. It is no longer named as soon as the page knows that the
+player left or was removed, that the room is archived or deleted, that the server refused the return
+(a 403 or 404: `ended` for the room itself, `failed` for the presence write), or that the session
+signed out. `rooms.current()` is then empty, or, unless the refused room is still to be returned to,
+another room this page is present in. After `failed` the room is named again once a later return
+succeeds or the player enters it again. A return that `failed` for another reason, such as a reply the
+page could not read, leaves the room named.
+
+After a leave that failed, the room is no longer named once a snapshot shows this page's presence gone,
+whatever ended it, until the page is back in the room.
+
+A page that hears nothing of the room for 60 s drops its snapshot, and
+`rooms.current()` is then empty too; `rooms.onChange` reports that only with the next change.
+
 `rooms.onChange(listener, options?)` subscribes to derived room state.
 
 `rooms.onPresenceRestore(listener)` hears how each restore of this page's presence
@@ -1725,10 +1744,14 @@ the newest value's `replacementMsgId`. A staged value whose deadline passes
 ends `expired` with no attempt, and a value whose envelope is heavier than
 `drain.bytes` ends `rejected` with
 `failure: { kind: 'refused', reason: 'oversized' }`. A value staged on an idle
-channel is admitted at the session's next engine pass; after that the channel
-admits at each `cadenceMs` boundary at most `drain.messages` values and
-`drain.bytes` bytes, each stream oldest first, and the rest wait for the next
-boundary. Each boundary starts at the stream after the last one the previous
+channel, or once the channel's `cadenceMs` boundary has passed, is admitted at
+once. A value staged before the boundary is admitted at the session's first
+engine pass after it, or when a later value is
+staged after the boundary, unless that value displaces it; on a page whose
+main thread is busy that pass can take seconds, so the last value of a stream
+can end `expired` there (D1248). Each boundary admits at most `drain.messages`
+values and `drain.bytes` bytes, each stream oldest first, and the rest wait for
+the next boundary. Each boundary starts at the stream after the last one the previous
 boundary served, so one busy stream never starves its siblings; two live
 channels never share a budget. A late pass admits once, never a catch-up
 burst. An admitted value continues as any send on its
@@ -1862,6 +1885,23 @@ and one from after do, ignore each other's channel messages: they behave as
 tabs without `BroadcastChannel` do, and a waiting tab's handle reads no relayed
 settlement; see [Upgrade skew](rallar-alm-limits.md#upgrade-skew). Without the
 Locks API every tab sends its own, as before.
+
+The server closes the first tab's socket as `connection-replaced` also when the
+two tabs are connected to two API processes of a cluster on PostgreSQL:
+normally within milliseconds, and within about 15 s where the notice between
+the processes is lost;
+[the handover between API processes](../packages/shared-server/docs/persistence-and-replay.md#handover-between-api-processes)
+states the cases that take longer. Where the second tab's connection is not
+open when the first tab's socket is closed, because its connect failed after
+it was stored or its socket closed again, the close has code 1012 and reason
+`replacement-not-open` instead. That close does not end the first tab's
+connect: the tab reconnects by itself, as after a restart of the server, so
+that the session is not left without a connected tab. One case is left: where
+no notice arrived, the first tab's process goes by the database, which counts
+a connection as open from the moment its connect is stored. The first tab is
+then told `connection-replaced` although the second tab's socket never opened;
+[the limits page](rallar-alm-limits.md#delivery-and-repeats) states it ("a
+session can be left with no connected tab").
 
 A browser without IndexedDB has no durable storage and no memory stand-in:
 each connect decides that once, and its durable sends follow the same rule
@@ -3412,6 +3452,13 @@ A receiver judges a room send against the room snapshot it holds:
   left owing nobody but recipients that refused, naming every refusal it
   holds. The server's own terminal NACK ends the whole send and names the
   server alone.
+- After a dropped WebSocket reconnects, a room send over WS waits until the
+  room shows the page's presence on the new connection, and then goes out in
+  its own time to live (D1176). A page sends nothing in a room it is not
+  restored to: its sends there wait and end `expired` until the app enters the
+  room again. That includes a page whose own server clock ran out during the
+  outage (`disconnected`, its reason starting with `server-clock-ended:`), and
+  a member removed while it was offline, who cannot enter again.
 - On RTC a sender whose session is absent while its member is present waits as
   `not-yet-in-sync` at its own roster (presence is not the roster) and is fenced
   in a roster beyond its stamp; the WS server, whose presence is its own
@@ -3551,8 +3598,12 @@ selection and readiness handling.
 RTC data-channel lanes are fixed when the facade connects. Without
 configuration every peer has the `reliable` lane and the `realtime` lane
 (`DEFAULT_REALTIME_DATA_CHANNEL_LANE`). Declare any other `laneId` in
-`rtc.dataChannelLanes` (defaults or `setup`) or in `dataChannelLanes`
-(`start`/`connect` options) before connecting. On an undeclared lane a room
+`rtc.dataChannelLanes` (defaults or `setup`) before connecting, so that every
+connection has it. The `dataChannelLanes` option of `start` and `connect`
+reaches only a connection that this call opens itself: when another operation
+connected first, the call joins that connection and its lanes are ignored
+without an error. `setDefaults(...)` replaces the earlier defaults, so a later
+call must name `rtc` again. On an undeclared lane a room
 send reports `not-ready` and `on(...)`/`onJson(...)` never fires. Declaring
 lanes replaces the default list, so include `DEFAULT_REALTIME_DATA_CHANNEL_LANE`
 to keep `realtime`:

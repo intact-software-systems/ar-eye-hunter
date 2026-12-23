@@ -9,7 +9,6 @@ import {
     type WsOutboxProvenance
 } from '@shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
 import {
     parseApiV1BlackBoxArgs,
     toApiV1BlackBoxEnvironment,
@@ -40,6 +39,7 @@ interface Arrival<Value> {
 }
 
 interface LogoutScene {
+    readonly api: ApiV1RtcTopologyProofApi;
     readonly recipient: ProofSession;
     readonly target: PlainClusterProofSocket;
     readonly unrelated: PlainClusterProofSocket;
@@ -110,7 +110,7 @@ async function assertLogoutClusterDelivery(scenario: LogoutClusterScenario): Pro
     const { recipient, target, unrelated } = scene;
     const requestId = `auth-logout-proof-${crypto.randomUUID()}`;
     try {
-        const observation = await observePeerLogout(scenario, scene, requestId);
+        const observation = await observePeerLogout(scene, requestId);
         const { frame } = observation;
         assert.deepEqual(frame.targets, { mode: 'unicast', toPeerId: recipient.sessionId });
         assert.deepEqual(JSON.parse(frame.payload.resource), {
@@ -161,7 +161,7 @@ async function openLogoutScene(scenario: LogoutClusterScenario): Promise<LogoutS
     const target = await openLogoutProofSocket(api, recipient);
     const unrelated = await openLogoutProofSocket(api, outsider);
     unrelated.assertOpen();
-    return { recipient, target, unrelated };
+    return { api, recipient, target, unrelated };
 }
 
 /**
@@ -169,14 +169,10 @@ async function openLogoutScene(scenario: LogoutClusterScenario): Promise<LogoutS
  * proof closes nothing meanwhile, so the close it records is the server's. Both delays are measured, not bounded:
  * the socket's timeout is the only limit on either.
  */
-async function observePeerLogout(
-    scenario: LogoutClusterScenario,
-    scene: LogoutScene,
-    requestId: string
-): Promise<PeerLogoutObservation> {
-    const { recipient, target } = scene;
+async function observePeerLogout(scene: LogoutScene, requestId: string): Promise<PeerLogoutObservation> {
+    const { target } = scene;
     const [answeredAtMs, frameAt, closeAt] = await Promise.all([
-        writeLogout(scenario.plans[0]!.baseUrl, recipient, requestId),
+        writeLogout(scene, requestId),
         target.waitForFrame((frame) => frame.route.topicId === 'auth.session.logout').then(toArrival),
         target.waitForClose().then(toArrival)
     ]);
@@ -193,11 +189,8 @@ async function observePeerLogout(
 }
 
 /** Answers when the logout's HTTP 200 arrived. */
-async function writeLogout(apiBaseUrl: string, session: ProofSession, requestId: string): Promise<number> {
-    const response = await fetch(`${apiBaseUrl}${toApiMutationRequestPath('/api/auth/logout', requestId)}`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${session.accessToken}`, 'x-client-id': session.clientId }
-    });
+async function writeLogout({ api, recipient }: LogoutScene, requestId: string): Promise<number> {
+    const response = await api.writeLogout(recipient, requestId);
     const answeredAtMs = performance.now();
     assert.deepEqual(response.status, 200);
     assert.deepEqual(await response.json(), { loggedOut: true });

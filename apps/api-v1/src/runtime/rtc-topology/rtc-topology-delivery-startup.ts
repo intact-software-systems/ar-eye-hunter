@@ -20,6 +20,7 @@ interface ApiRtcTopologyDeliveryStartupOptions {
 export interface ApiRtcTopologyDeliveryLifecycle {
     readonly readiness: Promise<void>;
     readonly healthFailure: Promise<never>;
+    hasValidLease(): boolean;
     stop(): void;
 }
 
@@ -50,6 +51,7 @@ export function startApiRtcTopologyDelivery(
     return {
         readiness: service.start(),
         healthFailure,
+        hasValidLease: () => service.hasValidLease(),
         stop: () => service.stop()
     };
 }

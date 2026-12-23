@@ -51,6 +51,7 @@ export namespace EnteredRoomRestore {
         readonly socket: () => Socket;
         readonly isEntered: () => boolean;
         readonly depart: (room: GroupRef) => void;
+        readonly refuse: (room: GroupRef) => void;
         readonly publish: (event: RallarRoomPresenceRestoreEvent) => void;
     }
 }
@@ -151,6 +152,9 @@ export class EnteredRoomRestore {
         const nowMs = this.input.timers.nowMs();
         const retryAtMs = this.retries.recordFailure(nowMs);
         if (!isRetryableApiViewFailure(error)) {
+            if (isRoomRefusal(error)) {
+                this.input.refuse(this.room);
+            }
             this.publish('failed', error);
             return;
         }
