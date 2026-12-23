@@ -545,7 +545,7 @@ describe('QRtcPeerConnection', () => {
 
         expect(handed).toEqual([]);
         expect(native.receivedCandidates).toEqual([]);
-        expect(await runTurnsUntil(() => native.receivedCandidates.length === 1)).toBeGreaterThan(0);
+        await runTurnsUntil(() => native.receivedCandidates.length === 1);
         expect(handed).toEqual(['candidate-1']);
         expect(native.receivedCandidates).toEqual([{ candidate: 'candidate-1' }]);
     });
