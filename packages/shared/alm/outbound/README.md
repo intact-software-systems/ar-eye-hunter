@@ -1766,11 +1766,13 @@ values, then bytes, is refused `capacity` with that `limit` and settles nothing 
 `staged` at once, and a value that pushes its stream past `retainNewest` displaces the
 stream's oldest, which settles `superseded` with the new value's `msgId` as `replacementMsgId`; the stage appends
 the value and keeps the newest `retainNewest` with [`retainNewest`](../../cache/retain-newest.ts), the primitive the
-motion buffer's per-entity window shares. Staging on an idle lane
+motion buffer's per-entity window shares. Staging on a due lane, one that is idle or whose boundary has passed,
 opens an opportunity at once: the stage runs it itself after the staging returns, rather than waiting for an engine
 round, whose readiness probes include the durable lanes' storage reads, and hands it to the engine with
-`retainSettlingWork`, so a failure is reported and `stop` joins it. On a scheduled lane the value waits for that
-lane's boundary.
+`retainSettlingWork`, so a failure is reported and `stop` joins it. At most one such pass waits behind the one that
+runs. Before the boundary the value waits, for a later value staged past the boundary or for the engine round that
+finds the lane due; so the last value of a stream still waits for that round, about 6 s on a page whose main thread
+is busy for 250 ms at a time (D1248).
 
 The stage registers one task on the session's `InboxOutboxEngine`; its `isWork` is "a lane is due" on the injected
 `Clock`, and its passes run one at a time whichever path started them. Each due lane of a pass runs one opportunity,
