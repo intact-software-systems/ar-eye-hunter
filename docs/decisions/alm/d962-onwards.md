@@ -8468,8 +8468,9 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Other entries: D162 (the suggestion rides a principal broadcast; stands, this entry says who sends
   it), D1153 (how a live message reaches another server instance).
 - Question, worded by the implementing session: D162 says that the asking hunter's sessions receive
-  their own planning suggestion. The page sent it, and the server refused every one as "The WS server
-  carries no such topic", so no other session ever showed it. Who shall send it?
+  their own planning suggestion. The page tried to send it, and its own check against the server's
+  topics refused every one ("The WS server carries no such topic"), so no other session ever showed it.
+  Who shall send it?
 - Alternatives, as the orchestrating session named them:
   - The server sends it to all sessions of the asking hunter's account.
   - "the page sends it": rejected, "a write outside AppInbox, and a hunter could send another a

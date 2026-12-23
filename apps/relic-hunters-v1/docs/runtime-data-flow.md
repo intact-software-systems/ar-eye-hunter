@@ -301,7 +301,8 @@ against the context that was asked. Any other outcome is a fallback reason: no
 server peer, `timeout`, `undelivered` (a rejected send included) or an invalid reply. On a fallback, a build
 with a local provider runs the local path below, and a build without one reads
 Unavailable. A cancelled ask (the panel unmounts or Ask is pressed again) does not
-fall back; the server may still show its suggestion to the other sessions. The local path uses the existing RallarAI browser facade
+fall back; the server may still show its suggestion to the other sessions.
+The local path uses the existing RallarAI browser facade
 with a browser-only policy and rejects a stale result. Its provider is the
 deterministic mock (`computeRelicPlanningAiSuggestion`) in development and tests,
 chosen by `createDefaultRelicPlanningAiProvider`; a production build has no local
