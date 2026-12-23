@@ -15,8 +15,9 @@ import {
 import { createAppInboxHandlerRuntime } from '@shared-server/rallar-system/app-inbox/handler/app-inbox-handler-runtime.ts';
 import { registerApplicationQueueReaderTasks } from '@shared-server/rallar-system/middleware/rallar-middleware-queue-registration.ts';
 import { decodeJsonWireValue, type JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
-import type { ALReceiptRecordRef } from '@shared/alm/receipt-record/al-receipt-record-keys.ts';
-import type { ALReceiptRecordOpening } from '@shared/alm/receipt-record/al-receipt-record-rows.ts';
+import { decodeALAdmissionRecord } from '@shared/alm/al-admission-value-validation.ts';
+import { toALReceiptRecordHeadKey, type ALReceiptRecordRef } from '@shared/alm/receipt-record/al-receipt-record-keys.ts';
+import { decodeALReceiptRecordOpening, type ALReceiptRecordOpening } from '@shared/alm/receipt-record/al-receipt-record-rows.ts';
 import { ALReceiptRecord } from '@shared/alm/receipt-record/al-receipt-record.ts';
 import type { ALReceiptRecordConfirmationDto } from '@shared/alm/receipt-record/validate-al-receipt-record-confirmation.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
@@ -281,11 +282,37 @@ export function toReceiptCommandRef(command: ReceiptCommand): ALReceiptRecordRef
     }
 }
 
-/** The harness is the only writer of these commands, so the operation alone tells the shape. */
 function decodeReceiptCommand(value: JsonWireValue): ReceiptCommand {
-    const command = value as unknown as ReceiptCommand;
-    if (typeof value !== 'object' || value === null || !Object.hasOwn(OPERATION_TYPES, command.operation)) {
-        throw new TypeError('Receipt command must name its operation');
+    const { operation } = decodeALAdmissionRecord(value, ['operation'], ['opening', 'confirmation', 'ref']);
+    switch (operation) {
+        case 'open': {
+            const { opening } = decodeALAdmissionRecord(value, ['operation', 'opening']);
+            const { originPeerId, msgId } = opening as Readonly<Record<string, JsonWireValue>>;
+            const key = toALReceiptRecordHeadKey('', decodeReceiptRef({ originPeerId, msgId }));
+            return { operation, opening: decodeALReceiptRecordOpening(opening, key) };
+        }
+        case 'count': {
+            const { confirmation } = decodeALAdmissionRecord(value, ['operation', 'confirmation']);
+            const { recipientPeerId, kind, ...ref } = decodeALAdmissionRecord(
+                confirmation,
+                ['originPeerId', 'msgId', 'recipientPeerId', 'kind']
+            );
+            if (typeof recipientPeerId !== 'string' || kind !== 'not-sent') {
+                throw new TypeError('Receipt count command must be the server\'s not-sent of one recipient');
+            }
+            return { operation, confirmation: { ...decodeReceiptRef(ref), recipientPeerId, kind } };
+        }
+        case 'end':
+            return { operation, ref: decodeReceiptRef(decodeALAdmissionRecord(value, ['operation', 'ref']).ref) };
+        default:
+            throw new TypeError('Receipt command must name its operation');
     }
-    return command;
+}
+
+function decodeReceiptRef(value: Parameters<typeof decodeALAdmissionRecord>[0]): ALReceiptRecordRef {
+    const { originPeerId, msgId } = decodeALAdmissionRecord(value, ['originPeerId', 'msgId']);
+    if (typeof originPeerId !== 'string' || typeof msgId !== 'string') {
+        throw new TypeError('Receipt command must name its origin and message');
+    }
+    return { originPeerId, msgId };
 }
