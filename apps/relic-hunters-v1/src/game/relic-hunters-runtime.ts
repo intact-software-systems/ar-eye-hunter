@@ -27,11 +27,9 @@ import type { RallarRoomDirectory } from '@shared-web/browser/rooms/directory/ra
 import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import type { RallarRoomMove } from '@shared-web/browser/rooms/move/rallar-room-move.ts';
 import type { RallarRecentRooms } from '@shared-web/browser/rooms/recent-rooms/rallar-recent-rooms.ts';
-import { startScheduledGameplay } from '@shared-web/browser/rooms/sessions/start-scheduled-gameplay.ts';
 import { RallarGameDeadlineCountdown } from '@shared-web/game/match/rallar-game-deadline-countdown.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupDirectoryListing } from '@shared/api/group-directory/group-directory-listing.ts';
-import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type { GroupJoinMode, GroupSnapshot } from '@shared/api/group-types.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import type { RallarGameAuthorityClientStatus } from '@shared/rallar-game/mod.ts';
@@ -41,7 +39,6 @@ import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 import { ThrottledFlush } from '@shared/resilience/timing/throttled-flush.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { RelicCommandRefusedError } from './api.ts';
 import {
     createInitialRelicRuntimeDiagnostics,
     toAcceptedRelicSnapshotDiagnostics,
@@ -65,11 +62,12 @@ import {
 import { RelicExpeditionParticipation } from './runtime/relic-expedition-participation.ts';
 import { acceptRelicHunterFeedback, expireRelicHunterFeedback } from './runtime/relic-hunter-feedback.ts';
 import { RelicRoundDeadlineRepair } from './runtime/relic-round-deadline-repair.ts';
+import { startRelicScheduledGameplay } from './runtime/start-relic-scheduled-gameplay.ts';
 import { toCreatedRelicRoomSnapshot } from './runtime/to-created-relic-room-snapshot.ts';
 import type { RelicWsCommandDelivery } from './send-relic-ws-command.ts';
 import type { RelicHunterEventSubscription } from './subscribe-relic-hunter-events.ts';
 import type { RelicRoundTransitionSubscription } from './subscribe-relic-round-transitions.ts';
-import { toRelicCommandPhase } from './to-relic-command-phase.ts';
+import { toFailedRelicCommandPhase, toRelicCommandPhase } from './to-relic-command-phase.ts';
 
 const SNAPSHOT_REPAIR_INTERVAL_MS = 2_000;
 
@@ -1192,16 +1190,13 @@ export class RelicHuntersRuntime {
         }
         try {
             if (input.kind === 'start-expedition') {
-                const room = this.deps.roomState().currentRoom;
-                if (room && readGroupSessionSchedule(room.group.metadata)?.liveStandby) {
-                    await startScheduledGameplay({
-                        room: room.group,
-                        session: attempt.session,
-                        isCurrent: () => this.current(attempt, true)
-                    });
-                    if (!this.current(attempt, true)) {
-                        return;
-                    }
+                await startRelicScheduledGameplay({
+                    room: this.deps.roomState().currentRoom,
+                    session: attempt.session,
+                    isCurrent: () => this.current(attempt, true)
+                });
+                if (!this.current(attempt, true)) {
+                    return;
                 }
             }
             const outcome = await deliverRelicCommand({
@@ -1232,31 +1227,16 @@ export class RelicHuntersRuntime {
             );
         }
         catch (error) {
-            this.commandFailed(attempt, input, toError(error));
+            if (this.current(attempt, true)) {
+                const failed = toFailedRelicCommandPhase(input.kind, toError(error), this.connection.snapshot);
+                this.phase(failed.phase, failed.patch, { error: failed.error ?? this.connection.error });
+            }
         }
         finally {
             if (this.current(attempt, true) && this.connection.diagnostics.commandInFlight === key) {
                 this.diagnose({ commandInFlight: undefined });
             }
         }
-    }
-
-    private commandFailed(attempt: RelicHuntersRuntime.Attempt, input: RelicCommandDraft, error: Error): void {
-        if (!this.current(attempt, true)) {
-            return;
-        }
-        if (
-            input.kind === 'continue-review' && error.message.includes('There is no review to continue') &&
-            this.connection.snapshot?.phase !== 'review'
-        ) {
-            this.phase('ready', { snapshotReady: !!this.connection.snapshot, lastError: undefined });
-            return;
-        }
-        // The rules answered over a working connection, so only their text is shown.
-        const refusedByRules = error instanceof RelicCommandRefusedError && error.code === 'rule-refused';
-        this.phase(refusedByRules && this.connection.snapshot ? 'ready' : 'degraded', { lastError: error.message }, {
-            error: error.message
-        });
     }
 
     private finishHydration(refreshesConnection: boolean): void {

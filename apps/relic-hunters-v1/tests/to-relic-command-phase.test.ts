@@ -7,7 +7,7 @@ describe('what the hunter sees after a command (D57 as applied, D72)', () => {
         expect(
             toRelicCommandPhase({
                 transport: 'ws',
-                delivery: { state: 'acknowledged', reason: undefined }
+                delivery: { state: 'acknowledged', reason: undefined, unanswered: false }
             }, true)
         ).toEqual({
             phase: 'ready',
@@ -28,7 +28,8 @@ describe('what the hunter sees after a command (D57 as applied, D72)', () => {
             transport: 'ws',
             delivery: {
                 state: 'failed',
-                reason: 'Hop default-qbox-server refused the message: unauthorized.'
+                reason: 'Hop default-qbox-server refused the message: unauthorized.',
+                unanswered: false
             }
         }, true);
 
@@ -41,6 +42,21 @@ describe('what the hunter sees after a command (D57 as applied, D72)', () => {
             lastCommandDelivery: 'failed',
             lastError: phase.error
         });
+    });
+
+    it.each(
+        [
+            ['failed', 'The receipt ran out of retries after 3 of 3.'],
+            ['expired', 'The deadline elapsed before a terminal settlement.']
+        ] as const
+    )('says what to do after a command that %s unanswered, and keeps the reason for the diagnostics', (state, reason) => {
+        const phase = toRelicCommandPhase({ transport: 'ws', delivery: { state, reason, unanswered: true } }, true);
+
+        expect(phase.error).toBe(
+            'The server did not confirm the command. If the game is being updated, wait a minute, then reload the page.'
+        );
+        expect(phase.phase).toBe('degraded');
+        expect(phase.patch.lastError).toBe(`The server did not confirm the command (${state}): ${reason}`);
     });
 
     it('keeps the REST reply\'s reading while REST is the fallback', () => {

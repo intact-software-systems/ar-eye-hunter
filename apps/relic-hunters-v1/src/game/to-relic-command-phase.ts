@@ -4,6 +4,8 @@ import type {
 import type { RelicRuntimeDiagnostics } from './relic-runtime-diagnostics.ts';
 
 import type { RelicPublicSnapshot } from '@relic-hunters/mod.ts';
+import { RelicCommandRefusedError } from './api.ts';
+import type { RelicCommandDraft } from './runtime/relic-command-draft.ts';
 import type { RelicWsCommandDelivery } from './send-relic-ws-command.ts';
 
 export type RelicCommandOutcome =
@@ -42,21 +44,44 @@ export function toRelicCommandPhase(
             error: undefined
         };
     }
-    const { state, reason } = outcome.delivery;
-    const unconfirmed = `The server did not confirm the command (${state})`;
-    const error = state === 'acknowledged'
+    const { state, reason, unanswered } = outcome.delivery;
+    const unconfirmedText = 'The server did not confirm the command';
+    const unconfirmed = `${unconfirmedText} (${state})`;
+    const failure = state === 'acknowledged'
         ? undefined
         : reason === undefined
         ? `${unconfirmed}.`
         : `${unconfirmed}: ${reason}`;
     return {
-        phase: error === undefined && snapshotReady ? 'ready' : 'degraded',
+        phase: failure === undefined && snapshotReady ? 'ready' : 'degraded',
         patch: {
             snapshotReady,
             commandTransport: 'ws',
             lastCommandDelivery: state,
-            lastError: error
+            lastError: failure
         },
-        error
+        error: failure !== undefined && unanswered
+            ? `${unconfirmedText}. If the game is being updated, wait a minute, then reload the page.`
+            : failure
+    };
+}
+
+/** What the UI shows after a command that ended in an error; a rule's refusal came over a working connection. */
+export function toFailedRelicCommandPhase(
+    kind: RelicCommandDraft['kind'],
+    error: Error,
+    snapshot: RelicPublicSnapshot | undefined
+): RelicCommandPhase {
+    if (
+        kind === 'continue-review' && error.message.includes('There is no review to continue') &&
+        snapshot?.phase !== 'review'
+    ) {
+        return { phase: 'ready', patch: { snapshotReady: !!snapshot, lastError: undefined }, error: undefined };
+    }
+    const refusedByRules = error instanceof RelicCommandRefusedError && error.code === 'rule-refused';
+    return {
+        phase: refusedByRules && snapshot ? 'ready' : 'degraded',
+        patch: { lastError: error.message },
+        error: error.message
     };
 }

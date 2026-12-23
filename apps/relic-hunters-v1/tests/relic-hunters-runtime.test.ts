@@ -198,7 +198,7 @@ describe('RelicHuntersRuntime', () => {
 
     it('does not send a command after its pending notification stops the runtime', async () => {
         const backend = new RelicRuntimeBackend();
-        backend.wsDelivery = { state: 'acknowledged', reason: undefined };
+        backend.wsDelivery = { state: 'acknowledged', reason: undefined, unanswered: false };
         const runtime = createRuntime(backend);
         await runtime.start();
         runtime.subscribe(() => {
@@ -913,7 +913,7 @@ describe('RelicHuntersRuntime', () => {
 
     it('binds Play again commands to the displayed completed expedition and settings', async () => {
         const backend = new RelicRuntimeBackend();
-        backend.wsDelivery = { state: 'acknowledged', reason: undefined };
+        backend.wsDelivery = { state: 'acknowledged', reason: undefined, unanswered: false };
         const runtime = createRuntime(backend);
         await runtime.start();
         const finished = { ...relicSnapshot('room-1', 21), phase: 'finished' as const };
@@ -939,7 +939,7 @@ describe('RelicHuntersRuntime', () => {
 
     it('sends gameplay over WS and records the receipt without a second REST attempt', async () => {
         const backend = new RelicRuntimeBackend();
-        backend.wsDelivery = { state: 'acknowledged', reason: undefined };
+        backend.wsDelivery = { state: 'acknowledged', reason: undefined, unanswered: false };
         const runtime = createRuntime(backend);
         await runtime.start();
         await runtime.getState().startExpedition();
@@ -1038,7 +1038,7 @@ describe('RelicHuntersRuntime', () => {
 
     it('waits for durable admission before allowing departure, even with a WebSocket server', async () => {
         const backend = new RelicRuntimeBackend();
-        backend.wsDelivery = { state: 'acknowledged', reason: undefined };
+        backend.wsDelivery = { state: 'acknowledged', reason: undefined, unanswered: false };
         const admitted = Promise.withResolvers<RelicPublicSnapshot>();
         const requests: string[] = [];
         backend.sendRestCommand = async ({ command }) => {
@@ -1234,7 +1234,7 @@ describe('RelicHuntersRuntime', () => {
 
     it('keeps room membership until withdrawal commits even when WebSocket delivery is available', async () => {
         const backend = new RelicRuntimeBackend();
-        backend.wsDelivery = { state: 'acknowledged', reason: undefined };
+        backend.wsDelivery = { state: 'acknowledged', reason: undefined, unanswered: false };
         const runtime = createRuntime(backend);
         await runtime.start();
         const game = requireRelicCommandApplied(applyRelicCommand(createRelicGame('room-1', 'room-1', 1), {
@@ -1324,7 +1324,7 @@ describe('RelicHuntersRuntime', () => {
 
     it('does not resend a rejected WS command through REST', async () => {
         const backend = new RelicRuntimeBackend();
-        backend.wsDelivery = { state: 'failed', reason: 'denied' };
+        backend.wsDelivery = { state: 'failed', reason: 'denied', unanswered: false };
         const runtime = createRuntime(backend);
         await runtime.start();
         await runtime.getState().startExpedition();
