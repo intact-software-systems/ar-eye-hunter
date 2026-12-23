@@ -465,8 +465,9 @@ latest; and the server admits 4 + 2t in any t seconds. So it admits every send
 of an honest track whose frames bunch by at most 1 s, `(4 - 2) / 2` seconds at
 the defaults. Past that, a queue held for more than 1 s and flushed at once, for
 example, the sends past the server's burst are refused `track-rate` with the
-`overloaded` NACK: an unreceipted one is repaired by the gap NACK its next
-sequence draws, and a receipted one is offered again at its first-hop deadline.
+`overloaded` NACK: an unreceipted one is asked for again by the gap NACK its next
+sequence draws, but after a connection loss that did not recover a waiting batch
+([limits page](../../../../docs/rallar-alm-limits.md#delivery-and-repeats)), and a receipted one is offered again at its first-hop deadline.
 A modified client still stores at most 4 + 2t sends of one track over WS in any
 t seconds: no more than 2 a second beyond that burst.
 
