@@ -23,6 +23,22 @@ and it has no status list.
 - Rallar CRDT has no snapshot cadence under `packages/shared-web/browser/crdt/`;
   whether a document should take snapshots on a cadence is a design question
   of its own. Outside ALM.
+- The server rolls out only on a `main` push that
+  `scripts/hosted-rallar/distributed-validation-risk/distributed-validation-risk.mjs`
+  selects for distributed validation. A push it skips ends green and leaves the
+  server on the older commit until the next selected push. The push of #1261
+  was skipped on 2026-12-23, and its server change went out with the next one.
+  By reading the rule and running it on the tracked files, not selected:
+  - in `packages/shared-server/rallar-system`: `crdt`, `auth`, `client-state`,
+    `app-inbox`, `app-outbox`, nearly all of `group-state`, and most of
+    `websocket`; also `app-data`, `queuebox` and `runtime-state` beside it;
+  - in `packages/shared`: `alm`, `al-contracts`, `queuebox`, `resilience`;
+  - in `apps/api-v1`: `src/composition`, `src/configuration`, `src/crdt`,
+    `src/db`, `src/group-state`, `src/main.ts` and `prisma/`.
+
+  The entries `websocket/router` and `websocket/targets` never match: they are
+  compared with a file's name, which holds no folder. Open: whether a rollout
+  should depend on the test selection at all.
 - One group-formation acceptance scenario remains unpinned in
   `docs/rallar-group-formation-architecture.md`: `pacing-sweep`, which needs a
   headless parallelism sweep over `maxConcurrentEdgeSetups`.
@@ -237,14 +253,17 @@ and it has no status list.
   stays unconfirmed the recipient waits on it, until the receipt's retry budget
   or deadline; over a layout that does not place the recipient, no hop gets a
   retried copy for it until a layout places it.
-- An RTC `receiver` or `leader` resend through a relay that answers it from no
-  row as a counted recipient (its first layout gave it no children) reaches no
-  child a newer layout places below it: the relay sends its own ACK only, and
-  the receipt ends `receipt-exhausted` (inferred) (#1210, D1126; limits page).
-- A relay that takes a new parent's copy after its recorded parent left does
-  not widen its row to the hops a newer layout places below it, so under
-  `receiver` and `leader` a session placed there is not served by that copy
-  (#1210, D1126; limits page).
+- An RTC `receiver` or `leader` resend does not reach a session a newer layout
+  places two hops below a relay, under a child that already confirmed: the relay
+  passes it to nobody, and the receipt ends `receipt-exhausted` (#1245, D1161).
+- A resend that reaches a relay after the volatile lane's 60 s sweep released
+  the message's envelope is passed to no session a newer layout placed below the
+  relay (#1245, D1161; found, not ruled).
+- A member that lost its own first copy and moves below a former sibling gets
+  no resend: the relay's stored first copy names it visited (#1245, D1161;
+  found, not ruled).
+- A relay without a row opens none on the copy of a new parent that is neither
+  the origin nor the peer it first admitted the message from (#1245, D1161).
 - A relay that passes the origin's resend of a message its own receipt already
   ended on to a session a newer layout placed below it sends the copy only: it
   opens no receipt of its own, so it never retries toward that session itself;

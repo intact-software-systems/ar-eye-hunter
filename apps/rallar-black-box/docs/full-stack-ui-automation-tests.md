@@ -208,7 +208,9 @@ Postgres live RTC scripts use `http://localhost:18081` for API-v1 and
 
 The config always starts the SPA and control server. It starts `apps/api-v1`
 only when `RALLAR_BLACK_BOX_FULL_STACK=1` is set. If a service is already
-running on the expected port, Playwright reuses it. With
+running on the expected port, Playwright reuses it, except for the page in the
+ALM lane: that lane builds the page and stops when another server holds the port
+(`RALLAR_BLACK_BOX_PAGE_BUILD=production`). With
 `RALLAR_BLACK_BOX_FULL_STACK` set to `1` or `true` the SPA's Vite server runs
 without hot module replacement, so an edit never reloads the lane's long-lived
 agent pages; still, do not edit a worktree while its lane runs.
