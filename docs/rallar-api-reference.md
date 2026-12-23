@@ -237,7 +237,8 @@ The platform disconnects a page as soon as it is hidden, frozen or left, and whe
 
 - **`suspended()`** is called at once when the page is disconnected this way, and by `resume()`. The app stops sending until `rejoin` resolves.
 - **`rejoin(signal)`** is called once the page is both visible and online. It must connect and enter the page's room, and reject when it could not. If the room is gone, the app shows that and resolves. The signal aborts when the attempt no longer counts, because another tab took the connection, the page was suspended again, 30 seconds passed, or `stop()` was called. The next attempt can start while an aborted one still runs, so the aborted one must change nothing more.
-- **`failed(error)`** is called with the last failure after six attempts, spread over 15.5 s of waiting, or at once after an `ApiHttpError` of 401, 403 or 404. Nothing more is attempted; offer the player a button that calls `resume()`. An attempt that fails while the page is hidden or offline is not counted.
+- **After a 429** the next attempt waits at least as long as its `Retry-After` states, plus a random part, so that pages refused together do not return together. A page suspended again meanwhile still waits; `resume()` does not: it starts afresh. An app that throws its own error passes the refusal on as that error's `cause`; `RallarRoomEntry.Failure` has it as `cause`.
+- **`failed(error)`** is called with the last failure after six attempts, spread over at least 15.5 s of waiting, or at once after an `ApiHttpError` of 401, 403 or 404. Nothing more is attempted; offer the player a button that calls `resume()`. An attempt that fails while the page is hidden or offline is not counted.
 
 A page hidden while it connects for the first time fails that connect and hears no `disconnected` event. An app that wants the same way back calls `resume()` when a connect failed and the page was hidden meanwhile.
 
@@ -2731,6 +2732,26 @@ At the WS server, a hop-ordered track does not end on a missing message whose
 position the track passed and of which no copy is stored: it is skipped,
 unannounced ([limits page](./rallar-alm-limits.md#delivery-and-repeats)).
 
+**A lost message can stop a hop-ordered track at the WS server.** A send without
+a receipt that never reaches the server holds every later send of its track
+there for as long as the sender keeps sending. Each held message is lost when
+its own lifetime ends (30 s by default), and neither app is told. In one run 145
+messages were sent over 85 s and 2 arrived. With `ack: 'receiver'` the sender is
+told about 8 s after the lost send and the track moves at its next send; held
+messages can still expire first, and the receiving app is not told. Edge order
+has no such hold. A stated limit for 1.0
+([D1173](decisions/alm/d962-onwards.md#d1173)).
+
+After a connection loss, such a track can also lose almost everything the page
+sent meanwhile without a receipt, and what it sends afterwards: the server admits 2 sends a second on it and refuses most of the
+waiting batch ([limits page](./rallar-alm-limits.md#delivery-and-repeats)).
+
+Values that replace each other (`qos.supersedence`) leave their sequences behind
+on any hop-ordered track: the receiving app is told `gave-up` for replaced
+values it was never sent, and the newest value can wait about 7 s for them. Send
+such values without an `orderingKey`. An `orderingKey` of their own only keeps
+other messages from waiting with them.
+
 Use edge order for a stream where "what this sender did, in order" matters and
 the receivers are pages: chat, one player's moves and commands, collaborative
 events, and with sends nothing retries, live values. Use hop order for a stream
@@ -4373,7 +4394,7 @@ It supports:
 - Direct peer routing by open websocket connection ID.
 - Group routing through scoped group snapshots and active group presence sessions.
 - Broadcast routing to the room, narrowed to the principal's sessions for a principal broadcast that names its room and to the listed sessions for a room broadcast with `recipientPeerIds`; to state-sync recipients; or to all open sockets, from which a client's `world` broadcast reaches only the sender's authenticated scope.
-- CRDT principal routing through the principal's live client sessions.
+- CRDT principal routing, and a principal broadcast that names no room, through the live sessions of the principal's client snapshot; to nobody when `findClientSnapshotByRef` returns none.
 - Overlay topology broadcasts to the open sockets of their recorded `recipientPeerIds`.
 
 A topic in `options.grantedTopics` resolves no recipients on any branch:

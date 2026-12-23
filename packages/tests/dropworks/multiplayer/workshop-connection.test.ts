@@ -1,83 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import type { WorldMotion } from '../../../../apps/dropworks/src/challenges/challenge-world.ts';
-import { decodeDrawingCheckpoint } from '../../../../apps/dropworks/src/drawing/drawing-checkpoint.ts';
-import type { DrawingState } from '../../../../apps/dropworks/src/drawing/drawing-model.ts';
-import { WorkshopConnection } from '../../../../apps/dropworks/src/multiplayer/workshop-connection.ts';
 import { WORKSHOP_PROTOCOL } from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
 import type { WorkshopPacket } from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
 import { FakeWorkshopRoom, settleWorkshop } from './fake-workshop-room.ts';
-import type { FakeWorkshopSeat } from './fake-workshop-room.ts';
-
-/** What the board would show, as the connection told it. */
-class RecordedEvents implements WorkshopConnection.Events {
-    readonly rounds: WorkshopConnection.Round[] = [];
-    readonly problems: string[] = [];
-    readonly motions: WorldMotion[] = [];
-    incompatibles = 0;
-    waits = 0;
-
-    showRound(round: WorkshopConnection.Round): void {
-        this.rounds.push(round);
-    }
-
-    showAppointment(): void {}
-
-    showProblem(message: string): boolean {
-        this.problems.push(message);
-        return false;
-    }
-
-    showIncompatible(): void {
-        this.incompatibles++;
-    }
-
-    showPreview(): void {}
-
-    showMotion(motion: WorldMotion): void {
-        this.motions.push(motion);
-    }
-
-    showWaitingForHost(): void {
-        this.waits++;
-    }
-}
-
-interface OpenedSeat {
-    readonly seat: FakeWorkshopSeat;
-    readonly connection: WorkshopConnection;
-    readonly events: RecordedEvents;
-}
+import { openSeat, openWorkshop, readSavedDrawing } from './open-workshop-seats.ts';
 
 /** A board this build cannot activate: postcard variants end before twelve. */
 const UNKNOWN_BOARD = 'postcard1-orchard-12';
-
-async function openSeat(room: FakeWorkshopRoom, sessionId: string): Promise<OpenedSeat> {
-    const seat = room.connect(sessionId, 'pottery');
-    const events = new RecordedEvents();
-    const connection = new WorkshopConnection({ ...seat.dependencies, events, signal: new AbortController().signal });
-    await connection.start();
-    await settleWorkshop();
-    return { seat, connection, events };
-}
-
-/** The host opens the room first, then each guest joins its round; other sessions in the room stay silent. */
-async function openWorkshop(
-    guests: readonly string[],
-    silent: readonly string[] = []
-): Promise<{ room: FakeWorkshopRoom; host: OpenedSeat; guests: OpenedSeat[]; }> {
-    const room = new FakeWorkshopRoom(['host', ...guests, ...silent]);
-    const host = await openSeat(room, 'host');
-    const opened: OpenedSeat[] = [];
-    for (const guest of guests) {
-        opened.push(await openSeat(room, guest));
-    }
-    return { room, host, guests: opened };
-}
-
-function readSavedDrawing(room: FakeWorkshopRoom): DrawingState | undefined {
-    return decodeDrawingCheckpoint(room.getSavedCheckpoint()?.value).right;
-}
 
 function findLastHello(room: FakeWorkshopRoom, from: string): WorkshopPacket.Hello {
     const packet = room.sent.findLast((sent) => sent.from === from && sent.packet.type === 'hello')?.packet;
@@ -364,24 +293,5 @@ describe('Dropworks workshop connection', () => {
         guest.seat.closeSocket();
         expect(await stroke?.granted).toBe(false);
         expect(guest.connection.input.pending).toBeNull();
-    });
-
-    it('admits up to sixteen local gestures and sends none of the queued ones after a disconnect', async () => {
-        const { room, guests: [guest] } = await openWorkshop(['guest']);
-        room.delivers = (sent) => sent.from !== 'guest';
-        const input = guest.connection.input;
-        const finishes: Promise<void>[] = [];
-        for (let gesture = 0; gesture < 16; gesture++) {
-            const stroke = input.beginStroke();
-            expect(stroke).toBeDefined();
-            finishes.push(input.endStroke({ style: 'paint', packed: [100, 100] }, stroke?.strokeId ?? ''));
-        }
-        expect(input.beginStroke()).toBeUndefined();
-        expect(guest.events.problems.at(-1)).toMatch(/16 shapes.*awaiting confirmation/);
-        guest.seat.closeSocket();
-        await Promise.all(finishes);
-        await settleWorkshop();
-        const actions = room.sent.filter((sent) => sent.from === 'guest' && sent.packet.type === 'action');
-        expect(actions.map((sent) => sent.packet.type === 'action' && sent.packet.command.kind)).toEqual(['reserve']);
     });
 });
