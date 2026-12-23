@@ -321,12 +321,14 @@ Still to be asked, each when its slice has the evidence:
      whose id differs from the named one and whose number is smaller; a refused row waits for a
      connection of that session still opening here. It needs #1230 released first.
      Done when the send, producer and hold tests are green and the three-process measurement counts
-     no client-state frame, created after the reconnect, on the old socket (458 before).
+     no client-state frame, created after the reconnect, on the old socket. Measured on 2026-12-23, 10
+     reconnects: 1,036 before and 0 after, with none missing on the new socket.
   2. **Room presence learns the number (step 3, first release).** Group presence accepts an optional
      connection number on its session rows, and nothing writes it. It is not presence's own
      `generationVersion`, which is a connect time. Done when old and new rows both decode.
   3. **Room rows (step 3, second release).** Presence writes store the number, and room rows, room
-     CRDT rows among them, name connections from presence without an extra read. A row written
+     CRDT rows among them, name connections from presence without an extra read; the repair request
+     `al-outbound-repair-admission.ts` builds for a room message then carries them too. A row written
      before presence knows the new connection names none or the older one, so it is not refused (15
      of 512 in a test with a 300 ms delay). Done when the same measurement counts only those.
 

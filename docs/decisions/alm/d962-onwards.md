@@ -10002,7 +10002,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: `packages/shared-server/rallar-system/websocket/outbox/to-client-session-admitted-connections.ts`,
   `packages/shared/services/ws-queue-box-server/ws-queue-box-server-recipient-selection.ts`,
   `packages/shared/websocket/expected-connection-holds.ts`,
-  `packages/shared-server/rallar-system/queue-pubsub/send-to-captured-local-targets.ts`,
+  `packages/shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts`,
   `packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts` (repairs);
   `packages/tests/shared-server/rallar-system/queue-pubsub/admitted-connection-send.test.ts`,
   `packages/tests/shared-server/rallar-system/client-state/client-mutation-admitted-connections.test.ts`,

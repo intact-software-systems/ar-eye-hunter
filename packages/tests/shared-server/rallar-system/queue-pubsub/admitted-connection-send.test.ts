@@ -28,6 +28,16 @@ describe('a row that names the connection its producer admitted (D1136 part a, D
         expect({ old: oldSocket.sent.length, new: newSocket.sent.map(toNamedGenerations) }).toEqual({ old: 0, new: NEW_FRAME });
     });
 
+    it('reaches both sockets of the session when it names none, as a row of an older release', async () => {
+        const cluster = await createFrozenProcessCluster();
+        const oldSocket = cluster.frozen.connect(OLD);
+        const newSocket = cluster.surviving.connect(NEW);
+
+        await cluster.deliverFromSurvivingProcess(cluster.createSnapshotRow(NEW, 'names-none'));
+
+        expect({ old: oldSocket.sent.length, new: newSocket.sent.length }).toEqual({ old: 1, new: 1 });
+    });
+
     it.each([
         ['a newer socket than the row names', NEW, naming(OLD)],
         ['the named socket under a larger number, as an HTTP repair of its row leaves it', OLD, naming(OLD, 40)],

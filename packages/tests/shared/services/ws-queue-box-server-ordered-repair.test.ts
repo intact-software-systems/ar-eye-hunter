@@ -676,6 +676,20 @@ describe.each([
         expect(readSeqs(server.sockets.b)).toEqual(seqs);
     });
 
+    it('retries an unconfirmed receipt past a socket older than the connection the row names', async () => {
+        const server = await createOrderedServer({ cluster, generationVersion: 10 });
+        const admittedConnections = { b: { generationId: 'generation-named', generationVersion: 20 } };
+        await writeProducerRow(server, producerEvent(1), ['b', 'c'], { admittedConnections });
+        await settle(server);
+
+        await expect.poll(() => runEngineAdvancing(server, () => readMsgIds(server.sockets.c)), { timeout: 4_000 })
+            .toEqual(['s-event-1', 's-event-1']);
+        await settle(server);
+
+        expect([...new Set(await readRetrySendPeerIds(server, 's-event-1'))]).toEqual(['c']);
+        expect(readFrames(server.sockets.b, 's-event-1')).toEqual([]);
+    });
+
     it('never waits for a sequence nobody wrote: 3 then 5 deliver in order with no hold on 4', async () => {
         const server = await createOrderedServer({ cluster });
         await writeProducerRow(server, producerEvent(3), ['b']);
