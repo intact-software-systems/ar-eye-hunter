@@ -8460,6 +8460,36 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it.
 
+### D1198
+
+- Date: 2026-12-23
+- Status: In force; decided by the orchestrating session under the maintainer's delegation; the
+  maintainer can change it
+- Other entries: D162 (the suggestion rides a principal broadcast; stands, this entry says who sends
+  it), D1153 (how a live message reaches another server instance).
+- Question, worded by the implementing session: D162 says that the asking hunter's sessions receive
+  their own planning suggestion. The page sent it, and the server refused every one as "The WS server
+  carries no such topic", so no other session ever showed it. Who shall send it?
+- Alternatives, as the orchestrating session named them:
+  - The server sends it to all sessions of the asking hunter's account.
+  - "the page sends it": rejected, "a write outside AppInbox, and a hunter could send another a
+    suggestion".
+  - "delete it": rejected, "D162 stands".
+- Decision: the orchestrating session, 2026-12-23: the first. The maintainer did not see this question.
+- As built: live only and not stored; the asking session is left out, since it has the reply; nothing is
+  shown when the reply could not be queued; the other session names the hunter, not the server. A
+  suggestion made by a development build's local provider stays in the page that asked.
+- Database writes: the suggestion adds none. The server's reply to the asking session goes through the
+  outbox and writes a `resource_inbox` row, as before this decision; that is unchanged.
+- Evidence, local, headless Chromium: two Relic servers on one PostgreSQL database, the asking session on
+  the first, the hunter's second session and another hunter on the second. In 4 of 4 runs the second
+  session showed the suggestion 2.5 to 3.3 s after Ask, the other hunter received no such message, and
+  triggers on all 13 tables logged the reply's row and no row holding the suggestion's type or id.
+- Code and tests: `apps/relic-hunter-server-v1/src/relic-planning-ai-topic.ts`,
+  `apps/relic-hunter-server-v1/test/relic-planning-ai-topic.test.ts`,
+  `tests/playwright/relic-hunters/full-stack-continuity.spec.ts`.
+- Source: the orchestrating session's message of 2026-12-23, which also gave the id.
+
 ### D1160
 
 - Date: 2026-12-22
