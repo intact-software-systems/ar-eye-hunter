@@ -10,12 +10,14 @@ import {
     toPublicRelicSnapshot,
     type RelicPublicSnapshot
 } from '@relic-hunters/mod.ts';
+import { toRallarRoomSummary } from '@shared-web/browser/rooms/room-group-state-translation.ts';
 import { RallarGameDeadlineCountdown } from '@shared-web/game/match/rallar-game-deadline-countdown.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { RelicLobby } from '../../../apps/relic-hunters-v1/src/game/hud/relic-lobby.tsx';
 import { RelicRoundPlan } from '../../../apps/relic-hunters-v1/src/game/hud/relic-plan.tsx';
 import { RelicRematchControls } from '../../../apps/relic-hunters-v1/src/game/hud/relic-rematch-controls.tsx';
 import type { RelicHuntersRuntime } from '../../../apps/relic-hunters-v1/src/game/relic-hunters-runtime.ts';
+import { createInitialRelicRuntimeDiagnostics } from '../../../apps/relic-hunters-v1/src/game/relic-runtime-diagnostics.ts';
 import { createRelicRematchDraft } from '../../../apps/relic-hunters-v1/src/game/runtime/relic-command-draft.ts';
 import type { RelicPreferences } from '../../../apps/relic-hunters-v1/src/game/use-relic-preferences.ts';
 import { useRelicTurn } from '../../../apps/relic-hunters-v1/src/game/use-relic-turn.ts';
@@ -186,7 +188,7 @@ function createConnection(
     serverClock: RelicHuntersRuntime.Connection['serverClock']
 ): RelicHuntersRuntime.Connection {
     const room = createRoom();
-    return {
+    const connection: Partial<RelicHuntersRuntime.Connection> = {
         serverClock,
         roundCountdown: new RallarGameDeadlineCountdown({ serverClock, nowMonotonicMs: () => 0 }),
         snapshot: createSnapshot(phase),
@@ -195,10 +197,11 @@ function createConnection(
         participation: 'player',
         connectionState: 'ready',
         roomId: 'room-1',
-        rooms: [{ roomId: 'room-1', roomRef: room.group, name: 'Relic Hunters', snapshot: room }],
+        rooms: [toRallarRoomSummary({ snapshot: room, sessionId: 'alice', currentRoomRef: room.group })],
         directory: { status: 'ready', entries: [], error: undefined },
-        diagnostics: { middlewareConnected: true }
-    } as unknown as RelicHuntersRuntime.Connection;
+        diagnostics: { ...createInitialRelicRuntimeDiagnostics(undefined), middlewareConnected: true }
+    };
+    return connection as RelicHuntersRuntime.Connection;
 }
 
 function createPreferences(): RelicPreferences {

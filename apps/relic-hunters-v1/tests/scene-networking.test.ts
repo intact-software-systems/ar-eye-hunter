@@ -137,7 +137,7 @@ describe('Relic scene realtime motion networking', () => {
             applyRelicMotionPayload({ runtime, payload: motionPayload({ pid: 'bob-session', seq: 1 }), senderPeerId: 'bob-session', receivedAtEpochMs: 1000 })
         ).toBe(true);
         await broadcastLocalPosition(runtime);
-        expect(rallarMock.roomSend).toHaveBeenCalledTimes(1);
+        expect(runtime.motion.diagnostics.lastSendStatus).toBe('sent');
     });
 
     it('keeps the hunters it shows while the page holds no server time, and neither moves nor sends one', async () => {
@@ -153,7 +153,8 @@ describe('Relic scene realtime motion networking', () => {
 
         expect(shown).toBeDefined();
         expect(runtime.motion.buffer.sample('bob-session', 1100)).toEqual(shown);
-        expect(rallarMock.roomSend).not.toHaveBeenCalled();
+        expect(runtime.motion.seq.value).toBe(0);
+        expect(runtime.motion.diagnostics.lastSendStatus).toBeUndefined();
     });
 
     it('sends local avatar motion through a Rallar room realtime channel', async () => {

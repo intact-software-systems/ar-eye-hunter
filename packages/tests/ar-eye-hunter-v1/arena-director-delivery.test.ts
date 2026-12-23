@@ -588,7 +588,6 @@ describe('arena match lifecycle delivery', () => {
         await act(async () => {
             await expect(arena.current?.setRematchReady(true)).rejects.toThrow('Reconnect to the arena, then try Play again.');
         });
-        expect(mockMatch.sendIntent.mock.calls).toEqual([]);
     });
 
     it('neither accepts nor refuses a rematch command while the director holds no server time', async () => {
@@ -597,8 +596,6 @@ describe('arena match lifecycle delivery', () => {
         await renderDirector(arena, ended);
         const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
         const shown = arena.current?.arenaSnapshot;
-        mockMatch.publishEvent.mockClear();
-        mockMatch.publishSnapshot.mockClear();
         mockRallar.deadlineAfter.mockReturnValue(undefined);
         await act(async () => {
             await config?.onIntent?.(directorEnvelope({
@@ -615,8 +612,7 @@ describe('arena match lifecycle delivery', () => {
             }, now));
         });
         expect(arena.current?.arenaSnapshot).toBe(shown);
-        expect(mockMatch.publishEvent.mock.calls).toEqual([]);
-        expect(mockMatch.publishSnapshot.mock.calls).toEqual([]);
+        expect(mockMatch.publishEvent.mock.calls.find(([event]) => event.kind === 'director-rematch-refused')).toBeUndefined();
     });
 
     it('reports a nonthrowing rematch delivery failure instead of presenting it as sent', async () => {

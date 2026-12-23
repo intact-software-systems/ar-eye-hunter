@@ -38,7 +38,7 @@ describe('Relic round clock', () => {
 
 describe('Relic round deadline repair', () => {
     it.each([20_000, 61_000, -61_000])('first refreshes at the server deadline on a device %i ms from the server', async (skewMs) => {
-        const repair = createRepair(skewMs, serverTime(10_000));
+        const repair = createRepair(skewMs, (passedMs) => 10_000 + passedMs);
         repair.owner.observe(createPlanningSnapshot());
 
         await repair.timers.advance(49_999);
@@ -51,7 +51,7 @@ describe('Relic round deadline repair', () => {
     });
 
     it('waits the whole round length while the page holds no server time', async () => {
-        const repair = createRepair(61_000, NO_SERVER_TIME);
+        const repair = createRepair(61_000, () => undefined);
         repair.owner.observe(createPlanningSnapshot());
 
         await repair.timers.advance(ROUND_TIME_LIMIT_MS - 1);
@@ -62,19 +62,13 @@ describe('Relic round deadline repair', () => {
     });
 
     it('refreshes at once for a round that is over by the time carried on, when another plan arrives', async () => {
-        let known = true;
-        const startedAtMs = 5_000;
-        const repair = createRepair(startedAtMs - ROUND_STARTED_AT_EPOCH_MS - 10_000, {
-            ...NO_SERVER_TIME,
-            deadlineAfter: (durationMs) => known ? serverTime(repair.timers.nowMs() - startedAtMs).deadlineAfter(durationMs) : undefined
-        });
+        const repair = createRepair(0, (passedMs) => passedMs === 0 ? 10_000 : undefined);
         const [alice] = createPlanningSnapshot().players;
         const snapshot = {
             ...createPlanningSnapshot(),
             players: ['alice', 'bob', 'carol'].map((playerId) => ({ ...alice!, playerId }))
         };
         repair.owner.observe(snapshot);
-        known = false;
         await repair.timers.advance(61_000);
         const before = repair.refreshes();
         expect(before).toBeGreaterThan(0);
@@ -86,18 +80,9 @@ describe('Relic round deadline repair', () => {
     });
 
     it('plans its wait again by server time once the page holds one', async () => {
-        let startedElapsedMs: number | undefined;
-        const repair = createRepair(61_000, {
-            ...NO_SERVER_TIME,
-            deadlineAfter: (durationMs) =>
-                startedElapsedMs === undefined
-                    ? undefined
-                    : serverTime(startedElapsedMs + repair.timers.nowMs() - knownAtMs).deadlineAfter(durationMs)
-        });
+        const repair = createRepair(61_000, (passedMs) => passedMs < 5_000 ? undefined : 25_000 + passedMs);
         repair.owner.observe(createPlanningSnapshot());
         await repair.timers.advance(5_000);
-        const knownAtMs = repair.timers.nowMs();
-        startedElapsedMs = 30_000;
 
         await repair.timers.advance(29_999);
         expect(repair.refreshes()).toBe(0);
@@ -124,12 +109,24 @@ function countdown(serverClock: RallarGameDeadlineCountdown.Dependencies['server
     return new RallarGameDeadlineCountdown({ serverClock, nowMonotonicMs: () => 0 });
 }
 
-function createRepair(skewMs: number, serverClock: RallarGameDeadlineCountdown.Dependencies['serverClock']) {
-    const timers = createManualTimers(ROUND_STARTED_AT_EPOCH_MS + 10_000 + skewMs);
+/** `elapsedMsOnServer` is how far into the round the server is, once this much device time passed; undefined if unknown. */
+function createRepair(skewMs: number, elapsedMsOnServer: (passedMs: number) => number | undefined) {
+    const startedAtMs = ROUND_STARTED_AT_EPOCH_MS + 10_000 + skewMs;
+    const timers = createManualTimers(startedAtMs);
+    const readServerClock = () => {
+        const elapsedMs = elapsedMsOnServer(timers.nowMs() - startedAtMs);
+        return elapsedMs === undefined ? NO_SERVER_TIME : serverTime(elapsedMs);
+    };
     let refreshes = 0;
     const owner = new RelicRoundDeadlineRepair({
         timers,
-        countdown: new RallarGameDeadlineCountdown({ serverClock, nowMonotonicMs: timers.nowMs }),
+        countdown: new RallarGameDeadlineCountdown({
+            serverClock: {
+                deadlineAfter: (durationMs) => readServerClock().deadlineAfter(durationMs),
+                compareDeadline: (deadlineEpochMs) => readServerClock().compareDeadline(deadlineEpochMs)
+            },
+            nowMonotonicMs: timers.nowMs
+        }),
         refresh: async () => {
             refreshes += 1;
         }
