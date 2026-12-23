@@ -190,6 +190,17 @@ describe('a hunter turn while an earlier command is pending', () => {
         expect(sentRounds()).toEqual([1, 1]);
     });
 
+    it('sends the plan of a round that ran out again when the server could not take it for a moment', async () => {
+        await play(expedition('planning'));
+        const send = backend.sendRestCommand.bind(backend);
+        backend.sendRestCommand = async () => {
+            backend.sendRestCommand = send;
+            throw new RelicCommandRefusedError('active-membership-required', 'An active room membership is required.');
+        };
+        await pass(ROUND_ENDED_MS);
+        expect(sentRounds()).toEqual([1]);
+    });
+
     it('sends nothing of a plan cut off in round 1 when the return shows round 2', async () => {
         const planning = expedition('planning');
         await play(planning);

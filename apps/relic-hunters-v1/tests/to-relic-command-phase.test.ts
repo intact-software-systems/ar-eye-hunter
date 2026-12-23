@@ -1,6 +1,7 @@
 import { createRelicGame, toPublicRelicSnapshot } from '@ar-eye-hunter/relic-hunters/mod.ts';
 import { describe, expect, it } from 'vitest';
-import { toRelicCommandPhase } from '../src/game/to-relic-command-phase.ts';
+import { RelicCommandRefusedError } from '../src/game/api.ts';
+import { toFailedRelicCommandPhase, toRelicCommandPhase } from '../src/game/to-relic-command-phase.ts';
 
 describe('what the hunter sees after a command (D57 as applied, D72)', () => {
     it('reads an acknowledged WS command as ready; its snapshot arrives on the snapshot channel', () => {
@@ -74,5 +75,19 @@ describe('what the hunter sees after a command (D57 as applied, D72)', () => {
                 phase: 'degraded',
                 patch: { lastError: 'No relic snapshot returned for command.' }
             });
+    });
+
+    it.each(
+        [
+            ['rule-refused', 'refused', 'ready'],
+            ['active-membership-required', 'failed', 'degraded'],
+            ['room-unavailable', 'failed', 'degraded'],
+            ['invalid-session', 'failed', 'degraded']
+        ] as const
+    )('reads a command the server ended with %s as %s', (code, result, phase) => {
+        const snapshot = toPublicRelicSnapshot(createRelicGame('room-1', 'room-1', 1_700_000_000_000));
+
+        expect(toFailedRelicCommandPhase('submit-action', new RelicCommandRefusedError(code, 'The server said no.'), snapshot))
+            .toEqual({ phase, patch: { lastError: 'The server said no.' }, error: 'The server said no.', result });
     });
 });

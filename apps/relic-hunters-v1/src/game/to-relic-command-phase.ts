@@ -17,7 +17,9 @@ export type RelicCommandOutcome =
     };
 
 /**
- * What became of a command: a refused one was judged by the server, which answers the same again; an interrupted one was not sent, or the page lost its connection or room meanwhile. */
+ * What became of a command. A refused one broke a rule of the game, which would refuse it again; a failed one may pass
+ * later. An interrupted one was not sent, or the page lost its connection or room meanwhile.
+ */
 export type RelicCommandResult = 'accepted' | 'refused' | 'failed' | 'interrupted';
 
 export interface RelicCommandPhase {
@@ -92,8 +94,12 @@ export function toFailedRelicCommandPhase(
             result: 'accepted'
         };
     }
-    const refused = error instanceof RelicCommandRefusedError;
-    // A rule's refusal came over a working connection.
-    const phase = refused && error.code === 'rule-refused' && snapshot ? 'ready' : 'degraded';
-    return { phase, patch: { lastError: error.message }, error: error.message, result: refused ? 'refused' : 'failed' };
+    // The server's other refusals, such as of a membership or a room, can pass.
+    const refusedByRule = error instanceof RelicCommandRefusedError && error.code === 'rule-refused';
+    return {
+        phase: refusedByRule && snapshot ? 'ready' : 'degraded',
+        patch: { lastError: error.message },
+        error: error.message,
+        result: refusedByRule ? 'refused' : 'failed'
+    };
 }
