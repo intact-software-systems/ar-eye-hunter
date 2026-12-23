@@ -1798,8 +1798,12 @@ durable-owner lock sends the session's durable messages, and when its connect
 ends the next tab takes over and sends what it left; a message the earlier tab
 was still sending is retried once its lease ends, at most 16.6 s after.
 The server keeps one WebSocket per session, so only one tab of a session is
-connected at a time. When a second tab connects, the server closes the first
-tab's socket with code 1000 and reason `connection-replaced`, and that close
+connected at a time: the tab whose WebSocket ticket was issued last. When two
+tabs connect at the same moment, the older ticket's connect is refused and that
+tab is told only a failed socket; see
+[the limits page](rallar-alm-limits.md#delivery-and-repeats). Otherwise, when a
+second tab connects, the server closes the first tab's socket with code 1000 and
+reason `connection-replaced`, and that close
 ends the first tab's connect: `rallar.ws.onLifecycle` delivers the `close` and
 then `disconnected` with reason `connection-replaced` (only the `disconnected`
 when the socket was replaced before the connect completed, which then
@@ -3568,6 +3572,27 @@ Room realtime send statuses are `sent`, `partial`, `halted`, `not-ready`,
 `sent` means every desired peer's lane accepted the payload (data-channel
 result `sent`, `queued` or `replaced`); it is not a delivery receipt. Surface
 every other status as degraded.
+
+A realtime send waits for its lane to open, for at most `openTimeoutMs`. A room
+send without a ready peer first waits for the room's peers, for at most
+`waitTimeoutMs`, unless `waitForReady` is false. When its wait ends, a value
+follows the lane's own rules, for each peer:
+
+- On a lane whose `overflow` is `replace-by-key`, a value gives way to a newer
+  one of its `key` that was sent, or still waits, and resolves with the
+  data-channel result `dropped`. Every value with another `key`, without a
+  `key`, or on a lane with another `overflow` is handed to the lane.
+- `maxAgeMs` counts from the call. A value older than that is not sent and
+  resolves `expired`; a value the open lane then queues has only what is left of
+  its age.
+
+Neither result counts as accepted, so a room send that ends this way for every
+ready peer is `failed`, and for some of them `partial`.
+
+A room send that waits is sent when the wait for all of the room's peers ends,
+so one slow peer can make it follow a later send, or expire. Use one kind of
+send per `key`: a direct send gives way to a newer room send of its `key` even
+if that one then expires.
 
 `sendRoomRealtimeWithWsTopUp(channels, input)` from `browser/rallar-realtime.ts`
 gets a short-lived payload to the named room sessions (`recipientPeerIds`). It

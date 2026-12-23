@@ -34,6 +34,7 @@ describe('Mutation route owner analysis contracts', () => {
         expect(helpers.map((helper) => [helper.id?.name, helper.params.length])).toEqual([
             ['toAuthorisedWsClientConnectEnqueue', 1],
             ['toAuthorisedWsClientDisconnectEnqueue', 1],
+            ['toAuthorisedWsClientConnectAbandonEnqueue', 1],
             ['toAuthorisedWsClientScope', 1],
             ['toAuthorisedWsClientConnection', 1]
         ]);

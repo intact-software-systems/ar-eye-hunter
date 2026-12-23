@@ -645,6 +645,7 @@ function disconnectCommandFor(generationId: string): ClientMutationCommand {
             wsOutboundAdmissionNamespace: TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
             eventId: `event:${requestId}`,
             attemptCount: 1,
+            inboxRowNumber: 1,
             expireAtEpochMs: 20_000,
             disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
         },
@@ -688,6 +689,7 @@ function heartbeatCommandFor(generationId: string): ClientMutationCommand {
             wsOutboundAdmissionNamespace: TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
             eventId: `event:${requestId}`,
             attemptCount: 1,
+            inboxRowNumber: 1,
             expireAtEpochMs: 20_000,
             disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
         },

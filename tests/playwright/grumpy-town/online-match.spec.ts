@@ -7,6 +7,12 @@ import {
 import { writeFile } from 'node:fs/promises';
 
 import { decodeTownMatchSnapshot } from '../../../apps/grumpy-town/src/match/agreement/match-snapshot.ts';
+import {
+    TOWN_AGREEMENT_TTL_MS,
+    TOWN_MATCH_CHECKPOINT_LEAD_MS,
+    TOWN_MATCH_MAX_COMMIT_SILENCE_MS,
+    TOWN_ROOM_REFRESH_TIMEOUT_MS
+} from '../../../apps/grumpy-town/src/match/agreement/town-match-recovery-window.ts';
 import type { TownMatchFrame } from '../../../apps/grumpy-town/src/match/match-protocol.ts';
 import {
     decodeMatchWire,
@@ -21,6 +27,9 @@ interface MatchTrafficFrame {
 }
 
 test.use({ actionTimeout: 10000 });
+
+// The pause counts from the last confirmation, and one may still be on its way when the silence starts.
+const PAUSE_SHOWN_WITHIN_MS = TOWN_MATCH_CHECKPOINT_LEAD_MS + TOWN_AGREEMENT_TTL_MS;
 
 test('appointed director starts a shared round with two independently controlled players', async ({ browser }) => {
     test.setTimeout(90000);
@@ -185,8 +194,7 @@ for (const outcome of ['active', 'observer', 'solo', 'interrupted-solo'] as cons
             let retainedX: number | undefined;
             let withholdCommit = false;
             let latestCommit = 0;
-            let unfinishedProposal: number | undefined;
-            let unfinishedAcknowledged = false;
+            let latestAcknowledgement = 0;
             await contexts[2].routeWebSocket(/\/api\/ws\//, async (socket) => {
                 traffic.push(JSON.stringify({ at: Date.now(), event: 'socket-attempt', offline }));
                 if (offline) {
@@ -202,15 +210,12 @@ for (const outcome of ['active', 'observer', 'solo', 'interrupted-solo'] as cons
                         }
                         latestCommit = Math.max(latestCommit, frame.action.proposalSequence);
                     }
-                    if (withholdCommit && frame?.action.kind === 'proposal' && frame.sequence > latestCommit) {
-                        unfinishedProposal ??= frame.sequence;
-                    }
                     socket.send(message);
                 });
                 socket.onMessage((message) => {
                     const frame = decodeMatchWire(message);
-                    if (frame?.action.kind === 'ack' && frame.action.proposalSequence === unfinishedProposal) {
-                        unfinishedAcknowledged = true;
+                    if (frame?.action.kind === 'ack') {
+                        latestAcknowledgement = Math.max(latestAcknowledgement, frame.action.proposalSequence);
                     }
                     server.send(message);
                 });
@@ -237,7 +242,8 @@ for (const outcome of ['active', 'observer', 'solo', 'interrupted-solo'] as cons
             expect(disconnect).toBeDefined();
             if (expires) {
                 withholdCommit = true;
-                await expect.poll(() => unfinishedAcknowledged, { timeout: 5000 }).toBe(true);
+                // Carol leaves holding a proposal she acknowledged but never saw committed.
+                await expect.poll(() => latestAcknowledgement > latestCommit, { timeout: 5000 }).toBe(true);
             }
             offline = true;
             traffic.push(JSON.stringify({ at: Date.now(), event: 'socket-disconnect' }));
@@ -305,7 +311,7 @@ for (const outcome of ['active', 'observer', 'solo', 'interrupted-solo'] as cons
     });
 }
 
-test('a briefly disconnected host settles its outstanding proposal after returning to the same appointment', async ({ browser }) => {
+test('the same match continues after its host briefly disconnects with a proposal outstanding', async ({ browser }) => {
     test.setTimeout(60000);
     const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
     const pages = await Promise.all(contexts.map((context) => context.newPage()));
@@ -317,7 +323,6 @@ test('a briefly disconnected host settles its outstanding proposal after returni
     let baselineTick = 0;
     let unfinished: TownMatchFrame | undefined;
     let acknowledgementWithheld = false;
-    let resent = false;
     await contexts[0].routeWebSocket(/\/api\/ws\//, (socket) => {
         sockets += 1;
         const server = socket.connectToServer();
@@ -330,9 +335,6 @@ test('a briefly disconnected host settles its outstanding proposal after returni
                 const snapshot = decodeTownMatchSnapshot(frame.action.snapshot).right;
                 if (withholdAcknowledgement && snapshot && snapshot.tick > baselineTick) {
                     unfinished ??= frame;
-                }
-                if (sockets > 1 && frame.epoch === unfinished?.epoch && frame.sequence === unfinished.sequence) {
-                    resent = true;
                 }
             }
             server.send(message);
@@ -351,23 +353,25 @@ test('a briefly disconnected host settles its outstanding proposal after returni
         await startTownMatch(pages);
         const matchId = await alice.locator('#online-game').getAttribute('data-match-id');
         baselineTick = Number(await alice.locator('#online-game').getAttribute('data-tick'));
-        for (const context of contexts) {
-            await context.route('**/director/appoint/requests/*', (route) => route.abort());
-        }
         withholdAcknowledgement = true;
         await expect.poll(() => acknowledgementWithheld).toBe(true);
         expect(disconnect).toBeDefined();
         await disconnect!();
         withholdAcknowledgement = false;
         await expect.poll(() => sockets, { timeout: 10000 }).toBeGreaterThan(1);
-        await expect.poll(() => resent, { timeout: 10000 }).toBe(true);
         for (const page of pages) {
             await expect(page.locator('#round-status')).toContainText('Dash to make trouble', { timeout: 10000 });
             await expect(page.locator('#online-game')).toHaveAttribute('data-match-id', matchId!);
-            await expect.poll(async () => Number(await page.locator('#online-game').getAttribute('data-tick')))
-                .toBeGreaterThan(baselineTick + 30);
+            await expect.poll(async () => Number(await page.locator('#online-game').getAttribute('data-tick')), {
+                // Play must resume before the match would give up and interrupt the round.
+                timeout: TOWN_MATCH_MAX_COMMIT_SILENCE_MS + TOWN_ROOM_REFRESH_TIMEOUT_MS
+            }).toBeGreaterThan(baselineTick + 30);
             await expect(page.locator('#round-results')).toBeHidden();
         }
+        // The match settles on one host: the returning one or the other player (D1156).
+        await expect.poll(async () =>
+            (await Promise.all(pages.map((page) => page.locator('#online-game').getAttribute('data-director')))).sort()
+        ).toEqual(['false', 'true']);
     }
     finally {
         await writeMatchTraffic(traffic);
@@ -423,10 +427,10 @@ test('a silent backup pauses confirmed play and resumes without replaying contro
         dropMatchMessages = true;
         await expect.poll(() => dropped).toBeGreaterThan(0);
         await expect(alice.locator('#round-status')).toContainText('Waiting for confirmed match state', {
-            timeout: 5000
+            timeout: PAUSE_SHOWN_WITHIN_MS
         });
         await expect(bob.locator('#round-status')).toContainText('Waiting for confirmed match state', {
-            timeout: 5000
+            timeout: PAUSE_SHOWN_WITHIN_MS
         });
         const clock = await alice.locator('#round-clock').textContent();
         const dashes = await bob.locator('#online-game').getAttribute('data-dashes');
@@ -450,7 +454,9 @@ test('a silent backup pauses confirmed play and resumes without replaying contro
             .toBeGreaterThan(1);
         await bob.keyboard.up('KeyD');
         dropMatchMessages = true;
-        await expect(alice.locator('#round-status')).toContainText('Waiting for confirmed match state');
+        await expect(alice.locator('#round-status')).toContainText('Waiting for confirmed match state', {
+            timeout: PAUSE_SHOWN_WITHIN_MS
+        });
         await expect(alice.getByRole('heading', { name: 'Round interrupted', exact: true })).toBeVisible({
             timeout: 15000
         });
@@ -471,7 +477,8 @@ test('a silent backup pauses confirmed play and resumes without replaying contro
         dropMatchMessages = true;
         for (const player of [alice, bob]) {
             await expect(player.getByRole('heading', { name: 'Round interrupted', exact: true })).toBeVisible({
-                timeout: 15000
+                // The longest silence the match allows, then a room refresh its loop may be waiting for.
+                timeout: TOWN_MATCH_MAX_COMMIT_SILENCE_MS + TOWN_ROOM_REFRESH_TIMEOUT_MS
             });
         }
     }
@@ -642,7 +649,9 @@ test('two surviving players continue the same round after the appointed host clo
     let dropped = 0;
     await contexts[0].routeWebSocket(/\/api\/ws\//, (socket) => {
         const server = socket.connectToServer();
-        socket.onMessage(async (message) => {
+        // A later acknowledgement must not overtake the proposal this route holds back.
+        let forwarding = Promise.resolve();
+        socket.onMessage((message) => {
             const frame = decodeMatchWire(message);
             const fresh = frame?.action.kind === 'proposal' && frame.sequence > highestProposalSequence;
             if (frame?.action.kind === 'proposal') {
@@ -655,10 +664,10 @@ test('two surviving players continue the same round after the appointed host clo
                     heldTick = snapshot.tick;
                     heldSequence = frame.sequence;
                     heldEpoch = frame.epoch;
-                    await holdNextDigest(alice);
+                    forwarding = forwarding.then(() => holdNextDigest(alice));
                 }
             }
-            server.send(message);
+            forwarding = forwarding.then(() => server.send(message));
         });
     });
     await contexts[1].routeWebSocket(/\/api\/ws\//, (socket) => {
@@ -777,7 +786,9 @@ for (const roomRead of ['stalled', 'missing'] as const) {
                 }
             );
             dropMatchMessages = true;
-            await expect(alice.locator('#round-status')).toContainText('Waiting for confirmed match state');
+            await expect(alice.locator('#round-status')).toContainText('Waiting for confirmed match state', {
+                timeout: PAUSE_SHOWN_WITHIN_MS
+            });
             await expect.poll(() => stalledReads).toBeGreaterThan(0);
             await expect(alice.getByRole('heading', { name: 'Round interrupted', exact: true })).toBeVisible({
                 timeout: 15000

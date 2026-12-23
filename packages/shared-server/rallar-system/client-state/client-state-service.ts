@@ -5,7 +5,6 @@ import { ViewWatchRepository } from '../view-watch/view-watch-repository.ts';
 import { FriendsRepository } from '../friends/friends-repository.ts';
 import { PartyRepository } from '../parties/persistence/party-repository.ts';
 import { toClientSessionExpiryCandidate } from '../presence/session-expiry.ts';
-import { createWsSessionGenerationLifecycleService } from '../websocket/ws-session-generation-lifecycle.ts';
 import {
     CLIENT_EXPIRED_SESSION_PAGE_SIZE,
     type ClientStateService,
@@ -42,8 +41,9 @@ export function createClientStateService(
         groupMemberships: dependencies.groupMemberships
     });
     const service: ClientStateService = {
-        sessionGenerationLifecycle: createWsSessionGenerationLifecycleService(runtimeRepository),
         connectionHolders: createWsConnectionHolderRecordReader({ repository: runtimeRepository, nowMs }),
+        readStoredWsTicket: async (ticketDigest) =>
+            await authSessionRepository.readStoredWebSocketTicketByDigestEntry(ticketDigest),
         listSnapshots: async (scope) => await repositoryFor(runtimeRepository).listSnapshots(scope),
         readSnapshot: async (ref) => await repositoryFor(runtimeRepository).readSnapshot(ref),
         readPresenceSnapshot: async (ref) => await repositoryFor(runtimeRepository).readPresenceSnapshot(ref),

@@ -229,6 +229,7 @@ async function prepareClientChange(
             traceId: 'watch-client-test',
             eventId: input.commandId,
             attemptCount: 1,
+            inboxRowNumber: test.party.inboxRowNumbers.assignRowNumber(input.commandId),
             disconnectedSessionRetentionMs: 600000
         },
         input.operation === 'expireSession'

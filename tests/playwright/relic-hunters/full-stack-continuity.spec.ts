@@ -1,8 +1,9 @@
 import { expect, type Locator, type Page, type Request } from '@playwright/test';
+import { RELIC_TYPES } from '../../../packages/relic-hunters/mod.ts';
 import { observeBrowserWebGlContexts } from '../../../packages/shared-test/observe-browser-web-gl-contexts.ts';
 import { installPageVisibility, setPageVisibility } from '../page-visibility.ts';
-import { roomBrowserTest } from '../room-browser-fixture.ts';
-import { joinRelicHuntersWithKeeper } from '../room-player-journey.ts';
+import { roomBrowserTest, useIsolatedRoomPage } from '../room-browser-fixture.ts';
+import { joinRelicHuntersWithKeeper, toGroupId } from '../room-player-journey.ts';
 import { registerRelicHunter, waitForExpeditionScene } from './relic-browser-room-workflow.ts';
 
 roomBrowserTest(
@@ -74,18 +75,7 @@ roomBrowserTest(
 );
 
 roomBrowserTest('withdraws only this hunter when two sessions use the same account', async ({ page: host, guest }) => {
-    const credentials = await registerRelicHunter(host, 'same-account');
-    await host.getByRole('button', { name: 'New unlisted room', exact: true }).click();
-    await waitForExpeditionScene(host);
-    const link = await host.getByLabel('Room link', { exact: true }).inputValue();
-    await host.getByRole('button', { name: /Join as/ }).click();
-    await guest.goto(link);
-    await guest.getByLabel('Username', { exact: true }).fill(credentials.username);
-    await guest.getByLabel('Password', { exact: true }).fill(credentials.password);
-    await guest.getByRole('button', { name: 'Enter', exact: true }).click();
-    await waitForExpeditionScene(guest);
-    await guest.getByRole('button', { name: /Join as/ }).click();
-    await expect(host.locator('.lobby-party-row')).toHaveCount(2);
+    const link = await joinWithOneAccount(host, guest);
     await host.getByRole('button', { name: 'Leave expedition', exact: true }).click();
     await expect(guest.locator('.lobby-party-row')).toHaveCount(1);
     await expect(host.getByLabel('Room link', { exact: true })).toHaveValue(link);
@@ -95,6 +85,50 @@ roomBrowserTest('withdraws only this hunter when two sessions use the same accou
     await guest.getByRole('button', { name: 'Submit Plan' }).click();
     await expect(guest.getByRole('region', { name: 'Round review', exact: true })).toBeVisible();
 });
+
+roomBrowserTest(
+    'shows a planning suggestion to the hunter\'s other session and to no other hunter',
+    async ({ browser, page: asking, guest: sameHunter }, testInfo) => {
+        const link = await joinWithOneAccount(asking, sameHunter);
+        await useIsolatedRoomPage(
+            browser,
+            async (stranger) => {
+                const strangerFrames: string[] = [];
+                stranger.on('websocket', (socket) => {
+                    socket.on('framereceived', ({ payload }) => strangerFrames.push(String(payload)));
+                });
+                await registerRelicHunter(stranger, 'stranger');
+                await stranger.getByLabel('Room reference', { exact: true }).fill(toGroupId(link));
+                await stranger.getByRole('button', { name: 'Enter room', exact: true }).click();
+                await waitForExpeditionScene(stranger);
+                await stranger.getByRole('button', { name: /Join as/ }).click();
+                await expect(asking.locator('.lobby-party-row')).toHaveCount(3);
+                await asking.locator('.lobby-begin-btn').click();
+                await expect(stranger.locator('#hud-ai')).toBeVisible();
+                await asking.locator('#hud-ai').getByRole('button', { name: 'Ask', exact: true }).click();
+
+                const card = asking.locator('#hud-ai .relic-ai-card');
+                const shown = sameHunter.locator('#hud-ai .relic-ai-card');
+                await expect(card.locator('.relic-ai-card-head span')).toHaveText('You');
+                await expect(shown).toBeVisible();
+                await expect(shown.locator('.relic-ai-card-head span')).toHaveText(/same-account/);
+                await expect(shown.locator('strong')).toHaveText(await card.locator('strong').innerText());
+                await expect(shown.getByRole('button', { name: 'Prime', exact: true })).toHaveCount(0);
+
+                // A state sent to the whole room after the suggestion shows the stranger had its chance to receive both.
+                await asking.getByRole('button', { name: 'Submit Plan' }).click();
+                await sameHunter.getByRole('button', { name: 'Submit Plan' }).click();
+                await stranger.getByRole('button', { name: 'Submit Plan' }).click();
+                await expect(stranger.getByRole('region', { name: 'Round review', exact: true })).toBeVisible();
+                expect(strangerFrames.length).toBeGreaterThan(0);
+                expect(strangerFrames.filter((frame) => frame.includes(RELIC_TYPES.aiPlanningProposal))).toEqual([]);
+            },
+            testInfo,
+            'third',
+            {}
+        );
+    }
+);
 
 roomBrowserTest(
     'recovers an uncertain Join after reload and then withdraws through visible controls',
@@ -421,6 +455,8 @@ async function withdrawFromSharedSessionTab(other: Page): Promise<void> {
         await expect(other.locator('.lobby-party-row')).toHaveCount(0);
         // Leaving disconnects this session; the account remains because it is the room's last owner.
         expect((await membershipRemoval).status()).toBe(403);
+        // Relic drops a room entry that starts while the leave is still finishing.
+        await expect(other.getByRole('button', { name: 'Leave room', exact: true })).toBeEnabled();
     }
     finally {
         response.resolve();
@@ -483,5 +519,22 @@ async function joinTwoHunters(host: Page, guest: Page): Promise<string> {
     await guest.getByRole('button', { name: 'Enter room', exact: true }).click();
     await waitForExpeditionScene(guest);
     await joinRelicHuntersWithKeeper(host, guest);
+    return link;
+}
+
+/** Two sessions of one account join the same expedition, each as a hunter of its own. */
+async function joinWithOneAccount(host: Page, guest: Page): Promise<string> {
+    const credentials = await registerRelicHunter(host, 'same-account');
+    await host.getByRole('button', { name: 'New unlisted room', exact: true }).click();
+    await waitForExpeditionScene(host);
+    const link = await host.getByLabel('Room link', { exact: true }).inputValue();
+    await host.getByRole('button', { name: /Join as/ }).click();
+    await guest.goto(link);
+    await guest.getByLabel('Username', { exact: true }).fill(credentials.username);
+    await guest.getByLabel('Password', { exact: true }).fill(credentials.password);
+    await guest.getByRole('button', { name: 'Enter', exact: true }).click();
+    await waitForExpeditionScene(guest);
+    await guest.getByRole('button', { name: /Join as/ }).click();
+    await expect(host.locator('.lobby-party-row')).toHaveCount(2);
     return link;
 }

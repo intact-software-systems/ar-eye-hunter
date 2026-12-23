@@ -7,6 +7,7 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import type {
     AuditStamp,
     ClientEvent,
+    ClientSession,
     ClientSnapshot
 } from '@shared/api/client-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
@@ -76,7 +77,8 @@ export function createClientRouteDeps(
     };
     const writeClientAppInbox = input.writeClientAppInbox;
     return {
-        readGuestRoom: async () => undefined, nowEpochMs: Date.now,
+        readGuestRoom: async () => undefined,
+        nowEpochMs: Date.now,
         clientStateService,
         requireApiAuthSession: () => {
             authCalls += 1;
@@ -149,6 +151,28 @@ export function createClientSnapshot(principalId: string): ClientSnapshot {
         isOnline: false,
         activeSessionCount: 0,
         lastSeenAtEpochMs: null
+    };
+}
+
+/** The session row a committed connect leaves: `generationId` is the session's active WebSocket generation. */
+export function createActiveClientSession(sessionId: string, generationId: string): ClientSession {
+    return {
+        ...TEST_SCOPE,
+        principalId: 'player',
+        clientInstanceId: 'player',
+        sessionId,
+        generationId,
+        generationVersion: 1,
+        presenceState: 'online',
+        transport: 'ws',
+        connectionId: generationId,
+        authenticatedAtEpochMs: 1,
+        connectedAtEpochMs: 1,
+        lastHeartbeatAtEpochMs: 1,
+        expiresAtEpochMs: 1_800_000_000_000,
+        status: 'active',
+        disconnectedAtEpochMs: null,
+        disconnectReason: null
     };
 }
 

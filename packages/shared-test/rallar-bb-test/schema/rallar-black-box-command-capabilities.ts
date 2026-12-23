@@ -117,7 +117,8 @@ const COMMAND_CAPABILITIES_WITHOUT_FIELDS: readonly CommandCapabilityWithoutFiel
         kind: 'loop',
         title: 'Loop Commands',
         description:
-            'Composite browser-agent command that repeats child commands with bounded count or duration and optional cadence.',
+            'Composite browser-agent command that repeats child commands with bounded count or duration and optional cadence. ' +
+            'clockFrom names an earlier clock.offset and puts {loop.atEpochMs} on the API\'s clock.',
         supportedProviderModes: [
             'simulated',
             'browser-rallar',
@@ -472,6 +473,24 @@ const COMMAND_CAPABILITIES_WITHOUT_FIELDS: readonly CommandCapabilityWithoutFiel
                 body: 'json'
             },
             timeoutMs: 5_000
+        }
+    },
+    {
+        kind: 'clock.offset',
+        title: 'Measure Clock Offset',
+        description:
+            'Measures this agent\'s clock against the API\'s from several GET /api/time and returns the offset of ' +
+            'the shortest round trip with its uncertainty: added to a reading of the agent\'s clock, offsetMs places it on ' +
+            'the API\'s within uncertaintyMs either way. It fails when no answer gives a reading. A loop or a ' +
+            'messages.received names its commandId as clockFrom.',
+        supportedProviderModes: ['browser-rallar', 'rallar-browser', 'rallar-remote-browser'],
+        runtimeSurfaces: ['spa-local', 'control-agent'],
+        liveServiceRequirements: ['api-v1'],
+        artifactExpectations: ['clock offset and its uncertainty'],
+        example: {
+            kind: 'clock.offset',
+            commandId: 'agent-clock',
+            timeoutMs: 15_000
         }
     },
     {

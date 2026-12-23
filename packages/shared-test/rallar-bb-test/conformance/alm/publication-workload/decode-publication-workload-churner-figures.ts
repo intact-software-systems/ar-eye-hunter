@@ -3,6 +3,7 @@ import { Either, EitherCollectors } from '@shared/resilience/Either.ts';
 
 import { decodeFiniteNumber, decodeRecord } from '../../../runtime/decode-runtime-result-values.ts';
 
+import type { PublicationWorkloadClock } from './clock/validate-publication-workload-clock.ts';
 import {
     computePublicationWorkloadChurnerSplit,
     type PublicationWorkloadChurnCycleTimes,
@@ -52,6 +53,7 @@ export interface PublicationWorkloadChurnerRoom {
     readonly lostSequenceNumbers: readonly number[];
     /** The point's cycles; `undefined` where the point's churn breaks its bounds, which then holds no count to it. */
     readonly cycleCount: number | undefined;
+    readonly clock: PublicationWorkloadClock;
 }
 
 export interface DecodedPublicationWorkloadChurner extends Omit<DecodedPublicationWorkloadSubscriber, 'figures'> {
@@ -68,7 +70,7 @@ export function decodePublicationWorkloadChurner(
     path: string,
     room: PublicationWorkloadChurnerRoom
 ): Either<readonly string[], DecodedPublicationWorkloadChurner> {
-    const subscriber = decodePublicationWorkloadSubscriber(churner, path);
+    const subscriber = decodePublicationWorkloadSubscriber(churner, path, room.clock);
     const cycles = decodeCycles(churner.cycles, `${path}.cycles`, room.cycleCount);
     if (subscriber.right === undefined || cycles.right === undefined) {
         return Either.ofLeft([...(subscriber.left ?? []), ...(cycles.left ?? [])]);
