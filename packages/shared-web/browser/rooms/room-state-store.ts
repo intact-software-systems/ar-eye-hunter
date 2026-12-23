@@ -156,8 +156,7 @@ export class RoomStateStore implements RallarRoomStateStorePort {
             return currentRoomSnapshot.group;
         }
 
-        const selected = this.selectedRoom();
-        if (selected && this.isEntered(selected)) {
+        if (this.returningRoom()) {
             // The page is on its way back to the selected room: another room it is in does not take its place.
             return undefined;
         }
@@ -222,7 +221,13 @@ export class RoomStateStore implements RallarRoomStateStorePort {
     }
 
     departureRoom(): GroupRef | undefined {
-        return this.resolveCurrentRoomRef() ?? this.selectedRoom();
+        return this.resolveCurrentRoomRef() ?? this.returningRoom();
+    }
+
+    /** The selected room while the page is still to be in it; one that ended or removed the page is not returned to. */
+    private returningRoom(): GroupRef | undefined {
+        const selected = this.selectedRoom();
+        return selected && this.isEntered(selected) ? selected : undefined;
     }
 
     enteredRooms(): readonly GroupRef[] {
@@ -266,7 +271,7 @@ export class RoomStateStore implements RallarRoomStateStorePort {
     }
 
     clearCurrentRoomIfMatches(room: string | GroupRef, clearCurrent: boolean): void {
-        const selected = this.resolveCurrentRoomRef() ?? this.input.runtime.currentRoomRef();
+        const selected = this.departureRoom() ?? this.input.runtime.currentRoomRef();
         const session = this.input.readSession();
         const matches = selected &&
             (typeof room === 'string' ? room === selected.groupId : isSameGroupRef(room, selected));

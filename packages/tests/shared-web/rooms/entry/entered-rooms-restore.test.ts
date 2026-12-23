@@ -224,6 +224,40 @@ describe('the rooms a page returns to when its socket is replaced', { timeout: 2
         });
     });
 
+    describe.each(['archived', 'deleted'] as const)('once its own room is %s', (status) => {
+        it.each(SWITCHES.filter((change) => change.name !== 'move'))('enters another room with a $name', async ({ run }) => {
+            const page = await openPage(server);
+            await page.rooms.join('a', { scope });
+            await server.end('a', status);
+            await run(page);
+            await expectRestored(server, page, ['b']);
+        });
+
+        it('has nothing to leave', async () => {
+            const page = await openPage(server);
+            await page.rooms.join('a', { scope });
+            await server.end('a', status);
+            await expect(page.rooms.leave()).resolves.toBeUndefined();
+        });
+    });
+
+    it('does not put another room in the place of the one it leaves after an outage ended its connection', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('b', { scope });
+        await page.rooms.join('a', { scope, leaveCurrent: false });
+        server.dropSocket();
+        await runtime.serverClocks.at(-1)?.close(new Error('Remote clock observation has expired.'));
+        server.fail('a', 503);
+        await page.connect();
+        server.reopenSocket();
+        await vi.waitFor(() => expect(server.isPresent('b')).toBe(true), 8_000);
+        server.fail('a', undefined);
+        await page.rooms.leave();
+        expect(page.rooms.current()).toBeUndefined();
+        await page.rooms.join('c', { scope });
+        expect([server.isMember('a'), server.isMember('b'), server.isMember('c')]).toEqual([false, true, true]);
+    });
+
     it('connects for the first room call of a page that never connected', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         const page = createRallarFacade();
@@ -372,6 +406,23 @@ class RoomServer {
         else {
             this.failures.set(room, status);
         }
+    }
+
+    /** The room's only owner ends it: nobody is present there, and an owner cannot leave without a successor. */
+    async end(id: string, status: 'archived' | 'deleted'): Promise<void> {
+        const snapshot = withPresence(this.snapshot(id), undefined);
+        const { status: _active, archived: _archived, deleted: _deleted, ...group } = snapshot.group;
+        const stamp = group.created;
+        const ended: GroupSnapshot = {
+            ...snapshot,
+            group: status === 'archived'
+                ? { ...group, status, archived: stamp, deleted: null }
+                : { ...group, status, archived: null, deleted: stamp }
+        };
+        this.rooms.set(id, { member: true, snapshot: ended });
+        this.failures.set(id, 403);
+        await publishRoomSnapshots([ended]);
+        await settle();
     }
 
     dropSocket(): void {
