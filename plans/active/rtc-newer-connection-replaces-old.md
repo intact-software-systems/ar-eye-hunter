@@ -1,8 +1,9 @@
 # RTC: a page that gets an offer from a newer connection replaces its own
 
-A design page. Nothing here is built, and no code should be written from it before the maintainer
-decides whether it is work for 1.0. [D1239](../../docs/decisions/alm/d962-onwards.md#d1239) records why
-the first repair was dropped.
+A design page for a repair after 1.0. Nothing here is built. The maintainer ruled on 2026-12-23 that 1.0
+states the slow return as a limit and has no repair for it
+([D1240](../../docs/decisions/alm/d962-onwards.md#d1240)).
+[D1239](../../docs/decisions/alm/d962-onwards.md#d1239) records why the first repair was dropped.
 
 ## In short
 
@@ -179,9 +180,9 @@ The rule is wrong, and the work stops, if any of these is seen:
 - two pages that keep replacing because of each other: more than one replacement a side for one return;
 - a replacement on a restart offer, on a first link, or when only the WebSocket reconnected.
 
-## Recommendation
+## If a repair is taken up
 
-State the slow return as a limit now, which D1239 does. If a repair is wanted for 1.0, take the first way for
-fault B: it is the common fault, about 7 s of it is our own timer, and the change does not touch the order of
-offers. Measure it first as a trial, with crash returns and with short network outages. Take the rule for
-fault A after it, and only after measuring outages with both pages alive.
+Start with the first way for fault B: it is the common fault, about 7 s of it is our own timer, and the
+change does not touch the order of offers. Measure it first as a trial, with crash returns and with short
+network outages, and build it only if no case becomes worse than on `main`. Take the rule for fault A after
+it, and only after measuring outages with both pages alive.

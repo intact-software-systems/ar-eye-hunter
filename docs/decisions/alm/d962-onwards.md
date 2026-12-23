@@ -10277,7 +10277,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Date: 2026-12-23
 - Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026;
   the maintainer can change it
-- Other entries: None
+- Other entries: D1240 (whether 1.0 has a repair)
 - Question: after a page crashes and returns, a direct connection can take 13 to 18 s to come back. A
   repair was built: a connection that replaces one with an unanswered offer makes an offer itself. Its
   last version made one other case worse than `main`. Is it shipped?
@@ -10299,10 +10299,42 @@ Card G, a dead tab's message, asked on its own after the six:
   offers crossed. That says little about the repair, which adds offers `main` does not make. The slow
   returns were 1 in the lane and 9 local, all 9 a crash with an immediate return where the returned page
   waits for the other's offer. About 7 s of those 11 s is a wait in our own code.
-- Not decided: whether any repair is work for 1.0. The design for it, the full table of cases and every
+- Whether 1.0 has a repair is D1240. The design for a later one, the full table of cases and every
   shape that failed are in
   [`rtc-newer-connection-replaces-old.md`](../../../plans/active/rtc-newer-connection-replaces-old.md).
 - Code and tests: none changed.
 - Database writes outside AppInbox: none.
 - Source: the orchestrator's messages of 2026-12-23 to the implementing session. The id was given by the
   orchestrator.
+
+### D1240
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1239 (the repair that was dropped)
+- Question: "Should ALM 1.0 have a repair for how slowly a direct connection comes back after a page crashes
+  and returns at once? Measured on main: 17 of 29 such returns took about 11 seconds, and in 5 of 33 returns
+  after 11 seconds away it took about 17.6 seconds. Ordinary reloads are fine: 0 of 70 were slow, and 1 of
+  210 returns in the ALM tests. Meanwhile, from the games' code and not yet seen in a game: in Relic Hunters
+  and AR Eye Hunter another player's movement can stand still, while shots, hits and commands still go
+  through the server. Dropworks and Grumpy Town also send movement through the server, but some of it can be
+  lost at the start."
+- Options:
+  - "State it as a limit (Recommended)": "No code changes for 1.0. The text says that after a crash a direct
+    connection can take about 11 to 18 seconds to come back, and what still works meanwhile. #1295 already
+    contains this, with the design for a later repair. The ALM test for direct connections can still fail from
+    it now and then; its cause is written down."
+  - "Try the small repair": "When the browser reports the connection as lost and the other page is back in the
+    room, it is replaced at once. Expected about 5 seconds instead of 11; calculated, not tried. A trial comes
+    first, and it is built only if no case becomes worse than on main. The rarer 17 seconds stay."
+  - "Build the larger rule": "A connection attempt from a newer page always replaces the old connection. It
+    aims at the rarer 17 seconds. The last repair of this kind made one case worse and was dropped. Network
+    outages must be measured first, and it does not help while the other player has an older page open."
+- Decision: "State it as a limit (Recommended)".
+- Reason: not recorded beyond the option's text.
+- Code and tests: none changed. The limit is under [Carriers](../../rallar-alm-limits.md#carriers); the design
+  for a later repair is in
+  [`rtc-newer-connection-replaces-old.md`](../../../plans/active/rtc-newer-connection-replaces-old.md).
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-23 to the orchestrator's question, relayed by it word for word;
+  #1295.
