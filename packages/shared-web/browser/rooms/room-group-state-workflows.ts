@@ -307,7 +307,7 @@ function createLeavingPresenceCommand(
         catch (error) {
             return (error instanceof ApiHttpError && isEndedGuestSeat(input.authSession, error))
                 ? undefined
-                : tolerateStateWorkflowNotFound(error, undefined);
+                : tolerateStateWorkflowNotFound(toError(error), undefined);
         }
     }, { ...input.policies?.command, errorOnNull: false });
 }

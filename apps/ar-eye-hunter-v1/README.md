@@ -20,6 +20,22 @@ boundary. The runtime families have these entry and exit owners:
 | Outgoing snapshots and diagnostics           | `transport/use-arena-network-transport-support.ts` owns snapshot scheduling; `actions/use-arena-diagnostic-actions.ts` owns explicit diagnostic refreshes                                       | Current-generation checks guard publication; `actions/read-http-probe.ts` releases abort listeners and timeout                                       |
 | AI proposal lifecycle                        | `ai/start-arena-ai-director-schedule.ts` owns generation timers                                                                                                                                 | `ai/generate-arena-ai-director-output.ts` validates a proposal before accepted event publication; schedule cleanup rejects late work                 |
 
+One tab of a session is connected at a time, and only while it is visible.
+`transport/use-arena-connection-session-lifecycle.ts` answers the two ends the
+platform does not repair (D1158):
+
+- The page was hidden, frozen or offline for too long. The last frame of the arena
+  stays, and shared-web's `startRejoinAfterSuspension` enters it again once the
+  page is visible and online. If the arena is gone, a notice says so. If every
+  attempt fails, the player is asked.
+- Another visible tab took the connection. The page leaves its arena, closes the
+  operations panels, whose own reads would connect it again, and shows
+  `arena-ui/arena-disconnection-notice.tsx` until its player presses Reconnect.
+  It never reconnects by itself, so two visible tabs do not take the connection
+  from each other in turns.
+
+A dropped socket that the platform reconnects changes nothing on screen.
+
 Capability delivery reuses the shared message handle. Appointment completion
 does not end delivery observation. Replacement, network-generation end and
 unmount unsubscribe from observation without cancelling the message. Transport

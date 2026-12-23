@@ -14,6 +14,7 @@ import {
     acceptArenaDirectorPeerMessage,
     type ArenaDirectorPeerMessageInput
 } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/arena-director-peer-message.ts';
+import { createLiveArenaSnapshotFixture } from './live-arena-snapshot-fixture.ts';
 import { createPlayerPoseFixture } from './player-pose-fixture.ts';
 
 vi.mock('@shared-web/browser/rallar.ts', async () => {
@@ -38,10 +39,9 @@ describe('accepted arena shot projection lifetime', () => {
         let isCurrent = true;
         const input: ArenaDirectorPeerMessageInput = {
             nowMs: () => NOW_EPOCH_MS,
-            arenaSnapshotRef: { current: undefined },
+            ...createLiveArenaSnapshotFixture(undefined),
             roomIdRef: { current: 'arena-1' },
             sessionRef: { current: undefined },
-            setArenaSnapshot: () => {},
             setRemotePlayers: () => {},
             setRemoteShots: (update) => updates.push(update)
         };
@@ -87,7 +87,6 @@ describe('a director pose frame received', () => {
             lastSeenEpochMs: NOW_EPOCH_MS
         });
         expect(page.snapshot.players.find((player) => player.sessionId === 'peer-a')).toMatchObject({ seq: 5, position: [5, 1.72, 0] });
-        expect(page.input.arenaSnapshotRef.current).toBe(page.snapshot);
     });
 
     it.each([['an equal', 4], ['an older', 3]])('skips %s seq, leaving the held pose and when it was last seen', (_label, seq) => {
@@ -115,32 +114,32 @@ describe('a director pose frame received', () => {
 /** One receiving page: its remote players and snapshot copy hold `peer-a` at seq 4, last seen at 4,000. */
 class PoseFramePage {
     remotePlayers: ReadonlyMap<string, RemotePlayer>;
-    snapshot: ArenaSnapshot;
     readonly input: ArenaDirectorPeerMessageInput;
 
     constructor() {
         const held = createPlayerPoseFixture('peer-a', 4, POSE_SENT_AT_EPOCH_MS);
         this.remotePlayers = new Map([['peer-a', { pose: held, lastSeenEpochMs: HELD_SEEN_EPOCH_MS }]]);
-        this.snapshot = toArenaSnapshot(
+        const snapshot = toArenaSnapshot(
             upsertPlayerPose(createInitialArenaState(44, HELD_SEEN_EPOCH_MS), held, HELD_SEEN_EPOCH_MS),
             'arena-1',
             HELD_SEEN_EPOCH_MS
         );
         this.input = {
             nowMs: () => NOW_EPOCH_MS,
-            arenaSnapshotRef: { current: this.snapshot },
+            ...createLiveArenaSnapshotFixture(snapshot),
             roomIdRef: { current: 'arena-1' },
             sessionRef: {
                 current: { clientId: 'local', sessionId: 'local', username: 'local', accessToken: 'test', expiresAtEpochMs: 9_999_999_999_999 }
-            },
-            setArenaSnapshot: (update) => {
-                this.snapshot = toNextState(this.snapshot, update) ?? this.snapshot;
             },
             setRemotePlayers: (update) => {
                 this.remotePlayers = toNextState(this.remotePlayers, update);
             },
             setRemoteShots: () => {}
         };
+    }
+
+    get snapshot(): ArenaSnapshot {
+        return this.input.arenaSnapshotRef.current!;
     }
 
     receive(poses: readonly PlayerPose[]): void {

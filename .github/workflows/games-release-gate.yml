@@ -123,6 +123,7 @@ jobs:
             tests/playwright/ar-eye-hunter/private-room-entry.spec.ts \
             tests/playwright/ar-eye-hunter/room-moderation.spec.ts \
             tests/playwright/ar-eye-hunter/room-entry-recovery.spec.ts \
+            tests/playwright/ar-eye-hunter/disconnected-tab.spec.ts \
             tests/playwright/ar-eye-hunter/quick-join.spec.ts --project=desktop-delivery
 
       - name: Upload AR Eye browser timing

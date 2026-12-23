@@ -225,9 +225,8 @@ snapshot page, a point read, a heartbeat adoption, a reopen resync.
   is carried but never decides: a consistent server does not change it at an
   equal causal revision. A point read that replaces content at an equal revision
   states nothing for a roster-only change.
-- A `removed` event is stated for the explicit removals only: a heartbeat that
-  no longer returns the group (`missingGroups`), a collection reconciliation
-  that drops it, and a point read that finds the room missing.
+- A `removed` event is stated for the explicit removals only: a collection
+  reconciliation that drops the group, and a point read that finds the room missing.
 - A cache entry that lapses by its TTL states nothing; the RTC admission no
   longer reads it, and a write that restores it at the same revision and
   session count states nothing either.
