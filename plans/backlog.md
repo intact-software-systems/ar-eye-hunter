@@ -51,6 +51,9 @@ and it has no status list.
   `subscribe-relic-round-transitions` 2, `rallar-game-authority-adapter` 2, and one each in
   `lighting-presets`, `relic-tab-return`, `scene-movement`, `relic-scene-lifecycle` and
   `relic-scene-startup`. Fix them, then add the folder to a type check that CI runs.
+- AR Eye Hunter's director hand-over before a page reload is bounded by 20 s on the device's clock
+  (`hand-over-arena-director.ts`), so a clock set back meanwhile lengthens it. The same timers stamp
+  `startedAtEpochMs`, so changing them is not a one-line fix.
 - The WebSocket router answers a payload that can never pass (invalid JSON, or refused by its topic's
   check) with `no-route`, which a page treats as "try again". A refused Relic Hunters plan so looked
   like a silent server: the player was told after 32.3 s and 32.4 s (one run each, #1264).

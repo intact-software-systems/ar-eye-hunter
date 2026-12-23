@@ -7616,8 +7616,9 @@ option texts were the drafted options with their costs. The shortened wording sh
 - As built, a start older than 30 s is refused as "The match did not start in time. Start it again.": twice
   the 15 s that the two waits can take on a page that is awake. The age is read from the device's clock, so
   a clock put forward by 30 s reads as a page that slept, and the text is true for both. The age is read
-  before the server is asked, and again before the session start is sent, so a page that slept through a
-  wait starts no session.
+  before the server is asked, and again before the session start is sent, so a page that slept before the
+  session start was sent starts no session. The age stays on the device's wall clock: a clock on elapsed
+  time may stand still while a machine sleeps, and the match clock of D1207 must not take its place.
 - As built, there is no cancel button. An awake page waits 15 s at most: the wait for the players runs on
   elapsed time, which a device clock set back does not lengthen, and the two server calls have 10 s
   together. A guest host's reads of this browser's credential store are outside those 10 s. The length
@@ -7627,8 +7628,9 @@ option texts were the drafted options with their costs. The shortened wording sh
   server's session is started then, and the next click starts the match without a second one. After a
   hidden tab the page connects again and the text says "Start it again." as soon as its buttons are on.
 - As built, the start buttons are off while the page is not connected.
-- As built, the server's own refusal of the session start (a 4xx) is shown in the server's words; any other
-  failure is "the server did not confirm it". Relic Hunters shows what it showed before.
+- As built, a final refusal of the session start by the server is shown in the server's words where it sends
+  them, otherwise as "the server refused it"; any other failure is "the server did not confirm it". Relic
+  Hunters shows what it showed before.
 - The schedule cannot change once the lobby is open, and a session start that names another revision than
   the server's is refused.
 - As built, the host can start alone, as before, also when the other players left during the wait. The other

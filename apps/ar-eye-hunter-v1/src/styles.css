@@ -506,6 +506,7 @@ label {
 }
 
 p.presence-toast {
+    pointer-events: none;
     margin: 0;
     border: 1px solid;
     font-size: 13px;
