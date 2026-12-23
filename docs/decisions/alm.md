@@ -825,7 +825,7 @@ sentence, or the question); its status.
 - [D767](alm/d682-d851.md#d767): No decision: the ledger has no row with this id. Status: In force.
 - [D768](alm/d682-d851.md#d768): No decision: the ledger has no row with this id. Status: In force.
 - [D769](alm/d682-d851.md#d769): No decision: the ledger has no row with this id. Status: In force.
-- [D770](alm/d682-d851.md#d770): The receipt record is one more ALM runtime store (decided 2026-11-22, D779). Status: In force; amended by D816, D830, D831, D833, D834, D883, D1147.
+- [D770](alm/d682-d851.md#d770): The receipt record is one more ALM runtime store (decided 2026-11-22, D779). Status: In force; amended by D816, D830, D831, D833, D834, D883, D1147, D1214.
 - [D771](alm/d682-d851.md#d771): Unfenced rows on the admission backend: their cost and isolation, and which backends keep a revision (a probe … Status: In force.
 - [D772](alm/d682-d851.md#d772): The receipt record's contract. Status: In force.
 - [D773](alm/d682-d851.md#d773): The receipt record's decisions. Status: In force.
@@ -834,7 +834,7 @@ sentence, or the question); its status.
 - [D776](alm/d682-d851.md#d776): The WS server counts in the record. Status: In force.
 - [D777](alm/d682-d851.md#d777): The ACK relay deleted. Status: In force.
 - [D778](alm/d682-d851.md#d778): The WS server's own receipted publications count in the record (decided 2026-11-22, D779). Status: In force.
-- [D779](alm/d682-d851.md#d779): The decisions of 2026-11-22 on the crash-surviving receipt, and its runs (D770 to D778). Status: In force; amended by D816, D830, D831, D833, D834, D883, D1147.
+- [D779](alm/d682-d851.md#d779): The decisions of 2026-11-22 on the crash-surviving receipt, and its runs (D770 to D778). Status: In force; amended by D816, D830, D831, D833, D834, D883, D1147, D1214.
 - [D780](alm/d682-d851.md#d780): A dispatch fences its sender only when its decision read a row the sender's messages share (decided … Status: In force.
 - [D781](alm/d682-d851.md#d781): `admitted` on the admitting socket (decided 2026-11-25, D782). Status: In force.
 - [D782](alm/d682-d851.md#d782): The maintainer's rulings of 2026-11-25 on the receipts' delivery, and its measurement (D779 to D781). Status: In force.
@@ -885,12 +885,12 @@ sentence, or the question); its status.
 - [D827](alm/d682-d851.md#d827): How far does M7's "every at-least-once send" reach? Status: In force.
 - [D828](alm/d682-d851.md#d828): After the room-send cell's run at 30 sends a second, does the 2 s floor stay? Status: In force.
 - [D829](alm/d682-d851.md#d829): How does the lane treat re-plans after the red `rtc` three-agent leg (G2)? Status: In force.
-- [D830](alm/d682-d851.md#d830): Is the receipt record's `open` (R2), the head and its `AL_RECEIPT_DEADLINE` row, a written exception? Status: In force.
+- [D830](alm/d682-d851.md#d830): Is the receipt record's `open` (R2), the head and its `AL_RECEIPT_DEADLINE` row, a written exception? Status: In force; amended by D1214.
 - [D831](alm/d682-d851.md#d831): Is the receipt record's `end` (R3), the ended head and its `AL_RECEIPT_ENDED` row, a written exception or … Status: In force.
 - [D832](alm/d682-d851.md#d832): What did the rulings on the parked control (R1b) and on the receipt record's `open` (R2) find, recorded under … Status: In force; amended by D875.
-- [D833](alm/d682-d851.md#d833): AppInbox direct-writes review (`plans/active/app-inbox-direct-writes-review.md`), question 2: the receipt … Status: In force.
+- [D833](alm/d682-d851.md#d833): AppInbox direct-writes review (`plans/active/app-inbox-direct-writes-review.md`), question 2: the receipt … Status: In force; amended by D1214.
 - [D834](alm/d682-d851.md#d834): AppInbox direct-writes review, question 3: is a lost count retried, or stated as a limit? Status: In force.
-- [D835](alm/d682-d851.md#d835): What becomes of the receipt record's `open` once the review's question 1 is answered? Status: Not a ruling: a stated consequence of D883 that holds while D883 stands.
+- [D835](alm/d682-d851.md#d835): What becomes of the receipt record's `open` once the review's question 1 is answered? Status: Not a ruling: a stated consequence of D883 that holds while D883 stands; superseded by D1214, the ruling on the `open`.
 - [D836](alm/d682-d851.md#d836): Is one hop-ordered track faster than about 3 messages a second, sent from a browser, a 1.0 mode (R1)? Status: In force.
 - [D837](alm/d682-d851.md#d837): R1 ruling 1: where is the refusal of a too-fast hop-ordered track decided, and on which carriers? Status: In force.
 - [D838](alm/d682-d851.md#d838): R1 ruling 2: what does the sender of a refused hop-ordered send read? Status: In force.
@@ -1088,11 +1088,11 @@ sentence, or the question); its status.
 - [D1030](alm/d962-onwards.md#d1030): Caps design (S7): what happens to a frame over 256 KiB? Status: In force; confirmed by D885.
 - [D1031](alm/d962-onwards.md#d1031): Caps design (S7): what is the bound on a sender-chosen id or key? Status: In force.
 - [D1032](alm/d962-onwards.md#d1032): The durable send's `al-admission` pin rose from 10 to 11 in #869, against D87's rule that the figure may only … Status: In force.
-- [D1033](alm/d962-onwards.md#d1033): Does the confirmation-row exception cover all three paths: an ACK, a recipient's outside-audience NACK of a … Status: In force.
+- [D1033](alm/d962-onwards.md#d1033): Does the confirmation-row exception cover all three paths: an ACK, a recipient's outside-audience NACK of a … Status: In force; amended by D1214.
 - [D1034](alm/d962-onwards.md#d1034): Does the parked-message exception cover both `retainPending` paths: a frame the WS server cannot judge yet … Status: In force.
 - [D1035](alm/d962-onwards.md#d1035): The torn read's remaining case (R15), a PostgreSQL commit torn by the expiry sweep: how is it closed, and … Status: In force.
 - [D1036](alm/d962-onwards.md#d1036): #1003: when the sender's socket is not on this instance, is the `identity-conflict` NACK written as an outbox … Status: In force.
-- [D1037](alm/d962-onwards.md#d1037): The two confirmation writes entered by a notice from another instance or by a socket opening are incoming … Status: In force.
+- [D1037](alm/d962-onwards.md#d1037): The two confirmation writes entered by a notice from another instance or by a socket opening are incoming … Status: In force; amended by D1214.
 - [D1038](alm/d962-onwards.md#d1038): Item 22 (P1), ruling 1 of 8: how does a relay that leaves a room stop costing its subscribers frames? Status: In force.
 - [D1039](alm/d962-onwards.md#d1039): Item 22 (P1), ruling 2 of 8: when does a draining relay's `rooms.leave` resolve? Status: In force.
 - [D1040](alm/d962-onwards.md#d1040): Item 22 (P1), ruling 3 of 8: how long does a leaving relay keep relaying? Status: In force.
@@ -1229,6 +1229,7 @@ sentence, or the question); its status.
 - [D1157](alm/d962-onwards.md#d1157): Do the limits page's entries marked "Stated; not ruled" satisfy ALM 1.0's second criterion? "Printed counts, except losses (Recommended)": printed is enough where nothing is lost or stuck; an entry that says a 1.0 message can be lost, repeated or held back needs a ruling first. Status: In force.
 - [D1171](alm/d962-onwards.md#d1171): Relic Hunters loses the expedition of a player who switches to another browser tab for a moment, with no message: should it be fixed as AR Eye Hunter was? "Rejoin automatically (Recommended)": the same shared part, also for the room's leader; a notice with a button only for a real takeover or a failed return. Status: In force.
 - [D1198](alm/d962-onwards.md#d1198): Who sends a Relic planning suggestion to the asking hunter's other sessions? The server, as a live-only principal broadcast that writes no row; not the page. Status: In force.
+- [D1214](alm/d962-onwards.md#d1214): The receipt record's `open`, and its count on a cluster notice and a socket opening, both outside AppInbox: may they stay direct? "Allow it as an exception (Recommended)" and "Add both to the exception (Recommended)": written exceptions; a failed `open` and a failed count are counted, tests pin 7 and 5 round trips; the store stays under review. Status: In force.
 - [D1158](alm/d962-onwards.md#d1158): A duplicated AR Eye Hunter tab takes over the connection and the old tab does not say so: should this be fixed now? "Own small PR now (Recommended)": the app notices it was disconnected and says so, with a way to reconnect in that tab. How should it recover when a player switches to another browser tab and comes back? "Rejoin automatically (Recommended)": it re-enters the same room; the notice stays for a takeover between two visible tabs, or when rejoining fails. Status: In force.
 - [D1162](alm/d962-onwards.md#d1162): A real-time RTC lane of the page that accepted the channel can stay stuck at its high watermark after its first burst: where and when should it be fixed? "Own PR now (Recommended)": an accepted lane opens to its senders one task after the channel's `open` event, or on its first message, and what waits for a lane follows the lane's own rules (newest value per key, max age from the call). Status: In force.
 - [D1160](alm/d962-onwards.md#d1160): Which of the limits page's entries that can lose, repeat or hold back a 1.0 message are accepted? Fourteen, by question card: each is a stated limit for 1.0. D1126's four are run end to end first. Status: In force.

@@ -2242,7 +2242,7 @@ Record, verbatim from the source:
 ### D1033
 
 - Date: 2026-11-28
-- Status: In force
+- Status: In force; amended by D1214
 - Question: Does the confirmation-row exception cover all three paths: an ACK, a recipient's
   outside-audience NACK of a server publication, and the server's own `not-sent` record?
 - Options: as asked, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), entry `alm-receipt-record/confirmation-row`.
@@ -2323,7 +2323,7 @@ Record, verbatim from the source:
 ### D1037
 
 - Date: 2026-11-29
-- Status: In force
+- Status: In force; amended by D1214
 - Question: The two confirmation writes entered by a notice from another instance or by a socket
   opening are incoming: are they covered by the confirmation-row exception?
 - Options: as asked, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), entry `alm-receipt-record/confirmation-row`.
@@ -9256,6 +9256,42 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: none.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
+
+### D1214
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: amends D770, D779, D830 (the `open`, put off there, is ruled here), D833, D1033 and D1037 (the count
+  on a cluster notice and on a socket opening joins the confirmation row's exception); supersedes D835, which said what
+  followed for the `open` until a ruling.
+- Question: two, asked the same day on two cards, each as "This writes outside AppInbox": may the receipt record's
+  `open` stay a direct write on its two incoming paths, and may its count be written directly on the two paths that had
+  no ruling, a notice from another server and a socket opening?
+- Options: as asked, word for word, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md),
+  entry `alm-receipt-record/open-head` and the last ruling of entry `alm-receipt-record/confirmation-row`.
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Allow it as an exception (Recommended)",
+  then "Add both to the exception (Recommended)". Worded by the implementing session, not said by the maintainer: both
+  writes stay as they were, outside AppInbox, under a store that stays `under-review`. A failed `open` and a failed
+  count are counted in the WS server's memory, as `almReceipts.losses.failedOpens` and `failedCounts`; PostgreSQL tests
+  pin one transaction and 7 round trips for the `open`, and 5 for the count of a recipient the server did not send to.
+  The `open`'s exception ends if the write widens; the count's keeps the ends it had: if the write widens, if a receipt
+  fails because of a lost count, or when ALM is feature-complete.
+- The counters count more than the conditions name: they take every caller in the process, those a queue row starts
+  included, and an attempt that fails after its commit.
+- The second option's "Not verified: a count that arrives before the receipt is opened was only read in the code" ran on
+  PostgreSQL after the answer, before the exception was widened, and no count was lost: through both paths where the
+  count commits first, and on the record alone where the `open` does.
+- Reason, as the chosen options give it: the options' own text, in the registry.
+- Code and tests:
+  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts` (`openReceipt`,
+  `countOrRecordFailure`),
+  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-receipt-losses.test.ts`,
+  `packages/tests/shared-server/integration/postgres/al-receipt-record.test.ts`,
+  `packages/tests/shared-server/integration/postgres/ws-receipt-record-cluster.test.ts`.
+- Source: the maintainer's answers of 2026-12-23 to two question cards of the coordinating session, relayed by it. The
+  evidence is section 13 of `plans/active/app-inbox-direct-writes-review.md`. The id was given by the coordinating
+  session.
 
 ### D1158
 
