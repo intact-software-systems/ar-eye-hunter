@@ -92,6 +92,21 @@ Asked on 2026-12-23 by the plan's orchestrator, as slice 1 started. Recorded as 
    - "Not reported yet": slice 1 builds and tests the estimate but exposes it nowhere; only tests
      and slice 2's lane read it. Reporting is decided after 1.0.
    - Answer: **"Diagnostic read (Recommended)"**.
+6. **Where the diagnostic read sits.** Asked on 2026-12-23, recorded as D1315. "Adaptive ALM slice
+   1: where should the diagnostic link-estimate read sit on the browser object? Today the only
+   diagnostic read is rallar.rtc.diagnostics(); rallar.messages has readUsage() and no diagnostic
+   member."
+   - "Method on messages (Recommended)": rallar.messages.readLinkEstimateDiagnostics(), beside
+     readUsage(), as rallar.rtc.diagnostics() sits on rallar.rtc. Documented as diagnostic and
+     outside ALM 1.0. Cost: the 1.0 messages interface gains one member name, though not a 1.0
+     shape.
+   - "diagnostics sub-object": rallar.messages.diagnostics.readLinkEstimates(): a new namespace
+     that later diagnostic reads (QoS level internals) can join. Cost: a new namespace for one
+     read today.
+   - "Off the rallar object": an exported function that takes the rallar instance. The 1.0
+     messages interface stays untouched. Cost: harder to find, and it needs a new access path into
+     the connect's internals.
+   - Answer: **"Method on messages (Recommended)"**.
 
 ## 3. Principles
 
@@ -303,8 +318,9 @@ Three things the design settles first:
   samples, the topology's RTT) can stand in, and with what meaning.
 - **Where it is read.** By ruling 5 the estimate is read through a separate browser read, marked
   diagnostic and stated as outside the 1.0 public surface. Nothing is added to
-  `rallar.messages.readUsage()`, and the page sends no estimate to the server. The design names
-  the read and states, in its documentation, that its shape may change.
+  `rallar.messages.readUsage()`, and the page sends no estimate to the server. By ruling 6 the
+  read is `rallar.messages.readLinkEstimateDiagnostics()`, and its documentation states that its
+  shape may change.
 
 - Acceptance: the estimate is a pure function of injected observations and clock; its state is
   capped and returns to baseline when a room is left; the diagnostic read states it, with "no sample"
