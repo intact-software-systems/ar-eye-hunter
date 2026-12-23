@@ -8,12 +8,11 @@ export interface SignalSummary {
     readonly dequeueAgeMs: DurationSummary;
     readonly relayDurationMs: DurationSummary;
     readonly socketSendMs: DurationSummary;
-    readonly currentnessMs: DurationSummary;
     readonly publicationMs: DurationSummary;
-    /** Count every successful local send, attributing queries only to observed currentness checks. */
-    readonly localGenerationReads: {
+    /** Every local send, and those among them that issued a query: the session route is decided without one (D1254). */
+    readonly localSends: {
         readonly attempts: number;
-        readonly byQueryCount: Readonly<Record<number, number>>;
+        readonly withQueries: number;
     };
     /** Query durations are totals per relay attempt. Missing query evidence has no implied count. */
     readonly queryCount: number | null;
@@ -29,8 +28,8 @@ export function computeSignalSummary(messages: readonly TracedMessage[]): Signal
     const relays: number[] = [];
     const phases: RtcRelayPhases[] = [];
     let queryCount = 0;
-    let localChecks = 0;
-    const byQueryCount = new Map<number, number>();
+    let localSends = 0;
+    let localSendsWithQueries = 0;
     for (const message of messages) {
         outcomes.set(message.outcome, (outcomes.get(message.outcome) ?? 0) + 1);
         for (const event of message.server) {
@@ -46,10 +45,10 @@ export function computeSignalSummary(messages: readonly TracedMessage[]): Signal
             relays.push(event.durationMs);
             phases.push(event);
             queryCount += event.queryCount ?? 0;
-            if (event.stage === 'local-send' && event.status === 'ok') {
-                localChecks++;
-                if (event.currentnessMs !== undefined && event.queryCount !== undefined) {
-                    byQueryCount.set(event.queryCount, (byQueryCount.get(event.queryCount) ?? 0) + 1);
+            if (event.stage === 'local-send') {
+                localSends++;
+                if (event.queryCount !== undefined) {
+                    localSendsWithQueries++;
                 }
             }
         }
@@ -60,10 +59,9 @@ export function computeSignalSummary(messages: readonly TracedMessage[]): Signal
         dequeueAgeMs: computeDurationSummary(dequeues),
         relayDurationMs: computeDurationSummary(relays),
         socketSendMs: computePhaseSummary(phases, 'socketSendMs'),
-        currentnessMs: computePhaseSummary(phases, 'currentnessMs'),
         publicationMs: computePhaseSummary(phases, 'publicationMs'),
         queryCount: queryCount || null,
-        localGenerationReads: { attempts: localChecks, byQueryCount: Object.fromEntries(byQueryCount) },
+        localSends: { attempts: localSends, withQueries: localSendsWithQueries },
         queryPreSendMs: computePhaseSummary(phases, 'queryPreSendMs'),
         queryResponseMs: computePhaseSummary(phases, 'queryResponseMs'),
         queryCompletionMs: computePhaseSummary(phases, 'queryCompletionMs')

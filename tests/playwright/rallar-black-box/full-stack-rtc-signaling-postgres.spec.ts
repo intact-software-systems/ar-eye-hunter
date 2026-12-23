@@ -602,13 +602,11 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         );
         expect(nativeAttemptObserved, 'Missing native answering peer evidence').toBe(true);
         const signals = Object.values(trace.summary);
-        expect(signals.some((signal) => signal.localGenerationReads.attempts > 0)).toBe(true);
+        expect(signals.some((signal) => signal.localSends.attempts > 0)).toBe(true);
         for (const signal of signals) {
             expect(signal.socketSendMs.measured).toBe(signal.relayDurationMs.measured);
-            const { attempts, byQueryCount } = signal.localGenerationReads;
-            if (attempts > 0) {
-                expect(byQueryCount).toEqual({ 1: attempts });
-            }
+            // The session route decides a local send from memory: none issues a query (D1254).
+            expect(signal.localSends.withQueries).toBe(0);
         }
         expect(result.right, 'See the distributed run and trace for the recipe outcome').toBe(true);
         if (variant === 'immediate') {

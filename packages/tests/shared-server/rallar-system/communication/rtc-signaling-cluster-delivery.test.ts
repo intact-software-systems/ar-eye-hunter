@@ -194,6 +194,14 @@ describe('the RTC signaling relay', () => {
         await expect.poll(() => newer!.sent).toEqual([whileAwaiting, heard]);
         expect([older!.sent, bus.published.length]).toEqual([[unheard], 1]);
         expect([a.refusedDeliveries, b.refusedDeliveries, cluster.heldReads.length]).toEqual([0, 0, 0]);
+
+        // The holder's lease lapses: it writes its own open socket nothing and publishes nothing, and counts the drop.
+        b.isOwnLeaseValid = false;
+        const refused = createRtcSignalingMessage('refused', { toId: SESSION });
+        expect((await serverB.service.acceptIncomingMessage(refused, 'sender')).right?.kind).toBe('admitted');
+        await expect.poll(() => serverB.delivered.at(-1)).toEqual(refused);
+        expect([newer!.readyState, newer!.sent, bus.published.length]).toEqual([TestWebSocket.OPEN, [whileAwaiting, heard], 1]);
+        expect([b.refusedDeliveries, cluster.heldReads.length]).toEqual([1, 0]);
     });
 
     it('publishes a signal whose local recipient is not current for its scope', async () => {

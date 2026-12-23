@@ -25,7 +25,6 @@ export interface RtcDispatchPhases {
 
 export interface RtcRelayPhases extends Partial<RtcSignalingQueryDetails> {
     readonly socketSendMs?: number;
-    readonly currentnessMs?: number;
     readonly publicationMs?: number;
 }
 
@@ -321,19 +320,18 @@ function decodeRelayTiming(
 ): RelayTiming | undefined {
     const { operation, status } = relay;
     const { sentCount } = delivery;
-    const { recipientCount, socketSendMs, currentnessMs, publicationMs } = details;
+    const { recipientCount, socketSendMs, publicationMs } = details;
     const queries = decodeRelayQueries(details);
-    // A stale local socket can receive the signal before a cluster publication.
+    // A local send returns once its socket took the signal: it has no failure of its own.
     if (
         !queries || (recipientCount !== 0 && recipientCount !== 1) || sentCount > recipientCount ||
-        (operation === 'local-send' && sentCount !== 1) || (operation === 'undelivered' && sentCount !== 0) ||
+        (operation === 'local-send' && (sentCount !== 1 || status === 'error')) ||
+        (operation === 'undelivered' && sentCount !== 0) ||
         (operation === 'expired-before-dispatch' &&
             (recipientCount !== 0 || status === 'error' || socketSendMs !== undefined ||
                 queries.queryCount !== undefined)) ||
         (socketSendMs !== undefined && !isNonnegativeNumber(socketSendMs)) ||
-        (currentnessMs !== undefined && (sentCount !== 1 || !isNonnegativeNumber(currentnessMs))) ||
         (publicationMs !== undefined && (operation !== 'cluster-notice' || !isNonnegativeNumber(publicationMs))) ||
-        (status === 'error' && operation === 'local-send' && currentnessMs === undefined) ||
         (status === 'error' && operation === 'undelivered' && socketSendMs === undefined)
     ) {
         return undefined;
@@ -345,7 +343,6 @@ function decodeRelayTiming(
             ...queries,
             recipientCount,
             ...(socketSendMs === undefined ? {} : { socketSendMs }),
-            ...(currentnessMs === undefined ? {} : { currentnessMs }),
             ...(publicationMs === undefined ? {} : { publicationMs })
         }
     };

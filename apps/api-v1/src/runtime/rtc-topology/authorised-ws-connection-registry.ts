@@ -1,7 +1,5 @@
 import { type ClientAuthorisedWsSessionConnectAppInboxPayload } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
-import type { CachedClientStateService } from '@shared-server/rallar-system/client-state/snapshot/cached-client-state-service.ts';
 import type { RallarWsLifecycleCloseInput } from '@shared-server/rallar-system/websocket/ws-lifecycle-service.ts';
-import type { ClientPrincipalRef, ClientSnapshot } from '@shared/api/client-types.ts';
 import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 /** What this process keeps of a socket it registered. */
@@ -64,39 +62,6 @@ export function readAuthorisedWsConnectionEligibility(
         principalId: authorised.principalId,
         expiresAtEpochMs: authorised.expiresAtEpochMs
     };
-}
-
-/**
- * Whether a socket here is its session's current connection: the generation the session entry of its principal's
- * client snapshot names, which the authorised connect writes cluster-wide before every upgrade (D269, D284).
- */
-export async function readAuthorisedWsConnectionCurrentness(
-    connection: ConnectionContext,
-    readClientSnapshot: (ref: ClientPrincipalRef) => Promise<ClientSnapshot | undefined>
-): Promise<boolean> {
-    const facts = readAuthorisedWsConnectionEligibility(connection);
-    if (!facts) {
-        return false;
-    }
-    const snapshot = await readClientSnapshot({
-        applicationId: facts.scope.applicationId,
-        workspaceId: facts.scope.workspaceId,
-        principalId: facts.principalId
-    });
-    return snapshot?.activeSessions.some((session) =>
-        session.sessionId === connection.id && session.generationId === connection.generationId
-    ) === true;
-}
-
-/**
- * Currentness over the uncached client read. A socket here skips its cluster notice when current, and this process's
- * cached snapshot can still name the generation of a session that has reconnected to another process since.
- */
-export function createCurrentAuthorisedWsConnectionReader(
-    clientStates: Pick<CachedClientStateService, 'readCurrentSnapshot'>
-): (connection: ConnectionContext) => Promise<boolean> {
-    return async (connection) =>
-        await readAuthorisedWsConnectionCurrentness(connection, (ref) => clientStates.readCurrentSnapshot(ref));
 }
 
 export function releaseAuthorisedWsCloseFacts(
