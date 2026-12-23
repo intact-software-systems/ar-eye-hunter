@@ -8325,6 +8325,27 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it.
 
+### D1203
+
+- Date: 2026-12-23
+- Status: In force
+- Question: the rule that selects distributed validation on a `main` push, and with it the server's
+  rollout, names the folders `websocket/router` and `websocket/targets`, but no file in them was
+  ever selected. Should that be corrected? (A summary, not a card's own words.)
+- Options: not recorded.
+- Decision: the coordinating session, 2026-12-23, under the maintainer's delegation: "fix exactly
+  that (the two folders move to the isWithin list), red test first with one file of each folder, no
+  other widening." Whether every server change should select a rollout stays open in
+  `plans/backlog.md`.
+- Reason: the two entries were compared with a file's name, which holds no folder. The push of #1261
+  changed both folders and was skipped.
+- Effect, measured on the last 60 commits of `main` at 4d15cfb08: the old rule selects 30, the
+  corrected one 31; the one more is #1261. A selected push updates the hosted server and runs its
+  five recipes.
+- Code and tests: `scripts/hosted-rallar/distributed-validation-risk/distributed-validation-risk.mjs`;
+  `packages/tests/repo/distributed-validation-risk/distributed-validation-risk.test.ts`.
+- Source: a message of the coordinating session, 2026-12-23.
+
 ### D1147
 
 - Date: 2026-12-22
