@@ -221,3 +221,20 @@ export function readBrowserServerCreationEpochMs(clock: Pick<BrowserServerClockS
         (window) => window.earliestEpochMs
     );
 }
+
+export interface BrowserServerMessageTimes {
+    readonly createdAtEpochMs: number;
+    readonly ttlStartsAtEpochMs: number;
+}
+
+/** One reading for both, so a message has its whole lifetime left under this page's own expiry decisions. */
+export function readBrowserServerMessageTimes(
+    clock: Pick<BrowserServerClockSession.Port, 'readWindow'>
+): BrowserServerMessageTimes {
+    return clock.readWindow().fold(
+        (failure) => {
+            throw failure.cause;
+        },
+        (window) => ({ createdAtEpochMs: window.earliestEpochMs, ttlStartsAtEpochMs: window.latestEpochMs })
+    );
+}
