@@ -175,6 +175,7 @@ export const SESSION_RECOVERY_SCENARIOS: readonly SessionOwnershipScenario[] = [
         property:
             'a session moves to C from B, which answers no claim and stops in order: its socket on C is its one ' +
             'open socket, and C awaits B no longer than the recovery bound, long before the lease of B lapses',
+        waitsOutLossBound: false,
         prove: provePlannedRestart
     },
     {
@@ -182,18 +183,21 @@ export const SESSION_RECOVERY_SCENARIOS: readonly SessionOwnershipScenario[] = [
         property:
             'a session moves to C from B, to which every notice is lost: B closes the socket it held within the ' +
             'reconciliation bound, and C then awaits B no longer than the recovery bound',
+        waitsOutLossBound: false,
         prove: proveLostNotices
     },
     {
         name: 'unclaimed-stale-socket',
         property: 'a session moves from B to C, which is killed before B heard of it: B closes the socket it held ' +
             'within the reconciliation bound though no process claims the session',
+        waitsOutLossBound: false,
         prove: proveUnclaimedStaleSocket
     },
     {
         name: 'late-notices',
         property: 'a session moves from B to C and back to B, which then hears the claim of C: the claim closes ' +
             'nothing, and batches arrive whole on the last socket',
+        waitsOutLossBound: false,
         prove: proveLateNotices
     }
 ];

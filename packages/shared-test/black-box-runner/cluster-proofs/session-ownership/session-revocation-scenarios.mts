@@ -174,6 +174,7 @@ export const SESSION_REVOCATION_SCENARIOS: readonly SessionOwnershipScenario[] =
         property: 'a session with one socket on A is logged out on A: the server closes the socket (1000, ' +
             'auth-logout) within the bound after the 200, no signal sent after the 200 reaches it, and no signal ' +
             'it sends after the 200 is relayed',
+        waitsOutLossBound: false,
         prove: (trial) => proveRevocation(trial, 'only-socket')
     },
     {
@@ -183,6 +184,7 @@ export const SESSION_REVOCATION_SCENARIOS: readonly SessionOwnershipScenario[] =
             '200 and on B after its logout frame, no signal sent after the 200 reaches the one on A, none reaches ' +
             'the one on B after its logout frame, and no signal is relayed that the one on A sends after the 200 ' +
             'or the one on B after its logout frame',
+        waitsOutLossBound: false,
         prove: (trial) => proveRevocation(trial, 'stale-and-current')
     }
 ];

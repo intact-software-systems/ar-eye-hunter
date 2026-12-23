@@ -155,6 +155,7 @@ export const SESSION_HANDOVER_SCENARIOS: readonly SessionOwnershipScenario[] = [
         name: 'stale-socket',
         property: 'within the bound the server closes the socket on A the session left for B; signals arrive at ' +
             'most once, never on A after the handover, and a batch sent after it arrives whole on B',
+        waitsOutLossBound: false,
         prove: proveStaleSocket
     },
     {
@@ -162,12 +163,14 @@ export const SESSION_HANDOVER_SCENARIOS: readonly SessionOwnershipScenario[] = [
         property: 'within the bound one of the sockets on B and C stays open and the server closes the other and ' +
             'the socket on A; signals arrive at most once, never on a socket the session left, and a batch arrives ' +
             'whole on the surviving socket',
+        waitsOutLossBound: false,
         prove: proveSimultaneousReconnect
     },
     {
         name: 'delayed-close',
         property: 'the late disconnect of the socket on A leaves the session connected under the generation of its ' +
             'socket on B, which stays open and takes a batch whole, each signal once',
+        waitsOutLossBound: false,
         prove: proveDelayedClose
     }
 ];

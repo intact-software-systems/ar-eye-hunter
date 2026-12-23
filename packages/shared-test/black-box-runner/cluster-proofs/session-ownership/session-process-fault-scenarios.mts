@@ -290,6 +290,7 @@ export const SESSION_PROCESS_FAULT_SCENARIOS: readonly SessionOwnershipScenario[
         property: 'a session moves from paused B to C: signals arrive at most once; once the loss bound has ' +
             'passed a batch arrives whole on C; and after B resumes, the socket B held takes no frame and B ' +
             'closes it within the bound',
+        waitsOutLossBound: true,
         prove: provePausePastExpiry
     },
     {
@@ -297,6 +298,7 @@ export const SESSION_PROCESS_FAULT_SCENARIOS: readonly SessionOwnershipScenario[
         property: 'a session moves from crashed B to C and B restarts: its socket on C is its one open socket, ' +
             'signals arrive at most once, and once the loss bound has passed batches from the sender on A and ' +
             'from a sender on restarted B arrive whole on C',
+        waitsOutLossBound: true,
         prove: proveRestart
     },
     {
@@ -304,6 +306,7 @@ export const SESSION_PROCESS_FAULT_SCENARIOS: readonly SessionOwnershipScenario[
         property: 'a session moves from B, partitioned from the database, to C: no socket takes a signal twice, ' +
             'the one on cut-off B included; once the loss bound has passed B has closed the socket it held, and ' +
             'a batch arrives whole on C',
+        waitsOutLossBound: true,
         prove: provePartition
     }
 ];

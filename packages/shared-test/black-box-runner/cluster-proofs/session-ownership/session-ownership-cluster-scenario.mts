@@ -22,8 +22,12 @@ const SCENARIOS: readonly SessionOwnershipScenario[] = [
     ...SESSION_RECOVERY_SCENARIOS
 ];
 
-/** Names, comma-separated, of the scenarios to carry out; unset, every scenario is. For repeating one by hand. */
+/**
+ * Unset, every scenario is carried out. Names, comma-separated, carry out those: for repeating one by hand. The one
+ * word `short` carries out each that waits out no loss bound: the PostgreSQL proof lane's share.
+ */
 const SCENARIO_FILTER_VARIABLE = 'SESSION_OWNERSHIP_SCENARIOS';
+const SHORT_SCENARIOS_FILTER = 'short';
 
 export namespace SessionOwnershipClusterScenario {
     export interface Result extends SessionOwnershipTrial.Evidence {
@@ -127,14 +131,21 @@ export class SessionOwnershipClusterScenario {
     }
 }
 
-/** The scenarios a filter names, in the proof's order; a name the proof does not have is a mistake in the filter. */
+/** The scenarios a filter selects, in the proof's order; a name the proof does not have is a mistake in the filter. */
 function resolveScenarios(filter: string | undefined): readonly SessionOwnershipScenario[] {
     if (filter === undefined || filter.trim() === '') {
         return SCENARIOS;
     }
+    if (filter.trim() === SHORT_SCENARIOS_FILTER) {
+        return SCENARIOS.filter((scenario) => !scenario.waitsOutLossBound);
+    }
     const names = filter.split(',').map((name) => name.trim());
     const unrecognized = names.filter((name) => SCENARIOS.every((scenario) => scenario.name !== name));
-    assert.deepEqual(unrecognized, [], `${SCENARIO_FILTER_VARIABLE} names only scenarios of the proof`);
+    assert.deepEqual(
+        unrecognized,
+        [],
+        `${SCENARIO_FILTER_VARIABLE} is ${SHORT_SCENARIOS_FILTER} or names only scenarios of the proof`
+    );
     return SCENARIOS.filter((scenario) => names.includes(scenario.name));
 }
 

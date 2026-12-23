@@ -76,11 +76,26 @@ processes and release the run database.
 - `npm run test:api-v1:black-box:postgres:session-ownership` runs
   [single session ownership](./cluster-proofs/session-ownership/session-ownership-cluster-scenario.mts), which states
   what the live-delivery plan's route view must provide (`plans/active/live-delivery.md`, slice 1) while a sender
-  relays batches of RTC signals to a session. It is no release lane, and one run takes about nine minutes: three
-  scenarios each wait out the 126 s after which a process's lease is provably lost. Unlike the other cluster
-  proofs it runs the queue workers on every process (`queueWorkers: 'every-process'`), so a faulted process holds
-  the work a production process holds. `SESSION_OWNERSHIP_SCENARIOS=partition,restart` carries out only the named
-  scenarios; such a run prints `FILTERED RUN` and marks its evidence `filtered`. The scenarios, in four families:
+  relays batches of RTC signals to a session. One run takes about nine minutes: the three process faults
+  (`pause-past-expiry`, `restart`, `partition`) each wait out the 126 s after which a process's lease is provably
+  lost. The PostgreSQL Release Gate runs the nine others and uploads their artifacts, about two and a half minutes:
+
+  ```sh
+  npm run test:api-v1:black-box:postgres:session-ownership:short
+  ```
+
+  The three long ones run in no lane. Run them by hand before merging a change to the handover, the lease or the
+  fence:
+
+  ```sh
+  SESSION_OWNERSHIP_SCENARIOS=pause-past-expiry,restart,partition npm run test:api-v1:black-box:postgres:session-ownership
+  ```
+
+  `SESSION_OWNERSHIP_SCENARIOS` carries out only the scenarios it names, or with the one word `short` those that wait
+  out no lease; such a run prints `FILTERED RUN` and marks its evidence `filtered`. Unlike the other cluster proofs it
+  runs the queue workers on every process (`queueWorkers: 'every-process'`), so a faulted process holds the work a
+  production process holds. The scenarios, in four families:
+
   - handover (`session-handover-scenarios.mts`): the session reconnects on another process while its earlier socket
     is open, on two processes at once, and with a late disconnect of the earlier socket. Within a bound the server closes
     each socket the session left, no signal arrives twice, and a batch sent after the handover arrives whole, once

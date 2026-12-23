@@ -11,6 +11,8 @@ export const SESSION_RETIREMENT_BOUND_MS = 5_000;
 export interface SessionOwnershipScenario {
     readonly name: string;
     readonly property: string;
+    /** Whether it waits until a faulted process's lease is provably lost, about two minutes: too long for a release lane. */
+    readonly waitsOutLossBound: boolean;
     /**
      * Carries the scenario out and answers each way the trial's observations depart from the property, read from
      * the sockets as they stand at the end. A throw is a setup failure, which judges nothing.

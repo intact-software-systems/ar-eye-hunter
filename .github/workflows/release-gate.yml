@@ -552,7 +552,7 @@ jobs:
   postgres-proofs:
     name: Postgres proofs
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 28
     services:
       postgres:
         image: postgres:16
@@ -699,6 +699,22 @@ jobs:
         with:
           name: api-v1-auth-logout-${{ github.sha }}
           path: .artifacts/api-v1-black-box/auth-logout
+          if-no-files-found: error
+
+      - name: Run session ownership proof without the scenarios that wait out a lease
+        id: session_ownership
+        run: |
+          mkdir -p .artifacts/api-v1-black-box/session-ownership
+          git rev-parse HEAD > .artifacts/api-v1-black-box/session-ownership/validated-sha.txt
+          git write-tree > .artifacts/api-v1-black-box/session-ownership/validated-tree.txt
+          npm run test:api-v1:black-box:postgres:session-ownership:short -- --artifact-dir=../../.artifacts/api-v1-black-box/session-ownership --run-id=${{ github.run_id }}-${{ github.run_attempt }}-session-ownership
+
+      - name: Upload session ownership proof artifacts
+        if: ${{ !cancelled() && steps.session_ownership.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: api-v1-session-ownership-${{ github.sha }}
+          path: .artifacts/api-v1-black-box/session-ownership
           if-no-files-found: error
 
       - name: Run Postgres full-stack smoke tests
