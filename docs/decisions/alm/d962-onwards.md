@@ -8168,3 +8168,30 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared-test/black-box-runner/cluster-proofs/api-v1-auth-logout-cluster-proof.mts`.
 - Source: the maintainer, 2026-12-22, by four question cards of the coordinating session, relayed
   by it; #1234. The id was given by the coordinating session.
+
+### D1190
+
+- Date: 2026-12-23
+- Status: In force
+- Decided by: the coordinating session under delegation, as it states; not by the maintainer, who can
+  overturn it. Whether the behaviour is fixed or stated as a limit stays the maintainer's.
+- Other entries: D1179 (whose runs found it); R13 (2026-12-03, "Leave R13 as the stated limit."), which
+  accepted the same effect for two publications of one server track.
+- Question, as this session proposed it to the coordinating session: "When a page sends two messages on
+  an ordered stream, the second can overtake the first, and the API reference promises that it cannot.
+  It is rare on a quiet page (3 of 6,760) and more common on a busy one (22 of 2,700 over RTC; 38 of 352
+  over WebSocket, where neither message arrived). The sender is often told that both succeeded. No
+  browser app uses this kind of stream today. What should ALM 1.0 do?"
+- Options, in the order proposed:
+  - "Design and size a fix first (recommended).": "For example, keep the stream's turn until the first
+    message is stored or has ended. You then rule on the fix with its cost. Not designed or measured."
+  - "State it as a limit.": "The API reference is corrected, and apps are told to wait for admission
+    before the next ordered send. Measured to work, at 11 to 21 ms per send."
+  - "Fix the cleanup only.": "With the cleanup switched off, 1 of 1,040 sends was still set aside,
+    against 8 with it on. It makes this rarer, not impossible."
+- Decision: the first option, on a scratch copy without a product change: "keep the stream's turn until
+  the first message is stored or has ended". Until the ruling, "the API reference must not promise more
+  than is true": it is corrected and names the wait for admission.
+- Reason: the coordinating session gave none beyond the option.
+- Code and tests: none.
+- Source: the coordinating session's message of 2026-12-23; #1254.

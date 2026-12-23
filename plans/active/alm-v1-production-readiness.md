@@ -46,7 +46,7 @@ cell, and no cluster recipe, PostgreSQL integration test, Playwright spec or hos
 stand on their merged pull requests and on the workflow runs named below.
 
 **The eight criteria.** Three are met (1, 4 and 6) and five are open (2, 3, 5, 7, 8); criterion 6 was open on row 19 alone by the
-ruling D1148, and #1234 closed that row.
+ruling D1148, and #1234 closed that row (counted here by reading D1148, not ruled met).
 
 | # | Criterion                     | State on `main`               | Exactly what is missing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | - | ----------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -153,7 +153,9 @@ requests is on `main`, and each corrects its own entries on the limits page.
   sends a second, mostly around the browser store's 60 s expiry sweep; 38 of 352 over `ws` beside other traffic, where
   neither value arrived. A quieter page reversed 3 of 6,760. The API reference promises "the sender's send order", and
   the outbound README says the opposite. Waiting for `AL_DELIVERY_ADMITTED_STATES` before the next send gave 0 reversed.
-  No browser application was found that sends with an `orderingKey`. It goes to the maintainer as its own question.
+  No browser application was found that sends with an `orderingKey`. A fix is
+  designed and measured first (D1190, the coordinating session under delegation); fix or limit is the maintainer's.
+  The server's own form of it is a stated limit since 2026-12-03 (R13).
 - D1126's four, all run end to end (#1245). Limits 1 and 2: "Fix the relay now (Recommended)" (D1161), closed when #1245
   merges. Limits 3 and 4: run, unchanged by the fix, and named by no question since, so not ruled.
 - New from those runs, under the same rule (D1157). The two-step case, a member placed below a relay's child that already
@@ -436,7 +438,8 @@ ruling and its entry are not edited.
 Can start now, each beside the others:
 
 - For the maintainer: the unruled cases of section 1's note on the later rulings of 2026-12-22, once their evidence is in.
-- Two ordered sends delivered in the reverse of the calls (section 1): measured; the question is next.
+- Two ordered sends delivered in the reverse of the calls (section 1): a fix is being designed and
+  measured (D1190), then the question.
 
 Already under way in other sessions: #1227's fix (row 3), the evidence for a game consumer per 1.0 mode (row 15),
 the work loop's late retry (D1146), and #1224 and #1229.

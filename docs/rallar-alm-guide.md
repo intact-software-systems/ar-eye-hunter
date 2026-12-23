@@ -339,7 +339,9 @@ The two orders are different promises
   numbers each send and each receiving page sorts one sender page's messages in memory. Nothing on
   the way orders them. A missing message is waited for while it can still arrive, then skipped and
   reported to `onOrderGap`. A reload starts a new stream.
-- **Hop order** (`orderingKey`, or `seq`). The sender numbers the track and keeps its head in
+- **Hop order** (`orderingKey`, or `seq`). The sender numbers the track in the order its sends are
+  admitted, not always the order of the calls: wait for one send's admission before you call the next
+  when their order matters. It keeps the track's head in
   IndexedDB, the authority that fixes a copy's audience records what it sent each recipient, and
   each receiver delivers the track in sequence and asks for repair. A browser session that cannot
   get a missing message gives it up 7 to 10.5 s after the gap opened, delivers the rest in order and
