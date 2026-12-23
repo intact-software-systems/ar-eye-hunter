@@ -44,11 +44,13 @@ read-only status checks and bounded waits. Do not send a completion handoff whil
 The preceding draft refusal can remain visible while GitHub queues the new run; inspect the
 ready-triggered run before treating that older result as an actionable test failure.
 
-Classify failed checks before changing code or rerunning jobs. For code fixes, return the PR to draft
-before pushing the revision batch, then mark ready again when complete. `converted_to_draft` cancels
-the superseded broad run. A push while still ready runs validation for the new candidate; earlier
-results do not approve it. Existing verified-content reuse and RTC observation policies remain
-unchanged for ready PRs. Review and merge permissions remain unchanged.
+Classify failed checks before changing code or rerunning jobs. A failed `alm-full` job is re-run only
+once its cause is written down; the `publishing-plan-progress` skill states that rule. For code
+fixes, return the PR to draft before pushing the revision batch, then mark ready again when
+complete. `converted_to_draft` cancels the superseded broad run. A push while still ready runs
+validation for the new candidate; earlier results do not approve it. Existing verified-content reuse
+and RTC observation policies remain unchanged for ready PRs. Review and merge permissions remain
+unchanged.
 
 ## Commands
 

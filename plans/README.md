@@ -27,7 +27,7 @@ completion record here.
   (`alm-observation/<carrier>-<scope>-snapshot.json`, such as
   `ws-smoke-snapshot.json`); each takes the snapshot path, as in
   `node playground/alm/tools/lifecycle-trace.mjs <snapshot.json>`. In the
-  `full` scope `ws` and `rtc` each run as two jobs split by family, so their
+  `full` scope each carrier runs as two jobs split by family, so their
   artifact names end in the family list after the commit,
   `alm-conformance-lane-<carrier>-full-<sha>-<families>`, and each carrier's six
   snapshots are in two artifacts: two-agent, addressed and same-context in one,

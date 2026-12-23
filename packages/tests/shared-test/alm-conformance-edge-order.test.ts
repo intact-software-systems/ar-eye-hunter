@@ -352,7 +352,7 @@ describe('edge-order-reload', () => {
 
 describe('edge-order-late-join', () => {
     it.each(ALM_CONFORMANCE_CARRIERS)(
-        'over %s the receiver role sends the stream: 1 to 3 acknowledged and 4 held before the reload, 5 to 8 after it, then cancels 4',
+        'over %s the receiver role sends the stream: 1 to 3 acknowledged before the reload, 4 held and 5 to 8 sent after it, then cancels 4',
         (carrier) => {
             const { sender, receiver } = requireCell('edge-order-late-join', carrier);
             const [checkpoint] = toAlmReloadCheckpoints(sender.metadata?.almReloadCheckpoints) ?? [];
@@ -364,8 +364,8 @@ describe('edge-order-late-join', () => {
             expect(toSends(receiver).map((send) => send.payload)).toEqual(
                 toNumbers(1, STREAM_SENDS).map((seq) => ({ marker: 'edge-order-late-join', seq }))
             );
-            expect(toPlace(receiver, 'hold-message-4-' + holdCarrier)).toBeGreaterThan(toPlace(receiver, 'assert-acknowledged-3'));
-            expect(toPlace(receiver, 'hold-message-4-' + holdCarrier)).toBeLessThan(absenceEnd);
+            expect(toPlace(receiver, `hold-${holdCarrier}`)).toBeGreaterThan(recoveryEnd);
+            expect(toPlace(receiver, `hold-message-4-${holdCarrier}`)).toBeLessThan(toPlace(receiver, 'send-5'));
             expect(toPlace(receiver, 'assert-acknowledged-3')).toBeLessThan(absenceEnd);
             for (const seq of toNumbers(5, STREAM_SENDS)) {
                 expect(toPlace(receiver, `send-${seq}`)).toBeGreaterThan(recoveryEnd);

@@ -38,6 +38,18 @@ and it has no status list.
     `src/db`, `src/group-state`, `src/main.ts` and `prisma/`.
 
   Open: whether a rollout should depend on the test selection at all.
+- The server ends the round of a casual Relic Hunters expedition itself when its time is over.
+  Today such a round ends when every plan is in, or when a player presses "Resolve Timed-Out Round". A
+  hidden tab sends its plan only after the return (D1209) and a closed tab sends none, so the others
+  wait. For a tournament the server already does it (`relic-tournament-deadline.ts`): start there, but
+  leave time after the deadline. A page sends its plan by itself only when the round is certainly
+  over, and a plan that arrives after the server ended the round is refused. A tournament has that
+  race today; how often a plan is lost in it is not measured.
+- The WebSocket router answers a payload that can never pass (invalid JSON, or refused by its topic's
+  check) with `no-route`, which a page treats as "try again". A refused Relic Hunters plan so looked
+  like a silent server: the player was told after 32.3 s and 32.4 s (one run each, #1264).
+  `unsupported` exists and is final. To settle first: can the answer of any topic's check change on a
+  retry? Look at it together with D1182, the document edits refused without a word.
 - One group-formation acceptance scenario remains unpinned in
   `docs/rallar-group-formation-architecture.md`: `pacing-sweep`, which needs a
   headless parallelism sweep over `maxConcurrentEdgeSetups`.
@@ -93,6 +105,24 @@ and it has no status list.
   `api-v1-medium-scale-gate.yml`) wait 30 s for the managed API's startup
   marker (`packages/shared-test/black-box-runner/managed-api/api-v1-managed-api-readiness.mts`),
   which a cold Bun cache can outlast (#728).
+- "API v1 formation-large Postgres" fails now and then in
+  `api-v1-idempotency-contract.json`, step `assertDifferentAdminPruneEvidence`
+  (runs 50476989670, 51187495496, 51235025077 and 51242172584 of 19 to 23
+  December, three branches). Three API processes get different prune requests
+  under one request id; one wins, and the step checks that it ran once and left
+  one or two APP_OUTBOX rows. A prune writes one row for each page of expired
+  rows, so the count also depends on what the group-formation recipes before it
+  left behind. In the last two runs the extra pages were nearly all
+  `runtime-state`. Those runs had faster runners (`churn-large` in 140 and 144 s,
+  155 to 169 s in five runs whose formation recipes passed); that the speed
+  decides it is an inference. The step should check the winner without counting
+  pages of other recipes' rows.
+- "API v1 formation-large Postgres" failed once (run 51245534943, 23 December) in
+  `api-v1-group-formation-managed-burst-medium.json`. Step
+  `managerPlansPublication` takes the first layout whose state is `active`. In
+  that run it covered 19 of the 20 sessions, so the later RTT steps that look up
+  client 19 failed. The step should wait for a layout that covers every joined
+  session; the large recipe reads its layout the same way.
 - ALM persistence outcomes the QoS plan keeps outcome-shaped
   (`playground/alm/alm-qos-product-plan.md` §7.6): a durable owner hosted in a
   worker; a per-message persistence barrier; the Temporal polyfill leaving the
@@ -309,6 +339,18 @@ and it has no status list.
   inferred), and the "Arena match started" banner is lost
   (`apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/use-arena-director-message-acceptance.ts:103-123`,
   inferred).
+- An AR Eye director can skip an arena snapshot for good. A snapshot held back
+  by the once-a-second limit is sent only if it is still the current one when
+  its timer fires (`sendReliableArenaSnapshot` in
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-network-transport-support.ts`).
+  Every accepted guest pose replaces it without a new revision, so with a guest
+  posing it is dropped, and the other pages get that revision with the next
+  change. Forced on `main` `53d2bc6c0` with the director's scene mounted, as in
+  `packages/tests/ar-eye-hunter-v1/arena-frame-publication.test.ts`: publish one
+  revision, publish the next 50 ms later, let a guest pose twice with score 10,
+  wait 1.3 s. No snapshot is sent. The host still holds the 10 points and the
+  match result gives them, because scores reach it in poses. Start with that
+  case as the red test.
 - The flood of distinct forged statements at a relay (S8-ii, D600, D602): a
   child may send any number of distinct forged statements about a recipient,
   and each is stored, forwarded once and refused at the origin; each retried
@@ -559,10 +601,7 @@ and it has no status list.
   and the `granted-rtc` cells (S2-ii, D505; S3, D521): the cells name each
   role's principal, which a static hosted manifest cannot, so today only the
   local lane runs them.
-- The reopened socket's presence limits (S4-ii, D531): the page restores
-  presence only in its current, explicitly selected room (#785's
-  `SelectedRoomRecovery`), so a retained room it has not selected keeps the
-  closed presence after a reconnect until the page enters it again; and the room
+- The reopened socket's presence limits (S4-ii, D531): the room
   presence connect (`connectPresence`) is refused once its socket's close is
   recorded (D793: a connect the generation policy admits that names the
   generation the session's group close high-water row records is `inactive`
@@ -1532,27 +1571,15 @@ and it has no status list.
   `await Promise.resolve()` passes all 45. On `main` too. Either the test
   changes authentication at a real await, as its "unavailable" case does, or the
   downgrade reads the fence after an await on what can change it.
-- The ALM lane cell `edge-order-late-join` fails now and then over `rtc`, on
-  `main` too, with "no message" on both sides. In the
-  observation job `rtc, two-agent,addressed,same-context` from 2026-12-20 to
-  2026-12-23 it failed in 1 of 26 runs on `main` and 3 of 64 on pull requests:
-  jobs 157585569113 (`main`, a890f82), 156325490116, 158124071791 and
-  158214065353. The runner's speed does not separate them: the cell started
-  639 to 678 s into the lane where it failed and 595 to 684 s where it passed.
-  In three of the four `buffered-track-drains` failed in the same job. D1192
-  does not cover it.
-  - Cause, as another session reproduced it on 2026-12-23 (this cell alone, in
-    memory: 1 of 6 runs on `main` 1e13c68, 2 of 6 on #1262): the cell holds send
-    4 back and cancels it at the end. The held send runs out of receipt retries
-    first ("3 of 3"), so `assert-cancelled-4` reads `failed` where it expects
-    `cancelled`. Those three failures came while other work ran on the machine;
-    load was not tested on its own.
-  - Not shown: that the four hosted failures stop at the same step.
-  - The log says "no message" because a reload pair carries its error in
-    `result.error`, and `toControlErrorSummary` in
-    `tests/playwright/rallar-black-box/full-stack-helpers.ts` is given only the
-    top-level `error`. The failing step is in the lane's `alm-rtc-full.json`.
-    Printing the inner error comes first; it would confirm the hosted cause.
+- The ALM lane's log hides why a cell with a page reload failed: it prints "no
+  message", because a reload pair carries its error in `result.error`, and
+  `toControlErrorSummary` in
+  `tests/playwright/rallar-black-box/full-stack-helpers.ts` is given only the
+  top-level `error`. The failing step is in the lane's `alm-<carrier>-full.json`.
+  It showed so for `edge-order-late-join` over `rtc`, red in 1 of 26 runs on
+  `main` and 3 of 64 on pull requests from 2026-12-20 to 2026-12-23. That cell's
+  own fault is repaired (#1302), from the events of one other red and local
+  runs; that these four stopped at the same step is not shown.
 - ALM sending page's main thread, paused with the browser hop-order sender
   work (D1129): on slow hosted runners (38 to 42 ms/op) #1211 measured a
   relayed gap repair leaving 18 to 23 s after the request, with the page's
@@ -1562,6 +1589,11 @@ and it has no status list.
   not on `main`: no reader in the repository, +0.7 KiB in each bundle. Their
   code and tests are on #1215 at `df1fa4f2ff` and `ba84154c61`. Reopens with
   D1129.
+- A Grumpy Town test waits at most one second:
+  `packages/tests/grumpy-town/open-guest-invitation-activation-failure.test.ts`
+  uses `vi.waitFor` with its default limit. It failed once in a whole unit run
+  while other suites used the machine, and passed 3 of 3 alone. Give it a limit
+  that a busy runner meets.
 - Rate limit answers outside room entry, left as they are by #1258. By reading,
   not measured, except the presence restore.
   - These 429 answers state the whole window in `Retry-After`, where a bucket
@@ -1609,3 +1641,64 @@ and it has no status list.
   expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
   was not traced. A repair keeps the row's existing end on a rewrite, and starts
   with a red test.
+- Grumpy Town pauses for the players who stayed when an absent one returns.
+  After the old host's outage ended, the other two pages showed "Connection
+  paused" for 6.2 to 7.8 s at the longest (4 of 4 runs on `main` 2eb95672d, 25 s
+  watched from the network's return, three software-rendered pages on one
+  machine, 2026-12-23). With #1263 it was 3.4 to 3.9 s in three runs and 7.4 s
+  in one. In some runs a page that stayed briefly read a roster without one
+  member just before it paused. The cause was not looked for. The browser case
+  `online-host-loss.spec.ts` also misses its 14.5 s limit for a new host on this
+  machine: 3 of 8 runs on `main`, 2 of 8 with #1263, mean 14.2 and 14.0 s. No CI
+  job runs it.
+- A realtime send ignores three of the options its type admits.
+  `RallarRealtimeSendOptions` takes `expiresAtEpochMs`, `onSettled` and `signal`
+  from `RtcDataChannelSendOptions`, but `browser-realtime-send-runtime.ts` passes
+  on only `key`, `maxAgeMs` and `now`; `signal` stops only a room send that waits
+  for a ready lane. An app that sets the others gets no error. Either they are
+  passed on or the type stops offering them. Read in code on 2026-12-23, after
+  #1248's session named it; not run.
+- The whole list of friends and invitations disappears while one read of it
+  fails, and the player sees a technical text, after a timeout "Command timed
+  out after 10000 ms", until a later read succeeds. The page retries by itself
+  after a timeout, a lost connection or a server failure, not after others.
+  `readCurrent` in
+  `packages/shared-web/browser/api/authenticated-resource.ts` clears the view
+  when a read fails, unless a streamed view replaced it meanwhile, so the other
+  account views built on it do the same. A kept list, marked as old, would
+  serve the player better; `clears private views after a failed read` in
+  `packages/tests/shared-web/friends/rallar-friends.test.ts` now expects the
+  cleared one. Seen in a failed CI browser run and on purpose by
+  holding one read for over 10 s (`main` a5148bdd, 2026-12-23).
+- `tests/playwright/game-assets/pillar.spec.ts` checks that each model file is
+  requested once, which holds only while the test ends early: with a 3 s wait
+  added before the check, its corrupt-model case failed 19 of 25 runs, 5
+  distinct files in 6 requests, against 0 of 29 without the wait (2026-12-23).
+  The suite is run by hand only (`tests/manual-suites.json`). Whether the
+  second request is an intended retry was not looked for. The case also clicks
+  the arena without `clickArenaCanvas`, so it keeps the pointer locked; with
+  that helper alone the check failed 3 of 30 runs, so repair the check first.
+- A receipt count that is lost and not counted as lost, which no path of this
+  repository's server was found to reach (D1232). An ACK written ahead by a
+  recipient the head names never sent commits after the head opened and after
+  the server's `not-sent` record read no row; the `not-sent` loses its insert
+  to a row it should have replaced and answers `repeated`. Shown with real
+  PostgreSQL transactions, 3 of 3 runs. Such a receipt ends `timed-out` either
+  way; only its outside-audience list lacks the recipient. The server's own
+  fan-out cannot reach it, since a row's audience never holds a never-sent
+  recipient. A rule added with `router.proxy(...)`, or a handler's
+  `context.proxy`, publishes the same message id to a freshly read audience
+  and might; that is read in the code, not shown. The fix, built, reviewed and
+  dropped for want of a case: after a lost write
+  `ALReceiptRecord.writeConfirmation` reads the head beside the row and answers
+  `conflict` when `isReplacedByConfirmation` holds, with no new write; it still
+  needs a test that an ordinary `not-sent` that loses its write stays
+  `repeated`. With no head at the re-read the loss cannot be told from a
+  genuine ACK.
+- The direct-write register's `basis` lines for the ALM queue writes still say
+  "the three stores under review", and so does one message of
+  `npm run check:direct-writes` in the singular
+  (`scripts/direct-write-check/compute-direct-write-findings.mjs`). The three
+  stores are `approved` since D1232 (2026-12-23). Wording only: no write, class
+  or count changes. Left alone because a change to the register needs the
+  maintainer's own yes.

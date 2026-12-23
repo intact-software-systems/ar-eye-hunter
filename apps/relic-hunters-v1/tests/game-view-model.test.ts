@@ -7,7 +7,8 @@ import {
     applyRelicCommand,
     createRelicGame,
     RELIC_PROTOCOL_VERSION,
-    toPublicRelicSnapshot
+    toPublicRelicSnapshot,
+    toRelicPlannedRound
 } from '@ar-eye-hunter/relic-hunters/mod.ts';
 import {
     describe,
@@ -98,6 +99,7 @@ describe('computeRelicGameViewModel', () => {
             {
                 protocolVersion: RELIC_PROTOCOL_VERSION,
                 kind: 'submit-action',
+                ...toRelicPlannedRound(state),
                 gameId: 'game-1',
                 username: 'Alice',
                 action: { kind: 'move', targetRoomId: 'hallway' }

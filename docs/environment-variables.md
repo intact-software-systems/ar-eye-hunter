@@ -641,9 +641,9 @@ to make, so an RTT re-plan is not expected to replace a cell's layout while it h
 presence change still re-plans at once. The memory API has no live publication, so a `full` cell
 that expects the WS server's live resend (`missing-recipient-retry` over `ws`) runs only with
 `test:rallar:full-stack:postgres:alm`. In CI the
-`.github/actions/alm-conformance-lane` action sets the scope and one carrier per runner, and for a
-carrier split by family (`ws` and `rtc` in the `full` scope) `RALLAR_BLACK_BOX_ALM_FAMILIES` with
-the job's family list. A value outside the accepted set, `RALLAR_BLACK_BOX_ALM_SCOPE` and
+`.github/actions/alm-conformance-lane` action sets the scope and one carrier per runner, and in the
+`full` scope, where every carrier is split by family, `RALLAR_BLACK_BOX_ALM_FAMILIES` with the job's
+family list. A value outside the accepted set, `RALLAR_BLACK_BOX_ALM_SCOPE` and
 `RALLAR_BLACK_BOX_ALM_CARRIERS` included, a `RALLAR_BLACK_BOX_ALM_SEED` without
 `RALLAR_BLACK_BOX_ALM_ORDER=shuffled`, a `RALLAR_BLACK_BOX_ALM_SKIP` entry that is not a scenario
 ID, or a `RALLAR_BLACK_BOX_ALM_ONLY` key that no cell of the selected scope, carriers and families

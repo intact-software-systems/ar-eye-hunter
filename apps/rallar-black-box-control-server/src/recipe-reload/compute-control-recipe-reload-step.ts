@@ -20,6 +20,7 @@ import {
 import {
     isControlRecipeReloadResult,
     toReloadCompletion,
+    toStoppedReloadCompletion,
     type ControlRecipeReloadRead,
     type ControlRecipeReloadStep
 } from './control-recipe-reload-evidence.ts';
@@ -85,11 +86,7 @@ function computeReloadChildStep(
         return toReloadCompletion(read, 'failed', 'RALLAR_BLACK_BOX_RELOAD_EVIDENCE_CONFLICT');
     }
     if (!result.ok) {
-        return toReloadCompletion(
-            read,
-            result.result?.status === 'cancelled' ? 'cancelled' : 'failed',
-            'RALLAR_BLACK_BOX_RECIPE_FAILED'
-        );
+        return toStoppedReloadCompletion(read, result);
     }
     if (child.command.kind === 'agent.reload' && !hasQueuedReloadSuccessor(children, child, run)) {
         const readiness = computeReloadReadiness(read, command);

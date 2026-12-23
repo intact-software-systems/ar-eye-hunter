@@ -11,7 +11,7 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import { GAME_PROTOCOL, type ArenaEvent, type ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import type { GameRealtimeMessage } from '../../arena-contracts.ts';
 import { createArenaRallarGameMatch, type ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
-import { isCurrentArenaPlayerSession, isCurrentArenaSpectator } from '../arena-participation.ts';
+import { isCurrentArenaSpectator, keepsArenaPlayerSession } from '../arena-participation.ts';
 import type { ArenaPeerMessageAcceptance } from '../messages/use-arena-peer-message-acceptance.ts';
 import { resolveArenaActiveEvent } from '../state/resolve-arena-active-event.ts';
 import type { ArenaStateAcceptance } from '../state/use-arena-state-acceptance.ts';
@@ -108,9 +108,10 @@ function acceptArenaSnapshot(input: ArenaMatchRuntimeInput, isCurrent: () => boo
     ) {
         return false;
     }
+    const { currentRoom } = rallar.rooms.state();
     const snapshot = {
         ...payload,
-        players: payload.players.filter((player) => isCurrentArenaPlayerSession(player.sessionId, input.nowMs()))
+        players: payload.players.filter((player) => keepsArenaPlayerSession(currentRoom, player.sessionId))
     };
     input.setArenaSnapshot(snapshot);
     const nowEpochMs = input.nowMs();

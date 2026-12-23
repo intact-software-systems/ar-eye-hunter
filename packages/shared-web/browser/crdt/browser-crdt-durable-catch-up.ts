@@ -156,22 +156,28 @@ export class BrowserCrdtDurableCatchUp<TValue extends RallarCrdtJsonValue, TPayl
                 if (appendSequence === (this.readThroughSequence ?? 0) + 1) {
                     this.readThroughSequence = appendSequence;
                 }
-                await this.options.persistence.removePendingUpdate(
-                    result.update.updateId
-                );
+                await this.options.persistence.settleAcceptedUpdate(result.update.updateId);
                 continue;
             }
             if (!result.update) {
                 continue;
             }
 
+            // The same update may be accepted later, so it stays pending and the next sync sends it again. The page's
+            // later updates depend on it: a page that gets them from the server alone can't apply them without it.
+            const mayPassLater = result.retryable || result.code === 'authorization-denied';
+            if (mayPassLater && !this.options.persistence.isPending(result.update.updateId)) {
+                continue;
+            }
             // Listed before it leaves pending, so no reader between the two writes finds the update in neither.
             await this.options.persistence.rememberFailedUpdate({
                 update: result.update,
-                retryable: result.retryable,
+                retryable: mayPassLater,
                 reason: result.reason
             });
-            await this.options.persistence.removePendingUpdate(result.update.updateId);
+            if (!mayPassLater) {
+                await this.options.persistence.removePendingUpdate(result.update.updateId);
+            }
         }
     }
 

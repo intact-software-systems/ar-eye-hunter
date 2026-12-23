@@ -1,5 +1,6 @@
+import { rallar } from '@shared-web/browser/rallar.ts';
+import { readRallarGameRoomParticipants } from '@shared-web/game/match/rallar-game-participation.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
-import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { readUntil } from '@shared/resilience/timing/read-until.ts';
 
@@ -59,13 +60,15 @@ export async function offerArenaDirectorState(
     }
 }
 
-/** The room's player sessions in its presence other than the director's own. */
+/**
+ * The room's player sessions in its presence other than the director's own; undefined while the page holds no server
+ * time to tell which are present, so a director does not take itself to be alone.
+ */
 export function readArenaOtherPlayers(
     room: GroupSnapshot | undefined,
-    directorSessionId: string,
-    nowEpochMs: number
-): readonly string[] {
-    return readRallarGameParticipants(room, nowEpochMs)
-        .map((participant) => participant.sessionId)
+    directorSessionId: string
+): readonly string[] | undefined {
+    return readRallarGameRoomParticipants(room, rallar)
+        ?.map((participant) => participant.sessionId)
         .filter((sessionId) => sessionId !== directorSessionId);
 }

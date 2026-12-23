@@ -30,6 +30,6 @@ function isSameSignedInUser(pinned: AuthSession, stored: AuthSession): boolean {
 }
 
 /** Compared field by field: the two ids joined into one key would let `one:two` + `three` pass as `one` + `two:three`. */
-export function isSameAuthSession(left: AuthSession, right: AuthSession): boolean {
-    return left.clientId === right.clientId && left.sessionId === right.sessionId;
+export function isSameAuthSession(left: AuthSession | undefined, right: AuthSession): boolean {
+    return left?.clientId === right.clientId && left?.sessionId === right.sessionId;
 }

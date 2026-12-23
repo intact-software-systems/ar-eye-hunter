@@ -95,9 +95,13 @@ latest values, such as a frame of every player's pose, beside the events that mu
 
 ## Spectator authorization
 
-`match/rallar-game-participation.ts` reads the current scoped session role. Match egress and
-appointment exclude spectators; receive routing rejects their gameplay messages before application
-callbacks. Full `GroupRef` identity travels in game envelopes and is checked on WS and RTC input,
+`match/rallar-game-participation.ts` reads the current scoped session's participation: `present` with
+its role, `absent`, or `unknown`. Presence leases are server times, so it judges them by the latest
+server time the page can prove (`deadlineAfter(0)`), never by the device clock; without one, which
+the page has only while it is disconnected, the answer is `unknown`. Egress, receive routing, and
+appointment require a present non-spectator, so they wait or answer `not-ready`; a caller that holds
+state keeps it while the answer is `unknown`. Match egress and appointment exclude spectators;
+receive routing rejects their gameplay messages before application callbacks. Full `GroupRef` identity travels in game envelopes and is checked on WS and RTC input,
 so matching group IDs in different applications or workspaces cannot share authority.
 
 A watcher can request a browser-director snapshot using the reserved

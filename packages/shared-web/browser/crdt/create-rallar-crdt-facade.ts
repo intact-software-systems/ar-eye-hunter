@@ -73,6 +73,7 @@ export class BrowserRallarCrdtFacade implements RallarCrdtFacade {
                 this.#options.createReplicaId?.() ??
                 createBrowserCrdtRuntimeId('replica'),
             actorId: openOptions.actorId,
+            readClientId: this.#options.readClientId,
             sessionId: openOptions.sessionId,
             schemaVersion: openOptions.schemaVersion ?? 1,
             initialValue: openOptions.initialValue,

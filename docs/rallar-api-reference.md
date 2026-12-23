@@ -537,6 +537,19 @@ and the stated limits.
 
 `rooms.onChange(listener, options?)` subscribes to derived room state.
 
+`rooms.onPresenceRestore(listener)` hears how each restore of this page's presence
+ends after its socket was replaced or its presence expired, once per room and
+outcome: `{ roomRef, status, error }`. `restored`: the page is in the room again.
+`retrying`: a failure that may pass, tried again with a bounded backoff. `failed`:
+a failure that asking again at once would not change, such as a refused presence
+write. It is tried again when the socket is next replaced and, with
+a `groupPresence` policy, after the same backoff on this one; join the room to try
+sooner.
+`ended`: the room no longer lists this member, or is gone, and the page does not
+return to it. `error` is set for `retrying` and `failed`. Each room costs about
+four to nine requests, so at the default 300 state requests a minute a page in
+about 50 rooms meets `429` and finishes through the retries.
+
 `rooms.onEvent(listener, options?)` subscribes to group state-sync events received over WS.
 
 `rooms.listEvents(input)` lists persisted group events.
@@ -851,6 +864,12 @@ state: `isDirector` says the appointment names the local session, and `isFresh`
 says the appointed session is active with a fresh heartbeat; check both before
 running authoritative work. `director.createRelay(...)` builds the
 intent/output/snapshot relay around that appointment.
+
+A relay runs until the app stops it, another session logs in on the page, or the
+page leaves all its rooms: by `rallar.disconnect()`, by another page taking the
+session over, or by being hidden, frozen or left. A network outage that outlasts
+the page's server clock stops neither the rooms nor the relay (D1177). Its timers
+send nothing while the page has no connection, and go on over the next one.
 
 The relay addresses the director by role (D167): its `sendIntent(...)` and
 `requestSync(...)` send on the room channel with `ack: 'group-leader'` over
@@ -1537,15 +1556,23 @@ unsubscribes, the held subscriptions renew on the owner's own timer at the 20 s
 session heartbeat cadence and
 re-subscribe under the new connection generation whenever the socket reopens, a
 tab whose socket was replaced sends nothing, and session end releases them. On
-the same reopen the page restores the session's presence in its current room,
-the one it explicitly selected, under a fresh presence generation and the new
+the same reopen the page restores the session's presence in every room it
+entered and has not left, whichever call entered it (create, join, quick join,
+move or `acceptInvite`), each under a fresh presence generation and the new
 connection generation, so the reopened session is in the audience again.
 Presence commits before its summary, so the restore adopts the room only once a
 snapshot read floored at the write reply's revision lists the written
 generation, as entering a room does; a failure that may pass is retried on the
-same socket with a bounded backoff, and a room change waits for the restore's
-write. A room the page is still a member of but has not selected keeps the
-closed presence until the page enters it again. While the session holds a live
+same socket with a bounded backoff, and a room change waits for the restores
+in flight of the rooms it may leave or enter, not for any other room's. Each room
+is restored on its own, so one that fails holds up no other, and
+`rooms.onPresenceRestore(listener)` tells the app how each ended. The page does not
+return to a room it left, switched away from, was removed from or moved out of, nor
+to one that only another page, or an earlier load of this page, entered. The rooms
+outlast a connection whose server clock ran out during a network outage: the next connection, which the
+application or its next operation opens, restores them and makes the selected room
+current again. They do not outlast `rallar.disconnect()`, another page taking the
+session over, or this page being hidden, frozen or left. While the session holds a live
 socket, a presence connect that names a connection generation none of its live
 sockets holds is refused `403 stale-generation`, which ends that socket's
 restore; the next reopen starts a new one. Otherwise, a presence connect
@@ -2895,7 +2922,12 @@ the session's ledger. The refused send took no sequence: the track's next
 admitted send takes the one it would have. The refusal is retryable: offer
 the same send again once the track has refilled. A send that named no `seq`
 takes the next sequence then; a send that stated `seq` is sent again with the
-same `seq`. A send is charged once per message id, so a copy handed over to WS
+same `seq`. **Over WS, do not go on with a higher `seq` first**: the WS server
+waits for the skipped one, and without a receipt nothing sent after it on the
+track arrives and neither app is told
+([ALM Limits, Ordering](./rallar-alm-limits.md#ordering), D1241). A send that
+names only its `orderingKey` cannot leave such a hole. A send is charged once
+per message id, so a copy handed over to WS
 after its RTC admission, and the WS leg that follows an RTC leg refused at
 admission, spend nothing. Unordered sends, edge-ordered sends and controls are
 never charged. `readUsage().orderedTrackRate` states the figures. The figures
@@ -3011,7 +3043,7 @@ inbound diagnostics state every `entered`, `omitted`, `witnessed` and
 
 A reconnect is an exit and a re-entry: positions are kept per track and
 session, not per connection generation, and the reopened socket restores the
-session's presence in its current room (Subscriptions above), so a session that
+session's presence in the rooms it entered (Subscriptions above), so a session that
 missed sequences while its socket was down reads its next copy as `omitted`,
 never as loss. A recipient behind an RTC relay reports a gap to the relay, which
 forwards the recipient's own NACK toward the origin; the origin applies
@@ -3765,10 +3797,12 @@ snapshot's `group`.
 - `failedPendingUpdates()` returns recorded failures, each with
   `failedAtEpochMs`, `retryable` and `reason`: a local persist or send failure
   in `applyLocal` (recorded `retryable: true`, and the update stays pending), a
-  rejected durable append (the server's `retryable`), or an applied update
+  rejected durable append (`true` for `authorization-denied`, `rate-limited`
+  and `storage-failed`, and that update stays pending), or an applied update
   whose send the page refused as oversized (`retryable: false`, and the update
   stays pending).
-  Nothing removes an entry, and no later failure of the same update replaces
+  An entry leaves when the server accepts its update. Otherwise nothing removes
+  one, and no later failure of the same update replaces
   an entry listed `retryable: false`.
 - `dependencyBlockedUpdates()` returns updates waiting for missing parents or
   observed IDs.
@@ -3932,7 +3966,9 @@ requests no catch-up; state a strategy to sync. WS is the safest choice. RTC can
 accelerate active peers but does not replace the durable server append log. An
 update leaves `pendingUpdates()` only when a durable append response names it:
 `accepted` or `duplicate` clears it; `rejected` moves it to
-`failedPendingUpdates()` with the server's `reason` and `retryable` flag.
+`failedPendingUpdates()` with the server's `reason`, except
+`authorization-denied`, `rate-limited` and `storage-failed`: that update is
+listed there as retryable and stays pending, so the next `sync()` sends it again.
 An applied update whose send the page refused as oversized
 ([a refused update](#a-refused-update)) stays pending: the server never sees
 it, so no append response names it. `sync()` requests durable WS catch-up
