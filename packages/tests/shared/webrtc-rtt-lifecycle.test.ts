@@ -34,6 +34,7 @@ import { NO_RTC_TOPIC_SUBSCRIPTIONS } from './multicast/rtc-topic-subscription-r
 import { UNAVAILABLE_PUBLICATION_CRYPTO } from './signature/publication-crypto-fixtures.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from './ungated-test-peer-admission.ts';
 import { DeterministicRtcOfferIds } from './webrtc/deterministic-rtc-offer-ids.ts';
+import { createAgreeingRtcSendClocks } from './webrtc/rtc-send-clocks-fixture.ts';
 
 interface StreamingEndpoint {
     readonly streamer: WebRtcRxStreamerService;
@@ -240,7 +241,12 @@ function createStreamingPeer(sessionId: string, peerSessionId: string): Streamin
         isPolite: false,
         connectionGeneration: 1
     }, new DeterministicRtcOfferIds());
-    const channel = new QRtcDataChannel(connection, { faultPort: createPassThroughTransportFaultPort(), peerId: peerSessionId, dataChannelName: 'rtc-test' });
+    const channel = new QRtcDataChannel(connection, {
+        faultPort: createPassThroughTransportFaultPort(),
+        clocks: createAgreeingRtcSendClocks(),
+        peerId: peerSessionId,
+        dataChannelName: 'rtc-test'
+    });
     const wire = new LoopbackDataChannel();
     vi.spyOn(connection, 'createDataChannel').mockReturnValue(wire);
     const peer: WebRtcConnectionService.Peer = {
@@ -271,6 +277,7 @@ function createStreamingEndpoint(
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         nowEpochMs: () => Date.now(),
         timers: createDefaultTimers(),
+        readServerExpiryEpochMs: () => Date.now(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });

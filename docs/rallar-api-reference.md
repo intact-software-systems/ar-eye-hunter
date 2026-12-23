@@ -1127,6 +1127,13 @@ track no receipt unless the send states `ack` (or `qos.ack`); without one,
 `qos: { durability: { algo: 'local-outbox' } }`, or to a checkpointed memory
 send with `qos: { durability: { algo: 'local-checkpoint' } }`.
 
+A message's deadline (`ttlMs`, or the default lifetime) is a time on the server's
+clock, which the page keeps by its own calibration, so a device whose clock is
+wrong neither shortens nor prolongs it. It is judged by the latest time it can be
+on the server, so a send loses the uncertainty of that calibration from its
+lifetime. Without a calibrated server time, an RTC send that has a deadline is
+refused, not called expired (D1166).
+
 A room send's `contextId` is its room id, which is also its default. The
 browser refuses a room send whose `contextId` names anything else at the call,
 on every strategy and on both lanes: `send()` throws one `$.contextId` issue,
@@ -2597,8 +2604,11 @@ the time the stream's release timers ran late, plus the page's own sorting work
 at the decision, as long as the connect's clock keeps pace with the page's own
 from the turn's decision on. A refresh that steps the connect's clock forward
 meanwhile adds that step; a step back never does. An application that must not
-act on a message past its deadline compares
-`message.raw.constraints.expiresAtMs` with its own clock in its listener.
+act on a message past its deadline calls
+`rallar.compareDeadline(message.raw.constraints.expiresAtMs)` in its listener and
+acts only on `before`. The deadline is a time on the server's clock, so
+`Date.now()` gives a wrong answer on a device whose clock is wrong (D1166);
+`unavailable` means the page holds no server time to compare with.
 
 What remains. Run time and waits are measured on the page's own clock, so page
 work that runs while a stream's listener is awaiting, or between two of its

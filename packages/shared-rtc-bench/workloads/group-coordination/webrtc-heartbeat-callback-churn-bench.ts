@@ -75,6 +75,7 @@ export function runWebRtcHeartbeatCallbackChurn(
         }, { createOfferId: () => crypto.randomUUID() });
         return new QRtcDataChannel(peer, {
             faultPort: createPassThroughTransportFaultPort(),
+            clocks: { readServerExpiryEpochMs: () => Date.now(), readDeviceEpochMs: () => Date.now() },
             peerId: peerSessionId,
             dataChannelName: 'realtime'
         });
