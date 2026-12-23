@@ -4,12 +4,12 @@ import {
     type RefObject
 } from 'react';
 
-import { rallar } from '@shared-web/browser/rallar.ts';
-
 import { ArenaCanvasRuntime } from './scene/arena-canvas-runtime.ts';
-import type { BabylonArenaProps } from './scene/arena-scene-contracts.ts';
+import type { ArenaSceneClock, BabylonArenaProps } from './scene/arena-scene-contracts.ts';
 import { ArenaSceneControls, useArenaSceneControls } from './scene/arena-scene-controls.tsx';
 import type { ArenaSceneRuntime } from './scene/arena-scene-runtime.ts';
+
+interface ArenaCanvasProps extends BabylonArenaProps, Pick<ArenaSceneClock, 'compareDeadline'> {}
 
 interface ArenaCanvasView {
     readonly canvasRef: RefObject<HTMLCanvasElement | null>;
@@ -17,7 +17,7 @@ interface ArenaCanvasView {
     readonly controls: ReturnType<typeof useArenaSceneControls>;
 }
 
-export function BabylonArena(props: BabylonArenaProps) {
+export function BabylonArena(props: ArenaCanvasProps) {
     const { canvasRef, runtimeRef, controls } = useArenaCanvasRuntime(props);
     return (
         <div className="arena-shell" data-room-ready={props.roomReady ? 'true' : 'false'}>
@@ -50,7 +50,7 @@ export function BabylonArena(props: BabylonArenaProps) {
     );
 }
 
-function useArenaCanvasRuntime(props: BabylonArenaProps): ArenaCanvasView {
+function useArenaCanvasRuntime(props: ArenaCanvasProps): ArenaCanvasView {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const runtimeRef = useRef<ArenaSceneRuntime | undefined>(undefined);
     const propsRef = useRef(props);
@@ -80,7 +80,7 @@ function useArenaCanvasRuntime(props: BabylonArenaProps): ArenaCanvasView {
             clock: {
                 nowEpochMs: Date.now,
                 nowMonotonicMs: () => performance.now(),
-                compareDeadline: (deadlineEpochMs) => rallar.compareDeadline(deadlineEpochMs)
+                compareDeadline: (deadlineEpochMs) => propsRef.current.compareDeadline(deadlineEpochMs)
             }
         });
     }, [props.localColor, props.localSessionId, props.localUsername, props.roomId, props.spectating]);
