@@ -42,6 +42,7 @@ import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 
 import '../../../packages/tests/setup-browser-indexeddb.ts';
 import { createGroupSnapshotFixture } from '../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
+import { compareTestDeadline } from '../../../packages/tests/shared-web/compare-test-deadline.ts';
 import { createManualTimers } from '../../../packages/tests/shared/resilience/manual-timers.ts';
 import type { RelicCommandRequest } from '../src/game/api.ts';
 import { RelicHuntersRuntime } from '../src/game/relic-hunters-runtime.ts';
@@ -80,6 +81,14 @@ export class RelicRuntimeBackend implements RelicHuntersRuntime.Dependencies {
         return this.participationLock.admit(run);
     }
     public readonly timers = createManualTimers(1_000);
+    /** Time on the server; a test with another clock than `timers` sets its own. */
+    public nowEpochMs: () => number = () => this.timers.nowMs();
+    public holdsServerTime = true;
+    public readonly serverClock: RelicHuntersRuntime.Dependencies['serverClock'] = {
+        deadlineAfter: (durationMs) => this.holdsServerTime ? this.nowEpochMs() + durationMs : undefined,
+        compareDeadline: (deadlineEpochMs) =>
+            this.holdsServerTime ? compareTestDeadline(() => this.nowEpochMs())(deadlineEpochMs) : 'unavailable'
+    };
     public session: AuthSession | undefined = {
         clientId: 'client-1',
         accessToken: 'token-1',

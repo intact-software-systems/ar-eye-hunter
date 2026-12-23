@@ -6,8 +6,8 @@ import type {
 import { useCallback } from 'react';
 
 import { rallar, type RallarDirectorStatus } from '@shared-web/browser/rallar.ts';
+import { readRallarGameRoomParticipants } from '@shared-web/game/match/rallar-game-participation.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
-import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 
 import {
     GAME_PROTOCOL,
@@ -169,9 +169,11 @@ async function sendArenaRematchCommand(input: ArenaWorldActionsInput, draft: Are
     if (!rematch) {
         throw new Error('The completed match cannot prepare another game. Return to the arena and try again.');
     }
-    const participant = readRallarGameParticipants(rallar.rooms.state().currentRoom, input.nowMs()).find((entry) =>
-        entry.sessionId === session.sessionId
-    );
+    const participants = readRallarGameRoomParticipants(rallar.rooms.state().currentRoom, rallar);
+    if (!participants) {
+        throw new Error('Reconnect to the arena, then try Play again.');
+    }
+    const participant = participants.find((entry) => entry.sessionId === session.sessionId);
     if (!participant) {
         throw new Error('Your room presence is not current. Refresh the arena, then try Play again.');
     }

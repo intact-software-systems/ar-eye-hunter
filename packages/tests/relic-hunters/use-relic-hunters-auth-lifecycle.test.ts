@@ -72,6 +72,8 @@ const authListeners = new Set<(state: RallarAuthState) => void | Promise<void>>(
 const mockRallar = vi.hoisted(() => ({
     data: { open: vi.fn<RallarDataFacade['open']>() },
     serverPeerId: () => 'default-qbox-server',
+    deadlineAfter: (durationMs: number) => Date.now() + durationMs,
+    compareDeadline: (deadlineEpochMs: number) => Date.now() >= deadlineEpochMs ? 'at-or-after' as const : 'before' as const,
     auth: {
         restore: vi.fn(),
         onChange: vi.fn(),

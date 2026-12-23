@@ -93,7 +93,7 @@ export function runFrame(input: ArenaSceneStepInput): void {
     }
     input.onLocalPlayerChange({ vitals: runtime.localPlayer.vitals, loadout: runtime.localPlayer.loadout });
     if (
-        input.networkEnabled && runtime.simulation.canPublish(now) &&
+        input.networkEnabled && runtime.simulation.canPublish() &&
         runtime.lastSnapshotRevision !== runtime.arenaState.revision
     ) {
         const snapshot = toArenaSnapshot(runtime.arenaState, input.roomId, now);
@@ -285,7 +285,7 @@ export function fireLocalShot(input: ArenaLocalShotInput): void {
         }
     );
 
-    if (runtime.simulation.canPublish(now)) {
+    if (runtime.simulation.canPublish()) {
         const snapshot = toArenaSnapshot(runtime.arenaState, roomId, now);
         runtime.simulation.publishSnapshot(snapshot, input.onArenaSnapshot);
     }

@@ -13,7 +13,7 @@ import type {
     RallarGameMatchConfig,
     RallarGameTypeIds
 } from '../match/rallar-game-match-contracts.ts';
-import { readRallarGameSessionRole } from '../match/rallar-game-participation.ts';
+import { isRallarGamePlayer, readRallarGameTargetParticipation } from '../match/rallar-game-participation.ts';
 import {
     RALLAR_GAME_NO_DIRECTOR_SEND_RESULT,
     RALLAR_GAME_STOPPED_SEND_RESULT
@@ -191,18 +191,16 @@ export class RallarGameDirectorRelayRuntime<TInput, TIntent, TSnapshot, TEvent, 
         const sessionId = config.rallar.session()?.sessionId;
         const state = config.rallar.rooms.state();
         const roomRef = config.roomRef ?? state.currentRoomRef;
-        const role = readRallarGameSessionRole(state, sessionId, config);
-        if (this.input.isStopped() || !roomRef || role === undefined || role === 'spectator') {
+        const isPlayer = () => isRallarGamePlayer(readRallarGameTargetParticipation(config.rallar, sessionId, config));
+        if (this.input.isStopped() || !roomRef || !isPlayer()) {
             return undefined;
         }
         const snapshot = await config.readSnapshot?.();
         const currentState = config.rallar.rooms.state();
         const currentRoomRef = config.roomRef ?? currentState.currentRoomRef;
-        const currentRole = readRallarGameSessionRole(currentState, sessionId, config);
         if (
             snapshot === undefined || this.input.isStopped() || config.rallar.session()?.sessionId !== sessionId ||
-            !currentRoomRef || !isSameGroupRef(roomRef, currentRoomRef) || currentRole === undefined ||
-            currentRole === 'spectator'
+            !currentRoomRef || !isSameGroupRef(roomRef, currentRoomRef) || !isPlayer()
         ) {
             return undefined;
         }

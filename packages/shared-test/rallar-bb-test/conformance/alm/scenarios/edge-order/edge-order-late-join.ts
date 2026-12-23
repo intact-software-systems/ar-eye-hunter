@@ -1,6 +1,5 @@
 import type { RallarBlackBoxTestCommand } from '../../../../rallar-black-box-test-contracts.ts';
 
-import { NON_EXPIRING_TTL_MS } from '../../alm-conformance-budgets.ts';
 import { ALM_CONFORMANCE_CARRIERS } from '../../alm-conformance-carriers.ts';
 import { toHeldMessageFaultCommands, toHeldSendCommands } from '../../alm-conformance-fault-commands.ts';
 import { toCancelCommand, toResultAssertion } from '../../alm-conformance-message-commands.ts';
@@ -10,7 +9,6 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
-import { computeAlmCellResettleBudgetMs } from '../../cell/to-alm-cell-resettled-rest.ts';
 import {
     toAlmReloadCheckpoint,
     toReloadCommand,
@@ -26,8 +24,9 @@ import {
 } from './edge-order-commands.ts';
 import { EDGE_ORDER_STREAM_SENDS } from './edge-order-stream.ts';
 
-/** The first run's last send, which stays open while the second run is sent. */
+/** The send that never leaves its page and stays open while the second run is sent. */
 const OPEN_SEND = 4;
+const FIRST_RUN_SENDS = toSequences(1, OPEN_SEND - 1);
 const SECOND_RUN_SENDS = toSequences(OPEN_SEND + 1, EDGE_ORDER_STREAM_SENDS);
 /**
  * The reload re-plans the room and the new document holds a fresh snapshot of it, which a re-plan the stream's sender
@@ -46,18 +45,17 @@ const RELOAD_RESETTLE: AlmCellResettle = {
  * reloading the `sender` role's page, so here the roles' names are the reload pair's: `receiver` sends the stream and
  * `sender` is the page that joins late.
  *
- * The stream's sender sends 1 to 3, each acknowledged by the joining page's first document, then 4, which a native
- * hold keeps on the page. That document reloads, and the new one reconnects on the session the old one kept: its
- * received ledger and its edge order start empty. Only once it is connected does the stream's sender send 5 to 8. The
- * stamp of 5 says 4 can still arrive, so the new document holds 5 for its 500 ms entry window, then records 5 to 8 in
- * send order, nothing twice and nothing of 1 to 4, and states no gap. The stream's sender then cancels 4, which never
- * left its page.
+ * The stream's sender sends 1 to 3, each acknowledged by the joining page's first document. That document reloads, and
+ * the new one reconnects on the session the old one kept: its received ledger and its edge order start empty. Only once
+ * it is connected does the stream's sender send 4, which a native hold keeps on the page, then 5 to 8. The stamp of 5
+ * says 4 can still arrive, so the new document holds 5 for its 500 ms entry window, then records 5 to 8 in send order,
+ * nothing twice and nothing of 1 to 4, and states no gap. The stream's sender then cancels 4, which never left its page.
  *
- * In the lane every page applies the room's head after the reconnect before send 5. Send 4 must still be able to
- * arrive when 5 leaves, so it lives the browser's default lifetime and the reload's re-settle budget, the longest that
- * holds the stream's sender, which arrives last (`computeAlmCellResettleBudgetMs`). The cell cancels 4 rather than
- * waiting its lifetime out, so the longer lifetime costs no time and no role's recipe runs longer for it. It holds
- * whether or not the cell re-settles, so the cell's authored commands are the same either way.
+ * Send 4 is receipted, since 5's stamp calls only a retried send open, and it leaves after the reload, not before it. A
+ * receipt charges nothing for a held send while its recipient stays placed; but one whose 2 s deadline passes while the
+ * recipient is away is charged a retry, and ends `failed` once its three are spent (`docs/rallar-alm-limits.md`,
+ * "Receipts"). Sent before the reload, 4 would read `cancelled` only where the runner reached the cancel sooner. The
+ * joining page cannot tell the two apart: 4 never reaches it, and 5's stamp is the same.
  *
  * The joining page is a new document of the session that heard the first run, not another session or agent: a cell
  * with a third page would need that page to leave and rejoin the room around the first run, and an edge-ordered cell
@@ -96,24 +94,18 @@ function toJoiningPageCommands(joiner: AlmConformanceStepInput): readonly Rallar
 }
 
 /**
- * The first run goes out while the joining page's first document is connected, the second only once its reload has
- * reconnected. The hold arms after 1 to 3 are acknowledged, so it meets send 4 alone.
+ * The first run goes out while the joining page's first document is connected, the open send and the second run only
+ * once its reload has reconnected. The hold arms after 1 to 3 are acknowledged, so it meets send 4 alone.
  */
 function toStreamSenderCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const open = { ...sender, index: OPEN_SEND };
-    const acknowledgedFirstRun = toSequences(1, OPEN_SEND - 1);
     return [
         toReloadPhaseHealthCommand(sender, 'health-before'),
-        ...acknowledgedFirstRun.flatMap((seq) => toEdgeOrderSendCommands(sender, seq)),
-        ...acknowledgedFirstRun.flatMap((seq) => toSettledStateCommands({ ...sender, index: seq }, 'acknowledged')),
-        ...toHeldSendCommands(
-            open,
-            toEdgeOrderSendCommands(sender, OPEN_SEND, {
-                ttlMs: NON_EXPIRING_TTL_MS + computeAlmCellResettleBudgetMs(sender, RELOAD_RESETTLE)
-            })
-        ),
+        ...FIRST_RUN_SENDS.flatMap((seq) => toEdgeOrderSendCommands(sender, seq)),
+        ...FIRST_RUN_SENDS.flatMap((seq) => toSettledStateCommands({ ...sender, index: seq }, 'acknowledged')),
         toReloadPhaseHealthCommand(sender, 'health-first-run-sent'),
         toReloadPhaseHealthCommand(sender, 'health-during-reload'),
+        ...toHeldSendCommands(open, toEdgeOrderSendCommands(sender, OPEN_SEND)),
         ...SECOND_RUN_SENDS.flatMap((seq) => toEdgeOrderSendCommands(sender, seq)),
         ...SECOND_RUN_SENDS.flatMap((seq) => toSettledStateCommands({ ...sender, index: seq }, 'acknowledged')),
         toCancelCommand(open),

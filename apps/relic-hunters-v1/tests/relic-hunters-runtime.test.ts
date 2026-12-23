@@ -11,7 +11,9 @@ import {
     createRelicGame,
     RELIC_PROTOCOL_VERSION,
     toPublicRelicSnapshot,
+    type RelicCommand,
     type RelicHunterEvent,
+    type RelicPlannedRound,
     type RelicPublicSnapshot
 } from '@relic-hunters/mod.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
@@ -198,7 +200,7 @@ describe('RelicHuntersRuntime', () => {
 
     it('does not send a command after its pending notification stops the runtime', async () => {
         const backend = new RelicRuntimeBackend();
-        backend.wsDelivery = { state: 'acknowledged', reason: undefined };
+        backend.wsDelivery = { state: 'acknowledged', reason: undefined, unanswered: false };
         const runtime = createRuntime(backend);
         await runtime.start();
         runtime.subscribe(() => {
@@ -290,6 +292,57 @@ describe('RelicHuntersRuntime', () => {
         expect(runtime.getState().error).toBeUndefined();
     });
 
+    it.each(['the refusal before the snapshot', 'the snapshot before the refusal'])(
+        'shows why a plan of an ended round was refused throughout the next round: %s',
+        async (order) => {
+            const backend = new RelicRuntimeBackend();
+            const runtime = createRuntime(backend);
+            await runtime.start();
+            const roundOne = { ...relicSnapshot('room-1', 20), phase: 'planning' as const, round: 1 };
+            const roundTwo = { ...roundOne, updatedAtEpochMs: 21, round: 2 };
+            const refusal = { ...refusedPlan(), text: 'That plan was for round 1. The expedition is in round 2 now.' };
+            backend.deliverSnapshot(roundOne);
+            const deliveries = [() => backend.deliverHunterEvent(refusal), () => backend.deliverSnapshot(roundTwo)];
+            for (const deliver of order.startsWith('the refusal') ? deliveries : deliveries.reverse()) {
+                deliver();
+            }
+            expect(runtime.getState()).toMatchObject({ error: refusal.text, snapshot: { round: 2 } });
+            backend.deliverSnapshot({ ...roundTwo, updatedAtEpochMs: 22, submittedPlayerIds: ['bob-session'] });
+            expect(runtime.getState().error).toBe(refusal.text);
+
+            backend.deliverSnapshot({ ...roundTwo, updatedAtEpochMs: 23, phase: 'review' });
+            expect(runtime.getState().error).toBeUndefined();
+        }
+    );
+
+    it('shows why a plan was refused when the snapshot that follows is of a new expedition', async () => {
+        const backend = new RelicRuntimeBackend();
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        const planned = { ...relicSnapshot('room-1', 20), phase: 'planning' as const, round: 1 };
+        backend.deliverSnapshot(planned);
+        backend.deliverHunterEvent(refusedPlan());
+        backend.deliverSnapshot({ ...planned, createdAtEpochMs: 21, updatedAtEpochMs: 21 });
+        expect(runtime.getState()).toMatchObject({ error: refusedPlan().text, snapshot: { createdAtEpochMs: 21 } });
+    });
+
+    it.each(
+        [
+            ['the finale ends the expedition in a later round', 'submit-action', { phase: 'finished', round: 2 }],
+            ['the round it was planned in is revealed', 'submit-action', { phase: 'review' }],
+            ['the next round starts after another command', 'force-resolve-round', { round: 2 }]
+        ] as const
+    )('clears a refusal once %s', async (_case, command, next) => {
+        const backend = new RelicRuntimeBackend();
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        const planned = { ...relicSnapshot('room-1', 20), phase: 'planning' as const, round: 1 };
+        backend.deliverSnapshot(planned);
+        backend.deliverHunterEvent({ ...refusedPlan(), command });
+        backend.deliverSnapshot({ ...planned, updatedAtEpochMs: 21, ...next });
+        expect(runtime.getState().error).toBeUndefined();
+    });
+
     it('shows a rematch refusal while results remain and ignores it after the next expedition starts', async () => {
         const backend = new RelicRuntimeBackend();
         const runtime = createRuntime(backend);
@@ -337,10 +390,53 @@ describe('RelicHuntersRuntime', () => {
         backend.sendWsCommand = async () => {
             throw new Error('Connection unavailable');
         };
-        await runtime.getState().submitAction({ kind: 'search' });
+        await runtime.getState().submitAction({ kind: 'search' }, ROUND_ONE);
         expect(runtime.getState().error).toBe('Connection unavailable');
         backend.deliverSnapshot({ ...relicSnapshot('room-1', 21), phase: 'finished' });
         expect(runtime.getState().error).toBe('Connection unavailable');
+    });
+
+    it('keeps the game and round a plan was made in while its delivery waits and moves to REST', async () => {
+        const backend = new RelicRuntimeBackend();
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        backend.deliverSnapshot({ ...relicSnapshot('room-1', 21), phase: 'planning', round: 1 });
+        const wsAttempt = Promise.withResolvers<undefined>();
+        const attempted: RelicCommand[] = [];
+        backend.sendWsCommand = async (_roomId, command) => {
+            attempted.push(command);
+            return await wsAttempt.promise;
+        };
+
+        const sending = runtime.getState().submitAction({ kind: 'search' }, ROUND_ONE);
+        backend.deliverSnapshot({ ...relicSnapshot('room-1', 22), phase: 'planning', round: 2 });
+        expect(runtime.getState().snapshot).toMatchObject({ createdAtEpochMs: 22, round: 2 });
+        wsAttempt.resolve(undefined);
+        await sending;
+
+        expect(attempted).toMatchObject([{ kind: 'submit-action', ...ROUND_ONE }]);
+        expect(backend.commands).toMatchObject([{ transport: 'rest', command: { kind: 'submit-action', ...ROUND_ONE } }]);
+    });
+
+    it('shows a plan refused by the rules as the server\'s answer, not as a lost connection, and sends it once', async () => {
+        const backend = new RelicRuntimeBackend();
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        backend.deliverSnapshot({ ...relicSnapshot('room-1', 21), phase: 'planning', round: 2 });
+        const text = 'That plan was for round 1. The expedition is in round 2 now.';
+        backend.sendWsCommand = async () => undefined;
+        let sends = 0;
+        backend.sendRestCommand = async () => {
+            sends += 1;
+            throw new RelicCommandRefusedError('rule-refused', text);
+        };
+
+        await runtime.getState().submitAction({ kind: 'search' }, ROUND_ONE);
+        expect(runtime.getState().error).toBe(text);
+        expect(runtime.getState().diagnostics.phase).toBe('ready');
+        expect(runtime.getState().diagnostics.commandInFlight).toBeUndefined();
+        await backend.timers.advance(30_000);
+        expect(sends).toBe(1);
     });
 
     it('timestamps hydration, commands, and resets using its injected clock', async () => {
@@ -870,7 +966,7 @@ describe('RelicHuntersRuntime', () => {
 
     it('binds Play again commands to the displayed completed expedition and settings', async () => {
         const backend = new RelicRuntimeBackend();
-        backend.wsDelivery = { state: 'acknowledged', reason: undefined };
+        backend.wsDelivery = { state: 'acknowledged', reason: undefined, unanswered: false };
         const runtime = createRuntime(backend);
         await runtime.start();
         const finished = { ...relicSnapshot('room-1', 21), phase: 'finished' as const };
@@ -896,7 +992,7 @@ describe('RelicHuntersRuntime', () => {
 
     it('sends gameplay over WS and records the receipt without a second REST attempt', async () => {
         const backend = new RelicRuntimeBackend();
-        backend.wsDelivery = { state: 'acknowledged', reason: undefined };
+        backend.wsDelivery = { state: 'acknowledged', reason: undefined, unanswered: false };
         const runtime = createRuntime(backend);
         await runtime.start();
         await runtime.getState().startExpedition();
@@ -995,7 +1091,7 @@ describe('RelicHuntersRuntime', () => {
 
     it('waits for durable admission before allowing departure, even with a WebSocket server', async () => {
         const backend = new RelicRuntimeBackend();
-        backend.wsDelivery = { state: 'acknowledged', reason: undefined };
+        backend.wsDelivery = { state: 'acknowledged', reason: undefined, unanswered: false };
         const admitted = Promise.withResolvers<RelicPublicSnapshot>();
         const requests: string[] = [];
         backend.sendRestCommand = async ({ command }) => {
@@ -1053,7 +1149,7 @@ describe('RelicHuntersRuntime', () => {
         const requests: string[] = [];
         backend.sendRestCommand = async ({ command }) => {
             requests.push(command.kind);
-            throw new RelicCommandRefusedError('The expedition is full');
+            throw new RelicCommandRefusedError('rule-refused', 'The expedition is full');
         };
         await runtime.getState().joinExpedition();
         await runtime.getState().leaveRoom();
@@ -1191,7 +1287,7 @@ describe('RelicHuntersRuntime', () => {
 
     it('keeps room membership until withdrawal commits even when WebSocket delivery is available', async () => {
         const backend = new RelicRuntimeBackend();
-        backend.wsDelivery = { state: 'acknowledged', reason: undefined };
+        backend.wsDelivery = { state: 'acknowledged', reason: undefined, unanswered: false };
         const runtime = createRuntime(backend);
         await runtime.start();
         const game = requireRelicCommandApplied(applyRelicCommand(createRelicGame('room-1', 'room-1', 1), {
@@ -1281,7 +1377,7 @@ describe('RelicHuntersRuntime', () => {
 
     it('does not resend a rejected WS command through REST', async () => {
         const backend = new RelicRuntimeBackend();
-        backend.wsDelivery = { state: 'failed', reason: 'denied' };
+        backend.wsDelivery = { state: 'failed', reason: 'denied', unanswered: false };
         const runtime = createRuntime(backend);
         await runtime.start();
         await runtime.getState().startExpedition();
@@ -1384,7 +1480,9 @@ function directoryEntry(groupId: string): GroupDirectoryEntry {
     };
 }
 
-function refusedPlan(): RelicHunterEvent {
+const ROUND_ONE: RelicPlannedRound = { plannedGameId: 'room-1:20', round: 1 };
+
+function refusedPlan(): Extract<RelicHunterEvent, { readonly kind: 'command-refused'; }> {
     return {
         protocolVersion: RELIC_PROTOCOL_VERSION,
         gameId: 'room-1',

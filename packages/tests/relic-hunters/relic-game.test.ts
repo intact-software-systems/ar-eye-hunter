@@ -10,6 +10,7 @@ import {
     isRelicSnapshot,
     RELIC_PROTOCOL_VERSION,
     toPublicRelicSnapshot,
+    toRelicPlannedRound,
     type RelicCommand,
     type RelicGameState,
     type RelicPublicSnapshot
@@ -31,7 +32,7 @@ describe('Relic Hunters game rules', () => {
 
         const afterAlice = requireRelicCommandApplied(applyRelicCommand(
             state,
-            submit('Alice', { kind: 'search' }),
+            submit(state, 'Alice', { kind: 'search' }),
             { presentPlayerIds: ['alice'], senderId: 'alice', now: 5 }
         ));
         const snapshot = toPublicRelicSnapshot(afterAlice.state);
@@ -48,12 +49,12 @@ describe('Relic Hunters game rules', () => {
         state = requireRelicCommandApplied(applyRelicCommand(state, start('Alice'), { presentPlayerIds: ['alice'], senderId: 'alice', now: 4 })).state;
         state = requireRelicCommandApplied(applyRelicCommand(
             state,
-            submit('Alice', { kind: 'search' }),
+            submit(state, 'Alice', { kind: 'search' }),
             { presentPlayerIds: ['alice'], senderId: 'alice', now: 5 }
         )).state;
         const result = requireRelicCommandApplied(applyRelicCommand(
             state,
-            submit('Bob', { kind: 'move', targetRoomId: 'hallway' }),
+            submit(state, 'Bob', { kind: 'move', targetRoomId: 'hallway' }),
             { presentPlayerIds: ['bob'], senderId: 'bob', now: 6 }
         ));
 
@@ -76,7 +77,7 @@ describe('Relic Hunters game rules', () => {
         state = requireRelicCommandApplied(applyRelicCommand(state, start('Alice'), { presentPlayerIds: ['alice'], senderId: 'alice', now: 4 })).state;
         state = requireRelicCommandApplied(applyRelicCommand(
             state,
-            submit('Alice', { kind: 'move', targetRoomId: 'hallway' }),
+            submit(state, 'Alice', { kind: 'move', targetRoomId: 'hallway' }),
             { presentPlayerIds: ['alice'], senderId: 'alice', now: 5 }
         )).state;
 
@@ -122,13 +123,13 @@ describe('Relic Hunters game rules', () => {
         state = requireRelicCommandApplied(applyRelicCommand(state, start('Alice'), { presentPlayerIds: ['alice'], senderId: 'alice', now: 4 })).state;
         state = requireRelicCommandApplied(applyRelicCommand(
             state,
-            submit('Alice', { kind: 'search' }),
+            submit(state, 'Alice', { kind: 'search' }),
             { presentPlayerIds: ['alice'], senderId: 'alice', now: 5 }
         )).state;
 
         const result = requireRelicCommandApplied(applyRelicCommand(
             state,
-            submit('Bob', { kind: 'move', targetRoomId: 'hallway' }),
+            submit(state, 'Bob', { kind: 'move', targetRoomId: 'hallway' }),
             { presentPlayerIds: ['bob'], senderId: 'bob', now: 6 }
         ));
         const cueByEventType = new Map(
@@ -154,7 +155,7 @@ describe('Relic Hunters game rules', () => {
             requireRelicCommandApplied(applyRelicCommand(state, pickup('Alice', 'visitor-badge'), { presentPlayerIds: ['alice'], senderId: 'alice', now: 4 }))
                 .state;
         const before = structuredClone(state);
-        const attempted = applyRelicCommand(state, submit('Alice', { kind: 'steal', targetPlayerId: 'alice' }), {
+        const attempted = applyRelicCommand(state, submit(state, 'Alice', { kind: 'steal', targetPlayerId: 'alice' }), {
             presentPlayerIds: ['alice'],
             senderId: 'alice',
             now: 5
@@ -219,7 +220,7 @@ describe('Relic Hunters game rules', () => {
         state = requireRelicCommandApplied(applyRelicCommand(state, start('Alice'), { presentPlayerIds: ['alice'], senderId: 'alice', now: 3 })).state;
         state = requireRelicCommandApplied(applyRelicCommand(
             state,
-            submit('Alice', { kind: 'move', targetRoomId: 'hallway' }),
+            submit(state, 'Alice', { kind: 'move', targetRoomId: 'hallway' }),
             { presentPlayerIds: ['alice'], senderId: 'alice', now: 4 }
         )).state;
 
@@ -236,12 +237,12 @@ describe('Relic Hunters game rules', () => {
         state = requireRelicCommandApplied(applyRelicCommand(state, start('Alice'), { presentPlayerIds: ['alice'], senderId: 'alice', now: 4 })).state;
         state = requireRelicCommandApplied(applyRelicCommand(
             state,
-            submit('Alice', { kind: 'search' }),
+            submit(state, 'Alice', { kind: 'search' }),
             { presentPlayerIds: ['alice'], senderId: 'alice', now: 5 }
         )).state;
         state = requireRelicCommandApplied(applyRelicCommand(
             state,
-            submit('Bob', { kind: 'move', targetRoomId: 'hallway' }),
+            submit(state, 'Bob', { kind: 'move', targetRoomId: 'hallway' }),
             { presentPlayerIds: ['bob'], senderId: 'bob', now: 6 }
         )).state;
 
@@ -263,18 +264,18 @@ describe('Relic Hunters game rules', () => {
         state = requireRelicCommandApplied(applyRelicCommand(state, start('Alice'), { presentPlayerIds: ['alice'], senderId: 'alice', now: 4 })).state;
         state = requireRelicCommandApplied(applyRelicCommand(
             state,
-            submit('Alice', { kind: 'move', targetRoomId: 'storage' }),
+            submit(state, 'Alice', { kind: 'move', targetRoomId: 'storage' }),
             { presentPlayerIds: ['alice'], senderId: 'alice', now: 5 }
         )).state;
         state = requireRelicCommandApplied(applyRelicCommand(
             state,
-            submit('Alice', { kind: 'move', targetRoomId: 'hallway' }),
+            submit(state, 'Alice', { kind: 'move', targetRoomId: 'hallway' }),
             { presentPlayerIds: ['alice'], senderId: 'alice', now: 6 }
         )).state;
 
         const result = requireRelicCommandApplied(applyRelicCommand(
             state,
-            submit('Bob', { kind: 'search' }),
+            submit(state, 'Bob', { kind: 'search' }),
             { presentPlayerIds: ['bob'], senderId: 'bob', now: 7 }
         ));
 
@@ -313,7 +314,7 @@ describe('Relic Hunters game rules', () => {
         expect(
             applyRelicCommand(
                 state,
-                submit('Alice', { kind: 'move', targetRoomId: 'exit' }),
+                submit(state, 'Alice', { kind: 'move', targetRoomId: 'exit' }),
                 { presentPlayerIds: ['alice'], senderId: 'alice', now: 4 }
             ).left?.message
         ).toBe('Move target is not adjacent.');
@@ -331,7 +332,7 @@ describe('Relic Hunters game rules', () => {
 
         state = requireRelicCommandApplied(applyRelicCommand(
             state,
-            submit('Alice', { kind: 'search' }),
+            submit(state, 'Alice', { kind: 'search' }),
             { presentPlayerIds: ['alice'], senderId: 'alice', now: 4 }
         )).state;
 
@@ -422,6 +423,10 @@ describe('Relic Hunters game rules', () => {
         { label: 'no roundTimeLimitMs', override: { roundTimeLimitMs: undefined } },
         { label: 'a numeric adminPlayerId', override: { adminPlayerId: 1 } },
         { label: 'a text roundStartedAtEpochMs', override: { roundStartedAtEpochMs: 'soon' } },
+        ...['createdAtEpochMs', 'updatedAtEpochMs', 'roundStartedAtEpochMs', 'roundTimeLimitMs'].flatMap((field) =>
+            [1_000.5, -1, Number.MAX_SAFE_INTEGER + 1].map((value) => ({ label: `${field} ${value}`, override: { [field]: value } }))
+        ),
+        { label: 'a round that ends past the last safe time', override: { roundStartedAtEpochMs: Number.MAX_SAFE_INTEGER } },
         { label: 'a null map entry', override: { map: [null] } },
         { label: 'a null relic', override: { relics: [null] } },
         { label: 'a null room investigation', override: { roomInvestigations: [null] } },
@@ -446,10 +451,10 @@ describe('Relic Hunters game rules', () => {
     });
 
     it('accepts a command', () => {
-        expect(isRelicCommand(submit('Alice', { kind: 'search' }))).toBe(true);
+        expect(isRelicCommand(submit(createRelicGame('room-1', 'room-1', 1), 'Alice', { kind: 'search' }))).toBe(true);
     });
 
-    const searchCommand = submit('Alice', { kind: 'search' });
+    const searchCommand = submit(createRelicGame('room-1', 'room-1', 1), 'Alice', { kind: 'search' });
 
     it.each([
         { label: 'null', candidate: () => null },
@@ -663,6 +668,7 @@ function start(username: string): RelicCommand {
 }
 
 function submit(
+    state: RelicGameState,
     username: string,
     action: Extract<RelicCommand, { kind: 'submit-action'; }>['action']
 ): RelicCommand {
@@ -671,6 +677,7 @@ function submit(
         kind: 'submit-action',
         gameId: 'room-1',
         username,
+        ...toRelicPlannedRound(state),
         action
     };
 }
@@ -710,7 +717,7 @@ function submitAndContinue(
 ): RelicGameState {
     const submitted = requireRelicCommandApplied(applyRelicCommand(
         state,
-        submit('Alice', action),
+        submit(state, 'Alice', action),
         { presentPlayerIds: ['alice'], senderId: 'alice', now: now }
     )).state;
 

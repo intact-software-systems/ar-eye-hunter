@@ -13,7 +13,7 @@ import {
     type AlmCellSettleStepInput
 } from './to-alm-cell-settle.ts';
 import { toAppliedHeadWaitCommands } from './to-applied-head-wait-commands.ts';
-import { toCellHistoryMarkedCommands } from './to-cell-history-marked-commands.ts';
+import { toCellHistoryMarkedCommands, type AlmWaitHistory } from './to-cell-history-marked-commands.ts';
 
 /** A settle role's step, with where its cell's body re-settles the room. */
 export interface AlmCellResettleStepInput extends AlmCellSettleStepInput {
@@ -40,12 +40,22 @@ export interface AlmCellResettledRest {
     readonly tail: readonly RallarBlackBoxTestCommand[];
 }
 
+/** One re-settle of a role, with what the role ran before it. */
+interface ResettleStagesInput {
+    readonly step: AlmCellResettleStepInput;
+    readonly resettle: AlmCellResettle;
+    /** The role's commands since its previous barrier. */
+    readonly beforeChanged: readonly RallarBlackBoxTestCommand[];
+    readonly headHistory: AlmWaitHistory;
+}
+
 /**
  * The role's rest split at each of its cell's re-settles (`AlmCellResettle`): its body up to the step the re-settle
  * names for it, then the re-settle's own commands between its barriers. The room's owner runs the formation poll after
- * a re-plan; every page reads the room's head and waits until it applied it, from its own cell's history. Every
- * command the re-settle adds is declared one of the settle, so a role's authored commands leave it out. The role that
- * departed with a re-settle's change runs none of it; a departed role the cell cannot leave out is a programmer error.
+ * a re-plan; every page reads the room's head and waits until it applied it, over the history `resolveHeadHistory`
+ * names. Every command the re-settle adds is declared one of the settle, so a role's authored commands leave it out.
+ * The role that departed with a re-settle's change runs none of it; a departed role the cell cannot leave out is a
+ * programmer error.
  * The settled body checks that the ids the re-settles add are the role's own (`toAlmCellSettledBody`).
  */
 export function toAlmCellResettledRest(
@@ -56,7 +66,13 @@ export function toAlmCellResettledRest(
     const split = step.resettles.reduce<{ stages: readonly AlmCellResettleStage[]; end: number; }>(
         (done, resettle) => {
             const end = done.end + computeArrivalOffset(step, resettle, rest.slice(done.end));
-            return { stages: [...done.stages, ...toResettleStages(step, resettle, rest.slice(done.end, end))], end };
+            const stages = toResettleStages({
+                step,
+                resettle,
+                beforeChanged: rest.slice(done.end, end),
+                headHistory: resolveHeadHistory(rest.slice(0, end))
+            });
+            return { stages: [...done.stages, ...stages], end };
         },
         { stages: [], end: 0 }
     );
@@ -77,7 +93,7 @@ export function computeAlmCellResettleBudgetMs(step: AlmConformanceStepInput, re
             RALLAR_BLACK_BOX_BARRIER_RESOLUTION_GRACE_MS
         : 0;
     return RALLAR_BLACK_BOX_BARRIER_RESOLUTION_GRACE_MS + settledMs +
-        computeCommandsTimeoutMs(toResettleHead(step, resettle), coveredBy) +
+        computeCommandsTimeoutMs(toResettleHead(step, resettle, 'cell'), coveredBy) +
         RALLAR_BLACK_BOX_BARRIER_RESOLUTION_GRACE_MS;
 }
 
@@ -143,10 +159,19 @@ function assertDepartedRoleLeavable(step: AlmCellResettleStepInput, resettle: Al
     }
 }
 
+/**
+ * A page the cell reloaded can apply the head while its reconnect still runs, before that command's first event opens
+ * the cell's mark, so its head wait reads the page's whole history: a new document's, with no earlier cell's event. The
+ * wait itself leaves out another room's event and a revision below the head. A page that kept its document opened the
+ * mark in its prologue, before any change of the body, so the head it must apply follows the mark; its history still
+ * holds earlier cells' events, which the mark leaves out.
+ */
+function resolveHeadHistory(ranSinceArmed: readonly RallarBlackBoxTestCommand[]): AlmWaitHistory {
+    return ranSinceArmed.some((command) => command.kind === 'agent.reload') ? 'page' : 'cell';
+}
+
 function toResettleStages(
-    step: AlmCellResettleStepInput,
-    resettle: AlmCellResettle,
-    beforeChanged: readonly RallarBlackBoxTestCommand[]
+    { step, resettle, beforeChanged, headHistory }: ResettleStagesInput
 ): readonly AlmCellResettleStage[] {
     if (resettle.departed === step.role) {
         return [];
@@ -164,7 +189,11 @@ function toResettleStages(
                 participants
             }]
             : []),
-        { commands: toMarked(toResettleHead(step, resettle)), phase: `${resettle.name}-applied`, participants }
+        {
+            commands: toMarked(toResettleHead(step, resettle, headHistory)),
+            phase: `${resettle.name}-applied`,
+            participants
+        }
     ];
 }
 
@@ -174,12 +203,13 @@ function toResettlePoll(owner: AlmConformanceStepInput, resettle: AlmCellResettl
 
 function toResettleHead(
     step: AlmConformanceStepInput,
-    resettle: AlmCellResettle
+    resettle: AlmCellResettle,
+    historyFrom: AlmWaitHistory
 ): readonly RallarBlackBoxTestCommand[] {
     return toAppliedHeadWaitCommands({
         step,
         name: `${resettle.name}-head`,
         purpose: `Read the room head this page must apply once the cell's ${resettle.name} changed the room.`,
-        historyFrom: 'cell'
+        historyFrom
     });
 }

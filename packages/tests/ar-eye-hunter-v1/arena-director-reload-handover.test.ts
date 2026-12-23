@@ -60,6 +60,8 @@ const RECONNECT_WINDOW_MS = 5_000;
 const COMPLETED_MATCH_ID = 'completed-match';
 
 interface ArenaRoom {
+    /** The latest server time every page can prove; undefined while the pages hold none. */
+    readLatestServerEpochMs: () => number | undefined;
     /** The room as every page's room cache holds it; the test replaces it when the server's presence changes. */
     roomState: RallarRoomState;
     /** The room snapshots every page's director status reads; the test replaces an entry to change the appointment. */
@@ -339,6 +341,27 @@ describe('an AR Eye director that reloads at Play again', () => {
         expect(room.commands).toEqual([]);
     });
 
+    it('keeps the room while its page holds no server time to tell whether another player is in it', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        await startArenaPage(PEER_SESSION_ID, room);
+        room.readLatestServerEpochMs = () => undefined;
+
+        expect(await director.handOver()).toBe('kept');
+        expect(room.commands).toEqual([]);
+    });
+
+    it('keeps the room when its peer is present by server time, though the device clock passed the peer\'s lease', async () => {
+        const room = createArenaRoom({ role: 'member', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const serverEpochMs = Date.now();
+        room.readLatestServerEpochMs = () => serverEpochMs;
+        // The room's leases last 60 s.
+        vi.setSystemTime(serverEpochMs + 60_001);
+
+        expect(await director.handOver()).toBe('kept');
+    });
+
     // A series occurrence refuses succession (`computeGroupDirectorAppointment`), so its director cannot hand over.
     it('keeps the room and its build in a series occurrence while its peer is in the room', async () => {
         const room = createArenaRoom({
@@ -528,6 +551,27 @@ describe('an AR Eye page that becomes its room\'s director', () => {
         expect(late.holdsArena()).toBe(false);
     });
 
+    it('does not take itself to be alone while its page holds no server time, and asks its players once it does', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID, LATE_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        const late = await startArenaPage(LATE_SESSION_ID, room);
+        await settleDirectorRecovery(director, [peer, late]);
+        const newest = await playReadyVoteOnlyPeerHolds(room, director, peer, late);
+        await director.stop();
+        room.readLatestServerEpochMs = () => undefined;
+        appointSession(room, LATE_SESSION_ID);
+        const routes: ArenaRoutes = [[late, peer], [peer, late]];
+        await deliverUntil(() => late.holdsArena(), routes);
+        await deliverFor(1_000, routes);
+        expect(late.holdsArena()).toBe(true);
+
+        room.readLatestServerEpochMs = () => Date.now();
+        await deliverUntil(() => late.arenaSnapshotRef.current?.revision === newest.revision, routes);
+
+        expect(readReadySessionIds(late)).toEqual([PEER_SESSION_ID]);
+    });
+
     it('publishes the arena it holds once one reconnect window passes without a player\'s answer', async () => {
         const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, LATE_SESSION_ID] });
         const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
@@ -577,7 +621,12 @@ function createArenaRoom(input: ArenaRoomInput): ArenaRoom {
         ...current,
         group: { ...current.group, metadata: { ...input.metadata, rallarDirector: appointment } }
     };
-    return { roomState: { ...roomState, currentRoom: snapshot }, snapshots: [snapshot], commands: [] };
+    return {
+        readLatestServerEpochMs: () => Date.now(),
+        roomState: { ...roomState, currentRoom: snapshot },
+        snapshots: [snapshot],
+        commands: []
+    };
 }
 
 /** The room every page holds after a change the server made. */
@@ -996,6 +1045,10 @@ function createArenaPageFacade(
     const actor = { principalId: page.session.clientId, sessionId: page.session.sessionId };
     return {
         session: () => page.session,
+        deadlineAfter: (durationMs: number) => {
+            const latestEpochMs = room.readLatestServerEpochMs();
+            return latestEpochMs === undefined ? undefined : latestEpochMs + durationMs;
+        },
         compareDeadline: (deadlineEpochMs: number) => Date.now() >= deadlineEpochMs ? 'at-or-after' : 'before',
         subscriptions: base.subscriptions,
         rooms: {
