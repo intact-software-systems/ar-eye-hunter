@@ -1,0 +1,243 @@
+diff --git a/packages/shared-test/rallar-bb-test/conformance/alm/scenarios/fairness/buffered-track-drains.ts b/packages/shared-test/rallar-bb-test/conformance/alm/scenarios/fairness/buffered-track-drains.ts
+index d1ae7f78f..b3c9e47cb 100644
+--- a/packages/shared-test/rallar-bb-test/conformance/alm/scenarios/fairness/buffered-track-drains.ts
++++ b/packages/shared-test/rallar-bb-test/conformance/alm/scenarios/fairness/buffered-track-drains.ts
+@@ -11,7 +11,7 @@ import {
+     toHeldMessageFaultCommands,
+     toHeldSendCommands
+ } from '../../alm-conformance-fault-commands.ts';
+-import { toAdmissionCommands, toSendCommand } from '../../alm-conformance-message-commands.ts';
++import { toAdmissionCommands, toObserveCommand, toSendCommand } from '../../alm-conformance-message-commands.ts';
+ import { toOrderingKey, toSentCommands } from '../../alm-conformance-ordering-commands.ts';
+ import { toReceivedCommand } from '../../alm-conformance-receiver-commands.ts';
+ import {
+@@ -61,19 +61,16 @@ const NONZERO_LEADING_DIGITS = 9;
+ /**
+  * D190: seq 2 arrives after the buffered sends of one ordering key, and the receiver delivers them all: seq 3 to 66 on
+  * both carriers. The sender's head only moves forward, so the sends leave in order and the transport reorders them: seq
+- * 1 opens the receiver's track, seq 2 is held by its message id, the later sends leave, then seq 2 is released. Over
+- * `ws` they leave as they are sent, each a pause after the last, a pace below the server's send rate. Over `rtc` they are held
+- * by the type while they are sent, at the runner's pace, and leave together: a browser session gives a gap up 7 to 10.5 s
++ * 1 opens the receiver's track, seq 2 is held by its message id, the later sends are held by the type while they are
++ * sent, at the runner's pace, and leave together, then seq 2 is released. A browser session gives a gap up 7 to 10.5 s
+  * after it opens, so the gap must not open while the sends are paced out: it opens at the release of the later sends
+  * and closes one fault command later. A receiver with no position enters a recorded track at its first copy, so seq 1
+  * goes first: an entry at seq 3 would leave seq 2 below it. The sends ask for no receipt: the receiver cannot
+  * acknowledge the later sends before seq 2 arrives, so a receipted send would wait out its ACK retries one after the
+  * other. They are bare, without an admission observation each, and paced. Over `rtc` the receiver is the hop that
+  * buffered them, so one of its inbound batches states a buffered release it ran by hand-on. The cell runs over both
+- * carriers: over `ws` the server NACKs the gap at each later frame's arrival, and those reports of the held seq 2 are
+- * one repair attempt (D573). The gap stands while the sends are paced, so the server asks again, up to its fourth and
+- * last request, each a new attempt: the default budget of 4 covers them, with none to spare, and the hold's release
+- * delivers seq 2. Over `ws` the
++ * carriers: over `ws` the server NACKs the gap at each later frame's arrival, and every report of the held seq 2 is the
++ * same gap, so the sender's one retransmit is charged once and the hold's release delivers it (D573). Over `ws` the
+  * server is the hop that buffers the track and releases it when seq 2 arrives, so the receiver reads the arrivals and
+  * the promotion observation is the RTC receiver's.
+  */
+@@ -81,17 +78,20 @@ export const bufferedTrackDrains: AlmConformanceScenarioDefinition = {
+     scenarioId: 'buffered-track-drains',
+     scenarioKey: 'buffered-track-drains',
+     tags: FULL_TAGS,
+-    carriers: ['ws', 'rtc'],
++    carriers: ['ws', 'rtc', 'rtc-with-ws-fallback'],
+     roles: ['sender', 'receiver'],
+     laneFamily: 'two-agent',
+-    orderedTrackRate: RAISED_SENDER_ORDERED_TRACK_RATE,
++    orderedTrackRate: process.env.ZZ_RAISED === '1' ? RAISED_SENDER_ORDERED_TRACK_RATE : { figure: 'shipped', roles: ['sender'] },
+     toRecipeRunExtensionMs: computeReleasedCueWaitMs,
+     toSenderCommands: toBufferedSenderCommands,
+     toRecipientCommands: (receiver) => [
++        ...(process.env.ZZ_AWAY === undefined ? [] : [
++            toPauseCommand(receiver, 'zz-here', 6_000), toSocketCommand(receiver, 'close'),
++            toPauseCommand(receiver, 'zz-away', Number(process.env.ZZ_AWAY) * 1_000), toSocketCommand(receiver, 'reopen')
++        ]),
+         ...toCueListenCommands(toCueStep(receiver)),
+         { ...toCueWait(toCueStep(receiver), RELEASED_CUE), timeoutMs: computeReleasedCueWaitMs(receiver) },
+-        toReceivedCommand({ ...receiver, index: 1, count: BUFFERED_SEQS.length + 2, absent: false }),
+-        ...(receiver.input.carrier === 'rtc' ? [toPromotionWait(receiver)] : [])
++        toReceivedCommand({ ...receiver, index: 1, count: ZZ.expect, absent: false })
+     ]
+ };
+ 
+@@ -115,44 +115,88 @@ function computeReleasedCueWaitMs(step: AlmConformanceStepInput): number {
+     return computeSenderBodyMs(step, toBufferedSenderCommands, `the receiver's wait for the ${RELEASED_CUE} cue`);
+ }
+ 
+-function toBufferedSends(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
+-    const ttlMs = computeBufferedTrackTtlMs(sender);
+-    return [
+-        { ...toTrackSend(sender, 1), ttlMs },
+-        ...toSentCommands({ ...sender, index: 1 }),
+-        ...toHeldSendCommands({ ...sender, index: HELD_SEQ }, [{ ...toTrackSend(sender, HELD_SEQ), ttlMs }]),
+-        ...toBufferedHoldCommands(sender),
+-        {
+-            kind: 'loop',
+-            commandId: toCommandId(sender, 'buffered-sends'),
+-            count: 1,
+-            timeoutMs: BUFFERED_SENDS_BUDGET_MS,
+-            commands: BUFFERED_SEQS.flatMap((seq) => [
+-                { ...toTrackSend(sender, seq), ttlMs },
+-                toPauseCommand(sender, `pause-${seq}`, FAIRNESS_SEND_INTERVAL_MS)
+-            ])
+-        },
+-        ...toReleaseCommands(sender)
+-    ];
+-}
++/** ZZ: one cell, several cases. rate: ZZ_N sends ZZ_GAP ms apart. lost/last: seq ZZ_LOST never leaves the page. cut: socket closed ZZ_OUT_S s. pairs: ZZ_N pairs offered at once. */
++const env = process.env;
++const ZZ = {
++    mode: env.ZZ_MODE ?? 'rate',
++    n: Number(env.ZZ_N ?? 20),
++    gap: Number(env.ZZ_GAP ?? 1_000),
++    lost: Number(env.ZZ_LOST ?? 3),
++    out: Number(env.ZZ_OUT_S ?? 18),
++    watch: Number(env.ZZ_WATCH ?? 45_000),
++    ttl: Number(env.ZZ_TTL ?? 290_000),
++    expect: Number(env.ZZ_EXPECT ?? 1)
++};
++const EVERY_STATE = ['accepted', 'queued', 'transport-accepted', 'acknowledged', 'rejected', 'failed', 'expired', 'cancelled'];
+ 
+-/** The hold of the buffered sends while they are paced out. */
+-function toBufferedHoldCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
+-    return isBurstHeld(sender) ? toHeldFaultCommands(sender, 'hold-buffered', 'until-cleared') : [];
++function toSocketCommand(step: AlmConformanceStepInput, action: 'close' | 'reopen'): RallarBlackBoxTestCommand {
++    return {
++        kind: 'fault.inject', commandId: toCommandId(step, `zz-socket-${action}`), faultId: `zz.${action}`,
++        carrier: 'product-socket', action, timeoutMs: 20_000
++    };
+ }
+ 
+-/**
+- * Over `rtc` alone: its receiver gives the gap up, so the gap must not open while the sends are paced out. Over `ws`
+- * the server buffers them as they come, and released together they would pass its send rate, a burst of 40: a refused
+- * send without a receipt comes back only when a later sequence shows its gap, which the last one never gets (run
+- * 51271651884 lost seq 66 so).
+- */
+-function isBurstHeld(sender: AlmConformanceStepInput): boolean {
+-    return sender.input.carrier === 'rtc';
++function toBufferedSends(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
++    const ttlMs = ZZ.ttl;
++    const send = (seq: number): RallarBlackBoxTestCommand => ({ ...toTrackSend(sender, seq), ttlMs });
++    const toPaced = (name: string, from: number, to: number, gap: number): RallarBlackBoxTestCommand => ({
++        kind: 'loop', commandId: toCommandId(sender, name), count: 1, timeoutMs: 120_000,
++        commands: Array.from({ length: to - from + 1 }, (_, offset) => from + offset).flatMap((seq) => [
++            send(seq), toPauseCommand(sender, `pause-${seq}`, gap)
++        ])
++    });
++    const socket = (action: 'close' | 'reopen') => toSocketCommand(sender, action);
++    const first = [send(1), ...toSentCommands({ ...sender, index: 1 })];
++    // The app's own reading of every handle at the end, whatever it says.
++    const observe = (count: number) => Array.from({ length: count }, (_, i) => ({
++        ...toObserveCommand({ ...sender, index: i + 1, state: 'admitted' }),
++        commandId: toCommandId(sender, `zz-final-${i + 1}`), state: EVERY_STATE
++    }) as RallarBlackBoxTestCommand);
++    const toLoad = (i: number) => Array.from({ length: Number(env.ZZ_LOAD ?? 0) }, (_, k) => {
++        const { orderingKey: _key, ...plain } = toTrackSend(sender, 1_000 + i * 100 + k) as RallarBlackBoxTestMessagesSendCommand & { orderingKey?: string };
++        return { ...plain, ttlMs: 10_000 } as RallarBlackBoxTestCommand;
++    });
++    const watch = toPauseCommand(sender, 'zz-watch', ZZ.watch);
++    switch (ZZ.mode) {
++        case 'rate':
++            return [...first, toPaced('rate', 2, ZZ.n, ZZ.gap), watch, ...observe(ZZ.n)];
++        case 'lost': {
++            const carriers = sender.input.carrier === 'rtc-with-ws-fallback' ? ['rtc', 'ws'] as const : [sender.input.carrier] as const;
++            const id = `{resultCache.${toCommandId(sender, `send-${ZZ.lost}`)}.value.msgId}`;
++            const drop = (name: string, match: object, remaining: 'until-cleared' | 0) => carriers.map((carrier) => ({
++                kind: 'fault.inject', commandId: toCommandId(sender, `zz-${name}-${remaining}-${carrier}`),
++                faultId: `zz-${name}-${carrier}`, carrier, match, action: 'drop', remaining, timeoutMs: 10_000
++            }) as RallarBlackBoxTestCommand);
++            const type = { typeId: `${toTrackSend(sender, 1).typeId}` };
++            return [
++                ...first, ...(ZZ.lost > 2 ? [toPaced('before', 2, ZZ.lost - 1, ZZ.gap)] : []),
++                ...drop('type', type, 'until-cleared'), send(ZZ.lost), ...drop('msg', { msgId: id }, 'until-cleared'), ...drop('type', type, 0),
++                ...(ZZ.n > ZZ.lost ? [toPaced('after', ZZ.lost + 1, ZZ.n, ZZ.gap)] : []), watch, ...observe(ZZ.n)
++            ];
++        }
++        case 'cut':
++            return [...first, socket('close'), toPaced('out', 2, ZZ.out + 1, 1_000), socket('reopen'),
++                ...(ZZ.n > ZZ.out + 1 ? [toPaced('back', ZZ.out + 2, ZZ.n, 1_000)] : []), watch, ...observe(ZZ.n)];
++        // The app numbers its own sends: three quick ones, then one a second.
++        case 'burst':
++            return [...first, toPauseCommand(sender, 'zz-start', 1_500), toPaced('quick', 2, 4, 1),
++                toPaced('slow', 5, ZZ.n, 1_000), watch, ...observe(ZZ.n)];
++        // The whole backlog held at the page and released, nothing sent after it.
++        case 'backlog':
++            return [...first, ...toHeldFaultCommands(sender, 'hold-buffered', 'until-cleared'), toPaced('held', 2, ZZ.n, 1_000),
++                ...toHeldFaultCommands(sender, 'release-buffered', 0), watch, ...observe(ZZ.n)];
++        case 'pairs':
++            return [...first, toPauseCommand(sender, 'zz-start', 1_500), ...Array.from({ length: ZZ.n }, (_, i) => i).flatMap((i) => [
++                { kind: 'parallel', commandId: toCommandId(sender, `zz-pair-${i}`), timeoutMs: 30_000,
++                    groups: [{ commands: [send(2 * i + 2), send(2 * i + 3), ...toLoad(i)] }] } as RallarBlackBoxTestCommand,
++                toPauseCommand(sender, `zz-pair-pause-${i}`, ZZ.gap)
++            ]), watch];
++        default: throw new Error(ZZ.mode);
++    }
+ }
+ 
+ /**
+- * Over `rtc` the buffered sends leave together once they are all sent, then seq 2 leaves, and its admission is observed:
++ * The buffered sends leave together once they are all sent, and seq 2 right after them, and its admission is observed:
+  * the receiver's gap is open from seq 3's arrival until seq 2's, one fault command later. The cell assumes that gap
+  * closes before a browser session's 7 to 10.5 s wait (ruled 2026-12-17) runs out; that is a premise, not a promise.
+  * Over `rtc` a sender that resends the held backlog out of sequence order breaks it; its lane ledger entry names that
+@@ -160,7 +204,7 @@ function isBurstHeld(sender: AlmConformanceStepInput): boolean {
+  */
+ function toReleaseCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
+     return [
+-        ...(isBurstHeld(sender) ? toHeldFaultCommands(sender, 'release-buffered', 0) : []),
++        ...toHeldFaultCommands(sender, 'release-buffered', 0),
+         ...toHeldMessageFaultCommands({ ...sender, index: HELD_SEQ }, `release-message-${HELD_SEQ}`, 0),
+         ...toAdmissionCommands({ ...sender, index: HELD_SEQ })
+     ];
+@@ -172,21 +216,8 @@ function toReleaseCommands(sender: AlmConformanceStepInput): readonly RallarBlac
+  * its release and admission, the cue, and the receiver's count, which opens at the cue; the count's window is a
+  * verdict's. The block's fault before seq 2's send adds its own budget, which only lengthens the lifetime.
+  */
+-function computeBufferedTrackTtlMs(sender: AlmConformanceStepInput): number {
+-    const heldBlockMs = computeCommandsTimeoutMs(
+-        toHeldSendCommands({ ...sender, index: HELD_SEQ }, [toTrackSend(sender, HELD_SEQ)]),
+-        BUFFERED_TRACK_LIFETIME
+-    );
+-    const afterLoopMs = computeCommandsTimeoutMs([
+-        ...toReleaseCommands(sender),
+-        ...toReleasedCueCommands(sender)
+-    ], BUFFERED_TRACK_LIFETIME);
+-    const holdBufferedMs = computeCommandsTimeoutMs(
+-        toBufferedHoldCommands(sender),
+-        BUFFERED_TRACK_LIFETIME
+-    );
+-    return heldBlockMs + holdBufferedMs + BUFFERED_SENDS_BUDGET_MS + afterLoopMs +
+-        toVerdictTimeoutMs(sender.input.deadlineMs);
++function computeBufferedTrackTtlMs(_sender: AlmConformanceStepInput): number {
++    return 290_000;
+ }
+ 
+ /** A track send without its lifetime: its command timeout reads none, so the lifetime can be sized from it. */
+@@ -197,10 +228,10 @@ function toTrackSend(sender: AlmConformanceStepInput, seq: number): RallarBlackB
+         payload: { marker: sender.scenarioId, seq },
+         delivery: {
+             reliability: 'at-least-once',
+-            ack: 'none',
++            ack: (process.env.ZZ_ACK ?? 'none') as 'none',
+             commandTimeoutMs: NON_EXPIRING_SEND_TIMEOUT_MS,
+             orderingKey: toOrderingKey(sender),
+-            seq
++            ...(process.env.ZZ_SEQ === '1' ? { seq } : {})
+         }
+     });
+ }
+diff --git a/packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts b/packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts
+index afce0ba22..7c37694ce 100644
+--- a/packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts
++++ b/packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts
+@@ -426,6 +426,9 @@ export class WsQueueBoxServerInboundAuthority {
+         message: ALMessage
+     ): Promise<Extract<WsServerInboundAuthorization, { authorized: true; }> | 'completed' | 'retry'> {
+         const current = await this.readCurrentAuthorization(message);
++        if (typeof current === 'string' ? current === 'completed' : !current.authorized) {
++            (await import('node:fs')).appendFileSync(process.env.ZZ_AUTH_LOG ?? '/dev/null', `${Date.now()} ${message.id.msgId} ${message.payload.typeId} ${JSON.stringify(current)}\n`);
++        }
+         return typeof current === 'string' || current.authorized ? current : 'completed';
+     }
+ 
