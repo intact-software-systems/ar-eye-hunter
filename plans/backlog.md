@@ -23,6 +23,22 @@ and it has no status list.
 - Rallar CRDT has no snapshot cadence under `packages/shared-web/browser/crdt/`;
   whether a document should take snapshots on a cadence is a design question
   of its own. Outside ALM.
+- The server rolls out only on a `main` push that
+  `scripts/hosted-rallar/distributed-validation-risk/distributed-validation-risk.mjs`
+  selects for distributed validation. A push it skips ends green and leaves the
+  server on the older commit until the next selected push. The push of #1261
+  was skipped on 2026-12-23, and its server change went out with the next one.
+  By reading the rule and running it on the tracked files, not selected:
+  - in `packages/shared-server/rallar-system`: `crdt`, `auth`, `client-state`,
+    `app-inbox`, `app-outbox`, nearly all of `group-state`, and most of
+    `websocket`; also `app-data`, `queuebox` and `runtime-state` beside it;
+  - in `packages/shared`: `alm`, `al-contracts`, `queuebox`, `resilience`;
+  - in `apps/api-v1`: `src/composition`, `src/configuration`, `src/crdt`,
+    `src/db`, `src/group-state`, `src/main.ts` and `prisma/`.
+
+  The entries `websocket/router` and `websocket/targets` never match: they are
+  compared with a file's name, which holds no folder. Open: whether a rollout
+  should depend on the test selection at all.
 - One group-formation acceptance scenario remains unpinned in
   `docs/rallar-group-formation-architecture.md`: `pacing-sweep`, which needs a
   headless parallelism sweep over `maxConcurrentEdgeSetups`.
