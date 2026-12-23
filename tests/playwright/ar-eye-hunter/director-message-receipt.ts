@@ -18,14 +18,12 @@ interface SentMessageFrame {
     readonly delivery: DirectorMessageSend['delivery'];
 }
 
-/** The first message the page sent whose frame holds `mark`; it throws when the page sent none. */
-export function readFirstDirectorSend(frames: readonly MarkedPageFrame[], mark: string): DirectorMessageSend {
-    const frame = frames.find(({ direction, text }) => direction === 'sent' && text.includes(mark));
-    if (frame === undefined) {
-        throw new Error(`The page sent no message that holds ${mark}.`);
-    }
-    const { id, route, delivery }: SentMessageFrame = JSON.parse(frame.text);
-    return { msgId: id.msgId, senderId: id.senderId, topicId: route.topicId, delivery };
+/** Every message the page sent whose frame holds `mark`, in order; one it sent again is there again. */
+export function readDirectorSends(frames: readonly MarkedPageFrame[], mark: string): readonly DirectorMessageSend[] {
+    return frames.filter(({ direction, text }) => direction === 'sent' && text.includes(mark)).map(({ text }) => {
+        const { id, route, delivery }: SentMessageFrame = JSON.parse(text);
+        return { msgId: id.msgId, senderId: id.senderId, topicId: route.topicId, delivery };
+    });
 }
 
 /**

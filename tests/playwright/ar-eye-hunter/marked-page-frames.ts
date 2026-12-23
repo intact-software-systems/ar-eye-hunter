@@ -24,8 +24,8 @@ interface PageFrameLog {
     /** A received frame that holds one of these does not reach the page. */
     withheldMarks: readonly string[];
     withholdsOne: boolean;
-    /** Hands the page the frame it was last denied; undefined while there is none. */
-    handOver: (() => void) | undefined;
+    /** The one frame the page was denied, and how to hand it over; undefined while there is none. */
+    withheld: { readonly frame: MarkedPageFrame; readonly handOver: () => void; } | undefined;
 }
 
 type PageFrameLogWindow = Window & typeof globalThis & { __markedPageFrames: PageFrameLog; };
@@ -56,7 +56,7 @@ function observeWebSockets(
 }
 
 function installPageFrameLog({ marks, withheldMarks }: MarkedPageFramesInput): void {
-    const log: PageFrameLog = { kept: [], withheldMarks, withholdsOne: false, handOver: undefined };
+    const log: PageFrameLog = { kept: [], withheldMarks, withholdsOne: false, withheld: undefined };
     Object.assign(window, { __markedPageFrames: log });
     const recordOver = (carrier: FrameCarrier) =>
     (
@@ -68,15 +68,19 @@ function installPageFrameLog({ marks, withheldMarks }: MarkedPageFramesInput): v
         if (text === undefined) {
             return;
         }
+        const frame: MarkedPageFrame = { carrier, direction, atEpochMs: Date.now(), text };
         if (direction === 'received' && log.withheldMarks.some((mark) => text.includes(mark))) {
             if (log.withholdsOne) {
                 log.withheldMarks = [];
+                log.withheld = {
+                    frame,
+                    handOver: () => transport.dispatchEvent(new MessageEvent('message', { data: payload }))
+                };
             }
-            log.handOver = () => transport.dispatchEvent(new MessageEvent('message', { data: payload }));
             return 'withhold';
         }
         if (marks.some((mark) => text.includes(mark))) {
-            log.kept.push({ carrier, direction, atEpochMs: Date.now(), text });
+            log.kept.push(frame);
         }
     };
     observeRtcChannels(recordOver('rtc'));
@@ -120,20 +124,20 @@ export class MarkedPageFrames {
     }
 
     public async isFrameWithheld(): Promise<boolean> {
-        return await this.page.evaluate(() => (window as PageFrameLogWindow).__markedPageFrames.handOver !== undefined);
+        return await this.page.evaluate(() => (window as PageFrameLogWindow).__markedPageFrames.withheld !== undefined);
     }
 
-    /** Hands the page the frame it was last denied, as an arrival of this instant. */
+    /** Hands the page the frame `withholdNext` kept from it, as an arrival of this instant. */
     public async handOverWithheld(): Promise<MarkedPageFrame> {
         const frame = await this.page.evaluate(() => {
             const log = (window as PageFrameLogWindow).__markedPageFrames;
-            const handOver = log.handOver;
-            if (handOver === undefined) {
+            const withheld = log.withheld;
+            if (withheld === undefined) {
                 return undefined;
             }
-            log.handOver = undefined;
-            handOver();
-            return log.kept.at(-1);
+            log.withheld = undefined;
+            withheld.handOver();
+            return { ...withheld.frame, atEpochMs: Date.now() };
         });
         if (frame === undefined) {
             throw new Error('No frame was withheld from the page.');
@@ -146,7 +150,7 @@ export class MarkedPageFrames {
             const log = (window as PageFrameLogWindow).__markedPageFrames;
             log.withheldMarks = marks;
             log.withholdsOne = one;
-            log.handOver = undefined;
+            log.withheld = undefined;
         }, { marks, one });
     }
 }
