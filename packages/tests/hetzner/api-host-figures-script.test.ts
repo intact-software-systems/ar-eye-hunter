@@ -1,0 +1,289 @@
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { TestContext } from 'vitest';
+
+import { runOwnedTestProcess, type OwnedTestProcessOutcome } from './owned-test-process.ts';
+
+const repoRoot = path.resolve(__dirname, '../../..');
+const controllerDirectory = path.join(repoRoot, 'scripts/hosted-rallar/controller');
+const recorderScriptPath = path.join(controllerDirectory, '19-record-api-host-figures.sh');
+const recipeScriptPath = path.join(controllerDirectory, '14-run-distributed-recipe.sh');
+const units = ['rallar-api-v1.service', 'rallar-api-v1-2.service', 'rallar-api-v1-3.service'] as const;
+const secret = 'never-record-this';
+
+// Every launch gives the recorder a parent of its own, as the recipe script is on the host, and notes both process ids.
+const launchRecorder = 'echo "$$" >"${OWNED_DIRECTORY}/runner.pid"; bash "$@" & echo "$!" >"${OWNED_DIRECTORY}/recorder.pid"; wait "$!"';
+// The recorder's output is a pipe whose reader has already left, as a dropped SSH session's is.
+const launchRecorderWithoutReader = `exec > >(:) 2>&1; wait "$!"; ${launchRecorder}`;
+
+interface HostFixture {
+    readonly directory: string;
+    readonly binDirectory: string;
+    readonly recordPath: string;
+}
+
+interface ReplicaReading {
+    readonly processId?: number | null;
+    readonly residentKiB?: number | null;
+    readonly notRecorded?: string;
+}
+
+interface StoreRows {
+    readonly atEpochMs?: number;
+    readonly totalRows?: number;
+    readonly authUserRows?: number;
+    readonly groupRows?: number;
+    readonly notRecorded?: string;
+}
+
+interface HostFigures {
+    readonly schemaVersion: number;
+    readonly startedAtEpochMs: number;
+    readonly endedAtEpochMs: number | null;
+    readonly endedBy: string | null;
+    readonly sampleIntervalSeconds: number;
+    readonly replicaMemory: {
+        readonly notRecorded?: string;
+        readonly samples?: readonly { readonly atEpochMs: number; readonly replicas: Readonly<Record<string, ReplicaReading>>; }[];
+    };
+    readonly storeRows: { readonly before: StoreRows; readonly after: StoreRows; };
+}
+
+/**
+ * Stub `systemctl` answers a unit's MainPID from a file the test writes, with the id of a live process or 0 for a stopped
+ * unit, so the memory is a real process's. Stub `runuser` answers the row count query with one row more each time.
+ */
+async function createHostFixture(context: TestContext): Promise<HostFixture> {
+    const directory = await mkdtemp(path.join(tmpdir(), 'rallar-api-host-figures-'));
+    context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
+    const binDirectory = path.join(directory, 'bin');
+    await mkdir(binDirectory);
+    const stubs = {
+        systemctl: 'cat "${OWNED_DIRECTORY}/${@: -1}.pid"',
+        runuser: [
+            'echo row >>"${OWNED_DIRECTORY}/reads"',
+            'printf \'{"databaseOid":1,"roleOid":2,"runtimeStateTableOid":3,"totalRows":%s,"authUserRows":4,"groupRows":2,"migrations":[],"secret":"%s"}\\n\' ' +
+            `"$((100 + $(wc -l <"\${OWNED_DIRECTORY}/reads")))" "${secret}"`
+        ].join('\n'),
+        id: 'echo 0',
+        curl: controlServerStub
+    };
+    for (const [name, body] of Object.entries(stubs)) {
+        await writeStub(binDirectory, name, body);
+    }
+    const fixture = { directory, binDirectory, recordPath: path.join(directory, 'run', 'api-host-figures.json') };
+    await mkdir(path.dirname(fixture.recordPath));
+    await setReplicaProcess(fixture, units[0], process.pid);
+    await setReplicaProcess(fixture, units[1], process.ppid);
+    await setReplicaProcess(fixture, units[2], 1);
+    return fixture;
+}
+
+// The control server's answer to every request is the run in the state the test last wrote.
+const controlServerStub = `
+output=''
+arguments=("$@")
+for index in "\${!arguments[@]}"; do [[ "\${arguments[index]}" != -o ]] || output="\${arguments[index + 1]}"; done
+answer="{\\"state\\":\\"$(cat "\${OWNED_DIRECTORY}/state")\\",\\"files\\":{}}"
+if [[ -n "\${output}" ]]; then printf '%s' "\${answer}" >"\${output}"; printf 200; else printf '%s' "\${answer}"; fi`;
+
+async function writeStub(binDirectory: string, name: string, body: string): Promise<void> {
+    await writeFile(path.join(binDirectory, name), `#!/usr/bin/env bash\n${body}\n`);
+    await chmod(path.join(binDirectory, name), 0o755);
+}
+
+async function setReplicaProcess(fixture: HostFixture, unit: string, processId: number): Promise<void> {
+    await writeFile(path.join(fixture.directory, `${unit}.pid`), `${processId}\n`);
+}
+
+function toEnvironment(fixture: HostFixture): NodeJS.ProcessEnv {
+    return {
+        PATH: `${fixture.binDirectory}${path.delimiter}${process.env.PATH}`,
+        LANG: 'C',
+        LC_ALL: 'C',
+        OWNED_DIRECTORY: fixture.directory,
+        // What the operator's shell exports to every script it runs.
+        RALLAR_BLACK_BOX_PASSWORD: secret,
+        RALLAR_BLACK_BOX_CONTROL_TOKEN: secret
+    };
+}
+
+async function runRecorder(context: TestContext, fixture: HostFixture, launch: string, role: string): Promise<OwnedTestProcessOutcome> {
+    return await runOwnedTestProcess(context, {
+        executable: 'bash',
+        args: ['-c', launch, 'bash', recorderScriptPath, '--record', fixture.recordPath, '--interval-seconds', '1'],
+        options: { env: { ...toEnvironment(fixture), RALLAR_CONTROLLER_ROLE: role } }
+    });
+}
+
+async function readFigures(fixture: HostFixture): Promise<HostFigures> {
+    return JSON.parse(await readFile(fixture.recordPath, 'utf8'));
+}
+
+/** The record is whole after every sample, so a test follows the recorder by reading it. */
+async function waitForReading(fixture: HostFixture, unit: string, reading: ReplicaReading): Promise<void> {
+    await expect.poll(
+        async () => (await readFigures(fixture).catch(() => null))?.replicaMemory.samples?.at(-1)?.replicas[unit],
+        { timeout: 10_000 }
+    ).toEqual(reading);
+}
+
+async function signalProcess(fixture: HostFixture, owner: 'runner' | 'recorder', signal: NodeJS.Signals): Promise<void> {
+    process.kill(Number(await readFile(path.join(fixture.directory, `${owner}.pid`), 'utf8')), signal);
+}
+
+function toLiveReading(processId: number): ReplicaReading {
+    return { processId, residentKiB: expect.any(Number) };
+}
+
+describe('Hetzner api host figures recorder', { timeout: 30_000 }, () => {
+    it('records each replica\'s memory through a stop and a restart under a new process, and the row counts on both sides', async (context) => {
+        const fixture = await createHostFixture(context);
+        const launchedAtEpochMs = Date.now();
+        const run = runRecorder(context, fixture, launchRecorder, 'api');
+
+        await waitForReading(fixture, units[1], toLiveReading(process.ppid));
+        await setReplicaProcess(fixture, units[1], 0);
+        await waitForReading(fixture, units[1], { processId: null, residentKiB: null });
+        await setReplicaProcess(fixture, units[1], process.pid);
+        await waitForReading(fixture, units[1], toLiveReading(process.pid));
+        await signalProcess(fixture, 'recorder', 'SIGTERM');
+        const { stdout, stderr } = await run;
+
+        const figures = await readFigures(fixture);
+        expect(figures).toMatchObject({
+            schemaVersion: 1,
+            endedBy: 'run-ended',
+            sampleIntervalSeconds: 1,
+            storeRows: {
+                before: { totalRows: 101, authUserRows: 4, groupRows: 2 },
+                after: { totalRows: 102, authUserRows: 4, groupRows: 2 }
+            }
+        });
+        const samples = figures.replicaMemory.samples ?? [];
+        for (const sample of samples) {
+            expect(Object.keys(sample.replicas)).toEqual(units);
+            expect(sample.replicas[units[0]].residentKiB).toBeGreaterThan(1000);
+        }
+        const times = [
+            launchedAtEpochMs,
+            figures.storeRows.before.atEpochMs,
+            ...samples.map((sample) => sample.atEpochMs),
+            figures.storeRows.after.atEpochMs,
+            Date.now()
+        ];
+        expect(times).toEqual(times.toSorted((left, right) => Number(left) - Number(right)));
+        expect(`${stdout}${stderr}${await readFile(fixture.recordPath, 'utf8')}`).not.toContain(secret);
+    });
+
+    it('ends by itself when the script that started it is killed, with a whole record', async (context) => {
+        const fixture = await createHostFixture(context);
+        const run = runRecorder(context, fixture, launchRecorder, 'api');
+
+        await waitForReading(fixture, units[0], toLiveReading(process.pid));
+        await signalProcess(fixture, 'runner', 'SIGKILL');
+
+        // The run settles once the recorder has closed the output it shares with the killed script.
+        await expect(run).rejects.toMatchObject({ signal: 'SIGKILL' });
+        expect(await readFigures(fixture)).toMatchObject({ endedBy: 'runner-gone', storeRows: { after: { totalRows: 102 } } });
+    });
+
+    it('ends by itself when nobody reads its output any more, as after a lost connection', async (context) => {
+        const fixture = await createHostFixture(context);
+
+        await runRecorder(context, fixture, launchRecorderWithoutReader, 'api');
+
+        expect(await readFigures(fixture)).toMatchObject({ endedBy: 'output-gone', storeRows: { after: { totalRows: 102 } } });
+    });
+
+    it('says what it could not record and why, and records the rest', async (context) => {
+        const fixture = await createHostFixture(context);
+        await writeStub(fixture.binDirectory, 'systemctl', `echo ${secret} >&2; exit 4`);
+        await writeStub(fixture.binDirectory, 'runuser', `echo ${secret} >&2; exit 8`);
+        const run = runRecorder(context, fixture, launchRecorder, 'api');
+
+        await waitForReading(fixture, units[2], { notRecorded: 'systemctl show failed with exit code 4' });
+        await signalProcess(fixture, 'recorder', 'SIGTERM');
+        await run;
+
+        const unread = { notRecorded: 'the store\'s row counts could not be read (exit code 1)' };
+        expect((await readFigures(fixture)).storeRows).toEqual({ before: unread, after: unread });
+        expect(await readFile(fixture.recordPath, 'utf8')).not.toContain(secret);
+    });
+
+    it('records nothing on a host of another role, and says so', async (context) => {
+        const fixture = await createHostFixture(context);
+
+        await runRecorder(context, fixture, launchRecorder, 'control');
+
+        const elsewhere = { notRecorded: 'this host has the control role; the api replicas and their store are on the api host' };
+        expect(await readFigures(fixture)).toMatchObject({
+            endedBy: 'not-an-api-host',
+            replicaMemory: elsewhere,
+            storeRows: { before: elsewhere, after: elsewhere }
+        });
+    });
+});
+
+describe('Hetzner distributed recipe run with the api host figures recorder', { timeout: 30_000 }, () => {
+    async function runRecipe(context: TestContext, fixture: HostFixture): Promise<OwnedTestProcessOutcome> {
+        const manifestPath = path.join(fixture.directory, 'manifest.json');
+        const group = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
+        await writeFile(manifestPath, JSON.stringify({ distributedRunId: 'run', controlRunId: 'control', group }));
+        return await runOwnedTestProcess(context, {
+            executable: 'bash',
+            args: [recipeScriptPath],
+            options: {
+                env: {
+                    ...toEnvironment(fixture),
+                    RALLAR_CONTROL_ENV_FILE: '/dev/null',
+                    RALLAR_DISTRIBUTED_MANIFEST_PATH: manifestPath,
+                    RALLAR_DISTRIBUTED_ARTIFACT_DIR: fixture.directory,
+                    RALLAR_DISTRIBUTED_RUN_ID: 'run',
+                    RALLAR_DISTRIBUTED_CONTROL_RUN_ID: 'control',
+                    RALLAR_BLACK_BOX_APPLICATION_ID: group.applicationId,
+                    RALLAR_BLACK_BOX_WORKSPACE_ID: group.workspaceId,
+                    RALLAR_BLACK_BOX_ROOM_ID: group.groupId
+                }
+            }
+        });
+    }
+
+    async function readRunnerSummary(fixture: HostFixture): Promise<unknown> {
+        return JSON.parse(await readFile(path.join(fixture.directory, 'run', 'runner-summary.json'), 'utf8'));
+    }
+
+    it('leaves the record among the run\'s artifacts, ended with the run', async (context) => {
+        const fixture = await createHostFixture(context);
+        await writeFile(path.join(fixture.directory, 'state'), 'running');
+        const run = runRecipe(context, fixture);
+
+        await waitForReading(fixture, units[0], toLiveReading(process.pid));
+        await writeFile(path.join(fixture.directory, 'state'), 'passed');
+        await run;
+
+        expect(await readFigures(fixture)).toMatchObject({
+            endedBy: 'run-ended',
+            sampleIntervalSeconds: 5,
+            storeRows: { before: { totalRows: 101 }, after: { totalRows: 102 } }
+        });
+        expect(await readRunnerSummary(fixture)).toMatchObject({ state: 'passed', ok: true });
+    });
+
+    it('passes a passed run whose recorder cannot write its record, and logs that nothing was recorded', async (context) => {
+        const fixture = await createHostFixture(context);
+        await mkdir(fixture.recordPath);
+        await writeFile(path.join(fixture.directory, 'state'), 'running');
+        const run = runRecipe(context, fixture);
+
+        await expect.poll(async () => await readFile(path.join(fixture.directory, 'reads'), 'utf8').catch(() => ''), { timeout: 10_000 })
+            .not.toBe('');
+        await writeFile(path.join(fixture.directory, 'state'), 'passed');
+        const { stderr } = await run;
+
+        expect(await readRunnerSummary(fixture)).toMatchObject({ state: 'passed', ok: true });
+        expect(stderr).toContain('The api host figures were not recorded');
+    });
+});

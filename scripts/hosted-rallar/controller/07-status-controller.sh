@@ -354,6 +354,12 @@ inspect_hosted_controller() {
 		database: $database, failureFence: $failureFence, health: $health} + $services + $activity'
 }
 
+# The store part of the inspect alone, for the recorder of a run's figures.
+if [[ "${1:-}" == "--inspect-database" ]]; then
+	inspect_database
+	exit
+fi
+
 if [[ "${1:-}" == "--inspect" ]]; then
 	if ! declare -F read_rallar_api_effective_env_value >/dev/null; then
 		# Normal local invocation; the workflow streams this same reader before this script.

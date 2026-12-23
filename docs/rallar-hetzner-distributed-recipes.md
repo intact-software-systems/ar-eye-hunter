@@ -483,6 +483,7 @@ Important files:
 
 ```text
 runner-summary.json
+api-host-figures.json         # api replica memory and store row counts
 distributed-run.json
 distributed-artifact-bundle.json
 manifest.json
@@ -506,6 +507,24 @@ analysis/publication-workload-figures.json   # the same family, where its eviden
 `results.jsonl` and `events.jsonl` are the control server's recorder files, whole. Its
 `RALLAR_BLACK_BOX_RUNTIME_RETAIN_*` limits trim only what it holds in memory, and so
 `control-run.json` and the artifact bundles.
+
+`api-host-figures.json` is written on the api host by `19-record-api-host-figures.sh`, which
+`14-run-distributed-recipe.sh` starts just before it creates the run and ends once the run's final
+state is known. It states figures only and judges nothing:
+
+| Field                                                         | Meaning                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion`                                               | `1`                                                                                                                                                                                                                                                                                               |
+| `startedAtEpochMs`, `endedAtEpochMs`                          | When the recorder started and ended, on the api host's clock, as every time in the file. No end: the recorder was killed, or the file was copied while it ran                                                                                                                                     |
+| `endedBy`                                                     | `run-ended`; `runner-gone`: the runner's script was gone; `output-gone`: nobody read the output any more, as after a lost connection; `sample-limit`: 1,440 samples, two hours; `not-an-api-host`; `null` with no end                                                                             |
+| `sampleIntervalSeconds`                                       | The pause between two samples, 5                                                                                                                                                                                                                                                                  |
+| `replicaMemory.samples[]`                                     | `atEpochMs`, and in `replicas`, by unit name, one reading for each API replica                                                                                                                                                                                                                    |
+| `processId`, `residentKiB`                                    | The unit's main process and its resident memory (`VmRSS`), in KiB. Both `null`: the unit had no process, as while a replica is stopped. Another `processId` than before: the replica was restarted                                                                                                |
+| `storeRows.before`, `storeRows.after`                         | `atEpochMs`, and the counts the `inspect` action prints, by the same query: `totalRows` of `runtime_state_store`, its `authUserRows` and its `groupRows`. No other table is counted, the message queue's included. `before` is taken as the run is created, when its agents are already connected |
+| `notRecorded`, in place of a reading, of a count or of memory | The figure could not be read; the text says why                                                                                                                                                                                                                                                   |
+
+A recorder that fails never fails the run. When it cannot write the file, the run's log says "The api
+host figures were not recorded".
 
 When the control server rejects the create request, the runner never gets a
 distributed run: the folder holds `control-post-create-error.json` (the response

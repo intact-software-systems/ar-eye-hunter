@@ -211,6 +211,12 @@ script holds neither the controller lock nor its caller's output: the hold's
 runs this script yet; the `always()` step that starts the replicas after such
 an end belongs to the later slice that adds the workflow.
 
+`14-run-distributed-recipe.sh` runs `19-record-api-host-figures.sh` beside every run. It records each API
+replica's resident memory every 5 s and the store's row counts before and after the run, in
+`api-host-figures.json` among the run's artifacts, and ends with the run. It only reads, and its failure
+leaves the run's result alone. The fields are in
+[the recipe runbook](../../../docs/rallar-hetzner-distributed-recipes.md#artifacts).
+
 Show the role's service status, memory, and recent logs:
 
 ```sh

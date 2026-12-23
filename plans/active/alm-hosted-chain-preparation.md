@@ -437,11 +437,11 @@ build.
 | Figure                                               | Recorder today                                                                              |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | Delivered age, median, 95th and 99th; missed windows | The family's figures record, on the API's clock (11.6); no hosted step computes it (11.3)   |
-| Resident memory of each API replica                  | None found: the journal export holds journals only                                          |
+| Resident memory of each API replica                  | `api-host-figures.json` in the run's artifacts, every 5 s (11.5, item 4)                    |
 | Connect time                                         | None found                                                                                  |
 | Browser pairs that could not connect directly        | None found                                                                                  |
 | Regions                                              | A statement only: agents are tagged `github-hosted`                                         |
-| The store's row counts                               | None found in a run's artifacts; the `inspect` action prints them                           |
+| The store's row counts                               | The same file, before and after the run                                                     |
 | Send duration, 95th and 99th                         | The recipes' budgets and the run analysis                                                   |
 | ALM per-session counters every 5 s                   | None found: no workflow sets the sampling interval and the family's manifest has no sampler |
 | The same-build pair's band                           | `to-distributed-run-baseline-figures.ts`, local only                                        |
@@ -696,7 +696,13 @@ window.
 3. Fault 1: ruled as D1225 (a page reports a dead neighbour, and a cleanly stopping server leaves its players in the
    room), built in its own pull request. Then a point variant whose gates fit the ruling, the hook in `14` timed from
    the window, the workflow's `always()` restart step, the judge's pass, fail or void.
-4. The recorders of section 6 (replica memory, store row counts).
+4. Built, nothing hosted: `19-record-api-host-figures.sh`, which `14` starts beside every run and ends with it. It leaves
+   the memory of each API replica every 5 s and the store's row counts before and after in `api-host-figures.json`, among
+   the run's artifacts; no workflow changed. The counts come from the `inspect` action's own query, so they cover
+   `runtime_state_store` and not the message queue's tables. Ran here with real processes and PostgreSQL 16: about 60 ms
+   of CPU a sample, 1.2 % of one core, without systemd's own answer time; a count over 500,000 rows took 0.1 s. Only a
+   hosted run shows systemd's answers on the api host, the count's time on the real store, and how soon a lost connection
+   is noticed.
 5. Manifest 25's principal step and topic declaration (3.1).
 6. Built for `dispatch-distributed-recipe.sh`: it prints whether the run WILL, MAY or WILL NOT restart the API, from the
    function the runner itself decides by (`rallar-api-rollout-cause.sh`), and `--dry-run` prints that and the inputs and
