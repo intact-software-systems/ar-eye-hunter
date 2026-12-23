@@ -556,6 +556,14 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; `live` sends through a relay.
   - Removed by: Nothing planned for 1.0.
   - Source: [plan item 22](../plans/active/alm-v1-production-readiness.md) and #1011. Ruled 2026-11-30: "State it as a 1.0 limit (Recommended)". [plan item 22, ruling 5]
+- **Stated; not ruled.** A relay that only loses its API connection leaves the room's live presence the same way, though its page runs on. The members below it get no live frame until the next layout is accepted and its connections are open. In local runs with 5 of 15 agents losing the connection at once, the frames lost at agents that kept theirs were sent from 0.7 to 1.6 s after the loss until 1.9 to 3.2 s after it.
+  - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; `live` sends through a relay. Run on `rtc` only.
+  - Removed by: Nothing planned.
+  - Source: runs of 2026-12-22 and 2026-12-23, not kept: 15 Chromium agents on one machine, in-memory API, 5 API sockets closed from the page. 6 of 8 runs lost such frames, 109 deliveries in all, each behind a relay that had left. In 9 runs where one of three API processes was killed instead, on PostgreSQL, the sockets were open again within 0.6 s and no frame was lost.
+- **Stated; not ruled.** A member that loses its API connection is out of the room until it is back, and gets no message admitted meanwhile, on a receipted ordered conversation too. The sender's handle can read `acknowledged`: every member that was in the room when the message was admitted confirmed it. The returning page reads its next copy as `omitted`, and its application is told nothing: no ordering skip names the range. An application that needs the past reads its state again when it is back.
+  - Applies to: `rtc`; hop-ordered room sends. Not run on `ws` or `rtc-with-ws-fallback`.
+  - Removed by: Nothing planned.
+  - Source: [API reference, "Entry and omissions"](rallar-api-reference.md#ordering-repair-and-resynchronization) ("A reconnect is an exit and a re-entry"); `ALInboundOrderingSkipReason` in [`al-inbound-ordering-skip.ts`](../packages/shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts), which has no reason for it. Run 2026-12-23, not kept: with 5 of 15 agents out for about 4 to 12 s, returning agents recorded `omitted` for the range they missed, and none was told of it.
 - **Stated limit for 1.0.** A relay's departure that fails after its drain (a 5xx or a network failure) rejects `rooms.leave` and leaves the session marked draining, so the room keeps planning it out while it still relays over the layout it holds. It stays so until the app retries the leave, the page reconnects with a new presence generation, or the presence lease ends. By reading, not run, this by itself loses no message.
   - Applies to: `rtc`; `rooms.leave` of a relay.
   - Removed by: Nothing planned; retry the leave.
