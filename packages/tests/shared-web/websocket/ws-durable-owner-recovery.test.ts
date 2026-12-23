@@ -386,6 +386,36 @@ it('rechecks current room presence and auth after same-document reopen without l
     expect(reopened.sent.map((frame) => decodePersistedALMessage(frame).id.msgId)).toEqual([original.id.msgId]);
 });
 
+it.each([
+    { name: 'the page never learns its connection\'s generation', openGeneration: undefined },
+    { name: 'the room never shows the page\'s open connection', openGeneration: 'ws-generation-open' }
+])('ends a held room send as expired at its time to live when $name', async ({ openGeneration }) => {
+    vi.setSystemTime(1_000);
+    vi.stubGlobal('WebSocket', TestWebSocket);
+    const sessionId = crypto.randomUUID();
+    writeSession(createTestAuthSession(sessionId, sessionId));
+    const ref = { applicationId: 'app', workspaceId: 'A', groupId: 'never-restored' };
+    setGroupStateSnapshot(createGroupSnapshotFixture({ ...ref, sessionIds: [sessionId] }));
+    const owner = await openRecoveryOwner({
+        sessionId,
+        principalId: sessionId,
+        faults: createScriptedTransportFaultPort(),
+        beforeOpenDelayMs: 0,
+        ownWsConnectionGeneration: { readKnown: () => openGeneration }
+    });
+    const original = createRoomOriginal(sessionId, ref);
+    await owner.service.enqueueOutboxIfAbsent(original);
+
+    await vi.advanceTimersByTimeAsync(29_000);
+    await owner.drain();
+    expect(owner.settlements.filter((settlement) => settlement.kind === 'expired')).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    await owner.drain();
+    expect(owner.settlements.filter((settlement) => settlement.kind === 'expired')).toMatchObject([{ msgId: original.id.msgId }]);
+    expect(owner.native.sent).toEqual([]);
+});
+
 it('holds a room send after a reconnect until the room shows the new connection', async () => {
     vi.setSystemTime(1_000);
     vi.stubGlobal('WebSocket', TestWebSocket);

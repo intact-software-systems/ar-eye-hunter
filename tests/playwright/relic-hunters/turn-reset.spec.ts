@@ -7,7 +7,7 @@ import {
 import type { RelicCommand } from '../../../packages/relic-hunters/mod.ts';
 import {
     createGroupSnapshot,
-    initBrowserTestTransport,
+    enterRelicExpedition,
     startRelicBrowserBackend
 } from './relic-browser-backend.ts';
 import { createRelicSnapshotWithPlayers } from './relic-browser-snapshots.ts';
@@ -139,14 +139,6 @@ test('submits the fresh default when recovery first observes an expired new expe
 });
 
 async function enterExpedition(page: Page): Promise<void> {
-    await initBrowserTestTransport(page);
-    await page.goto('/');
-    await page.getByRole('button', { name: 'Register' }).click();
-    await page.getByLabel('Username', { exact: true }).fill('alice');
-    await page.getByLabel('Display name', { exact: true }).fill('Alice');
-    await page.getByLabel('Password', { exact: true }).fill('test-only-password');
-    await page.getByRole('button', { name: 'Create Hunter' }).click();
-    // The authenticated session already has presence in this expedition.
-    await expect(page.getByRole('button', { name: /^Relic Hunters Expedition/ })).toBeDisabled({ timeout: 30_000 });
+    await enterRelicExpedition(page);
     await expect(page.getByRole('button', { name: 'Submit Plan' })).toBeEnabled();
 }

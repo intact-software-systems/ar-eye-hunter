@@ -7927,7 +7927,12 @@ option texts were the drafted options with their costs. The shortened wording sh
   room send over the WS server waits until the page's own presence row in that room names the socket that is open now
   (`connectionGenerationId`). While that socket's generation is not known, it waits too. The cached room snapshot is the
   one owner of "the page is back in this room": the check reads it for each message's own room and keeps no state of its
-  own. A send to a room the page is not restored to waits and ends `expired`.
+  own. A send to a room the page is not restored to waits and ends `expired`. It ends at
+  its own deadline, 30 s by default, with a reason, also when the presence never comes to name the open connection.
+- Limit: a page that finds itself listed in a room it did not enter does not learn its connection's generation until its
+  next heartbeat (50 s after the page opened, in the runs), so its sends there end `expired`. The real server did not
+  list such a page: with the old connection kept open and its close withheld, a new page of the same session that had no
+  saved room showed no room (1 run with this change, 1 without). A page with a saved room entered it again and sent.
 - Reason, as the chosen option gives it: the option's own text above.
 - Code and tests: `packages/shared-web/browser/websocket/compute-browser-ws-room-submission-ineligibility.ts`,
   `packages/shared-web/browser/websocket/create-browser-web-socket-queue-box.ts`,

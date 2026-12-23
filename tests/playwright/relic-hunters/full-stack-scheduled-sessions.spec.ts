@@ -1,5 +1,9 @@
 import { roomBrowserTest } from '../room-browser-fixture.ts';
-import { guestSessionBookingJourney, scheduledSessionPlayJourney, scheduledSessionRecoveryJourney } from '../scheduled-session-journey.ts';
+import {
+    guestSessionBookingJourney,
+    scheduledSessionPlayJourney,
+    scheduledSessionRecoveryJourney
+} from '../scheduled-session-journey.ts';
 
 roomBrowserTest(
     'schedules, reserves, reloads, reconfirms and cancels an expedition session through visible controls',
@@ -25,12 +29,17 @@ roomBrowserTest(
     }
 );
 
-roomBrowserTest('a guest recovers a booking after a lost response and enters the expedition lobby',
+roomBrowserTest(
+    'a guest recovers a booking after a lost response and enters the expedition lobby',
     async ({ page, guest, browser }) => {
-        roomBrowserTest.skip(process.env.RELIC_HUNTERS_FULL_STACK !== '1', 'Requires the actual API, Relic server and SPA.');
+        roomBrowserTest.skip(
+            process.env.RELIC_HUNTERS_FULL_STACK !== '1',
+            'Requires the actual API, Relic server and SPA.'
+        );
         roomBrowserTest.setTimeout(180_000);
         await guestSessionBookingJourney({ page, guest, browser, game: 'relic' });
-    });
+    }
+);
 
 roomBrowserTest('starting gameplay closes live standby on the host action', async ({ page, guest }) => {
     roomBrowserTest.skip(process.env.RELIC_HUNTERS_FULL_STACK !== '1', 'Requires the actual API and built SPA.');
