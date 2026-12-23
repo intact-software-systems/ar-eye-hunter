@@ -38,6 +38,8 @@ roomBrowserTest(
         const arrivals = await DirectorShotArrivals.observe(bob);
         await enterDirectedArena(alice, bob);
         await bob.getByRole('button', { name: 'Diag', exact: true }).click();
+        // The software renderer draws a full-size arena too slowly for a shot that lives 5 s, or for the page's clock.
+        await Promise.all([alice, bob].map((page) => page.setViewportSize({ width: 480, height: 270 })));
         // The guest drops a director's output until it has accepted that director.
         await expect(getArenaDiagnosticsValue(bob, 'Fresh')).toHaveText('yes');
         const shownShots = getArenaDiagnosticsValue(bob, 'Shots');
