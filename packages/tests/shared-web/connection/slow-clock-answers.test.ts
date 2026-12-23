@@ -7,7 +7,7 @@ const MINUTE_MS = 60_000;
 const FAST_ANSWER_MS = 40;
 const MAX_UNCERTAINTY_MS = 1_000;
 /** Answers in a row that a page drawing 2 to 3 frames a second got: most over 500 ms, some over the limit. */
-const BUSY_PAGE_ANSWERS_MS = [707, 539, 1_214, 1_220, 556, 850, 3_264, 610, 732, 4_846, 580, 8_102, 690, 523];
+const BUSY_PAGE_ANSWERS_MS = [1_214, 1_220, 3_264, 707, 539, 556, 850, 610, 732, 4_846, 580, 8_102, 690, 523];
 
 type AnswerDelay = (sinceStartMs: number) => number;
 

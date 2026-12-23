@@ -803,9 +803,9 @@ before claiming that all realtime timing paths are qualified.
 
 Expiry is now stamped from the estimated server clock. Live controls and live
 positions sent over WS last one second by the maintainer's ruling D1167, because
-the error of the two clock samples comes out of that lifetime; agreement messages
-still last two seconds. Two slow samples with opposite delays can still use up the
-second until a sample renews.
+the error of the receiver's clock sample comes out of that lifetime; agreement
+messages still last two seconds. A receiver whose clock is uncertain by nearly 1 s
+can still use up the second until a better sample arrives (D1199).
 
 ### Server clock foundation
 
@@ -902,9 +902,9 @@ for that notification to unwind before cleanup, preventing later participants
 from attaching after an earlier cleanup. The original caller abort reason is
 preserved.
 
-The default policy uses a two-second request deadline, a 500 ms maximum observed
-round trip, 30-second sample age, 1,000 ppm relative drift and 2 ms monotonic timer
-error, with refresh every five seconds. These are explicit operational assumptions,
+The default policy uses a two-second request deadline, a limit of 1 s on the total
+uncertainty (round trip, drift since and unmeasured sleep), 1,000 ppm relative drift
+and 2 ms monotonic timer error, with refresh every 15 seconds. These are explicit operational assumptions,
 not physical-device qualification. New browser connections require the updated
 server's `/api/time` endpoint; they do not fall back to device wall time when it
 is absent. Calibration and carrier retirement bring the full Rallar entry to about 307.1 KiB

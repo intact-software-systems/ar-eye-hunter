@@ -1129,9 +1129,10 @@ send with `qos: { durability: { algo: 'local-checkpoint' } }`.
 
 A message's deadline (`ttlMs`, or the default lifetime) is a time on the server's
 clock, which the page keeps by its own calibration, so a device whose clock is
-wrong neither shortens nor prolongs it. It is judged by the latest time it can be
-on the server, so a send loses the uncertainty of that calibration from its
-lifetime. Without a calibrated server time, an RTC send that has a deadline is
+wrong neither shortens nor prolongs it. The lifetime starts at the latest time it
+can be on the server, and each page judges the deadline by the latest time its own
+calibration allows. So a receiving page loses its uncertainty, at most 1 s, from
+the lifetime, and a sending page does not (D1199). Without a calibrated server time, an RTC send that has a deadline is
 refused, not called expired (D1166).
 
 A room send's `contextId` is its room id, which is also its default. The
