@@ -15,6 +15,7 @@ import {
 
 import {
     computeRelicGameViewModel,
+    isPossibleRelicAction,
     RELIC_DEFAULT_ACTION,
     type RelicGameViewModel
 } from './game-view-model.ts';
@@ -32,6 +33,7 @@ const COMMAND_ECHO_MS = 5_000;
 export interface RelicTurnSelection {
     readonly roomId: string | undefined;
     setRoomId(roomId: string | undefined): void;
+    /** Selects an action that is possible here; any other changes nothing. */
     prime(action: RelicActionInput): void;
 }
 
@@ -40,12 +42,11 @@ interface RelicPlanSelection extends RelicTurnSelection {
     readonly draft: RelicActionInput;
     readonly primed: boolean;
     planSent(action: RelicActionInput): void;
-    planRefused(): void;
 }
 
 interface RelicPlanChoice {
     readonly action: RelicActionInput;
-    /** The round this hunter's plan went out for. The choice ends with that round. */
+    /** The round a plan with this choice went out for, or was locked in. The choice ends with that round. */
     readonly sentForRound: string | undefined;
 }
 
@@ -82,15 +83,23 @@ export function useRelicTurn(
     preferences: RelicPreferences,
     revealedEvents: readonly RelicEvent[]
 ): RelicTurn {
-    const selection = useRelicTurnSelection(game);
+    const planSelection = useRelicTurnSelection(game);
     const viewModel = computeRelicGameViewModel({
         snapshot: game.snapshot,
         localPlayerId: game.participation === 'player' ? game.playerId : undefined,
         canCommand: game.canCommand,
-        draft: selection.draft,
+        draft: planSelection.draft,
         lang: preferences.lang,
         revealedEvents
     });
+    const selection: RelicPlanSelection = {
+        ...planSelection,
+        prime: (action) => {
+            if (isPossibleRelicAction(action, viewModel)) {
+                planSelection.prime(action);
+            }
+        }
+    };
     const actions = useRelicTurnActions({ game, selection, viewModel, enableAmbient: preferences.enableAmbient });
     const roundClock = useRelicRoundClock(game, viewModel.turnStatus.canSubmit, actions.submitAtRoundEnd);
     useRelicTurnKeyboard({
@@ -138,12 +147,13 @@ function useRelicTurnSelection({ snapshot, playerId, ...game }: RelicHuntersRunt
     }
     const round = snapshot && toRelicRoundKey(snapshot);
     if (choice.sentForRound !== round && playerId && snapshot?.submittedPlayerIds.includes(playerId)) {
-        // Another of the hunter's sessions can have planned this round.
+        // Whichever choice the plan carried: a tab that shares this session, or a tournament hunter's other session,
+        // can have sent it, and a choice made while the plan is locked is not for the next round.
         setChoice((current) => ({ ...current, sentForRound: round }));
     }
     const prime = (action: RelicActionInput) => {
         playUiSound('select');
-        setChoice(({ sentForRound }) => ({ action, sentForRound: sentForRound === round ? round : undefined }));
+        setChoice({ action, sentForRound: undefined });
         setPrimed(true);
         if (action.kind === 'move' && action.targetRoomId) {
             setRoomId(action.targetRoomId);
@@ -157,9 +167,7 @@ function useRelicTurnSelection({ snapshot, playerId, ...game }: RelicHuntersRunt
         roomId,
         setRoomId,
         prime,
-        planSent: (action) => setChoice({ action, sentForRound: round }),
-        planRefused: () =>
-            setChoice((current) => current.sentForRound === round ? { ...current, sentForRound: undefined } : current)
+        planSent: (action) => setChoice({ action, sentForRound: round })
     };
 }
 
@@ -192,9 +200,6 @@ function useRelicTurnActions({ game, selection, viewModel, enableAmbient }: Reli
         if (result !== 'interrupted') {
             answeredAtMonotonicMs.current = performance.now();
         }
-        if (result === 'refused') {
-            selection.planRefused();
-        }
         return result;
     };
     return {
@@ -224,7 +229,7 @@ function isWithinCommandEcho(answeredAtMonotonicMs: number | undefined): boolean
     return answeredAtMonotonicMs !== undefined && performance.now() - answeredAtMonotonicMs < COMMAND_ECHO_MS;
 }
 
-/** Pressing an action selects a target with it, which the page shows at once. */
+/** A move goes to the room picked on the map when that is possible; otherwise the first target is selected. */
 function toRelicAction(
     kind: RelicActionKind,
     selectedRoomId: string | undefined,

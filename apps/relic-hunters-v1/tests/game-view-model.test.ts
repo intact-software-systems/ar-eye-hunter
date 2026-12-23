@@ -235,7 +235,6 @@ describe('computeRelicGameViewModel', () => {
             legal: true,
             consequence: { text: 'exit door in reach', status: 'ok' }
         });
-        expect(viewModel.submitBlocker).toBeUndefined();
         expect(viewModel.turnStatus.canSubmit).toBe(true);
     });
 
@@ -259,7 +258,7 @@ describe('computeRelicGameViewModel', () => {
             lang: 'en'
         });
 
-        expect(viewModel.submitBlocker).toBe('You are down and cannot act this expedition.');
+        expect(viewModel.actionOptions.search.blocker).toBe('You are down and cannot act this expedition.');
         expect(viewModel.turnStatus).toMatchObject({
             activePlayerCount: 1,
             waitingPlayerCount: 1,

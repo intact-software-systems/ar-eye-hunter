@@ -20,12 +20,19 @@ roomBrowserTest(
         await host.getByRole('button', { name: 'Submit Plan' }).click();
         await expect(plan).toContainText('Waiting on your plan');
 
-        for (const page of [host, guest]) {
-            await expect(page.getByRole('region', { name: 'Round review', exact: true })).toBeVisible({
-                timeout: 90_000
-            });
+        await Promise.all(
+            [host, guest].map((page) =>
+                expect(page.getByRole('region', { name: 'Round review', exact: true })).toBeVisible({ timeout: 90_000 })
+            )
+        );
+        const roundTwo = guest.locator('.chronicle-round-group').filter({
+            has: guest.getByText('Round 2', { exact: true })
+        });
+        const searches = roundTwo.locator('.chronicle-entry')
+            .filter({ has: guest.locator('.timeline-symbol', { hasText: /[?◆]/ }) });
+        for (const label of ['Your Action', 'Party Action']) {
+            await expect(searches.filter({ hasText: label })).toHaveCount(1);
         }
-        await expect(guest.getByText(/Missing plans skipped/)).toHaveCount(0);
     }
 );
 

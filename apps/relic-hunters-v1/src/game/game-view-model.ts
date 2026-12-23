@@ -8,12 +8,6 @@ import type {
 import { legalMoveTargets } from '@relic-hunters/mod.ts';
 import { UI, type Lang } from './lang.ts';
 
-export interface ActionDraft {
-    readonly kind: RelicActionInput['kind'];
-    readonly targetRoomId?: string;
-    readonly targetPlayerId?: string;
-}
-
 export type ActionConsequenceStatus = 'ok' | 'warn' | 'block';
 
 export interface ActionConsequence {
@@ -69,7 +63,6 @@ export interface RelicGameViewModel {
     readonly selectedAction: RelicActionInput;
     readonly actionInfo: RelicActionInfo;
     readonly actionOptions: Readonly<Record<RelicActionKind, RelicActionOption>>;
-    readonly submitBlocker?: string;
     readonly turnStatus: RelicTurnStatus;
     readonly warnings: readonly RelicGameWarning[];
     readonly lowHealthWarning?: RelicGameWarning;
@@ -83,7 +76,7 @@ export interface RelicGameViewModelInput {
     readonly snapshot: RelicPublicSnapshot | undefined;
     readonly localPlayerId: string | undefined;
     readonly canCommand: boolean;
-    readonly draft: ActionDraft;
+    readonly draft: RelicActionInput;
     readonly lang: Lang;
     readonly revealedEvents: readonly RelicEvent[];
 }
@@ -167,7 +160,7 @@ export function computeRelicGameViewModel({
         : [];
     const stealTargets = snapshot && currentPlayer ? computeStealTargets(snapshot, currentPlayer) : [];
     const actionOptions = computeActionOptions({ snapshot, currentPlayer, currentRoom, moveTargets, stealTargets });
-    const selectedAction = isPossibleAction(draft, { actionOptions, moveTargets, stealTargets })
+    const selectedAction = isPossibleRelicAction(draft, { actionOptions, moveTargets, stealTargets })
         ? draft
         : RELIC_DEFAULT_ACTION;
     const submitBlocker = actionOptions[selectedAction.kind].blocker;
@@ -196,7 +189,6 @@ export function computeRelicGameViewModel({
         selectedAction,
         actionInfo: RELIC_ACTION_INFO[selectedAction.kind],
         actionOptions,
-        submitBlocker,
         turnStatus,
         warnings,
         lowHealthWarning: warnings.find((warning) => warning.kind === 'low-health'),
@@ -216,8 +208,8 @@ function computeStealTargets(snapshot: RelicPublicSnapshot, hunter: RelicPlayer)
     );
 }
 
-function isPossibleAction(
-    action: ActionDraft,
+export function isPossibleRelicAction(
+    action: RelicActionInput,
     { actionOptions, moveTargets, stealTargets }: Pick<
         RelicGameViewModel,
         'actionOptions' | 'moveTargets' | 'stealTargets'

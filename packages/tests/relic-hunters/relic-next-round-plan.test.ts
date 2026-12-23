@@ -23,23 +23,26 @@ import { requireRelicCommandApplied } from './require-relic-command-applied.ts';
 
 const SEARCH = { kind: 'search' } as const;
 const ROUND_CLOCK_INTERVAL_MS = 250;
+const STEAL_FROM_BOB = { kind: 'steal', targetPlayerId: 'bob' } as const;
 const MOVE_TO_HALLWAY = { kind: 'move', targetRoomId: 'hallway' } as const;
 
 describe('The plan the page shows and sends', () => {
-    // The game takes the plan each time; the page cannot always know that it did.
-    it.each(['accepted', 'failed', 'interrupted'] as const)(
-        'is a search after a move whose answer was %s',
+    // Alice plans last, so the round ends at once and the page never sees her plan locked.
+    it.each(['accepted', 'refused', 'failed', 'interrupted'] as const)(
+        'is a search after a steal that ended the round and whose answer was %s',
         async (answer) => {
             const expedition = await openExpedition();
             expedition.answerWith(answer);
-            await expedition.press(/^Move/);
+            await expedition.planElsewhere('bob', SEARCH);
+            await expedition.press(/^Steal/);
             await expedition.press(/^Submit Plan/);
-            expect(expedition.sent).toEqual([[1, MOVE_TO_HALLWAY, 'taken']]);
+            expect(expedition.sent).toEqual([[1, STEAL_FROM_BOB, 'taken']]);
 
-            await expedition.finishRound();
+            await expedition.continueReview();
             expect(expedition.selected()).toBe('Search');
             await expedition.endRoundTime();
-            expect(expedition.sent.at(-1)).toEqual([2, SEARCH, 'taken']);
+            expect(expedition.sent).toEqual([[1, STEAL_FROM_BOB, 'taken'], [2, SEARCH, 'taken']]);
+            expect(expedition.selected()).toBe('Search');
         }
     );
 
@@ -54,7 +57,7 @@ describe('The plan the page shows and sends', () => {
         expect(expedition.sent).toEqual([[1, MOVE_TO_HALLWAY, 'taken'], [2, SEARCH, 'taken']]);
     });
 
-    it('is a search after another of the hunter\'s sessions planned the round', async () => {
+    it('is a search after another tab of the hunter planned the round', async () => {
         const expedition = await openExpedition();
         await expedition.press(/^Steal/);
         await expedition.planElsewhere('alice', SEARCH);
@@ -63,7 +66,7 @@ describe('The plan the page shows and sends', () => {
         expect(expedition.selected()).toBe('Search');
     });
 
-    it('is a search when the hunter only looked at another action after the plan was locked', async () => {
+    it('is a search when the hunter chose another action while the plan was locked', async () => {
         const expedition = await openExpedition();
         await expedition.press(/^Submit Plan/);
         await expedition.press(/^Steal/);
@@ -76,9 +79,11 @@ describe('The plan the page shows and sends', () => {
         const expedition = await openExpedition();
         await expedition.press(/^Move/);
         await expedition.press(/^Storage/);
+        expect(expedition.sceneObjective()).toBe('Move to Storage');
         await expedition.missRound(SEARCH);
 
         expect(expedition.selected()).toBe('Move to Storage');
+        expect(expedition.sceneObjective()).not.toBe('Move to Storage');
         await expedition.endRoundTime();
         expect(expedition.sent).toEqual([[2, { kind: 'move', targetRoomId: 'storage' }, 'taken']]);
     });
@@ -94,12 +99,42 @@ describe('The plan the page shows and sends', () => {
         expect(expedition.sent).toEqual([[2, SEARCH, 'taken']]);
     });
 
-    it('is the choice whose plan came too late for its round', async () => {
+    it('is a search after a plan that came too late for its round', async () => {
         const expedition = await openExpedition();
         await expedition.press(/^Move/);
         await expedition.pressAfterTheRoundEnded(/^Submit Plan/);
 
         expect(expedition.sent).toEqual([[1, MOVE_TO_HALLWAY, 'refused']]);
+        expect(expedition.selected()).toBe('Search');
+    });
+
+    it('is still the same choice in the round whose plan did not arrive, and goes out again', async () => {
+        const expedition = await openExpedition();
+        expedition.loseSends();
+        await expedition.press(/^Move/);
+        await expedition.press(/^Submit Plan/);
+        expect(expedition.selected()).toBe('Move to Hallway');
+
+        await expedition.endRoundTime();
+        expect(expedition.sent).toEqual([[1, MOVE_TO_HALLWAY, 'lost'], [1, MOVE_TO_HALLWAY, 'lost']]);
+    });
+
+    it('is a search in a new expedition, whatever was chosen in the last one', async () => {
+        const expedition = await openExpedition();
+        await expedition.press(/^Move/);
+        await expedition.restart();
+
+        expect(expedition.selected()).toBe('Search');
+    });
+
+    it('is the choice made after a plan that did not arrive, and sent no more', async () => {
+        const expedition = await openExpedition();
+        expedition.loseSends();
+        await expedition.press(/^Submit Plan/);
+        await expedition.press(/^Move/);
+        await expedition.missRound(SEARCH);
+
+        expect(expedition.sent).toEqual([[1, SEARCH, 'lost']]);
         expect(expedition.selected()).toBe('Move to Hallway');
     });
 
@@ -115,13 +150,18 @@ describe('The plan the page shows and sends', () => {
         expect(expedition.selected()).toBe('Move to Hallway');
     });
 
-    it('is a search when the hunter pressed an action that is not possible here', async () => {
+    it.each([
+        ['its button', async (expedition: Expedition) => await expedition.press(/^Escape/)],
+        ['its key', async (expedition: Expedition) => await expedition.pressKey('4')]
+    ])('is still the earlier choice after %s asked for an action that is not possible', async (_case, askForEscape) => {
         const expedition = await openExpedition();
-        await expedition.press(/^Escape/);
+        await expedition.press(/^Move/);
+        await expedition.press(/^Storage/);
+        await askForEscape(expedition);
 
-        expect(expedition.selected()).toBe('Search');
+        expect(expedition.selected()).toBe('Move to Storage');
         await expedition.press(/^Submit Plan/);
-        expect(expedition.sent).toEqual([[1, SEARCH, 'taken']]);
+        expect(expedition.sent).toEqual([[1, { kind: 'move', targetRoomId: 'storage' }, 'taken']]);
     });
 });
 
@@ -129,12 +169,13 @@ type RelicPlayDraft = Exclude<RelicCommandDraft, { kind: 'reset-expedition'; }>;
 
 /** Alice's round plan, with the game's rules as its server. Bob is Keeper and has no page here. */
 class Expedition {
-    public readonly sent: [round: number, action: RelicActionInput, outcome: 'taken' | 'refused'][] = [];
+    public readonly sent: [round: number, action: RelicActionInput, outcome: 'taken' | 'refused' | 'lost'][] = [];
     private readonly container = document.createElement('div');
     private readonly root = createRoot(this.container);
-    private state: RelicGameState = createRelicGame('room-1', 'room-1', 1_000);
     private nowEpochMs = 1_000;
+    private state: RelicGameState = createRelicGame('room-1', 'room-1', this.nowEpochMs);
     private canCommand = true;
+    private losesSends = false;
     private answer: RelicCommandResult | Promise<RelicCommandResult> = 'accepted';
 
     public async open(): Promise<void> {
@@ -144,6 +185,12 @@ class Expedition {
         await this.show();
     }
 
+    public async restart(): Promise<void> {
+        this.nowEpochMs += 1;
+        this.state = createRelicGame('room-1', 'room-1', this.nowEpochMs);
+        await this.open();
+    }
+
     public async close(): Promise<void> {
         await act(async () => this.root.unmount());
     }
@@ -151,6 +198,16 @@ class Expedition {
     /** What the page hears about a plan the game takes. */
     public answerWith(answer: RelicCommandResult | Promise<RelicCommandResult>): void {
         this.answer = answer;
+    }
+
+    /** The page's plans no longer reach the game. */
+    public loseSends(): void {
+        this.losesSends = true;
+    }
+
+    public async pressKey(key: string): Promise<void> {
+        await act(async () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
+        await this.show();
     }
 
     public async press(name: RegExp): Promise<void> {
@@ -168,6 +225,10 @@ class Expedition {
         const action = kind?.firstElementChild?.firstChild?.textContent;
         const name = target?.querySelector('.target-option-title')?.textContent;
         return name === undefined ? `${action}` : `${action} ${action === 'Move' ? 'to' : 'from'} ${name}`;
+    }
+
+    public sceneObjective(): string | undefined {
+        return this.container.querySelector('output')?.textContent;
     }
 
     public async planElsewhere(senderId: string, action: RelicActionInput): Promise<void> {
@@ -208,7 +269,7 @@ class Expedition {
         await this.press(name);
     }
 
-    private async continueReview(): Promise<void> {
+    public async continueReview(): Promise<void> {
         await this.show();
         this.take('bob', { kind: 'continue-review' });
         await this.show();
@@ -244,6 +305,10 @@ class Expedition {
                 compareDeadline: compareTestDeadline(() => this.nowEpochMs)
             },
             submitAction: async (action, planned) => {
+                if (this.losesSends) {
+                    this.sent.push([planned.round, action, 'lost']);
+                    return 'failed';
+                }
                 const result = this.apply('alice', { kind: 'submit-action', action, ...planned });
                 this.state = result.right?.state ?? this.state;
                 this.sent.push([planned.round, action, result.right ? 'taken' : 'refused']);
@@ -267,7 +332,11 @@ const PREFERENCES: RelicPreferences = {
 };
 
 function RoundPlan({ game }: { readonly game: RelicHuntersRuntime.Connection; }) {
-    return createElement(RelicRoundPlan, { game, turn: useRelicTurn(game, PREFERENCES, []), lang: 'en' });
+    const turn = useRelicTurn(game, PREFERENCES, []);
+    return [
+        createElement(RelicRoundPlan, { key: 'plan', game, turn, lang: 'en' }),
+        createElement('output', { key: 'objective' }, turn.sceneObjective.title)
+    ];
 }
 
 async function openExpedition(): Promise<Expedition> {
