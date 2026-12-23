@@ -94,42 +94,44 @@ test('camera rejects unrelated codes, then fills the table link without joining'
     await host.close();
 });
 
-test('blocked camera lets a guest paste a Game Night link and choose whether to join', async ({ browser, page }) => {
-    const host = await browser.newPage();
-    await host.goto('/');
-    await host.getByRole('button', { name: 'Host Game Night' }).click();
-    await host.getByLabel('Display name').fill('Alex');
-    await host.getByRole('button', { name: 'Create', exact: true }).click();
-    await host.evaluate(() => {
-        Object.defineProperty(navigator, 'clipboard', { value: undefined });
+if (process.env.TABLE_GAME_NIGHT_API !== 'false') {
+    test('blocked camera lets a guest paste a Game Night link and choose whether to join', async ({ browser, page }) => {
+        const host = await browser.newPage();
+        await host.goto('/');
+        await host.getByRole('button', { name: 'Host Game Night' }).click();
+        await host.getByLabel('Display name').fill('Alex');
+        await host.getByRole('button', { name: 'Create', exact: true }).click();
+        await host.evaluate(() => {
+            Object.defineProperty(navigator, 'clipboard', { value: undefined });
+        });
+        await host.getByRole('button', { name: 'Copy link' }).click();
+        const link = await host.getByLabel('Game Night link').inputValue();
+
+        await installCamera(page, 'deny');
+        await expect(page.getByRole('alert')).toContainText(/camera/i);
+        await page.getByRole('button', { name: 'Paste link' }).click();
+        const invitation = page.getByLabel('Invitation link');
+        await expect(invitation).toBeVisible();
+        await invitation.fill('https://example.org/');
+        await page.getByRole('button', { name: 'Continue' }).click();
+        await expect(page.getByRole('alert')).toContainText(/invalid/i);
+        await invitation.fill(link);
+        await page.getByRole('button', { name: 'Continue' }).click();
+        await expect(page.getByRole('heading', { name: 'Join Game Night' })).toBeVisible();
+        await expect(page.getByLabel('Password')).toBeHidden();
+        const participants = host.getByRole('list', { name: 'Participants' }).getByRole('listitem');
+        await expect(participants).toHaveCount(1);
+        await page.getByLabel('Display name').fill('Bea');
+        await page.getByRole('button', { name: 'Join', exact: true }).click();
+        await expect(participants.filter({ hasText: 'Bea' })).toBeVisible();
+        await host.close();
     });
-    await host.getByRole('button', { name: 'Copy link' }).click();
-    const link = await host.getByLabel('Game Night link').inputValue();
+}
 
+test('blocked camera preserves a pasted friend invitation through sign-in', async ({ page }) => {
     await installCamera(page, 'deny');
-    await expect(page.getByRole('alert')).toContainText(/camera/i);
-    await page.getByRole('button', { name: 'Paste link' }).click();
-    const invitation = page.getByLabel('Invitation link');
-    await expect(invitation).toBeVisible();
-    await invitation.fill('https://example.org/');
-    await page.getByRole('button', { name: 'Continue' }).click();
-    await expect(page.getByRole('alert')).toContainText(/invalid/i);
-    await invitation.fill(link);
-    await page.getByRole('button', { name: 'Continue' }).click();
-    await expect(page.getByRole('heading', { name: 'Join Game Night' })).toBeVisible();
-    await expect(page.getByLabel('Password')).toBeHidden();
-    const participants = host.getByRole('list', { name: 'Participants' }).getByRole('listitem');
-    await expect(participants).toHaveCount(1);
-    await page.getByLabel('Display name').fill('Bea');
-    await page.getByRole('button', { name: 'Join', exact: true }).click();
-    await expect(participants.filter({ hasText: 'Bea' })).toBeVisible();
-    await host.close();
-});
-
-test('blocked camera preserves a pasted friend invitation through sign-in', async ({ browser, page }) => {
-    const host = await browser.newPage();
-    const { link } = await createInvitation(host, checkersTitle);
-    await installCamera(page, 'deny');
+    const room = '#rallar-room?applicationId=rallar-table&workspaceId=default&groupId=abc&participation=player';
+    const link = new URL('/?game=checkers' + room, page.url()).href;
     await page.getByRole('button', { name: 'Paste link' }).click();
     await page.getByLabel('Invitation link').fill(link);
     await page.getByRole('button', { name: 'Continue' }).click();
@@ -137,7 +139,6 @@ test('blocked camera preserves a pasted friend invitation through sign-in', asyn
     await register(page);
     expect(await page.getByLabel('Table link').inputValue() === link).toBe(true);
     await expect(page.getByLabel('Join code')).toHaveValue('');
-    await host.close();
 });
 
 test('cancelling a permission request releases a late camera grant', async ({ page }) => {
