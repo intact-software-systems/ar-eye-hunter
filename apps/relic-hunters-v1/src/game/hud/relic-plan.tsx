@@ -177,7 +177,10 @@ function RelicPlanSubmission({ game, turn, lang }: RelicRoundPlanProps) {
             </button>
             {timedOut && (
                 <div className="force-resolve-panel">
-                    <small>{status.waitingPlayerCount} timed-out {plural('hunter', status.waitingPlayerCount)}.</small>
+                    <small>
+                        {status.waitingPlayerCount} timed-out {plural('hunter', status.waitingPlayerCount)}.{' '}
+                        If you resolve now, missing plans do not count this round.
+                    </small>
                     <button
                         type="button"
                         className="secondary action-force-resolve-button"

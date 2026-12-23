@@ -105,6 +105,22 @@ describe('Relic controls judged by server time', () => {
         expect(container.textContent).toContain('Resolve Timed-Out Round');
     });
 
+    it.each(
+        [
+            [[], '2 timed-out hunters.'],
+            [['alice'], '1 timed-out hunter.']
+        ] as const
+    )('says that a missing plan does not count when the round is resolved now, with %j submitted', async (submittedPlayerIds, waiting) => {
+        const snapshot = createPlanningSnapshot();
+        const serverClock = serverTime(1_000 + snapshot.roundTimeLimitMs);
+
+        await render(createElement(RoundPlan, { serverClock, snapshot: { ...snapshot, submittedPlayerIds } }));
+        await act(async () => vi.advanceTimersByTime(250));
+
+        expect(container.querySelector('.force-resolve-panel')?.textContent)
+            .toContain(`${waiting} If you resolve now, missing plans do not count this round.`);
+    });
+
     it('drafts a rematch consent from the server-judged lease, and none while the page holds no server time', () => {
         const input = {
             snapshot: createSnapshot('finished'),
@@ -118,8 +134,12 @@ describe('Relic controls judged by server time', () => {
     });
 });
 
-function RoundPlan({ serverClock }: Pick<RelicHuntersRuntime.Connection, 'serverClock'>) {
-    const game = { ...createConnection('planning', serverClock), snapshot: createPlanningSnapshot(), submitAction: async () => 'accepted' as const };
+interface RoundPlanProps extends Pick<RelicHuntersRuntime.Connection, 'serverClock'> {
+    readonly snapshot?: RelicPublicSnapshot;
+}
+
+function RoundPlan({ serverClock, snapshot = createPlanningSnapshot() }: RoundPlanProps) {
+    const game = { ...createConnection('planning', serverClock), snapshot, submitAction: async () => 'accepted' as const };
     return createElement(RelicRoundPlan, { game, turn: useRelicTurn(game, createPreferences(), []), lang: 'en' });
 }
 
