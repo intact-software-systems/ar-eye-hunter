@@ -290,8 +290,8 @@ describe('WsQueueBoxClientService reconnect lifecycle', () => {
         expect(attempts.service.readHealth()).toMatchObject({ reconnecting: true, reconnectExhausted: false });
     });
 
-    it('backs off up to 20 s from a server that answers with failures', async () => {
-        const attempts = await startFailingReconnect({ randomUnit: 0.5, toFailure: () => new Error('refused') });
+    it('backs off up to 20 s, and never longer, from a server that answers with failures', async () => {
+        const attempts = await startFailingReconnect({ randomUnit: 1, toFailure: () => new Error('refused') });
 
         await vi.advanceTimersByTimeAsync(80_000);
 

@@ -222,7 +222,10 @@ async function sendWebSocketTicketAttempt(
     }
 }
 
-/** The circuit spares a server that fails. A request without an answer shows neither failure nor recovery. */
+/**
+ * The circuit spares a server that fails. A request that found no server, or that its caller aborted, shows neither
+ * failure nor recovery; one that hung until its timeout is a failure.
+ */
 function recordWebSocketTicketAttempt(attempt: WebSocketTicketAttempt): void {
     if (attempt.kind === 'ok' || (attempt.kind === 'http-error' && attempt.error.status < 500)) {
         webSocketTicketCircuitBreaker.success();

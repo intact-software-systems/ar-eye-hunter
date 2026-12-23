@@ -231,7 +231,10 @@ describe('WebSocket ticket HTTP backoff', () => {
         await expect(createWebSocketTicket({ authSession: null })).resolves.toEqual(ticket);
     });
 
-    it('counts server failures across a request that got no answer', async () => {
+    it.each([
+        { ending: 'got no answer', error: new TypeError('Failed to fetch') },
+        { ending: 'its caller aborted', error: new DOMException('The caller left', 'AbortError') }
+    ])('counts server failures across a request that $ending', async ({ error }) => {
         configureWebSocketTicketCircuitBreaker({
             maxConsecutiveFailures: 1,
             resetTimeoutMs: 60_000,
@@ -242,8 +245,8 @@ describe('WebSocket ticket HTTP backoff', () => {
         vi.stubGlobal('fetch', fetchMock);
 
         await expect(createWebSocketTicket({ authSession: null })).rejects.toThrow(SERVER_UNAVAILABLE_ERROR);
-        fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-        await expect(createWebSocketTicket({ authSession: null })).rejects.toThrow('Failed to fetch');
+        fetchMock.mockRejectedValueOnce(error);
+        await expect(createWebSocketTicket({ authSession: null })).rejects.toThrow(error.message);
         await expect(createWebSocketTicket({ authSession: null })).rejects.toThrow(SERVER_UNAVAILABLE_ERROR);
 
         await expect(createWebSocketTicket({ authSession: null })).rejects.toThrow(

@@ -38,10 +38,11 @@ export type TryWithRetryObserver = (
     context: TryWithRetryScheduledContext
 ) => void | Promise<void>;
 
-/** Where on the backoff curve a retry waits, and where that curve stops growing. */
+/** Where on its backoff curve a retry waits, where that curve stops growing, and how far its waits are spread. */
 export interface TryWithBackoffStep {
     readonly attempt: number;
     readonly maxRetryIntervalMsecs: number;
+    readonly jitterRatio: number;
 }
 
 export type TryWithBackoffSelection = (context: TryWithRetryContext) => TryWithBackoffStep;
@@ -230,7 +231,8 @@ export class TryWithPolicy {
 
         const backoff = this.options.selectBackoff?.(context) ?? {
             attempt: context.attempt,
-            maxRetryIntervalMsecs: this.options.maxRetryIntervalMsecs
+            maxRetryIntervalMsecs: this.options.maxRetryIntervalMsecs,
+            jitterRatio: this.options.jitterRatio
         };
         const delayMsecs = this.toBudgetedDelayMsecs(
             context.elapsedMsecs,
@@ -239,7 +241,7 @@ export class TryWithPolicy {
                 baseMsecs: this.options.retryIntervalMsecs,
                 maxMsecs: backoff.maxRetryIntervalMsecs,
                 factor: this.options.backoffFactor,
-                jitterRatio: this.options.jitterRatio,
+                jitterRatio: backoff.jitterRatio,
                 randomUnit: this.dependencies.randomUnit()
             })
         );
