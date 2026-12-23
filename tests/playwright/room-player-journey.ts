@@ -82,6 +82,17 @@ export async function startAndVerifyRoomPlay(host: Page, guest: Page, game: 'are
     }
 }
 
+/**
+ * Clicks the arena as a player, which locks the pointer, and then releases it. Playwright's headless shell generates
+ * pointer moves for as long as the lock lasts, also after a synthetic Escape, and can take seconds to draw each frame,
+ * so what the click did would show too late for the checks that follow.
+ */
+export async function clickArenaCanvas(canvas: Locator, position?: { x: number; y: number; }): Promise<void> {
+    await canvas.click({ position });
+    await expect.poll(() => canvas.evaluate((element) => document.pointerLockElement === element)).toBe(true);
+    await canvas.page().evaluate(() => document.exitPointerLock());
+}
+
 export function toGroupId(link: string): string {
     const id = new URLSearchParams(new URL(link).hash.slice('#rallar-room?'.length)).get('groupId');
     if (!id) {
