@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { AdaptiveModels } from '../../../packages/game-assets/adaptive-models.ts';
+import { clickArenaCanvas } from '../room-player-journey.ts';
 
 test('the room form clears the HUD and quality switches keep the preview out of play', async ({ page }) => {
     await page.goto('./');
@@ -38,7 +39,7 @@ test('the room form clears the HUD and quality switches keep the preview out of 
     await page.getByText('Stats', { exact: true }).click();
     await expect(header.getByText('Overdrive', { exact: true })).toBeVisible();
     await page.getByText('Stats', { exact: true }).click();
-    await canvas.click();
+    await clickArenaCanvas(canvas);
     await expect(canvas).not.toHaveAttribute('data-arena-models', /rallar-explorer/);
 });
 

@@ -57,6 +57,7 @@ export namespace BrowserRallarCrdtDocument {
         readonly documentKey: string;
         readonly replicaId: string;
         readonly actorId?: string;
+        readonly readClientId?: () => string | undefined;
         readonly sessionId?: string;
         readonly schemaVersion: number;
         readonly initialValue?: TValue;
@@ -128,6 +129,7 @@ export class BrowserRallarCrdtDocument<TValue extends RallarCrdtJsonValue, TPayl
         });
         this.operations = new BrowserCrdtOperationAuthor<TPayload>({
             actorId: options.actorId,
+            readClientId: options.readClientId,
             replicaId: this.engine.replicaId
         });
         this.persistence = new BrowserCrdtDocumentPersistence({

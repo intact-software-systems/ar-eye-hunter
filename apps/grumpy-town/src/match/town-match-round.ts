@@ -1,7 +1,17 @@
+import type { RallarFacade } from '@shared-web/browser/rallar.ts';
+import type { Timers } from '@shared/resilience/timers.ts';
+
 import type { PracticeInput } from '../practice-rules.ts';
 import { TownMatchCheckpoints, type TownCheckpoint, type TownMatchAuthority } from './agreement/match-checkpoints.ts';
 import { TownMatchRecoveryWindow } from './agreement/town-match-recovery-window.ts';
 import type { TownMatchFrame } from './match-protocol.ts';
+import type { TownMatchSeatObservation } from './match-seats.ts';
+import {
+    canOutliveConnection,
+    isChoiceSettled,
+    isChoiceStillPossible,
+    type PendingTownChoice
+} from './pending-choice.ts';
 import { TownMatchLivePoses } from './realtime/town-match-live-poses.ts';
 import type { TownMatchRoom } from './town-match-room.ts';
 import type { TownMatchSession } from './town-match-session.ts';
@@ -14,6 +24,14 @@ import {
     type TownMatchState
 } from './town-match.ts';
 
+export namespace TownMatchRound {
+    export interface Dependencies {
+        readonly browser: Pick<RallarFacade, 'session'> & TownMatchSeatObservation['clock'];
+        readonly timers: Pick<Timers, 'nowMs'>;
+        readonly newMatchId: () => string;
+    }
+}
+
 export class TownMatchRound {
     readonly livePoses = new TownMatchLivePoses();
     readonly recovery = new TownMatchRecoveryWindow();
@@ -24,16 +42,16 @@ export class TownMatchRound {
     controls: PracticeInput = { x: 0, z: 0, dash: 0 };
     generation = 0;
     private authorityKey = '';
-    private readonly dependencies: TownMatchSession.Dependencies;
-    private readonly room: TownMatchRoom;
+    private readonly dependencies: TownMatchRound.Dependencies;
+    private readonly room: Pick<TownMatchRoom, 'getView'>;
     private readonly signal: AbortSignal;
-    intent: { readonly frame: TownMatchFrame; readonly sessionId: string; } | undefined;
+    intent: PendingTownChoice | undefined;
     lastProposal: TownMatchFrame | undefined;
     committedProposal: TownMatchFrame | undefined;
 
     constructor(
-        dependencies: TownMatchSession.Dependencies,
-        room: TownMatchRoom,
+        dependencies: TownMatchRound.Dependencies,
+        room: Pick<TownMatchRoom, 'getView'>,
         signal: AbortSignal
     ) {
         this.dependencies = dependencies;
@@ -83,11 +101,8 @@ export class TownMatchRound {
         if (!session) {
             return;
         }
-        // A ready choice may still be in flight when another player joins or leaves.
-        const retryReady = this.intent?.frame.action.kind === 'ready' && working?.phase === 'lobby' &&
-            this.intent.frame.matchId === working.matchId && this.intent.frame.epoch === authority.epoch &&
-            this.intent.sessionId === session.sessionId;
-        if (!retryReady) {
+        const setting = { working, epoch: authority.epoch, sessionId: session.sessionId };
+        if (this.intent && !isChoiceStillPossible(this.intent, setting)) {
             this.intent = undefined;
         }
         this.lastProposal = undefined;
@@ -127,7 +142,7 @@ export class TownMatchRound {
             this.lastProposal = undefined;
             this.committedProposal = undefined;
         }
-        if (this.intent?.frame.action.kind !== 'ready') {
+        if (this.intent && !canOutliveConnection(this.intent)) {
             this.intent = undefined;
         }
         this.simulation?.pause(this.dependencies.timers.nowMs());
@@ -184,22 +199,14 @@ export class TownMatchRound {
     }
 
     confirmReplayedFrames(committed: TownCheckpoint | undefined, localId: string | undefined): void {
-        if (!committed) return;
+        if (!committed) {
+            return;
+        }
         if (this.lastProposal?.sequence === committed.sequence) {
             this.committedProposal = this.lastProposal;
             this.lastProposal = undefined;
         }
-        const action = this.intent?.frame.action;
-        if (!action) return;
-        const state = committed.state;
-        const local = state.members.find((member) => member.id === localId);
-        if (
-            (action.kind === 'ready' && local?.ready === action.ready) ||
-            (action.kind === 'start' && state.phase !== 'lobby') ||
-            (action.kind === 'extend' && (state.phase !== 'playing' ||
-                state.tick + state.remainingTicks > action.expectedDurationTicks)) ||
-            (action.kind === 'rematch' && state.matchId === action.nextMatchId)
-        ) {
+        if (this.intent && isChoiceSettled(this.intent.frame.action, committed.state, localId)) {
             this.intent = undefined;
         }
     }

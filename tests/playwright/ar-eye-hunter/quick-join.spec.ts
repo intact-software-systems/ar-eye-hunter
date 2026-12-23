@@ -10,7 +10,7 @@ import { observeBrowserWebGlContexts } from '../../../packages/shared-test/obser
 import type { GroupSnapshot } from '../../../packages/shared/api/group-types.ts';
 
 import { roomBrowserTest } from '../room-browser-fixture.ts';
-import { appointArenaDirector } from '../room-player-journey.ts';
+import { appointArenaDirector, clickArenaCanvas } from '../room-player-journey.ts';
 
 interface RendererFrameInspection {
     readonly frame: number;
@@ -191,12 +191,6 @@ roomBrowserTest(
         });
     }
 );
-
-async function clickArenaCanvas(canvas: Locator, position?: { x: number; y: number; }): Promise<void> {
-    await canvas.click({ position });
-    // Synthetic Escape leaves headless Linux Chromium generating pointer moves under lock.
-    await canvas.page().evaluate(() => document.exitPointerLock());
-}
 
 async function signIn(page: Page, username: string) {
     await page.goto('http://127.0.0.1:5186/');
