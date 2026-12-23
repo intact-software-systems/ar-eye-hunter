@@ -8006,10 +8006,49 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Design an answer
   first (Recommended)".
 - Reason, as the chosen option gives it: the option's own text above.
-- Code and tests: `docs/rallar-crdt-guide.md` now says which refusals are answered. The behaviour
-  is unchanged: `compute-crdt-mutation-outcome.ts`.
-- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
-  relayed by it.
+- Second question, 2026-12-23, with the tested proposal: "When the server refuses a shared-document
+  edit because the player may not make it, should the page be told? A tested answer is ready. It goes
+  only to the player who sent the edit and says the same whether or not the document exists."
+- Its options, word for word, in the order shown:
+  - "Answer it (Recommended)": "The page lists the edit as failed and tries again at the next sync.
+    An edit that names another account is refused for good. Room edits by outsiders and spectators
+    still show only as pending."
+  - "Answer it, and show room refusals too": "The same, plus a further change so that the document
+    also lists edits the room check refuses. Not built or measured yet."
+  - "Keep it silent": "Nothing changes. An app can't tell a refused edit from a slow one, and edits
+    that name another account stay accepted."
+- Second decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Answer it
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `compute-crdt-mutation-outcome.ts` answers the refusal without the document's
+  metadata, `compute-crdt-outbox-writes.ts` addresses the answer to the sending session, in the
+  AppInbox transaction; `browser-crdt-durable-catch-up.ts` keeps the edit pending and lists it as
+  failed. Tests: `crdt-command-and-outbox-invariants.test.ts`, `crdt-app-inbox-atomicity.test.ts`,
+  `rallar-crdt.test.ts`; recipe `api-v1-crdt-client-scopes-self-registered`.
+- Source: the maintainer's answers of 2026-12-22 and 2026-12-23 to question cards of the coordinating
+  session, relayed by it.
+
+### D1185
+
+- Date: 2026-12-22
+- Status: In force
+- Question: may a shared-document edit name an account other than its sender in its own text? (A
+  summary, not a card's own words.)
+- Options: not recorded.
+- Decision: the coordinating session, 2026-12-22, under the maintainer's delegation: "refuse an edit
+  whose body names someone other than the authenticated sender, room and app documents, undo/redo's
+  second name included", built together with the answer of D1182. The maintainer's second answer in
+  D1182 covers it: "An edit that names another account is refused for good."
+- Reason: not recorded.
+- Rulings while building it: the refusal is `invalid-update`, which is final, because sending the
+  same edit again can't succeed. An edit may leave its author out. The page now names the signed-in
+  client id in an undo or redo; it named its replica id before, so an undo or redo of a page loaded
+  before the change is refused until that page reloads.
+- Limits: updates that pages send each other over RTC do not pass the server, and a name inside an
+  encrypted edit is not visible to it.
+- Code and tests: `compute-crdt-mutation.ts`; `crdt-command-and-outbox-invariants.test.ts`; recipe
+  `api-v1-crdt-room-self-registered`.
+- Source: a message of the coordinating session, 2026-12-22.
 
 ### D1145
 

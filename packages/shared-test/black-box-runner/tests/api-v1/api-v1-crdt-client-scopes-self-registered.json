@@ -856,7 +856,7 @@
       }
     },
     {
-      "name": "strangerEditsTheOwnersDocument",
+      "name": "strangerIsToldTheOwnersDocumentIsNotTheirs",
       "type": "ws.send",
       "connection": "wsStranger",
       "request": {
@@ -886,6 +886,32 @@
             "typeId": "rallar.crdt.update.v1",
             "contentType": "application/json",
             "resource": "{strangerOwnResource}"
+          }
+        }
+      },
+      "expect": {
+        "connection": "wsStranger",
+        "withinMs": 20000,
+        "consume": true,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ],
+        "message": {
+          "route": {
+            "topicId": "app.crdt"
+          },
+          "payload": {
+            "typeId": "rallar.crdt.append-response.v1",
+            "resource": {
+              "requestId": "crdt-self-strangerOwn-{runId}",
+              "results": [
+                {
+                  "status": "rejected",
+                  "code": "authorization-denied",
+                  "retryable": false
+                }
+              ]
+            }
           }
         }
       }
@@ -1199,6 +1225,43 @@
             "typeId": "rallar.crdt.update.v1",
             "resource": {
               "updateId": "crdt-self-visitorApp-{runId}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "theVisitorOfAnotherApplicationIsNotAnswered",
+      "type": "ws.wait",
+      "connection": "wsVisitor",
+      "expect": {
+        "connection": "wsVisitor",
+        "withinMs": 1500,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ],
+        "absent": {
+          "payload": {
+            "typeId": "rallar.crdt.append-response.v1"
+          }
+        }
+      }
+    },
+    {
+      "name": "theOwnerDoesNotReceiveTheStrangersAnswer",
+      "type": "ws.wait",
+      "connection": "wsOwner",
+      "expect": {
+        "connection": "wsOwner",
+        "withinMs": 1500,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ],
+        "absent": {
+          "payload": {
+            "typeId": "rallar.crdt.append-response.v1",
+            "resource": {
+              "requestId": "crdt-self-strangerOwn-{runId}"
             }
           }
         }

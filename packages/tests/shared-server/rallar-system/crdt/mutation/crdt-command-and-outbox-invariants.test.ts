@@ -70,6 +70,80 @@ describe('CRDT command and outbox invariants', () => {
         });
     });
 
+    it('answers an edit its sender may not make, to the sending session only and without the document', async () => {
+        const command = await appendCommand(update('update-1'));
+        const document = metadata({ updateCount: 7, lastAppendSequence: 7 });
+        const refuse = (existing: RallarCrdtDocumentMetadata | null) =>
+            compute(
+                command,
+                read({ document: existing, authorized: false, authorizationCode: 'authorization-scope-denied', publicationAuthority: null })
+            );
+
+        const refused = refuse(document);
+
+        expect(refused.outboxWrites).toHaveLength(1);
+        expect(outboxMessage(refused, 'reply').targets).toEqual({ mode: 'unicast', toPeerId: 'session-1' });
+        expect(outboxPayload(refused, 'reply').results).toEqual([{
+            status: 'rejected',
+            update: command.update,
+            code: 'authorization-denied',
+            reason: 'Current authority does not permit this CRDT append.',
+            retryable: false
+        }]);
+        expect(outboxMessage(refuse(null), 'reply')).toEqual(outboxMessage(refused, 'reply'));
+    });
+
+    it.each(['authentication-missing', 'authentication-expired', 'authorization-forbidden'])(
+        'answers nobody when the command proves no session of its sender: %s',
+        async (authorizationCode) => {
+            const command = await appendCommand(update('update-1'));
+
+            const refused = compute(command, read({ authorized: false, authorizationCode, publicationAuthority: null }));
+
+            expect(refused.outboxWrites).toEqual([]);
+        }
+    );
+
+    it('refuses for good an edit whose body names another account, its undo and redo included', async () => {
+        const base = update('update-1');
+        const reversal = (actorId: string) => ({ actorId, targetOperationGroupId: 'group', targetUpdateIds: ['update-0'] });
+        const answer = async (changed: Partial<RallarCrdtUpdateEnvelope>) => {
+            const computed = compute(await appendCommand({ ...base, ...changed }), read());
+            const [result] = outboxPayload(computed, 'reply').results;
+            return { status: result.status, code: result.code, retryable: result.retryable, sent: computed.outboxWrites.length };
+        };
+        const accepted = { status: 'accepted', code: undefined, retryable: undefined, sent: 2 };
+        const refused = { status: 'rejected', code: 'invalid-update', retryable: false, sent: 1 };
+
+        expect(await answer({})).toEqual(accepted);
+        expect(await answer({ actorId: 'actor-1' })).toEqual(accepted);
+        expect(await answer({ payload: { ...base.payload, undo: reversal('actor-1') } })).toEqual(accepted);
+        expect(await answer({ payload: { ...base.payload, redo: reversal('actor-1') } })).toEqual(accepted);
+        expect(await answer({ actorId: 'actor-2' })).toEqual(refused);
+        expect(await answer({ payload: { ...base.payload, undo: reversal('actor-2') } })).toEqual(refused);
+        expect(await answer({ payload: { ...base.payload, redo: reversal('actor-2') } })).toEqual(refused);
+    });
+
+    it('answers a stored edit that names another account as the duplicate it is', async () => {
+        const command = await appendCommand({ ...update('update-1'), actorId: 'actor-2' });
+        const accepted = compute(await appendCommand(update('update-1')), read());
+
+        const replay = compute(command, read({ document: accepted.document, existingUpdate: command.update, existingAppend: accepted.append }));
+
+        expect(outboxPayload(replay, 'reply').results[0].status).toBe('duplicate');
+    });
+
+    it.each([
+        { recipientScope: { applicationId: 'app-1', workspaceId: 'workspace-2' }, admittedAudience: ['session-1'] },
+        { recipientScope: { applicationId: 'app-1', workspaceId: 'workspace-1' }, admittedAudience: ['session-2'] }
+    ])('publishes nothing under an authority for another scope or without the sender: %j', async (publicationAuthority) => {
+        const command = await appendCommand(update('update-1'));
+
+        expect(() => compute(command, read({ publicationAuthority }))).toThrow(
+            'CRDT publication authority differs from the authorized document or actor session'
+        );
+    });
+
     it('fans a principal document out to its principal, whose client id differs from the actor\'s username', async () => {
         const document: RallarCrdtDocumentRef = {
             applicationId: 'app-1',

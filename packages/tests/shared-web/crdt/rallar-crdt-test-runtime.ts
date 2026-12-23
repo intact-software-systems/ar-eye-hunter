@@ -54,7 +54,7 @@ interface HttpCatchUpRequest {
 
 interface FakeCrdtTransportNetworkOptions {
     rtcStatuses?: readonly string[];
-    appendResponses?: 'accepted' | 'rejected';
+    appendResponses?: 'accepted' | 'rejected' | 'unauthorized';
 }
 
 interface FakeCrdtSentMessage {
@@ -253,7 +253,8 @@ export class FakeCrdtTransportNetwork {
     private readonly endpoints = new Map<string, FakeCrdtTransportEndpoint>();
     private readonly sent: FakeCrdtSentMessage[] = [];
     private readonly rtcStatuses: string[];
-    private readonly appendResponses: 'accepted' | 'rejected' | undefined;
+    /** How the server answers the next edits; a test changes it when the sender's rights change. */
+    public appendResponses: FakeCrdtTransportNetworkOptions['appendResponses'];
     private appendSequence = 0;
 
     public constructor(options: FakeCrdtTransportNetworkOptions = {}) {
@@ -339,7 +340,7 @@ export class FakeCrdtTransportNetwork {
         this.appendSequence += 1;
         const result = this.appendResponses === 'accepted'
             ? createAcceptedAppendResult(update, this.appendSequence)
-            : createRejectedAppendResult(update);
+            : createRejectedAppendResult(update, this.appendResponses === 'unauthorized');
         const response: RallarCrdtAppendResponseEnvelope = {
             protocolVersion: RALLAR_CRDT_PROTOCOL_VERSION,
             requestId: update.updateId,
@@ -393,13 +394,15 @@ function createAcceptedAppendResult(
 }
 
 function createRejectedAppendResult(
-    update: RallarCrdtUpdateEnvelope
+    update: RallarCrdtUpdateEnvelope,
+    unauthorized: boolean
 ): RallarCrdtAppendResult {
     return {
         status: 'rejected',
         update,
-        code: 'document-archived',
-        reason: 'Document is archived.',
+        ...(unauthorized
+            ? { code: 'authorization-denied', reason: 'Not allowed now.' }
+            : { code: 'document-archived', reason: 'Document is archived.' }),
         retryable: false
     };
 }
