@@ -40,7 +40,7 @@ import { waitForOwnedQueueWork } from '../wait-for-owned-queue-work.ts';
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
 
 const APPLICATION_TYPE_ID = 'app.notes';
-/** Ample for a free inbound worker to hand on a received event, and for a lapsed claim to be handed again. */
+/** Ample for a free inbound worker to hand on a received event, and to run again one whose claim was not renewed. */
 const INBOUND_WORKER_TURN_MS = 5_000;
 
 interface ClientIngressFixture {
@@ -190,9 +190,14 @@ describe('WS client typed ingress and transport effects', () => {
         expect(fixture.socket.sent).toEqual([JSON.stringify(event)]);
     });
 
+    // A claim is renewed until its row is within 15 s of its end (a 10 s lease and half a lease): a message that lives
+    // 30 s and is still being handled 15 s after its receipt loses its claim and runs again once the handler returns.
+    // Delivery is at-least-once, a stated limit (`docs/rallar-alm-limits.md`, "Delivery and repeats"; D1117 rulings 9
+    // and 10). `al-work-claim-leases.test.ts` pins the renewal; these rows record what the recipient sees.
     it.each([
         {
-            outcome: 'hands it on once the handler returns within its lifetime, and the earlier one, held past its lease, a second time',
+            outcome:
+                'hands it on once the handler returns within its lifetime, and the earlier one, still with its handler within 15 s of its end, a second time',
             waitMs: 20_000,
             handedInAll: ['held', 'waiting', 'held']
         },
