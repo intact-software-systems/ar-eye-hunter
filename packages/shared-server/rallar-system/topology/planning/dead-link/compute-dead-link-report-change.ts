@@ -6,28 +6,38 @@ export interface ComputeDeadLinkReportChangeInput {
     readonly planned: readonly RtcDeadLinkReport[];
     /** The reports that count now. */
     readonly current: readonly RtcDeadLinkReport[];
-    readonly activeSessionIds: readonly string[];
+    /** The players that a plan now has in its layout. */
+    readonly layoutSessionIds: readonly string[];
 }
 
 export interface DeadLinkReportChange {
     /** Whether a report counts that the stored layout was not planned with. */
     readonly started: boolean;
-    /** The players still in the room about whom no report counts any more: they pass messages on again. */
+    /** Whether a report that the stored layout was planned with no longer counts, about a player still in the layout. */
+    readonly ended: boolean;
+    /** The players still in the layout about whom no report counts any more: they pass messages on again. */
     readonly endedSessionIds: readonly string[];
 }
 
 export function computeDeadLinkReportChange(
-    { planned, current, activeSessionIds }: ComputeDeadLinkReportChangeInput
+    { planned, current, layoutSessionIds }: ComputeDeadLinkReportChangeInput
 ): DeadLinkReportChange {
     const reportedNow = new Set(current.map((report) => report.reportedSessionId));
+    const ended = planned.filter((report) =>
+        layoutSessionIds.includes(report.reportedSessionId) && !hasReport(current, report)
+    );
     const endedSessionIds = new Set(
-        planned.map((report) => report.reportedSessionId)
-            .filter((sessionId) => !reportedNow.has(sessionId) && activeSessionIds.includes(sessionId))
+        ended.map((report) => report.reportedSessionId).filter((sessionId) => !reportedNow.has(sessionId))
     );
     return {
-        started: current.some((report) => !planned.some((known) => isSameReport(known, report))),
+        started: current.some((report) => !hasReport(planned, report)),
+        ended: ended.length > 0,
         endedSessionIds: [...endedSessionIds].sort(compareRtcTopologyIdentifiers)
     };
+}
+
+function hasReport(reports: readonly RtcDeadLinkReport[], report: RtcDeadLinkReport): boolean {
+    return reports.some((known) => isSameReport(known, report));
 }
 
 function isSameReport(left: RtcDeadLinkReport, right: RtcDeadLinkReport): boolean {

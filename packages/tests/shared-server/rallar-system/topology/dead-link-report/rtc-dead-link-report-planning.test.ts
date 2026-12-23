@@ -110,6 +110,51 @@ describe('the layout of a room with a dead-link report', () => {
         expect((await room.readPlanRecords()).flatMap((record) => record.causes)).toEqual(['leave']);
     });
 
+    it('says that a report ended when the reported player is given another link although one more report about it still counts', async () => {
+        const room = await createDeadLinkRoomHarness([STAR]);
+        await room.report({ reporterSessionId: 'carol-session' });
+        await room.report({ reporterSessionId: 'alice-second-session', reportId: toReportId(2) });
+        room.clock.nowEpochMs += 60_000;
+        await room.report({ reportId: toReportId(3) });
+        await room.runPlanWork();
+        const during = await room.readLayout();
+
+        room.clock.nowEpochMs += 90_000;
+        await room.runPlanWork();
+
+        const after = await room.readLayout();
+        expect(after.nextHopsBySessionId['bob-session']).not.toEqual(during.nextHopsBySessionId['bob-session']);
+        expect(after.nextHopsBySessionId['bob-session']).toHaveLength(1);
+        expect((await room.readPlanRecords()).at(-1)).toMatchObject({ causes: ['dead-link-end'] });
+    });
+
+    it.each(['startLeaving', 'leave'] as const)('says only that the reported player leaves, when the room knows it from %s', async (departure) => {
+        const room = await createDeadLinkRoomHarness([STAR]);
+        await room.report({});
+        await room.runPlanWork();
+
+        await room[departure]('bob-session');
+        room.clock.nowEpochMs += 150_000;
+        await room.runPlanWork();
+
+        expect((await room.readLayout()).activeSessionIds).not.toContain('bob-session');
+        expect((await room.readPlanRecords()).at(-1)).toMatchObject({ causes: ['leave'] });
+    });
+
+    it('stays, and is published no second time, when the reported player already had one link to another', async () => {
+        const room = await createDeadLinkRoomHarness([STAR]);
+        await room.report({});
+        await room.runPlanWork();
+        const layout = await room.readLayout();
+
+        room.clock.nowEpochMs += 1_000;
+        await room.report({ reporterSessionId: 'alice-second-session', reportId: toReportId(2) });
+        await room.runPlanWork();
+
+        expect(await room.readLayout()).toEqual(layout);
+        expect(await room.readPlanRecords()).toHaveLength(1);
+    });
+
     it.each([1, 1_000, 10_000])('is not followed again by a server whose clock is %i ms behind the one that planned its end', async (behindMs) => {
         const room = await createDeadLinkRoomHarness([STAR]);
         await room.useMesh();

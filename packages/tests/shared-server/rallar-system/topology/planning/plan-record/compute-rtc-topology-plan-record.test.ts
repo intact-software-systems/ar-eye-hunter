@@ -44,7 +44,7 @@ function createInput(
         changeGated: true,
         derivation: { method: 'incremental' },
         heldReshapeReasons: [],
-        deadLinks: { started: false, endedSessionIds: [] },
+        deadLinks: { started: false, ended: false, endedSessionIds: [] },
         nowEpochMs: NOW_EPOCH_MS,
         ...overrides
     };
@@ -130,7 +130,7 @@ describe('computeRtcTopologyPlanRecord', () => {
         const stored = createLayout(3, ['a', 'b', 'c']);
         const planned = createLayout(4, ['a', 'c', 'b']);
 
-        const record = computeRtcTopologyPlanRecord(createInput(stored, planned, { deadLinks: { started: true, endedSessionIds: [] } }));
+        const record = computeRtcTopologyPlanRecord(createInput(stored, planned, { deadLinks: { started: true, ended: false, endedSessionIds: [] } }));
 
         expect(record.causes).toEqual(['dead-link']);
         expect(record.change).toEqual({ kind: 'repair' });
@@ -140,7 +140,7 @@ describe('computeRtcTopologyPlanRecord', () => {
         const stored = createLayout(3, ['a', 'c', 'b']);
         const planned = createLayout(4, ['a', 'b', 'c']);
 
-        const record = computeRtcTopologyPlanRecord(createInput(stored, planned, { deadLinks: { started: false, endedSessionIds: ['b'] } }));
+        const record = computeRtcTopologyPlanRecord(createInput(stored, planned, { deadLinks: { started: false, ended: true, endedSessionIds: ['b'] } }));
 
         expect(record.causes).toEqual(['dead-link-end']);
         expect(record.change).toEqual({ kind: 'attach' });
