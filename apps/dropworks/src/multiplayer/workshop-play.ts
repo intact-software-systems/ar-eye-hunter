@@ -1,5 +1,5 @@
 import { computeCadenceBoundaryAtMs, isCadenceDue } from '@shared/resilience/timing/cadence.ts';
-import { isOneLine, penHolder } from '../challenges/one-line.ts';
+import { isOneLine, mayDraw, penHolder } from '../challenges/one-line.ts';
 
 import type { DrawingInput } from '../board/drawing-input.ts';
 import type { DropworksBoard } from '../board/dropworks-board.ts';
@@ -20,17 +20,13 @@ export namespace WorkshopPlay {
             | 'principalId'
             | 'input'
             | 'getState'
-            | 'getRound'
             | 'isHost'
             | 'isConnected'
             | 'act'
             | 'sendPreview'
             | 'advance'
         >;
-        readonly view: Pick<
-            WorkshopView,
-            'isWaiting' | 'canShowDrawingHint' | 'clearProblem' | 'showDrawingStatus' | 'confirmStroke'
-        >;
+        readonly view: Pick<WorkshopView, 'isWaiting' | 'canShowDrawingHint' | 'clearProblem' | 'showDrawingStatus'>;
     }
 }
 
@@ -54,7 +50,7 @@ export class WorkshopPlay implements DropworksBoard.Play {
         const action = this.connection.input.pending?.kind;
         const own = this.connection.own;
         return !this.view.isWaiting() && (action === undefined || isStrokeOrdered(action)) &&
-            state?.mode === 'drawing' && (!isOneLine(state.board) || penHolder(state.players, state.epoch) === own) &&
+            state?.mode === 'drawing' && mayDraw(state, own) &&
             state.players.includes(own) && !state.ready.includes(own);
     }
 
@@ -89,9 +85,7 @@ export class WorkshopPlay implements DropworksBoard.Play {
         }
         else {
             this.view.showDrawingStatus(input.pending?.kind === 'undo');
-            void input.endStroke(toDrawingInk(stroke), strokeId).finally(() =>
-                this.view.confirmStroke(strokeId, this.connection.getRound())
-            );
+            void input.endStroke(toDrawingInk(stroke), strokeId);
         }
         this.connection.sendPreview(null);
         board.refresh(false);

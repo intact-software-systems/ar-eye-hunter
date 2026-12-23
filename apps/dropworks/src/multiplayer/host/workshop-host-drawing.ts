@@ -1,6 +1,6 @@
-import { isOneLine, penHolder } from '../../challenges/one-line.ts';
 import type { GroupPresenceSession } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import { mayDraw } from '../../challenges/one-line.ts';
 
 import type { WorldMotion } from '../../challenges/challenge-world.ts';
 import type {
@@ -119,7 +119,8 @@ export class WorkshopHostDrawing {
         }
         this.drawingAttempt = drawing.state.attempt;
         round.restore(drawing.state);
-        round.state.revision = join;
+        // Guests keep the higher revision, so a host that attaches again never goes back to one they have seen.
+        round.state.revision = Math.max(round.state.revision, join);
         this.motion = drawing.state.motion;
         await this.releaseReservations(() => true);
         if (this.retired) {
@@ -127,6 +128,12 @@ export class WorkshopHostDrawing {
         }
         this.connected = true;
         return true;
+    }
+
+    /** The room holds a new attempt or a freeze whose save this host had given up. */
+    isRoundBehind(): boolean {
+        const drawing = this.attachment?.drawing;
+        return drawing !== undefined && this.dependencies.round.isBehind(drawing.state);
     }
 
     detach(): void {
@@ -143,6 +150,13 @@ export class WorkshopHostDrawing {
         return catchUpWorkshopDrawing(this.requireDrawing(), sequence, this.dependencies.rejected);
     }
 
+    /** Reads the drawing again when a player saw a later attempt, which the room can hold once a given-up save commits. */
+    async catchUpAttempt(attempt: number): Promise<void> {
+        if (this.connected && attempt > this.requireDrawing().state.attempt) {
+            await this.refreshDrawing();
+        }
+    }
+
     async apply(seat: GroupPresenceSession, command: WorkshopCommand): Promise<WorkshopHostDrawing.Applied> {
         const sender = seat.sessionId;
         const round = this.dependencies.round;
@@ -150,7 +164,7 @@ export class WorkshopHostDrawing {
         const drawingOpen = round.state.mode === 'drawing' && !round.state.ready.includes(sender);
         switch (command.kind) {
             case 'reserve':
-                if (drawingOpen && (!isOneLine(drawing.board) || sender === penHolder(round.state.players, round.state.epoch)) && FRESH_STROKE_ID.test(command.strokeId)) {
+                if (drawingOpen && mayDraw(round.state, sender) && FRESH_STROKE_ID.test(command.strokeId)) {
                     await this.edit({
                         kind: 'reserve',
                         strokeId: command.strokeId,

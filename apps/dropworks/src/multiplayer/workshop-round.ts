@@ -1,5 +1,5 @@
-import { isOneLine } from '../challenges/one-line.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import { isOneLine } from '../challenges/one-line.ts';
 
 import type { DrawingState } from '../drawing/drawing-model.ts';
 import type { DrawingStroke } from '../drawing/ink.ts';
@@ -126,8 +126,17 @@ export class WorkshopRound {
             return Either.ofRight({ epoch: command.epoch + 1, board: command.board, seed: [] });
         }
         return drawing.frozen
-            ? Either.ofRight({ epoch: command.epoch + 1, board: this.state.board, seed: isOneLine(this.state.board) ? [] : drawing.strokes })
+            ? Either.ofRight({
+                epoch: command.epoch + 1,
+                board: this.state.board,
+                seed: isOneLine(this.state.board) ? [] : drawing.strokes
+            })
             : Either.ofLeft('drawing-not-frozen');
+    }
+
+    /** The drawing holds a later attempt, or a freeze, that this round has not followed. */
+    isBehind(drawing: DrawingState): boolean {
+        return drawing.attempt !== this.state.epoch || (drawing.frozen && this.state.mode === 'drawing');
     }
 
     freeze(drawing: DrawingState): void {
