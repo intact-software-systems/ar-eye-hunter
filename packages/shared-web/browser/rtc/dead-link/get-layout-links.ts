@@ -1,18 +1,22 @@
-import { resolveDialLayoutRoles } from '@shared/api/group-lifecycle/resolve-dial-layout-roles.ts';
-import { isRoomLayoutOverlay } from '@shared/repository/is-accepted-room-layout-overlay.ts';
+import type { GroupPresenceSession } from '@shared/api/group-types.ts';
 import type { WebRtcGroupPeerLedger } from '@shared/services/group-dial/web-rtc-group-peer-ledger.ts';
 import type { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import type { WebRtcGroupService } from '@shared/services/web-rtc-group-service.ts';
-import { readOverlayForGroup } from '@shared/services/webrtc-group-overlay-reading.ts';
 
 import type { LayoutLink } from './compute-dead-link-watch.ts';
 
 export interface LayoutLinkSources {
-    readonly ledger: Pick<WebRtcGroupPeerLedger, 'groups' | 'acceptedOverlayCache' | 'localSessionId'>;
+    readonly ledger: Pick<
+        WebRtcGroupPeerLedger,
+        'groups' | 'localSessionId' | 'readAcceptedLayoutPeerIds' | 'getWaitingDialPeerIds'
+    >;
     readonly connections: Pick<WebRtcConnectionService, 'readPeer'>;
 }
 
-/** The links this page should hold now: to each neighbour in the room that a layout it dials names. */
+/**
+ * The links this page should hold now: to each neighbour in the room that an accepted layout names. A neighbour that
+ * the page itself has not dialled yet, for lack of a connection or a setup slot, is none: its lane cannot be open.
+ */
 export function getLayoutLinks(sources: LayoutLinkSources): readonly LayoutLink[] {
     return sources.ledger.groups().flatMap((group) => getRoomLayoutLinks(group, sources));
 }
@@ -21,21 +25,24 @@ function getRoomLayoutLinks(
     group: WebRtcGroupService,
     { ledger, connections }: LayoutLinkSources
 ): readonly LayoutLink[] {
-    const { groupRef } = group;
-    const room = group.readGroup()?.group;
-    const layout = readOverlayForGroup(ledger.acceptedOverlayCache, groupRef);
-    if (
-        room === undefined || room.memberPolicy.transports === 'ws-only' || !isRoomLayoutOverlay(layout, groupRef) ||
-        !['accepted', 'accepted-and-planned'].includes(resolveDialLayoutRoles(room.lifecycleState))
-    ) {
+    const snapshot = group.readGroup();
+    const stays = new Map(snapshot?.activeSessions.map((session) => [session.sessionId, toStay(session)]));
+    const ownStay = stays.get(ledger.localSessionId);
+    if (ownStay === undefined || snapshot?.group.memberPolicy.transports === 'ws-only') {
         return [];
     }
-    const presentPeerIds = new Set(group.targetPeerIds());
-    return layout.nextHopSessionIds
-        .filter((peerId) => peerId !== ledger.localSessionId && presentPeerIds.has(peerId))
+    const waitingPeerIds = ledger.getWaitingDialPeerIds();
+    return ledger.readAcceptedLayoutPeerIds(group)
+        .filter((peerId) => stays.has(peerId) && !waitingPeerIds.has(peerId))
         .map((peerId) => ({
-            groupRef,
+            groupRef: group.groupRef,
             peerId,
+            stays: `${ownStay} ${stays.get(peerId)}`,
             laneOpen: connections.readPeer(peerId)?.channel.isOpen() ?? false
         }));
+}
+
+/** One stay of a session in the room, as the server tells it from the next under the same session id. */
+function toStay({ generationId, generationVersion }: GroupPresenceSession): string {
+    return `${generationId}/${generationVersion}`;
 }

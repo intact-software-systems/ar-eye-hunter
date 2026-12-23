@@ -68,7 +68,7 @@ import { configureTestCacheRepositories } from '../../configure-test-cache-repos
 import { NO_DECLARATIONS } from '../../shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
-import { installNativeRtcRuntime } from '../../shared/native-rtc-connection-fixture.ts';
+import { installNativeRtcRuntime, type SimulatedNativeRtcDataChannel } from '../../shared/native-rtc-connection-fixture.ts';
 import {
     createAvailablePublicationCryptoFixture,
     UNAVAILABLE_PUBLICATION_CRYPTO
@@ -77,6 +77,7 @@ import { UNGATED_TEST_PEER_ADMISSION } from '../../shared/ungated-test-peer-admi
 import { DeterministicRtcOfferIds } from '../../shared/webrtc/deterministic-rtc-offer-ids.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 import { createAcceptedGroupSnapshotFixture, createAcceptedOverlayFixture } from '../authoritative-group-fixtures.ts';
+import { AnsweringServerDouble } from '../rtc/dead-link/answering-server-double.ts';
 
 const SESSION: AuthSession = {
     clientId: 'client-1',
@@ -474,36 +475,42 @@ describe('browser RTC layout adoption composition', () => {
 });
 
 describe('browser dead-link report composition', () => {
-    it('reports a neighbour of the page\'s layout a second after its lane closed, until the session ends', async () => {
-        const nativeRuntime = installNativeRtcRuntime();
-        onTestFinished(() => nativeRuntime.dispose());
-        const { connected } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
-        const { webRtcConnectionService, webRtcGroupManager, webSocketQueueBox } = connected.middleware;
-        const reported: string[] = [];
-        vi.spyOn(webSocketQueueBox, 'sendLive').mockImplementation((message) => {
-            if (message.route.topicId === AppTopics.rtcDeadLink) {
-                reported.push(decodeRtcDeadLinkReportRequest(JSON.parse(message.payload.resource)).reportedSessionId);
-            }
-            return 'sent';
-        });
-        const peerIds = ['peer-1', 'peer-2'];
-        const room = createAcceptedGroupSnapshotFixture([SESSION.sessionId, ...peerIds]);
-        groupStateSnapshotsRepository.setGroupStateSnapshot(room);
-        overlaysRepository.setAcceptedOverlayById(toScopedOverlayId(room.group), createAcceptedOverlayFixture(room, 1, peerIds));
-        await webRtcGroupManager.acceptGroupUpdate(room);
-        const channels = peerIds.map((peerId) => {
-            webRtcConnectionService.ensurePeerConnectionStarted(peerId, true);
-            return nativeRuntime.createdConnections.find((native) => native === webRtcConnectionService.readPeer(peerId)!.connection.status.pc)!.channels[0]!;
-        });
-        await Promise.all(channels.map((channel) => channel.open()));
+    it('reports a neighbour whose lane closed, until the session ends', async () => {
+        const page = await connectWithNeighbours(['peer-1', 'peer-2']);
+        await page.lane('peer-1').open();
+        await page.lane('peer-2').open();
 
-        await channels[0]!.close();
-        await vi.waitFor(() => expect(reported).toEqual(['peer-1']), { timeout: 3_000 });
+        await page.lane('peer-1').close();
+        await vi.advanceTimersByTimeAsync(1_499);
+        expect(page.reportedPeerIds).toEqual([]);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(page.reportedPeerIds).toEqual(['peer-1']);
 
-        await channels[1]!.close();
-        await connected.serverClock.close();
-        await new Promise((resolve) => setTimeout(resolve, 1_200));
-        expect(reported).toEqual(['peer-1']);
+        await page.lane('peer-2').close();
+        await page.connected.serverClock.close();
+
+        // Nothing is left that could report the second one.
+        expect(vi.getTimerCount()).toBe(0);
+        expect(page.reportedPeerIds).toEqual(['peer-1']);
+    });
+
+    it('does not report sooner when the device\'s clock is set forward', async () => {
+        const page = await connectWithNeighbours(['peer-1']);
+
+        vi.setSystemTime(Date.now() + 60_000);
+        await page.connected.middleware.webRtcGroupManager.ensureAllGroupsConnected();
+
+        expect(page.reportedPeerIds).toEqual([]);
+    });
+
+    it('reports a neighbour whose lane never opens', async () => {
+        const page = await connectWithNeighbours(['peer-1']);
+
+        await vi.advanceTimersByTimeAsync(9_999);
+        expect(page.reportedPeerIds).toEqual([]);
+        await vi.advanceTimersByTimeAsync(1);
+
+        expect(page.reportedPeerIds).toEqual(['peer-1']);
     });
 });
 
@@ -1136,6 +1143,46 @@ interface ConnectedOverCarrierDoubles {
 }
 
 /** A connect that succeeds over carrier doubles and the given advertised policy; the test's end closes it. */
+interface ConnectedWithNeighbours {
+    readonly connected: Awaited<ReturnType<typeof initialiseMiddleware>>;
+    /** The neighbours that the page has reported as dead, in order. */
+    readonly reportedPeerIds: readonly string[];
+    /** The first native channel of the lane that the page judges a link by. */
+    lane(peerId: string): SimulatedNativeRtcDataChannel;
+}
+
+/** A connected page, on fake time, that has dialled these neighbours of its layout; none of their lanes is open yet. */
+async function connectWithNeighbours(peerIds: readonly string[]): Promise<ConnectedWithNeighbours> {
+    vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
+    onTestFinished(() => {
+        vi.useRealTimers();
+    });
+    const nativeRuntime = installNativeRtcRuntime();
+    onTestFinished(() => nativeRuntime.dispose());
+    const { connected } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
+    const { webRtcConnectionService, webRtcGroupManager, webSocketQueueBox } = connected.middleware;
+    const reportedPeerIds: string[] = [];
+    webSocketQueueBox.socket.ws = new AnsweringServerDouble().openSocket();
+    vi.spyOn(webSocketQueueBox, 'sendLive').mockImplementation((message) => {
+        if (message.route.topicId === AppTopics.rtcDeadLink) {
+            reportedPeerIds.push(decodeRtcDeadLinkReportRequest(JSON.parse(message.payload.resource)).reportedSessionId);
+        }
+        return 'sent';
+    });
+    const room = createAcceptedGroupSnapshotFixture([SESSION.sessionId, ...peerIds]);
+    groupStateSnapshotsRepository.setGroupStateSnapshot(room);
+    overlaysRepository.setAcceptedOverlayById(toScopedOverlayId(room.group), createAcceptedOverlayFixture(room, 1, peerIds));
+    await webRtcGroupManager.acceptGroupUpdate(room);
+    return {
+        connected,
+        reportedPeerIds,
+        lane: (peerId) => {
+            const connection = webRtcConnectionService.readPeer(peerId)!.connection.status.pc;
+            return nativeRuntime.createdConnections.find((native) => native === connection)!.channels[0]!;
+        }
+    };
+}
+
 async function connectWithCarrierDoubles(
     options: BrowserConnectOptions,
     wsTopicPolicy: RallarServerWsTopicPolicy

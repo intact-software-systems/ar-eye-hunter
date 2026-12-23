@@ -34,10 +34,13 @@ import {
     createTestGroupPeerLedger
 } from '../../../shared/web-rtc-group-manager-test-fixture.ts';
 import { TestWebSocket } from '../../../shared/websocket/test-web-socket.ts';
+import { AnsweringServerDouble } from './answering-server-double.ts';
 
 export const SELF = 'z-self';
 export const NEIGHBOUR = 'b-neighbour';
 export const OTHER = 'c-other';
+
+const ROOM = 'room';
 
 export namespace DeadLinkReporterFixture {
     export interface Options {
@@ -49,10 +52,17 @@ export namespace DeadLinkReporterFixture {
 
     /** What a test changes of the room beside who is in it. */
     export type RoomChange = Partial<Pick<GroupSnapshot['group'], 'lifecycleState' | 'memberPolicy'>>;
+
+    export interface LayoutChange {
+        /** The room the layout is of, the first one unless stated. */
+        readonly groupId?: string;
+        readonly overlay?: Partial<Pick<OverlayInfo, 'provenance'>>;
+    }
 }
 
-/** A page in one room, over a real server connection, a real group manager and simulated native RTC connections. */
+/** A page in its rooms, over a real server connection, a real group manager and simulated native RTC connections. */
 export class DeadLinkReporterFixture {
+    readonly server: AnsweringServerDouble;
     readonly manager: WebRtcGroupManager;
     readonly connections: WebRtcConnectionService;
     readonly #acceptedOverlays = new LatestRepository<string, OverlayInfo>();
@@ -61,11 +71,17 @@ export class DeadLinkReporterFixture {
     readonly #sockets: TestWebSocket[] = [];
     readonly #lifetime = new AbortController();
     readonly #pendingTimers = new Set<symbol>();
-    #group = createActiveGroup(1, [SELF, NEIGHBOUR, OTHER]);
+    readonly #stayNumbers = new Map<string, number>();
+    readonly #groups = new Map([[ROOM, this.#createActiveGroup(ROOM, 1, [SELF, NEIGHBOUR, OTHER])]]);
     #version = 1;
 
-    private constructor(client: JsonWebSocketClient, options: DeadLinkReporterFixture.Options) {
+    private constructor(
+        client: JsonWebSocketClient,
+        server: AnsweringServerDouble,
+        options: DeadLinkReporterFixture.Options
+    ) {
         this.#client = client;
+        this.server = server;
         const runtime = installNativeRtcRuntime();
         const queueEngine = new InboxOutboxEngine();
         const webSocketQueueBox = createDefaultWsQueueBoxClientService({
@@ -107,6 +123,8 @@ export class DeadLinkReporterFixture {
             createMessage: newALUntargetedMessage,
             creationNowEpochMs: options.creationNowEpochMs ?? Date.now,
             newReportId: crypto.randomUUID.bind(crypto),
+            serverPeerId: 'server',
+            nowMonotonicMs: () => performance.now(),
             timers: this.#countingTimers(),
             signal: this.#lifetime.signal
         });
@@ -132,10 +150,11 @@ export class DeadLinkReporterFixture {
         neighbours: readonly string[],
         options: DeadLinkReporterFixture.Options = {}
     ): Promise<DeadLinkReporterFixture> {
-        vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
-        vi.stubGlobal('WebSocket', TestWebSocket);
+        vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
+        const server = new AnsweringServerDouble();
+        server.install();
         const client = new JsonWebSocketClient('ws://dead-link', createPassThroughTransportFaultPort());
-        const fixture = new DeadLinkReporterFixture(client, options);
+        const fixture = new DeadLinkReporterFixture(client, server, options);
         await fixture.connect();
         await fixture.adoptLayout(neighbours);
         return fixture;
@@ -154,45 +173,83 @@ export class DeadLinkReporterFixture {
         this.#sockets.at(-1)!.disconnect(4000, 'dropped');
     }
 
-    async adoptLayout(neighbours: readonly string[]): Promise<void> {
+    /** The server connection is closing: it takes no message any more, and its close is not heard yet. */
+    startServerConnectionClose(): void {
+        this.#sockets.at(-1)!.readyState = TestWebSocket.CLOSING;
+    }
+
+    /** The user or the network sets the device's clock. */
+    changeDeviceClock(byMs: number): void {
+        vi.setSystemTime(Date.now() + byMs);
+    }
+
+    async adoptLayout(neighbours: readonly string[], change: DeadLinkReporterFixture.LayoutChange = {}): Promise<void> {
+        const group = this.#groups.get(change.groupId ?? ROOM)!;
         this.#version += 1;
         this.#acceptedOverlays.set(
-            toScopedOverlayId(this.#group.group),
-            createOverlayInfo(this.#group, neighbours, this.#version)
+            toScopedOverlayId(group.group),
+            { ...createOverlayInfo(group, neighbours, this.#version), ...change.overlay }
         );
-        await this.manager.acceptGroupUpdate(this.#group);
+        await this.manager.acceptGroupUpdate(group);
         await this.manager.notifyOverlayTopologyChanged();
     }
 
     /** The room as the server states it next: who is in it, and what a test changes of it. */
-    async acceptRoom(sessionIds: readonly string[], group: DeadLinkReporterFixture.RoomChange = {}): Promise<void> {
+    async acceptRoom(
+        sessionIds: readonly string[],
+        group: DeadLinkReporterFixture.RoomChange = {},
+        groupId = ROOM
+    ): Promise<void> {
         this.#version += 1;
-        const next = createActiveGroup(this.#version, sessionIds);
-        this.#group = { ...next, group: { ...next.group, ...group } };
-        await this.manager.acceptGroupUpdate(this.#group);
+        const next = this.#createActiveGroup(groupId, this.#version, sessionIds);
+        const accepted = { ...next, group: { ...next.group, ...group } };
+        this.#groups.set(groupId, accepted);
+        await this.manager.acceptGroupUpdate(accepted);
+    }
+
+    /** The player left the first room and came back under the same session id, as after a reload or a lost connection. */
+    async startNewStay(sessionId: string): Promise<void> {
+        this.#stayNumbers.set(sessionId, (this.#stayNumbers.get(sessionId) ?? 1) + 1);
+        await this.acceptRoom(this.#groups.get(ROOM)!.activeSessions.map((session) => session.sessionId));
+    }
+
+    /** The page is in one more room, with these players as its neighbours. */
+    async joinRoom(groupId: string, neighbours: readonly string[]): Promise<void> {
+        await this.acceptRoom([SELF, ...neighbours], {}, groupId);
+        await this.adoptLayout(neighbours, { groupId });
     }
 
     get roomRef(): GroupRef {
-        const { applicationId, workspaceId, groupId } = this.#group.group;
+        return this.roomRefOf(ROOM);
+    }
+
+    roomRefOf(groupId: string): GroupRef {
+        const { applicationId, workspaceId } = this.#groups.get(groupId)!.group;
         return { applicationId, workspaceId, groupId };
     }
 
     async openLane(peerId: string): Promise<void> {
         const native = this.#nativePeer(peerId);
         native.setConnected();
-        await native.channels[0]!.open();
+        await native.channels.at(-1)!.open();
         await vi.advanceTimersByTimeAsync(0);
     }
 
     async closeLane(peerId: string): Promise<void> {
-        await this.#nativePeer(peerId).channels[0]!.close();
+        await this.#nativePeer(peerId).channels.at(-1)!.close();
         await vi.advanceTimersByTimeAsync(0);
     }
 
-    /** The native connection ends and the page removes it before any close of its lane is heard. */
-    async loseConnectionBeforeLaneClose(peerId: string): Promise<void> {
+    /** The neighbour closed the connection: its lanes close, while the native connection still says connected. */
+    async closeByNeighbour(peerId: string): Promise<void> {
+        this.#nativePeer(peerId).endSctpAssociation();
+        await this.closeLane(peerId);
+    }
+
+    /** Packets are lost for a moment: the native connection says disconnected, and its lanes stay open. */
+    async disturbConnection(peerId: string): Promise<void> {
         const native = this.#nativePeer(peerId);
-        native.connectionState = 'closed';
+        native.connectionState = 'disconnected';
         native.onconnectionstatechange?.call(native, new Event('connectionstatechange'));
         await vi.advanceTimersByTimeAsync(0);
     }
@@ -207,6 +264,7 @@ export class DeadLinkReporterFixture {
 
     messages(): readonly ALMessage[] {
         return this.#sockets.flatMap((socket) => socket.sent)
+            .filter((frame) => frame.startsWith('{'))
             .map((frame) => decodePersistedALMessage(frame))
             .filter((message) => message.route.topicId === AppTopics.rtcDeadLink);
     }
@@ -223,10 +281,9 @@ export class DeadLinkReporterFixture {
         return this.#pendingTimers.size;
     }
 
-    #countingTimers(): Timers {
+    #countingTimers(): Pick<Timers, 'schedule'> {
         const timers = createDefaultTimers();
         return {
-            nowMs: timers.nowMs,
             schedule: (run, delayMs) => {
                 const pending = Symbol();
                 this.#pendingTimers.add(pending);
@@ -241,9 +298,16 @@ export class DeadLinkReporterFixture {
             }
         };
     }
-}
 
-function createActiveGroup(membershipVersion: number, memberSessionIds: readonly string[]): GroupSnapshot {
-    const snapshot = createGroupSnapshot({ groupId: 'room', membershipVersion, memberSessionIds });
-    return { ...snapshot, group: { ...snapshot.group, lifecycleState: 'active' } };
+    #createActiveGroup(groupId: string, membershipVersion: number, memberSessionIds: readonly string[]): GroupSnapshot {
+        const snapshot = createGroupSnapshot({ groupId, membershipVersion, memberSessionIds });
+        return {
+            ...snapshot,
+            group: { ...snapshot.group, lifecycleState: 'active' },
+            activeSessions: snapshot.activeSessions.map((session) => {
+                const stayNumber = this.#stayNumbers.get(session.sessionId) ?? 1;
+                return { ...session, generationId: `stay-${stayNumber}`, generationVersion: stayNumber };
+            })
+        };
+    }
 }

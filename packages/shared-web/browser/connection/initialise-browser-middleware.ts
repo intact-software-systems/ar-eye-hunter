@@ -294,6 +294,8 @@ interface InitialiseBrowserRtcTransportInput extends InitialiseBrowserTransportI
     readonly rtcSignalingTopicId: string;
     readonly webSocketTransport: BrowserWebSocketTransport;
     readonly replacedLayoutOverlapMs: number;
+    /** The peer that the server names itself by when it tells its time. */
+    readonly clockPeerId: string;
 }
 
 interface InitialiseBrowserStateTransportInput extends InitialiseBrowserTransportInput {
@@ -342,7 +344,7 @@ export async function initialiseMiddleware(
     let transports: BrowserTransports | undefined;
     const serverClock = await startDefaultBrowserServerClockSession({
         baseUrl: apiBaseUrl,
-        serverPeerId: apiConfig.clockPeerId ?? apiConfig.serverPeerId,
+        serverPeerId: toClockPeerId(apiConfig),
         readSocket: () => transports?.webSocketTransport.webSocketQueueBox.socket.ws,
         signal: options.signal,
         renewalDiagnostics: options.diagnosticsPorts.serverClockDiagnostics,
@@ -398,6 +400,10 @@ export async function initialiseMiddleware(
     }
 }
 
+function toClockPeerId(apiConfig: ApiConfigResponse): string {
+    return apiConfig.clockPeerId ?? apiConfig.serverPeerId;
+}
+
 async function initialiseBrowserTransports(
     transportInput: InitialiseBrowserTransportInput,
     rtcSignalingTopicId: string,
@@ -409,7 +415,8 @@ async function initialiseBrowserTransports(
             ...transportInput,
             rtcSignalingTopicId,
             webSocketTransport,
-            replacedLayoutOverlapMs: apiConfig.rtcReplacedLayoutOverlapMs
+            replacedLayoutOverlapMs: apiConfig.rtcReplacedLayoutOverlapMs,
+            clockPeerId: toClockPeerId(apiConfig)
         });
         return { webSocketTransport, rtcTransport };
     }
@@ -930,9 +937,11 @@ function initBrowserRtcGroupManager(
         ledger: groupPeerLedger,
         connections: webRtcConnectionService,
         webSocketQueueBox: input.webSocketTransport.webSocketQueueBox,
+        serverPeerId: input.clockPeerId,
         createMessage: input.creation.createMessage,
         creationNowEpochMs: input.rttCreationNowEpochMs,
         newReportId: crypto.randomUUID.bind(crypto),
+        nowMonotonicMs: () => performance.now(),
         timers: createDefaultTimers(),
         signal: input.options.signal
     });

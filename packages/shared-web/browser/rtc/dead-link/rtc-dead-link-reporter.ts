@@ -2,15 +2,13 @@ import type { PeerId } from '@shared/api/api-config.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import type { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
-import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 import type { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
 import {
+    computeLinksAfterRemoval,
     computeReportDueAtMs,
-    computeReportsInForce,
     computeWatchedLinks,
     toLinkKey,
-    type SentDeadLinkReport,
     type WatchedLink
 } from './compute-dead-link-watch.ts';
 import { getLayoutLinks, type LayoutLinkSources } from './get-layout-links.ts';
@@ -25,30 +23,38 @@ export namespace RtcDeadLinkReporter {
     export interface Input extends LayoutLinkSources {
         readonly connections: Pick<
             WebRtcConnectionService,
-            'knownPeerIds' | 'onRtcPeerLifecycleDo' | 'readPeer' | 'removeRtcPeerLifecycleById'
+            'onRtcPeerLifecycleDo' | 'readPeer' | 'removeRtcPeerLifecycleById'
         >;
         readonly socket: Pick<JsonWebSocketClient, 'onWebsocketCallbacksDo' | 'removeWebsocketCallbackById'>;
+        /** Resolves when the server has answered on the open connection, or that connection has closed. */
+        readonly awaitServerAnswer: () => Promise<void>;
         readonly sendReport: (report: Report) => 'sent' | 'not-sent';
         readonly newReportId: () => string;
-        readonly timers: Timers;
+        /** Times a link. A change of the device's clock must not move it. */
+        readonly nowMonotonicMs: () => number;
+        readonly timers: Pick<Timers, 'schedule'>;
     }
 }
 
 const CALLBACK_ID = 'rtc-dead-link-reporter';
 const SEND_RETRY_MS = 1_000;
+/** A later answer comes from a network that was away, not from a slow server. */
+const SERVER_ANSWER_LIMIT_MS = 2_000;
 
 /**
  * Reports the neighbours of this page's layouts whose lane is dead. It compares the layout with the lanes that are
  * open now, at every change and when a time is due, so no way in which a connection can go away escapes it.
  *
  * It watches only while the page is connected to the server. While it is not, its neighbours close their lanes to it
- * for a good reason, so on its return every link that is not open counts as just named.
+ * for a good reason, so on its return every link that is not open counts as just named. The connection can look open
+ * while the page's own network is gone, so the server must answer before a report is sent.
  */
 export class RtcDeadLinkReporter {
     readonly #input: RtcDeadLinkReporter.Input;
     #watching = false;
     #watchedLinks: ReadonlyMap<string, WatchedLink> = new Map();
-    #reports: ReadonlyMap<string, SentDeadLinkReport> = new Map();
+    /** When the last report of each link was sent. */
+    readonly #reportSentAtMs = new Map<string, number>();
     #cancelWake: (() => void) | undefined;
 
     constructor(input: RtcDeadLinkReporter.Input) {
@@ -63,14 +69,10 @@ export class RtcDeadLinkReporter {
         });
         connections.onRtcPeerLifecycleDo(CALLBACK_ID, {
             onCreated: (peer) => this.#observeLane(peer),
-            onDeleted: (peer, issuer) => this.#observeRemoval(peer, issuer)
-        });
-        for (const peerId of connections.knownPeerIds()) {
-            const peer = connections.readPeer(peerId);
-            if (peer) {
-                this.#observeLane(peer);
+            onDeleted: (peer) => {
+                this.#watchedLinks = computeLinksAfterRemoval(this.#watchedLinks, peer.peerId);
             }
-        }
+        });
         this.#startWatching();
     }
 
@@ -79,24 +81,17 @@ export class RtcDeadLinkReporter {
         this.#stopWatching();
         socket.removeWebsocketCallbackById(CALLBACK_ID);
         connections.removeRtcPeerLifecycleById(CALLBACK_ID);
-        for (const peerId of connections.knownPeerIds()) {
-            connections.readPeer(peerId)?.channel.removeRtcCallbackById(CALLBACK_ID);
-        }
     }
 
-    /** Compares the layouts with the open lanes, and sends the reports that are due. */
+    /** Compares the layouts with the open lanes, and reports the links that are due. */
     observeLinks(): void {
         if (!this.#watching) {
             return;
         }
-        const nowMs = this.#input.timers.nowMs();
+        const nowMs = this.#input.nowMonotonicMs();
         this.#watchedLinks = computeWatchedLinks(this.#watchedLinks, getLayoutLinks(this.#input), nowMs);
-        this.#reports = computeReportsInForce(this.#reports, nowMs);
-        for (const link of this.#watchedLinks.values()) {
-            const dueAtMs = computeReportDueAtMs(link, this.#reports.get(toLinkKey(link)));
-            if (dueAtMs !== null && dueAtMs <= nowMs) {
-                this.#sendReport(link, nowMs);
-            }
+        if (this.#dueLinks(nowMs).length > 0) {
+            void this.#reportDueLinks();
         }
         this.#scheduleWake(nowMs);
     }
@@ -111,7 +106,34 @@ export class RtcDeadLinkReporter {
         this.#watching = false;
         this.#cancelWake?.();
         this.#cancelWake = undefined;
-        this.#reports = new Map([...this.#reports].map(([key, report]) => [key, { ...report, mayBeLost: true }]));
+    }
+
+    async #reportDueLinks(): Promise<void> {
+        const askedAtMs = this.#input.nowMonotonicMs();
+        await this.#input.awaitServerAnswer();
+        if (!this.#watching) {
+            return;
+        }
+        const nowMs = this.#input.nowMonotonicMs();
+        if (nowMs > askedAtMs + SERVER_ANSWER_LIMIT_MS) {
+            this.#startWatching();
+            return;
+        }
+        for (const link of this.#dueLinks(nowMs)) {
+            this.#sendReport(link, nowMs);
+        }
+        this.#scheduleWake(nowMs);
+    }
+
+    #dueLinks(nowMs: number): readonly WatchedLink[] {
+        return [...this.#watchedLinks.values()].filter((link) => {
+            const dueAtMs = this.#readDueAtMs(link);
+            return dueAtMs !== null && dueAtMs <= nowMs;
+        });
+    }
+
+    #readDueAtMs(link: WatchedLink): number | null {
+        return computeReportDueAtMs(link, this.#reportSentAtMs.get(toLinkKey(link)));
     }
 
     #observeLane(peer: WebRtcConnectionService.Peer): void {
@@ -121,25 +143,10 @@ export class RtcDeadLinkReporter {
         });
     }
 
-    #observeRemoval(peer: WebRtcConnectionService.Peer, issuer: RtcSignalingDiagnostics.TerminationIssuer): void {
-        if (issuer === 'disconnect-peer' || issuer === 'explicit-remove') {
-            this.#restartOpenedLinks(peer.peerId);
-        }
-        this.observeLinks();
-    }
-
-    /** A link that this page closed itself is set up anew. One that never opened keeps its time. */
-    #restartOpenedLinks(peerId: PeerId): void {
-        this.#watchedLinks = new Map(
-            [...this.#watchedLinks].filter(([, link]) => link.peerId !== peerId || !link.wasOpened)
-        );
-    }
-
     #sendReport(link: WatchedLink, nowMs: number): void {
-        const key = toLinkKey(link);
-        const reportId = this.#reports.get(key)?.reportId ?? this.#input.newReportId();
+        const reportId = this.#input.newReportId();
         if (this.#input.sendReport({ groupRef: link.groupRef, reportedSessionId: link.peerId, reportId }) === 'sent') {
-            this.#reports = new Map(this.#reports).set(key, { reportId, sentAtMs: nowMs, mayBeLost: false });
+            this.#reportSentAtMs.set(toLinkKey(link), nowMs);
         }
     }
 
@@ -147,7 +154,7 @@ export class RtcDeadLinkReporter {
         this.#cancelWake?.();
         this.#cancelWake = undefined;
         const dueAtMs = [...this.#watchedLinks.values()]
-            .map((link) => computeReportDueAtMs(link, this.#reports.get(toLinkKey(link))))
+            .map((link) => this.#readDueAtMs(link))
             .filter((atMs) => atMs !== null);
         if (dueAtMs.length === 0) {
             return;

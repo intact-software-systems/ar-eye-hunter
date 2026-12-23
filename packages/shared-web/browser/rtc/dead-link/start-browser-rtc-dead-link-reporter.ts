@@ -5,13 +5,16 @@ import { toCanonicalGroupRef } from '@shared/api/group-types.ts';
 import type { RtcDeadLinkReportRequest } from '@shared/rtc/rtc-dead-link-report-request.ts';
 import type { WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
 
+import { readSocketClockSample } from '../../connection/server-clock/read-socket-clock-sample.ts';
 import { DEAD_LINK_REPORT_TTL_MS } from './compute-dead-link-watch.ts';
 import { RtcDeadLinkReporter } from './rtc-dead-link-reporter.ts';
 
 export interface StartBrowserRtcDeadLinkReporterInput
-    extends Pick<RtcDeadLinkReporter.Input, 'connections' | 'ledger' | 'newReportId' | 'timers'> {
+    extends Pick<RtcDeadLinkReporter.Input, 'connections' | 'ledger' | 'newReportId' | 'nowMonotonicMs' | 'timers'> {
     readonly session: Pick<AuthSession, 'guestRoom' | 'sessionId'>;
     readonly webSocketQueueBox: Pick<WsQueueBoxClientService, 'sendLive' | 'socket'>;
+    /** The peer that the server names itself by when it tells its time. */
+    readonly serverPeerId: string;
     readonly createMessage: typeof newALUntargetedMessage;
     /** The server's time now; throws while the page cannot tell it. */
     readonly creationNowEpochMs: () => number;
@@ -30,13 +33,25 @@ export function startBrowserRtcDeadLinkReporter(
         connections: input.connections,
         ledger: input.ledger,
         socket: input.webSocketQueueBox.socket,
+        awaitServerAnswer: () => awaitServerAnswer(input),
         sendReport: (report) => sendDeadLinkReport(input, report),
         newReportId: input.newReportId,
+        nowMonotonicMs: input.nowMonotonicMs,
         timers: input.timers
     });
     reporter.start();
     input.signal?.addEventListener('abort', () => reporter.stop(), { once: true });
     return reporter;
+}
+
+/** Its time is the one thing the server answers at once. */
+async function awaitServerAnswer(input: StartBrowserRtcDeadLinkReporterInput): Promise<void> {
+    await readSocketClockSample({
+        readSocket: () => input.webSocketQueueBox.socket.ws,
+        expectedServerPeerId: input.serverPeerId,
+        nowMonotonicMs: input.nowMonotonicMs,
+        signal: input.signal ?? new AbortController().signal
+    });
 }
 
 function sendDeadLinkReport(
