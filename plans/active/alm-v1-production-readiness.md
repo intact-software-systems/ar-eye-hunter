@@ -2919,7 +2919,7 @@ Notes on the rows that need them:
     with question 1, since it takes its audience from that store; the review records the cases
     where a lost open is never repaired. Question 1 is answered since (below), so the `open`
     follows that answer unless the maintainer rules otherwise; no ruling on the `open` itself was
-    made.
+    made then; it was on 2026-12-23 (D1214, in #1275).
   - The receipt record's `end` (R3): "Measure first, then decide (Recommended)". The
     one-command-per-message AppInbox `end` is measured once on a quiet machine, and then the choice
     between a written exception and AppInbox is put to the maintainer; meanwhile receipts that
@@ -3437,7 +3437,7 @@ The QoS addendum and the QoS product plan:
 | No browser lane asserts Relic's mid-round entry (addendum)                           | read    | Queued: item 9                                                  |
 | `repair-exhausted` over `rtc-with-ws-fallback` is not asserted (addendum, `backlog`) | read    | Built: T1 slice 5 (#1131)                                       |
 | The principal path of the dequeue cost probe is unmeasured (addendum, `backlog`)     | read    | Queued: item 7                                                  |
-| A flush on hide before a phone freezes the page, H5 (QoS plan)                       | read    | Limit: Outside 1.0                                              |
+| A flush on hide before a phone freezes the page, H5 (QoS plan)                       | read    | Limit: Delivery and repeats (D1223)                             |
 | A commit batch window (QoS plan)                                                     | read    | Dropped: a conditional optimisation with no measured need       |
 | Rallar Data's flush on hide and a CRDT snapshot cadence (QoS plan)                   | read    | Outside ALM: backlog                                            |
 
