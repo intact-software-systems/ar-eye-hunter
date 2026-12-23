@@ -11,6 +11,7 @@ import {
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { BrowserActivity } from '@shared-web/browser/browser-activity.ts';
 
+import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { requireRelicCommandApplied } from '../../../packages/tests/relic-hunters/require-relic-command-applied.ts';
 import type { RelicHuntersRuntime } from '../src/game/relic-hunters-runtime.ts';
 import { isRelicReloadSafePoint } from '../src/is-relic-reload-safe-point.ts';
@@ -20,6 +21,7 @@ const SUSPENDED = 'server-clock-ended: Browser page suspension invalidated its s
 const REPLACED = 'connection-replaced';
 /** Longer than every wait between the attempts to rejoin. */
 const ALL_ATTEMPTS_MS = 20_000;
+const INTERRUPTED_ROOM_CHANGE = 'Changing rooms was interrupted. Choose the room again if you are not in it.';
 const ROOM_SCOPE = { applicationId: 'rallar-server', workspaceId: 'default' };
 
 describe('a Relic Hunters tab the platform disconnected', () => {
@@ -88,7 +90,7 @@ describe('a Relic Hunters tab the platform disconnected', () => {
         await runtime.getState().joinRoom('room-2');
         await runtime.getState().refreshRooms();
         expect(backend.commands).toEqual([]);
-        expect(runtime.getState().connectionState).toBe('rejoining');
+        expect(runtime.getState()).toMatchObject({ connectionState: 'rejoining', roomId: 'room-1' });
 
         setVisibility('visible');
         await waitUntilBack(runtime);
@@ -353,12 +355,131 @@ describe('a Relic Hunters tab the platform disconnected', () => {
         await vi.waitFor(() => expect(runtime.getState()).toMatchObject({ roomId: 'room-2', connectionState: 'ready' }));
     });
 
-    it('returns to the room its player was joining from the lobby', async () => {
+    it.each([
+        { change: 'joining', start: (runtime: RelicHuntersRuntime) => runtime.getState().joinRoom('room-2') },
+        { change: 'watching', start: (runtime: RelicHuntersRuntime) => runtime.getState().joinRoom('room-2', 'spectator') },
+        { change: 'creating', start: (runtime: RelicHuntersRuntime) => runtime.getState().createRoom('open') }
+    ])('returns to its own room and says so when hidden while $change another', async ({ start }) => {
         const runtime = await startInExpedition();
+        const entries: string[] = [];
+        const admitted = backend.enterRoom;
         backend.joinRoom = () => new Promise<void>(() => undefined);
-        void runtime.getState().joinRoom('room-2');
+        backend.createRoom = () => new Promise<GroupSnapshot>(() => undefined);
+        backend.enterRoom = async (roomId) => {
+            entries.push(roomId);
+            return await admitted(roomId);
+        };
+        void start(runtime);
         await vi.waitFor(() => expect(runtime.getState().connectionState).toBe('joining-room'));
         hidePage();
+        setVisibility('visible');
+        await vi.waitFor(() => expect(runtime.getState().error).toBe(INTERRUPTED_ROOM_CHANGE));
+        expect(runtime.getState()).toMatchObject({ roomId: 'room-1', diagnostics: { middlewareConnected: true } });
+        expect(entries).toEqual(['room-1']);
+        hidePage();
+        setVisibility('visible');
+        await waitUntilBack(runtime);
+    });
+
+    it('stays out of a room it was leaving when the join before that leave ends meanwhile', async () => {
+        const runtime = await startInExpedition();
+        const hydration = Promise.withResolvers<RelicPublicSnapshot>();
+        const reading = Promise.withResolvers<void>();
+        const read = backend.fetchSnapshot;
+        backend.fetchSnapshot = async () => {
+            backend.fetchSnapshot = read;
+            reading.resolve();
+            return await hydration.promise;
+        };
+        const joining = runtime.getState().joinRoom('room-2');
+        await reading.promise;
+        backend.deliverSnapshot(relicSnapshot('room-2', 30));
+        await vi.waitFor(() => expect(runtime.getState().snapshot?.roomId).toBe('room-2'));
+        backend.leaveRoom = () => new Promise<void>(() => undefined);
+        void runtime.getState().leaveRoom();
+        await vi.waitFor(() => expect(runtime.getState().diagnostics.commandInFlight).toBe('leave-expedition'));
+        hydration.resolve(relicSnapshot('room-2', 20));
+        await joining;
+        hidePage();
+        setVisibility('visible');
+        await vi.waitFor(() => expect(runtime.getState().diagnostics.middlewareConnected).toBe(true));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(runtime.getState().roomId).toBeUndefined();
+    });
+
+    it.each(['room-1', 'room-2'])('enters %s from a link opened while it was leaving room-1', async (destination) => {
+        const runtime = await startInExpedition();
+        backend.leaveRoom = () => new Promise<void>(() => undefined);
+        void runtime.getState().leaveRoom();
+        await vi.waitFor(() => expect(runtime.getState().diagnostics.commandInFlight).toBe('leave-expedition'));
+        chooseRoom(destination);
+        hidePage();
+        setVisibility('visible');
+        await vi.waitFor(() => expect(runtime.getState()).toMatchObject({ roomId: destination, connectionState: 'ready' }));
+    });
+
+    it('returns to its own room when a scheduled session is opened while it returns', async () => {
+        const runtime = await startInExpedition();
+        const admitted = backend.enterRoom;
+        const stalled = Promise.withResolvers<void>();
+        const entries: string[] = [];
+        backend.enterRoom = async (roomId) => {
+            entries.push(roomId);
+            await stalled.promise;
+            return await admitted(roomId);
+        };
+        hidePage();
+        setVisibility('visible');
+        await vi.waitFor(() => expect(entries).toHaveLength(1));
+        chooseRoom('scheduled-session', 'preview-session');
+        stalled.resolve();
+        await waitUntilBack(runtime);
+    });
+
+    it('says only that its own room is closed when that keeps it from another room too', async () => {
+        const runtime = await startInUnfinishedExpedition();
+        failEntries(new ApiHttpError('POST', '/join', 403, 'This room is closed.'));
+        hidePage();
+        chooseRoom('room-2');
+        setVisibility('visible');
+        await vi.waitFor(() => expect(runtime.getState().connectionState).toBe('connected'));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(runtime.getState()).toMatchObject({ roomId: undefined, error: undefined });
+        expect(backend.roomEntry.getState().status).toBe('failed');
+    });
+
+    it('returns to its own room after another refused it before the page was hidden', async () => {
+        const runtime = await startInExpedition();
+        backend.joinRoom = async () => {
+            throw new Error('This room is full.');
+        };
+        await runtime.getState().joinRoom('room-2');
+        hidePage();
+        setVisibility('visible');
+        await waitUntilBack(runtime);
+    });
+
+    it('tries again when an attempt never answers', async () => {
+        const runtime = await startInExpedition();
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        const start = backend.start.bind(backend);
+        backend.start = () => {
+            backend.start = start;
+            return new Promise(() => undefined);
+        };
+        hidePage();
+        setVisibility('visible');
+        await vi.advanceTimersByTimeAsync(29_000);
+        expect(runtime.getState().connectionState).toBe('rejoining');
+        await vi.advanceTimersByTimeAsync(3_000);
+        await waitUntilBack(runtime);
+    });
+
+    it('enters the room of a link once another session signs in while it is away', async () => {
+        const runtime = await startInExpedition();
+        hidePage();
+        backend.signIn({ ...backend.session!, sessionId: 'alice-newer-session' });
+        backend.openLink('room-2');
         setVisibility('visible');
         await vi.waitFor(() => expect(runtime.getState()).toMatchObject({ roomId: 'room-2', connectionState: 'ready' }));
     });
