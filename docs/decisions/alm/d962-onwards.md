@@ -4633,7 +4633,7 @@ a design in its own pull request, and no write:
     token is refused and its socket closed. `main` had this for an HTTP connect alone and for one
     that sends a start time; this order adds the one that sends none. Run once per case on
     2026-12-23 against one API process on PostgreSQL, not kept. No caller of the HTTP connect was
-    found in the browser package or the apps.
+    found in the browser package or the apps. Left as it is by D1193.
   - Of two tabs of one session, the one ticketed later holds the connection, whichever socket
     arrives last. Two connects can both commit, in ticket order, and the older one's socket still
     open last. On one API process that socket is refused by the same rule as the row, greater is
@@ -4686,6 +4686,36 @@ a design in its own pull request, and no write:
   `packages/shared-test/black-box-runner/tests/api-v1/api-v1-ws-ticket-replay.json`.
 - Source: the maintainer, in person on 2026-12-21 and by question cards on 2026-12-22 relayed by the
   orchestrator; #1224, "Ruling", "Evidence gathered", "Proof step" and "Rulings".
+
+### D1193
+
+- Date: 2026-12-23
+- Status: In force. The maintainer can change it: this is not the maintainer's own ruling.
+- Other entries: D1137 (its HTTP connect takes its own number), D1141 (logout closes a session's
+  sockets).
+- Question, put to the coordinating session by #1224: a session whose connection came from an HTTP
+  connect stays active after its logout until it expires. Does #1224 end it at the logout, or is it
+  separate work?
+- Decision: the coordinating session, under delegation from the maintainer, 2026-12-23: "the case
+  stays out of #1224". #1224 states the limit and records the later work in `plans/backlog.md`.
+- Reason, as that session gave it: "presence only, no access (401 in all 8 cases), main has it in
+  two of three forms, no caller found in the browser package or the apps, and the fix needs a lookup
+  that does not exist".
+- Evidence: one real API process for each tree on PostgreSQL, `main` at `53d2bc6` and #1224 at
+  `f8997e4`, one run per case, read 4 s after the logout by a second user in the room; not kept.
+  "Active" is with 24 h left.
+
+  | Connection before the logout                      | `main` | #1224  |
+  | ------------------------------------------------- | ------ | ------ |
+  | WebSocket only                                    | gone   | gone   |
+  | HTTP connect only                                 | active | active |
+  | WebSocket, then HTTP connect with a start time    | active | active |
+  | WebSocket, then HTTP connect without a start time | gone   | active |
+
+  In all eight cases the old token was answered `401`, a ticket issued before the logout opened no
+  socket, and an open WebSocket was closed with 1000 `auth-logout`. A socket on a second API process
+  was not tested.
+- Source: #1224.
 
 ### D1107
 

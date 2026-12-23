@@ -228,6 +228,10 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; API-v1 on PostgreSQL; clients that call `POST /api/auth/ws-ticket/requests/{requestId}` or the client session connect themselves.
   - Removed by: Nothing planned.
   - Source: `packages/tests/shared-server/integration/postgres/expired-request-generation-order.test.ts`; `RALLAR_APP_INBOX_FINISHED_RETENTION_MS` in [`environment-variables.md`](environment-variables.md); #1224 (D1137). Ruled 2026-12-22: "State as a limit (Recommended)".
+- **Stated limit for 1.0.** A session whose current connection came from an HTTP client session connect stays active after its user logs out, in its rooms too, until it expires: 24 h after its last heartbeat when the request named no expiry. This holds for all three forms: an HTTP connect alone, one after a WebSocket that sends `connectedAtEpochMs`, and one after a WebSocket that does not. Other members see the user present. The session keeps no access: its token is refused with `401`, a ticket issued before the logout opens no socket, and its open WebSocket is closed. The HTTP disconnect needs the login, so send it before the logout.
+  - Applies to: API-v1; clients that call the client session connect themselves. No caller was found in the browser package or the apps.
+  - Removed by: A later fix in [the backlog](../plans/backlog.md), not scheduled.
+  - Source: [D1193](decisions/alm/d962-onwards.md#d1193), with the runs; [D1137](decisions/alm/d962-onwards.md#d1137); #1224.
 - **Stated limit for 1.0.** The resend schedule lives in the publishing process's memory. If that process stops or crashes, nothing is sent again; the receipt reads `timed-out` at its deadline, naming who did not confirm. A recipient lost with a crashed server stays expected and is sent each receipted message of its room again up to the retry count, until its presence ends.
   - Applies to: `ws`; a cluster.
   - Removed by: Nothing planned.

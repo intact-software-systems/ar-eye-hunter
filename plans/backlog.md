@@ -1470,6 +1470,15 @@ and it has no status list.
   not published. The later fix: the instance holding the older socket closes it
   when the newer connect commits. Not urgent, frequency not measured (D1137,
   #1224).
+- A logout does not end a session connected over HTTP (D1193, #1224). It stays
+  active, in its rooms too, until it expires, 24 h by default; it keeps no
+  access. The fix is one for all three forms of the HTTP connect. Logout knows
+  the client and session id, but client session rows are keyed by application,
+  workspace, principal, instance and session, so it needs a lookup that does not
+  exist. It then needs one disconnect for each row found, inside AppInbox, that
+  names the stored generation, and room presence has to follow. An HTTP connect
+  in flight during the logout needs its own test. The three "active" rows of
+  D1193's table are the red tests. Size not measured.
 - A browser cleanup sweep that observes another context's reset of an ALM
   database leaves the next connect's stores reporting `restored`, not
   `storage-reset`. The sweep's open reports the reset under the database name
