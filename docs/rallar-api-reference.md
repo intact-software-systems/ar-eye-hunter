@@ -2758,12 +2758,13 @@ has no such hold. A stated limit for 1.0
 
 After a connection loss, such a track can also lose almost everything the page
 sent meanwhile without a receipt, and what it sends afterwards: the server admits 2 sends a second on it and refuses most of the
-waiting batch ([limits page](./rallar-alm-limits.md#delivery-and-repeats)).
+waiting batch ([limits page](./rallar-alm-limits.md#delivery-and-repeats)). Do
+not use hop order over WS for what must survive an outage (D1220).
 
 Values that replace each other (`qos.supersedence`) leave their sequences behind
 on any hop-ordered track: the receiving app is told `gave-up` for replaced
-values it was never sent, and the newest value can wait about 7 s for them. Send
-such values without an `orderingKey`. An `orderingKey` of their own only keeps
+values it was never sent, and the newest value can wait about 7 s for them, or be
+lost when its lifetime ends first. Send such values without an `orderingKey`. An `orderingKey` of their own only keeps
 other messages from waiting with them.
 
 Use edge order for a stream where "what this sender did, in order" matters and
