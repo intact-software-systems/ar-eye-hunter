@@ -56,8 +56,8 @@ export function adoptGroupSnapshotsFromHeartbeat(
 }
 
 /**
- * Another member's delta can overtake this response, and it carries only that member's session. Without the leases of
- * the response, a page whose heartbeats take longer than the other member's would see its own renewed lease expire.
+ * Another member's delta can overtake this response, and it carries only the sessions that changed. Without the leases
+ * of the response, a page whose heartbeats take longer than the other member's would see its own renewed lease expire.
  */
 function adoptLaterLeases(returned: GroupSnapshot): void {
     const held = groupStateSnapshotsRepository.findGroupStateSnapshotByRef(returned.group);

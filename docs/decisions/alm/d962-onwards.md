@@ -7834,15 +7834,19 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Measured in Grumpy Town, two players, one minute of play a run, all traffic over WS, the delay on the
   guest only:
 
-  | Code | Round trip | Runs with a pause, without / with | Runs in which the guest's lease ended, without / with |
-  | --- | --- | --- | --- |
-  | `main` at a5148bdd0 | 400 ms | 4 of 10 / 0 of 10 | 4 of 10 / 0 of 10 |
-  | #1268 at 7a7c8f019 | 600 ms | 11 of 12 / 1 of 12 | 11 of 12 / 0 of 12 |
+  | Code                | Round trip | Runs with a pause, without / with | Runs in which the guest's lease ended, without / with |
+  | ------------------- | ---------- | --------------------------------- | ----------------------------------------------------- |
+  | `main` at a5148bdd0 | 400 ms     | 4 of 10 / 0 of 10                 | 4 of 10 / 0 of 10                                     |
+  | #1268 at 7a7c8f019  | 600 ms     | 11 of 12 / 1 of 12                | 11 of 12 / 0 of 12                                    |
 
   `main` refuses a clock answer slower than 500 ms, so a 600 ms player cannot sign in there. The one pause
   left lasted 1 s and has another cause: agreement messages of the host that never reached the guest.
-- Who it can reach: every room with a director or other frequent changes and a short `groupPresence` lease.
-  Dropworks has both (15 s); it was not measured. The default lease of 120 s leaves far more room.
+- Who it can reach: a room whose members' renewals raise its revision more often than an answer takes, with
+  a short `groupPresence` lease. Grumpy Town and Dropworks (lease 15 s, renewal every 2.5 s) set such a
+  policy; Dropworks was not measured. AR Eye Hunter has a director too and the default lease of 120 s,
+  which leaves far more room.
+- Limit, as before this entry: a full room snapshot at a later revision still replaces the held one with its
+  own, possibly older, leases. The next heartbeat answer brings the later lease back.
 - Code and tests: `adoptGroupSnapshotsFromHeartbeat` in
   `packages/shared-web/browser/state-cache/group-heartbeat-snapshot-adoption.ts`,
   `toGroupSnapshotWithLaterLeases` in `packages/shared/repository/group-state-snapshot-revision.ts`;
