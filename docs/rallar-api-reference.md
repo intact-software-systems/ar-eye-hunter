@@ -503,6 +503,14 @@ Policy And State Routes below). They call server-side policy endpoints instead
 of exposing raw membership mutation. The legacy self-upsert route remains
 limited to self `active` or `left` transitions and ignores role changes.
 
+When a member is removed or banned, every other page closes its peer connection to that member as soon as
+its room snapshot shows it. A member that drops, reloads or leaves keeps its connection for the 15-second
+grace, so a short absence costs no new connection. When the member's page is also present in another
+room the pages share, the connection stays for that room: `realtime.room(...)` listeners of the room it was
+removed from get no more of its data, while media, `realtime.onJson(...)`, `realtime.onBinary(...)`, targeted
+channels and call channels, which belong to the connection and not to a room, go on. A listener given to two
+`realtime.room(...)` channels is called once by each.
+
 `rooms.waitForPresence(room, options?)` waits for active room sessions to match
 a readiness expectation. Expectations can be `{ min, max? }`, `{ exact }`, or
 `{ sessionIds, allowExtras? }`; the default is `{ min: 1 }`. The result includes

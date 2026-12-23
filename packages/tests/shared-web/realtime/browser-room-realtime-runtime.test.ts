@@ -10,6 +10,7 @@ import {
 import { browserTransportRuntime } from '@shared-web/browser/connection/browser-transport-runtime.ts';
 import type * as MiddlewareModule from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
+import type { RallarRealtimeListener } from '@shared-web/browser/rallar-realtime-facade.ts';
 import type * as StateCacheLifecycleModule from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type * as AuthModule from '@shared/api/auth.ts';
@@ -363,6 +364,50 @@ describe('Rallar room realtime channel', () => {
         expect(result.status).toBe('sent');
         expect(result.roomRef).toMatchObject({ applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' });
         expect(ready.native.sent).toEqual([JSON.stringify({ x: 1 })]);
+    });
+
+    it('delivers no more of a peer to the room that removed its member, and still delivers it to the other room', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const ready = await createNativeRealtimeLaneFixture('peer-ready', 'motion');
+        mockReadyPeer(ready);
+        const facade = createRallarFacade();
+        await facade.connect();
+        const removingRoom = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };
+        const received: string[] = [];
+        for (const roomRef of [removingRoom, { ...removingRoom, groupId: 'room-2' }]) {
+            facade.realtime.room<PositionUpdate>({ roomRef, laneId: 'motion' }).on(({ data }) => {
+                received.push(`${roomRef.groupId}:${data.x}`);
+            });
+        }
+
+        await ready.native.receive(JSON.stringify({ x: 1 }));
+        vi.mocked(mocks.context.middleware.webRtcGroupManager.isRevokedPeer).mockImplementation((roomRef, peerId) =>
+            isSameGroupRef(roomRef, removingRoom) && peerId === 'peer-ready'
+        );
+        await ready.native.receive(JSON.stringify({ x: 2 }));
+
+        expect(received).toEqual(['room-1:1', 'room-2:1', 'room-2:2']);
+    });
+
+    it('delivers a message once to a listener registered twice, and none after either unsubscribe', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const ready = await createNativeRealtimeLaneFixture('peer-ready', 'motion');
+        mockReadyPeer(ready);
+        const facade = createRallarFacade();
+        await facade.connect();
+        const motion = facade.realtime.room<PositionUpdate>({ roomId: 'room-1', laneId: 'motion' });
+        const received: PositionUpdate[] = [];
+        const listener: RallarRealtimeListener<PositionUpdate> = ({ data }) => {
+            received.push(data);
+        };
+
+        const unsubscribe = motion.on(listener);
+        motion.on(listener);
+        await ready.native.receive(JSON.stringify({ x: 1 }));
+        unsubscribe();
+        await ready.native.receive(JSON.stringify({ x: 2 }));
+
+        expect(received).toEqual([{ x: 1 }]);
     });
 });
 
