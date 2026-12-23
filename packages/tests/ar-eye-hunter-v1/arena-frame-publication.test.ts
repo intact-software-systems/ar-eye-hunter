@@ -374,7 +374,7 @@ function frameProps(): BabylonArenaProps {
             epoch: 1,
             local: current.directorStatus.isDirector,
             fresh: true,
-            freshUntilEpochMs: Infinity
+            freshUntilEpochMs: 4_000_000_000_000
         },
         linkState: current.linkState,
         presenceNotices: [],

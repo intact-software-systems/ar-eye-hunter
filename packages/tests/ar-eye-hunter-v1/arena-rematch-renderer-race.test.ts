@@ -30,6 +30,7 @@ import { createRallarGameEnvelope } from '@shared-web/game/mod.ts';
 import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 import { ArenaSceneState } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-state.ts';
+import { compareTestDeadline } from '../shared-web/compare-test-deadline.ts';
 
 const arena = new ArenaRuntimeTestHarness();
 beforeEach(() => arena.reset());
@@ -88,8 +89,8 @@ function isReady(state: ArenaSimulationState | ArenaSnapshot | undefined): boole
 describe('accepted rematch state across renderer publication', () => {
     it('adopts an accepted cancellation at the same revision as an independent renderer advance', () => {
         const base = readyMatch();
-        const scene = new ArenaSceneState(base, { compareDeadline: () => 'before' });
-        const local = { roomId: 'arena-1', sessionId: session.sessionId, epoch: 1, local: true, fresh: true, freshUntilEpochMs: Infinity };
+        const scene = new ArenaSceneState(base, { compareDeadline: compareTestDeadline(() => 62_000) });
+        const local = { roomId: 'arena-1', sessionId: session.sessionId, epoch: 1, local: true, fresh: true, freshUntilEpochMs: 4_000_000_000_000 };
         scene.reconcile({ snapshot: snapshot(base), authority: local });
         const predicted = spawnWeaponPickup(base, 62_000);
         scene.setPrediction(predicted);
@@ -147,8 +148,8 @@ describe('accepted rematch state across renderer publication', () => {
         await act(async () => {
             arena.current!.publishArenaSnapshot(observed, undefined);
         });
-        const scene = new ArenaSceneState(base, { compareDeadline: () => 'before' });
-        const local = { roomId: 'arena-1', sessionId: session.sessionId, epoch: 1, local: true, fresh: true, freshUntilEpochMs: Infinity };
+        const scene = new ArenaSceneState(base, { compareDeadline: compareTestDeadline(() => 62_000) });
+        const local = { roomId: 'arena-1', sessionId: session.sessionId, epoch: 1, local: true, fresh: true, freshUntilEpochMs: 4_000_000_000_000 };
         scene.reconcile({ snapshot: observed, authority: local });
         const first = snapshot(spawnWeaponPickup(base, 62_000));
         const second = snapshot(spawnWeaponPickup(hydrateArenaSnapshot(first), 62_001));
