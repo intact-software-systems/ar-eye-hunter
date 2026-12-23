@@ -7907,6 +7907,47 @@ option texts were the drafted options with their costs. The shortened wording sh
   `refresh-state-heartbeat-http.test.ts`.
 - Source: the coordinating session, 2026-12-23, which gave the id; #1263.
 
+### D1231
+
+- Date: 2026-12-23
+- Status: In force. Decided by the coordinating session under delegation, not by the maintainer.
+- Question: on a slow connection a player's round in Grumpy Town pauses with "Connection paused" although
+  nobody left. A page renews its presence in a room, but drops the answer when another member's change
+  arrives first. What should it keep from an overtaken answer?
+- Cause: a renewal that changes nothing but the lease raises no revision and sends no delta, so the renewed
+  lease reaches the page only in the answer to its own request. A room director's renewal does raise the
+  group revision, and its delta carries only the director's session. When that delta arrives first, the
+  answer is older than the held snapshot and was dropped whole. After several such answers in a row the
+  page's own lease ends in its cache while the server still has it. Grumpy Town's director renews about
+  once a second and its lease is 11 s.
+- Decision: an overtaken answer still gives its later session leases to the held snapshot, each only when
+  the session is in the held snapshot with the same content otherwise. Everything else in the held snapshot
+  stays: a member that left, was removed, reconnected or started to drain after the answer does not come
+  back. No server change and no change to what is sent.
+- Not taken: every active session's lease in each delta. It would make every director renewal carry every
+  member, for a fact the page is already told.
+- Measured in Grumpy Town, two players, one minute of play a run, all traffic over WS, the delay on the
+  guest only:
+
+  | Code                | Round trip | Runs with a pause, without / with | Runs in which the guest's lease ended, without / with |
+  | ------------------- | ---------- | --------------------------------- | ----------------------------------------------------- |
+  | `main` at a5148bdd0 | 400 ms     | 4 of 10 / 0 of 10                 | 4 of 10 / 0 of 10                                     |
+  | #1268 at 7a7c8f019  | 600 ms     | 11 of 12 / 1 of 12                | 11 of 12 / 0 of 12                                    |
+
+  `main` refuses a clock answer slower than 500 ms, so a 600 ms player cannot sign in there. The one pause
+  left lasted 1 s and has another cause: agreement messages of the host that never reached the guest.
+- Who it can reach: a room whose members' renewals raise its revision more often than an answer takes, with
+  a short `groupPresence` lease. Grumpy Town and Dropworks (lease 15 s, renewal every 2.5 s) set such a
+  policy; Dropworks was not measured. AR Eye Hunter has a director too and the default lease of 120 s,
+  which leaves far more room.
+- Limit, as before this entry: a full room snapshot at a later revision still replaces the held one with its
+  own, possibly older, leases. The next heartbeat answer brings the later lease back.
+- Code and tests: `adoptGroupSnapshotsFromHeartbeat` in
+  `packages/shared-web/browser/state-cache/group-heartbeat-snapshot-adoption.ts`,
+  `toGroupSnapshotWithLaterLeases` in `packages/shared/repository/group-state-snapshot-revision.ts`;
+  `packages/tests/shared-web/state-cache/browser-group-authority-retention.test.ts`.
+- Source: the coordinating session, 2026-12-23, which gave the id; first seen by the session of #1268.
+
 ### D1131
 
 - Date: 2026-12-21
@@ -8984,6 +9025,32 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: `compute-crdt-mutation.ts`; `crdt-command-and-outbox-invariants.test.ts`; recipe
   `api-v1-crdt-room-self-registered`.
 - Source: a message of the coordinating session, 2026-12-22.
+
+### D1246
+
+- Date: 2026-12-23
+- Status: In force
+- Question: does the page really drop a pending shared-document edit when the server answers
+  `rate-limited` or `storage-failed`, and what is lost? (A summary, not a card's own words.)
+- Options: not recorded.
+- Decision: the coordinating session, 2026-12-23: "If it is real: red test, smallest fix (keep and
+  retry as you did for the refusal)".
+- Reason: not recorded.
+- Evidence, one API process on PostgreSQL and two browsers in one room, with a limit of 5 edits a
+  minute and 8 edits at once: 5 were stored and 3 refused. The author kept seeing all 8, with nothing
+  pending, and a sync a minute later sent nothing. A later edit was stored, but the other page never
+  showed it, because it depends on the refused ones; the author's own new device did not show it
+  either. With the change, the sync sent the 3, and every page showed all 9 edits (2 of 2 runs).
+- How likely: no rate limit is set by default, and then no edit was refused (200 at once, 2 runs). At a
+  limit of 60 a minute, 100 edits at 4 a second lost 40; at 600, none. No path was found that answers
+  an edit `storage-failed`; the page treats it the same because the server's contract marks both
+  retryable.
+- Limits: the page resends when the application calls `sync()`, not by itself, and a backlog larger
+  than the limit takes several, a minute apart. An edit refused for
+  good, for example over a size limit, still keeps the page's later edits from other pages (2 of 2
+  runs); that is not changed here.
+- Code and tests: `browser-crdt-durable-catch-up.ts`; `rallar-crdt.test.ts`.
+- Source: a message of the coordinating session, 2026-12-23.
 
 ### D1143
 
