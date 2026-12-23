@@ -5,8 +5,8 @@ dies, the server learns of it late, and the players behind it miss messages unti
 report a dead neighbour at once. The server then stops using the reported player to pass messages on. The player
 stays in the room and keeps receiving.
 
-Ruled by the maintainer on 2026-12-23 (D1225): "Build it for 1.0 (Recommended)". This page is slice 1, the design.
-Nothing is built yet.
+Ruled by the maintainer on 2026-12-23 (D1225): "Build it for 1.0 (Recommended)". Slices 1, this design, and 2, the
+planning rule, are done. Nothing makes a report yet, so no room is planned differently.
 
 ## What was measured
 
@@ -80,14 +80,20 @@ and the first report can already have changed the layout.
 
 The planner plans without the reported players and then hangs each on one player with a free place: first on one of its
 neighbours that did not report it and belongs to another user than the reporter, otherwise on any other player that did
-not report it. Reported players receive and send through that one player and pass nothing on.
+not report it, another user than the reporter before one of its other tabs. Reported players receive and send through
+that one player and pass nothing on.
 
 - **Nobody is left out for lack of a place.** When places run out, reported players get their role back, the oldest
-  report first, and the plan is made again.
+  report first, and the plan is made again. Which places are free depends on the layout a plan starts from, so such a
+  plan is repeated on its own result until that stands; otherwise an unchanged room would get another layout later.
 - **The kind of layout** follows the full number of players, so a report cannot turn a tree of five into a star. The
-  leader stays the leader when reported.
+  leader stays the leader when reported: the tree is rooted at the player it hangs on.
 - **It does not wait for the reshape gate.** The gate holds back complete rebuilds, and a report changes part of the
-  layout, like a player who leaves.
+  layout, like a player who leaves. As with players who leave, more than two at once, and more than a quarter of the
+  room, are a rebuild when the gate is open; when it is closed the layout is still changed in place.
+- **The tree is not re-rooted while a report counts.** The repair can leave the leader deeper than a new tree would. In
+  a plan with no member change today's rule would then rebuild the tree, though nothing had changed. The price: a
+  leader appointed while a report counts can wait for its new tree until the reports end.
 - **It is automatic work.** In a room whose application moves the layout only on command, or in a frozen stage, a
   report changes nothing, and the players behind a dead link wait as long as today. Counting it as commanded, as a
   drain is, would let one page move a layout that the application holds still.
@@ -99,6 +105,10 @@ closed by another server after about 126 s, so the report outlasts it. A heartbe
 compared with another. Both the start and the end plan the room again: the acceptance writes the work for the end in the
 same transaction, and the reports in force are part of the fingerprint that lets unchanged rooms skip planning.
 
+The end changes little. In a tree or a mesh the player keeps its one link, and passes messages on again once a later
+change gives it a second. A star links everyone again. In a tree with a leader, the first plan without reports can owe
+the leader a new root, as the plan after a leave does today; that is a rebuild, and the reshape gate counts or holds it.
+
 ### A server that stops cleanly leaves its players in the room
 
 Today the stopping process closes each session at once ("Clean close" in `persistence-and-replay.md`), so every
@@ -109,15 +119,15 @@ The cost: a player who left during the stop stays in the room list for about two
 
 ## What one bad reporter can do at most
 
-| Reporter                                 | At most                                                                                                                                   |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Lies                                     | Three players at a time, for 150 s each, pass nothing on. At most three starts and three ends of a report in that time, each a new layout |
-| Uses several tabs, or reconnects         | The same three: the places belong to the user                                                                                             |
-| Is in several rooms                      | Three in each room                                                                                                                        |
-| Is itself the broken end                 | The same. Its neighbours report it too, and it loses the role                                                                             |
-| Sends the same report again              | Nothing: the receipt answers it                                                                                                           |
-| Reports someone who is not its neighbour | No layout change. It still costs an inbox entry, as every refused command does                                                            |
-| Several users together                   | Three players each. They can take the role from everyone, but nobody is left out of the layout                                            |
+| Reporter                                 | At most                                                                                                                                             |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lies                                     | Three players at a time, for 150 s each, pass nothing on. At most three starts and three ends of a report in that time, each at most one new layout |
+| Uses several tabs, or reconnects         | The same three: the places belong to the user                                                                                                       |
+| Is in several rooms                      | Three in each room                                                                                                                                  |
+| Is itself the broken end                 | The same. Its neighbours report it too, and it loses the role                                                                                       |
+| Sends the same report again              | Nothing: the receipt answers it                                                                                                                     |
+| Reports someone who is not its neighbour | No layout change. It still costs an inbox entry, as every refused command does                                                                      |
+| Several users together                   | Three players each. They can take the role from all but those who hold the rest, and nobody is left out                                             |
 
 **What the design does not prevent:** a reported player receives through one player. If that player withholds the
 messages and keeps the connection open, the reported player misses them. A player who passes messages on can do this to
@@ -140,7 +150,8 @@ Each starts with a failing test, and each is reviewed before the next.
 2. **The planning rule**, pure functions: receive only, the choice of the one neighbour, the return of the role when
    places run out, the kind and the leader.
 3. **The report on the server:** command, row, places, admission, receipt, with a black-box recipe.
-4. **The report in the plan:** the planning read, the fingerprint, and the work at a report's start and end.
+4. **The report in the plan:** the planning read, the fingerprint, and the work at a report's start and end. The plan
+   record too: today it would call a report's start an `attach` without a cause.
 5. **The page:** the two cases it reports.
 6. **The stopping server.** After slice 5, because it relies on the reports.
 7. **The figures:** cut link, clean stop, killed server, two neighbours lost at once, and a cut that outlasts the

@@ -497,6 +497,7 @@ function reconfigureRead(): GroupTopologyReconfigureRead {
             kindHysteresisWidths: { meshExitWidth: 1, treeExitWidth: 1 },
             rttReportingDegreeLimit: effective.degreeLimit,
             rttMeasurements: [],
+            deadLinkReports: [],
             rttReplanMinimumLayoutAgeMs: 15_000,
             replanning: 'auto',
             reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),

@@ -339,6 +339,7 @@ function createFixture(change: 'basis' | 'epoch' | 'same', managed: boolean): Ac
         kindHysteresisWidths: { meshExitWidth: 1, treeExitWidth: 1 },
         rttReportingDegreeLimit: 5,
         rttMeasurements: [],
+        deadLinkReports: [],
         rttReplanMinimumLayoutAgeMs: 15_000,
         replanning: 'auto',
         reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),

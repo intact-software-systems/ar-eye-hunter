@@ -642,6 +642,7 @@ function createCompleteWorkInput(): ComputeRtcTopologyWorkInput {
                 kindHysteresisWidths: { meshExitWidth: 4, treeExitWidth: 0 },
                 rttReportingDegreeLimit: 5,
                 rttMeasurements: [],
+                deadLinkReports: [],
                 rttReplanMinimumLayoutAgeMs: 15_000,
                 replanning: 'auto',
                 reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),

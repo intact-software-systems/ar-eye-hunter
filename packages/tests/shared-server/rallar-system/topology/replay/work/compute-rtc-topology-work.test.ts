@@ -1259,6 +1259,7 @@ function createPlanningAuthority(group: GroupSnapshot, nowEpochMs: number): Grou
         kindHysteresisWidths: { meshExitWidth: 4, treeExitWidth: 0 },
         rttReportingDegreeLimit: 5,
         rttMeasurements: [],
+        deadLinkReports: [],
         rttReplanMinimumLayoutAgeMs: MINIMUM_LAYOUT_AGE_MS,
         replanning: 'auto',
         reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),
