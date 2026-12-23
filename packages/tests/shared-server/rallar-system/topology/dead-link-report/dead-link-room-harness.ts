@@ -113,8 +113,13 @@ export async function createDeadLinkRoomHarness(layouts: readonly RallarOverlayT
                 reportId: toReportId(1),
                 ...overrides
             };
-            await service.enqueue({ request, alSenderId: alSenderId ?? request.reporterSessionId, traceId: 'trace-dead-link' });
+            const { key } = await service.enqueue({ request, alSenderId: alSenderId ?? request.reporterSessionId, traceId: 'trace-dead-link' });
             await harness.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createResilience());
+            // A command that lost a race is due again only after a delay of the real clock.
+            while (await harness.results.findByKey(key) === undefined) {
+                await new Promise((resolve) => setTimeout(resolve, 1));
+                await harness.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createResilience());
+            }
         },
         readPlanWork: () => [...harness.database.outboxEntries.values()].filter((entry) => entry.key.topicId === RTC_TOPOLOGY_OUTBOX_TOPIC),
         ...planning,
