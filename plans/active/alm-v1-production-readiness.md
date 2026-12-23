@@ -155,7 +155,10 @@ requests is on `main`, and each corrects its own entries on the limits page.
   the outbound README says the opposite. Waiting for `AL_DELIVERY_ADMITTED_STATES` before the next send gave 0 reversed.
   No browser application was found that sends with an `orderingKey`. Ruling 23
   (known only from #869's summary, D733) promises no call order and D1129 pauses this sender work, so no fix is
-  designed; the maintainer is asked whether both stand. Why neither value arrives over `ws` is being run.
+  designed; the maintainer is asked whether both stand. Why neither value
+  arrived over `ws` has been run, and it is a second limit, not the reversal: on a `live-only` topic each page waits for
+  the replaced value, as R7 describes for RTC, and loses the newer one when its lifetime ends first (86 of 86 at 5 s).
+  The receiving app was told each time. D1179 covers RTC only, so this goes to the maintainer too.
   The server's own form of it is a stated limit since 2026-12-03 (R13).
 - D1126's four, all run end to end (#1245). Limits 1 and 2: "Fix the relay now (Recommended)" (D1161), closed when #1245
   merges. Limits 3 and 4: run, unchanged by the fix, and named by no question since, so not ruled.
