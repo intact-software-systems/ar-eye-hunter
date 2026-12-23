@@ -4091,7 +4091,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 ### D1137
 
 - Date: 2026-12-22 (the first answer 2026-12-21)
-- Status: In force
+- Status: In force; amended by D1149
 - Other entries: D1140 (its `generationVersion` is the number this entry orders by), D1136 (part
   (a)), D1132 (the live delivery slice that found the misorder).
 - Question, asked in eight parts: which of two connections of one session is the newer one? `main`
@@ -4198,10 +4198,12 @@ The question and its options, word for word as put to the maintainer on 2026-12-
     newer: the route answers `409` before the upgrade and enqueues the older generation's disconnect,
     and a socket that reaches registration anyway is closed as `connection-replaced`. The process
     compares only with a connection it has open, so if the newer one has already closed, the older
-    socket opens although the session row names the newer, disconnected one. On two processes nothing
+    socket opens although the session row names the newer, disconnected one. (Since then that connect
+    is refused with `409` too: D1149.) On two processes nothing
     closes the older socket: both stay open, and the session row names the later. The older socket
     still receives messages addressed to the principal, 2 of 2 runs (measured 2026-12-22 on two
-    instances with PostgreSQL, not published). `plans/backlog.md` holds the later fix. A tab whose
+    instances with PostgreSQL, not published). `plans/backlog.md` holds the later fix. (Since then the
+    process of the older socket closes it: D1149.) A tab whose
     first connect is refused stops there; a tab refused at a reconnect asks for a new ticket once and
     takes the connection. Neither goes on in a loop. Stated in `docs/rallar-alm-limits.md`, as is the
     reused request id.
@@ -5238,6 +5240,69 @@ The question and its options, word for word as put to the maintainer:
   and `apps/api-v1/test/db/api-v1-query-planning.test.ts`.
 - Source: [PostgreSQL reproduction and recovery in #1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194#issuecomment-7863702654)
   and the maintainer's decision on [PR #1201](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201).
+
+### D1149
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: amends D1137 (two of its stated consequences, the last addition below); D1132 (the
+  lease the handover relies on when no release arrives); D1153 (the general rule for a NOTIFY that
+  writes no row).
+- Question: as the coordinating session showed it on a question card: "#1229's ownership view needs a
+  notice between API processes when a session reconnects on another process. May it be a PostgreSQL
+  NOTIFY issued from the WebSocket connect path after the connect's AppInbox commit, and from the
+  predecessor when it has closed its socket? It writes no row: NOTIFY inserts, updates and deletes
+  nothing, and check:direct-writes does not see it. I still ask because it is a database statement on
+  an incoming path outside AppInbox and the rule says "database write on an incoming path". Measured
+  on PostgreSQL 16 with three API processes, 25 superseding reconnects per run. Two existing NOTIFYs
+  on incoming paths (the RTC signal relay and the live publication) are recorded nowhere; that they
+  exist is not offered as a reason."
+- Options, word for word, in the order shown:
+  - "NOTIFY only (Recommended)": "2 statements per superseding reconnect, no transaction, no row. Old
+    socket closed at median 2-3 ms, release received at median 3-4 ms (max 6-20). A lost notice is
+    covered by re-publishing the claim until answered and by the lease lapse; lost or reordered
+    notices not yet tested."
+  - "Outbox rows in AppInbox": "Claim row in the connect's AppInbox transaction, release row in the
+    disconnect mutation. 7-8 statements; closed at median 6-7 ms, release at median 45-47 ms (max
+    55-64). It still ends in a NOTIFY for the cross-process leg, as WS outbox rows do today."
+  - "Neither now": "Wait for the later slice that builds server-to-server links. The view, and the
+    stale-socket and simultaneous-reconnect proofs it turns green, wait with it."
+- Decision: the maintainer, 2026-12-22: "NOTIFY only (Recommended)". It covers the claim and release
+  notices only. Worded by the coordinating session, not said by the maintainer: lost and reordered
+  notices are tested before the view is called done.
+- Reason, as the chosen option gives it: the option's own text above.
+- Added by the implementing session, not said by the maintainer and not asked of him:
+  - The claim goes to every other process that holds a record of the session, not only to the direct
+    predecessor the question speaks of. A model of three processes showed two owners otherwise: the
+    direct predecessor can close, or never open its socket, while an older one is still open elsewhere.
+  - A claim says whether its own connection is open. An older socket is closed as `connection-replaced`,
+    after which a browser stays away, only for a newer one that is counted open; otherwise with `1012`
+    `replacement-not-open`, after which it reconnects. A claim counts its connection open while its socket
+    is. The session row counts one open from its commit, and one of a dead process until its lease lapses:
+    then both tabs of a session can end up disconnected, stated in `docs/rallar-alm-limits.md`.
+  - Where no notice arrives, reads end the handover and nothing is written: the claimant stops awaiting
+    a connection whose holder record is gone, and every 15 s each process closes a socket whose session
+    row names a newer WebSocket connection. The lease stays the bound for a killed or frozen process
+    (D1132).
+  - Two consequences stated in D1137 no longer hold. On two processes the older socket of a session is
+    closed, as above. And an older connect whose socket is late is refused with `409` wherever its
+    process knows of the newer connection, not only while that one is open there. A process knows of
+    one it stored itself, one whose claim it heard, and one it read at its comparison with the database
+    every 15 s. It remembers the newest number for 120 s after it stored it, last held or claimed for
+    it, or last heard or read of it, and refuses a connect that began longer ago. So where the newer connection has
+    already closed, the older socket no longer opens. A browser's first connect that is refused is not
+    retried, and the session then has no connected tab until an application connects again; a refused
+    reconnect asks for a new ticket and connects. Stated in `docs/rallar-alm-limits.md`.
+- Code and tests: `packages/shared-server/rallar-system/websocket/session-route/`,
+  `packages/shared-server/rallar-system/client-state/connection-holder/`,
+  `apps/api-v1/src/composition/create-api-v1-session-route-handover.ts`,
+  `apps/api-v1/src/db/create-postgres-session-route-notice-transport.ts`,
+  `apps/api-v1/src/routes/ws-routes.ts`;
+  `packages/tests/shared-server/rallar-system/websocket/session-route/`,
+  `packages/tests/shared-server/integration/postgres/ws-session-holder-records.test.ts`,
+  `packages/shared-test/black-box-runner/cluster-proofs/session-ownership/`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1229.
 
 ### D1116
 
@@ -8093,6 +8158,10 @@ option texts were the drafted options with their costs. The shortened wording sh
     second job with no new row or column.
   - A healthy old server confirms at once, measured usable in 65 to 71 ms. If the old server froze or died, the only
     proof is its lease running out. How often a server freezes or dies is not measured.
+- Added on 2026-12-23 by the implementing session, not said by the maintainer: the second question did not state that
+  live messages reach the new connection without any wait today, and that it is holding them back that would make
+  them wait. What each costs is measured since (`plans/active/live-delivery.md`, slice 1, "What dropping while
+  uncertain would cost"). Dropping is not built until the maintainer has weighed that; the ruling stands as given.
 - Code and tests: none. `plans/active/live-delivery.md`.
 - Source: the maintainer in person, 2026-12-21, by question cards of the coordinating session, relayed by it; #1219.
 

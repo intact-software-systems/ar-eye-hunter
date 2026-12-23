@@ -69,6 +69,8 @@ export interface ApiRtcTopologyRuntime {
     readonly healthFailure: Promise<never>;
     readonly topologyReplay: ApiRtcTopologyReplay;
 
+    /** Whether no other process may take this one's lease, that of its topology delivery stream, for lapsed. */
+    hasValidLease(): boolean;
     stop(): Promise<void>;
 }
 
@@ -148,6 +150,7 @@ export function createApiRtcTopologyRuntime(
             readMetrics: replayDiagnostics.readMetrics,
             resetMetrics: replayDiagnostics.resetMetrics
         },
+        hasValidLease: () => delivery.hasValidLease(),
         stop: async () => {
             delivery.stop();
             await replay.stop();
