@@ -1651,3 +1651,18 @@ and it has no status list.
   `online-host-loss.spec.ts` also misses its 14.5 s limit for a new host on this
   machine: 3 of 8 runs on `main`, 2 of 8 with #1263, mean 14.2 and 14.0 s. No CI
   job runs it.
+- The whole list of friends and invitations disappears while one read of it
+  fails, and the player sees the technical text "Command timed out after 10000
+  ms" until a retry succeeds, 1 to 30 s later. `readCurrent` in
+  `packages/shared-web/browser/api/authenticated-resource.ts` clears the view
+  when a read fails, unless a streamed view replaced it meanwhile, so the other
+  account views built on it do the same. A kept list, marked as old, would
+  serve the player better. Seen in a failed CI browser run and on purpose by
+  holding one read for over 10 s (`main` a5148bdd, 2026-12-23).
+- `tests/playwright/game-assets/pillar.spec.ts` checks that each model file is
+  requested once, which holds only while the test ends early: with a 3 s wait
+  added before the check, its corrupt-model case failed 19 of 25 runs, 5
+  distinct files in 6 requests, against 0 of 29 without the wait (2026-12-23).
+  The suite is run by hand only (`tests/manual-suites.json`). Whether the
+  second request is an intended retry was not looked for. The case also clicks
+  the arena without `clickArenaCanvas`, so it keeps the pointer locked.
