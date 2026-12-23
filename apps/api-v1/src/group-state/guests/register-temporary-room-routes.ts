@@ -7,6 +7,7 @@ import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/ha
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { countGroupPlayers } from '@shared/api/group-spectating.ts';
+import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import {
     hashRoomInvitationSecret,
     isGuestInvitationVerifier,
@@ -17,7 +18,7 @@ import {
     type GuestEventPolicy,
     type TemporaryRoomPolicy
 } from '@shared/api/room-guests/temporary-room-policy.ts';
-import type { CreateGuestEvent } from '@shared/api/room-guests/temporary-room.ts';
+import type { CreateGuestEvent, CreateTemporaryRoom } from '@shared/api/room-guests/temporary-room.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { RateLimiterPolicy } from '@shared/resilience/rate-limiter.ts';
 
@@ -31,6 +32,12 @@ import { readAdmittedGuestAccess } from './read-admitted-guest-access.ts';
 type GuestCreationPolicy =
     | { readonly kind: 'temporary-room'; readonly policy: TemporaryRoomPolicy; }
     | { readonly kind: 'guest-event'; readonly policy: GuestEventPolicy; };
+
+interface GuestCreationRequest extends CreateTemporaryRoom {
+    readonly requestId: string;
+    readonly courtCapacities?: CreateGuestEvent['courtCapacities'];
+    readonly lifetimeMs?: number;
+}
 
 interface GuestEventCourtsInput {
     readonly groupId: string;
@@ -221,8 +228,11 @@ async function prepareGuestCreation(
     return { creation, credential, courts };
 }
 
-async function readGuestCreationRequest(context: Context, kind: GuestCreationPolicy['kind']) {
-    const request = await readGroupStateRouteRequest<Partial<CreateGuestEvent> & { requestId?: string; }>(context);
+async function readGuestCreationRequest(
+    context: Context,
+    kind: GuestCreationPolicy['kind']
+): Promise<GuestCreationRequest> {
+    const request = await readGroupStateRouteRequest<Partial<GuestCreationRequest>>(context);
     const allowed = ['requestId', 'guestSecret', 'invitationVerifier', 'displayName', 'capacity'];
     if (kind === 'guest-event') {
         allowed.push('courtCapacities', 'lifetimeMs');
@@ -239,7 +249,9 @@ async function readGuestCreationRequest(context: Context, kind: GuestCreationPol
     return { ...request, guestSecret: request.guestSecret, invitationVerifier: request.invitationVerifier };
 }
 
-function toGuestEventCourts({ groupId, capacities, policy, capacity }: GuestEventCourtsInput) {
+function toGuestEventCourts(
+    { groupId, capacities, policy, capacity }: GuestEventCourtsInput
+): readonly RoomEvent.CourtSetup[] {
     if (!Array.isArray(capacities) || !capacities.length || capacities.length > policy.maximumCourts) {
         throw new TypeError('Requested court count is outside the application policy.');
     }
