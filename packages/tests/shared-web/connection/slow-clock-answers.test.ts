@@ -9,14 +9,27 @@ const MAX_UNCERTAINTY_MS = 2_000;
 
 type AnswerDelay = (sinceStartMs: number) => number;
 
+/** How long a request takes to reach the server, and how long its answer takes to come back. */
+interface AnswerLegs {
+    readonly requestMs: number;
+    readonly replyMs: number;
+}
+
 /** The server reads its time half way through each answer's delay. */
 function stubTimeAnswers(readDelayMs: AnswerDelay): void {
+    stubTimeAnswerLegs((sinceStartMs) => {
+        const legMs = readDelayMs(sinceStartMs) / 2;
+        return { requestMs: legMs, replyMs: legMs };
+    });
+}
+
+function stubTimeAnswerLegs(readLegs: (sinceStartMs: number) => AnswerLegs): void {
     const startedAtMs = performance.now();
     vi.stubGlobal('fetch', async () => {
-        const delayMs = readDelayMs(performance.now() - startedAtMs);
-        await new Promise((resolve) => setTimeout(resolve, delayMs / 2));
+        const { requestMs, replyMs } = readLegs(performance.now() - startedAtMs);
+        await new Promise((resolve) => setTimeout(resolve, requestMs));
         const serverNowEpochMs = Date.now();
-        await new Promise((resolve) => setTimeout(resolve, delayMs / 2));
+        await new Promise((resolve) => setTimeout(resolve, replyMs));
         return Response.json({ serverPeerId: 'server', serverNowEpochMs, build: null });
     });
 }
@@ -53,7 +66,7 @@ async function watchClock(session: BrowserServerClockSession, untilMs: number): 
         }
         expect(window.earliestEpochMs).toBeLessThanOrEqual(Date.now());
         expect(window.latestEpochMs).toBeGreaterThanOrEqual(Date.now());
-        expect(window.latestEpochMs - window.earliestEpochMs).toBeLessThanOrEqual(MAX_UNCERTAINTY_MS + 2);
+        expect(window.latestEpochMs - window.earliestEpochMs).toBeLessThanOrEqual(MAX_UNCERTAINTY_MS);
     }
     return undefined;
 }
@@ -110,6 +123,44 @@ describe('a server that answers clock requests slowly', () => {
         const window = session.readWindow().right!;
         expect(window.latestEpochMs - window.earliestEpochMs).toBeLessThan(300);
     });
+
+    it.each<[string, AnswerLegs, AnswerLegs]>([
+        ['request, then the reply', { requestMs: 1_900, replyMs: 0 }, { requestMs: 0, replyMs: 1_000 }],
+        ['reply, then the request', { requestMs: 0, replyMs: 1_900 }, { requestMs: 1_000, replyMs: 0 }]
+    ])('keeps the better bound of each answer when the slow leg is the %s', async (_name, first, later) => {
+        stubTimeAnswerLegs((atMs) => atMs < 25_000 ? first : later);
+        const session = await connectSession();
+        let previous = session.readWindow().right!;
+
+        for (let step = 0; step < 300; step += 1) {
+            await vi.advanceTimersByTimeAsync(100);
+            const window = session.readWindow().right!;
+            expect(window.earliestEpochMs).toBeGreaterThanOrEqual(previous.earliestEpochMs);
+            expect(window.earliestEpochMs).toBeLessThanOrEqual(Date.now());
+            expect(window.latestEpochMs).toBeGreaterThanOrEqual(Date.now());
+            previous = window;
+        }
+
+        // One answer bounds the time from below, the other from above: only drift is left between them.
+        expect(previous.latestEpochMs - previous.earliestEpochMs).toBeLessThan(100);
+    });
+
+    it('measures the limit on what both answers allow, not on either answer', async () => {
+        stubTimeAnswerLegs((atMs) => {
+            if (atMs < 5_000) {
+                return { requestMs: 1_900, replyMs: 0 };
+            }
+            return atMs < 25_000 ? { requestMs: 0, replyMs: 1_900 } : { requestMs: 1_500, replyMs: 1_500 };
+        });
+        const session = await connectSession();
+
+        const endedAtMs = await watchClock(session, 30 * MINUTE_MS);
+
+        // Drift alone uses up the 2 s after about 16 minutes; either answer alone would have lasted under a minute.
+        expect(endedAtMs).toBeGreaterThan(15 * MINUTE_MS);
+        expect(endedAtMs).toBeLessThan(17 * MINUTE_MS);
+        expect((session.signal.reason as Error).message).toBe('Remote clock observation has expired.');
+    });
 });
 
 /** A sleeping device stops the page's monotonic time and timers; its wall time goes on. */
@@ -163,5 +214,17 @@ describe('a device that slept', () => {
         sleepDevice(-60 * MINUTE_MS);
 
         expect(session.readWindow().right).toEqual(before);
+    });
+
+    it('does not use a reading from before a sleep that followed a device time set back', async () => {
+        stubTimeAnswers(() => FAST_ANSWER_MS);
+        const session = await connectSession();
+        sleepDevice(-60 * MINUTE_MS);
+        expect(session.readWindow().right).toBeDefined();
+
+        sleepDevice(30 * MINUTE_MS);
+
+        expect(session.readWindow().right).toBeUndefined();
+        expect((session.signal.reason as Error).message).toBe('Remote clock observation has expired.');
     });
 });
