@@ -109,9 +109,14 @@ sends no reply to a command. Rallar's reply channel (`handle.awaitReply`,
 `message.reply`) exists, and the planning companion below is its one Relic user.
 
 ```text
-submit-action -> applyCommand -> outbox snapshot (room) -> outbox hunter event (the hunter's principal in the room)
+submit-action (round) -> applyCommand -> outbox snapshot (room) -> outbox hunter event (the hunter's principal in the room)
 refused command -> outbox hunter event with the rule's text (the hunter's principal in the room)
 ```
+
+A plan carries the `round` of the snapshot it was made on, taken at the press or at the page's own submit. A wait, a
+resend or the REST fallback never changes it. The rules refuse a plan for any other round, so a plan that arrives late
+cannot land in the next one. A server refuses a plan without a `round` before AppInbox (`400` over REST, a refused
+receipt over WS), and ends one that was already queued when the server was updated.
 
 ## Expedition Setup Path
 
