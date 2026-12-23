@@ -336,7 +336,7 @@ async function disconnectRoomSession(
             });
         }
         catch (error) {
-            return tolerateStateWorkflowNotFound(error, undefined);
+            return tolerateStateWorkflowNotFound(toError(error), undefined);
         }
     }, toRallarCommandOptions(options)).run();
     fence.assertCurrent(context);
