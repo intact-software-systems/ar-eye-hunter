@@ -746,5 +746,8 @@ export function isRallarCrdtLiveTransportScope(ref: RallarCrdtDocumentRef): bool
 }
 
 function toRallarCrdtContextId(ref: RallarCrdtDocumentRef): string {
+    if (ref.scope === 'app') {
+        return ref.applicationId;
+    }
     return ref.roomRef?.groupId ?? ref.principalId ?? ref.documentId;
 }

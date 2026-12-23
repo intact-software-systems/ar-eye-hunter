@@ -38,6 +38,15 @@ export type TryWithRetryObserver = (
     context: TryWithRetryScheduledContext
 ) => void | Promise<void>;
 
+/** Where on its backoff curve a retry waits, where that curve stops growing, and how far its waits are spread. */
+export interface TryWithBackoffStep {
+    readonly attempt: number;
+    readonly maxRetryIntervalMsecs: number;
+    readonly jitterRatio: number;
+}
+
+export type TryWithBackoffSelection = (context: TryWithRetryContext) => TryWithBackoffStep;
+
 export type TryWithRetryWait = (context: TryWithRetryScheduledContext) => Promise<void>;
 
 interface TryWithPolicyOptions {
@@ -50,6 +59,8 @@ interface TryWithPolicyOptions {
     readonly fitDelayToElapsedBudget: boolean;
     readonly backoffFactor: number;
     readonly jitterRatio: number;
+    /** Absent, every failed attempt moves one step along one curve up to `maxRetryIntervalMsecs`. */
+    readonly selectBackoff?: TryWithBackoffSelection;
     readonly retryIf: TryWithRetryPredicate;
     readonly onRetry?: TryWithRetryObserver;
     readonly waitBeforeRetry?: TryWithRetryWait;
@@ -168,6 +179,11 @@ export class TryWithPolicy {
         });
     }
 
+    /** Lets failures of different kinds back off separately. It is called once for each retry. */
+    selectBackoff(selectBackoff: TryWithBackoffSelection): TryWithPolicy {
+        return this.with({ selectBackoff });
+    }
+
     retryIf(retryIf: TryWithRetryPredicate): TryWithPolicy {
         return this.with({ retryIf });
     }
@@ -213,14 +229,19 @@ export class TryWithPolicy {
             throw context.error;
         }
 
+        const backoff = this.options.selectBackoff?.(context) ?? {
+            attempt: context.attempt,
+            maxRetryIntervalMsecs: this.options.maxRetryIntervalMsecs,
+            jitterRatio: this.options.jitterRatio
+        };
         const delayMsecs = this.toBudgetedDelayMsecs(
             context.elapsedMsecs,
             computeRetryDelayMsecs({
-                attempt: context.attempt,
+                attempt: backoff.attempt,
                 baseMsecs: this.options.retryIntervalMsecs,
-                maxMsecs: this.options.maxRetryIntervalMsecs,
+                maxMsecs: backoff.maxRetryIntervalMsecs,
                 factor: this.options.backoffFactor,
-                jitterRatio: this.options.jitterRatio,
+                jitterRatio: backoff.jitterRatio,
                 randomUnit: this.dependencies.randomUnit()
             })
         );

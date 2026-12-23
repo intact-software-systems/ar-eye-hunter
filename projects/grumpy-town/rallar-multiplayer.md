@@ -787,9 +787,9 @@ Fixed offsets do not cover clock jumps or drift.
 A bounded wire probe confirmed fresh, active director status in both browsers.
 The clock-behind host sent one hundred observed match frames whose absolute
 expiry was already four to eight milliseconds before the test machine observed
-them; the peer received no match frames. Grumpy Town currently gives agreement messages
+them; the peer received no match frames. At that time Grumpy Town gave agreement messages
 a two-second transport lifetime and controls 250 milliseconds, while the message
-builder stamps absolute expiry from the sender's wall clock. This evidence
+builder stamped absolute expiry from the sender's wall clock. This evidence
 identifies cross-clock expiry as the next investigation boundary. Temporary
 instrumentation was removed; runtime deadlines were not widened.
 
@@ -800,6 +800,12 @@ cases and normal-clock recovery suite. Do not merely increase transport lifetime
 or narrow the skew test to hide the failure. The probe also emitted an RTC RTT
 measurement-guard error; its relationship to skew needs separate classification
 before claiming that all realtime timing paths are qualified.
+
+Expiry is now stamped from the estimated server clock. Live controls and live
+positions sent over WS last one second by the maintainer's ruling D1167, because
+the error of the two clock samples comes out of that lifetime; agreement messages
+still last two seconds. Two slow samples with opposite delays can still use up the
+second until a sample renews.
 
 ### Server clock foundation
 

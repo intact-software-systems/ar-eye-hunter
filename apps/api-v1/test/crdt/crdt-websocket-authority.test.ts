@@ -403,7 +403,7 @@ function principal(): ClientPrincipal {
     return {
         applicationId: DOCUMENT.applicationId,
         workspaceId: DEFAULT_STATE_WORKSPACE_ID,
-        principalId: USERNAME,
+        principalId: CLIENT_ID,
         username: USERNAME,
         displayName: 'Alice',
         avatarUrl: null,
@@ -427,7 +427,7 @@ function instance(): ClientInstance {
     return {
         applicationId: DOCUMENT.applicationId,
         workspaceId: DEFAULT_STATE_WORKSPACE_ID,
-        principalId: USERNAME,
+        principalId: CLIENT_ID,
         clientInstanceId: 'browser-instance',
         status: 'active',
         revoked: null,
@@ -445,7 +445,7 @@ function clientSession(sessionId: string): ClientSession {
     return {
         applicationId: DOCUMENT.applicationId,
         workspaceId: DEFAULT_STATE_WORKSPACE_ID,
-        principalId: USERNAME,
+        principalId: CLIENT_ID,
         clientInstanceId: 'browser-instance',
         sessionId,
         generationId: `${sessionId}-generation`,

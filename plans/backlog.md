@@ -23,6 +23,22 @@ and it has no status list.
 - Rallar CRDT has no snapshot cadence under `packages/shared-web/browser/crdt/`;
   whether a document should take snapshots on a cadence is a design question
   of its own. Outside ALM.
+- The server rolls out only on a `main` push that
+  `scripts/hosted-rallar/distributed-validation-risk/distributed-validation-risk.mjs`
+  selects for distributed validation. A push it skips ends green and leaves the
+  server on the older commit until the next selected push. The push of #1261
+  was skipped on 2026-12-23, and its server change went out with the next one.
+  By reading the rule and running it on the tracked files, not selected:
+  - in `packages/shared-server/rallar-system`: `crdt`, `auth`, `client-state`,
+    `app-inbox`, `app-outbox`, nearly all of `group-state`, and most of
+    `websocket`; also `app-data`, `queuebox` and `runtime-state` beside it;
+  - in `packages/shared`: `alm`, `al-contracts`, `queuebox`, `resilience`;
+  - in `apps/api-v1`: `src/composition`, `src/configuration`, `src/crdt`,
+    `src/db`, `src/group-state`, `src/main.ts` and `prisma/`.
+
+  The entries `websocket/router` and `websocket/targets` never match: they are
+  compared with a file's name, which holds no folder. Open: whether a rollout
+  should depend on the test selection at all.
 - One group-formation acceptance scenario remains unpinned in
   `docs/rallar-group-formation-architecture.md`: `pacing-sweep`, which needs a
   headless parallelism sweep over `maxConcurrentEdgeSetups`.
@@ -237,14 +253,17 @@ and it has no status list.
   stays unconfirmed the recipient waits on it, until the receipt's retry budget
   or deadline; over a layout that does not place the recipient, no hop gets a
   retried copy for it until a layout places it.
-- An RTC `receiver` or `leader` resend through a relay that answers it from no
-  row as a counted recipient (its first layout gave it no children) reaches no
-  child a newer layout places below it: the relay sends its own ACK only, and
-  the receipt ends `receipt-exhausted` (inferred) (#1210, D1126; limits page).
-- A relay that takes a new parent's copy after its recorded parent left does
-  not widen its row to the hops a newer layout places below it, so under
-  `receiver` and `leader` a session placed there is not served by that copy
-  (#1210, D1126; limits page).
+- An RTC `receiver` or `leader` resend does not reach a session a newer layout
+  places two hops below a relay, under a child that already confirmed: the relay
+  passes it to nobody, and the receipt ends `receipt-exhausted` (#1245, D1161).
+- A resend that reaches a relay after the volatile lane's 60 s sweep released
+  the message's envelope is passed to no session a newer layout placed below the
+  relay (#1245, D1161; found, not ruled).
+- A member that lost its own first copy and moves below a former sibling gets
+  no resend: the relay's stored first copy names it visited (#1245, D1161;
+  found, not ruled).
+- A relay without a row opens none on the copy of a new parent that is neither
+  the origin nor the peer it first admitted the message from (#1245, D1161).
 - A relay that passes the origin's resend of a message its own receipt already
   ended on to a session a newer layout placed below it sends the copy only: it
   opens no receipt of its own, so it never retries toward that session itself;
@@ -1142,16 +1161,14 @@ and it has no status list.
   any edit to that file wakes its 20 sleeping `boundary.unknown` findings in
   the changed-range style gate, whose fix renames public validators. Unexport
   it with that rewrite.
-- A latest-wins recipient left out of the frame that superseded its last
-  recorded sequence keeps that prior at its next frame: the RTC origin's
-  admission reads only the messages it newly supersedes (item 29, D795 (a)), so
-  if its copy of that sequence was never sent it asks the gap three times and
-  waits out its bounded hold, 7 to 10.5 s. It needs an audience change on a latest-wins track; a
-  scratch test on 2026-12-22 showed the false gap and the wait (7.6 and
-  10.1 s), and no test is kept. It is
-  on the limits page ("Ordering"), "Stated; not ruled"; ruled
-  2026-12-22 "Measure first". A fix reads the
-  superseded message at the recipient's recorded sequence through the track's message rows.
+- On a hop-ordered latest-wins RTC track a recipient can wait 7 to 10.5 s for a
+  replaced message that was never sent to it, and lose the later message when
+  its lifetime is shorter (R7; limits page, "Ordering"). A stated limit for 1.0
+  ("State it as a limit (Recommended)", D1179). Build a fix when an application
+  first needs such a track. Reading the replaced message at the recipient's
+  recorded sequence, the fix named here before, does not work: by then the unsent
+  copy is stored as completed, like one that was sent. D1179 holds the trial fix
+  that removes part of it, and what it leaves.
 - A server-originated send whose latest-wins comes only from server QoS provider
   defaults is not stamped into its `qos` (#868, D712: explicit plans never
   stamp), so a fresh WS client of such a track can ask for a sequence superseded
@@ -1510,3 +1527,23 @@ and it has no status list.
     A join refused on the first connect or through a button, followed by a tab
     switch within the stated wait (about a second), is repeated at once; shown
     in a test with a stated wait of 30 s.
+- `npm run check:direct-writes` computes a row family only from an exported key
+  builder, so a store that builds a key inline adds a kind of row the check does
+  not see. Four kinds of the inbound admission store are named in the registry's
+  text for that reason (`dedup`, `claim`, `ordering`, `delivered`); all are covered
+  by the approval of 2026-11-29. Either the check reads inline keys, or those keys
+  move to exported builders with an entry each. No unrecorded server write was
+  found when this was looked for on 2026-12-23.
+- A relayed, receipted message with no lifetime can stop the volatile inbound
+  sweep. A child's ACK or outside-audience NACK rewrites the pending row to end
+  30 minutes after it (`compute-al-inbound-control-admission.ts`,
+  `compute-al-inbound-nack-admission.ts`), while the envelope keeps the end it
+  got at admission. With another child still owed, the row outlives the envelope
+  and each sweep throws `Inbound dependency has no canonical envelope` until the
+  row ends. Finished envelopes stay until their own expiry; 738 of 738 messages
+  sent through the window were delivered. Run in the store on 2026-12-23, below
+  the RTC decoder. No sender was found that reaches it: a browser relays only
+  over RTC, where a room send needs its origin's proof, and a proof without an
+  expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
+  was not traced. A repair keeps the row's existing end on a rewrite, and starts
+  with a red test.
