@@ -757,7 +757,7 @@ sentence, or the question); its status.
 - [D699](alm/d682-d851.md#d699): A `timed-out` receipt always ends its receipt at the WS client (D696). Status: In force; confirmed by D923.
 - [D700](alm/d682-d851.md#d700): The proofs of today's limits, and the slice's runs (D696). Status: In force.
 - [D701](alm/d682-d851.md#d701): The maintainer's rulings of 2026-11-21 on the held-send path (D696 to D700). Status: In force; confirmed by D923.
-- [D702](alm/d682-d851.md#d702): The ALM conformance lane in CI: the smoke scope is required, the full scope is observed on PostgreSQL, and … Status: In force; amended by D794, D1196.
+- [D702](alm/d682-d851.md#d702): The ALM conformance lane in CI: the smoke scope is required, the full scope is observed on PostgreSQL, and … Status: In force; amended by D794, D1196, D1236.
 - [D703](alm/d682-d851.md#d703): The maintainer's rulings of 2026-11-21 on receipt truth, part C (the relay statement rules, D642), each asked … Status: In force.
 - [D704](alm/d682-d851.md#d704): Item 2: a relay encodes each control's signed content once per scan, and a retried copy's grouping compares … Status: In force; confirmed by D924.
 - [D705](alm/d682-d851.md#d705): Item 1: with no recorder left a relay forwards the control and the origin judges it (D703 ruling 3; replaces … Status: In force; confirmed by D924.
@@ -849,7 +849,7 @@ sentence, or the question); its status.
 - [D791](alm/d682-d851.md#d791): As built (#1005): every ordinary RTC room send carries its origin's publisher proof (S1, S2; decision 3). Status: In force.
 - [D792](alm/d682-d851.md#d792): As built (item 32 of the 1.0 plan, ruled 2026-12-02 with D645 and D646: "Confirm, fix the two … Status: In force.
 - [D793](alm/d682-d851.md#d793): As built (item 33, S8): a room presence connect is refused once its socket's close is recorded, where every … Status: In force.
-- [D794](alm/d682-d851.md#d794): The full scope's `ws` carrier is required: the Release Gate's `alm-full` lane, on every pull request the lane … Status: In force.
+- [D794](alm/d682-d851.md#d794): The full scope's `ws` carrier is required: the Release Gate's `alm-full` lane, on every pull request the lane … Status: In force; amended by D1236.
 - [D795](alm/d682-d851.md#d795): Is D783, decided on the maintainer's behalf in #885, the maintainer's ruling? Status: In force.
 - [D796](alm/d682-d851.md#d796): Is every ordinary RTC room send signed in 1.0? Status: In force.
 - [D797](alm/d682-d851.md#d797): What does ALM 1.0 cover? Status: In force; confirmed by D1060.
@@ -1246,6 +1246,7 @@ sentence, or the question); its status.
 - [D1222](alm/d962-onwards.md#d1222): A page that crashes between two saves while it resends a receipted WebSocket message sends one copy fewer: a stated limit for ALM 1.0? "Yes, state it as a limit (Recommended)", with three corrections to the limits page. Status: In force.
 - [D1223](alm/d962-onwards.md#d1223): A waiting `local-checkpoint` message is lost when its page is frozen just after hiding and then closed: a stated limit for ALM 1.0? "Yes, state it as a limit (Recommended)"; the guide says what `admittedDurable` means there and what to use instead. Status: In force.
 - [D1228](alm/d962-onwards.md#d1228): A player who passes updates on loses only the connection to the server, and those behind miss live updates for a moment: a stated limit for ALM 1.0? "Yes, state it as a limit (Recommended)": nothing is built, and the limits page gives the figures and what was not measured. Status: In force.
+- [D1236](alm/d962-onwards.md#d1236): Are the full ALM delivery tests required before a merge over `rtc` and `rtc-with-ws-fallback` too? "Require both (Recommended)": older failures without a known cause are accepted, and a failed required test is re-run only once its cause is written down. Status: In force.
 - [D1179](alm/d962-onwards.md#d1179): On an ordered RTC stream where newer values replace older ones, a recipient can wait 7 to 10 seconds for a message never sent to it: what should ALM 1.0 do? "State it as a limit (Recommended)": the limits entry is corrected and advises a lifetime well above 10 s; the trial fix is kept for when an application first needs it. Status: In force.
 - [D1169](alm/d962-onwards.md#d1169): The storage mode `local-outbox` has no game: what should happen with it for 1.0? "Preview, find the cause (Recommended)": it is a preview, and a session finds out, evidence only, why storing a command took over 8 s in a trial. Status: In force.
 - [D1170](alm/d962-onwards.md#d1170): The storage mode `local-inbox` has no game either: a preview as well? "Preview too (Recommended)", covered by the same investigation. Status: In force.

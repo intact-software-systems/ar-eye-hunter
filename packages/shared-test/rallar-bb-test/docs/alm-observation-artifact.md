@@ -6,22 +6,17 @@ through one action, `.github/actions/alm-conformance-lane/action.yml`:
 
 - the `smoke` scope on the in-memory API, as the required `alm-smoke` lane of
   `.github/workflows/release-gate.yml`;
-- the `full` scope on the PostgreSQL API, required over `ws` and observed over the other carriers.
-  Over `ws`, the required carrier since G1 (ruled by the maintainer on 2026-12-08), it is the
-  `alm-full` lane of `.github/workflows/release-gate.yml`, which runs only when its caller passes
+- the `full` scope on the PostgreSQL API, required over every carrier (D794, D1236), as the
+  `alm-full` lane of `.github/workflows/release-gate.yml`. That lane runs only when its caller passes
   `alm_full_scope`: the Branch Release Gate does when its own `alm-changes` job finds a path changed
   since the merge base that can change the lane (or that job fails), so `Branch Release Gate
   result` waits for it; the main-push deploy never does. It checks out the pull request's head.
-  Everywhere else the full scope is an observation in
-  `.github/workflows/alm-conformance-observation.yml`, which nothing waits for and no other
-  workflow calls. Its `alm-conformance-observation` job runs `rtc` and `rtc-with-ws-fallback`, and
-  its `alm-required-carrier-observation` job runs `ws`. The workflow starts itself on every `main`
-  push except one that changes only `performance-observations/**`, and on dispatch on any branch,
-  where both jobs run; and on a pull request that is not a draft, when its own `alm-changes` job
-  finds a path that can change the lane (or that job fails), where only the first runs, since the
-  Release Gate runs `ws`. It checks out the event's own commit: on a pull request, the merge commit.
+  The same legs run as an observation in `.github/workflows/alm-conformance-observation.yml`, which
+  nothing waits for and no other workflow calls. The workflow starts itself on every `main` push
+  except one that changes only `performance-observations/**`, and on dispatch on any branch, never on
+  a pull request. It checks out the event's own commit.
 
-The same workflow has one more job, `alm-replan-exposure`, named
+The observation workflow has one more job, `alm-replan-exposure`, named
 `ALM re-plan exposure (rtc, three-agent)`, which runs the `three-agent` family over `rtc` once more
 with the API at the server's default RTT re-plan age of 15 s, where a layout can change under the
 relayed gap cells' holds. It runs on `main` pushes and on dispatch, never on a pull request, nothing
@@ -38,22 +33,18 @@ action's two scripts, `test:rallar:full-stack:memory:alm` and `test:rallar:full-
 start the API with an RTT re-plan age of 120 s
 (`RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS=120000`) unless the caller sets it, far longer
 than any hold the lane's cells were measured to make, so an RTT re-plan is not expected to replace a
-cell's layout while it holds a send. In the
-`full` scope, `ws` and `rtc` each run as two legs split by family,
-`two-agent,addressed,same-context` and `three-agent,same-principal,four-role`, because a carrier
-whose job takes more than 30 minutes is split: `rtc` took 36.5 minutes as one job (run 45009025510)
-and `ws` 31.6 minutes (run 45055329614). The Release Gate's `alm-full` lane runs the same two `ws`
-legs. `rtc-with-ws-fallback` runs as one leg. A leg passes its family list to both actions as the
-`families` input, which sets `RALLAR_BLACK_BOX_ALM_FAMILIES`; a leg with an empty list runs every
-family. An observation lane job, in either of the observation's two lane jobs, is named
-`ALM conformance observation (<carrier>)`, or
-`ALM conformance observation (<carrier>, <families>)` for a split leg; a Release Gate leg is named
-`ALM conformance full scope (<carrier>, <families>)`, which the ledger does not read. The job
-uploads the results through a second action,
-`.github/actions/alm-conformance-lane-results/action.yml`, as its next step with `always()`: a
-cancelled composite step skips its own remaining steps, so the uploads are a step of the job and
-also run for a cancelled job. Each leg uploads two artifacts, pass, fail or
-cancelled, each when it has files: the whole Playwright output root,
+cell's layout while it holds a send. In the `full` scope every carrier runs as two legs split by
+family, `two-agent,addressed,same-context` and `three-agent,same-principal,four-role`, because a
+carrier whose job takes more than 30 minutes is split: as one job `rtc` took 36.5 minutes (run
+45009025510), `ws` 31.6 (run 45055329614) and `rtc-with-ws-fallback` about 34 (runs 51319012272 and
+51320319546). A leg passes its family list to both actions as the `families` input, which sets
+`RALLAR_BLACK_BOX_ALM_FAMILIES`; a leg with an empty list runs every family. An observation leg is
+named `ALM conformance observation (<carrier>, <families>)`; a Release Gate leg is named
+`ALM conformance full scope (<carrier>, <families>)`, which the ledger does not read. The job uploads the
+results through a second action, `.github/actions/alm-conformance-lane-results/action.yml`, as its
+next step with `always()`: a cancelled composite step skips its own remaining steps, so the uploads
+are a step of the job and also run for a cancelled job. Each leg uploads two artifacts, pass, fail
+or cancelled, each when it has files: the whole Playwright output root,
 `apps/rallar-black-box/test-results`, as `alm-conformance-lane-<carrier>-<scope>-<sha>` (kept seven
 days), and its `alm-lane-result/` directory alone as `alm-lane-result-<carrier>-<scope>-<sha>` (see
 "The lane result files" below). A split leg appends `-<families>` to both names, for example
@@ -174,13 +165,14 @@ The commit, the event and the attempt are not in the files; the workflow run tha
 
 `npm run alm:lane:ledger` reads, through `gh`, the newest `main` push runs of
 `alm-conformance-observation.yml`, and beside them its newest pull-request runs and its newest
-dispatched runs, each kind read on its own so that pull-request traffic cannot crowd the push runs
-out of the window. It downloads every `alm-lane-result-<carrier>-full-<sha>` artifact of a run
-(with `-<families>` for a job of a split carrier) and prints the ledger. It only reads GitHub. Options: `--limit <n>`
-(the `main` push runs to read, 1 to 100, default 30; at most as many pull-request and as many
-dispatched runs are read beside them) and `--repository <owner/name>` (default: the repository
-`gh repo view` resolves for the working directory), for example
-`npm run alm:lane:ledger -- --limit 50`. An option given twice is refused.
+dispatched runs, each kind read on its own so that no other kind can crowd the push runs out of the
+window. The workflow starts on no pull request, so the pull-request runs it finds are older ones. It
+downloads every `alm-lane-result-<carrier>-full-<sha>` artifact of a run (with `-<families>` for a
+job of a split carrier) and prints the ledger. It only reads GitHub. Options: `--limit <n>` (the
+`main` push runs to read, 1 to 100, default 30; at most as many pull-request and as many dispatched
+runs are read beside them) and `--repository <owner/name>` (default: the repository `gh repo view`
+resolves for the working directory), for example `npm run alm:lane:ledger -- --limit 50`. An option
+given twice is refused.
 
 It exits 0 whenever it could read GitHub, red or green; it is a report, not a gate. A causes file
 that cannot be read, is not JSON, or does not decode is printed as an issue, and the ledger is then
@@ -195,13 +187,12 @@ on, the lane job's name and the result artifact's prefix, are pinned against the
 ### How a run is read
 
 - A lane job is `ALM conformance observation (<carrier>)`, or
-  `ALM conformance observation (<carrier>, <families>)` for one job of a carrier split by family
-  (`ws` and `rtc` each run as two); other jobs, such as `Detect ALM lane changes`, are not read.
-  A pull-request run has no `ws` job, since the Release Gate's `alm-full` lane runs `ws` there and
-  the ledger does not read the Release Gate; `ws` is read from `main` push and dispatched runs.
-  The carrier comes from the job's name. A completed `main` push or dispatched run in which no job
-  of a carrier could be read is red for that carrier (reason `no-job-read`) and named as an issue. A
-  run that was skipped as a whole is not asked for its jobs or artifacts.
+  `ALM conformance observation (<carrier>, <families>)` for one job of a carrier split by family, as
+  every carrier is; other jobs, such as `ALM re-plan exposure (rtc, three-agent)`, are not read, nor
+  is the Release Gate, where a pull request's full scope runs. The carrier comes from the job's
+  name. A completed `main` push or dispatched run in which no job of a carrier could be read is red
+  for that carrier (reason `no-job-read`) and named as an issue. A run that was skipped as a whole
+  is not asked for its jobs or artifacts.
 - **A carrier's jobs are read as one run.** Every job of a carrier in a workflow run makes one run
   of that carrier, read from every artifact whose name starts with
   `alm-lane-result-<carrier>-full-`, each name once (see the rerun rule below): the plan the jobs
@@ -237,9 +228,8 @@ on, the lane job's name and the result artifact's prefix, are pinned against the
   not green. Pull-request and dispatched runs are shown beside it: a red pull-request run may be
   that pull request's own regression, caught as intended. A job still running or skipped is left
   out and does not break the streak; so is a cancelled job of a pull-request run, since a newer push
-  to the pull request cancels it by design. A cancelled job of a `main` push or of a dispatched run
-  is red: those runs have a concurrency group of their own, so only a person or a dying runner
-  cancels them.
+  to the pull request cancelled it by design. A cancelled job of a `main` push or of a dispatched run
+  is red: no run cancels another, so only a person or a dying runner cancels them.
 - **A rerun reddens every carrier of its run.** After "re-run failed jobs" every job of the run,
   including the ones carried over unchanged, reports the new `run_attempt` (seen on run
   44941158105 of this repository), and a run read at attempt 2 or later is never green. A job that
@@ -284,10 +274,11 @@ failures that need a cause are:
 A scenario that did not run is never counted by itself: when a scenario fails or throws, the ones
 after it do not run, and the failed one answers for them. Each counts as a **failure without a
 cause** while the causes file has no entry for its key. The count is of distinct keys per carrier:
-a key that failed in several runs counts once, and one cause entry clears it in every run. A carrier may become required when its
-streak reaches ten with no rerun and that count is 0, counting only `main` runs on the page's production build (D1196; the
-ledger does not know the build, so leave out the runs before that change); making it required stays the maintainer's
-decision.
+a key that failed in several runs counts once, and one cause entry clears it in every run. Every
+carrier is required (D794, D1236). The rule for making a carrier required: its streak reaches ten
+with no rerun and that count is 0, counting only `main` runs on the page's production build (D1196;
+the ledger does not know the build, so leave out the runs before that change); the decision is the
+maintainer's.
 
 ### The output
 
@@ -330,6 +321,9 @@ ws: streak 7/10 of 30 runs read
 Each section that is empty prints one line saying so.
 
 ### Recording a cause
+
+A failed `alm-full` job of the Release Gate is re-run only once its cause is recorded here; the
+`publishing-plan-progress` skill states that rule.
 
 When a failure's root cause is known, add an entry to
 `packages/shared-test/rallar-bb-test/conformance/alm/ledger/alm-lane-flake-causes.json`. The file is
@@ -602,6 +596,9 @@ reused because it was already running, keeps the defaults. The scripts also set 
 the lane builds the black-box page and serves that build (D1196).
 
 ## Reading a red
+
+Where the steps below say to re-run, a job of the Release Gate's `alm-full` lane also waits for its
+cause to be recorded ([Recording a cause](#recording-a-cause)).
 
 > **Classify before judging.** A run is `normal` only when its `regime` and its
 > `pageRegime.regime` are both `normal`, and `slow` when either is `slow` — `slow` takes precedence

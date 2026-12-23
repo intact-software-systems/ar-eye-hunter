@@ -9953,6 +9953,26 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: none changed. The limits entry "A relay that only loses its API connection" in `docs/rallar-alm-limits.md` holds the figures.
 - Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it.
 
+### D1236
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: amends D794, which made `ws` required; accepts, for `rtc` and `rtc-with-ws-fallback`, what D702's second condition asks and D1196 keeps for runs before the page change.
+- Question: as the coordinating session relayed it from its question card: "Should the full ALM delivery tests be required before a merge for direct connections between players, and for direct connections with the server as backup? Today they are required only for the connection through the server. The other two already run on ready pull requests that can affect them, but nothing waits for them. You wanted to decide after #1237 had been through some runs: five have finished, all green. Since the test page became the production page, 24 runs on main have finished: direct failed 1, direct with backup 0. In 7 pull request runs neither failed. The one failure is a known fault that is not fixed: after a page reload, the connection formed too late (30 seconds). Green does not mean the ordering faults are gone: a faster page hides them."
+- Options, in the order shown:
+  - "Require both (Recommended)": Ten green runs in a row are there for both. The other half of your rule, a known cause for every failure, is not: at least three failures from before the page change have none, and one can no longer be looked up. You would accept those as they are. From then on, a failed required test may be re-run only once its cause is written down. The longest job takes 34 minutes, against 24 for the longest one measured in the gate today. A false stop costs 16 to 34 minutes plus the wait for a machine.
+  - "Require only the backup one": Direct with the server as backup becomes required: no failure in 31 runs, 34 minutes. It also has old failures without a known cause, which you would accept. Direct alone stays observed until the reload fault is fixed. The point in the 1.0 plan stays open for direct.
+  - "Keep both observed": Nothing changes and no pull request waits longer. A fault in direct connections is then seen only after the merge or if someone reads the result. The point in the 1.0 plan stays open for both.
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Require both (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- What it accepts: the failures of both carriers from before the production page that have no known cause stand as they are. Known when asked: `hand-over-left-out` in run 48685049090, whose events are gone, and one `hand-over-mid-stream` in run 51235832324, both over the fallback; one `checkpoint-recovery` in run 48823651055 over `rtc`. Many older `rtc` reds of `buffered-track-drains` and `relayed-gap-renewal` are matched to their cause by the cell's name, not by their events.
+- After the ruling: the question's figures were true when it was asked. Minutes later run 51336451332 (`a5148bdd0`), already under way then, finished red over the fallback: `edge-order-reload` waited in vain for the reloaded sender's first frame to be applied (`sender-reload-head-applied`). On the production page that makes 25 finished `main` runs, `rtc` red in 1 and the fallback red in 1, with `rtc` at 21 green in a row and the fallback at none.
+- What it adds: a failed job of the required full scope is re-run only once the failure's cause is written down.
+- Chosen by the sessions that built it, not asked: the fallback runs as two legs split by family, as D735 and D736 split `rtc` and `ws`, so the longest leg is about 22 minutes by estimate and not 34; and the observation workflow starts on no pull request, because the gate runs all it ran there.
+- What stands behind the card: the run counts are from the results of the lane's jobs and their logs. The ledger command could not finish where they were counted, because the network there refuses some of GitHub's artifact hosts.
+- Code and tests: `.github/workflows/release-gate.yml` (`alm-full`), `.github/workflows/alm-conformance-observation.yml`, `packages/tests/repo/alm-observation-workflow.test.ts`.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it.
+
 ### D1179
 
 - Date: 2026-12-22

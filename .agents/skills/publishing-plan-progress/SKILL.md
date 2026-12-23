@@ -59,6 +59,13 @@ When code changes are needed, return to draft before pushing the revision batch,
 validation, and mark ready again. A push while ready still validates its new candidate. Only an
 explicit successful required result is verification; skipped checks and older revisions are not.
 
+The ALM lane's required `full` scope has a stricter rule (D1236): a failed `alm-full` job may be
+re-run only once the cause of that failure is written down. Written down means recorded in the
+lane's flake ledger, `packages/shared-test/rallar-bb-test/conformance/alm/ledger/alm-lane-flake-causes.json`,
+as "Recording a cause" in `packages/shared-test/rallar-bb-test/docs/alm-observation-artifact.md`
+describes; an entry already there for the same cell counts only when it names this failure's cause.
+A pull request's own regression is fixed, not re-run.
+
 - With an available reviewer, request native review. After approval, run `ready` once so GitHub can
   own the merge without more human governance.
 - Without an independent reviewer, report `AWAIT_REVIEW_OR_ADMIN_MERGE`. An authorized
