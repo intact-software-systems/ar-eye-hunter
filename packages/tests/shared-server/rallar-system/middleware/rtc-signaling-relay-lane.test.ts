@@ -230,6 +230,27 @@ describe('the WS server relay lane', () => {
         expect(server.receiver.sent).toEqual([JSON.stringify(held), JSON.stringify(waiting)]);
     });
 
+    it('baseline of the worker path, beside other instances: writes an ICE candidate after its ingress has returned, before any timer', async () => {
+        // Timers are held and never advanced: whatever is written below was written without one.
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const server = await createRelayServer(CLUSTER);
+        const warmup = signalingMessage('offer-0');
+        await server.sender.receive(JSON.stringify(warmup));
+        await runTurnsUntil(() => server.receiver.sent.length === 1);
+        const candidate = candidateMessage('candidate:1 1 udp 2122260223 192.0.2.1 54321 typ host');
+
+        const ingress = server.sender.receive(JSON.stringify(candidate));
+
+        expect(server.receiver.sent).toEqual([JSON.stringify(warmup)]);
+        await ingress;
+        expect(server.receiver.sent).toEqual([JSON.stringify(warmup)]);
+        expect(await runTurnsUntil(() => server.receiver.sent.length === 2)).toBeGreaterThan(0);
+        expect(server.receiver.sent).toEqual([JSON.stringify(warmup), JSON.stringify(candidate)]);
+    });
+
     it('beside other instances, keeps a signal too large for an inline notice in the shared store', async () => {
         const server = await createRelayServer(CLUSTER);
         const signal = signalingMessage('offer-1', 'v=0\r\n'.repeat(2_000));
@@ -316,6 +337,19 @@ function createResilience(): CreateRallarMiddlewareOptions['resilience'] {
     return { inbox: resilience, outbox: resilience, appOutbox: resilience };
 }
 
+/**
+ * Yields one microtask turn at a time until `reached`, and returns how many it yielded: no timer runs meanwhile. It
+ * gives up after 1,000 turns, which a path that waits for a timer never gets past.
+ */
+async function runTurnsUntil(reached: () => boolean): Promise<number> {
+    let turns = 0;
+    while (!reached() && turns < 1_000) {
+        await Promise.resolve();
+        turns += 1;
+    }
+    return turns;
+}
+
 function toReference(message: ALMessage): { readonly senderId: string; readonly msgId: string; } {
     return { senderId: message.id.senderId, msgId: message.id.msgId };
 }
@@ -344,6 +378,31 @@ function signalingMessage(offerId: string, sdp = 'sdp'): ALMessage {
         }
     );
     // A client's carrier stamps the deadline its outbound admission keeps the signal for, as every real signal names.
+    return toALOutboundMessage(message, normalizeALQosPolicy(message).effective);
+}
+
+/** One ICE candidate as a client's WS carrier writes it. */
+function candidateMessage(candidate: string): ALMessage {
+    const message = newALUnicastMessage(
+        {
+            createdAtEpochMs: Date.now(),
+            senderId: 'sender',
+            route: newALEventRoute(AppTopics.rtcSignaling, 'receiver'),
+            toPeerId: 'receiver',
+            typeId: AppTopics.rtcSignaling,
+            resource: {
+                channel: 'RtcSignal',
+                type: 'Signal',
+                fromId: 'sender',
+                toId: 'receiver',
+                sessionId: 'sender',
+                token: 'fixture-ticket',
+                signalType: 'IceCandidate',
+                connectionGeneration: 1,
+                payload: { description: null, candidate: { candidate } }
+            }
+        }
+    );
     return toALOutboundMessage(message, normalizeALQosPolicy(message).effective);
 }
 
