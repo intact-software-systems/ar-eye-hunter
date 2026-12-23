@@ -1297,6 +1297,40 @@ label {
     color: var(--matrix-muted);
 }
 
+.arena-disconnection {
+    width: min(460px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    border: 1px solid var(--matrix-border-strong);
+    border-radius: 8px;
+    padding: 20px;
+    color: var(--matrix-text);
+    background: var(--matrix-panel-strong);
+}
+
+.arena-disconnection::backdrop {
+    background: rgba(1, 8, 8, 0.86);
+}
+
+.arena-disconnection h2 {
+    margin: 0 0 10px;
+    font-size: 24px;
+    line-height: 1.15;
+}
+
+.arena-disconnection p {
+    margin: 0 0 14px;
+    line-height: 1.45;
+}
+
+.arena-disconnection button {
+    width: 100%;
+    min-height: 44px;
+    color: #00161a;
+    background: var(--matrix-cyan);
+    font-weight: 800;
+}
+
 @media (max-width: 1110px) {
     .brand p {
         display: none;

@@ -32,7 +32,14 @@ export interface ArenaPresencePlayerSummary {
 }
 
 export interface ArenaLinkStateInput {
-    readonly connectionState: 'signed-out' | 'connecting' | 'connected' | 'error';
+    readonly connectionState:
+        | 'signed-out'
+        | 'connecting'
+        | 'connected'
+        | 'error'
+        | 'rejoining'
+        | 'replaced'
+        | 'rejoin-failed';
     readonly networkEnabled: boolean;
     readonly roomSelected: boolean;
     readonly playerCount: number;
@@ -50,26 +57,37 @@ export interface ArenaPresenceNoticeInput {
     readonly nowEpochMs: number;
 }
 
+const DISCONNECTED_ARENA_LINK = {
+    tone: 'offline',
+    label: 'Disconnected',
+    detail: 'Reconnect this tab to play.'
+} as const;
+const UNAVAILABLE_ARENA_LINKS: Readonly<
+    Record<
+        Exclude<ArenaLinkStateInput['connectionState'], 'connecting' | 'connected' | 'rejoining'>,
+        Pick<ArenaLinkState, 'tone' | 'label' | 'detail'>
+    >
+> = {
+    'signed-out': { tone: 'offline', label: 'Offline preview', detail: 'Log in to join squad chaos.' },
+    error: { tone: 'degraded', label: 'Arena link shaky', detail: 'Connection needs attention.' },
+    replaced: DISCONNECTED_ARENA_LINK,
+    'rejoin-failed': DISCONNECTED_ARENA_LINK
+};
+
 export function deriveArenaLinkState(input: ArenaLinkStateInput): ArenaLinkState {
     const playerCount = Math.max(0, Math.floor(input.playerCount));
-    if (input.connectionState === 'signed-out') {
+    if (input.connectionState === 'rejoining') {
         return {
-            tone: 'offline',
-            label: 'Offline preview',
-            detail: 'Log in to join squad chaos.',
+            tone: 'rejoining',
+            label: 'Rejoining arena...',
+            detail: 'Connecting this tab again.',
             playerCount,
-            actionNeeded: true
+            actionNeeded: false
         };
     }
 
-    if (input.connectionState === 'error') {
-        return {
-            tone: 'degraded',
-            label: 'Arena link shaky',
-            detail: 'Connection needs attention.',
-            playerCount,
-            actionNeeded: true
-        };
+    if (input.connectionState !== 'connecting' && input.connectionState !== 'connected') {
+        return { ...UNAVAILABLE_ARENA_LINKS[input.connectionState], playerCount, actionNeeded: true };
     }
 
     if (
