@@ -446,7 +446,8 @@ RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=one-room-snapshot-frames npm run tes
 
 `tests/playwright/rallar-black-box/full-stack-publication-workload.spec.ts` holds fifteen points, one
 test each, and a sixteenth test that fails the run when `RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT`
-names none of them. A run of the script runs the point the variable names, `one-room` where it is
+names none of them. No generated local point can prove a frame overtaken: their stable subscribers do not log
+admissions, so any missing frame fails the test ("The verdict"). A run of the script runs the point the variable names, `one-room` where it is
 unset, and skips the other points' tests. A point is a distributed run on headless agents against
 the in-memory API. Every point's frames have a 5 s lifetime, and but for two lateness points and the three game-frame points every point sends 256-byte payloads 500 ms apart. The two
 loss points are `one-room` under the conformance lane's seeded loss, a quarter from seed 7, whose
@@ -694,6 +695,10 @@ WS copies, and the subscribers observed 947 of 947, 943 of 943 and 948 of 949. T
 admits 19.3 a second, under the limit, and its pages stated no refusal in any run; without its
 drift its 20 Hz cadence would sit at the limit exactly.
 
+A later run of the motion point on a loaded host failed the test: of 976 admitted frames 10 reached neither
+subscriber and an eleventh one of them, beside 105 `rate-limited` refusals. The 5 % the test allowed before "The
+verdict" judged it would have passed that. Where the frames were lost is not established.
+
 So on `rtc` alone the carrier's limit, not the stage, bounds a session's live feed at 20 a second,
 and `validateALPublicationPolicy` admits a cadence under 50 ms that `rtc` alone cannot carry. The
 gate is kept as it is, the point runs on the fallback carrier, and the record counts no refused
@@ -801,24 +806,16 @@ points cannot share one API. The control server keeps whole results only in reco
 the script puts under `tmp/publication-workload/recorder` unless `RALLAR_BLACK_BOX_STORAGE_DIR`
 names another directory. The default directory is reused from run to run and grows with each.
 
-The test asserts that the run passed and that the figures record could be read, then on the record,
-for each room: it holds the figures of every publisher, every stable subscriber and every churner;
-each publisher's stage
-admitted at least `minAcceptedSends`; each subscriber observed at least `minExpectedInboundMessages`
-and at most `maxInboundMessages`, left no sample unrecorded, and its oldest sample is younger
-than the window; the room's `delivered` figure states a sample age and counts the messages of all
-its stable subscribers. For the point, the delivered sample age holds as many ages as the rooms' together.
-Each page, a publisher's too, ran on a `full` event history with no evicted event and no capture
-gap, and its `stats` read `rallar.alm.overloaded` as `false`. Under a seeded loss it also
-asserts that each publisher's `droppedSends` is at least 1, and for a `ws` point that each
-subscriber observed exactly its room's `published.admittedFrames` less `published.droppedSends`: two
-measured counts, which hold whatever frames the stage handed on, where a count against the plan
-would not. That comparison runs for no other point: without a seeded loss, and on `rtc` and
-`rtc-with-ws-fallback` with one, a subscriber is held to `minExpectedInboundMessages`, so frames lost within the
-ratio pass the test. For every point it asserts that no subscriber page logged a frame twice. Under churn it also asserts what "Gated in the test" in the figures record's section
-on churn lists. For a point that measures its lateness it also asserts what "Gated in the test" in
-the section on the boundaries lists. The test asserts no
-latency level, no percentile and no rate. The record is attached to
+The test asserts that the run passed, that its evidence is whole and that every stable subscriber got
+every frame it was owed exactly once or proven overtaken, all three by the family's judge ("The verdict"). It then asserts on
+the figures record, for each room: it holds the figures of every publisher, every stable subscriber and
+every churner; each publisher's stage admitted at least `minAcceptedSends`; each subscriber left no sample
+unrecorded, and its oldest sample is younger than the window; the room's `delivered` figure states a
+sample age and counts the messages of all its stable subscribers. For the point, the delivered sample age
+holds as many ages as the rooms' together. Each page's `stats` read `rallar.alm.overloaded` as `false`.
+Under churn it also asserts what "Gated in the test" in the figures record's section on churn lists. For a
+point that measures its lateness it also asserts what "Gated in the test" in the section on the boundaries
+lists. The test asserts no latency level, no percentile and no rate. The record is attached to
 the test as `publication-workload-figures.json`, beside the operator's native evidence in
 `observation/`.
 
@@ -887,7 +884,7 @@ it, and its churners are not split. Every point, those without churn too, now re
 whose `events.jsonl` holds fewer copies for a subscriber than its count observed: that needs the
 script's recorder storage and its unbounded retention of events and results, both of which the
 script sets. The record keeps `configured` and `measured` apart, and it
-judges nothing: the recipes' asserts are the gates.
+judges nothing: the recipes' asserts are the run's gates, and "The verdict" judges the record.
 
 `measured.rooms[]` holds one entry per room, each with its `group`: the group the run states for
 the room's results, which the record has checked against the point's group at that place. In the
@@ -948,7 +945,7 @@ Under churn, what is gated and what is reported:
 - **Gated in the test.** Every gate a stable subscriber had; each churner's `owedDelivered` at least
   `computePublicationWorkloadMinimumCount(owedFrames, minReceiveRatio)`; every cycle of every churner
   with `owedAfterReady` at least 1, so a point cannot pass having measured nothing after a rejoin;
-  and every subscriber page's `duplicateArrivals`, a churner's too, 0. `churn-outside-window` only
+  and each churner page's `duplicateArrivals` 0. `churn-outside-window` only
   bounds the cycles' pauses, so this gate is what holds the rejoins inside the window. A
   subscription churner over `rtc` has `copiesWhileAway` 0: its page delivers a granted RTC copy only
   under an active election, and it is in each frame's frozen audience while away, so it only
@@ -1061,7 +1058,7 @@ A green age gate alone does not make the percentiles usable when `zeroedSamples`
 only that every copy has an age, and an age recorded as 0 is one; each such age stands below its true level
 and pulls every percentile down. The figures record holds what a judge needs to tell a few ages near zero
 from offsets that are wrong: the publisher's and the subscriber's `uncertaintyMs`, whose sum is compared with
-`lowestAgeMs`, and `zeroedSamples` against `observed`. No such judge exists yet, so a person reads them.
+`lowestAgeMs`, and `zeroedSamples` against `observed`. The verdict's `ages` make that comparison and gate nothing on it.
 
 The clock corrects the reading, not the product. In local browser runs of manifest 26's point on `rtc`, cut to
 20 frames, with single agents' `Date` set ahead or behind, every subscriber's ages stood at their unskewed level
@@ -1074,8 +1071,10 @@ one at or below `-ttlMs` explains it.
 One local browser run of the whole point, 600 frames in 5 minutes to 14 subscribers, had its agents' clocks
 from 5 s behind to 4 s ahead of the API's. 15 of 15 agents passed, and it still lost 6 of the 8,400
 deliveries: frame 312 at two subscribers and frame 313 at four, just after layout version 5 was announced in
-mid-stream. The cause is not established. The family's gates allow 5 % of the frames to be missing and did not
-flag it, so a passed run is no statement that every frame arrived: `observed` is.
+mid-stream. The cause was found: a page stamped the moment a layout was replaced with its own `Date.now` and
+tested that stamp against the server's clock, so a page ahead of the API had no overlap between the old layout and
+the new one, for as long as it was ahead, after each re-plan (#1249). The recipes' gates did not flag the loss, so a passed distributed run is no
+statement that every frame arrived: the verdict is ("The verdict").
 
 Only the first reading corrects anything. A clock that is stepped or drifts between it and the last frame
 moves the ages by that much. The second reading shows the change between the two, within their two
@@ -1149,10 +1148,9 @@ Under a rate at or above the cadence, what is gated and what is reported:
   `boundaries`, its `selectedFrames` equal its stage's `admitted` (the page logged every
   opportunity that handed a frame on), and its `shortIntervals` is 0 (the stage never ran its lane
   above its cadence). At or above the cadence also: the stage's `staged` at least `minStagedSends`
-  and equal to `admitted + superseded + expired + cancelled` (every value it staged settled), and
-  each subscriber's `observed` at least
-  `computePublicationWorkloadMinimumCount(room.published.admittedFrames, minReceiveRatio)` and at
-  most `room.published.admittedFrames`: two measured counts.
+  and equal to `admitted + superseded + expired + cancelled` (every value it staged settled). What
+  arrived is judged as at every other point ("The verdict"): a superseded frame was never admitted, so
+  no subscriber is owed it.
 - **Reported.** Each boundary's lateness, their sum, `gridOpportunities` beside `opportunities`, the
   envelope bytes, the loop's `achievedIterationRateHz` and the delivered ages. No test asserts a
   lateness, an opportunity count against the grid, a percentile or a rate.
@@ -1185,6 +1183,100 @@ Read the boundaries with these limits:
   value is staged before the boundary, the record dates the next opportunity from the first value
   after the boundary and reads its lateness too low. It needs two stagings in one millisecond and
   none in the cadence after, which no point of the family produces.
+
+## The verdict
+
+`computePublicationWorkloadVerdict({ parameters, rooms, evidence })` judges one run from its exported
+artifacts. It passes a run only if the distributed run passed and **every frame a publisher's stage
+admitted reached every stable subscriber of its room exactly once, or is proven overtaken there**. An
+overtaken frame is counted on its own, never as arrived. Any other missing frame is a loss and fails the
+run, whatever its cause, and so is one that cannot be proven overtaken (D1181).
+
+It is stricter than the recipes on purpose. Two gates of a manifest each let 5 % of the frames go, and
+neither compares what arrived with what was admitted. In manifest 26, of 600 frames:
+
+- the subscriber's least count: `publication-workload-subscriber-received` ends at 570 copies,
+  `minExpectedInboundMessages`, from `minReceiveRatio` 0.95;
+- the publisher's least admitted: `publication-workload-publisher-assert-accepted-sends` asks for 570,
+  `minAcceptedSends`, from `minSendSuccessRatio` 0.95.
+
+So a run that admitted 600 frames and lost 30 of them at each subscriber passes its manifest. The first hosted
+campaign's targets name the same 95 % as the delivery level that passes. The verdict uses neither number: it requires
+every admitted frame, less the proven skips (D1181). It reads the stage's own `admitted` count from the publisher's
+`stats` and accounts for all of it. A frame the stage did not admit is in the figures and is owed to nobody. A publisher
+of which the subscribers were owed no frame, because its stage admitted none or a `ws` loss dropped every one, fails
+the run: nothing was measured.
+
+- **Under a seeded loss over `ws`** a subscriber is owed the admitted frames less `droppedSends`, since
+  nothing sends a dropped live frame again there. Over `rtc` and `rtc-with-ws-fallback` a dropped send is sent
+  again, so all are owed. A seeded loss that dropped no send fails: it measured no loss.
+- **A churner is not judged.** It is owed the frames of its stays only, which `churn` splits.
+- **What is reported for a loss:** each missing frame's sequence number, its subscriber, its send time on the
+  API's clock, the last layout change before that time and the first after it, as the pages logged them.
+  Counts decide the outcome. Where fewer frames were admitted than submitted, the record cannot always tell a
+  lost frame from one never admitted; those are counted in `unnamedLostFrames` and their candidates listed in
+  `unnamedLostAmong`. A page logs a layout's version and time, not why the server planned it: that is
+  in the server's log alone.
+- **Overtaken** is a frame latest-wins skipped: a page that already holds a newer frame refuses an older one
+  ("Message superseded by" and the newer one's id) and does not pass it on.
+  `computePublicationWorkloadOvertakenDeliveries` decides it. A refusal counts only if the id it names is a later
+  send of the same publisher, and the refusing page neither logged a copy of the frame nor committed one. It counts
+  only if it was of the first copy the page got, by the order of the page's own log: a page that first refused the frame
+  for another reason lost it. A
+  subscriber's missing frame is overtaken if its own page logged such a refusal. If its page logged no copy and no
+  admission of the frame, of any outcome, it is overtaken only where all of this holds:
+  - an agent above it on its path from the publisher logged the refusal, over the layout that page had accepted, and
+    over each one it accepted within one publish interval after it; every agent between them missed the frame too;
+  - no agent that had the frame, the publisher, a churner and a page that committed it among them, had an edge to it
+    in force from the moment it had the frame until one publish interval later;
+  - no agent that could have brought it the frame missed it unexplained;
+  - every publisher, stable subscriber and churner of the room had an accepted layout throughout, from the frame's send
+    to its expiry, and each is in the log with its edges. `layoutRemoved` of the accepted layout ends it, and a page can
+    be without one for seconds before it accepts the next;
+  - every copy and every admission of the frame came over `rtc`, and the page of every agent that got or missed it
+    logged admissions: a copy over `ws` reaches every page without a path, and a page's arrivals name the carrier of
+    its first copy alone.
+
+  A page routes over the layout it accepted last and, for a time, over the one before. For an agent that had the frame
+  the judge takes that time to be 7.5 s, half the API's default overlap of 15 s, which can only add losses; no run
+  records the API's own value. For a refusing page it takes the accepted layout alone, since the old one's edge proves
+  nothing. A holder's removed layout counts like a replaced one. An accepted edge counts as in force although its lane
+  may still be opening, so a frame missed for that reason is a loss.
+- **Overtaken needs `almDiagnostics: true`.** A page logs its admissions only when it connected with it. The
+  publishers and subscribers of manifests 25 to 31 state `false`, so in a run of them no missing frame can be proven
+  overtaken and each one fails the run; the summary says that no subscriber's page logged its admissions. The layouts and their edges are logged either way.
+- **What is reported for the clocks:** each agent's offset, and the drift between its two readings beside
+  their joint uncertainty. A subscriber with `zeroedSamples` above 0 has `percentilesUsable` `false`, and
+  `lowestAgeWithinUncertainty` says whether the two agents' uncertainties explain its lowest age. Neither
+  ages nor memory gate anything.
+
+The third outcome is `unusable`: evidence that cannot show an exact run is no pass and no count of losses. It
+is given for a run that has not ended, however whole its evidence, and for a missing or cut artifact, a missing agent or result, a record the figures refuse, a frame from a sender
+that is no publisher of the subscriber's room, one event recorded in two versions, an
+admission or a routed layout's row whose fields cannot be read, and an event log with a gap. An
+event recorded twice alike counts once. A page numbers its events, and its `stats` give the last number, so the judge asks
+`events.jsonl` for every one: a log trimmed at the start, the middle or the end is found.
+
+A distributed run that itself ended `failed`, `cancelled` or `timed-out` is `failed` even on such evidence, with
+`evidence` `incomplete` instead of `whole`: a subscriber that stops below its count gate leaves no `stats`, and
+the verdict names it and the command that failed. Where a publisher's own results are whole, `missingSoFar` lists
+what each subscriber's log lacks of its frames. That list is not final: a log may be cut, and overtaken frames
+are not told apart in it, and a copy whose row cannot be read counts as missing. `duplicatesSoFar` lists the frames a page logged twice, and `notCompared` names every
+publisher and subscriber the list says nothing of, with the reason. Artifacts of another run than the manifest's stay `unusable`.
+
+The command for a downloaded artifact directory:
+
+```sh
+npx tsx apps/rallar-black-box/scripts/publication-workload-verdict/write-publication-workload-verdict.ts \
+  --artifact-dir <artifacts> --manifest <artifacts>/manifest.json --out-dir <artifacts>/analysis
+```
+
+It exits 0 for a pass, 1 for a failure and 2 for unusable evidence, and writes
+`publication-workload-verdict.json`, `publication-workload-verdict.md` and, where the evidence is whole,
+`publication-workload-figures.json`. The point is the one `metadata.point` names, in the manifest's group and over
+its loop's window. The hosted runner runs the command for every manifest of this family, and a verdict other than a
+pass fails its job. The step first removes a verdict an earlier command left. Where the command wrote no summary, the step exits 2 whatever the command exited with, and its
+annotation points to the step's log.
 
 ## Reading a figure under loss
 
@@ -1370,12 +1462,11 @@ With these limits:
   while a controller step stops a replica. That step's script,
   `scripts/hosted-rallar/controller/18-fault-api-replica.sh`, exists and is proven against stubs
   only; no workflow runs it, and the run script's hook for it, the workflow's restart step and the
-  judge of what a run under it is held to are not built. Not established before a hosted run: that the hosted page honours a seeded `loss` action,
+  rule of what a run under it is held to are not built: "The verdict" judges a run without a fault. Not established before a hosted run: that the hosted page honours a seeded `loss` action,
   and that the hosted API serves the family's room topic over `ws`.
 - Hosted manifests of any other point.
 - A hosted measurement of a clock offset: what the round trips to a hosted API leave uncertain is known
   only from a hosted run.
-- A judge of `zeroedSamples`, `lowestAgeMs` and the readings before and after the window ("The clock of an age").
 - One histogram across runs: a record covers one run.
 - The bound on a frame's size in the stage: `payloadBytes` is not the envelope. A point that
   measures its lateness reports the envelope bytes the stage charged; nothing bounds a point by

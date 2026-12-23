@@ -1,0 +1,246 @@
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
+
+import type { RallarBlackBoxTestRecord } from '../../../../rallar-black-box-test-contracts.ts';
+import {
+    decodeFiniteNumber,
+    decodeNonBlankText,
+    decodeNonNegativeInteger,
+    decodeRecord
+} from '../../../../runtime/decode-runtime-result-values.ts';
+
+import {
+    decodePublicationWorkloadLayoutEvents,
+    PUBLICATION_WORKLOAD_LAYOUT_TOPIC,
+    toPublicationWorkloadLayoutKey,
+    type PublicationWorkloadLayoutEvent
+} from './decode-publication-workload-layout-events.ts';
+import {
+    decodePublicationWorkloadEventPlace,
+    toPublicationWorkloadPageOrder
+} from './resolve-publication-workload-distinct-event-rows.ts';
+
+const ADMISSION_TOPIC = 'rallar.browser.alm.inbound_diagnostics';
+const CONNECTED_TOPIC = 'rallar.browser.connect_completed';
+const FORMATION_TOPIC = 'rallar.browser.formation.changed';
+
+/** How the product words its refusal of a frame older than one the page holds: a row carries no code for it. */
+const SUPERSEDED_REASON_PREFIX = 'Message superseded by ';
+
+/** What the pages logged of how a room's frames were routed and refused, on the point's clock. */
+export interface PublicationWorkloadRoutingEvidence {
+    /** The agents whose page logged its admissions at all: only one connected with `almDiagnostics` does. */
+    readonly admissionLoggingAgentIds: ReadonlySet<string>;
+    /**
+     * What each page's admission said of a message, by the message's id: every copy has a row on a page that logs them, and
+     * one page's rows stand in the order it logged them.
+     */
+    readonly admissionsByMsgId: ReadonlyMap<string, readonly PublicationWorkloadAdmission[]>;
+    /** The layouts each agent's page accepted, in the order it did; every agent of the room has an entry. */
+    readonly acceptedLayouts: ReadonlyMap<string, readonly PublicationWorkloadAcceptedLayout[]>;
+}
+
+export interface PublicationWorkloadAdmission {
+    readonly agentId: string;
+    /** `undefined` where the row names none. */
+    readonly carrier: string | undefined;
+    readonly atEpochMs: number;
+    readonly outcome: string | undefined;
+    /** The message a page refused this one for, as the refusal words it; `undefined` for a row that is no such refusal. */
+    readonly supersededByMsgId: string | undefined;
+}
+
+export interface PublicationWorkloadAcceptedLayout {
+    readonly acceptedAtEpochMs: number;
+    /** When the page logged this layout removed, and so had none until its next; `undefined` where the next replaced it. */
+    readonly removedAtEpochMs: number | undefined;
+    /** `undefined` where no page logged the edges of this layout. */
+    readonly neighborsByAgentId: PublicationWorkloadLayoutEdges | undefined;
+}
+
+/** A layout's edges between agents. A session no agent of the run connected with stands under its own id. */
+export type PublicationWorkloadLayoutEdges = ReadonlyMap<string, ReadonlySet<string>>;
+
+/** `offsetsMs` names the room's agents and puts each one's own clock on the point's. */
+export function decodePublicationWorkloadRoutingEvidence(
+    eventRows: readonly ApiJsonValue[],
+    offsetsMs: ReadonlyMap<string, number>
+): PublicationWorkloadRoutingEvidence {
+    const inPageOrder = toPublicationWorkloadPageOrder(eventRows);
+    const rows = decodeRoomRows(inPageOrder, offsetsMs);
+    const admissions = rows.filter(({ topic, detail }) =>
+        topic === ADMISSION_TOPIC && detail.kind === 'admission-outcome'
+    );
+    const edges = decodeLayoutEdges(rows);
+    const layoutEvents = decodePublicationWorkloadLayoutEvents(inPageOrder, offsetsMs)
+        .filter(({ kind }) => kind !== 'layoutPlanned');
+    return {
+        admissionLoggingAgentIds: new Set(admissions.map(({ agentId }) => agentId)),
+        admissionsByMsgId: decodeAdmissionsByMsgId(admissions),
+        acceptedLayouts: new Map([...offsetsMs.keys()].map((roomAgentId) => [
+            roomAgentId,
+            toAcceptedLayouts(layoutEvents.filter(({ agentId }) => agentId === roomAgentId), edges)
+        ]))
+    };
+}
+
+/** `events` are one page's acceptances and removals in its own order: a removal is of the layout it accepted last. */
+function toAcceptedLayouts(
+    events: readonly PublicationWorkloadLayoutEvent[],
+    edges: ReadonlyMap<string, PublicationWorkloadLayoutEdges>
+): readonly PublicationWorkloadAcceptedLayout[] {
+    return events.flatMap(({ kind, atEpochMs, layoutKey }, index) => {
+        const next = events[index + 1];
+        return kind === 'layoutAccepted'
+            ? [{
+                acceptedAtEpochMs: atEpochMs,
+                removedAtEpochMs: next?.kind === 'layoutRemoved' ? next.atEpochMs : undefined,
+                neighborsByAgentId: edges.get(layoutKey)
+            }]
+            : [];
+    });
+}
+
+/**
+ * The issues of a room's rows that the evidence above cannot be read from. Such a row may be the one that shows that a
+ * missing frame was no skip, so it is named, not left out.
+ */
+export function validatePublicationWorkloadRoutingRows(
+    eventRows: readonly ApiJsonValue[],
+    offsetsMs: ReadonlyMap<string, number>
+): readonly string[] {
+    return eventRows.flatMap((row) => {
+        const { agentId, atEpochMs, value } = decodeRecord(row);
+        const { topic, payload } = decodeRecord(value);
+        if (typeof agentId !== 'string' || !offsetsMs.has(agentId)) {
+            return [];
+        }
+        const unread = toUnreadableFields(topic, decodeRecord(decodeRecord(payload).data), atEpochMs);
+        const place = decodePublicationWorkloadEventPlace(row);
+        return unread.length === 0
+            ? []
+            : [
+                `events.jsonl holds a ${topic} row of ${agentId}, event ${place?.ordinal}, whose ` +
+                `${unread.join(', ')} cannot be read`
+            ];
+    });
+}
+
+/** A planned layout routes nothing, and the other diagnostics are not read. */
+function toUnreadableFields(
+    topic: unknown,
+    { kind, role, msgId, outcome, identity }: RallarBlackBoxTestRecord,
+    atEpochMs: unknown
+): readonly string[] {
+    const isAdmission = topic === ADMISSION_TOPIC && (kind === 'admission-outcome' || typeof kind !== 'string');
+    const isLayout = topic === PUBLICATION_WORKLOAD_LAYOUT_TOPIC && role !== 'planned';
+    if (!isAdmission && !isLayout) {
+        return [];
+    }
+    const fields = {
+        atEpochMs: decodeFiniteNumber(atEpochMs),
+        kind: decodeNonBlankText(kind),
+        ...(isAdmission
+            ? { msgId: decodeNonBlankText(msgId), outcome: decodeNonBlankText(outcome) }
+            : {
+                role: decodeNonBlankText(role),
+                version: decodeNonNegativeInteger(decodeRecord(identity).version)
+            })
+    };
+    return Object.entries(fields).flatMap(([name, field]) => field === undefined ? [name] : []);
+}
+
+interface RoomRow {
+    readonly agentId: string;
+    readonly topic: string | undefined;
+    readonly detail: RallarBlackBoxTestRecord;
+    readonly atEpochMs: number;
+}
+
+function decodeRoomRows(
+    eventRows: readonly ApiJsonValue[],
+    offsetsMs: ReadonlyMap<string, number>
+): readonly RoomRow[] {
+    return eventRows.flatMap((row) => {
+        const { agentId, atEpochMs, value } = decodeRecord(row);
+        const { topic, payload } = decodeRecord(value);
+        const loggedAtEpochMs = decodeFiniteNumber(atEpochMs);
+        const offsetMs = typeof agentId === 'string' ? offsetsMs.get(agentId) : undefined;
+        return typeof agentId === 'string' && loggedAtEpochMs !== undefined && offsetMs !== undefined
+            ? [{
+                agentId,
+                topic: decodeNonBlankText(topic),
+                detail: decodeRecord(decodeRecord(payload).data),
+                atEpochMs: loggedAtEpochMs + offsetMs
+            }]
+            : [];
+    });
+}
+
+function decodeAdmissionsByMsgId(
+    rows: readonly RoomRow[]
+): ReadonlyMap<string, readonly PublicationWorkloadAdmission[]> {
+    const admissionsByMsgId = new Map<string, PublicationWorkloadAdmission[]>();
+    for (const { agentId, atEpochMs, detail } of rows) {
+        const msgId = decodeNonBlankText(detail.msgId);
+        if (msgId !== undefined) {
+            const admissions = admissionsByMsgId.get(msgId) ?? [];
+            admissions.push({
+                agentId,
+                atEpochMs,
+                carrier: decodeNonBlankText(detail.carrier),
+                outcome: decodeNonBlankText(detail.outcome),
+                supersededByMsgId: decodeSupersededByMsgId(detail)
+            });
+            admissionsByMsgId.set(msgId, admissions);
+        }
+    }
+    return admissionsByMsgId;
+}
+
+function decodeSupersededByMsgId({ outcome, reason }: RallarBlackBoxTestRecord): string | undefined {
+    return outcome === 'rejected' && typeof reason === 'string' && reason.startsWith(SUPERSEDED_REASON_PREFIX)
+        ? decodeNonBlankText(reason.slice(SUPERSEDED_REASON_PREFIX.length))
+        : undefined;
+}
+
+/**
+ * The edges of every layout any page logged, by the layout's key. One layout is the same at every page, and a page logs
+ * its edges up to two seconds after it accepted it, or not at all where the next one came first.
+ */
+function decodeLayoutEdges(rows: readonly RoomRow[]): ReadonlyMap<string, PublicationWorkloadLayoutEdges> {
+    const agentIdBySessionId = new Map(
+        rows.flatMap(({ agentId, topic, detail: { sessionId } }) =>
+            topic === CONNECTED_TOPIC && typeof sessionId === 'string' ? [[sessionId, agentId] as const] : []
+        )
+    );
+    return new Map(
+        rows.filter(({ topic }) => topic === FORMATION_TOPIC).flatMap(({ detail }) =>
+            [decodeRecord(detail.accepted), decodeRecord(detail.planned)].flatMap(({ identity, overlay }) => {
+                const { nextHopsBySessionId } = decodeRecord(overlay);
+                return nextHopsBySessionId === undefined
+                    ? []
+                    : [
+                        [
+                            toPublicationWorkloadLayoutKey(decodeRecord(identity)),
+                            toAgentEdges(decodeRecord(nextHopsBySessionId), agentIdBySessionId)
+                        ] as const
+                    ];
+            })
+        )
+    );
+}
+
+/** An agent whose page reconnected can stand in one layout under two sessions: it has the edges of both. */
+function toAgentEdges(
+    nextHopsBySessionId: RallarBlackBoxTestRecord,
+    agentIdBySessionId: ReadonlyMap<string, string>
+): PublicationWorkloadLayoutEdges {
+    const toAgentId = (sessionId: string): string => agentIdBySessionId.get(sessionId) ?? sessionId;
+    const edges = new Map<string, Set<string>>();
+    for (const [sessionId, nextHops] of Object.entries(nextHopsBySessionId)) {
+        const agentId = toAgentId(sessionId);
+        const hops = (Array.isArray(nextHops) ? nextHops : []).filter((hop) => typeof hop === 'string').map(toAgentId);
+        edges.set(agentId, new Set([...edges.get(agentId) ?? [], ...hops]));
+    }
+    return edges;
+}
