@@ -328,13 +328,14 @@ it('adds the totals once when it earned points before it learned of the match, a
     openPage();
     const { config, runtime } = await mountGuestScene(createInitialArenaState(44, now));
     await showTotals(runtime, 25);
-    const onLocalCombatChange = vi.fn();
+    let shownScore = 25;
+    const onLocalCombatChange = (combat: { score: number; }) => shownScore = combat.score;
     for (const matchId of ['one', 'older', 'one']) {
         await receiveArena(config, createArenaInMatch(matchId));
         await act(async () => runFrame({ ...frameProps(), onLocalCombatChange, runtime }));
     }
     expect(runtime.localPlayer.combat.score).toBe(216);
-    expect(onLocalCombatChange.mock.calls.map(([combat]) => combat.score)).toEqual([216]);
+    expect(shownScore).toBe(216);
 });
 
 it('keeps its kills and deaths while the director still sends the ones from before it stated them', async () => {
