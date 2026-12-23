@@ -9973,6 +9973,31 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: `.github/workflows/release-gate.yml` (`alm-full`), `.github/workflows/alm-conformance-observation.yml`, `packages/tests/repo/alm-observation-workflow.test.ts`.
 - Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it.
 
+### D1241
+
+- Date: 2026-12-23
+- Status: In force; documents only, ordered by the coordinating session. No question was put to the maintainer, who can change it.
+- Question: over `ws`, an application that states its own `seq` and goes on past a send its track's rate refused stops its stream, untold. The API reference said to send the refused one again with the same `seq`, and not what happens otherwise. What do the documents say?
+- Options: none were listed.
+- Decision: the API reference, the guide and the limits page warn of it. No code changes.
+- Reason: found while the evidence of #1298 was collected; it needs no outage and no loss.
+- Evidence: #1298, item A2, runs of 2026-12-23 at `a5148bdd0`. In the stored track the server stood at 3, held 6 to 20 and asked for 4 to 5 eighteen times. A send that skips numbers states no predecessor (`isALOutboundSequenceSkippingHead` in `packages/shared/alm/outbound/admission/sequencing/to-al-outbound-origin-ordering.ts`), so the server keeps its own gap rule.
+- Database writes outside AppInbox: none.
+- Source: the coordinating session's message of 2026-12-23, which gave the id; #1298.
+
+### D1242
+
+- Date: 2026-12-23
+- Status: In force; documents only, ordered by the coordinating session. No question was put to the maintainer, who can change it.
+- Other entries: D1221, whose limit it completes for `ws`.
+- Question: over `ws`, does a `receiver` receipt that reads `acknowledged` cover a member who was away, and is that member told?
+- Options: none were listed.
+- Decision: the guide and the limits page say that it covers only the members present when the message was admitted, also where that is nobody but the sender, and that over `ws` the returning application was told `gave-up`. No code changes.
+- Reason: D1221's runs were over `rtc`, where the returning application is told nothing; the limits page said `ws` was not run.
+- Evidence: #1298, item B3, 4 runs of 4 at `a5148bdd0`, the receiver out for 5 s. Read in the database: the audience stored with messages 7, 13 and 14 names both sessions; with 8, 10 and 12, which the receiver never got, the sender's alone. With a receipt the server kept a receipt record for the first three, expecting the receiver, and none for the others. The receiver was told `gave-up` for 8 to 12.
+- Database writes outside AppInbox: none.
+- Source: the coordinating session's message of 2026-12-23, which gave the id; #1298.
+
 ### D1179
 
 - Date: 2026-12-22

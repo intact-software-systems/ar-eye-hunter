@@ -2922,7 +2922,12 @@ the session's ledger. The refused send took no sequence: the track's next
 admitted send takes the one it would have. The refusal is retryable: offer
 the same send again once the track has refilled. A send that named no `seq`
 takes the next sequence then; a send that stated `seq` is sent again with the
-same `seq`. A send is charged once per message id, so a copy handed over to WS
+same `seq`. **Over WS, do not go on with a higher `seq` first**: the WS server
+waits for the skipped one, and without a receipt nothing sent after it on the
+track arrives and neither app is told
+([ALM Limits, Ordering](./rallar-alm-limits.md#ordering), D1241). A send that
+names only its `orderingKey` cannot leave such a hole. A send is charged once
+per message id, so a copy handed over to WS
 after its RTC admission, and the WS leg that follows an RTC leg refused at
 admission, spend nothing. Unordered sends, edge-ordered sends and controls are
 never charged. `readUsage().orderedTrackRate` states the figures. The figures
