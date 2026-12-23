@@ -15,6 +15,10 @@ import type { RtcRttRefinementService } from '../../../rtc-rtt/topic/rtc-rtt-ref
 import type { RtcTopologyMutationRead } from '../../mutation/rtc-topology-mutations.ts';
 import type { RtcTopologyExecutionRepository } from '../../persistence/rtc-topology-execution-repository.ts';
 import type { GroupTopologyPlanningService } from '../../planning/group-topology-planning-service.ts';
+import {
+    resolveStagedTopologyReshapeDue,
+    toTopologyReshapeGateStage
+} from '../../planning/reshape-gate/topology-reshape-gate-stage.ts';
 import { computeRtcTopologyPublicationOutbox } from '../../publication/rtc-topology-ws-outbox-entry.ts';
 import type { RtcTopologyDeliveryRuntime } from '../delivery/rtc-topology-delivery-runtime.ts';
 import {
@@ -46,7 +50,6 @@ import {
     computeRtcTopologyReservationFinish,
     writeRtcTopologyWorkCompletion
 } from './rtc-topology-work-completion.ts';
-import { resolveRtcTopologyWorkRetryAfterMs } from './rtc-topology-work-due.ts';
 import { recordRtcTopologyWorkTiming } from './rtc-topology-work-timing.ts';
 import {
     readTopologyPromotion,
@@ -265,10 +268,25 @@ async function readRtcTopologyWorkComputationInput(
  * due by this clock, and readiness spends none of its attempts.
  */
 function releaseWorkNotDue(input: ComputeRtcTopologyWorkInput): void {
-    const retryAfterMs = resolveRtcTopologyWorkRetryAfterMs(input.read, input.facts.workEnvelope.data);
+    const retryAfterMs = resolveWorkRetryAfterMs(input);
     if (retryAfterMs !== null) {
         throw new NotReadyException(retryAfterMs, `This ${input.facts.workEnvelope.data.kind} work is not due yet`);
     }
+}
+
+/** How long a delayed row still waits by the clock the room is planned with; null for a row that is due. */
+function resolveWorkRetryAfterMs({ facts, read }: ComputeRtcTopologyWorkInput): number | null {
+    const work = facts.workEnvelope.data;
+    if (work.kind === 'dead-link-report') {
+        const waitMs = (work.notBeforeEpochMs ?? 0) - read.authority.nowEpochMs;
+        return waitMs > 0 ? waitMs : null;
+    }
+    if (work.kind !== 'reshape-due') {
+        return null;
+    }
+    const stage = toTopologyReshapeGateStage(read.authority, read.reshapeGate);
+    const due = resolveStagedTopologyReshapeDue(stage, work.periodStartedAtEpochMs);
+    return due.decision === 'not-due' ? due.retryAfterMs : null;
 }
 
 interface WriteSkippedRttRefinementInput {

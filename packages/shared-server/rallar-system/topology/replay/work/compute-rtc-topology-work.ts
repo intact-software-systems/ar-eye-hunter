@@ -42,7 +42,9 @@ import {
 } from '../../planning/reshape-gate/compute-topology-reshape-gate.ts';
 import {
     computeStagedTopologyReshapeGate,
-    resolveStagedTopologyReshapePermission
+    resolveStagedTopologyReshapeDue,
+    resolveStagedTopologyReshapePermission,
+    toTopologyReshapeGateStage
 } from '../../planning/reshape-gate/topology-reshape-gate-stage.ts';
 import {
     resolveRttReplanPromotion,
@@ -63,7 +65,6 @@ import {
     type StoredRtcTopologyPlanInputs
 } from './rtc-topology-input-fingerprint.ts';
 import type { PersistedRtcTopologyWork, RtcTopologyWorkEnvelope } from './rtc-topology-work-codec.ts';
-import { resolveReshapeDueWork, toWorkReshapeGateStage } from './rtc-topology-work-due.ts';
 import type { TopologyPromotionRead } from './topology-promotion-request.ts';
 
 export interface RtcTopologyWorkFacts {
@@ -288,7 +289,10 @@ function computeSettledReshapeDueWork(input: ComputeRtcTopologyWorkInput): Settl
     if (work.kind !== 'reshape-due') {
         return null;
     }
-    const due = resolveReshapeDueWork(input.read, work);
+    const due = resolveStagedTopologyReshapeDue(
+        toTopologyReshapeGateStage(input.read.authority, input.read.reshapeGate),
+        work.periodStartedAtEpochMs
+    );
     if (due.decision === 'not-due') {
         throw new TypeError('A reshape-due row whose gate is still closed is released before it is computed');
     }
@@ -299,7 +303,7 @@ function computeSettledReshapeDueWork(input: ComputeRtcTopologyWorkInput): Settl
 
 function resolveWorkReshapePermission(input: ComputeRtcTopologyWorkInput): TopologyReshapePermission {
     return resolveStagedTopologyReshapePermission(
-        toWorkReshapeGateStage(input.read),
+        toTopologyReshapeGateStage(input.read.authority, input.read.reshapeGate),
         toTopologyWorkOrigin(input.facts.workEnvelope.data)
     );
 }
@@ -355,7 +359,7 @@ function computeWorkReshapeGate(
     read: RtcTopologyWorkRead,
     outcome: TopologyReshapeGatePlanOutcome
 ): ComputedTopologyReshapeGate {
-    return computeStagedTopologyReshapeGate(toWorkReshapeGateStage(read), outcome);
+    return computeStagedTopologyReshapeGate(toTopologyReshapeGateStage(read.authority, read.reshapeGate), outcome);
 }
 
 function toFrozenTopologyWork(
