@@ -6800,6 +6800,50 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the coordinating session, 2026-12-23, on the implementing session's measurements; #1266, and the family runs of the same day. The id was given by the
   coordinating session.
 
+### D1224
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D573 (one gap's reports are one repair attempt), D1160 (its card on ordered sends without a receipt),
+  D1196 (the faster page).
+- Question: `buffered-track-drains` over `ws` lost its last message in gate run 51271651884 (65 of 66). How does the
+  cell stop failing for that reason without testing less of the server's drain?
+- Cause: since #1195 the sender held its 64 later sends and released them together. The page emptied them in 0.94 s,
+  past the WS server's send rate for one session (20 a second, burst 40). The server refused four as `overloaded`. A
+  refused send without a receipt comes back only when a later sequence shows its gap, and seq 66 is the last.
+- Options: not put as a question card.
+  - A closing send: one more ordered message, seq 67, once the burst has left the page and the rate has refilled.
+  - Paced sends: over `ws` the 64 are not held. They leave as they are sent, 75 ms apart, at most about 13 a second.
+  - Raise the lane's session send rate. Not needed, so the ruling of 2026-12-09 (S7-T2), every other caps figure the
+    default, stands; so does the one of 2026-12-19, 64 sends.
+- Decision: the coordinating session, under the maintainer's delegation: paced sends over `ws`. `rtc` keeps the hold,
+  since its receiver gives a gap up after 7 to 10.5 s.
+- Reason: the closing send repairs the fault the cell must catch. With the page made to lose every frame after the first
+  34 distinct ones, it still ended at 67 of 67 arrivals: 64 to 66, never repaired in the held form, were repaired once
+  seq 67 had left. The paced cell ends at 35 of 66. The cell alone over `ws`,
+  PostgreSQL, production page:
+
+  | Case                                      | Held and released (before) | Closing send           | Paced sends      |
+  | ----------------------------------------- | -------------------------- | ---------------------- | ---------------- |
+  | Server burst lowered to 20                | failed 3 of 4              | passed 4 of 4          | passed 1 of 1    |
+  | Default limits                            | passed 1 of 1              | passed 1 of 1          | passed 12 of 12  |
+  | Page loses every frame after the first 34 | failed, 63 of 66           | failed, but 67 arrived | failed, 35 of 66 |
+  | Server does not release past seq 34       | failed, 34 of 66           | failed, 34 of 67       | failed, 34 of 66 |
+
+  The closing send's run with the lost frames failed at the receiver's wait for the sender's cue, not at the count; why
+  the cue did not come was not established. The paced cell also passed once at 1.5 cores and once at 1 core, and in one
+  whole `ws` two-agent family at 4 cores.
+- Not covered any more: over `ws`, the browser draining a held backlog of 64 in one burst, which #1195 had brought in
+  with the hold.
+- Not shown: that no run can pass the rate. The pace is the page's; a long stall followed by a fast drain could still
+  bunch more than 44 frames. Neither form catches D573's fault when it is put back; its unit test does.
+- Open: in one run of the held form at burst 20 a gap's repair was itself refused, and the 61 messages behind it did not
+  arrive in the 22 s left. The coordinating session made that its own work; nothing in the platform changes here.
+- Code and tests: `scenarios/fairness/buffered-track-drains.ts`, `alm-conformance-fairness.test.ts`; the cause is in
+  `alm-lane-flake-causes.json`.
+- Source: the coordinating session, 2026-12-23, on the implementing session's measurements; #1273. The id was given by
+  the coordinating session.
+
 ### D1122
 
 - Date: 2026-12-19
