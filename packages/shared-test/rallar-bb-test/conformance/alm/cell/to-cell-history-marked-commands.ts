@@ -25,8 +25,9 @@ export function toWaitHistoryMetadata(
  * reads the page's whole history and declares `historyFrom: 'page'` in its metadata; every other wait reads its cell's
  * and must follow at least one of its cell's own commands. There are three such facts: a fresh document's first
  * recovery of a store, pinned to its first connect's session, so no earlier cell's recovery can match it; the room's
- * applied head the settle waits for, which matches only `held` applications at or above the head's revisions: in a
- * room no earlier cell used there is none, while in a room the family shares an earlier cell's last `held` event can
+ * applied head, which the settle waits for on every page and a re-settle on a page its cell reloaded, and which matches
+ * only `held` applications at or above the head's revisions: in a room no earlier cell used, and on a reloaded page,
+ * no earlier cell left one, while on a kept page of a room the family shares an earlier cell's last `held` event can
  * sit at the head's revisions, since a connect's presence write advances `presenceRevision` only when the room's
  * presence-summary work runs, and `removed` events are not matched; and a session's prior-0 entry on a principal's
  * server-ordered track, a fact of the session, which outlives the cell: a page states `entered` when a connect opens a

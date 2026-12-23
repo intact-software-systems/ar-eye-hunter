@@ -1,4 +1,5 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type APIResponse, type Locator, type Page } from '@playwright/test';
+import { decodeFriendsView } from '../../packages/shared/api/friends/friends-view.ts';
 import { assertIdleViewReads } from './assert-idle-view-reads.ts';
 import { openArenaOperations, playTogetherInRoom, toGroupId } from './room-player-journey.ts';
 import { scheduleThroughControls } from './scheduled-session-journey.ts';
@@ -165,24 +166,23 @@ async function revokePendingInvitation(host: Page, guest: Page, game: 'arena' | 
     await expect(hostPanel.getByRole('button', { name: 'Refresh friends', exact: true })).toBeEnabled();
     await expect(guestPanel.getByRole('button', { name: 'Join invited room', exact: true })).toBeEnabled();
     const endpoint = '**/api/friends/apps/*/workspaces/*';
-    const refreshPending = Promise.withResolvers<void>();
-    const releaseRefresh = Promise.withResolvers<void>();
+    let beforeBlock: APIResponse | undefined;
+    let invitationWithdrawn = false;
+    // Every refresh shows the list from before the block, so the stale control stays until the click. A held refresh
+    // would remove it: the page clears the list when a read passes its time limit.
     await guest.route(endpoint, async (route) => {
-        refreshPending.resolve();
-        await releaseRefresh.promise;
-        await route.continue();
+        const current = await route.fetch();
+        beforeBlock ??= current;
+        await route.fulfill({ response: beforeBlock });
+        invitationWithdrawn = decodeFriendsView(await current.json()).invitations.length === 0;
     });
-    try {
-        // Hold a real refresh so automatic refresh cannot remove the stale control before the click.
-        await guestPanel.getByRole('button', { name: 'Refresh friends', exact: true }).click();
-        await refreshPending.promise;
-        await hostPanel.getByRole('button', { name: 'Block', exact: true }).click();
-        await expect(hostPanel).toContainText('Blocked. Unblocking will not restore friendship.');
-        await guestPanel.getByRole('button', { name: 'Join invited room', exact: true }).click();
-    }
-    finally {
-        releaseRefresh.resolve();
-    }
+    await guestPanel.getByRole('button', { name: 'Refresh friends', exact: true }).click();
+    await expect.poll(() => beforeBlock !== undefined).toBe(true);
+    await hostPanel.getByRole('button', { name: 'Block', exact: true }).click();
+    await expect(hostPanel).toContainText('Blocked. Unblocking will not restore friendship.');
+    await expect.poll(() => invitationWithdrawn).toBe(true);
+    await guest.unroute(endpoint);
+    await guestPanel.getByRole('button', { name: 'Join invited room', exact: true }).click();
     await expect(guestPanel.getByRole('alert')).toContainText('no longer available');
     await expect(guestPanel.getByRole('article', { name: 'Friend alice', exact: true })).toHaveCount(0);
     await hostPanel.getByRole('button', { name: 'Unblock', exact: true }).click();

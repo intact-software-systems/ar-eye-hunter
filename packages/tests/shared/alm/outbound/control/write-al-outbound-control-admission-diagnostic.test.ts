@@ -127,6 +127,33 @@ describe('the control-admission event of a NACK', () => {
     });
 });
 
+describe('the sequences a gap NACK asks for', () => {
+    const ACKED = { msgId: 'sent-9', fromPeerId: 'b', toPeerId: 'a', observedAtEpochMs: 1 } as const;
+
+    it.each([
+        ['one range', [{ from: 2, to: 4 }], 2, 4],
+        ['the first and the last of several', [{ from: 2, to: 2 }, { from: 5, to: 5 }, { from: 7, to: 8 }], 2, 8]
+    ])('states the lowest and the highest of %s', (_, missingRanges, from, through) => {
+        const nack = newALNackControlMessage(
+            CONTROL_ID,
+            toTestALNackPayload({ ...ACKED, reason: 'gap', orderingKey: 'chat:a:0', expectedSeq: 2, missingRanges })
+        );
+
+        expect(writeAdmitted(nack)).toMatchObject({ nackMissingFromSeq: from, nackMissingThroughSeq: through });
+    });
+
+    it('states them of a rejected gap NACK, and of no NACK that names no missing sequence', () => {
+        expect(writeAdmitted(FORGED_NACK, { kind: 'rejected', reason: 'refused' }))
+            .toMatchObject({ outcome: 'rejected', nackMissingFromSeq: 2, nackMissingThroughSeq: 2 });
+        const unsubscribed = newALNackControlMessage(
+            CONTROL_ID,
+            toTestALNackPayload({ ...ACKED, reason: 'not-subscribed' })
+        );
+        expect(writeAdmitted(unsubscribed)).not.toHaveProperty('nackMissingFromSeq');
+        expect(writeAdmitted(unsubscribed)).not.toHaveProperty('nackMissingThroughSeq');
+    });
+});
+
 describe('the control-admission event of a refused proof', () => {
     it('names the refusal, the recipient it claimed and its channel peer exactly on a proof refusal, after the NACK\'s sender and before the trace', () => {
         const refused = writeAdmitted(FORGED_NACK, {
@@ -201,7 +228,13 @@ describe('what a control admission cost', () => {
         const event = writeAdmitted(FORGED_NACK);
 
         expect(event).toMatchObject({ admission: 'direct', durationMs: 7, turnWaitMs: 4 });
-        expect(Object.keys(event).slice(-2)).toEqual(['durationMs', 'turnWaitMs']);
+        expect(Object.keys(event).slice(-5)).toEqual([
+            'corrId',
+            'durationMs',
+            'turnWaitMs',
+            'nackMissingFromSeq',
+            'nackMissingThroughSeq'
+        ]);
     });
 
     it('states a replay\'s duration and no turn: a claim of the batch, not a turn, ran it', () => {
