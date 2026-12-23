@@ -890,7 +890,7 @@ sentence, or the question); its status.
 - [D832](alm/d682-d851.md#d832): What did the rulings on the parked control (R1b) and on the receipt record's `open` (R2) find, recorded under … Status: In force; amended by D875.
 - [D833](alm/d682-d851.md#d833): AppInbox direct-writes review (`plans/active/app-inbox-direct-writes-review.md`), question 2: the receipt … Status: In force; amended by D1214.
 - [D834](alm/d682-d851.md#d834): AppInbox direct-writes review, question 3: is a lost count retried, or stated as a limit? Status: In force.
-- [D835](alm/d682-d851.md#d835): What becomes of the receipt record's `open` once the review's question 1 is answered? Status: Not a ruling: a stated consequence of D883 that holds while D883 stands.
+- [D835](alm/d682-d851.md#d835): What becomes of the receipt record's `open` once the review's question 1 is answered? Status: Not a ruling: a stated consequence of D883 that holds while D883 stands; superseded by D1214, the ruling on the `open`.
 - [D836](alm/d682-d851.md#d836): Is one hop-ordered track faster than about 3 messages a second, sent from a browser, a 1.0 mode (R1)? Status: In force.
 - [D837](alm/d682-d851.md#d837): R1 ruling 1: where is the refusal of a too-fast hop-ordered track decided, and on which carriers? Status: In force.
 - [D838](alm/d682-d851.md#d838): R1 ruling 2: what does the sender of a refused hop-ordered send read? Status: In force.

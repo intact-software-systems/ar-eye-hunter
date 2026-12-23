@@ -152,10 +152,12 @@ Nothing here can be reset ([Where to read](#where-to-read)). Compare two reads o
 - **`failedCounts`**: a confirmation, or the server's own record of a recipient it did not send to,
   whose count failed. A count answered `conflict` is in `droppedCounts` instead.
   - The user sees: as for `droppedCounts`, unless a later attempt counts that recipient. A count on
-    another server's notice is tried again with the notice's row; on an ACK or on a socket opening it
-    is not.
+    another server's notice is usually tried again with the notice's row, until that row's attempts
+    are spent; on an ACK or on a socket opening it is not.
   - Over-counting: one recipient can be counted more than once, and a count that fails after its
-    commit is counted though its row is written.
+    commit is counted though its row is written. Under-counting: when one notice or repair skips
+    several recipients, the first failed count stops the rest, which are neither attempted nor
+    counted here.
   - A receipt that ends `timed-out` because of a lost count ends the exception this write stands on
     (D1033, D1214). Report one.
 

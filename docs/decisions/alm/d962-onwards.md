@@ -8869,7 +8869,8 @@ Card G, a dead tab's message, asked on its own after the six:
 - Date: 2026-12-23
 - Status: In force
 - Other entries: amends D770, D779, D830 (the `open`, put off there, is ruled here), D833, D1033 and D1037 (the count
-  on a cluster notice and on a socket opening joins the confirmation row's exception).
+  on a cluster notice and on a socket opening joins the confirmation row's exception); supersedes D835, which said what
+  followed for the `open` until a ruling.
 - Question: two, asked the same day on two cards, each as "This writes outside AppInbox": may the receipt record's
   `open` stay a direct write on its two incoming paths, and may its count be written directly on the two paths that had
   no ruling, a notice from another server and a socket opening?
@@ -8885,7 +8886,8 @@ Card G, a dead tab's message, asked on its own after the six:
 - The counters count more than the conditions name: they take every caller in the process, those a queue row starts
   included, and an attempt that fails after its commit.
 - The second option's "Not verified: a count that arrives before the receipt is opened was only read in the code" ran on
-  PostgreSQL after the answer, before the exception was widened: no count was lost in either order of the two commits.
+  PostgreSQL after the answer, before the exception was widened, and no count was lost: through both paths where the
+  count commits first, and on the record alone where the `open` does.
 - Reason, as the chosen options give it: the options' own text, in the registry.
 - Code and tests:
   `packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts` (`openReceipt`,

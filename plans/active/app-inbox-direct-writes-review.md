@@ -62,7 +62,8 @@ those of the exception-candidate review of 2026-11-28, not the R-items of the 1.
    exception; log both gaps (Recommended)". Its two findings are recorded under question 1 below.
 4. The receipt record's `open` (R2), the head and its `AL_RECEIPT_DEADLINE` row: "Decide with the
    inbound store (Recommended)". No exception now; it is decided with question 1, and the cases where
-   a lost open is never repaired are recorded there.
+   a lost open is never repaired are recorded there. Measured and ruled on 2026-12-23: a written
+   exception, D1214 (section 13).
 5. The receipt record's `end` (R3), the ended head and its `AL_RECEIPT_ENDED` row: "Measure first, then
    decide (Recommended)". The one-command-per-message AppInbox `end` is measured once on a quiet
    machine, then the choice between a written exception and AppInbox is put to the maintainer; in the
@@ -1237,8 +1238,9 @@ opening, the maintainer then ruled on 2026-11-29, asked as "This writes outside 
 store stays under review (Recommended)". They are incoming writes of the receipt record store, outside
 the confirmation-row exception, and stay with the store, under review, until its own ruling; nothing is
 approved or widened. (A first version of that question wrongly put these writes on the transport
-admission path, which the receipt record is not on; its answer is superseded.) The registry's
-confirmation-row entry now says so in its `excludedPaths`.
+admission path, which the receipt record is not on; its answer is superseded.) On
+2026-12-23 the maintainer ruled on the two writes: the confirmation-row exception covers them
+(section 13, D1214).
 
 ## 12. The receipt record's `end`, measured (2026-12-22, times and rates corrected 2026-12-23)
 
@@ -1811,8 +1813,9 @@ The conditions, built test first on `main` at `d17f12d`, all `[ran]`:
 - What the second question called not verified, a count that arrives before the receipt is opened, ran
   on PostgreSQL. Written while the `open` is uncommitted, the record a cluster notice makes, and the
   one a socket opening makes by each of its two routes, is written ahead and the opened receipt
-  reads it. Written ahead itself and committed after the `open`, it finds the head and is counted in
-  it. No count was lost in either order. With the ahead write switched off, the three
-  cross-instance tests fail, so they would show a loss.
+  reads it: three tests, each through its own path. The other order ran on the record alone, not
+  through the paths: a `not-sent` record written ahead that commits after the `open` finds the head
+  and is counted in it. No count was lost in either. With the ahead write switched off, the three
+  path tests fail, so they would show a loss.
 
 The store's state is still `under-review`: neither answer rules on it.

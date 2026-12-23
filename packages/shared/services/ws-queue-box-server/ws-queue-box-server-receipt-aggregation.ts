@@ -172,8 +172,8 @@ export namespace WsQueueBoxServerReceiptAggregation {
         readonly serverPeerId: string;
         readonly receiptObserver?: WsQueueBoxServerReceiptObserver;
         /**
-         * Counts every count the record drops, every `end` asked for here that fails, every head its deadline pass
-         * finds expired and every ended head that yields no terminal receipt row, observer or not.
+         * Counts every count the record drops, every `open`, count and `end` asked for here that fails, every head its
+         * deadline pass finds expired and every ended head that yields no terminal receipt row, observer or not.
          */
         readonly receiptLosses: WsQueueBoxServerReceiptLosses;
         readonly clock: ALOutboundMessageRuntime.Clock;

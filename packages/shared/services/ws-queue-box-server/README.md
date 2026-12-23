@@ -296,8 +296,10 @@ That count is the one the maintainer's ruling of 2026-12-22 (D1147) asked for:
   (`countOrRecordFailure`), its reads included, from every caller in the
   process: `acceptAck`, `writeOutsideAudienceNack` and `writeUnrecordedOutside`.
   An attempt the record answers `conflict` is in `droppedCounts` instead. A
-  cluster notice's failed count is asked for again with the notice's row; a
-  failed one on an ACK or a socket opening is not. Unless a later attempt
+  cluster notice's failed count is usually asked for again with the notice's
+  row, until its attempts are spent; a failed one on an ACK or a socket opening
+  is not. When one notice or repair skips several recipients, the first failed
+  count stops the rest, which are not attempted and not counted. Unless a later attempt
   writes that recipient, the receipt can end `timed-out` without it, and one
   recipient can be counted more than once.
 
