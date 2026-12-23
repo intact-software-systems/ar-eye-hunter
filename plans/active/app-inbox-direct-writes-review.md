@@ -1833,9 +1833,10 @@ Measured against the path's requirements on `main` at `848efa54a`:
 - `[read]` Requirements 1 to 3 and 5 to 7 hold. The fourth holds at the backend; the record's `count`
   re-reads after a lost write and answers `repeated` when it finds a row. That hides one real loss:
   the server's `not-sent` record that loses to an ACK written ahead by a recipient it never sent,
-  which it would otherwise have replaced. The receipt then ends `timed-out` and no counter shows it.
-  It is older than this ruling, was shown with a simulated lost write and not on PostgreSQL, and is
-  not fixed here. The eighth asks for one implementation behind the one port: the
+  which it would otherwise have replaced. No counter shows it. It is older than this ruling and was
+  shown on PostgreSQL; no path of this repository's server was found that reaches it. The receipt
+  ends `timed-out` either way, and only its outside-audience list lacks the recipient. It is not
+  fixed; `plans/backlog.md` keeps the case. The eighth asks for one implementation behind the one port: the
   record has one, built on memory and PostgreSQL. Nothing builds it on IndexedDB, since no browser
   runs it, and it was not run there.
 - `[read]` The path's list of what it may carry did not name a receipt's head and confirmation rows.
