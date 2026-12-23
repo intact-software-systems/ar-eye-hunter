@@ -30,15 +30,14 @@ and it has no status list.
   was skipped on 2026-12-23, and its server change went out with the next one.
   By reading the rule and running it on the tracked files, not selected:
   - in `packages/shared-server/rallar-system`: `crdt`, `auth`, `client-state`,
-    `app-inbox`, `app-outbox`, nearly all of `group-state`, and most of
-    `websocket`; also `app-data`, `queuebox` and `runtime-state` beside it;
+    `app-inbox`, `app-outbox`, nearly all of `group-state`, and `websocket`
+    outside `outbox`, `router` and `targets`; also `app-data`, `queuebox` and
+    `runtime-state` beside it;
   - in `packages/shared`: `alm`, `al-contracts`, `queuebox`, `resilience`;
   - in `apps/api-v1`: `src/composition`, `src/configuration`, `src/crdt`,
     `src/db`, `src/group-state`, `src/main.ts` and `prisma/`.
 
-  The entries `websocket/router` and `websocket/targets` never match: they are
-  compared with a file's name, which holds no folder. Open: whether a rollout
-  should depend on the test selection at all.
+  Open: whether a rollout should depend on the test selection at all.
 - One group-formation acceptance scenario remains unpinned in
   `docs/rallar-group-formation-architecture.md`: `pacing-sweep`, which needs a
   headless parallelism sweep over `maxConcurrentEdgeSetups`.
