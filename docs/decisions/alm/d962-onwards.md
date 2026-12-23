@@ -6960,6 +6960,44 @@ option texts were the drafted options with their costs. The shortened wording sh
   3. "Gaps and confirmations": "The plan's full version. Fewest messages (unit level: 5, about 8 kB). Three more decisions for you: relays lose 'Fix at the relay', a preview receipt kind must be refused, and when a sender hears of a delivery."
   4. "No report; ask once per gap": "No wire change. A page stops asking again for every message held behind a gap (what closed #1172 did). Loses the repeat that covers a lost first ask. Unit level: 26 messages, about 31 kB. Changes nothing for Relic on the shipped WebSocket path."
 
+### D1177
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1165 (a hidden page is not brought back), which this entry keeps as it is.
+- Question: "When a page is in two rooms and its connection drops, only the room it entered last comes
+  back. What should Rallar do? In 2 of 2 runs with real browsers and PostgreSQL, the page never asked
+  to return to the other room, and the app was not told. Messages from others there never arrived, yet
+  their senders saw "acknowledged". The page's own messages to that room reached nobody; in a run that
+  waited longer, they ended as "expired". None of our games or examples were found to use two rooms
+  this way, so players don't meet it today. But the API reference offers it to app authors: "Use
+  leaveCurrent: false when the browser should stay in the previous room too"."
+- Options, word for word, in the order shown:
+  - "Restore every room (Recommended)": "Own pull request. The page keeps its own list of rooms it is
+    in, and never returns to one it left, was removed from or replaced. About 4 more requests per
+    extra room at each reconnect; estimated from the code, not built."
+  - "Tell the app": "Only the last room comes back. The app is told which rooms were lost and can
+    rejoin them itself."
+  - "State it as a limit": "No code. The API reference warns beside the option. An app using two rooms
+    loses one silently at each drop."
+  - "Allow one room per page": "The option is removed, and creating a room leaves the earlier one.
+    Breaks any outside app that uses two rooms."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Restore every room
+  (Recommended)". Each room is restored on its own, so one that fails holds up no other, and
+  `rooms.onPresenceRestore` tells the application how each restore ended. A room entered only by
+  `rooms.acceptInvite` counts as entered.
+- Decided by the coordinating session under delegation, 2026-12-22, not by the maintainer: a page that
+  stays visible while its server clock runs out in a network outage also gets its rooms back on its
+  next connection, if a fact the page already holds tells that case from a hidden page. The page's own
+  hide, freeze and leave events do: they empty its list of rooms, and a clock that runs out does not.
+  D1165 stands for a hidden, frozen or left page.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `rooms/entry/entered-rooms.ts`, `rooms/entry/entered-room-recovery.ts` and
+  `rooms/entry/entered-room-restore.ts` in `packages/shared-web/browser`;
+  `entered-room-recovery.test.ts` and `room-state-store-current-room.test.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it.
+
 ### D1131
 
 - Date: 2026-12-21
@@ -7988,41 +8026,3 @@ Card G, a dead tab's message, asked on its own after the six:
   scripts are not kept.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
-
-### D1177
-
-- Date: 2026-12-22
-- Status: In force
-- Other entries: D1165 (a hidden page is not brought back), which this entry keeps as it is.
-- Question: "When a page is in two rooms and its connection drops, only the room it entered last comes
-  back. What should Rallar do? In 2 of 2 runs with real browsers and PostgreSQL, the page never asked
-  to return to the other room, and the app was not told. Messages from others there never arrived, yet
-  their senders saw "acknowledged". The page's own messages to that room reached nobody; in a run that
-  waited longer, they ended as "expired". None of our games or examples were found to use two rooms
-  this way, so players don't meet it today. But the API reference offers it to app authors: "Use
-  leaveCurrent: false when the browser should stay in the previous room too"."
-- Options, word for word, in the order shown:
-  - "Restore every room (Recommended)": "Own pull request. The page keeps its own list of rooms it is
-    in, and never returns to one it left, was removed from or replaced. About 4 more requests per
-    extra room at each reconnect; estimated from the code, not built."
-  - "Tell the app": "Only the last room comes back. The app is told which rooms were lost and can
-    rejoin them itself."
-  - "State it as a limit": "No code. The API reference warns beside the option. An app using two rooms
-    loses one silently at each drop."
-  - "Allow one room per page": "The option is removed, and creating a room leaves the earlier one.
-    Breaks any outside app that uses two rooms."
-- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Restore every room
-  (Recommended)". Each room is restored on its own, so one that fails holds up no other, and
-  `rooms.onPresenceRestore` tells the application how each restore ended. A room entered only by
-  `rooms.acceptInvite` counts as entered.
-- Decided by the coordinating session under delegation, 2026-12-22, not by the maintainer: a page that
-  stays visible while its server clock runs out in a network outage also gets its rooms back on its
-  next connection, if a fact the page already holds tells that case from a hidden page. The page's own
-  hide, freeze and leave events do: they empty its list of rooms, and a clock that runs out does not.
-  D1165 stands for a hidden, frozen or left page.
-- Reason, as the chosen option gives it: the option's own text above.
-- Code and tests: `rooms/entry/entered-rooms.ts`, `rooms/entry/entered-room-recovery.ts` and
-  `rooms/entry/entered-room-restore.ts` in `packages/shared-web/browser`;
-  `entered-room-recovery.test.ts` and `room-state-store-current-room.test.ts`.
-- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
-  relayed by it.
