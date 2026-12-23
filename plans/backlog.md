@@ -1685,6 +1685,10 @@ and it has no status list.
   `online-host-loss.spec.ts` also misses its 14.5 s limit for a new host on this
   machine: 3 of 8 runs on `main`, 2 of 8 with #1263, mean 14.2 and 14.0 s. No CI
   job runs it.
+  A new member joining a running match pauses it too: "Connection paused"
+  showed on both existing players' pages in 12 of 12 joins, for 0.55 to 1.7 s on
+  the host's page (three software-rendered pages on one machine, 2026-12-23). By
+  reading, every member must confirm the next state, the newcomer included.
 - A realtime send ignores three of the options its type admits.
   `RallarRealtimeSendOptions` takes `expiresAtEpochMs`, `onSettled` and `signal`
   from `RtcDataChannelSendOptions`, but `browser-realtime-send-runtime.ts` passes
@@ -1749,7 +1753,7 @@ and it has no status list.
 - Grumpy Town: move its rejoin after a lost connection to the shared rejoin
   part of #1246, in place of its own
   (`apps/grumpy-town/src/online/watch-town-clock-loss.ts` and the rejoin it
-  starts). Small; after #1244. Not for 1.0 (the coordinating session,
+  starts). Small; nothing blocks it. Not for 1.0 (the coordinating session,
   2026-12-23).
 - A queue task that runs one at a time misses the ask right after its run has
   finished (D1290, evidence only; no change now). `runRound` in

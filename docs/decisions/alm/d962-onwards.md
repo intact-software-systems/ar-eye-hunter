@@ -10908,7 +10908,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1285
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; D1293 takes two of the rests named below out of the limits.
 - Other entries: D1157, which asks for this ruling; D1280 and D1282, ruled the same day from the same sort.
 - Question: as the coordinating session showed it on a question card: "These are the last smaller ALM limits. May they all stand as stated limits for ALM 1.0? (1) An old and a new version of a page in one room: messages without a receipt over a direct connection don't arrive (0 of 20 each way) until the old page is reloaded. (2) During an update where servers of two versions run side by side: some live messages and large replies are lost. It doesn't happen if all servers are stopped and then started, which is the rule. (3) A page opened on plain http instead of https can't use Rallar. (4) A few messages with a receipt are never sent again: on a server without the shared database channel, or with a client that sets no deadline or very long ids. (5) A page drops a server message over 128 KB without a trace. (6) Three rare cases with ordered messages."
 - Options, word for word, in the order shown:
@@ -10955,6 +10955,27 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: none changed; the trial repair was not kept. The [limits page](../../rallar-alm-limits.md), the [API reference](../../rallar-api-reference.md#edge-order) and the browser README no longer say "arrival order".
 - Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, word for word in [#1301](https://github.com/intact-software-systems/ar-eye-hunter/issues/1301#issuecomment-8011802028); #1309, #1298.
 
+### D1287
+
+- Date: 2026-12-23
+- Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026; the maintainer can
+  change it.
+- Other entries: D1243, which found it.
+- Question: a member can miss a message sent around its join. What is done about it?
+- Options, as the measuring session listed them: 1, state it, documents only; 2, the server answers presence only once
+  the room's summary is written; 3, the receivers are taken from the presence rows.
+- Decision: 1.
+- Figures, real Chromium pages, one API process, 60 joins for each case, receipted sends, messages sent 0 to 1 s after
+  `joinRoom` resolved: `rtc` 0 of 988 missed, `rtc-with-ws-fallback` 0 of 993. Before `joinRoom` resolved, in every
+  miss the sender's page did not show the new member yet. A receipted send is tried again, so these figures do not
+  cover live sends without a receipt.
+- Over `ws` it concerns a client that takes the server's answer to the join as its arrival. Socket clients, a declared
+  `outbox` topic (D1243): messages sent within about 100 ms after that answer could be missed. `joinRoom` waits until the
+  room shows the session, and 0 of 600 were missed after it.
+- In the four games, joining a running match, no lasting wrong state: the pages agreed 7 to 9 s after the join.
+- Database writes outside AppInbox: none.
+- Source: the measuring session's runs and the orchestrator's message of 2026-12-23.
+
 ### D1292
 
 - Date: 2026-12-23
@@ -10983,6 +11004,30 @@ Card G, a dead tab's message, asked on its own after the six:
   - One failed write, or one write conflict, loses nothing.
 - Database writes outside AppInbox: none.
 - Source: the implementing session's runs, the review of #1319 and the orchestrator's messages of 2026-12-23.
+
+### D1293
+
+- Date: 2026-12-23
+- Status: In force; decided by the coordinating session under the maintainer's delegation; the maintainer can change it.
+- Other entries: D1285, whose entry stated the two rests below. The maintainer's answer there, "State them all (Recommended)", is read as covering them; they fall away on evidence.
+- Question: what do the limits say about two page versions side by side: a receipt that is lost, stored rows that a newer page cannot read, and a case found while testing those, stored messages that wait beside an old tab?
+- Decision: the first two leave the limits page. The third gets one sentence. No repair.
+- Lost receipt: by reading, only builds before #887 (2026-11-23) leave a receipted send unsigned. Builds before #1011 (2026-12-03) could not enter a room on today's server: five builds tried, one try each. The oldest build that could was acknowledged 20 of 20 each way over RTC, 3 runs.
+- Stored rows that cannot be read: #1197 (2026-12-18) changed the store's schema, so today's page empties a database that holds such rows when it opens it, 3 of 3 runs.
+- The third case: a tab from before #1070 (2026-12-08) keeps the browser's lock for stored messages (`durability: 'local-inbox'`) after the server closed its connection, and a new page of the same session waits for it. `navigator.locks.query()` showed the old tab holding and the new one pending. Chromium, PostgreSQL, 20 messages, 3 runs a case, all repeats alike:
+
+  | Old tab, today's page beside it                           | To the new page | From the new page |
+  | --------------------------------------------------------- | --------------- | ----------------- |
+  | Just before #1070, or older                               | 0 of 20         | 0 of 20           |
+  | The same, left open 90 s, or the new page reloaded        | 0 of 20         | 0 of 20           |
+  | The same, then the old tab closed                         | 20 of 20        | 20 of 20          |
+  | At #1070                                                  | 20 of 20        | 20 of 20          |
+  | Today's page, beside a scratch build with the next schema | 20 of 20        | 20 of 20          |
+
+  Ordinary messages were not affected, 20 of 20. No game was found that uses `local-inbox`.
+- Not verified: the applications' own reload; a hosted server; messages that expire while they wait; an old tab on another login.
+- Code and tests: none changed; the runs were not kept as tests. The [limits page](../../rallar-alm-limits.md) is corrected.
+- Source: runs of 2026-12-23 for #1309 on `af8dacb7e` and `56b9520cd1`, and the coordinating session's answer of the same day.
 
 ### D1242
 
