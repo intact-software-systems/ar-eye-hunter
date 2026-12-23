@@ -101,8 +101,8 @@
   },
   {
     "key": "ws/two-agent/buffered-track-drains",
-    "cause": "The receiver had to count its arrivals inside a fixed window that opened before the sender's send loop, and the loop, which awaits each send and then pauses, ran several times slower on a GitHub runner than the window assumed; no message was lost. The receiver now counts after the sender's cue and the loop's budget is derived from its send count. The buffered sends' lifetime, a flat 90 s, is now derived to cover the loop and the drain.",
-    "fixedByPullRequest": 882
+    "cause": "The receiver had to count its arrivals inside a fixed window that opened before the sender's send loop, and the loop, which awaits each send and then pauses, ran several times slower on a GitHub runner than the window assumed; no message was lost. The receiver now counts after the sender's cue and the loop's budget is derived from its send count. The buffered sends' lifetime, a flat 90 s, is now derived to cover the loop and the drain. A second cause, run 51271651884: since #1195 the 64 buffered sends were held and released together, and a page that emptied them in 0.94 s passed the WS server's send rate, 20 a second with a burst of 40. The server refused four as `overloaded`; three came back when a later sequence showed their gap, and seq 66, the last, had none. Over ws the buffered sends now leave as they are sent, 75 ms apart, below that rate.",
+    "fixedByPullRequest": 1273
   },
   {
     "key": "ws/two-agent/edge-order-unretried-loss-stream",

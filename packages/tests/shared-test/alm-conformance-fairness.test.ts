@@ -27,6 +27,7 @@ import {
     AL_VOLATILE_SESSION_MAX_AGE_MS,
     AL_VOLATILE_SESSION_MAX_BYTES
 } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
+import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 
 import { toConformanceInput } from './alm-conformance-test-input.ts';
 import { computeAlmLaneWorstCaseCellMs } from './compute-alm-lane-worst-case-cell-ms.ts';
@@ -283,7 +284,7 @@ describe('buffered-track-drains', () => {
             const bufferedSeqs = Array.from({ length: bufferedCount }, (_, offset) => offset + 3);
 
             // Seq 1 opens the receiver's track; seq 2 is held by its message id once its send returned it, so the
-            // track's head stays monotonic while its arrival comes after the later sends. Those are held by the type
+            // track's head stays monotonic while its arrival comes after the later sends. Over rtc those are held by the type
             // while they are paced out and leave together, then seq 2 right after: a browser session's 7 s wait for
             // the gap starts at their release, not at the first of them.
             expect(toCommandNames(scenario.sender)).toEqual([
@@ -295,9 +296,9 @@ describe('buffered-track-drains', () => {
                 'send-2',
                 `hold-message-2-${carrier}`,
                 `release-${carrier}`,
-                `hold-buffered-${carrier}`,
+                ...(carrier === 'rtc' ? ['hold-buffered-rtc'] : []),
                 'buffered-sends',
-                `release-buffered-${carrier}`,
+                ...(carrier === 'rtc' ? ['release-buffered-rtc'] : []),
                 `release-message-2-${carrier}`,
                 'observe-admitted-2',
                 'assert-admitted-2',
@@ -315,13 +316,15 @@ describe('buffered-track-drains', () => {
             if (typeHold.kind !== 'fault.inject' || typeHold.carrier !== carrier) {
                 throw new Error('The hold of seq 2 is not a transport fault of the cell\'s carrier.');
             }
-            // The later sends' hold is the scenario's type hold that covered seq 2 until its message hold took over.
-            expect(findCommand(scenario.sender, `hold-buffered-${carrier}`)).toMatchObject({
-                kind: 'fault.inject',
-                match: typeHold.match,
-                remaining: 'until-cleared'
-            });
-            expect(findCommand(scenario.sender, `release-buffered-${carrier}`)).toMatchObject({ kind: 'fault.inject', remaining: 0 });
+            // Over rtc the later sends' hold is the scenario's type hold that covered seq 2 until its message hold took over.
+            if (carrier === 'rtc') {
+                expect(findCommand(scenario.sender, 'hold-buffered-rtc')).toMatchObject({
+                    kind: 'fault.inject',
+                    match: typeHold.match,
+                    remaining: 'until-cleared'
+                });
+                expect(findCommand(scenario.sender, 'release-buffered-rtc')).toMatchObject({ kind: 'fault.inject', remaining: 0 });
+            }
             // One iteration of the literal sends and their pauses, so they share one budget of 2,000 ms a send: run
             // 45258793437 took 1,326 ms an iteration at 4 ms a storage read.
             const loop = findCommand(scenario.sender, 'buffered-sends');
@@ -370,6 +373,19 @@ describe('buffered-track-drains', () => {
             expect(received).toMatchObject({ count: bufferedCount + 2, absent: false, windowMs: 27_000, timeoutMs: 28_000 });
         }
     );
+
+    it('paces the buffered ws sends below the WS server\'s send rate, so it refuses none of them', () => {
+        const loop = findCommand(findScenario('ws', 'buffered-track-drains').sender, 'buffered-sends');
+        if (loop.kind !== 'loop') {
+            throw new Error('buffered-sends is not a loop.');
+        }
+        const pausesMs = loop.commands.flatMap((command) => command.kind === 'wait' ? [command.timeoutMs ?? 0] : []);
+
+        // Released together, 64 frames pass the server's burst of 40, and a refused send without a receipt comes back
+        // only when a later sequence shows its gap, which the last one never gets.
+        expect(pausesMs).toHaveLength(BUFFERED_COUNT);
+        expect(1_000 / Math.min(...pausesMs)).toBeLessThan(WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender.sendRate.perSecond);
+    });
 
     it.each(FAIRNESS_CARRIERS['buffered-track-drains'])('counts the %s arrivals only after the sender cued the release of seq 2', (carrier) => {
         const scenario = findScenario(carrier, 'buffered-track-drains');

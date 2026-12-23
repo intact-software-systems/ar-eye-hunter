@@ -1148,11 +1148,14 @@ admitted only under the share: it is `acknowledged`, and its `stats`, read once 
 arrivals, reads `rallar.alm.inbound.admissions` `gte` 20, `rallar.alm.own.admissions` `lt` 10 and
 `rallar.alm.overloaded` false; it then reconnects without the field. `buffered-track-drains` (`ws` and `rtc`) sends seq
 1 on one ordering key and observes it `transport-accepted`, so it opens the receiver's track; it then holds seq 2 by the
-message id its send returned (the type's hold covers it until that id is known), holds the type again, sends seq 3 to
+message id its send returned (the type's hold covers it until that id is known), sends seq 3 to
 66 on both carriers (64, ruled 2026-12-19) as literal bare send commands (a loop index counts from 0 and a sequence is not substituted),
 each followed by a 75 ms absence wait as the pause, all in one iteration of a `loop` whose budget is 2,000 ms a send,
-releases the type, so those sends leave together and the receiver's gap opens only then, and releases seq 2, which
-alone is observed admitted; it then cues `released-2`. The cell assumes the gap closes before a browser session's 7 to
+and releases seq 2, which alone is observed admitted; it then cues `released-2`. Over `ws` the later sends leave as they
+are sent, at most about 13 a second, and the server buffers them: released together, a fast page passed the server's
+send rate of 20 a second and burst of 40, and seq 66, refused, had no later sequence to show its gap (gate run
+51271651884). Over `rtc` the sender holds the type while they are sent and releases it before seq 2, so they leave
+together and the receiver's gap opens only then. The `rtc` cell assumes the gap closes before a browser session's 7 to
 10.5 s wait runs out: a premise, not a promise; over `rtc` it failed in hosted run 50596648729 and in `main`'s 50666729901 (the sender
 resent the held backlog out of sequence order; its fix, #1214, is paused by D1129). The sends leave in sequence order, since a stated sequence
 at or below the track's head is refused `unsupported`; the hold reorders their arrival. Seq 1 goes first so the
