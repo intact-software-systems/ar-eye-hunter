@@ -5526,7 +5526,7 @@ components:
         x-request-id:
           $ref: '#/components/headers/XRequestId'
         Retry-After:
-          description: Seconds to wait before retrying the rate-limited request.
+          description: Whole seconds, at least 1, to wait before retrying the rate-limited request.
           schema:
             type: integer
       content:
@@ -5593,7 +5593,7 @@ components:
         x-request-id:
           $ref: '#/components/headers/XRequestId'
         Retry-After:
-          description: Seconds to wait before retrying the rate-limited request.
+          description: Whole seconds, at least 1, to wait before retrying the rate-limited request.
           schema:
             type: integer
       content:
