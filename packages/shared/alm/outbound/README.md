@@ -1696,6 +1696,70 @@ or whose settlement was stamped before its deferral, counted and never estimated
 episode. The report is `rallar.messages.readUsage().congestionEpisodes`, cumulative over the connect and across both
 carriers; a relay forward or a control a carrier deferred is measured like the session's own send.
 
+A link estimate is what one connect has observed of the path its sends take: per receipt mode the latency of a
+receipt and its variation, and per carrier how often a receipt wait resent a message and how often the carrier
+deferred a first send. [`ALOutboundLinkEstimates`](link-estimate/al-outbound-link-estimates.ts) computes it from the
+delivery settlements and the `congestion` diagnostics the carriers already state, and the browser places it in front
+of both ports as it does the congestion episodes (`BrowserOutboundLinkEstimatesSink`, which hands every event on
+unchanged). No policy reads it: no timeout, attempt count, carrier choice or admission depends on a figure of it, and
+nothing sends it to the server or stores it.
+
+The key of a latency estimate is the receipt mode and the path. Over RTC the path is the peer that confirmed, so there
+is one estimate per mode and peer. Over WS one socket carries every room of the connect, so a room is not a path of
+its own: there is one estimate per mode for the connection, whichever room or recipient the message had. The modes
+are never mixed, because each times something else: `hop` the next hop's answer, `subtree` the whole subtree below
+that hop, `receiver` and `leader` the recipient's own answer through every relay between.
+
+A latency sample is the time from a message's first `sent` attempt settlement on a carrier to an `acknowledgement` of
+it that confirms a peer no earlier acknowledgement of that message confirmed (the lists are cumulative; the peers read
+are the next hops under `hop` and `subtree` and the logical recipients under `receiver` and `leader`). Over RTC each
+newly confirmed peer is one sample on its own path; over WS one acknowledgement is one sample. Only a receipt of the
+first send counts. An acknowledgement names the message and not the attempt, so after any resend it cannot be told
+which send it answers: once an attempt of another identity than the first dispatch's starts, or a first attempt fails
+after its submission began, the message gives no more samples. The first dispatch is the `initial` identity of an
+immediate send or the first claim of a dequeued message's queue row;
+[`resolveALOutboundAttemptDispatchKind`](attempt-identity/al-outbound-attempt-identity.ts) reads it from the attempt
+id, beside the functions that build the resend identities. These are not samples: an acknowledgement that confirms
+nobody new (a WS `admitted` or `timed-out` receipt, a completion after a re-plan), one for a message this connect did
+not see dispatched, and an attempt that awaits no receipt at all (a best-effort send, a control, a relay forward). A
+sample that would be negative or not finite is counted in `unrecordedSamples` and never estimated.
+
+The two instants of a sample are read from the page's monotonic clock, which the browser sink passes in, and not from
+the settlements' `atMs`. `atMs` is the estimate of the server's clock: it carries the round trip of the clock sample it
+was calibrated from and steps at each renewal, so a difference of two of them is not an elapsed time. The estimator
+itself reads no clock, so the same observations give the same figures.
+
+Loss and backpressure are per carrier, since a resend names no mode and no peer. `loss` counts messages:
+`firstAttemptReceipts`, those whose first newly confirming acknowledgement came before any resend;
+`retransmittedMessages`, those a receipt wait resent when its window ended (the ACK timeout's repair hint or the
+first-hop wait's resend), each counted once; and `receiptExhaustedMessages`, those whose receipt ended
+`receipt-exhausted` with cause `budget` (`hop-refused` is a refusal and is not counted). A repair a peer asked for, a
+`not-yet-in-sync` retry and a queue row claimed again end the message's latency samples and are not loss. An attempt
+with no receipt is never loss. `retransmittedShare` is the smoothed mean of 1 for each retransmitted message and 0 for
+each first-attempt receipt; a message that got part of its receipt before its resend gives both. `backpressure` counts
+`firstSends`, the messages whose first dispatch settled `sent`, and `deferredFirstSends`, those of them the carrier
+deferred at least once before that (a `congestion` diagnostic with action `defer`); `deferredShare` is the smoothed
+mean of 1 for each deferred first send and 0 for each other. How long a deferral lasted is the congestion episodes' figure and is not repeated here.
+
+Every estimate is the smoothed mean and mean deviation of [`SmoothedEstimate`](../../measurement/smoothed-estimate.ts)
+with the RFC 6298 gains (`AL_LINK_ESTIMATE_GAINS`). A latency estimate reports `meanMs`, `variationMs`, `sampleCount`
+and `lastSampleAgeMs`. No sample is stated as absence and never as a figure: an RTC path with none has no entry in
+`rtc.receiptLatency`, a WS mode with none reads `undefined`, and a share with none reads `undefined`. The state is
+bounded and in memory. Between a message's first dispatch and its end on the carrier (a complete acknowledgement,
+`receipt-exhausted`, `relay-rejected`, `carrier-fallback`, `attempts-exhausted`, `expired`, `superseded` or
+`cancelled`) the estimator holds one record for it, at most `AL_LINK_ESTIMATE_MAX_OPEN_MESSAGES` (1 024); past that
+the oldest opened is let go, which loses no sample that could still arrive unless more than that many messages were
+dispatched within one ACK timeout. It holds at most `AL_LINK_ESTIMATE_MAX_RTC_PATHS` (256) RTC paths and lets the one
+sampled longest ago go. A latency estimate whose last sample is older than `AL_LINK_ESTIMATE_IDLE_AFTER_MS` (60 s)
+reads as no sample, and the next sample starts it again. The counts are cumulative over the connect, and a new connect
+starts from `toIdleALOutboundLinkEstimateFigures()`.
+
+Its limits follow from where it listens. It is per tab: a durable send another tab of the session dispatches gives
+this tab no sample, and a tab that dispatches nothing with a receipt has no latency estimate at all. A WS `receiver`
+or `leader` sample includes the server's own fan-out and any resend the server made to the recipient, which the
+sender cannot see. A `subtree` sample times the slowest branch below the hop, not the hop. The loss counts name
+messages the sender resent, which a late receipt also causes, so they bound loss from above.
+
 The age limit bounds the admissions the ledger counts, not the ordering state the pairs keep (D181): the volatile
 pairs keep an ordering track for the repository's hour (`orderingTrackTtlMs`), because a receiver that forgot a track
 would read the next sequence as a gap, and every track quiet for 5 minutes would stall on its repair. What the session
