@@ -4,15 +4,15 @@ import {
     type Page
 } from '@playwright/test';
 
-import type { SearchRequest } from '../src/computer-match.tsx';
-import type { Position } from '../src/hex/hex.ts';
-import { installReplyInterruption, interruptRepliesUntilOffline } from './interrupt-replies.ts';
+import type { SearchRequest } from '../../src/computer-match.tsx';
+import type { Position } from '../../src/hex/hex.ts';
 import {
     play,
     readBoard,
     reconnect,
     startTable
-} from './players.ts';
+} from '../players.ts';
+import { installReplyInterruption, interruptRepliesUntilOffline } from './interrupt-replies.ts';
 
 test('Blue can swap the computer opening by keyboard and start a fresh game as Red', async ({ page }) => {
     await page.goto('/');

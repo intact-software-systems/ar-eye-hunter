@@ -8,7 +8,7 @@ import {
     createInvitation,
     reconnect,
     register
-} from './players.ts';
+} from '../players.ts';
 
 const phone = { width: 320, height: 700 };
 const intersections = /^[A-HJ-T](?:1[0-9]|[1-9]), /;

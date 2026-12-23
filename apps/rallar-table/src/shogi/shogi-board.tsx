@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import * as Shogi from 'tsshogi';
 
-import type { CarvedPiece } from '../carved-pieces.ts';
+import type { CarvedPiece } from '../board/carved-pieces.ts';
 import type { BoardProps } from '../table-match.ts';
 import { useBoardScene } from '../use-board-scene.ts';
 import { Hand } from './hand.tsx';
@@ -120,6 +120,6 @@ function ShogiGrid({ game, own, checked, kanji, active, selected, play, select, 
 }
 
 async function loadScene() {
-    const { CarvedPieces } = await import('../carved-pieces.ts');
+    const { CarvedPieces } = await import('../board/carved-pieces.ts');
     return (canvas: HTMLCanvasElement) => new CarvedPieces(canvas, 'wedge');
 }

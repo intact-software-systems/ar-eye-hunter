@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 
-import { BoardViewport } from '../board-viewport.tsx';
+import { BoardViewport } from '../board/board-viewport.tsx';
 import type { BoardProps } from '../table-match.ts';
 import { useBoardScene } from '../use-board-scene.ts';
 import { computeArea, komi } from './area.ts';

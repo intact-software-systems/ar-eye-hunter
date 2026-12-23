@@ -1,13 +1,13 @@
 import { expect, test, type Locator } from '@playwright/test';
 import sharp from 'sharp';
 
-import { installReplyInterruption, interruptRepliesUntilOffline } from './interrupt-replies.ts';
 import {
     play,
     readBoard,
     reconnect,
     startTable
-} from './players.ts';
+} from '../players.ts';
+import { installReplyInterruption, interruptRepliesUntilOffline } from './interrupt-replies.ts';
 
 const phone = { width: 390, height: 844 };
 const move = /^[a-i][0-9][a-i][0-9]$/;

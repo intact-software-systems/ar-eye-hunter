@@ -119,6 +119,10 @@ For a new difficulty range, compare fixed tactical positions and games from both
 measure worker latency on representative boards and qualify the game in `src/library/difficulty.ts`.
 Setup and recent games use the same list.
 
+The shared pan surface and carved-piece renderer live in `src/board/`. The browser
+journeys under `browser/recovery/` interrupt a submitted turn, compare both players’
+views and continue the match. They cover Hex, Shogi, Xiangqi and both larger Go sizes.
+
 See `tests/placement.ts` and `tests/online` for a single-location game using the same lifecycle.
 See the [decisions](../../docs/decisions/rallar-table.md) for the limits of casual play.
 

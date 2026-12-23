@@ -1,5 +1,8 @@
 # Rallar Table decisions
 
+The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now live in
+[`browser/recovery/`](../../apps/rallar-table/browser/recovery).
+
 | Id            | Decision                                                    | Status                    |
 | ------------- | ----------------------------------------------------------- | ------------------------- |
 | [RT1](#rt1)   | Accept a complete turn in one operation                     | In force                  |

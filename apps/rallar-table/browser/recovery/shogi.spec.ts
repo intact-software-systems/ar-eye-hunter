@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-import { installReplyInterruption, interruptRepliesUntilOffline } from './interrupt-replies.ts';
 import {
     play,
     readBoard,
     reconnect,
     startTable
-} from './players.ts';
+} from '../players.ts';
+import { installReplyInterruption, interruptRepliesUntilOffline } from './interrupt-replies.ts';
 
 test.describe('Shogi on a phone without WebGL', () => {
     test.use({
