@@ -10969,9 +10969,12 @@ Card G, a dead tab's message, asked on its own after the six:
   `joinRoom` resolved: `rtc` 0 of 988 missed, `rtc-with-ws-fallback` 0 of 993. Before `joinRoom` resolved, in every
   miss the sender's page did not show the new member yet. A receipted send is tried again, so these figures do not
   cover live sends without a receipt.
-- Over `ws` it concerns a client that takes the server's answer to the join as its arrival. Socket clients, a declared
-  `outbox` topic (D1243): messages sent within about 100 ms after that answer could be missed. `joinRoom` waits until the
-  room shows the session, and 0 of 600 were missed after it.
+- Over `ws` it concerns a client that takes the server's answer to the join as its arrival:
+  - Socket clients, a `live` topic, 24 sends for each delay after the answer. One process: missed 24 at 0 ms, 24 at 10,
+    17 at 20, 3 at 40, 2 at 70, 2 at 100, none at 200 and 400 ms. Three processes: 23, 19, 14, 3, 1, 1, 0, 0.
+  - A real page, one process, 16 joins: 0 of 600 missed in the 4 s after `joinRoom` resolved, since `joinRoom` waits until
+    the room shows the session. Of 38 sent 200 to 400 ms before it resolved, 27 were missed. Several processes were not run
+    with a page.
 - In the four games, joining a running match, no lasting wrong state: the pages agreed 7 to 9 s after the join.
 - Database writes outside AppInbox: none.
 - Source: the measuring session's runs and the orchestrator's message of 2026-12-23.

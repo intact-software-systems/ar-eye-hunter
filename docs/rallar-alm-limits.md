@@ -261,10 +261,10 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; a cluster.
   - Removed by: Nothing planned.
   - Source: [WS server README, limits 2 and 6](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path).
-- **Stated limit for 1.0.** A message sent just before or while a member joins can miss that member: over `rtc` and `rtc-with-ws-fallback` the sending page picks the receivers from its own copy of the room, which can be some hundred milliseconds behind. Over `ws` it can miss a client that takes the server's answer to the join as its arrival; `joinRoom` waits until the room shows the session. An app that needs the current state asks for it after `joinRoom`, and repeats the request until it is answered.
-  - Applies to: `rtc` and `rtc-with-ws-fallback`; `ws` for a client that does not use `joinRoom`; room sends.
+- **Stated limit for 1.0.** A message sent just before or while a member joins can miss that member. Over `ws` the server picks the receivers from the room it holds, which can show the new member up to about 100 ms after the join request was answered; a page's `joinRoom` waits until the room shows it. Over `rtc` and `rtc-with-ws-fallback` the sending page picks the receivers from its own copy of the room, which can be some hundred milliseconds behind. An app that needs the current state asks for it after `joinRoom`, and repeats the request until it is answered.
+  - Applies to: `ws`, `rtc`, `rtc-with-ws-fallback`; room sends. After the join is answered, `ws` was seen to miss only clients that do not use `joinRoom`.
   - Removed by: Nothing planned.
-  - Source: `toRtcOriginFrozenMessage` in [`web-rtc-overlay-frozen-audience.ts`](../packages/shared/multicast/web-rtc-overlay-frozen-audience.ts). Decided 2026-12-23 ([D1287](decisions/alm/d962-onwards.md#d1287)).
+  - Source: `toRtcOriginFrozenMessage` in [`web-rtc-overlay-frozen-audience.ts`](../packages/shared/multicast/web-rtc-overlay-frozen-audience.ts); [D1243](decisions/alm/d962-onwards.md#d1243) for `ws`. Decided 2026-12-23 ([D1287](decisions/alm/d962-onwards.md#d1287)).
 - **Stated limit for 1.0.** A session that joined the room after the message was admitted is not sent it. A recipient that reconnects after the last resend (about 6 s after the send by default) is not repaired; `timed-out` names it.
   - Applies to: `ws`; receipted room sends.
   - Removed by: Nothing planned.
