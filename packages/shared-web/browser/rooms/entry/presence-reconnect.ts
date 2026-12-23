@@ -16,7 +16,7 @@ import type { StateGroupWorkflowValue } from '../room-group-state-workflows.ts';
 import { readSummarisedRoomPresence } from '../room-presence.ts';
 import type { RoomSessionFence } from '../room-session-fence.ts';
 
-/** One restore attempt is owned by the selected room, its socket epoch and its session. */
+/** One restore attempt is owned by the room entry, its socket epoch and its session. */
 export interface PresenceRestore {
     readonly room: GroupRef;
     readonly scope: StateScope;
@@ -48,11 +48,12 @@ interface RestoreSnapshot {
 /** The previous immutable request has resolved, but a new lease is needed before arrival. */
 export class RestoredPresenceExpiredError extends TypeError {}
 
+/** Undefined when the server no longer shows the room to this member. */
 export async function readRestoreSnapshot(
     restore: PresenceRestore,
     assertCurrent: () => void
-): Promise<RestoreSnapshot> {
-    return await new Command(async (signal) => {
+): Promise<RestoreSnapshot | undefined> {
+    return await new Command<RestoreSnapshot>(async (signal) => {
         assertCurrent();
         const connectionGenerationId = await requireOwnWsConnectionGenerationId(restore.context, signal);
         assertCurrent();
@@ -66,7 +67,21 @@ export async function readRestoreSnapshot(
         timeoutMs: restore.context.middleware.heartbeat.groupPresence?.requestTimeoutMs ?? 15000,
         shouldRetry: (error) => isRetryableApiViewFailure(toError(error))
     })
-        .run();
+        .run()
+        .catch(toRefusedRoom);
+}
+
+/** The server refused the request for this member, or has no such room; asking again on this socket changes nothing. */
+export function isRoomRefusal(error: Error): boolean {
+    return error instanceof ApiHttpError && (error.status === 403 || error.status === 404);
+}
+
+/** A refused read means the server no longer shows the room to this member. A refused write does not. */
+export function toRefusedRoom(error: Error): undefined {
+    if (isRoomRefusal(error)) {
+        return undefined;
+    }
+    throw error;
 }
 
 export async function sendPresenceReconnect(
@@ -84,7 +99,7 @@ export async function sendPresenceReconnect(
     });
     assertCurrent();
     if (!result || !isSameGroupRef(reconnect.room, result.group)) {
-        throw new Error('Selected room did not confirm presence on the replacement socket.');
+        throw new Error('The room did not confirm presence on the replacement socket.');
     }
     if (reconnect.expiresAtEpochMs <= readBrowserServerExpiryEpochMs(reconnect.context.serverTime)) {
         throw new RestoredPresenceExpiredError('Presence request resolved after its lease expired.');

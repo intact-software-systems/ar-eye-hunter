@@ -301,7 +301,9 @@
               "unstoredTerminalReceipts": "integer",
               "absentEndedHeads": "integer",
               "abandonedEndedReceipts": "integer",
-              "failedEnds": "integer"
+              "failedEnds": "integer",
+              "failedOpens": "integer",
+              "failedCounts": "integer"
             }
           },
           "almCapacity": {

@@ -172,8 +172,8 @@ export namespace WsQueueBoxServerReceiptAggregation {
         readonly serverPeerId: string;
         readonly receiptObserver?: WsQueueBoxServerReceiptObserver;
         /**
-         * Counts every count the record drops, every `end` asked for here that fails, every head its deadline pass
-         * finds expired and every ended head that yields no terminal receipt row, observer or not.
+         * Counts every count the record drops, every `open`, count and `end` asked for here that fails, every head its
+         * deadline pass finds expired and every ended head that yields no terminal receipt row, observer or not.
          */
         readonly receiptLosses: WsQueueBoxServerReceiptLosses;
         readonly clock: ALOutboundMessageRuntime.Clock;
@@ -453,7 +453,8 @@ export class WsQueueBoxServerReceiptAggregation {
             return view;
         }
         for (const confirmation of unrecorded) {
-            this.recordDroppedCount(toWsQueueBoxServerCountedAck(await this.#record.count(confirmation)));
+            const counted = await this.countOrRecordFailure(this.#record.count(confirmation));
+            this.recordDroppedCount(toWsQueueBoxServerCountedAck(counted));
         }
         return (await this.#record.read(view.head.opening)).right;
     }
@@ -464,7 +465,7 @@ export class WsQueueBoxServerReceiptAggregation {
         ack: ALAckPayload
     ): Promise<ALOutboundControlAdmissionResult | undefined> {
         const countAtEpochMs = this.nowMs();
-        const counted = await this.writeConfirmation(ack);
+        const counted = await this.countOrRecordFailure(this.writeConfirmation(ack));
         if (counted === 'own-not-sent-unproven') {
             return undefined;
         }
@@ -595,14 +596,24 @@ export class WsQueueBoxServerReceiptAggregation {
             return;
         }
         const confirmation = toWsQueueBoxServerOutsideAudienceConfirmation(nack);
-        const counted = await this.#record.count(confirmation);
+        const counted = await this.countOrRecordFailure(this.#record.count(confirmation));
         const view = toWsQueueBoxServerCountedAck(
-            counted.left?.kind === 'head-absent' ? await this.#record.countAhead(confirmation) : counted
+            counted.left?.kind === 'head-absent'
+                ? await this.countOrRecordFailure(this.#record.countAhead(confirmation))
+                : counted
         );
         this.recordDroppedCount(view);
         if (view.outcome === 'complete') {
             await this.endReceipt(confirmation);
         }
+    }
+
+    /** A count that rejects is counted as a loss and still rejects. */
+    private async countOrRecordFailure<Counted>(counting: Promise<Counted>): Promise<Counted> {
+        return await counting.catch((error) => {
+            this.#dependencies.receiptLosses.recordFailedCount();
+            throw error;
+        });
     }
 
     /** A count the record dropped is not retried: it is a stated limit, counted whether or not an observer is wired. */
@@ -666,9 +677,15 @@ export class WsQueueBoxServerReceiptAggregation {
         });
     }
 
-    /** An opened head's deadline is the worker's; an opening the record refuses is never opened, with one warning. */
+    /**
+     * An opened head's deadline is the worker's; an opening the record refuses is never opened, with one warning. An
+     * `open` that rejects is counted as a loss and still rejects.
+     */
     private async openReceipt(opening: ALReceiptRecordOpening): Promise<WsQueueBoxServerOpenedReceipt> {
-        const opened = await this.#record.open(opening);
+        const opened = await this.#record.open(opening).catch((error) => {
+            this.#dependencies.receiptLosses.recordFailedOpen();
+            throw error;
+        });
         if (opened.right !== undefined) {
             this.#worker.committed({ kind: 'deadline', ref: opening }, opening.deadlineAtMs);
         }

@@ -34,7 +34,8 @@ const DIRECT_WRITE_EXCEPTION_STATES: readonly (readonly [string, string])[] = [
     ['alm-inbound-admission/parked-message', 'approved'],
     ['alm-outbound-admission/pending-ack-refused-list', 'approved'],
     ['alm-receipt-record/confirmation-row', 'approved'],
-    ['alm-receipt-record/ended-head', 'approved']
+    ['alm-receipt-record/ended-head', 'approved'],
+    ['alm-receipt-record/open-head', 'approved']
 ];
 
 describe('direct-write registry contract', () => {

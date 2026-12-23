@@ -1,5 +1,6 @@
 import type {
     ArenaEvent,
+    ArenaRecentTotals,
     ArenaSnapshot,
     EyeAttackAccepted,
     GAME_PROTOCOL,
@@ -84,6 +85,8 @@ export type GameRealtimeMessage =
         protocol: typeof GAME_PROTOCOL;
         kind: 'player-pose-intent';
         pose: PlayerPose;
+        /** For the host alone, and present only while its running match awaits this player's start values. */
+        recentTotals?: readonly ArenaRecentTotals[];
     }>
     | Readonly<{
         protocol: typeof GAME_PROTOCOL;

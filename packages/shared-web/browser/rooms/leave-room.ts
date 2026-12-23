@@ -31,7 +31,11 @@ export interface LeaveRoomInput {
     readonly sessionFence?: RoomSessionFence;
     readonly stateStore: Pick<
         RallarRoomStateStorePort,
-        'findGroupSnapshot' | 'resolveCurrentRoomRef' | 'clearCurrentRoomIfMatches' | 'onCacheChange'
+        | 'findGroupSnapshot'
+        | 'departureRoom'
+        | 'clearCurrentRoomIfMatches'
+        | 'departRoom'
+        | 'onCacheChange'
     >;
     readonly roomLayoutSlots: Pick<RallarRoomLayoutSlotsPort, 'readAccepted'>;
     readonly connect: (options?: RallarOperationOptions) => Promise<ApiMiddleware>;
@@ -178,7 +182,7 @@ function resolveLeaveTarget(input: LeaveRoomInput, leaveOptions: RallarLeaveRoom
         (leaveOptions.roomId
             ? (toGroupRefFromScope(leaveOptions.roomId, explicitScope) ??
                 input.stateStore.findGroupSnapshot(leaveOptions.roomId)?.group)
-            : (input.resolveDefaultRoomRef() ?? input.stateStore.resolveCurrentRoomRef()));
+            : (input.resolveDefaultRoomRef() ?? input.stateStore.departureRoom()));
     return {
         roomRef,
         roomId: leaveOptions.roomId ?? roomRef?.groupId,
