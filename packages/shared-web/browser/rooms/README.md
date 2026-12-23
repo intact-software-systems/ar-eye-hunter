@@ -9,7 +9,8 @@ explicit room selection. It can remain available while `rooms.current()` has no
 active presence snapshot, allowing an application to retain its paused view.
 It is intent, not proof of membership, room existence or permission. Explicit
 departure and observed membership revocation clear selection; session replacement
-cannot inherit it. Rallar's selected-room recovery owns presence restoration.
+cannot inherit it. `entry/entered-room-recovery.ts` restores presence after an
+outage in every room the page entered, selected or not.
 Applications must keep a bounded unavailable outcome and local exit for a room
 that cannot be restored, including a missing or inactive room.
 
@@ -19,7 +20,8 @@ that cannot be restored, including a missing or inactive room.
 | Account-scoped recent history and local Forget                             | `recent-rooms/rallar-recent-rooms.ts`; Return uses the entry owner above          |
 | Create a room                                                              | `create-and-join-room.ts`                                                         |
 | Join, Watch, Quick Join, Move, and clean up the previous room              | `join-room.ts`                                                                    |
-| Restore the selected room's presence when its socket reopens               | `entry/selected-room-recovery.ts`                                                 |
+| Restore presence in every entered room when the socket reopens             | `entry/entered-room-recovery.ts`; one room in `entry/entered-room-restore.ts`     |
+| Remember which rooms this page entered and has not left                    | `entry/entered-rooms.ts`, held by `room-state-store.ts`                           |
 | Wait until a presence write is listed in the room's presence summary       | `room-presence.ts`                                                                |
 | Adopt admitted snapshots and recover conflicting observations              | `adopt-joined-room.ts`                                                            |
 | Leave membership and presence                                              | `leave-room.ts`                                                                   |

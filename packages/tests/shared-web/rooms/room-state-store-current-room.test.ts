@@ -91,16 +91,49 @@ describe('room state store current-room projection', () => {
         let session = stateMocks.session;
         const store = new RoomStateStore({ runtime, readSession: () => session, stateCache: createRallarStateCacheReadPort() });
         expect(store.resolveCurrentRoomRef()).toEqual(current.group);
-        expect(store.selectedForRecovery()).toBeUndefined();
+        expect(store.selectedRoom()).toBeUndefined();
         store.setCurrentRoom(current);
-        const previous = store.selectedForRecovery();
+        const previous = store.selectedRoom();
         store.clearCurrentRoomIfMatches(current.group, true);
-        expect(store.selectedForRecovery()).toBeUndefined();
+        expect(store.selectedRoom()).toBeUndefined();
         store.setCurrentRoom(current);
-        expect(store.selectedForRecovery()).toEqual(previous);
-        expect(store.selectedForRecovery()).not.toBe(previous);
+        expect(store.selectedRoom()).toEqual(previous);
+        expect(store.selectedRoom()).not.toBe(previous);
+        runtime.clearCurrentRoom();
+        expect(store.selectedRoom()).toEqual(previous);
+        store.resumeSelection({ ...current, group: { ...current.group, groupId: 'another' } });
+        expect(runtime.currentRoomRef()).toBeUndefined();
+        store.resumeSelection(current);
+        expect(runtime.currentRoomRef()).toMatchObject(previous ?? {});
+        runtime.clearCurrentRoom();
+        store.departRoom(current.group);
+        expect(store.selectedRoom()).toBeUndefined();
+        store.setCurrentRoom(current);
         session = { ...session, sessionId: 'replacement' };
-        expect(store.selectedForRecovery()).toBeUndefined();
+        expect(store.selectedRoom()).toBeUndefined();
+    });
+
+    it('still shows the selected room once its connection ended, while the cached room lists the page', () => {
+        const runtime = new BrowserFacadeRuntimeState(
+            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD, readSession })
+        );
+        const earlier = createRoomSnapshot({ groupId: 'earlier', displayName: 'Earlier' });
+        const selected = createRoomSnapshot({ groupId: 'selected', displayName: 'Selected' });
+        stateMocks.groups.push(earlier, selected);
+        stateMocks.repositoriesConfigured = true;
+        const store = new RoomStateStore({
+            runtime,
+            readSession: () => stateMocks.session,
+            stateCache: createRallarStateCacheReadPort()
+        });
+        store.setCurrentRoom(selected);
+
+        runtime.clearCurrentRoom();
+
+        expect(store.state().currentRoom).toBe(selected);
+        stateMocks.groups[1] = createRoomSnapshot({ groupId: 'selected', displayName: 'Selected', sessionIds: [] });
+        // On its way back to the selected room, the page does not show the earlier one in its place.
+        expect(store.state().currentRoom).toBeUndefined();
     });
 
     it('projects active members and orders display names before username fallbacks', async () => {

@@ -134,7 +134,9 @@ function createInput(
             unstoredTerminalReceipts: 0,
             absentEndedHeads: 0,
             abandonedEndedReceipts: 0,
-            failedEnds: 0
+            failedEnds: 0,
+            failedOpens: 0,
+            failedCounts: 0
         }),
         readAlmCapacity: () => createDefaultWsQueueBoxServerCapacityCounts().getCounts(),
         readAlmInboundLosses: () => ({ lostParks: 0, droppedIdentityConflictNacks: 0 }),

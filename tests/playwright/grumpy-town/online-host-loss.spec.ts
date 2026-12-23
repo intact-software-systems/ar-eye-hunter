@@ -1,15 +1,27 @@
-import { type Browser, expect, test } from '@playwright/test';
+import { type Browser, expect, type Page, test } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import { SOCKET_CLOCK_REPLY_PREFIX, socketClockRequest } from '../../../packages/shared/websocket/socket-clock.ts';
 
 import { decodeTownMatchSnapshot } from '../../../apps/grumpy-town/src/match/agreement/match-snapshot.ts';
 import { decodeMatchWire, startTownMatch } from './match-browser.ts';
 
+/**
+ * From the network's return to being in the round again. Software rendering measured 4.5 to 6.1 s, and up to 8.7 s on a
+ * slower machine before the match outlived the outage, which adds the drawing of its town.
+ */
+const RETURN_LIMIT_MS = 12_000;
+/** A round pauses for up to 7.8 s after a player's return, so play that goes on can stand still for a while. */
+const PLAY_LIMIT_MS = 20_000;
+
 test('two survivors replace a silently unreachable host and fence its return', ({ browser }) =>
     restoreHost(browser, false));
 
 test('a player rejoins the same round after a total outage retires its clock', ({ browser }) =>
     restoreHost(browser, true));
+
+async function readTick(page: Page): Promise<number> {
+    return Number(await page.locator('#online-game').getAttribute('data-tick'));
+}
 
 async function restoreHost(browser: Browser, fullOutage: boolean): Promise<void> {
     test.setTimeout(90000);
@@ -121,10 +133,21 @@ async function restoreHost(browser: Browser, fullOutage: boolean): Promise<void>
         expect(deadlines).toHaveLength(1);
         expect(deadlines[0]).toBeGreaterThanOrEqual(partitionedAt + 10_000);
         if (fullOutage) await expect.poll(() => closes, { timeout: 40_000 }).toBeGreaterThan(0);
+        const ticksAtReturn = await Promise.all([bob, carol].map(readTick));
+        const returnedAt = Date.now();
         offline = false;
         await expect(alice.locator('#online-game')).toHaveAttribute('data-director', 'false', { timeout: 15000 });
         await expect(alice.locator('#online-game')).toHaveAttribute('data-seat', fullOutage ? /^(active|observer)$/ : 'active');
         await expect(alice.locator('#online-game')).toHaveAttribute('data-match-id', matchId!);
+        if (fullOutage) {
+            // Her match outlives the lost connection, so it names the new host before it hears one.
+            await expect(alice.locator('#round-results')).toBeHidden({ timeout: RETURN_LIMIT_MS });
+            expect(Date.now() - returnedAt).toBeLessThan(RETURN_LIMIT_MS);
+        }
+        // The survivors' round goes on: a returned player who hears no host would hold up every checkpoint.
+        for (const [index, survivor] of [bob, carol].entries()) {
+            await expect.poll(() => readTick(survivor), { timeout: PLAY_LIMIT_MS }).toBeGreaterThan(ticksAtReturn[index] + 200);
+        }
         for (const page of pages) {
             await expect(page.locator('#round-results')).toBeHidden();
             const observer = await page.locator('#online-game').getAttribute('data-seat') === 'observer';
@@ -140,7 +163,9 @@ async function restoreHost(browser: Browser, fullOutage: boolean): Promise<void>
             .toBeGreaterThan(before + 1);
         await bob.keyboard.up('KeyD');
         const tick = await alice.locator('#online-game').getAttribute('data-tick');
-        await expect.poll(() => alice.locator('#online-game').getAttribute('data-tick')).not.toBe(tick);
+        await expect.poll(() => alice.locator('#online-game').getAttribute('data-tick'), { timeout: PLAY_LIMIT_MS }).not.toBe(
+            tick
+        );
         if (fullOutage) {
             expect(connections).toBeGreaterThan(1);
             if (await alice.locator('#online-game').getAttribute('data-seat') === 'observer') return;

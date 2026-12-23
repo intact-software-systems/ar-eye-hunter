@@ -457,7 +457,11 @@ sends of those two bullets each state one, so they take the ordered inbound path
 - **A lost count.** A `count` or `countAhead` whose commit rolls back and whose re-read finds no row answers
   `conflict` and is not retried: that recipient is missing from the tally, and the receipt can end `timed-out` without
   it. It is a stated limit (the maintainer's ruling "Lost count"), and the WS server counts every one in its memory,
-  observer or not (its README's "Receipt losses"). No run or test outside a forced conflict has produced one.
+  observer or not (its README's "Receipt losses"). No run or test outside a forced conflict has produced one. A count
+  that fails outright rejects to its caller and is counted beside it, as `failedCounts` (D1214).
+- **A failed `open`** leaves an admitted message with no head, and the WS server counts it as `failedOpens` (D1214). A
+  copy the sender sends again opens the head when it can ("A re-sent copy" below names when it cannot); otherwise the
+  receipt is lost. An instance lost between the admission and the `open` counts nothing.
 - **A server publication with no retry window** (`maxAttempts` 0) whose dequeue did not open its head is never opened
   by a window: its ACKs are counted ahead and never read, and its row reads `receipt-exhausted`. The dequeue's own
   retry usually opens it. The same holds from the window on which the row exhausts, since only a window that still
