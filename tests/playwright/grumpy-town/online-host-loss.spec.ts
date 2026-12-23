@@ -10,6 +10,8 @@ import { decodeMatchWire, startTownMatch } from './match-browser.ts';
  * slower machine before the match outlived the outage, which adds the drawing of its town.
  */
 const RETURN_LIMIT_MS = 12_000;
+/** A round pauses for up to 7.8 s after a player's return, so play that goes on can stand still for a while. */
+const PLAY_LIMIT_MS = 20_000;
 
 test('two survivors replace a silently unreachable host and fence its return', ({ browser }) =>
     restoreHost(browser, false));
@@ -144,7 +146,7 @@ async function restoreHost(browser: Browser, fullOutage: boolean): Promise<void>
         }
         // The survivors' round goes on: a returned player who hears no host would hold up every checkpoint.
         for (const [index, survivor] of [bob, carol].entries()) {
-            await expect.poll(() => readTick(survivor), { timeout: 20000 }).toBeGreaterThan(ticksAtReturn[index] + 200);
+            await expect.poll(() => readTick(survivor), { timeout: PLAY_LIMIT_MS }).toBeGreaterThan(ticksAtReturn[index] + 200);
         }
         for (const page of pages) {
             await expect(page.locator('#round-results')).toBeHidden();
@@ -161,7 +163,9 @@ async function restoreHost(browser: Browser, fullOutage: boolean): Promise<void>
             .toBeGreaterThan(before + 1);
         await bob.keyboard.up('KeyD');
         const tick = await alice.locator('#online-game').getAttribute('data-tick');
-        await expect.poll(() => alice.locator('#online-game').getAttribute('data-tick')).not.toBe(tick);
+        await expect.poll(() => alice.locator('#online-game').getAttribute('data-tick'), { timeout: PLAY_LIMIT_MS }).not.toBe(
+            tick
+        );
         if (fullOutage) {
             expect(connections).toBeGreaterThan(1);
             if (await alice.locator('#online-game').getAttribute('data-seat') === 'observer') return;
