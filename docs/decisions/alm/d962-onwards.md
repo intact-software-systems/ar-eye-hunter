@@ -7178,9 +7178,9 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Question: the server refuses the heartbeat of one room, for example an archived one. The page
   stored none of its other rooms' renewals and repeated the round at the retry pace. In a real
   browser against a real server, a healthy, selected room left the page's own view about 59 s after
-  the archive: for 0.1 s and 2.1 s with the settings of Dropworks and Grumpy Town, and 12.7 s with the
-  default setting, one run each. The server and the other members kept the page in that room. What
-  should the page do?
+  the archive: for up to 0.1 s with Dropworks' setting, 0.2 to 2.1 s with Grumpy Town's and 12.5 to
+  12.8 s with the default one, three runs each. The server and the other members kept the page in that
+  room. What should the page do?
 - Decided by the coordinating session under delegation, 2026-12-23, not by the maintainer: each room's
   heartbeat answer is taken by itself. Renewals that succeed are stored even when another room is
   refused, and a refused room never counts as "all failed". There is no server change. Two points are
