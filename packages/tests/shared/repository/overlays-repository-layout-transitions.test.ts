@@ -181,13 +181,15 @@ describe('overlay repository layout transitions', () => {
         expect(readTransitions()?.map((transition) => transition.replaced.overlayVersion)).toEqual([3, 2]);
     });
 
-    it('drops a transition stamped after now', () => {
+    // The clock is the earliest the server's time can be, and a wider sample moves that back while true time runs on.
+    it('keeps the older transition when the clock reads back, and dates the new one no earlier than it', () => {
         promoteAt([1, 2], 20_000);
-        nowEpochMs = 10_000;
+        nowEpochMs = 19_700;
         setAcceptedOverlayById(OVERLAY_ID, overlay({ version: 3 }));
 
         expect(readTransitions()).toEqual([
-            { replaced: overlay({ version: 2 }), replacedBy: toOverlayLayoutIdentity(overlay({ version: 3 })), replacedAtEpochMs: 10_000 }
+            { replaced: overlay({ version: 2 }), replacedBy: toOverlayLayoutIdentity(overlay({ version: 3 })), replacedAtEpochMs: 20_000 },
+            { replaced: overlay({ version: 1 }), replacedBy: toOverlayLayoutIdentity(overlay({ version: 2 })), replacedAtEpochMs: 20_000 }
         ]);
     });
 

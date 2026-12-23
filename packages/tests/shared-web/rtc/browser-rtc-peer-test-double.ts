@@ -4,6 +4,7 @@ import { QRtcDataChannel, type RtcDataChannelHealth } from '@shared/webrtc/qrtc-
 import { QRtcMediaChannel } from '@shared/webrtc/qrtc-media-channel.ts';
 import { QRtcPeerConnection } from '@shared/webrtc/qrtc-peer-connection.ts';
 import { DeterministicRtcOfferIds } from '../../shared/webrtc/deterministic-rtc-offer-ids.ts';
+import { createAgreeingRtcSendClocks } from '../../shared/webrtc/rtc-send-clocks-fixture.ts';
 
 export interface BrowserRtcPeerTestInput {
     readonly peerId: string;
@@ -26,13 +27,23 @@ export function createBrowserRtcPeerTestDouble(input: BrowserRtcPeerTestInput): 
         [
             laneId,
             Object.assign(
-                new QRtcDataChannel(connection, { faultPort: createPassThroughTransportFaultPort(), peerId: input.peerId, dataChannelName: laneId }),
+                new QRtcDataChannel(connection, {
+                    faultPort: createPassThroughTransportFaultPort(),
+                    clocks: createAgreeingRtcSendClocks(),
+                    peerId: input.peerId,
+                    dataChannelName: laneId
+                }),
                 overrides
             )
         ] as const
     ));
     const channel = channels.get('reliable') ?? channels.values().next().value ??
-        new QRtcDataChannel(connection, { faultPort: createPassThroughTransportFaultPort(), peerId: input.peerId, dataChannelName: 'reliable' });
+        new QRtcDataChannel(connection, {
+            faultPort: createPassThroughTransportFaultPort(),
+            clocks: createAgreeingRtcSendClocks(),
+            peerId: input.peerId,
+            dataChannelName: 'reliable'
+        });
     return { peerId: input.peerId, connection, channel, channels, media: new QRtcMediaChannel(connection, { peerId: input.peerId }) };
 }
 

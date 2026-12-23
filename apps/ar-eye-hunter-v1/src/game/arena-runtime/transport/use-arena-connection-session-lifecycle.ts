@@ -181,7 +181,7 @@ async function enterArenaAgain(input: ArenaConnectionSessionLifecycleInput): Pro
     }
     const failure = start.kind === 'started' ? start.entry.failure : null;
     if (failure && !isEntryRefused(failure)) {
-        throw new Error(failure.message);
+        throw new Error(failure.message, { cause: failure.cause });
     }
     // Room entry names an account only for an arena that was entered, not for an invitation.
     const entered = start.kind === 'started' && start.entry.principalId !== null;

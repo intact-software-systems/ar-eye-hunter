@@ -926,6 +926,10 @@ paths:
     post:
       tags: [Client State]
       summary: Heartbeat an authenticated client session
+      description: >
+        An unknown client is refused `400` `client-mutation-rejected`
+        ("Client principal not found"), and a session with no stored row `400`
+        `client-mutation-rejected` ("Client session not found").
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -953,11 +957,11 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ClientSnapshot'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
         '401':
           $ref: '#/components/responses/ApiMutationFailure'
         '403':
-          $ref: '#/components/responses/ApiMutationFailure'
-        '404':
           $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{principalId}/instances/{clientInstanceId}/sessions/{sessionId}/disconnect/requests/{requestId}:
     post:
@@ -5522,7 +5526,7 @@ components:
         x-request-id:
           $ref: '#/components/headers/XRequestId'
         Retry-After:
-          description: Seconds to wait before retrying the rate-limited request.
+          description: Whole seconds, at least 1, to wait before retrying the rate-limited request.
           schema:
             type: integer
       content:
@@ -5589,7 +5593,7 @@ components:
         x-request-id:
           $ref: '#/components/headers/XRequestId'
         Retry-After:
-          description: Seconds to wait before retrying the rate-limited request.
+          description: Whole seconds, at least 1, to wait before retrying the rate-limited request.
           schema:
             type: integer
       content:

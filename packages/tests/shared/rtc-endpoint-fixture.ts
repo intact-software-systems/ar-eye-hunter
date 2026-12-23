@@ -47,6 +47,7 @@ import { NO_RTC_TOPIC_SUBSCRIPTIONS } from './multicast/rtc-topic-subscription-r
 import { ROOM_PUBLICATION_CRYPTO, ROOM_PUBLICATION_KEY } from './signature/publication-crypto-fixtures.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from './ungated-test-peer-admission.ts';
 import { DeterministicRtcOfferIds } from './webrtc/deterministic-rtc-offer-ids.ts';
+import { createAgreeingRtcSendClocks } from './webrtc/rtc-send-clocks-fixture.ts';
 
 export const room: GroupRef = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 
@@ -98,6 +99,7 @@ export class RtcEndpointFixture {
             createOfferId: new DeterministicRtcOfferIds().createOfferId,
             nowEpochMs: () => Date.now(),
             timers: createDefaultTimers(),
+            readServerExpiryEpochMs: () => Date.now(),
             writeRetainedSignalsDueNow: async () => [],
             peerAdmission: UNGATED_TEST_PEER_ADMISSION
         });
@@ -281,6 +283,11 @@ function createPeer(sessionId: string, peerId: string): WebRtcConnectionService.
         isPolite: false,
         connectionGeneration: 1
     }, new DeterministicRtcOfferIds());
-    const channel = new QRtcDataChannel(connection, { faultPort: createPassThroughTransportFaultPort(), peerId, dataChannelName: 'test' });
+    const channel = new QRtcDataChannel(connection, {
+        faultPort: createPassThroughTransportFaultPort(),
+        clocks: createAgreeingRtcSendClocks(),
+        peerId,
+        dataChannelName: 'test'
+    });
     return { peerId, connection, channel, channels: new Map([['reliable', channel]]), media: new QRtcMediaChannel(connection, { peerId }) };
 }

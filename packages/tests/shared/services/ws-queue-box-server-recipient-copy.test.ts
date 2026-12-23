@@ -179,7 +179,7 @@ describe('a handed-over sequenced room send its origin signed (#1005)', () => {
                     recordingSeqs: [2],
                     carrierSeqs: [1],
                     carrierOriginRecords: {},
-                    carrierPriorWalk: { sends: [{ seq: 1, servable: true, confirmed: false }], capped: false }
+                    carrierPriorSeq: 1
                 })
             };
             const restamped: ALMessage = { ...handedOver, ordering: { ...handedOver.ordering!, carrierPriorSeq: 0 } };

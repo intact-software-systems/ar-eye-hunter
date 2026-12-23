@@ -132,6 +132,28 @@ describe('room entry through the browser facade and HTTP workflow', () => {
         }
     });
 
+    it('retries a rate limited join after the wait the server states, spread over a second, and not sooner', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        let connected = createRoomSnapshot('selected', ['session-1']);
+        const admissionsAtMs: number[] = [];
+        respond((request) => {
+            if (isAdmission(request)) {
+                admissionsAtMs.push(performance.now());
+                if (admissionsAtMs.length === 1) {
+                    return new Response('too many', { status: 429, headers: { 'Retry-After': '1' } });
+                }
+            }
+            connected = applyPresenceRequest(connected, request);
+            return createJsonResponse(connected);
+        });
+
+        await createRallarFacade().rooms.join('selected', { scope, maxAttempts: 2 });
+
+        const waitedMs = admissionsAtMs[1] - admissionsAtMs[0];
+        expect(waitedMs).toBeGreaterThanOrEqual(995);
+        expect(waitedMs).toBeLessThan(2_500);
+    });
+
     it('retains admitted membership when presence fails and preserves the previous current room', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         const previous = createRoomSnapshot('previous', ['session-1']);

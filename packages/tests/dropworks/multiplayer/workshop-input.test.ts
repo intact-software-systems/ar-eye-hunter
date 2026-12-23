@@ -12,6 +12,12 @@ import { WorkshopInput } from '../../../../apps/dropworks/src/multiplayer/worksh
 const ink: DrawingInk = { style: 'chalk', packed: [100, 200] };
 const taken: WorkshopInput.Outcome = Either.ofRight(null);
 
+/** A seat whose finished strokes are only handed on. */
+const keptNowhere: Pick<WorkshopInput.Dependencies, 'keep' | 'getKeptStrokeIds'> = {
+    keep: (strokeId, { style, packed }) => ({ kind: 'finish', attempt: 1, strokeId, style, packed }),
+    getKeptStrokeIds: () => []
+};
+
 /** An input whose reservations are taken at once and whose finishes wait for `finished`; it records both. */
 function createRecordingInput(events: string[], finished: Promise<void>): WorkshopInput {
     return new WorkshopInput({
@@ -19,8 +25,9 @@ function createRecordingInput(events: string[], finished: Promise<void>): Worksh
             events.push('reserve ' + strokeId);
             return taken;
         },
-        settle: async (strokeId, settled) => {
-            events.push('finish ' + strokeId + ' ' + settled?.style);
+        ...keptNowhere,
+        settle: async (strokeId, kept) => {
+            events.push('finish ' + strokeId + ' ' + (kept?.kind === 'finish' ? kept.style : 'nothing'));
             await finished;
             return taken;
         },
@@ -67,6 +74,7 @@ describe('Dropworks workshop input', () => {
         const problems: string[] = [];
         const input = new WorkshopInput({
             reserve: async () => Either.ofLeft('Board full or reservation unavailable'),
+            ...keptNowhere,
             settle: async () => taken,
             changed: () => {},
             problem: (message, strokeId) => problems.push(strokeId === undefined ? message : strokeId + ': ' + message)
@@ -87,6 +95,7 @@ describe('Dropworks workshop input', () => {
                 events.push('reserve');
                 return taken;
             },
+            ...keptNowhere,
             settle: async () => taken,
             changed: () => {},
             problem: (message) => {

@@ -58,6 +58,7 @@ import { KEYLESS_PUBLICATION_VERIFIER } from './rtc-publication-proof-verifier-f
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from './rtc-topic-subscription-reader-fixtures.ts';
 
 import { toTestALAckPayload } from '../../al-control-test-payloads.ts';
+import { createAgreeingRtcSendClocks } from '../webrtc/rtc-send-clocks-fixture.ts';
 
 interface RtcTransportManagerOptions {
     readonly qosProvider?: ALQosInputProvider;
@@ -592,7 +593,7 @@ function createChannel(
         peer.reset();
     });
     peer.connect();
-    const channel = new QRtcDataChannel(peer, { faultPort, peerId, dataChannelName: 'alm', flowControl });
+    const channel = new QRtcDataChannel(peer, { faultPort, clocks: createAgreeingRtcSendClocks(), peerId, dataChannelName: 'alm', flowControl });
     onTestFinished(() => channel.reset());
     channel.connect(true);
     return channel;

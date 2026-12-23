@@ -4278,7 +4278,7 @@ The question on the post-admission ends and its options, word for word as put to
 ### D1106
 
 - Date: 2026-12-11; changed 2026-12-12, 2026-12-15 and 2026-12-16
-- Status: In force
+- Status: In force; amended by D1173, D1174
 - Question: At the WS server's `every-track` observer an ordered track could stop for good. The
   release let a held copy go only when the delivered position equalled the copy's stated
   predecessor exactly, so a copy whose predecessor the position had already passed waited forever.
@@ -4841,6 +4841,133 @@ The question and its options, word for word as put to the maintainer:
 >   3. "(c) Leave it"
 > - Answer: "(a) One transaction (Recommended)".
 
+### D1159
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1106 (its 2026-12-16 ruling ordered the design of the first fault), D1129 (no
+  production browser opens a hop-ordered WebSocket track).
+- Question: two faults of a hop-ordered track at the WS server, both printed on the limits page
+  under "Delivery and repeats" as stated and not ruled: a track that has delivered waits
+  without bound behind a WS send that never arrives while the origin keeps sending unreceipted; and
+  an older send the origin still awaits is passed and lost once the 32 sends just below the next
+  one all ended or were replaced. Nobody is told of either. What should happen to them? Put to the
+  maintainer on a question card by the orchestrating session.
+- Options, word for word, in the order shown:
+  - "Design and size both (Recommended)": "A session reproduces both on today's main, writes the
+    design you ordered for (a) and one for (b), and measures trial fixes. I then ask you to fix or
+    accept, with figures. The criterion waits."
+  - "Fix both before 1.0": "Decided now without knowing the cost. The design still comes to you
+    before any code, as you ruled for (a)."
+  - "State both as limits": "The limits page already describes them. This would replace your
+    2026-12-16 ruling for (a). Ordered messages over WebSocket could then stop or be lost silently
+    in 1.0."
+- Decision: the maintainer, 2026-12-22, relayed by the orchestrating session: "Design and size both
+  (Recommended)". No product code before the maintainer answers the design. The answer approves no
+  database write.
+- Reason, as the chosen option gives it: the option's own text above.
+- Answered by D1173 (the first fault) and D1174 (the second), on the design's measurements.
+- Code and tests: `ws-queue-box-server-hop-order-loss.test.ts` and, on PostgreSQL,
+  `ws-hop-order-loss.test.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the orchestrating session,
+  relayed by it; #1243.
+
+### D1173
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: answers D1159's first fault; amends D1106 (its 2026-12-16 order to design the bound); D1129 (its condition for reopening this work); D1147 (the AppInbox cost
+  quoted).
+- Question: "One lost message can silently stop an ordered WebSocket stream. What should ALM 1.0 do about it? If a message never reaches the server, the server holds everything sent after it on that stream, for as long as the sender keeps sending. Each held message is lost when its own lifetime ends (30 s by default), and nobody is told. Reproduced in memory and on PostgreSQL. In one run 145 messages were sent over 85 seconds and the receiver got 2. No app sends such a stream today, but it is a documented 1.0 option. Another kind of ordering, edge order, doesn't have this problem. Both outside-AppInbox options depart from "AppInbox is mandatory for every incoming database mutation"."
+- Correction, told to the orchestrating session after the answer: "nobody is told" and "for as long as the sender keeps
+  sending" hold only without a receipt. With a `receiver` receipt the sender is told about 8 s after the lost send and
+  the stream moves at its next send; held messages can still expire first, and the receiving app is not told.
+- Options, word for word, in the order shown:
+  - "Keep the limit for 1.0 (Recommended)": "No fix now. The guide warns beside the option and points to edge order. The
+    fix is built when an app first uses such a stream, the condition you set in D1129. Until then, using it can lose
+    messages untold."
+  - "Give up and tell the app": "After 7 to 10.5 s the server moves on and the receiver is told. 14 files, a new field,
+    two releases; late messages are refused. This writes outside AppInbox: in the stores alm-inbound-admission (position,
+    progress, each held message, one work row each) and alm-outbound-admission (the new field)."
+  - "Give up and tell, via AppInbox": "Same for the app, but the server's step runs as an AppInbox command. Not built or
+    measured for this write; a similar one took 17 database round trips instead of 7 and about 9 ms more. Needs a change
+    to how that store writes first."
+  - "Give up without telling": "4 files, one release. Messages are skipped and nobody is told. This writes outside
+    AppInbox, to alm-inbound-admission only, same rows as above."
+- Decision: the maintainer, 2026-12-22, relayed by the orchestrating session: "Keep the limit for 1.0 (Recommended)". No
+  server write is approved.
+- Reason, as the chosen option gives it: the option's own text above.
+- For whoever builds the bound, what trial fixes outside the branch showed:
+  - The fix lets the last `renew-gap` timer, which today only ends a hold on a track that delivered nothing, end a gap
+    above the position too (4 files, 10 lines added). The track moves on at its lowest live held copy. Held copies went
+    out 8.7 s after the gap with 14 held (0.5 s for all), 9.6 s with 60 (2.2 s), 22.9 s with 250 (9.1 s), on PostgreSQL;
+    the last two only with the 2-a-second rate limit lifted. An ordinary message costs no statement more.
+  - One timer covers a whole missing range, which can hold several gaps: 3 to 6 missing behind 7, then only 5 arrives.
+    The timer must run again until its range is settled, or the track stays stuck. The trial ran it again at once after
+    every answer that ended nothing; a lasting refusal would loop, so a build keeps a delay for those.
+  - A gap a best-effort message revealed has no timer, and later at-least-once messages do not start one: 2 of 31 were
+    delivered. The trial does not bound that.
+  - Late messages are the price: one that arrives after the bound, within its lifetime, is refused where today it is
+    delivered.
+  - Telling the app needs a new optional field on the first copy after the gap (10 more files). Older decoders refuse an
+    unknown field, so readers ship one release before a writer (D1140), and the server must refuse the field on a
+    browser's own frame.
+  - The write, which needs its own answer first: in `alm-inbound-admission`, in that store's transaction, the track's
+    `ordering` and `delivered` rows, the `buffered` row and one `release-buffered` work row for each released copy, and a
+    longer expiry on the `renew-gap` row; for telling, the field on the forwarded message's row in
+    `alm-outbound-admission`.
+  - The path of the write: a WebSocket message that reveals a gap arms the timer; the timer's work row, claimed by the
+    inbound worker, writes in `PSqlAdmissionWorkBackend.write`. First guard: the written row whose key sorts first, at
+    the revision read. When every held copy has expired, only the `ordering` and `delivered` rows are written. The
+    telling field is written in a later transaction.
+  - Through AppInbox, two writes would still be outside it: the longer expiry on the `renew-gap` row, and the field on
+    the forwarded message's row. The option as asked did not say so.
+  - Ten existing tests pin today's rule, and telling changes two more. D1174's test of a send that arrives late must then
+    expect a told skip, since the server gives that send up before it arrives.
+  - Telling stays silent when the first copy after the gap is not addressed to a recipient or every held copy has
+    expired, and can name a message that was not meant for the recipient.
+  - Turned down: moving the bound to the origin, with no server write (it freed only a track whose origin keeps
+    sending); telling by naming the missing message as the predecessor (about 7 s later, and once it named a message
+    never sent to that recipient); passing an old gap on a later arrival (needs a new stored field, and does not help
+    when the origin stops).
+  - The full design is `plans/active/alm-ws-ordered-hold-bound.md` at `a150999b` in #1243, with the measurements of R10
+    and R18; red tests for a stopped origin and for two gaps in one range are at `fe781882`.
+- Code and tests: "holds the copies behind it while the origin keeps sending" in
+  `ws-queue-box-server-hop-order-loss.test.ts` and `ws-hop-order-loss.test.ts` (PostgreSQL) pins the limit; the guide
+  and the API reference warn beside the option.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the orchestrating session, relayed by it; #1243.
+
+### D1174
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: answers D1159's second fault; amends D1129 (reopens its paused sender work for this fix only) and
+  D1106 (the limit of 32 lower sends its text describes is gone). The refusal after a reconnect (`membership-fenced`) is
+  a separate fault with its own work.
+- Question, asked twice the same day; the second is in force. The first: "An older message can be lost behind newer values on an ordered WebSocket stream. Should that be fixed? If more than 32 newer values that replace each other are sent after a message that is still waiting, for example while the connection is down for 17 seconds, the older message can be lost when the newest goes out first. That happened in 2 of 48 runs with a random reconnect moment, and nobody is told. Reproduced in memory and on PostgreSQL. No app sends such a stream today."
+- Options of the first: "Fix it in the browser (Recommended)": "The browser looks past 32 to the first message still
+  waiting. 2 files, less code than today, no server write and no change to messages. With 60 values waiting, one send
+  took 9.6 ms instead of 24.5 ms in a test database. It changes sender code that D1129 paused work on." "Keep the limit":
+  "No code. The guide tells apps to put replaceable values on a stream of their own." Answer: "Fix it in the browser
+  (Recommended)".
+- The first question had two facts wrong, found when the fix ran in a real browser: its outage example is mostly not
+  fixed, and the receiving app is told. After the second question the unordered loss was seen in one more run.
+- The second question: "You chose to fix the lost older message on an ordered WebSocket stream in the browser. Two facts I gave you were wrong. Do you still want the fix? What holds: when a message is lost on the way, the fix works in real Chrome. All 35 messages arrived in order in 4 of 4 runs. Without it, only the first and last arrived. Wrong 1: my example, a connection down for 17 seconds, is mostly not fixed. After a real 18-second outage the browser sends the waiting messages before the server has let the player back into the room, so the server refuses them. The older message arrived in 1 of 6 runs with the fix. This also hit messages with no ordering at all (1 run). It is a separate fault, and I will have it investigated whatever you choose here. Wrong 2: I said nobody is told. The receiver's app is in fact told that messages were given up. Only the sender is not."
+- Options of the second, in the order shown: "Keep the fix (Recommended)": "2 files, 57 fewer lines than today, no server
+  write. It heals loss on the way, and outages once the player is back in the room (1 run each: with the fix the older
+  message arrived, without it was lost)." "Drop it, state the limit": "No code. The guide tells apps to put values that
+  replace each other on a stream of their own. No app sends such a stream today."
+- Decision: the maintainer, 2026-12-22, relayed by the orchestrating session: "Keep the fix (Recommended)". The origin's
+  walk to the send the server may still await has no limit of its own; a send of a key already read superseded costs its
+  sent row alone.
+- Reason, as the chosen option gives it: the option's own text above.
+- What stays: values replaced before they were sent leave their sequences behind, so the receiving app is told `gave-up`
+  for them and the newest value waited about 7 s at a real browser receiver, on `main` too.
+- Code and tests: `readHighestAwaitedSeq` in `al-outbound-admission-reads.ts`, `isALOutboundCarrierSendAwaited`;
+  `al-outbound-ws-leg-origin-record.test.ts`, `ws-queue-box-server-hop-order-loss.test.ts` and, on PostgreSQL,
+  `ws-hop-order-loss.test.ts`.
+- Source: the maintainer's two answers of 2026-12-22 to question cards of the orchestrating session, relayed by it; #1243.
+
 ### D1112
 
 - Date: 2026-12-18
@@ -5268,6 +5395,50 @@ The question and its options, word for word as put to the maintainer:
 The questions were drafted with a plain explanation, the options and their costs as recorded in #1205's plan entry
 `plans/active/alm-tab-signal-upgrade.md`. The maintainer was shown a shortened plain version of each explanation; the
 option texts were the drafted options with their costs. The shortened wording shown is not recorded here.
+
+### D1166
+
+- Date: 2026-12-22
+- Status: In force
+- Question: an RTC message's deadline is made on the server's clock and was compared with the
+  device's own clock in the RTC data channel, so a page whose clock runs fast by a message's
+  lifetime sent nothing over RTC and forwarded nothing for others. When should this be fixed?
+- Options: "Own PR now (Recommended)": "Failing test first, then the check uses the server's clock,
+  relays included. It also covers the fallback mode and searches for other deadlines checked on the
+  device's clock. Counted as open for ALM 1.0 until merged."; "State it as a limit": "The limits
+  page says device clocks must not run fast by more than a message's lifetime. No code; players with
+  a wrong clock stay silent in games."; "Not now": "Recorded in the backlog, not required for 1.0."
+- Decision: "Own PR now (Recommended)".
+- Reason, as the question or the chosen option gives it: the option's own text above.
+- As built, a data channel is given two clocks and has no default for either. A send's deadline is
+  judged by the latest time it can be on the server, the platform's rule for expiry, unchanged: for
+  a new send, for one that waits in the channel's queue, and again before it leaves that queue. A
+  wait's `maxAgeMs` is not a deadline but elapsed time, and stays on the device's clock.
+- As built, without a calibrated server time a send that has a deadline is refused as `closed`,
+  never as `expired`, and one that waits is ended the same way when it is next judged; a send
+  without a deadline is not affected. In a browser the loss of the server time ends the connection.
+- As built, a device clock that jumps while a message waits changes nothing about its deadline. It
+  can still end or prolong a wait that `maxAgeMs` limits.
+- Also corrected here, the same mixing of clocks: a replaced room layout is dated by the server's
+  clock, which its overlap was already judged by (in Chromium, a device 20 s off lost the overlap
+  whole, and one 3 s ahead lost its first 3 s); and `messages.readUsage()` reads the session's memory bound at the server's time (on a
+  fast device the read released admissions that were still held). A replaced layout is dated no
+  earlier than the one recorded before it, since the earliest server time can step back with a less
+  precise sample; the older layout so keeps its open overlap.
+- Not corrected here: a player whose device is ahead by more than what is left of the presence lease
+  (120 s by default) can still go silent in a game match, because the match judges the lease by the
+  device's clock. That gets its own pull request. The other comparisons the search found, in the
+  games and on the server, are listed in the pull request.
+- Unchanged: the page's cached room snapshots live 60 s of elapsed device time, so a device clock
+  that jumps ahead by more than 60 s expires them at once.
+- Code and tests: `packages/shared/webrtc/qrtc-data-channel.ts` (`QRtcDataChannel.Clocks`),
+  `packages/shared/webrtc/rtc-data-channel-send-queue.ts`,
+  `packages/shared-web/browser/connection/initialise-browser-middleware.ts`;
+  `packages/tests/shared/webrtc/rtc-send-deadline-clock.test.ts`,
+  `tests/playwright/rallar-black-box/full-stack-device-clock-skew.spec.ts`
+  (`npm run test:rallar:full-stack:memory`).
+- Source: the maintainer in person, 2026-12-22, by a question card of the coordinating session,
+  relayed by it; #1249.
 
 ### D1117
 
@@ -6696,7 +6867,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1129
 
 - Date: 2026-12-20
-- Status: In force; amended by D1130, D1131
+- Status: In force; amended by D1130, D1131, D1174
 - Other entries: amends D1120 (O5, and the merge-order and `buffered-track-drains` rulings, which
   name #1214 as the change that removes the outage loss).
 - Question: three draft pull requests change how a browser page sends a hop-ordered track (one
@@ -7182,6 +7353,72 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; #1225.
 
+### D1163
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: none. Dropworks has no index of its own; the id was assigned by the coordinating
+  session.
+- Question: what should happen to a drawing a Dropworks guest finished before the host granted its
+  place on the board, when the guest then loses its host? As the coordinating session put the
+  finding: the host answers a guest's hello in the same serial queue as its checkpoint saves; after
+  6.5 s of silence the guest pauses, and a stroke whose reservation is not granted yet is dropped.
+  The card's own wording of the question was not passed on.
+- Options, word for word, in the order shown:
+  - "Keep and resend it (Recommended)": "Own PR, failing test first: a finished drawing is kept from
+    the moment the player lifts the pen, and sent after reconnecting. Changes that existing test, and
+    storage must hold up to 16 waiting drawings instead of one. The host also answers guests while it
+    saves."
+  - "Only answer during saves": "Smaller: the host no longer looks silent while saving, so this case
+    stops. A real disconnect at that moment still loses the drawing."
+  - "Lose it, but tell the player": "Keeps today's rule, with a clear message that the drawing was
+    not saved."
+  - "Not now": "Backlog. The gate keeps failing at random on this test, about 1 run in 8."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Keep and resend it
+  (Recommended)". Worded by the implementing session, not said by the maintainer: a command queue
+  still ends with its connection, so nothing stamped with an earlier join enters a later one; what
+  is sent after a reconnect is the kept drawing, under the new join. A drawing is refused only
+  when the board has no place for it: the player is told and it is not sent again. After any other
+  failure it stays kept, no later drawing or Undo of its player overtakes it, and the player's Ready
+  waits for it. A drawing still under the pen is not kept. While the host saves, it answers a joined
+  guest only from the round it last published.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `apps/dropworks/src/multiplayer/`;
+  `packages/tests/dropworks/multiplayer/workshop-kept-strokes.test.ts`, and
+  `workshop-kept-order.test.ts` and `workshop-host-answers.test.ts` beside it. The test it changes,
+  "admits up to sixteen local gestures and sends none of the queued ones after a disconnect", came
+  from #1103, whose JavaScript form gave its reason: "no queued reservation, finish or release may
+  enter a later connection".
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it.
+
+### D1168
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1163 (the lost drawing whose test runs showed the slow saves).
+- Question, as the coordinating session relayed it: "How should Dropworks send its own small control
+  messages (a guest's regular "I'm here", a player's commands, the host's round state)?", with the
+  figures below.
+- Options, word for word, in the order shown:
+  - "All without confirmation (Recommended)": "About 3 lines in Dropworks plus tests. A lost message
+    shows as a delay of up to about 1.5 seconds instead of being retried by the platform."
+  - "Only "I'm here"": "Commands and round state stay confirmed. Little gain."
+  - "Change nothing": "Saves stay slow, and the gate keeps failing now and then on this test."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "All without
+  confirmation (Recommended)". Worded by the implementing session, not said by the maintainer: a
+  guest's hello goes to the host alone, the one seat that answers it. Added by the implementing
+  session on the coordinating session's request, not ruled: a save, a read-back, or a reconnect's
+  reads that the room has not answered after 15 s have failed, so nothing waits behind them for good.
+- Figures: four players draw one shape each, 4 cores, in-memory API, 3 runs and 24 saves per option.
+  Today: median save 0.52 s, slowest 1.29 s, boards agree after 4.8 to 7.1 s. Only the hello: 0.45 s,
+  1.01 s, 5.1 to 6.2 s. All: 0.13 s, 0.37 s, 2.8 to 2.9 s. The API's one thread was full in the first
+  case: about 8 durable, receipted messages a second at over 100 SQL statements each.
+- Code and tests: `apps/dropworks/src/multiplayer/workshop-transport.ts`, `guest/workshop-guest.ts`;
+  `packages/tests/dropworks/multiplayer/workshop-lost-messages.test.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it.
+
 ### D1135
 
 - Date: 2026-12-21
@@ -7509,8 +7746,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 
 - Date: 2026-12-22
 - Status: In force
-- Other entries: D1141 (the logged-out socket's fix; id to verify at merge, its entry is on #1234's
-  branch), D1142 (#1236), D1136 (part (a)), D1132 (#1229's slice).
+- Other entries: D1141 (the logged-out socket's fix, #1234, merged 2026-12-23), D1142 (#1236), D1136 (part (a)), D1132 (#1229's slice).
 - Question: as the coordinating session put it on a question card: "Should four findings from today
   count toward ALM 1.0's exit? The criteria's words do not settle it: criterion 2 says "No silent
   loss or duplication is known" in the 1.0 modes, criterion 6 says "The trust contract is written
@@ -7541,6 +7777,25 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: none.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1231.
+
+### D1184
+
+- Date: 2026-12-22
+- Status: In force
+- Question: should HTTP and the live connection decide who may read a shared document by one rule?
+  (A summary, not the card's own words.)
+- Options: not recorded.
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "The live connection
+  gets the same access check as HTTP", in its own pull request. Later the same day the coordinating
+  session decided, under the maintainer's delegation, that a principal document's peer sync frames
+  go to that principal's own sessions, in the same pull request.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `apps/api-v1/src/crdt/create-api-crdt-document-read-authorizer.ts` holds the one
+  read rule, by client id; `install-rallar-crdt-ws-topics.ts` relays the peer frames;
+  `resolve-ws-crdt-principal-target.ts` finds a principal's sockets by session id. The black-box
+  recipe is `api-v1-crdt-live-read-access`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it.
 
 ### D1147
 
@@ -7662,6 +7917,15 @@ option texts were the drafted options with their costs. The shortened wording sh
   section 12 of `plans/active/app-inbox-direct-writes-review.md`: made on a shared 4-CPU container
   and not on the quiet machine D831's ruling named; the first asking offered "Quiet-machine run
   first" and the maintainer did not pick it.
+- Correction of the figures, 2026-12-23 (#1250); the questions above keep the figures they were asked
+  with. The measurement ran with PostgreSQL's JIT on, which api-v1 turns off. Measured again without
+  it, on the same shared container, three repetitions: 2.5 to 4.2 times the latency (as the
+  card said), about 8 to 10 ms more a message locally (about 9) and 56 to 58 ms at 5 ms a round trip
+  (about 56), 25 to 42 % of the saturation rate (26 to 41 %). Round trips, transactions and rows are
+  unchanged, and both variants still keep up at 2, 10 and 50 messages a second. The comparison points
+  the same way, so the implementing session does not ask for a new ruling. At 200 messages a second,
+  where neither keeps up, the AppInbox `end`'s median is the lower and its slowest the higher, as in
+  the first run; the card did not mention that cell.
 - Read, not shown by a run: what a rejected `end` stops on the three server-made-ACK entries. On a
   cluster notice and a socket opening the live copies are sent before the record is written, so the
   rejection loses no copy; on a repair control it stops the rest of that repair's plan. The
@@ -8038,12 +8302,94 @@ Card G, a dead tab's message, asked on its own after the six:
   - "Only state it": "The limits page explains it; each app writes its own recovery."
 - Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "State it, offer the
   part (Recommended)". The entry stands under "Carriers" on the limits page. It names the shared part
-  as the standard way back once #1246 is on `main`.
+  as the standard way back since #1246 merged (`205727a`).
 - Reason, as the chosen option gives it: the option's own text above.
-- Code and tests: none here; the part is `startRejoinAfterSuspension` of #1246 (D1158). The run's
-  scripts are not kept.
+- Code and tests: `startRejoinAfterSuspension` in
+  `packages/shared-web/browser/connection/server-clock/rejoin-after-suspension.ts`, built by #1246
+  (D1158, which lists its tests). The run's scripts are not kept.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
+
+### D1172
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1160, whose cards did not cover this case; D1159 (messages stuck behind a gap),
+  whose work may change the waiting part.
+- Question: as the coordinating session relayed it from its question card: "An ordered WebSocket
+  message sent with a receipt is given up about 8 seconds after sending if every copy is lost. If the
+  connection only recovers after that, the receiver never gets it. Is that acceptable for ALM 1.0?"
+  The card gave the run's figures: missed in 24 of 24 runs; in 19 asked for after the end and not
+  served; in the 12 runs where the sender stopped, the next message had not arrived after 12.5 s; not
+  run: PostgreSQL, a real browser, the fallback.
+- Options, word for word, in the order shown:
+  - "State it as a limit (Recommended)": "The limits page says the sender is told and can send again,
+    and that the receiver gets no notice. No code. Updated if the work on stuck messages changes the
+    waiting part."
+  - "Serve late requests": "The sender keeps the message after reporting it failed. An app that
+    already sent it again could deliver it twice. Not designed or measured."
+  - "Tell the receiver too": "A new notice about the missing message. May overlap with the work on
+    stuck messages. Not designed or measured."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "State it as a limit
+  (Recommended)". The entry stands under "Receipts" on the limits page.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: none. The run is recorded in section 9 of
+  `plans/active/alm-ws-ordered-hold-bound.md` on #1243.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1254.
+
+### D1179
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: answers the leftover of R7 put on "Measure first" the same day (section 1 of
+  `plans/active/alm-v1-production-readiness.md`); D795; D1129 (no production page opens such a stream).
+- Question: as the coordinating session relayed it from its question card: "On an ordered
+  peer-to-peer (RTC) stream where newer values replace older ones, a player can wait 7 to 10 seconds
+  for a message that was never sent to them. What should ALM 1.0 do? Measured in real Chrome with
+  three pages. It was rare on an idle machine (1 of 800) and common on a busy one (39 of 120). If
+  messages live only 5 seconds, the newer value is lost completely (0 of 16 arrived). No production
+  page uses such a stream today. The current text on the limits page is wrong in two places: it says
+  no value is lost, and that it only happens when people join or leave. A trial fix exists (5 files).
+  It removed the kind that came up by itself: with the sender's processor slowed 4 times, 12 of 200
+  before and 0 of 200 after. It does not help when only one player's connection is stuck. Not run:
+  rooms of 5 or more, and PostgreSQL."
+- Options, word for word, in the order shown:
+  - "State it as a limit (Recommended)": "The two wrong statements are corrected, and apps are advised
+    to let such messages live well over 10 seconds. The trial fix is kept in the backlog for when an
+    app first needs it."
+  - "Build the trial fix now": "Removes the common kind, but a limit remains for the stuck-connection
+    kind. It stores one more kind of position in the browser and goes 1 byte over the browser size
+    limit."
+  - "Design a full fix": "Must also change how copies are counted in small rooms. Not designed or
+    measured."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "State it as a limit
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- For whoever builds the fix, from the scratch runs of 2026-12-22 on `8da451b42`, not kept:
+  - The fix the backlog named, reading the replaced message at the recipient's recorded sequence when
+    the later message is admitted, changes nothing on the RTC mesh fixture (5 of 6 cases failed in
+    each of five receipt modes, as on `main`). A replaced send ends `COMPLETED`, as a sent one does.
+  - The trial acts one message earlier, at the admission that leaves the recipient out. For each
+    left-out recipient whose copy no carrier took, the same commit ends that send and sets the
+    recipient's position back to its last sent sequence, or deletes it. 5 files under
+    `packages/shared/alm/outbound/admission/`, 116 lines added and 24 removed.
+  - Its cost at the store port, the same on memory, IndexedDB and PostgreSQL 16: one read more for
+    each left-out recipient, once, and the writes above. An ordinary send costs the same.
+  - The write: the recipient's `sent-position` row and the completion of its waiting send, in the
+    admission's own transaction. Read, not run: only a browser's RTC sender reaches it. A server
+    caller would write it outside AppInbox, which needs its own answer first.
+  - In Chromium, recipients that waited, before and after: no recipient's copy had left, 32 of 32 and
+    0 of 32; one recipient's copy alone stuck, in a small room, 44 of 44 and 40 of 40; the same in a
+    tree, 36 of 36 and 19 of 32; a copy in flight that comes back unsent, 24 of 24 and 24 of 24.
+  - Why a small room is not cured: every member is linked to every other, so
+    `toRtcServedRecipientPeerIds` counts another recipient's copy as serving the stuck one too.
+  - `browser/rallar.ts` came to 388,096 brotli bytes, one over its budget. Repository tests in
+    `packages/tests/shared/alm`, `multicast` and `services`: 7,168 passed, and one that builds the
+    changed input needed its new required field.
+- Code and tests: none.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1254.
 
 ### D1169
 
@@ -8204,3 +8550,20 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared-test/black-box-runner/cluster-proofs/api-v1-auth-logout-cluster-proof.mts`.
 - Source: the maintainer, 2026-12-22, by four question cards of the coordinating session, relayed
   by it; #1234. The id was given by the coordinating session.
+
+### D1180
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: answers R18 of `plans/active/alm-v1-production-readiness.md`, whose probe question 3 of that
+  plan's table asked to repeat; D1157, which asks a ruling for such an entry; D1173, whose design holds the figures.
+- Question: as the coordinating session relayed it from its question card: "Is this overload limit acceptable for ALM 1.0? The limits page says that under load, some messages to an ordered stream stop being retried and are never delivered. It has never been ruled on. It has now been measured again. At the load written on the page (five senders, 2 messages a second each, slow database), it no longer happens: in 9 of 9 runs since fix #885, no message was left behind. Before that fix it happened in 3 of 5 runs. It can still happen in heavy overload with the server's own rate limit switched off: at 10 messages a second on one stream, 107 of 180 and 133 of 184 delayed messages were never delivered. With the rate limit on, as it is by default, 3 messages were delayed and all 3 arrived. The messages expired before the server had caught up. In the earlier runs where this happened, none of the senders got a receipt for a lost message."
+- Options, word for word, in the order shown:
+  - "Accept, with new figures (Recommended)": "The limits page is corrected: not seen at normal load, possible only in heavy overload with the rate limit switched off. No code."
+  - "Investigate further": "Look for a fix for the case with the rate limit switched off. Not designed or sized."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Accept, with new figures (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Note: of the 107 and 133 rows the question calls never delivered, 27 and 49 had been admitted; the limits entry says
+  so. That entry counts four runs on `main` since #885; the question counts nine, and the list of the nine was not read here.
+- Code and tests: none changed. The limits entry marked R18 in `docs/rallar-alm-limits.md`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session, relayed by it; #1243.
