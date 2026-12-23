@@ -1,6 +1,8 @@
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import {
     chmod,
+    copyFile,
     mkdir,
     mkdtemp,
     readFile,
@@ -10,7 +12,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { TestContext } from 'vitest';
 
 import { runOwnedTestProcess } from './owned-test-process.ts';
@@ -34,6 +36,7 @@ interface GamesRollout {
     readonly stepNames?: readonly string[];
 }
 
+const repoRoot = path.resolve(__dirname, '../../..');
 const privateKey = 'fixture-private-key';
 
 // The host side: ssh and scp act on a folder, 08 and 03 state what they were called with, and curl answers for the
@@ -47,6 +50,9 @@ exit 255`,
     scp: `target="\${!#}"
 cp -r "\${@:$#-1:1}" "$HOST_HOME/\${target#*:~/}"`,
     ln: ':',
+    systemctl: 'echo "systemctl $*"',
+    free: ':',
+    journalctl: 'echo "private journal line"',
     sleep: ':',
     curl: `url="\${!#}"
 case "$url" in
@@ -66,8 +72,7 @@ printf '{"build":{"id":"%s"}}' "$RALLAR_REPO_REF" > "$HOST_HOME/relic-time"
 printf '{"build":{"id":"%s"}}' "\${AR_EYE_BUILD:-$RALLAR_REPO_REF}" > "$HOST_HOME/ar-eye-time"
 for _ in $(seq 1 2000); do echo 'a line of the npm install, long enough to fill a pipe that nobody reads any more'; done
 echo 'rollout finished' >> "$HOST_HOME/effects"
-echo '==> Service status'
-echo 'private journal line'
+./07-status-controller.sh
 `;
 
 async function createGamesHost(context: TestContext): Promise<GamesHost> {
@@ -93,6 +98,9 @@ async function createGamesHost(context: TestContext): Promise<GamesHost> {
         const scripts = at('source/scripts/hosted-rallar/controller');
         await mkdir(scripts, { recursive: true });
         await writeFile(path.join(scripts, 'source-marker'), marker);
+        for (const name of ['07-status-controller.sh', 'rallar-controller-role.sh']) {
+            await copyFile(path.join(repoRoot, 'scripts/hosted-rallar/controller', name), path.join(scripts, name));
+        }
         await writeFile(path.join(scripts, '08-rollout-controller.sh'), rolloutScript);
         await writeFile(
             path.join(scripts, '03-smoke-controller.sh'),
@@ -126,7 +134,8 @@ async function createGamesHost(context: TestContext): Promise<GamesHost> {
             HOST_HOME: at('host-home'),
             RUNNER_TEMP: at('runner-temp'),
             GITHUB_STEP_SUMMARY: at('summary'),
-            RALLAR_CHECKOUT_DIR: at('checkout')
+            RALLAR_CHECKOUT_DIR: at('checkout'),
+            RALLAR_CONTROLLER_LOCK_ROOT: at('host-home')
         }
     };
 }
@@ -235,6 +244,39 @@ describe('the games server rollout workflow', () => {
             stderr: expect.stringContaining('HETZNER_GAMES_SSH_PRIVATE_KEY')
         });
         expect(existsSync(path.join(host.hostHome, 'ssh-calls'))).toBe(false);
+    });
+
+    it('changes nothing on the server while an earlier rollout still runs there', async (context) => {
+        const host = await createGamesHost(context);
+        await rollOutGames(context, host, { commit: host.mainCommit });
+        const before = await readFile(path.join(host.hostHome, 'rallar-controller-rollout.log'), 'utf8');
+        await rm(path.join(host.environment.RUNNER_TEMP, 'games-source'), { recursive: true });
+        const lockFile = path.join(host.hostHome, 'controller.lock');
+        await writeFile(lockFile, '');
+        const holder = spawn('flock', [lockFile, 'cat'], { stdio: ['pipe', 'ignore', 'ignore'] });
+        context.onTestFinished(() => {
+            holder.kill('SIGKILL');
+        });
+        await vi.waitFor(async () => {
+            await expect(runOwnedTestProcess(context, { executable: 'flock', args: ['-n', lockFile, 'true'], options: {} })).rejects.toThrow();
+        });
+        await expect(rollOutGames(context, host, { commit: host.previousCommit })).rejects.toMatchObject({
+            stderr: expect.stringContaining('An earlier rollout is still running')
+        });
+        expect(await readFile(path.join(host.hostHome, 'rallar-controller/source-marker'), 'utf8')).toBe('requested');
+        expect(await readFile(path.join(host.hostHome, 'rallar-controller-rollout.log'), 'utf8')).toBe(before);
+        holder.stdin.end();
+    });
+
+    it('refuses a server that presents another host key', async (context) => {
+        const host = await createGamesHost(context);
+        await rollOutGames(context, host, { commit: host.mainCommit, stepNames: ['Configure SSH'] });
+        const { stdout } = await runOwnedTestProcess(context, {
+            executable: 'ssh',
+            args: ['-G', '-F', path.join(host.runnerHome, '.ssh/config'), 'relic.rallar.intactss.com'],
+            options: {}
+        });
+        expect(stdout).toMatch(/^stricthostkeychecking (?:true|yes)$/m);
     });
 
     it('fails when the rollout fails', async (context) => {

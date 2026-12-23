@@ -37,7 +37,7 @@ runs:
         # shellcheck disable=SC1091
         source "${HOME}/rallar-controller-rollout.env"
         set +a
-        ./08-rollout-controller.sh </dev/null 2>&1 |
+        ./08-rollout-controller.sh 2>&1 |
           tee --output-error=warn-nopipe "${rollout_log}" |
           sed -u '/^==> Service status$/,$d'
         REMOTE

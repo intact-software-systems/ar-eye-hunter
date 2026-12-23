@@ -88,7 +88,7 @@ async function runStep(context: TestContext, input: WorkflowStepsRun, job: Workf
     if (step.uses?.startsWith('./') !== true) {
         return '';
     }
-    const action = await readYaml<CompositeAction>(path.join(toRepositoryPath(job, step.uses), 'action.yml'), actionSchema);
+    const action = await readYaml<CompositeAction>(path.join(toRepositoryPath(job, step), 'action.yml'), actionSchema);
     const inputs = Object.entries(resolveValues(step.with ?? {}, input.expressions)).map(([name, value]) => [`inputs.${name}`, value]);
     let output = '';
     for (const actionStep of action.runs.steps) {
@@ -97,18 +97,22 @@ async function runStep(context: TestContext, input: WorkflowStepsRun, job: Workf
     return output;
 }
 
-/** The action's path in the repository. One in the folder of a second checkout needs a step that checks out there. */
-function toRepositoryPath(job: WorkflowJob, uses: string): string {
-    const actionPath = path.normalize(uses);
+/**
+ * The action's path in the repository. One in the folder of a second checkout needs an earlier step that checks out
+ * there the workflow's own commit, so without a `ref`.
+ */
+function toRepositoryPath(job: WorkflowJob, step: WorkflowStep): string {
+    const actionPath = path.normalize(step.uses ?? '');
     if (actionPath.startsWith('.github/actions/')) {
         return actionPath;
     }
     const checkoutPath = job.steps
-        .filter((step) => step.uses?.startsWith('actions/checkout@'))
-        .map((step) => step.with?.path)
+        .slice(0, job.steps.indexOf(step))
+        .filter((candidate) => candidate.uses?.startsWith('actions/checkout@') && candidate.with?.ref === undefined)
+        .map((candidate) => candidate.with?.path)
         .find((candidate) => typeof candidate === 'string' && actionPath.startsWith(`${candidate}/`));
     if (checkoutPath === undefined) {
-        throw new Error(`No step checks out ${uses}`);
+        throw new Error(`No earlier step checks out ${step.uses} at the workflow's own commit`);
     }
     return path.relative(String(checkoutPath), actionPath);
 }

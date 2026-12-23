@@ -1030,8 +1030,8 @@ the API.
 
 The rollout goes on when the run is cancelled or loses its connection. If
 `/api/time` still shows the old commit, wait some minutes and start the workflow
-again. `Controller mutation already in progress` means that the earlier rollout
-is still running.
+again. While the earlier rollout still runs, the new one is refused and changes
+nothing on the server.
 
 Logs of this public repository's workflow runs are public. The game servers' own
 log lines, which the rollout prints last, are therefore left out; the full

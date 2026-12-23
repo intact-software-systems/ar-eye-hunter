@@ -1,5 +1,5 @@
 name: Copy the Hetzner controller scripts
-description: Replace ~/rallar-controller on a host with the given controller scripts. The hetzner-ssh action runs first.
+description: Replace ~/rallar-controller on a host with the given controller scripts, unless a rollout still runs there. The hetzner-ssh action runs first.
 inputs:
   host:
     description: Host name to copy to.
@@ -24,6 +24,12 @@ runs:
         ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
           bash -s <<'REMOTE'
         set -euo pipefail
+        # The lock of rallar-controller-lock.sh. A running rollout still reads these scripts and writes its log.
+        controller_lock="${RALLAR_CONTROLLER_LOCK_ROOT:-/var/lib/rallar-controller}/controller.lock"
+        if [[ -e "${controller_lock}" ]] && ! flock -n "${controller_lock}" true; then
+          echo '::error::An earlier rollout is still running on this server. Wait some minutes and start again.' >&2
+          exit 1
+        fi
         rallar_script_dir="${HOME}/rallar-controller"
         rm -rf "${rallar_script_dir}"
         mkdir -p "${rallar_script_dir}"

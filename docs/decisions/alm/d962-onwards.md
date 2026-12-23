@@ -10049,11 +10049,30 @@ Card G, a dead tab's message, asked on its own after the six:
   games, and its defaults roll the API out, so a forgotten choice would restart the wrong server. GitHub keeps one waiting run per
   concurrency group, so a shared group could drop a waiting API rollout, and the two hosts share no state.
 - Database writes outside AppInbox: none.
+- Second question, 2026-12-23, word for word: "The button for updating the games server is built (#1308) and in review.
+  Should that server later also update itself after a merge? In the last two weeks, 64 of 132 merges changed code that
+  it runs. An update stopped the games for 2 to 5 seconds in local tests, and a Relic match went on afterwards in 3 of 3
+  runs. Of the live pages, only Relic Hunters uses this server."
+- Its options, word for word:
+  - "Yes, after the page (Recommended)": "The server updates itself right after the new page is live, when its code
+    changed. Page and server then differ only for about as long as an update takes. Expect several short pauses on a
+    busy day. It is built after the button has worked a few times by hand."
+  - "Button only": "Nothing happens unless you press the button. You choose the moment, but it can be forgotten, and then
+    Relic Hunters may stop working, as it did today."
+  - "Yes, before the page": "The server updates first and the page follows. If the server update fails, the page isn't
+    published either, so the two always match. But a problem on the games server then also holds back the Relic Hunters
+    page."
+  - "Only for Relic changes": "The server updates itself only when Relic's own rules or server change: 3 merges in two
+    weeks. There are very few pauses, but fixes in the shared Rallar code reach this server only when you press the
+    button."
+- Its decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Yes, after the page (Recommended)".
+  The coordinating session adds the condition that the button has first worked at least twice by hand on the real server.
+- Reason, as the chosen option gives it: the option's own text above.
 - Code and tests: `.github/workflows/deploy-hetzner-games.yml`, `.github/actions/hetzner-ssh/action.yml`,
   `.github/actions/copy-hetzner-controller-scripts/action.yml`,
   `.github/actions/run-hetzner-controller-rollout/action.yml`,
   `packages/tests/hetzner/games-rollout-workflow.test.ts`.
-- Source: the maintainer's words of 2026-12-23, relayed by the coordinating session. The id was given by it.
+- Source: the maintainer's words and the answer to a question card, both of 2026-12-23, relayed by the coordinating session. The id was given by it.
 
 ### D1172
 
