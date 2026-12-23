@@ -5659,7 +5659,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1117
 
 - Date: 2026-12-18
-- Status: In force; amended by D1138
+- Status: In force; amended by D1138, D1232
 - Question: Readiness plan item 41 (R28): a handler or a batch that holds a work claim past the
   10 s lease has its row run again, and its own outcome is dropped. How should the ALM work loop
   keep the claims it still holds? Seven questions were put, one at a time, and three more after the
@@ -8151,7 +8151,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1138
 
 - Date: 2026-12-22
-- Status: In force; amended by D1146
+- Status: In force; amended by D1146, D1232
 - Other entries: amends D1117 (rulings 8 to 10, the 60 s hold ceiling and the renewal a row's
   end refuses, now let only a claim still running lapse; a finished claim is released at that
   renewal), D1098 (the batch's end still writes one release; a renewal may write one or two before it)
@@ -9346,7 +9346,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   `open` stay a direct write on its two incoming paths, and may its count be written directly on the two paths that had
   no ruling, a notice from another server and a socket opening?
 - Options: as asked, word for word, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md),
-  entry `alm-receipt-record/open-head` and the last ruling of entry `alm-receipt-record/confirmation-row`.
+  entry `alm-receipt-record/open-head` and the ruling "Cluster notice and socket opening (D1214)" of entry
+  `alm-receipt-record/confirmation-row`.
 - Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Allow it as an exception (Recommended)",
   then "Add both to the exception (Recommended)". Worded by the implementing session, not said by the maintainer: both
   writes stay as they were, outside AppInbox, under a store that stays `under-review`. A failed `open` and a failed
@@ -9376,13 +9377,14 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Date: 2026-12-23
 - Status: In force
 - Other entries: amends D770 and D779 (the store itself is ruled here), D833, D1033, D1037 and D1214 (the count's
-  exception no longer ends when ALM is feature-complete), and D1147 and D1214 (the store they leave `under-review` is
-  `approved`).
+  exception no longer ends when ALM is feature-complete), and D846, D1117, D1138, D1147 and D1214 (the store they leave
+  `under-review` is `approved`).
 - Question: two, asked the same day on two cards, each as "This writes outside AppInbox": what should the state of the
   store `alm-receipt-record` be, and, now that it is approved, should the confirmation row's approval still end when ALM
   is declared feature-complete?
 - Options: as asked, word for word, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md),
-  the `review` of entry `alm-receipt-record` and the last ruling of entry `alm-receipt-record/confirmation-row`.
+  the `review` of entry `alm-receipt-record` and the ruling "The end at feature-complete (D1232)" of entry
+  `alm-receipt-record/confirmation-row`.
 - Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Approve it, second path (Recommended)",
   then "Remove that end (Recommended)". Worded by the implementing session, not said by the maintainer: the store is on
   the transport admission path beside the inbound and outbound admission stores, for the rows and paths its registry
@@ -9390,7 +9392,9 @@ option texts were the drafted options with their costs. The shortened wording sh
 - What the approval brings with it: the path's rule text names a receipt's head and confirmation rows, the contract test
   runs for the store in memory and on PostgreSQL, and the registry lists where the store departs from AppInbox's rules,
   each by an answer the maintainer had already given: a lost count is not retried (D834), the ended work row comes before
-  the terminal receipt's outbox row, and results are answered from stored rows.
+  the terminal receipt's outbox row, and results are answered from stored rows. The rule text also says, in the
+  implementing session's words, that the path allows that second intermediate row, that the lost count is the receipt
+  record's alone, and that this store is built on memory and PostgreSQL only, not on IndexedDB.
 - Reason, as the chosen options give it: the options' own text, in the registry.
 - Code and tests:
   `packages/shared/alm/receipt-record/al-receipt-record.ts`,

@@ -1798,7 +1798,8 @@ for the `open`, since the write is made only for a recipient the server did not 
 
 The coordinating session put both questions to the maintainer on two cards, shorter than the texts
 above; the cards' words, every option and the answers stand in the registry, in
-`alm-receipt-record/open-head` and in the last ruling of `alm-receipt-record/confirmation-row`.
+`alm-receipt-record/open-head` and in the ruling "Cluster notice and socket opening
+(D1214)" of `alm-receipt-record/confirmation-row`.
 Question 1: "Allow it as an exception (Recommended)". Question 2: "Add both to the exception
 (Recommended)". Both writes write outside AppInbox and stay as they were: no row, path or statement
 was added.
@@ -1829,7 +1830,12 @@ Measured against the path's requirements on `main` at `848efa54a`:
 
 - `[ran]` The path's contract test, with the store added: its five cases pass in memory and on
   PostgreSQL. The PostgreSQL receipt suites passed beside it, 60 tests.
-- `[read]` Requirements 1 to 7 hold. The eighth asks for one implementation behind the one port: the
+- `[read]` Requirements 1 to 3 and 5 to 7 hold. The fourth holds at the backend; the record's `count`
+  re-reads after a lost write and answers `repeated` when it finds a row. That hides one real loss:
+  the server's `not-sent` record that loses to an ACK written ahead by a recipient it never sent,
+  which it would otherwise have replaced. The receipt then ends `timed-out` and no counter shows it.
+  It is older than this ruling, was shown with a simulated lost write and not on PostgreSQL, and is
+  not fixed here. The eighth asks for one implementation behind the one port: the
   record has one, built on memory and PostgreSQL. Nothing builds it on IndexedDB, since no browser
   runs it, and it was not run there.
 - `[read]` The path's list of what it may carry did not name a receipt's head and confirmation rows.
@@ -1840,7 +1846,7 @@ What AppInbox would cost for each write is measured in sections 12 and 13; movin
 was not measured.
 
 The coordinating session asked the maintainer two questions on two cards; their words, every option
-and the answers stand in the registry, in the store's `review` and in the last ruling of
-`alm-receipt-record/confirmation-row`. The store's state: "Approve it, second path (Recommended)".
+and the answers stand in the registry, in the store's `review` and in the ruling "The end at
+feature-complete (D1232)" of `alm-receipt-record/confirmation-row`. The store's state: "Approve it, second path (Recommended)".
 The end of the count's exception at ALM's feature-complete: "Remove that end (Recommended)". The
 store writes what it wrote before: no row, path or statement changed.

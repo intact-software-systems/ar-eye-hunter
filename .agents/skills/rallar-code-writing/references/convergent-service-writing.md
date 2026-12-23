@@ -212,8 +212,8 @@ are two backends, each with its own transaction
 steps"). The two rulings keep these two shapes; they allow no other
 intermediate row.
 
-Five more differences are ruled, each by the maintainer's answer to a question
-of the review, on 2026-11-29 but for the last, and each is a requirement of the path:
+Four more differences are ruled, each by the maintainer's answer on 2026-11-29
+to a question of the review, and each is a requirement of the path:
 
 - **In-call retries.** A lost write is tried at most three times in one call;
   after the third, it goes to the parked-work row. Question 4: "Option 1".
@@ -233,16 +233,16 @@ of the review, on 2026-11-29 but for the last, and each is a requirement of the 
   no durable result row; a repeat is answered from the stored rows and reads
   the same answer. This ends if a repeat cannot be answered from stored rows.
   Question 9: "Allow in-memory results (Recommended)".
-- **A lost count.** A receipt's `count` that loses its write is not retried and
-  leaves no work row: it is counted in the server's memory, and the receipt can
-  end `timed-out` without that recipient. This holds for the receipt record
-  alone. Question 3, on 2026-11-28: "State it as a limit, always count it
-  (Recommended)".
 
 A store keeps each of these only where it exists today and adds none. The
 outbound peer control's in-call attempts are the one addition, ruled with R1b
 on 2026-11-29 ("F1 and F2 (Recommended)"). Each answer binds every store on
 the path.
+
+The receipt record alone departs in one more way, and it is no requirement of
+the path: a `count` that loses its write is not tried again and leaves no work
+row, parked or other. It is a stated limit, by the maintainer's answer of
+2026-11-28 to question 3, "State it as a limit, always count it (Recommended)".
 
 **What is incoming.** A notice from another server instance is a peer message,
 and a socket opening is an incoming path: the maintainer answered question 10
