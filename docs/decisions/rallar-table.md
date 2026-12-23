@@ -26,6 +26,7 @@
 | [RT22](#rt22) | Verify the evening game before switching court credentials  | In force |
 | [RT23](#rt23) | Swap the Hex opening while keeping Rallar seats fixed       | In force |
 | [RT24](#rt24) | Keep Shogi drops and promotion in one accepted action       | In force |
+| [RT25](#rt25) | Admit Go players by board size                              | In force |
 
 ### RT1
 
@@ -401,3 +402,18 @@
   trailing text and king drops, so parsing alone cannot authorize a turn.
 - Code and tests: `apps/rallar-table/src/shogi`, `apps/rallar-table/tests/shogi`, `apps/rallar-table/browser/shogi.spec.ts`
 - Source: [FESA rules, articles 3 and 5](https://fesashogi.eu/rules/)
+
+### RT25
+
+- Date: 2026-12-23
+- Status: In force
+- Question: How do players and the referee agree on a Go board size?
+- Options: Version the setup protocol to negotiate dimensions, or register each size as a rules identity.
+- Decision: Keep `go` version 1 for 9×9. Register `go-13` version 1 for 13×13.
+  Resolve a shared grid from the board length. Check the length against the admitted identity
+  before accepting a move or displaying the friend board. Use the same scoring and superko rules.
+- Reason: Room verification already includes game, version and player count. Setup, invitations,
+  recent games and rematches can carry this choice without another negotiation.
+- Code and tests: `apps/rallar-table/src/go`, `apps/rallar-table/server/create-referee.ts`,
+  `apps/rallar-table/tests/go-13.test.ts`, `apps/rallar-table/browser/go-13.spec.ts`
+- Source: [Advanced classics](https://github.com/intact-software-systems/ar-eye-hunter/blob/59b14c729/plans/active/rallar-table-advanced-classics.md#later-outcomes-and-decisions-to-earn)

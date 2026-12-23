@@ -1,16 +1,19 @@
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
+import { go13Game, goGame } from '../party/games.ts';
 import type { Seat } from '../table-match.ts';
 import type { Position } from './go.ts';
 
 export type Board = readonly (Seat | null)[];
-export const size = 9;
-export const points = Array.from({ length: size * size }, (_, point) => point);
-export const neighbours = points.map((point) =>
-    [point - size, point + size, point - 1, point + 1].filter((other) =>
-        other >= 0 && other < points.length && Math.abs(other % size - point % size) <= 1
-    )
-);
+
+export interface GoGrid {
+    readonly size: number;
+    readonly points: readonly number[];
+    readonly neighbours: readonly (readonly number[])[];
+    coordinate(point: number): string;
+}
+
+const grids = [createGrid(goGame.size), createGrid(go13Game.size)];
 
 interface Group {
     readonly members: ReadonlySet<number>;
@@ -25,8 +28,29 @@ interface Placement {
     readonly liberties: number;
 }
 
-export function coordinate(point: number) {
-    return 'ABCDEFGHJ'[point % size] + (size - Math.floor(point / size));
+function createGrid(size: number): GoGrid {
+    const points = Array.from({ length: size * size }, (_, point) => point);
+    const neighbours = points.map((point) =>
+        [point - size, point + size, point - 1, point + 1].filter((other) =>
+            other >= 0 && other < points.length && Math.abs(other % size - point % size) <= 1
+        )
+    );
+    return {
+        size,
+        points,
+        neighbours,
+        coordinate(point) {
+            return 'ABCDEFGHJKLMNOPQRST'[point % size] + (size - Math.floor(point / size));
+        }
+    };
+}
+
+export function resolveGrid(board: Board): GoGrid {
+    const grid = grids.find((candidate) => candidate.points.length === board.length);
+    if (!grid) {
+        throw new RangeError('Unsupported Go board size');
+    }
+    return grid;
 }
 
 export function toBoardKey(board: Board) {
@@ -34,6 +58,7 @@ export function toBoardKey(board: Board) {
 }
 
 export function computeGroup(board: Board, point: number): Group {
+    const { neighbours } = resolveGrid(board);
     const members = new Set([point]);
     const border = new Set<number>();
     for (const member of members) {
@@ -54,6 +79,7 @@ export function computePlacement(position: Position, point: number): Either<stri
     if (position.board[point] !== null) {
         return Either.ofLeft('Choose an empty intersection.');
     }
+    const { neighbours } = resolveGrid(position.board);
     const board = position.board.with(point, side);
     let captured = 0;
     for (const next of neighbours[point]) {

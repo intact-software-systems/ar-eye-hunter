@@ -18,7 +18,7 @@ export class MorrisScene {
     private frame = 0;
     private disposed = false;
 
-    constructor(canvas: HTMLCanvasElement, centres: readonly Centre[]) {
+    constructor(canvas: HTMLCanvasElement, centres: readonly Centre[], scale = 1) {
         this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
         this.camera.position.z = 10;
         const windowLight = new THREE.DirectionalLight(0xfff5e0, 2.55);
@@ -27,7 +27,7 @@ export class MorrisScene {
         rim.position.set(5, -4, -1);
         this.scene.add(new THREE.AmbientLight(0xfffaf0, 1.55), windowLight, rim);
 
-        this.geometry.scale(1, 1, .6);
+        this.geometry.scale(scale, scale, .6 * scale);
         this.stones = centres.map(({ x, y }) => {
             const stone = new THREE.Mesh(this.geometry, this.ivory);
             stone.position.set(x, 8 - y, 0);

@@ -1,6 +1,6 @@
 import type { Seat } from '../table-match.ts';
 import type { Position } from './go.ts';
-import { computeGroup, points } from './stones.ts';
+import { computeGroup } from './stones.ts';
 
 export const komi = 7.5;
 
@@ -15,7 +15,7 @@ export function computeArea({ board, dead }: Position): Area {
     const live = board.map((stone, point) => dead.includes(point) ? null : stone);
     const owners = live.slice();
     const visited = new Set<number>();
-    for (const point of points) {
+    for (const point of board.keys()) {
         if (live[point] !== null || visited.has(point)) {
             continue;
         }
@@ -29,5 +29,5 @@ export function computeArea({ board, dead }: Position): Area {
     }
     const black = owners.filter((owner) => owner === 0).length;
     const white = owners.filter((owner) => owner === 1).length;
-    return { owners, black, white: white + komi, neutral: points.length - black - white };
+    return { owners, black, white: white + komi, neutral: board.length - black - white };
 }

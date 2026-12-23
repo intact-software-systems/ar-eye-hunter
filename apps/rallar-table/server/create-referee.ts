@@ -1,7 +1,7 @@
 import { battleship } from '../src/battleship/battleship.ts';
 import { chineseCheckers } from '../src/chinese-checkers/chinese-checkers.ts';
 import { dominoes } from '../src/dominoes/dominoes.ts';
-import { go } from '../src/go/go.ts';
+import { go, go13 } from '../src/go/go.ts';
 import { ludo } from '../src/ludo/ludo.ts';
 import type { PartyGame } from '../src/party/party-game.ts';
 import type { TurnState } from '../src/table-match.ts';
@@ -16,7 +16,14 @@ function register<P extends TurnState<number>, A, V extends TurnState<number>>(g
     };
 }
 
-const games = [register(ludo), register(chineseCheckers), register(battleship), register(dominoes), register(go)];
+const games = [
+    register(ludo),
+    register(chineseCheckers),
+    register(battleship),
+    register(dominoes),
+    register(go),
+    register(go13)
+];
 
 export function createReferee(player: VerifiedPlayer) {
     for (const create of games) {

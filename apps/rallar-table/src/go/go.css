@@ -1,5 +1,5 @@
-[data-game=go] .colour0 {background:#17191b}
-[data-game=go] .colour1 {background:#fff2d9}
+:is([data-game=go],[data-game^=go-]) .colour0 {background:#17191b}
+:is([data-game=go],[data-game^=go-]) .colour1 {background:#fff2d9}
 .go {
     width:min(100%,max(360px,calc(91dvh - 195px)));
     container-type:inline-size;
@@ -10,12 +10,13 @@
     background:repeating-linear-gradient(88deg,#7c310613 1px,transparent 3px,#fff4b915 5px,transparent 8px),
         linear-gradient(125deg,#edbc76,#ffd996 40%,#d79550);
 }
+.go-window.enlarged {overflow:auto;aspect-ratio:1;overscroll-behavior:contain;}
 .go svg {display:block;width:100%}
 .go-points {
     position:absolute;
     inset:0;
     display:grid;
-    grid-template:repeat(9,1fr)/repeat(9,1fr);
+
 }
 .go-points button {
     border:none;

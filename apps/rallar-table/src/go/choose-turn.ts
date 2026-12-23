@@ -1,6 +1,10 @@
 import type { Difficulty } from '../computer-match.tsx';
 import type { Action, Position } from './go.ts';
-import { computeGroup, computePlacement, neighbours, points, size } from './stones.ts';
+import {
+    computeGroup,
+    computePlacement,
+    resolveGrid
+} from './stones.ts';
 
 export function chooseTurn(position: Position, level: Difficulty, random: number): Action | undefined {
     if (position.result) {
@@ -9,6 +13,7 @@ export function chooseTurn(position: Position, level: Difficulty, random: number
     if (position.passes === 2) {
         return position.dead.some((point) => position.board[point] === position.side) ? 'resume' : 'agree';
     }
+    const { points, neighbours } = resolveGrid(position.board);
     const choices: number[] = [];
     let best = -Infinity;
     for (const point of points) {
@@ -33,6 +38,7 @@ export function chooseTurn(position: Position, level: Difficulty, random: number
 }
 
 function computeStrategy({ board, side }: Position, point: number) {
+    const { size, neighbours } = resolveGrid(board);
     const x = point % size;
     const y = Math.floor(point / size);
     const edge = Math.min(x, y, size - 1 - x, size - 1 - y);

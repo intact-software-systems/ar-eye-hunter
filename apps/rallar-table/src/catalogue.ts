@@ -11,163 +11,186 @@ import {
     reversiGame,
     shogiGame
 } from './games.ts';
-import { battleshipGame, chineseCheckersGame, dominoesGame, goGame, ludoGame } from './party/games.ts';
+import { battleshipGame, chineseCheckersGame, dominoesGame, go13Game, goGame, ludoGame } from './party/games.ts';
 
-export const catalogue = [{
-    ...checkersGame,
-    name: 'Checkers',
-    image: '/checkers.webp',
-    category: 'Strategy',
-    duration: '15–30 min',
-    objective: 'Jump your rival’s pieces and crown your kings.',
-    help: lazy(async () => ({ default: (await import('./checkers/checkers-game.tsx')).CheckersHelp })),
-    load: lazy(async () => ({ default: (await import('./checkers/checkers-game.tsx')).CheckersGame })),
-    friend: lazy(async () => ({ default: (await import('./checkers/friend-match.tsx')).FriendMatch }))
-}, {
-    ...morrisGame,
-    name: 'Nine Men’s Morris',
-    image: '/morris.webp',
-    category: 'Strategy',
-    duration: '15–30 min',
-    objective: 'Line up three stones to capture one of your rival’s.',
-    help: lazy(async () => ({ default: (await import('./morris/morris-game.tsx')).MorrisHelp })),
-    load: lazy(async () => ({ default: (await import('./morris/morris-game.tsx')).MorrisGame })),
-    friend: lazy(async () => ({ default: (await import('./morris/friend-match.tsx')).FriendMatch }))
-}, {
-    ...reversiGame,
-    name: 'Reversi',
-    image: '/reversi.webp',
-    category: 'Strategy',
-    duration: '10–20 min',
-    objective: 'Trap discs between yours to flip them to your colour.',
-    help: lazy(async () => ({ default: (await import('./reversi/reversi-game.tsx')).ReversiHelp })),
-    load: lazy(async () => ({ default: (await import('./reversi/reversi-game.tsx')).ReversiGame })),
-    friend: lazy(async () => ({ default: (await import('./reversi/friend-match.tsx')).FriendMatch }))
-}, {
-    ...fourInARowGame,
-    name: 'Four in a Row',
-    image: '/four-in-a-row.webp',
-    category: 'Strategy',
-    duration: '5–10 min',
-    objective: 'Drop your discs and connect four before your rival.',
-    help: lazy(async () => ({ default: (await import('./four-in-a-row/four-in-a-row-game.tsx')).FourInARowHelp })),
-    load: lazy(async () => ({ default: (await import('./four-in-a-row/four-in-a-row-game.tsx')).FourInARowGame })),
-    friend: lazy(async () => ({ default: (await import('./four-in-a-row/friend-match.tsx')).FriendMatch }))
-}, {
-    ...chessGame,
-    name: 'Chess',
-    image: '/chess.webp',
-    category: 'Strategy',
-    duration: '20–45 min',
-    objective: 'Outmanoeuvre your opponent and checkmate their king.',
-    help: lazy(async () => ({ default: (await import('./chess/chess-game.tsx')).ChessHelp })),
-    load: lazy(async () => ({ default: (await import('./chess/chess-game.tsx')).ChessGame })),
-    friend: lazy(async () => ({ default: (await import('./chess/friend-match.tsx')).FriendMatch }))
-}, {
-    ...hnefataflGame,
-    name: 'Hnefatafl',
-    image: '/hnefatafl.webp',
-    category: 'Strategy',
-    duration: '20–45 min',
-    objective: 'Lead the king to safety or close the siege.',
-    help: lazy(async () => ({ default: (await import('./hnefatafl/hnefatafl-game.tsx')).HnefataflHelp })),
-    load: lazy(async () => ({ default: (await import('./hnefatafl/hnefatafl-game.tsx')).HnefataflGame })),
-    friend: lazy(async () => ({ default: (await import('./hnefatafl/friend-match.tsx')).FriendMatch }))
-}, {
-    ...backgammonGame,
-    name: 'Backgammon',
-    image: '/backgammon.webp',
-    category: 'Strategy',
-    duration: '15–30 min',
-    objective: 'Roll the dice, hit exposed checkers and race home.',
-    help: lazy(async () => ({ default: (await import('./backgammon/backgammon-game.tsx')).BackgammonHelp })),
-    load: lazy(async () => ({ default: (await import('./backgammon/backgammon-game.tsx')).BackgammonGame })),
-    friend: lazy(async () => ({ default: (await import('./backgammon/friend-match.tsx')).FriendMatch }))
-}, {
-    ...mancalaGame,
-    name: 'Mancala',
-    image: '/mancala.webp',
-    category: 'Strategy',
-    duration: '10–20 min',
-    objective: 'Sow seeds and fill your store.',
-    help: lazy(async () => ({ default: (await import('./mancala/mancala-game.tsx')).MancalaHelp })),
-    load: lazy(async () => ({ default: (await import('./mancala/mancala-game.tsx')).MancalaGame })),
-    friend: lazy(async () => ({ default: (await import('./mancala/friend-match.tsx')).FriendMatch }))
-}, {
-    ...ludoGame,
-    name: 'Ludo',
-    image: '/ludo.webp',
-    category: 'Strategy',
-    duration: '20–40 min',
-    objective: 'Race four pawns home and send rivals back.',
-    help: lazy(async () => ({ default: (await import('./ludo/ludo-game.tsx')).LudoHelp })),
-    load: lazy(async () => ({ default: (await import('./ludo/ludo-game.tsx')).LudoGame })),
-    friend: lazy(async () => ({ default: (await import('./ludo/friend-match.tsx')).FriendMatch }))
-}, {
-    ...chineseCheckersGame,
-    name: 'Chinese Checkers',
-    image: '/chinese-checkers.webp',
-    category: 'Strategy',
-    duration: '20–40 min',
-    objective: 'Hop across the star to fill the opposite camp.',
-    help: lazy(async () => ({
-        default: (await import('./chinese-checkers/chinese-checkers-game.tsx')).ChineseCheckersHelp
-    })),
-    load: lazy(async () => ({
-        default: (await import('./chinese-checkers/chinese-checkers-game.tsx')).ChineseCheckersGame
-    })),
-    friend: lazy(async () => ({ default: (await import('./chinese-checkers/friend-match.tsx')).FriendMatch }))
-}, {
-    ...battleshipGame,
-    name: 'Battleship',
-    image: '/battleship.webp',
-    category: 'Strategy',
-    duration: '15–30 min',
-    objective: 'Place your fleet in secret and hunt your rival’s ships.',
-    help: lazy(async () => ({ default: (await import('./battleship/battleship-game.tsx')).BattleshipHelp })),
-    load: lazy(async () => ({ default: (await import('./battleship/battleship-game.tsx')).BattleshipGame })),
-    friend: lazy(async () => ({ default: (await import('./battleship/friend-match.tsx')).FriendMatch }))
-}, {
-    ...dominoesGame,
-    name: 'Dominoes',
-    image: '/dominoes.webp',
-    category: 'Strategy',
-    duration: '10–20 min',
-    objective: 'Match the ends and empty your hand.',
-    help: lazy(async () => ({ default: (await import('./dominoes/dominoes-game.tsx')).DominoesHelp })),
-    load: lazy(async () => ({ default: (await import('./dominoes/dominoes-game.tsx')).DominoesGame })),
-    friend: lazy(async () => ({ default: (await import('./dominoes/friend-match.tsx')).FriendMatch }))
-}, {
-    ...goGame,
-    name: '9×9 Go',
-    image: '/go.webp',
-    category: 'Strategy',
-    duration: '10–25 min',
-    objective: 'Surround territory and capture stones on a small board.',
-    help: lazy(async () => ({ default: (await import('./go/go-game.tsx')).GoHelp })),
-    load: lazy(async () => ({ default: (await import('./go/go-game.tsx')).GoGame })),
-    friend: lazy(async () => ({ default: (await import('./go/friend-match.tsx')).FriendMatch }))
-}, {
-    ...hexGame,
-    name: 'Hex',
-    image: '/hex.webp',
-    category: 'Strategy',
-    duration: '11×11 board',
-    objective: 'Connect your two edges with a chain of stones.',
-    help: lazy(async () => ({ default: (await import('./hex/hex-game.tsx')).HexHelp })),
-    load: lazy(async () => ({ default: (await import('./hex/hex-game.tsx')).HexGame })),
-    friend: lazy(async () => ({ default: (await import('./hex/friend-match.tsx')).FriendMatch }))
-}, {
-    ...shogiGame,
-    name: 'Shogi',
-    image: '/shogi.webp',
-    category: 'Strategy',
-    duration: '9×9 board',
-    objective: 'Capture, promote and drop pieces to trap the king.',
-    help: lazy(async () => ({ default: (await import('./shogi/shogi-game.tsx')).ShogiHelp })),
-    load: lazy(async () => ({ default: (await import('./shogi/shogi-game.tsx')).ShogiGame })),
-    friend: lazy(async () => ({ default: (await import('./shogi/friend-match.tsx')).FriendMatch }))
-}];
+export const catalogue = [
+    {
+        ...checkersGame,
+        name: 'Checkers',
+        image: '/checkers.webp',
+        category: 'Strategy',
+        duration: '15–30 min',
+        objective: 'Jump your rival’s pieces and crown your kings.',
+        help: lazy(async () => ({ default: (await import('./checkers/checkers-game.tsx')).CheckersHelp })),
+        load: lazy(async () => ({ default: (await import('./checkers/checkers-game.tsx')).CheckersGame })),
+        friend: lazy(async () => ({ default: (await import('./checkers/friend-match.tsx')).FriendMatch }))
+    },
+    {
+        ...morrisGame,
+        name: 'Nine Men’s Morris',
+        image: '/morris.webp',
+        category: 'Strategy',
+        duration: '15–30 min',
+        objective: 'Line up three stones to capture one of your rival’s.',
+        help: lazy(async () => ({ default: (await import('./morris/morris-game.tsx')).MorrisHelp })),
+        load: lazy(async () => ({ default: (await import('./morris/morris-game.tsx')).MorrisGame })),
+        friend: lazy(async () => ({ default: (await import('./morris/friend-match.tsx')).FriendMatch }))
+    },
+    {
+        ...reversiGame,
+        name: 'Reversi',
+        image: '/reversi.webp',
+        category: 'Strategy',
+        duration: '10–20 min',
+        objective: 'Trap discs between yours to flip them to your colour.',
+        help: lazy(async () => ({ default: (await import('./reversi/reversi-game.tsx')).ReversiHelp })),
+        load: lazy(async () => ({ default: (await import('./reversi/reversi-game.tsx')).ReversiGame })),
+        friend: lazy(async () => ({ default: (await import('./reversi/friend-match.tsx')).FriendMatch }))
+    },
+    {
+        ...fourInARowGame,
+        name: 'Four in a Row',
+        image: '/four-in-a-row.webp',
+        category: 'Strategy',
+        duration: '5–10 min',
+        objective: 'Drop your discs and connect four before your rival.',
+        help: lazy(async () => ({ default: (await import('./four-in-a-row/four-in-a-row-game.tsx')).FourInARowHelp })),
+        load: lazy(async () => ({ default: (await import('./four-in-a-row/four-in-a-row-game.tsx')).FourInARowGame })),
+        friend: lazy(async () => ({ default: (await import('./four-in-a-row/friend-match.tsx')).FriendMatch }))
+    },
+    {
+        ...chessGame,
+        name: 'Chess',
+        image: '/chess.webp',
+        category: 'Strategy',
+        duration: '20–45 min',
+        objective: 'Outmanoeuvre your opponent and checkmate their king.',
+        help: lazy(async () => ({ default: (await import('./chess/chess-game.tsx')).ChessHelp })),
+        load: lazy(async () => ({ default: (await import('./chess/chess-game.tsx')).ChessGame })),
+        friend: lazy(async () => ({ default: (await import('./chess/friend-match.tsx')).FriendMatch }))
+    },
+    {
+        ...hnefataflGame,
+        name: 'Hnefatafl',
+        image: '/hnefatafl.webp',
+        category: 'Strategy',
+        duration: '20–45 min',
+        objective: 'Lead the king to safety or close the siege.',
+        help: lazy(async () => ({ default: (await import('./hnefatafl/hnefatafl-game.tsx')).HnefataflHelp })),
+        load: lazy(async () => ({ default: (await import('./hnefatafl/hnefatafl-game.tsx')).HnefataflGame })),
+        friend: lazy(async () => ({ default: (await import('./hnefatafl/friend-match.tsx')).FriendMatch }))
+    },
+    {
+        ...backgammonGame,
+        name: 'Backgammon',
+        image: '/backgammon.webp',
+        category: 'Strategy',
+        duration: '15–30 min',
+        objective: 'Roll the dice, hit exposed checkers and race home.',
+        help: lazy(async () => ({ default: (await import('./backgammon/backgammon-game.tsx')).BackgammonHelp })),
+        load: lazy(async () => ({ default: (await import('./backgammon/backgammon-game.tsx')).BackgammonGame })),
+        friend: lazy(async () => ({ default: (await import('./backgammon/friend-match.tsx')).FriendMatch }))
+    },
+    {
+        ...mancalaGame,
+        name: 'Mancala',
+        image: '/mancala.webp',
+        category: 'Strategy',
+        duration: '10–20 min',
+        objective: 'Sow seeds and fill your store.',
+        help: lazy(async () => ({ default: (await import('./mancala/mancala-game.tsx')).MancalaHelp })),
+        load: lazy(async () => ({ default: (await import('./mancala/mancala-game.tsx')).MancalaGame })),
+        friend: lazy(async () => ({ default: (await import('./mancala/friend-match.tsx')).FriendMatch }))
+    },
+    {
+        ...ludoGame,
+        name: 'Ludo',
+        image: '/ludo.webp',
+        category: 'Strategy',
+        duration: '20–40 min',
+        objective: 'Race four pawns home and send rivals back.',
+        help: lazy(async () => ({ default: (await import('./ludo/ludo-game.tsx')).LudoHelp })),
+        load: lazy(async () => ({ default: (await import('./ludo/ludo-game.tsx')).LudoGame })),
+        friend: lazy(async () => ({ default: (await import('./ludo/friend-match.tsx')).FriendMatch }))
+    },
+    {
+        ...chineseCheckersGame,
+        name: 'Chinese Checkers',
+        image: '/chinese-checkers.webp',
+        category: 'Strategy',
+        duration: '20–40 min',
+        objective: 'Hop across the star to fill the opposite camp.',
+        help: lazy(async () => ({
+            default: (await import('./chinese-checkers/chinese-checkers-game.tsx')).ChineseCheckersHelp
+        })),
+        load: lazy(async () => ({
+            default: (await import('./chinese-checkers/chinese-checkers-game.tsx')).ChineseCheckersGame
+        })),
+        friend: lazy(async () => ({ default: (await import('./chinese-checkers/friend-match.tsx')).FriendMatch }))
+    },
+    {
+        ...battleshipGame,
+        name: 'Battleship',
+        image: '/battleship.webp',
+        category: 'Strategy',
+        duration: '15–30 min',
+        objective: 'Place your fleet in secret and hunt your rival’s ships.',
+        help: lazy(async () => ({ default: (await import('./battleship/battleship-game.tsx')).BattleshipHelp })),
+        load: lazy(async () => ({ default: (await import('./battleship/battleship-game.tsx')).BattleshipGame })),
+        friend: lazy(async () => ({ default: (await import('./battleship/friend-match.tsx')).FriendMatch }))
+    },
+    {
+        ...dominoesGame,
+        name: 'Dominoes',
+        image: '/dominoes.webp',
+        category: 'Strategy',
+        duration: '10–20 min',
+        objective: 'Match the ends and empty your hand.',
+        help: lazy(async () => ({ default: (await import('./dominoes/dominoes-game.tsx')).DominoesHelp })),
+        load: lazy(async () => ({ default: (await import('./dominoes/dominoes-game.tsx')).DominoesGame })),
+        friend: lazy(async () => ({ default: (await import('./dominoes/friend-match.tsx')).FriendMatch }))
+    },
+    goEntry(goGame),
+    {
+        ...hexGame,
+        name: 'Hex',
+        image: '/hex.webp',
+        category: 'Strategy',
+        duration: '11×11 board',
+        objective: 'Connect your two edges with a chain of stones.',
+        help: lazy(async () => ({ default: (await import('./hex/hex-game.tsx')).HexHelp })),
+        load: lazy(async () => ({ default: (await import('./hex/hex-game.tsx')).HexGame })),
+        friend: lazy(async () => ({ default: (await import('./hex/friend-match.tsx')).FriendMatch }))
+    },
+    {
+        ...shogiGame,
+        name: 'Shogi',
+        image: '/shogi.webp',
+        category: 'Strategy',
+        duration: '9×9 board',
+        objective: 'Capture, promote and drop pieces to trap the king.',
+        help: lazy(async () => ({ default: (await import('./shogi/shogi-game.tsx')).ShogiHelp })),
+        load: lazy(async () => ({ default: (await import('./shogi/shogi-game.tsx')).ShogiGame })),
+        friend: lazy(async () => ({ default: (await import('./shogi/friend-match.tsx')).FriendMatch }))
+    },
+    goEntry(go13Game)
+];
+
+function goEntry(game: typeof goGame | typeof go13Game) {
+    return {
+        ...game,
+        name: game.size + '×' + game.size + ' Go',
+        image: '/go.webp',
+        category: 'Strategy',
+        duration: game.size === 9 ? '10–25 min' : game.size + '×' + game.size + ' board',
+        objective: game.size === 9
+            ? 'Surround territory and capture stones on a small board.'
+            : 'Connect groups and surround territory on a larger board.',
+        help: lazy(async () => ({ default: (await import('./go/go-game.tsx')).GoHelp })),
+        load: lazy(async () => ({ default: (await import('./go/go-game.tsx')).setupFor(game.id) })),
+        friend: lazy(async () => ({ default: (await import('./go/friend-match.tsx')).FriendMatch }))
+    };
+}
 
 export function playerCounts(game: typeof catalogue[number]): readonly number[] {
     return 'counts' in game ? game.counts : [2];

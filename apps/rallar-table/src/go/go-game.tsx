@@ -1,14 +1,19 @@
 import type { SetupProps } from '../game-setup.tsx';
 import { PartySetup } from '../party/party-setup.tsx';
 import { GoBoard } from './go-board.tsx';
-import { go } from './go.ts';
+import { definitionFor } from './go.ts';
 
 function createWorker() {
     return new Worker(new URL('./computer.worker.ts', import.meta.url), { type: 'module' });
 }
 
-export function GoGame(props: SetupProps) {
-    return <PartySetup {...props} definition={go} Board={GoBoard} createWorker={createWorker} Help={GoHelp} />;
+export function setupFor(id: string) {
+    const definition = definitionFor(id);
+    return function GoGame (props: SetupProps) {
+        return (
+            <PartySetup {...props} definition={definition} Board={GoBoard} createWorker={createWorker} Help={GoHelp} />
+        );
+    };
 }
 
 export function GoHelp() {
@@ -31,7 +36,7 @@ export function GoHelp() {
             </p>
             <p>
                 Each live stone and empty point surrounded only by your colour counts one. Remove agreed dead groups
-                before counting. Shared regions are neutral. White receives 7.5 komi for playing second. For example,
+                before counting. Shared regions are neutral. White receives 7.5 komi for playing second. On a 9×9 board,
                 Black 40 against White 34 plus 7.5 gives White a 1.5 point win with 7 neutral points.
             </p>
         </details>

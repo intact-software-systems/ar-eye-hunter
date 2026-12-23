@@ -1,10 +1,5 @@
-import {
-    useRef,
-    useState,
-    type KeyboardEvent,
-    type PointerEvent,
-    type RefObject
-} from 'react';
+import { useState, type KeyboardEvent } from 'react';
+import { BoardViewport } from '../board-viewport.tsx';
 
 import type { BoardProps } from '../table-match.ts';
 import { useBoardScene } from '../use-board-scene.ts';
@@ -29,14 +24,6 @@ const centers = Array.from({ length: size * size }, (_, index) => {
     const column = index % size;
     return { x: 2 + column + row / 2, y: height / 2 + (row - 5) * rowStep };
 });
-
-interface Pan {
-    readonly x: number;
-    readonly y: number;
-    readonly left: number;
-    readonly top: number;
-    moved: boolean;
-}
 
 interface HexSurfaceProps extends BoardProps<Position, Action> {
     readonly zoom: boolean;
@@ -73,46 +60,29 @@ export function HexBoard(props: BoardProps<Position, Action>) {
 }
 
 function HexSurface({ zoom, path, ...props }: HexSurfaceProps) {
-    const pan = useRef<Pan>(undefined);
     const { canvas, visible } = useBoardScene<HexFrame>(
         { width, height, centers, board: props.position.board },
         loadScene
     );
     return (
-        <div
+        <BoardViewport
             className={zoom ? 'hex-window zoom' : 'hex-window'}
-            onPointerDown={(event) => {
-                const viewport = event.currentTarget;
-                pan.current = {
-                    x: event.clientX,
-                    y: event.clientY,
-                    left: viewport.scrollLeft,
-                    top: viewport.scrollTop,
-                    moved: false
-                };
-            }}
-            onPointerMove={(event) => panBoard(event, pan.current)}
-            onPointerCancel={() => {
-                pan.current = undefined;
-            }}
-            onPointerUp={(event) => panBoard(event, pan.current)}
         >
             <div className="hex-surface" style={{ aspectRatio: width + '/' + height }}>
                 <Goals />
                 <canvas ref={canvas} hidden={!visible} aria-hidden="true" />
-                <HexCells {...props} path={path} visible={visible} pan={pan} />
+                <HexCells {...props} path={path} visible={visible} />
             </div>
-        </div>
+        </BoardViewport>
     );
 }
 
 interface HexCellsProps extends BoardProps<Position, Action> {
     readonly visible: boolean;
     readonly path: readonly number[];
-    readonly pan: RefObject<Pan | undefined>;
 }
 
-function HexCells({ position, disabled, onTurn, path, visible, pan }: HexCellsProps) {
+function HexCells({ position, disabled, onTurn, path, visible }: HexCellsProps) {
     const [focus, setFocus] = useState(0);
     return (
         <div
@@ -138,8 +108,8 @@ function HexCells({ position, disabled, onTurn, path, visible, pan }: HexCellsPr
                         aria-description={winning ? 'Winning chain' : last ? 'Last move' : undefined}
                         data-winning={winning}
                         data-last={last}
-                        onClick={(event) => {
-                            if (available && (!event.detail || !pan.current?.moved)) {
+                        onClick={() => {
+                            if (available) {
                                 onTurn(index);
                             }
                         }}
@@ -150,25 +120,6 @@ function HexCells({ position, disabled, onTurn, path, visible, pan }: HexCellsPr
             })}
         </div>
     );
-}
-
-function panBoard(event: PointerEvent<HTMLDivElement>, pan: Pan | undefined) {
-    if (!pan || (!event.buttons && event.type === 'pointermove')) {
-        return;
-    }
-    const dx = event.clientX - pan.x;
-    const dy = event.clientY - pan.y;
-    if (Math.hypot(dx, dy) > 6) {
-        pan.moved = true;
-    }
-    if (pan.moved && event.pointerType === 'mouse') {
-        if (event.type === 'pointermove') {
-            event.currentTarget.setPointerCapture(event.pointerId);
-        }
-        const viewport = event.currentTarget;
-        viewport.scrollLeft = pan.left - dx;
-        viewport.scrollTop = pan.top - dy;
-    }
 }
 
 function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
