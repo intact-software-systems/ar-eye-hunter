@@ -208,9 +208,9 @@ the room. Unreceipted messages were lost in 2 of 2 unordered runs.
 
 **Still without a ruling under criterion 2, read on 2026-12-23 in the limits page and the decision record.** Beside row 23, #1289 and #1296:
 
-- **D1241:** over `ws`, an application that states its own `seq` and goes on past a refused send loses the later messages while it keeps sending, and without a receipt neither side is told. It is printed as a stated limit, but by the coordinating session's order; no question was put. By D1157 it needs one.
+- **D1241:** over `ws`, an application that states its own `seq` and goes on past a refused send loses the later messages while it keeps sending, and without a receipt neither side is told. It is printed as a stated limit, but by the coordinating session's order; no question was put. By D1157 it needs one. No game and no Rallar feature was found that numbers its own messages from a browser (source search of 2026-12-23): only the test page and the lane do.
 - **Stated limits that name no ruling:** 30 entries of the limits page cite a README, the API reference or the code, and neither a ruling nor a decision. D1157's sort took only the entries marked "Stated; not ruled", so these were not in it. Some say that a message can be lost, for example a page that drops a WebSocket frame over 128 KiB silently, and an unreceipted room send on a `live-only` topic that is written once. Whether an older decision covers them was not traced entry by entry.
-- **D1242** needs a word only if D1221 is read as RTC alone: its question named no carrier, its runs were over `rtc`, and D1242 adds what `ws` does.
+- **D1242 needs none, by a reading of the coordinating session (2026-12-23), not ruled:** D1221 covers it, because its question named no carrier. D1221's runs were over `rtc`; D1242 adds what `ws` does.
 
 **Under way beside these rows: a page is cut off when clock answers are read slowly (D1199, #1268, draft).** Today a reading with a
 round trip over 500 ms is refused, the last good one expires after 30 s, and the page then closes its own connection. One
