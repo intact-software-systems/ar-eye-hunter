@@ -77,7 +77,7 @@ green order:
 | `apps/rallar-black-box/manifests/hetzner/19-alm-conformance-15-agent-30s.json` through `21-alm-conformance-50-agent-30s.json`                                 | 15/30/50 | ALM storage counters over a principal RTC multicast tree. Need rollout.                        |
 | `apps/rallar-black-box/manifests/hetzner/23-rtc-messages-principal-15-agent-78m-2hz-tree.json`                                                                |       15 | One sender, 2 Hz, 78 minutes over a tree; every agent reads its ALM ledger every 30 s.         |
 | `apps/rallar-black-box/manifests/hetzner/24-view-push-2-agent.json`                                                                                           |        2 | Two accounts observe their own view invalidations, then recover offline changes by reads.      |
-| `apps/rallar-black-box/manifests/hetzner/25-publication-workload-granted-5-agent-30s.json`                                                                    |        5 | Publication workload on its granted topic over `rtc`, 60 frames. Needs a principals file.      |
+| `apps/rallar-black-box/manifests/hetzner/25-publication-workload-granted-5-agent-30s.json`                                                                    |        5 | Publication workload on its granted topic over `rtc`, 60 frames. Runs only from GitHub Free.   |
 | `apps/rallar-black-box/manifests/hetzner/26-publication-workload-rtc-15-agent-5m-2hz.json`                                                                    |       15 | Publication workload: one publisher, 2 Hz, 5 minutes over `rtc`; default topology, checked.    |
 | `apps/rallar-black-box/manifests/hetzner/27-publication-workload-ws-15-agent-5m-2hz.json`                                                                     |       15 | The same point over `ws`.                                                                      |
 | `apps/rallar-black-box/manifests/hetzner/28-publication-workload-rtc-with-ws-fallback-15-agent-5m-2hz.json`                                                   |       15 | The same point over `rtc-with-ws-fallback`.                                                    |
@@ -216,6 +216,18 @@ manifest fails validation in
 remote browser agents, check `packages/shared-test/rallar-bb-test/schema.ts`,
 `control-protocol.ts`, and the generated manifest JSON together; these must
 agree before dispatching on `main`.
+
+## A Manifest That Names Its Agents' Principals
+
+Manifest 25 grants agents by principal (`{principal:controller-02}`), which exists only once the agent's user does. The
+runner's step `Read agent principals` registers those users, or signs them in when they exist, before it materializes the
+manifest. Start such a manifest with `github-free-distributed-recipe.yml` in `hetzner-control` mode; with
+`agent_source=hetzner` or `mixed` it is refused before anything reaches a host. The API must know the manifest's granted
+topic: `02-deploy-controller.sh` and `08-rollout-controller.sh` declare it, so an API last rolled out before that change
+needs a rollout (`rollout_control_plane=true`). `GET /api/config` then lists `room.publication-workload.granted`.
+
+If the step says that a user exists but its login got HTTP 401, that room's users have another password: use another
+`room_id`.
 
 ## Dispatching Runs
 

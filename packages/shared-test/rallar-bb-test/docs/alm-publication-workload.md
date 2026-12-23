@@ -1458,14 +1458,14 @@ With these limits:
   churner would need an election of its own, which no cycle takes.
 - Subscription churn over `rtc-with-ws-fallback` in the browser: built and admitted, run nowhere.
 - Hosted subscription churn points, and a subscription churn point under loss in the browser.
-- A granted point a hosted runner starts. Manifest
+- A hosted run of a granted point. Manifest
   `25-publication-workload-granted-5-agent-30s.json` (extended, never on a `main` push) is the
   `granted-one-room` point, its grantees named `{principal:controller-02}` to `-04`. The runner's
-  step that reads each agent's principal and passes the materializer its `--principals` file is not
-  built, so the materializer refuses the manifest and no hosted run has run it. No hosted API
-  declares the family's topic either (`RALLAR_GRANTED_WS_TOPICS_JSON` is set by the two local test
-  servers alone): a `ws` or `rtc-with-ws-fallback` granted point needs it, and whether the `rtc`
-  point's elections do was not established. It is one room only: the materializer refuses a manifest
+  step `Read agent principals` (`write-hetzner-run-manifest-principals.ts`) writes the
+  `--principals` file for `agent_source=external` and refuses the manifest for other sources. The
+  controller's deploy and rollout scripts declare the family's topic, so the hosted API knows it from
+  its next rollout. Every carrier needs the declaration, `rtc` too: the page refuses a send on a
+  granted channel whose topic the server does not declare. No hosted run has run it. It is one room only: the materializer refuses a manifest
   that embeds a second group. The `ws` and `rtc-with-ws-fallback` granted points are built and
   admitted by the recipe schema, the control validation and the preflight, and run nowhere.
 - Churn and loss in one browser run: the pair is validated and builds recipes, but no local point

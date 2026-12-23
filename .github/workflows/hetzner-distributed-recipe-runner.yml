@@ -52,6 +52,11 @@ on:
         required: false
         type: string
         default: https://control.rallar.intactss.com
+      api_base_url:
+        description: Public API-v1 base URL; needed only for a manifest whose recipes name agents' principals
+        required: false
+        type: string
+        default: ''
       rtc_capture_mode:
         description: Optional RUN RTC capture mode (off, signaling or native); blank preserves the authored manifest
         required: false
@@ -290,10 +295,36 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # A manifest that names no principal ends this step without a request, a file or an output.
+      - name: Read agent principals
+        id: agent_principals
+        shell: bash
+        env:
+          SOURCE_MANIFEST_PATH: ${{ inputs.manifest_path }}
+          INPUT_AGENT_SOURCE: ${{ inputs.agent_source }}
+          INPUT_ROOM_ID: ${{ inputs.room_id }}
+          RALLAR_API_BASE_URL: ${{ inputs.api_base_url }}
+          RALLAR_BLACK_BOX_PASSWORD: ${{ secrets.RALLAR_BLACK_BOX_PASSWORD }}
+        run: |
+          set -euo pipefail
+          operation_log="${RUNNER_TEMP}/hetzner-operation.log"
+          principals_path="${RUNNER_TEMP}/rallar-run-principals.json"
+          echo "RALLAR_OPERATION_STAGE=manifest-materialization" | tee "${operation_log}"
+          node --import tsx scripts/hosted-rallar/actions/write-hetzner-run-manifest-principals.ts \
+            --source "${SOURCE_MANIFEST_PATH}" \
+            --output "${principals_path}" \
+            --agent-source "${INPUT_AGENT_SOURCE}" \
+            --room-id "${INPUT_ROOM_ID}" \
+            --api-base-url "${RALLAR_API_BASE_URL}" 2>&1 | tee -a "${operation_log}"
+          if [[ -f "${principals_path}" ]]; then
+            printf 'principals_path=%s\n' "${principals_path}" >> "${GITHUB_OUTPUT}"
+          fi
+
       - name: Materialize run manifest
         id: manifest_materialization
         shell: bash
         env:
+          PRINCIPALS_PATH: ${{ steps.agent_principals.outputs.principals_path }}
           SOURCE_MANIFEST_PATH: ${{ inputs.manifest_path }}
           INPUT_RTC_CAPTURE_MODE: ${{ inputs.rtc_capture_mode }}
           INPUT_AGENT_SOURCE: ${{ inputs.agent_source }}
@@ -323,6 +354,7 @@ jobs:
             --application-id "${EFFECTIVE_APPLICATION_ID}" \
             --workspace-id "${EFFECTIVE_WORKSPACE_ID}" \
             --room-id "${INPUT_ROOM_ID}" \
+            --principals "${PRINCIPALS_PATH:-}" \
             --rtc-capture-mode "${INPUT_RTC_CAPTURE_MODE:-}" 2>&1 | tee -a "${operation_log}"
           printf 'manifest_path=%s\n' "${manifest_path}" >> "${GITHUB_OUTPUT}"
           printf 'record_path=%s\n' "${record_path}" >> "${GITHUB_OUTPUT}"
