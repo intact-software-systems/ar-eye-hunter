@@ -218,7 +218,7 @@ function contextFor(
     snapshot: RelicPublicSnapshot,
     draft = { kind: 'search' as const }
 ) {
-    const viewModel = computeRelicGameViewModel({ revealedEvents: [], snapshot, localPlayerId: 'alice-session', draft, lang: 'en' });
+    const viewModel = computeRelicGameViewModel({ revealedEvents: [], snapshot, localPlayerId: 'alice-session', canCommand: true, draft, lang: 'en' });
     return buildRelicPlanningAiContext({
         snapshot,
         localPlayerId: 'alice-session',

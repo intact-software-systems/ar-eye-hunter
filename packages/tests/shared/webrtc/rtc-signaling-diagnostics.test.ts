@@ -481,6 +481,7 @@ function createObservedService(
         nowEpochMs,
         timers: { ...createDefaultTimers(), nowMs: nowEpochMs },
         signalingDiagnostics: { nowEpochMs, record },
+        readServerExpiryEpochMs: () => Date.now(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission
     };

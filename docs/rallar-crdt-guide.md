@@ -232,12 +232,22 @@ The bridge validates document refs, operation paths, payload shape, payload
 size, room target `groupRef`, and document type/version policy. Room messages
 also go through the existing room authorizer.
 
+`authorizeDocument` decides who may read a document over the live connection, and
+`readSenderPrincipalId` tells the bridge which client id a session is signed in as.
+API-v1 passes the rule its HTTP catch-up uses: the session is signed in, and live in
+the document's application and workspace, or in its room. A principal document is read
+by its own principal, a room document by the room's active members. Principal
+documents need both options for every frame but an update, which the mutation path
+authorizes. A principal document's peer frames go to the other live sessions of its
+principal.
+
 When configured with the durable mutation ingress, the bridge enqueues an
 accepted update through `AppCrdtInboxService`; the committed mutation produces
-the append response and permitted fanout as final outbox work. Rejected updates
-are acknowledged as rejected and are not fanned out. `PSqlCrdtLogRepository`
-is the bridge's read-only source for durable catch-up from snapshots plus
-append-log pages rather than peer state.
+the append response and permitted fanout as final outbox work. A rejected update
+is not fanned out. It is answered as rejected, except when authentication or
+authorization refused it: then the page gets no answer, and the update stays
+pending there. `PSqlCrdtLogRepository` is the bridge's read-only source for
+durable catch-up from snapshots plus append-log pages rather than peer state.
 
 ## Durable Log
 
@@ -320,6 +330,8 @@ Implemented now:
 - room WS/RTC live sync
 - principal durable-append fanout to the principal's live sessions, through the
   WS target resolver's `findClientSnapshotByRef`
+- the browser does not yet apply that fanout on the principal's other open
+  pages; they show the edit after the document is opened again
 - server topic validation/authorization/fanout
 - durable append log contracts and Postgres/PGlite repository
 - durable WS and HTTP catch-up from snapshot plus append-log pages

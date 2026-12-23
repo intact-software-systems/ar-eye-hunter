@@ -10,12 +10,15 @@ const MINUTE_MS = 60_000;
 /** How long a client snapshot, co-member view or group snapshot stays readable without a state-sync write or a heartbeat renewing it. */
 export const BROWSER_STATE_CACHE_TTL_MS = MINUTE_MS;
 
-/** Configures the browser-local repositories used by the state-cache lifecycle. */
-export function initialiseBrowserCacheRepositories(): void {
+/**
+ * Configures the browser-local repositories used by the state-cache lifecycle. `readLayoutReplacedEpochMs` dates a
+ * replaced room layout, whose overlap the RTC overlay judges on the server's clock.
+ */
+export function initialiseBrowserCacheRepositories(readLayoutReplacedEpochMs: () => number): void {
     configureOverlayRepositories({
         plannedOverlays: { ttlMs: MINUTE_MS },
         acceptedOverlays: { ttlMs: undefined },
-        nowEpochMs: Date.now
+        nowEpochMs: readLayoutReplacedEpochMs
     });
     rebindOverlaySlotSubscriptions();
     configureRttRepository({ ttlMs: 30_000 });

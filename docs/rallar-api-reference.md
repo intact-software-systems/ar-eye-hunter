@@ -181,6 +181,8 @@ scope.unsubscribe();
 
 `auth.logout(options?)` clears the local session, disconnects, calls the logout API when a session exists, closes authenticated data scopes, purges the ended session's browser ALM rows, emits state and a `logout` auth change, and then rethrows the first cleanup failure, if any. `auth.login` over a stored session, and a `connect` whose stored session changed, purge the replaced session's rows the same way after the disconnect. A purge that fails never keeps the session from ending: it states each of that session's stores `failing` on the `storage` diagnostics port.
 
+The logout API also ends the session's WebSocket on the server (D1141, [`docs/decisions/alm/d962-onwards.md`](decisions/alm/d962-onwards.md#d1141)). The API process that answered the logout closes the socket it holds for the session with close code `1000` and reason `auth-logout`; a client connected there receives the close and no `auth.session.logout` frame. A client whose socket is on another process of a cluster receives the `auth.session.logout` frame and then the same close, later: [the limits page](rallar-alm-limits.md#delivery-and-repeats) states the measured delay and what the socket still carries meanwhile. That process closes the socket whether or not it could write the frame, so a client waits for the close, not for the frame. The close is terminal: a client must not reconnect with that session, and a socket ticket issued before the logout is refused at the upgrade after it. The shared reconnect policy (`packages/shared/websocket/ws-client-reconnect.ts`) reads this close and ends reconnecting without requesting another socket.
+
 `auth.restore()` reads the locally stored session.
 
 `auth.isLoggedIn()` returns whether a stored session exists.
@@ -225,7 +227,7 @@ if (rallar.pageReload.state().stale) {
 }
 ```
 
-The platform's own apps use it with one safe-point check each (D1116 Q6); a room's director reloads too between matches (D1116 Q7), and a match's result stays on screen until its player leaves it (D1116 Q8): AR Eye Hunter while no match is active and no match result or cancelled tournament match is shown, which ends when its player returns to the tournament bracket or leaves the arena (`isArenaReloadSafePoint`), and at its player's "Play again", before the confirmation is sent, since the next match starts from the result with no break, where the room's director first hands the room by director succession to a player page that answers that it holds the finished match, offering again each second until a player answers, and reloads only once that player directs it, or confirms on its build when it keeps the room, its hand-over fails or another session has taken the room (D1116 Q9, Q10; `handOverArenaDirector`); a page that becomes an AR Eye room's director by any path asks its players for the room's arena before it publishes one, takes the one at the highest arena revision when it is ahead of its own, publishes after at most 5 s, and judges the rematch commands, hits, pickups and match starts that reached it meanwhile against that arena only then (`ArenaDirectorStateRecovery`), and other pages replace a director that left the room's presence or whose heartbeat stayed stale one heartbeat TTL more while their own socket is open, backing off attempts that fail; Relic Hunters outside an expedition, in its lobby, or once this hunter's plan for the round is submitted, a rematch's first round included (`isRelicReloadSafePoint`); Grumpy Town outside a room, or in a settled lobby, the one a rematch opens included, where its director waits while a write of the guest round clock is in flight or the clock names the lobby's own match (`isTownMatchReloadSafePoint`); Dropworks at the first showing of the attempt its host opens after a finished round, since a workshop has no lobby, or when the seat cannot join the room's workshop version and asks its player to reload; the black-box operator page while no sign-in, sign-out, bootstrap or recipe is in flight, no command's Rallar connection is held, no finished run or command is shown, and the page never joined a run (`isOperatorReloadSafePoint`). A moment that a check does not hold, such as AR Eye's "Play again" or Dropworks' next attempt, reloads a signalled page with `reloadIfSignalled()`, which answers whether it did; `isSignalled()` answers whether the page holds a signal it has not reloaded on, for a moment that does work before it reloads. A React app states its check with `usePageReloadAtSafePoint(pageReload, safe)` from `@shared-react/page-reload/use-page-reload-at-safe-point.ts`. Black-box agent pages and headless agents never reload by themselves: they hold their run's progress in memory, so each records the signal in the run's evidence as the diagnostic `rallar.browser.page_reload.signal`, a page already stale when its agent runtime starts once from `state()`, and stays on its build until the run ends.
+The platform's own apps use it with one safe-point check each (D1116 Q6); a room's director reloads too between matches (D1116 Q7), and a match's result stays on screen until its player leaves it (D1116 Q8): AR Eye Hunter while no match is active and no match result or cancelled tournament match is shown, which ends when its player returns to the tournament bracket or leaves the arena (`isArenaReloadSafePoint`), and at its player's "Play again", before the confirmation is sent, since the next match starts from the result with no break, where the room's director first hands the room by director succession to a player page that answers that it holds the finished match, offering again each second until a player answers, and reloads only once that player directs it, or confirms on its build when it keeps the room, its hand-over fails or another session has taken the room (D1116 Q9, Q10; `handOverArenaDirector`); a page that becomes an AR Eye room's director by any path asks its players for the room's arena before it publishes one, takes the one at the highest arena revision when it is ahead of its own, publishes after at most 5 s, and judges the rematch commands, hits, pickups and match starts that reached it meanwhile against that arena only then (`ArenaDirectorStateRecovery`), and other pages replace a director that left the room's presence or whose heartbeat stayed stale one heartbeat TTL more while their own socket is open, backing off attempts that fail; Relic Hunters outside an expedition, in its lobby, or once this hunter's plan for the round is submitted, a rematch's first round included (`isRelicReloadSafePoint`); neither of these two while its page is disconnected or returning, since a reload takes the connection from another tab; Grumpy Town outside a room, or in a settled lobby, the one a rematch opens included, where its director waits while a write of the guest round clock is in flight or the clock names the lobby's own match (`isTownMatchReloadSafePoint`); Dropworks at the first showing of the attempt its host opens after a finished round, since a workshop has no lobby, or when the seat cannot join the room's workshop version and asks its player to reload; the black-box operator page while no sign-in, sign-out, bootstrap or recipe is in flight, no command's Rallar connection is held, no finished run or command is shown, and the page never joined a run (`isOperatorReloadSafePoint`). A moment that a check does not hold, such as AR Eye's "Play again" or Dropworks' next attempt, reloads a signalled page with `reloadIfSignalled()`, which answers whether it did; `isSignalled()` answers whether the page holds a signal it has not reloaded on, for a moment that does work before it reloads. A React app states its check with `usePageReloadAtSafePoint(pageReload, safe)` from `@shared-react/page-reload/use-page-reload-at-safe-point.ts`. Black-box agent pages and headless agents never reload by themselves: they hold their run's progress in memory, so each records the signal in the run's evidence as the diagnostic `rallar.browser.page_reload.signal`, a page already stale when its agent runtime starts once from `state()`, and stays on its build until the run ends.
 
 ### Returning After Suspension
 
@@ -235,7 +237,8 @@ The platform disconnects a page as soon as it is hidden, frozen or left, and whe
 
 - **`suspended()`** is called at once when the page is disconnected this way, and by `resume()`. The app stops sending until `rejoin` resolves.
 - **`rejoin(signal)`** is called once the page is both visible and online. It must connect and enter the page's room, and reject when it could not. If the room is gone, the app shows that and resolves. The signal aborts when the attempt no longer counts, because another tab took the connection, the page was suspended again, 30 seconds passed, or `stop()` was called. The next attempt can start while an aborted one still runs, so the aborted one must change nothing more.
-- **`failed(error)`** is called with the last failure after six attempts, spread over 15.5 s of waiting, or at once after an `ApiHttpError` of 401, 403 or 404. Nothing more is attempted; offer the player a button that calls `resume()`. An attempt that fails while the page is hidden or offline is not counted.
+- **After a 429** the next attempt waits at least as long as its `Retry-After` states, plus a random part, so that pages refused together do not return together. A page suspended again meanwhile still waits; `resume()` does not: it starts afresh. An app that throws its own error passes the refusal on as that error's `cause`; `RallarRoomEntry.Failure` has it as `cause`.
+- **`failed(error)`** is called with the last failure after six attempts, spread over at least 15.5 s of waiting, or at once after an `ApiHttpError` of 401, 403 or 404. Nothing more is attempted; offer the player a button that calls `resume()`. An attempt that fails while the page is hidden or offline is not counted.
 
 A page hidden while it connects for the first time fails that connect and hears no `disconnected` event. An app that wants the same way back calls `resume()` when a connect failed and the page was hidden meanwhile.
 
@@ -1123,6 +1126,13 @@ track no receipt unless the send states `ack` (or `qos.ack`); without one,
 `transport-accepted` is terminal. Opt in to browser storage with
 `qos: { durability: { algo: 'local-outbox' } }`, or to a checkpointed memory
 send with `qos: { durability: { algo: 'local-checkpoint' } }`.
+
+A message's deadline (`ttlMs`, or the default lifetime) is a time on the server's
+clock, which the page keeps by its own calibration, so a device whose clock is
+wrong neither shortens nor prolongs it. It is judged by the latest time it can be
+on the server, so a send loses the uncertainty of that calibration from its
+lifetime. Without a calibrated server time, an RTC send that has a deadline is
+refused, not called expired (D1166).
 
 A room send's `contextId` is its room id, which is also its default. The
 browser refuses a room send whose `contextId` names anything else at the call,
@@ -2590,8 +2600,11 @@ the time the stream's release timers ran late, plus the page's own sorting work
 at the decision, as long as the connect's clock keeps pace with the page's own
 from the turn's decision on. A refresh that steps the connect's clock forward
 meanwhile adds that step; a step back never does. An application that must not
-act on a message past its deadline compares
-`message.raw.constraints.expiresAtMs` with its own clock in its listener.
+act on a message past its deadline calls
+`rallar.compareDeadline(message.raw.constraints.expiresAtMs)` in its listener and
+acts only on `before`. The deadline is a time on the server's clock, so
+`Date.now()` gives a wrong answer on a device whose clock is wrong (D1166);
+`unavailable` means the page holds no server time to compare with.
 
 What remains. Run time and waits are measured on the page's own clock, so page
 work that runs while a stream's listener is awaiting, or between two of its
@@ -2717,7 +2730,7 @@ forwards without ordering.
 |                         | Unordered (the default) | Edge order (`order: 'edge'`)                                    | Hop order (`orderingKey`)                                         |
 | ----------------------- | ----------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------- |
 | Who orders              | nobody                  | the sender's and each receiver's page, in memory                | the sender, the RTC origin or the WS server, and each receiver    |
-| Order the app sees      | arrival order           | the sender's send order, per sender page                        | the sender's send order, per sender session                       |
+| Order the app sees      | arrival order           | the sender's send order, per sender page                        | the order the sender's session admitted the sends (see below)     |
 | Across a sender reload  | not applicable          | a new stream starts                                             | the track continues                                               |
 | A missing message       | not noticed             | waited for while it can still arrive, then skipped and reported | NACK and repair; then `resync-required`, and the track ends       |
 | Late joiner             | gets what arrives       | starts at the first message it gets                             | enters at a recorded position                                     |
@@ -2728,6 +2741,26 @@ forwards without ordering.
 At the WS server, a hop-ordered track does not end on a missing message whose
 position the track passed and of which no copy is stored: it is skipped,
 unannounced ([limits page](./rallar-alm-limits.md#delivery-and-repeats)).
+
+**A lost message can stop a hop-ordered track at the WS server.** A send without
+a receipt that never reaches the server holds every later send of its track
+there for as long as the sender keeps sending. Each held message is lost when
+its own lifetime ends (30 s by default), and neither app is told. In one run 145
+messages were sent over 85 s and 2 arrived. With `ack: 'receiver'` the sender is
+told about 8 s after the lost send and the track moves at its next send; held
+messages can still expire first, and the receiving app is not told. Edge order
+has no such hold. A stated limit for 1.0
+([D1173](decisions/alm/d962-onwards.md#d1173)).
+
+After a connection loss, such a track can also lose almost everything the page
+sent meanwhile without a receipt, and what it sends afterwards: the server admits 2 sends a second on it and refuses most of the
+waiting batch ([limits page](./rallar-alm-limits.md#delivery-and-repeats)).
+
+Values that replace each other (`qos.supersedence`) leave their sequences behind
+on any hop-ordered track: the receiving app is told `gave-up` for replaced
+values it was never sent, and the newest value can wait about 7 s for them. Send
+such values without an `orderingKey`. An `orderingKey` of their own only keeps
+other messages from waiting with them.
 
 Use edge order for a stream where "what this sender did, in order" matters and
 the receivers are pages: chat, one player's moves and commands, collaborative
@@ -2821,6 +2854,26 @@ fixed. An RTC room send that states `seq` without a key orders on the room's
 default key; a WS send states its key beside a `seq` (`missing-ordering-key`),
 and a WS send outside a room, which no outbound sequences, states both or
 neither (`missing-seq`).
+
+**The order of two sends.** A track is numbered in the order its sends are
+admitted, which is not always the order of the calls. A send whose storage
+commit loses to other work three times is set aside and admitted later, and the
+next send on the track can be admitted before it. Its receivers then deliver the
+two in reverse, and with a `supersedenceKey` the newer value can lose to the
+older one. Awaiting `send(...)` does not prevent it, since the handle returns
+before admission. When order matters, wait for each send's admission before you
+call the next one on its track:
+
+```ts
+const first = await channel.sendRtc(one, { orderingKey: 'moves' });
+const outcome = await first.wait({ until: AL_DELIVERY_ADMITTED_STATES, timeoutMs: 10_000 });
+if (isALDeliveryAdmitted(outcome.lifecycle)) {
+    await channel.sendRtc(two, { orderingKey: 'moves' });
+}
+```
+
+A wait that times out leaves the first send still to be admitted, so a send
+called then can overtake it (see the ALM limits page, Ordering).
 
 **Rate of one track.** A browser session admits a hop-ordered track at 2
 sends a second, with a burst of 2 (`AL_ORDERED_TRACK_RATE_LIMITS`). A track
@@ -3411,6 +3464,8 @@ shared service exposes `WebRtcConnectionService.PeerLaneOpenStatus: 'exhausted'`
 `ws.onStatus(listener, options?)` subscribes to status snapshots.
 
 `ws.onLifecycle(listener, options?)` subscribes to events such as `open`, `close`, `error`, `connected`, and `disconnected`. A `disconnected` event's `reason` names why the connection ended: `rallar-disconnect` for the session's own disconnect, or `server-clock-ended: <cause>` when its server clock's lifetime ended it outside any command (the page was hidden, frozen or left, or the clock could no longer be calibrated). The clock renews at half its 30 s maximum age; each failed renewal attempt reaches the `serverClockDiagnostics` diagnostics port (`RallarDiagnosticsPortsInput.serverClockDiagnostics`) with its failure `code`, the measured `roundTripMs` when a sample answered, and the `remainingAgeMs` the observation had left.
+
+After a dropped connection the page reconnects by itself. It tries at once. While its ticket requests get no answer, it tries again after about 0.5, 1 and 2 s and then about every 2.5 s, each wait changed at random by up to half so that pages that lost the same server do not return together (D1186). After a try that the server answered, or that hung until its 10 s timeout, the waits double from 0.5 s up to 20 s. The page stops after 55 tries, which is about two minutes without any answer, or after about four minutes, and `ws.status()` then reads `reconnectExhausted`; its server clock usually ends the connection first. A ticket request the server refuses with 429 holds the next one until its `retry-after`, and three answers of 500 or above within 10 s hold them for 10 s.
 
 `ws.waitForOpen(options?)` waits until the websocket is open or returns a non-open status.
 
@@ -4371,7 +4426,7 @@ It supports:
 - Direct peer routing by open websocket connection ID.
 - Group routing through scoped group snapshots and active group presence sessions.
 - Broadcast routing to the room, narrowed to the principal's sessions for a principal broadcast that names its room and to the listed sessions for a room broadcast with `recipientPeerIds`; to state-sync recipients; or to all open sockets, from which a client's `world` broadcast reaches only the sender's authenticated scope.
-- CRDT principal routing through the principal's live client sessions.
+- CRDT principal routing, and a principal broadcast that names no room, through the live sessions of the principal's client snapshot; to nobody when `findClientSnapshotByRef` returns none.
 - Overlay topology broadcasts to the open sockets of their recorded `recipientPeerIds`.
 
 A topic in `options.grantedTopics` resolves no recipients on any branch:

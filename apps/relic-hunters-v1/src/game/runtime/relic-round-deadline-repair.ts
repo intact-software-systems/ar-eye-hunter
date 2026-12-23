@@ -30,7 +30,7 @@ export class RelicRoundDeadlineRepair {
         this.config = config;
     }
 
-    observe(snapshot: RelicPublicSnapshot): void {
+    observe(snapshot: RelicPublicSnapshot | undefined): void {
         const repair = timedOutRoundRepair(snapshot);
         if (repair?.key === this.key) {
             return;
@@ -41,9 +41,15 @@ export class RelicRoundDeadlineRepair {
         }
         this.key = repair.key;
         this.cancelDeadline = this.dependencies.timers.schedule(
-            () => this.start(),
+            () => this.start('now'),
             Math.max(0, repair.deadlineEpochMs - this.dependencies.timers.nowMs())
         );
+    }
+
+    /** Reads until a snapshot is observed, for a page that could not read the game when it connected. */
+    repeat(): void {
+        this.clear();
+        this.start('after-interval');
     }
 
     clear(): void {
@@ -54,18 +60,18 @@ export class RelicRoundDeadlineRepair {
         this.key = '';
     }
 
-    private start(): void {
+    private start(firstRun: 'now' | 'after-interval'): void {
         this.stopRepeating = startRepeating({
             timers: this.dependencies.timers,
             intervalMs: this.config.intervalMs,
-            firstRun: 'now',
+            firstRun,
             run: () => this.dependencies.refresh()
         });
     }
 }
 
-function timedOutRoundRepair(snapshot: RelicPublicSnapshot): RelicRoundRepair | undefined {
-    if (snapshot.phase !== 'planning' || snapshot.roundStartedAtEpochMs === undefined) {
+function timedOutRoundRepair(snapshot: RelicPublicSnapshot | undefined): RelicRoundRepair | undefined {
+    if (snapshot?.phase !== 'planning' || snapshot.roundStartedAtEpochMs === undefined) {
         return undefined;
     }
     const active = snapshot.players.filter((player) => !player.escaped && !player.defeated).length;

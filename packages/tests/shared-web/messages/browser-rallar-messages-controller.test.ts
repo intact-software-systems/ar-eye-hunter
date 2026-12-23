@@ -45,7 +45,7 @@ const mocks = getRallarFacadeMocks();
 
 installFakeBroadcastChannelPerTest();
 
-// The facade reads the ledger at the wall clock, so each admission is placed relative to it.
+// The facade reads the ledger at the server's time, which agrees with the wall clock unless a test says so, so each admission is placed relative to it.
 describe('rallar.messages.readUsage', () => {
     let budget: ALVolatileSessionBudget;
     let orderingCounters: BrowserInboundOrderingCountersSink;
@@ -83,6 +83,16 @@ describe('rallar.messages.readUsage', () => {
         await facade.disconnect();
 
         expect(() => facade.messages.readUsage()).toThrow(NOT_CONNECTED);
+    });
+
+    it('keeps a live admission in the ledger when the device clock runs ahead of the server clock', async () => {
+        const facade = createRallarTestFacade();
+        await facade.connect();
+        const serverNowMs = Date.now() - 60_000;
+        mocks.readServerEpochMs = () => serverNowMs;
+        budget.tryAdmit({ msgId: 'live', bytes: 100, deadlineAtMs: serverNowMs + 5_000, nowMs: serverNowMs, trackKey: undefined });
+
+        expect(facade.messages.readUsage().usage).toMatchObject({ admissions: 1, bytes: 100 });
     });
 
     it('reads the connected session ledger: what it holds, its four bounds, and not overloaded below them', async () => {

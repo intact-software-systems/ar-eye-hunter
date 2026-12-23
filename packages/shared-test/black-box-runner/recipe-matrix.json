@@ -1733,6 +1733,32 @@
       "description": "Pins the preActivationAppData gate: under blocked-until-active a room-scoped WS app-data send is NACKed unauthorized before activation and never reaches other members, then flows end to end once the manager activates the group."
     },
     {
+      "id": "api-v1-crdt-live-read-access",
+      "recipe": "tests/api-v1/api-v1-crdt-live-read-access.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-crdt-live-read-access",
+      "requires": {
+        "livePreflight": {
+          "timeoutMs": 10000
+        },
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "Pins the read rule for shared documents, the same over the live connection and over HTTP: an account reads its own principal document from each signed-in device, app documents of its own application and documents of its rooms; its principal document's peer frames reach only its own sessions."
+    },
+    {
       "id": "api-v1-rtc-topology-convergence",
       "recipe": "tests/api-v1/api-v1-rtc-topology-convergence.json",
       "category": "api-v1-black-box",
@@ -2521,6 +2547,58 @@
       "description": "No-browser API-v1 durable CRDT catch-up authorization: non-member room denial, non-owner principal denial, and unauthenticated denial."
     },
     {
+      "id": "api-v1-crdt-room-self-registered",
+      "recipe": "tests/api-v1/api-v1-crdt-room-self-registered.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-crdt-room-self-registered",
+      "requires": {
+        "livePreflight": {
+          "timeoutMs": 10000
+        },
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "Pins shared-document edits in a room for self-registered accounts, whose username differs from their client id: a member's edit is stored under the member and reaches another member live and on catch-up, while a member of another room, a non-member whose username is the member's client id, and a removed member are refused."
+    },
+    {
+      "id": "api-v1-crdt-client-scopes-self-registered",
+      "recipe": "tests/api-v1/api-v1-crdt-client-scopes-self-registered.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-crdt-client-scopes-self-registered",
+      "requires": {
+        "livePreflight": {
+          "timeoutMs": 10000
+        },
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "Stores and reads a self-registered account's edits of an app document and of its own principal document, delivers them to the application and to the connection of its second device, and keeps out another account and another application."
+    },
+    {
       "id": "api-v1-presence-lease-bound",
       "recipe": "tests/api-v1/api-v1-presence-lease-bound.json",
       "category": "api-v1-black-box",
@@ -2781,7 +2859,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 join-admission limiting: one probe principal fires 70 rapid upsert-self join attempts at a single open group so the per-principal window (60/min) actually engages, then an over-limit request, resent until the drained per-principal bucket refuses it (the bucket refills continuously, so a single probe sent after the storm can be admitted), must answer 429 with Retry-After: 60 while the founder still joins the same group successfully (per-principal isolation, no group-wide collateral)."
+      "description": "No-browser API-v1 join-admission limiting: one probe principal fires 70 rapid upsert-self join attempts at a single open group so the per-principal window (60/min) actually engages, then an over-limit request, resent until the drained per-principal bucket refuses it (the bucket refills continuously, so a single probe sent after the storm can be admitted), must answer 429 with Retry-After: 1, the real wait of a bucket that returns one join a second, while the founder still joins the same group successfully (per-principal isolation, no group-wide collateral)."
     },
     {
       "id": "api-v1-group-ban-governance",
