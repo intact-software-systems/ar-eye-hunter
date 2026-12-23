@@ -1873,7 +1873,12 @@ open when the first tab's socket is closed, because its connect failed after
 it was stored or its socket closed again, the close has code 1012 and reason
 `replacement-not-open` instead. That close does not end the first tab's
 connect: the tab reconnects by itself, as after a restart of the server, so
-that the session is not left without a connected tab.
+that the session is not left without a connected tab. One case is left: where
+no notice arrived, the first tab's process goes by the database, which counts
+a connection as open from the moment its connect is stored. The first tab is
+then told `connection-replaced` although the second tab's socket never opened;
+[the limits page](rallar-alm-limits.md#delivery-and-repeats) states it ("a
+session can be left with no connected tab").
 
 A browser without IndexedDB has no durable storage and no memory stand-in:
 each connect decides that once, and its durable sends follow the same rule

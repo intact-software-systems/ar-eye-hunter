@@ -27,9 +27,10 @@ criteria in [the readiness plan](alm-v1-production-readiness.md). Until a slice 
 signal that expires in the server's queue under load stays a stated limit of 1.0. Each slice that
 ships adds its own rows to the carrier matrix, its cells to the conformance lane and its entries
 to the limits page and the developer guide. For slice 1: the takeover adds its limits and the two-tab paragraph of
-the API reference. It adds no matrix row, no lane cell and no guide entry, because it changes what no send comes to
-on any carrier and adds nothing an application calls. #1229 changes a delivery and finishes the slice, so it checks
-the three again.
+the API reference. It adds no matrix row, no lane cell and no guide entry: the carrier matrix and the lane cover
+capabilities whose send ends differently on each carrier, and the guide covers what an application calls. The
+takeover adds no send mode and no call; it closes the old socket a signal used to reach. #1229 changes a delivery and
+finishes the slice, so it checks the three again.
 
 ## Why change this path
 
