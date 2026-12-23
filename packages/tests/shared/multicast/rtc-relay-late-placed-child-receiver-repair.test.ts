@@ -169,7 +169,7 @@ describe('a logically receipted recipient a newer layout places below a relay th
         expectDeliveredOnFirstResend(mesh, sent, message, ['b', 'c', 'd', 'u']);
     }, 60_000);
 
-    // Known miss, not ruled (D1161): the relay's stored first copy names `u`, once its sibling, visited, so its retried forward reaches nobody.
+    // Stated limit (D1218): the relay's stored first copy names `u`, once its sibling, visited, so its retried forward reaches nobody.
     it('pin: a member that lost its own first copy and moves below a former sibling is not served, and the receipt exhausts', async () => {
         const mesh = withoutEdge(createReplannedMesh(U_BESIDE_LEAF_B, U_BELOW_LEAF_B), 'a', 'u');
         const sent: TransportCopy[] = [];
