@@ -347,9 +347,14 @@ Still to be asked, each when its slice has the evidence:
      connection of that session still opening here. It needs #1230 released first, and it merges
      after slice 1's takeover, which closes a session's older socket on another process: without
      that, a second tab there would stay open and miss these rows without being told.
-     Done when the send, producer and hold tests are green and the three-process measurement counts
-     no client-state frame, created after the reconnect, on the old socket. Measured on 2026-12-23, 10
-     reconnects: 1,036 before and 0 after, with none missing on the new socket.
+     Done when the send, producer and hold tests are green and the old socket takes no client-state
+     frame created after the reconnect. Measured on 2026-12-23 on three processes, 10 reconnects,
+     before the takeover was on this branch (its code as of `0a8f64327`): 1,036 before and 0 after,
+     with none missing on the new socket. With the takeover the old socket closes within
+     milliseconds, so that count cannot be measured that way again. The `lost-notices` scenario of the
+     session ownership proof stands for it: there the old socket stays open about 14 s because its
+     process is not told. With the refusal switched off it took 8 client-state frames of the new
+     connection; with it, 0. The new socket took all 8 both times.
   2. **Room presence learns the number (step 3, first release).** Group presence accepts an optional
      connection number on its session rows, and nothing writes it. It is not presence's own
      `generationVersion`, which is a connect time. Done when old and new rows both decode.
