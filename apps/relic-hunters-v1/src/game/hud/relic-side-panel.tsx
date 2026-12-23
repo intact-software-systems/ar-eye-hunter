@@ -209,7 +209,7 @@ function RelicExpeditionPanel({ game, turn, preferences, reset }: RelicExpeditio
             <div className="button-grid">
                 <button
                     type="button"
-                    disabled={game.participation !== 'player' || game.snapshot?.phase === 'finished' ||
+                    disabled={!game.canCommand || game.snapshot?.phase === 'finished' ||
                         game.snapshot?.tournament != null}
                     onClick={() => void reset()}
                 >
@@ -303,6 +303,7 @@ function RelicPartyChange({ game, dismissed, dismiss, reset }: RelicPartyChangeP
             <PartyChangePrompt
                 expeditionPlayers={snapshot.players.length}
                 onlinePlayers={game.onlinePlayerCount}
+                canReset={game.canCommand}
                 onReset={reset}
                 onContinue={() => dismiss(key)}
             />

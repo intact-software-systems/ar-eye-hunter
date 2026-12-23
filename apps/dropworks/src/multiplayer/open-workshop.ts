@@ -9,7 +9,7 @@ import { toDrawingInk } from '../drawing/ink.ts';
 import { enterWorkshop } from './enter-workshop.ts';
 import type { WorkshopAdmission } from './enter-workshop.ts';
 import { WorkshopConnection } from './workshop-connection.ts';
-import { WorkshopDraft } from './workshop-draft.ts';
+import { WorkshopDrafts } from './workshop-drafts.ts';
 import { WorkshopPlay } from './workshop-play.ts';
 import { WorkshopTransport } from './workshop-transport.ts';
 import { WorkshopView } from './workshop-view.ts';
@@ -51,7 +51,7 @@ async function startWorkshop(input: StartWorkshopInput): Promise<void> {
     const { admission, board, localOnly, signal, pageReload, creating } = input;
     const { session, own, principalId, rallar } = admission;
     board.player.pause();
-    const drafts = await WorkshopDraft.open(rallar.data, session.roomRef);
+    const drafts = await WorkshopDrafts.open(rallar.data, session.roomRef);
     const transport = new WorkshopTransport({
         roomRef: session.roomRef,
         own,

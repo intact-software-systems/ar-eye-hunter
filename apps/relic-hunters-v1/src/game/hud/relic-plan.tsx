@@ -181,6 +181,7 @@ function RelicPlanSubmission({ game, turn, lang }: RelicRoundPlanProps) {
                     <button
                         type="button"
                         className="secondary action-force-resolve-button"
+                        disabled={!game.canCommand}
                         onClick={() => void resolve()}
                     >
                         Resolve Timed-Out Round
@@ -211,6 +212,7 @@ export function RelicReviewPanel({ game, turn }: RelicRoundPlanProps) {
                 <button
                     type="button"
                     className="primary action-submit-button"
+                    disabled={!game.canCommand}
                     onClick={() => void turn.actions.continueReview()}
                 >
                     {willReviewEndGame(game.snapshot) ? 'Skip to finale' : 'Skip review'}

@@ -16,11 +16,19 @@ export type RelicCommandOutcome =
         readonly snapshot: RelicPublicSnapshot | undefined;
     };
 
+/**
+ * What became of a command: a refused one was judged by the server, which answers the same again; an interrupted one was not sent, or the page lost its connection or room meanwhile. */
+export type RelicCommandResult = 'accepted' | 'refused' | 'failed' | 'interrupted';
+
 export interface RelicCommandPhase {
     readonly phase: RelicHuntersRuntimePhase;
     readonly patch: Partial<RelicRuntimeDiagnostics>;
     /** The text the hunter sees; undefined when the command landed. */
     readonly error: string | undefined;
+}
+
+export interface RelicFailedCommandPhase extends RelicCommandPhase {
+    readonly result: RelicCommandResult;
 }
 
 /**
@@ -66,22 +74,26 @@ export function toRelicCommandPhase(
     };
 }
 
-/** What the UI shows after a command that ended in an error; a rule's refusal came over a working connection. */
+/** What the UI shows after a command that ended in an error, and what became of the command. */
 export function toFailedRelicCommandPhase(
     kind: RelicCommandDraft['kind'],
     error: Error,
     snapshot: RelicPublicSnapshot | undefined
-): RelicCommandPhase {
+): RelicFailedCommandPhase {
+    // Someone else continued the review first, so a refused request has nothing to report.
     if (
         kind === 'continue-review' && error.message.includes('There is no review to continue') &&
         snapshot?.phase !== 'review'
     ) {
-        return { phase: 'ready', patch: { snapshotReady: !!snapshot, lastError: undefined }, error: undefined };
+        return {
+            phase: 'ready',
+            patch: { snapshotReady: !!snapshot, lastError: undefined },
+            error: undefined,
+            result: 'accepted'
+        };
     }
-    const refusedByRules = error instanceof RelicCommandRefusedError && error.code === 'rule-refused';
-    return {
-        phase: refusedByRules && snapshot ? 'ready' : 'degraded',
-        patch: { lastError: error.message },
-        error: error.message
-    };
+    const refused = error instanceof RelicCommandRefusedError;
+    // A rule's refusal came over a working connection.
+    const phase = refused && error.code === 'rule-refused' && snapshot ? 'ready' : 'degraded';
+    return { phase, patch: { lastError: error.message }, error: error.message, result: refused ? 'refused' : 'failed' };
 }

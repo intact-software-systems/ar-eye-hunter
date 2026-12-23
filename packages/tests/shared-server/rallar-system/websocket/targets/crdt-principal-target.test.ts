@@ -33,9 +33,9 @@ describe('CRDT principal post-commit routing', () => {
         expect(resolver.resolvePeerRecipients?.('alice', principalMessage('workspace-a'))).toEqual([]);
     });
 
-    it('checks the resolved socket connection while retaining the logical peer ID', () => {
+    it('finds a session\'s socket by its session id, whatever connection id its presence records', () => {
         const server = new JsonWebSocketServer();
-        attachTestWebSocket(server, new ConnectionContext({ id: 'socket-a', socket: createOpenTestWebSocket() }));
+        attachTestWebSocket(server, new ConnectionContext({ id: 'session-a', socket: createOpenTestWebSocket() }));
         const snapshot = createPrincipalSnapshot('workspace-a', 10_000);
         const resolver = createWsServerTargetResolver(server, {
             grantedTopics: new WsGrantedTopicSet(),
@@ -44,13 +44,13 @@ describe('CRDT principal post-commit routing', () => {
                 ...snapshot,
                 activeSessions: snapshot.activeSessions.map((session) => ({
                     ...session,
-                    connectionId: session.sessionId === 'session-a' ? 'socket-a' : 'closed-socket'
+                    connectionId: `${session.sessionId}-connection`
                 }))
             })
         });
 
         expect(resolver.resolvePeerRecipients?.('alice', principalMessage('workspace-a'))).toEqual([
-            { peerId: 'session-a', connectionId: 'socket-a' }
+            { peerId: 'session-a', connectionId: 'session-a' }
         ]);
     });
 
@@ -76,6 +76,25 @@ describe('CRDT principal post-commit routing', () => {
             { peerId: 'session-a', connectionId: 'session-a' },
             { peerId: 'session-b', connectionId: 'session-b' }
         ]);
+    });
+
+    it('resolves a principal broadcast by its principalRef to every open session of that principal', () => {
+        const seen: RallarCrdtPrincipalSnapshotRef[] = [];
+        const { resolver } = principalResolver({
+            openConnectionIds: ['alice', 'session-a', 'stranger'],
+            workspaceId: 'workspace-a',
+            onRef: (ref) => seen.push(ref)
+        });
+        const principalRef = { applicationId: 'app-1', workspaceId: 'workspace-a', principalId: 'alice' };
+        const message = {
+            ...principalMessage('workspace-a'),
+            targets: { mode: 'broadcast' as const, scope: 'principal' as const, principalRef }
+        };
+
+        expect(resolver.resolveBroadcastRecipients?.('principal', message)).toEqual([
+            { peerId: 'session-a', connectionId: 'session-a' }
+        ]);
+        expect(seen).toEqual([principalRef]);
     });
 
     it('passes an absent workspace through the exact principal reference', () => {

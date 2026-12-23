@@ -14,6 +14,7 @@ import { readGroupSpectatorCapacity } from '@shared/api/group-spectating.ts';
 import { colorForId } from '../color.ts';
 import { shortId } from '../lang.ts';
 import type { RelicHuntersRuntime } from '../relic-hunters-runtime.ts';
+import { isRelicDisconnected } from '../runtime/is-relic-disconnected.ts';
 import type { RelicPreferences } from '../use-relic-preferences.ts';
 import { RelicRoomHosting } from './relic-room-hosting.tsx';
 
@@ -195,7 +196,8 @@ export function RelicPreferencesControls({ preferences }: RelicPreferencesContro
 }
 
 function RelicCurrentRoomActions({ game }: RelicSessionProps) {
-    const mutationPending = game.diagnostics.commandInFlight !== undefined;
+    const mutationPending = game.diagnostics.commandInFlight !== undefined ||
+        isRelicDisconnected(game.connectionState);
     const currentRoom = game.rooms.find((room) => room.roomId === game.roomId)?.snapshot;
     const unfinished = game.participation === 'player' &&
         hasUnfinishedRelicParticipation(game.snapshot, game.playerId);
@@ -227,7 +229,7 @@ function RelicCurrentRoomActions({ game }: RelicSessionProps) {
                     {game.snapshot?.adminPlayerId !== game.playerId && (
                         <button
                             type="button"
-                            disabled={keeperMayBePresent}
+                            disabled={keeperMayBePresent || !game.canCommand}
                             onClick={() => void game.takeKeeper()}
                         >
                             Take over as Keeper

@@ -119,7 +119,7 @@ describe('Relic controls judged by server time', () => {
 });
 
 function RoundPlan({ serverClock }: Pick<RelicHuntersRuntime.Connection, 'serverClock'>) {
-    const game = { ...createConnection('planning', serverClock), snapshot: createPlanningSnapshot(), submitAction: async () => undefined };
+    const game = { ...createConnection('planning', serverClock), snapshot: createPlanningSnapshot(), submitAction: async () => 'accepted' as const };
     return createElement(RelicRoundPlan, { game, turn: useRelicTurn(game, createPreferences(), []), lang: 'en' });
 }
 
@@ -196,6 +196,7 @@ function createConnection(
         playerId: 'alice',
         participation: 'player',
         connectionState: 'ready',
+        canCommand: true,
         roomId: 'room-1',
         rooms: [toRallarRoomSummary({ snapshot: room, sessionId: 'alice', currentRoomRef: room.group })],
         directory: { status: 'ready', entries: [], error: undefined },

@@ -29,17 +29,23 @@ export class RelicRoundDeadlineRepair {
         this.config = config;
     }
 
-    observe(snapshot: RelicPublicSnapshot): void {
+    observe(snapshot: RelicPublicSnapshot | undefined): void {
         const key = toRoundRepairKey(snapshot);
         if (key === this.key) {
             return;
         }
         this.clear();
-        if (!key) {
+        if (!snapshot || !key) {
             return;
         }
         this.key = key;
         this.waitForDeadline(snapshot, snapshot.roundTimeLimitMs);
+    }
+
+    /** Reads until a snapshot is observed, for a page that could not read the game when it connected. */
+    repeat(): void {
+        this.clear();
+        this.start('after-interval');
     }
 
     clear(): void {
@@ -59,7 +65,7 @@ export class RelicRoundDeadlineRepair {
         const { remainingMs } = readRelicRoundClock(snapshot, countdown);
         if (remainingMs !== null || longestWaitMs <= this.config.intervalMs) {
             const waitMs = Math.max(0, remainingMs ?? longestWaitMs);
-            this.cancelDeadline = timers.schedule(() => this.start(), waitMs);
+            this.cancelDeadline = timers.schedule(() => this.start('now'), waitMs);
             return;
         }
         this.cancelDeadline = timers.schedule(
@@ -68,20 +74,20 @@ export class RelicRoundDeadlineRepair {
         );
     }
 
-    private start(): void {
+    private start(firstRun: 'now' | 'after-interval'): void {
         this.stopRepeating = startRepeating({
             timers: this.dependencies.timers,
             intervalMs: this.config.intervalMs,
-            firstRun: 'now',
+            firstRun,
             run: () => this.dependencies.refresh()
         });
     }
 }
 
 /** Undefined for a round that waits for no plan. */
-function toRoundRepairKey(snapshot: RelicPublicSnapshot): string | undefined {
+function toRoundRepairKey(snapshot: RelicPublicSnapshot | undefined): string | undefined {
     const deadlineEpochMs = readRelicRoundDeadline(snapshot);
-    if (deadlineEpochMs === undefined) {
+    if (!snapshot || deadlineEpochMs === undefined) {
         return undefined;
     }
     const active = snapshot.players.filter((player) => !player.escaped && !player.defeated).length;
