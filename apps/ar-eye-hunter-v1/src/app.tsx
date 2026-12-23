@@ -6,6 +6,7 @@ import { usePageReloadAtSafePoint } from '@shared-react/page-reload/use-page-rel
 import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 
+import { toArenaMatchStartRefusal } from './arena-ui/arena-match-start.ts';
 import { ArenaOperations } from './arena-ui/arena-operations.tsx';
 import {
     ArenaHud,
@@ -66,7 +67,12 @@ export default function App({ pageReload }: AppProps) {
                 onToggleDiagnostics={() => setDiagnosticsOpen((open) => !open)}
                 onOpenDiagnostics={() => setDiagnosticsOpen(true)}
             />
-            <PresenceToastStack notices={arena.presenceNotices} onDismiss={arena.dismissPresenceNotice} />
+            <PresenceToastStack
+                notices={arena.presenceNotices}
+                startRefusal={operationsOpen ? undefined : toArenaMatchStartRefusal(arena)}
+                onDismiss={arena.dismissPresenceNotice}
+                onDismissStartRefusal={arena.dismissMatchStartRefusal}
+            />
             <button
                 type="button"
                 className="operations-toggle"

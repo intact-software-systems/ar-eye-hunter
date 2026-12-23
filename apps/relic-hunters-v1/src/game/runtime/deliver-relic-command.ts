@@ -26,11 +26,14 @@ export async function deliverRelicCommand(input: RelicCommandDelivery): Promise<
     }
     const room = draft.kind === 'start-expedition' ? dependencies.roomState().currentRoom : undefined;
     if (room && readGroupSessionSchedule(room.group.metadata)?.liveStandby) {
-        await startScheduledGameplay({
+        const refusal = await startScheduledGameplay({
             room: room.group,
             session: attempt.session,
             isCurrent: () => input.isCurrent()
         });
+        if (refusal) {
+            throw new Error(refusal.message);
+        }
         if (!input.isCurrent()) {
             return undefined;
         }

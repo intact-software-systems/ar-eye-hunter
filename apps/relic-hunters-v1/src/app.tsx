@@ -131,7 +131,7 @@ function RelicGameScene({ game, turn, playback }: RelicGameSceneProps) {
             snapshot={game.snapshot}
             localPlayerId={game.participation === 'player' ? game.playerId : undefined}
             selectedRoomId={turn.selection.roomId}
-            primedAction={turn.selection.primedAction}
+            primedAction={turn.primedAction}
             focusRoomId={playback.focusRoomId}
             rtcReady={game.diagnostics.rtcReady}
             connected={connected}

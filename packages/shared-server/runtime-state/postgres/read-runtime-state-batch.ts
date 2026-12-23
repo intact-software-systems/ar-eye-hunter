@@ -9,7 +9,7 @@ import type {
     RuntimeStateStoredValueFields,
     RuntimeStateVersionedReadBatch
 } from '../read-batch/runtime-state-read-batch.ts';
-import { toExclusivePrefixEnd } from './runtime-state-sql-values.ts';
+import { toExclusivePrefixEnd, toReversedKeySuffixBounds } from './runtime-state-sql-values.ts';
 import {
     toRuntimeStateReadBatchSelections,
     toRuntimeStateReadBatchVersion,
@@ -233,22 +233,10 @@ function toSqlSelector(
             return {
                 ...NO_SQL_SELECTOR_FIELDS,
                 ...selector,
-                ...toReversedSuffixBounds(selector.keySuffix),
+                ...toReversedKeySuffixBounds(selector.keySuffix),
                 prefixEnd: toExclusivePrefixEnd(selector.keyPrefix)
             };
         case 'suffix':
-            return { ...NO_SQL_SELECTOR_FIELDS, ...selector, ...toReversedSuffixBounds(selector.keySuffix) };
+            return { ...NO_SQL_SELECTOR_FIELDS, ...selector, ...toReversedKeySuffixBounds(selector.keySuffix) };
     }
-}
-
-function toReversedSuffixBounds(
-    keySuffix: string
-): Pick<PSqlRuntimeStateReadBatchSelector, 'reversedSuffix' | 'reversedSuffixEnd'> {
-    const reversedSuffix = toReversedKey(keySuffix);
-    return { reversedSuffix, reversedSuffixEnd: toExclusivePrefixEnd(reversedSuffix) };
-}
-
-/** Code-point order, as Postgres `reverse()` reverses characters, never UTF-16 units. */
-function toReversedKey(key: string): string {
-    return Array.from(key).reverse().join('');
 }

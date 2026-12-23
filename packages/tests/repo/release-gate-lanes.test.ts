@@ -104,7 +104,8 @@ describe('Release Gate lanes', () => {
             'test:api-v1:black-box:postgres:view-push',
             'test:api-v1:black-box:postgres:ordering',
             'test:api-v1:black-box:postgres:group-delta',
-            'test:api-v1:black-box:postgres:auth-logout'
+            'test:api-v1:black-box:postgres:auth-logout',
+            'test:api-v1:black-box:postgres:session-ownership:short'
         ]));
         for (
             const bunCheck of [
@@ -224,6 +225,8 @@ describe('Release Gate lanes', () => {
             'Upload group delta proof artifacts',
             'Run auth logout cluster proof',
             'Upload auth logout proof artifacts',
+            'Run session ownership proof without the scenarios that wait out a lease',
+            'Upload session ownership proof artifacts',
             'Run Postgres full-stack smoke tests'
         ]);
         for (const lane of [lanes.integration, lanes.proofs]) {
@@ -232,8 +235,8 @@ describe('Release Gate lanes', () => {
                 './.github/actions/release-gate-setup'
             ]);
             expect(lane?.services?.postgres?.image).toBe('postgres:16');
-            expect(lane?.['timeout-minutes']).toBe(25);
         }
+        expect([lanes.integration?.['timeout-minutes'], lanes.proofs?.['timeout-minutes']]).toEqual([25, 28]);
     });
 
     it('executes both live browser suites against fresh Postgres and checks every listed case after the run', () => {

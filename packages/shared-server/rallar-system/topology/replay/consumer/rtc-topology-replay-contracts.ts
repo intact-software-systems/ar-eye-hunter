@@ -114,7 +114,7 @@ export interface RtcTopologyReplayCursorRetirementResult {
 }
 
 /**
- * The rows that keep a lapsed stream from retirement: a stream is held while a live runtime-state row in `namespace`
+ * The runtime-state rows that name a stream: a stream is held while a live row in `namespace`
  * has a key from `keyPrefixBeforeStreamId || streamId || keyPrefixAfterStreamId` up to, not including,
  * `keyPrefixBeforeStreamId || streamId || keyPrefixEndAfterStreamId`.
  */
