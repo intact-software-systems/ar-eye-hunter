@@ -13,6 +13,7 @@ import { SynchronousNotifications } from '@shared/cache/synchronous-notification
 import { toAuthSessionKey } from '../auth/to-auth-session-key.ts';
 import type { StateCacheChangeListener } from '../state-cache/browser-state-cache-lifecycle.ts';
 import type { RallarStateCacheReadPort } from '../state-cache/rallar-state-store.ts';
+import { EnteredRooms } from './entry/entered-rooms.ts';
 import type { RallarRoomState } from './rallar-room-contracts.ts';
 import {
     toRallarRoomState,
@@ -40,13 +41,27 @@ export interface RallarRoomStateStorePort {
     ): RallarUnsubscribe;
     onCacheChange(listener: StateCacheChangeListener): RallarUnsubscribe;
     resolveCurrentRoomRef(): GroupRef | undefined;
-    selectedForRecovery(): GroupRef | undefined;
+    selectedRoom(): GroupRef | undefined;
+    /** The room a leave that names none, or a switch, goes from: the current one, or the selected one on its way back. */
+    departureRoom(): GroupRef | undefined;
+    /** The rooms this page entered and has not left; a socket that reopens restores its presence in each. */
+    enteredRooms(): readonly GroupRef[];
+    /** Records an entry that does not select the room; `setCurrentRoom` records its own. */
+    enterRoom(room: GroupRef): void;
+    /**
+     * The page is out of the room: it left, only its presence did, or the server no longer lists it. True when it was the
+     * selected one: another room, or none, may be current now without a snapshot change.
+     */
+    departRoom(room: GroupRef): boolean;
+    departEveryRoom(): boolean;
     readGroupSnapshots(): GroupSnapshot[];
     findGroupSnapshot(room: string | GroupRef | undefined): GroupSnapshot | undefined;
     /** Whether the cache ever held the room; an expired snapshot reads as absent but stays observed. */
     wasGroupSnapshotObserved(room: string | GroupRef | undefined): boolean;
     resolveRoomSendFence(room: string | GroupRef | undefined, explicitMinSnapshotVersion?: number): RoomSendFence;
     setCurrentRoom(snapshot: GroupSnapshot): void;
+    /** Makes a restored room current again when it is still the selected one and its connection's end cleared it. */
+    resumeSelection(restored: GroupSnapshot): void;
     clearCurrentRoomIfMatches(room: string | GroupRef, clearCurrent: boolean): void;
     toRoomId(room: string | GroupRef | undefined): string | undefined;
     resolveRoomRef(room: string | GroupRef | undefined): GroupRef | undefined;
@@ -75,11 +90,13 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         console.error('Error notifying Rallar room state listener', error);
     });
     private readonly input: RoomStateStore.Input;
+    private readonly entered: EnteredRooms;
     private selection: { session: string; room: GroupRef; } | undefined;
     private clearedSelectionSession: string | undefined;
 
     constructor(input: RoomStateStore.Input) {
         this.input = input;
+        this.entered = new EnteredRooms(input.readSession);
     }
 
     state(): RallarRoomState {
@@ -132,8 +149,8 @@ export class RoomStateStore implements RallarRoomStateStorePort {
             return undefined;
         }
 
-        const currentRoomRef = this.input.runtime.currentRoomRef();
-        const currentRoomSnapshot = this.findGroupSnapshot(currentRoomRef);
+        const returningRoom = this.returningRoom();
+        const currentRoomSnapshot = this.findGroupSnapshot(this.input.runtime.currentRoomRef() ?? returningRoom);
         if (
             currentRoomSnapshot &&
             isGroupActive(currentRoomSnapshot) &&
@@ -142,6 +159,10 @@ export class RoomStateStore implements RallarRoomStateStorePort {
             return currentRoomSnapshot.group;
         }
 
+        if (returningRoom) {
+            // The page is on its way back to the selected room: another room it is in does not take its place.
+            return undefined;
+        }
         return this.findFirstGroupSnapshotRefForSession(session.sessionId);
     }
 
@@ -191,13 +212,49 @@ export class RoomStateStore implements RallarRoomStateStorePort {
     }
 
     /** Raw explicit selection survives a socket outage; membership alone never selects a room. */
-    selectedForRecovery(): GroupRef | undefined {
+    selectedRoom(): GroupRef | undefined {
         const session = this.input.readSession();
         if (!session || this.selection?.session !== toAuthSessionKey(session) || this.clearedSelectionSession) {
             return undefined;
         }
         const current = this.input.runtime.currentRoomRef();
-        return current && isSameGroupRef(current, this.selection.room) ? this.selection.room : undefined;
+        // A connection that ended has no current room; the selection stands while the page is to return to it.
+        const stands = current ? isSameGroupRef(current, this.selection.room) : this.isEntered(this.selection.room);
+        return stands ? this.selection.room : undefined;
+    }
+
+    departureRoom(): GroupRef | undefined {
+        return this.resolveCurrentRoomRef() ?? this.returningRoom();
+    }
+
+    /** The selected room while the page is still to be in it; one that ended or removed the page is not returned to. */
+    private returningRoom(): GroupRef | undefined {
+        const selected = this.selectedRoom();
+        return selected && this.isEntered(selected) ? selected : undefined;
+    }
+
+    enteredRooms(): readonly GroupRef[] {
+        return this.entered.list();
+    }
+
+    private isEntered(room: GroupRef): boolean {
+        return this.entered.list().some((entered) => isSameGroupRef(entered, room));
+    }
+
+    enterRoom(room: GroupRef): void {
+        this.entered.enter(room);
+    }
+
+    departRoom(room: GroupRef): boolean {
+        return this.entered.leave(room) && this.isSelection(room);
+    }
+
+    departEveryRoom(): boolean {
+        return this.entered.leaveAll().some((room) => this.isSelection(room));
+    }
+
+    private isSelection(room: GroupRef): boolean {
+        return this.selection !== undefined && isSameGroupRef(this.selection.room, room);
     }
 
     setCurrentRoom(snapshot: GroupSnapshot): void {
@@ -206,16 +263,31 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         this.selection = session &&
             { session: toAuthSessionKey(session), room: { applicationId, workspaceId, groupId } };
         this.clearedSelectionSession = undefined;
+        this.entered.enter(snapshot.group);
         this.input.runtime.setCurrentRoom(snapshot);
     }
 
+    resumeSelection(restored: GroupSnapshot): void {
+        const session = this.input.readSession();
+        if (
+            session && this.selection?.session === toAuthSessionKey(session) && !this.clearedSelectionSession &&
+            !this.input.runtime.currentRoomRef() && isSameGroupRef(this.selection.room, restored.group)
+        ) {
+            this.input.runtime.setCurrentRoom(restored);
+        }
+    }
+
     clearCurrentRoomIfMatches(room: string | GroupRef, clearCurrent: boolean): void {
-        const selected = this.resolveCurrentRoomRef() ?? this.input.runtime.currentRoomRef();
+        const selected = this.departureRoom() ?? this.input.runtime.currentRoomRef();
         const session = this.input.readSession();
         const matches = selected &&
             (typeof room === 'string' ? room === selected.groupId : isSameGroupRef(room, selected));
         if (clearCurrent && matches && session) {
             this.clearedSelectionSession = toAuthSessionKey(session);
+        }
+        const departed = this.resolveRoomRef(room);
+        if (departed) {
+            this.entered.leave(departed);
         }
         this.input.runtime.clearCurrentRoomIfMatches(room, clearCurrent);
     }

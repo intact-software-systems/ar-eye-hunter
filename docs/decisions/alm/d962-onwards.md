@@ -2242,7 +2242,7 @@ Record, verbatim from the source:
 ### D1033
 
 - Date: 2026-11-28
-- Status: In force
+- Status: In force; amended by D1214
 - Question: Does the confirmation-row exception cover all three paths: an ACK, a recipient's
   outside-audience NACK of a server publication, and the server's own `not-sent` record?
 - Options: as asked, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), entry `alm-receipt-record/confirmation-row`.
@@ -2323,7 +2323,7 @@ Record, verbatim from the source:
 ### D1037
 
 - Date: 2026-11-29
-- Status: In force
+- Status: In force; amended by D1214
 - Question: The two confirmation writes entered by a notice from another instance or by a socket
   opening are incoming: are they covered by the confirmation-row exception?
 - Options: as asked, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), entry `alm-receipt-record/confirmation-row`.
@@ -7734,6 +7734,84 @@ option texts were the drafted options with their costs. The shortened wording sh
   3. "Gaps and confirmations": "The plan's full version. Fewest messages (unit level: 5, about 8 kB). Three more decisions for you: relays lose 'Fix at the relay', a preview receipt kind must be refused, and when a sender hears of a delivery."
   4. "No report; ask once per gap": "No wire change. A page stops asking again for every message held behind a gap (what closed #1172 did). Loses the repeat that covers a lost first ask. Unit level: 26 messages, about 31 kB. Changes nothing for Relic on the shipped WebSocket path."
 
+### D1177
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1165 (a hidden page is not brought back), which this entry keeps as it is.
+- Question: "When a page is in two rooms and its connection drops, only the room it entered last comes
+  back. What should Rallar do? In 2 of 2 runs with real browsers and PostgreSQL, the page never asked
+  to return to the other room, and the app was not told. Messages from others there never arrived, yet
+  their senders saw "acknowledged". The page's own messages to that room reached nobody; in a run that
+  waited longer, they ended as "expired". None of our games or examples were found to use two rooms
+  this way, so players don't meet it today. But the API reference offers it to app authors: "Use
+  leaveCurrent: false when the browser should stay in the previous room too"."
+- Options, word for word, in the order shown:
+  - "Restore every room (Recommended)": "Own pull request. The page keeps its own list of rooms it is
+    in, and never returns to one it left, was removed from or replaced. About 4 more requests per
+    extra room at each reconnect; estimated from the code, not built."
+  - "Tell the app": "Only the last room comes back. The app is told which rooms were lost and can
+    rejoin them itself."
+  - "State it as a limit": "No code. The API reference warns beside the option. An app using two rooms
+    loses one silently at each drop."
+  - "Allow one room per page": "The option is removed, and creating a room leaves the earlier one.
+    Breaks any outside app that uses two rooms."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Restore every room
+  (Recommended)". Each room is restored on its own, so one that fails holds up no other, and
+  `rooms.onPresenceRestore` tells the application how each restore ended. A room entered only by
+  `rooms.acceptInvite` counts as entered.
+- Decided by the coordinating session under delegation, 2026-12-22, not by the maintainer: a page that
+  stays visible while its server clock runs out in a network outage also gets its rooms back on its
+  next connection, if a fact the page already holds tells that case from a hidden page. The page's own
+  hide, freeze and leave events do: they empty its list of rooms, and a clock that runs out does not.
+  D1165 stands for a hidden, frozen or left page.
+- What follows for director relays: a relay created with `director.createRelay` stops where the page
+  leaves all its rooms, and runs on where they are kept. Its timers send nothing while the page
+  has no connection. Before, every lost connection stopped the page's relays for good. An application
+  that kept its match in the restored room then never heard the room's director again.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `rooms/entry/entered-rooms.ts`, `rooms/entry/entered-room-recovery.ts` and
+  `rooms/entry/entered-room-restore.ts` in `packages/shared-web/browser`;
+  `entered-room-recovery.test.ts` and `room-state-store-current-room.test.ts`. The relays:
+  `composition/browser-product-composition.ts` and `director/browser-director-relay-session.ts`;
+  `browser-director-relay-runtime.test.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it.
+
+### D1204
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1177 (a page is restored to every room it was in, so one refused room beside healthy
+  ones is met more often).
+- Question: the server refuses the heartbeat of one room, for example an archived one. The page
+  stored none of its other rooms' renewals and repeated the round at the retry pace. In a real
+  browser against a real server, a healthy, selected room left the page's own view about 59 s after
+  the archive: for up to 0.1 s with Dropworks' setting, 0.2 to 2.1 s with Grumpy Town's and 12.5 to
+  12.8 s with the default one, three runs each. The server and the other members kept the page in that
+  room. What should the page do?
+- Decided by the coordinating session under delegation, 2026-12-23, not by the maintainer: each room's
+  heartbeat answer is taken by itself. Renewals that succeed are stored even when another room is
+  refused, and a refused room never counts as "all failed". There is no server change. Two points are
+  accepted as they are built:
+  - A refused room is asked again at the normal interval until the next room list drops it. It is not
+    left out until then.
+  - A failure of another room that a new attempt may cure (408, 429, a server error, no network, an
+    answer that cannot be read) repeats the whole round at the retry pace, and the refused room is
+    asked again with it.
+- Exceptions, as before this entry: a 401 on any room is the session's and ends its heartbeat. A guest
+  has no room list; the page keeps asking for its one room instead.
+- Limit, as before this entry: a room whose heartbeat gets no answer in time holds the round. With a
+  `groupPresence` policy the round ends at `requestTimeoutMs`, and the page stores no renewal of that
+  round, although the server has renewed the rooms that answered. Without one the round waits for the
+  request to end.
+- Reason: a refusal that was only temporary heals within one interval, and leaving refused rooms out
+  would need the page to remember them, with a rule for when to forget.
+- Code and tests: `refreshStateHeartbeat` in `packages/shared-web/browser/session/refresh-state-heartbeat.ts`;
+  `browser-session-heartbeat-recovery.test.ts` ("stores the renewal of a room beside one that …") and
+  `refresh-state-heartbeat-http.test.ts`.
+- Source: the coordinating session, 2026-12-23, which gave the id; #1263.
+
 ### D1131
 
 - Date: 2026-12-21
@@ -9257,6 +9335,42 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
 
+### D1214
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: amends D770, D779, D830 (the `open`, put off there, is ruled here), D833, D1033 and D1037 (the count
+  on a cluster notice and on a socket opening joins the confirmation row's exception); supersedes D835, which said what
+  followed for the `open` until a ruling.
+- Question: two, asked the same day on two cards, each as "This writes outside AppInbox": may the receipt record's
+  `open` stay a direct write on its two incoming paths, and may its count be written directly on the two paths that had
+  no ruling, a notice from another server and a socket opening?
+- Options: as asked, word for word, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md),
+  entry `alm-receipt-record/open-head` and the last ruling of entry `alm-receipt-record/confirmation-row`.
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Allow it as an exception (Recommended)",
+  then "Add both to the exception (Recommended)". Worded by the implementing session, not said by the maintainer: both
+  writes stay as they were, outside AppInbox, under a store that stays `under-review`. A failed `open` and a failed
+  count are counted in the WS server's memory, as `almReceipts.losses.failedOpens` and `failedCounts`; PostgreSQL tests
+  pin one transaction and 7 round trips for the `open`, and 5 for the count of a recipient the server did not send to.
+  The `open`'s exception ends if the write widens; the count's keeps the ends it had: if the write widens, if a receipt
+  fails because of a lost count, or when ALM is feature-complete.
+- The counters count more than the conditions name: they take every caller in the process, those a queue row starts
+  included, and an attempt that fails after its commit.
+- The second option's "Not verified: a count that arrives before the receipt is opened was only read in the code" ran on
+  PostgreSQL after the answer, before the exception was widened, and no count was lost: through both paths where the
+  count commits first, and on the record alone where the `open` does.
+- Reason, as the chosen options give it: the options' own text, in the registry.
+- Code and tests:
+  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts` (`openReceipt`,
+  `countOrRecordFailure`),
+  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-receipt-losses.test.ts`,
+  `packages/tests/shared-server/integration/postgres/al-receipt-record.test.ts`,
+  `packages/tests/shared-server/integration/postgres/ws-receipt-record-cluster.test.ts`.
+- Source: the maintainer's answers of 2026-12-23 to two question cards of the coordinating session, relayed by it. The
+  evidence is section 13 of `plans/active/app-inbox-direct-writes-review.md`. The id was given by the coordinating
+  session.
+
 ### D1158
 
 - Date: 2026-12-22
@@ -9931,6 +10045,66 @@ Card G, a dead tab's message, asked on its own after the six:
   so. That entry counts four runs on `main` since #885; the question counts nine, and the list of the nine was not read here.
 - Code and tests: none changed. The limits entry marked R18 in `docs/rallar-alm-limits.md`.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session, relayed by it; #1243.
+
+### D1183
+
+- Date: 2026-12-22
+- Status: In force
+- Question: "AR Eye Hunter: after a guest reloads the page, the host can't start a match for a
+  while. Shall I have it fixed in its own small pull request? The host clicks Start as soon as the
+  room shows the guest is back. On main, that first click was refused in 6 of 6 browser runs. In 3
+  of them a second click worked, 18 to 20 seconds after the first. In the other 3, six clicks over
+  about 80 seconds all failed. The cause: a reload removes the guest from the arena, and only the
+  guest's next position update puts them back. The stuck-channel fix (#1248) ends the permanent
+  case, but the first click was still refused in 5 of 5 runs. With a trial fix on main, the first
+  click worked in 6 of 6 runs, within 0.9 to 1.7 seconds. It changes one function in the game and
+  writes nothing to the database. Not checked yet: that a reloaded player always starts from zero
+  points, and the final standings of such a match."
+- Options, word for word, in the order shown:
+  - "Fix it in its own PR (Recommended)": "Start accepts a player who is ready and present in the
+    room, even before their first position arrives. They begin with zero points. The two unchecked
+    points are tested first."
+  - "Keep the player in the arena": "The guest stays in the arena while reloading. This also needs a
+    change to how position updates are numbered. Not tried."
+  - "Only rely on #1248": "No extra change. The host's first click after a guest's reload still
+    fails, and a second one works after about 18 seconds."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Fix it in its own PR
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Amended 2026-12-22 by the coordinating session, under the maintainer's delegation: the player's
+  first pose in the match sets the score, kills and deaths they are measured from. They still begin
+  with zero points in the match. Until that pose the match marks them as awaiting it, and a player
+  who never sends one finishes with zero.
+- Reason for the amendment: a reloaded page counts from zero, but a page that left the arena without
+  reloading keeps its totals. With #1246 a hidden tab returns that way: in 2 of 2 browser runs a
+  guest who scored nothing was credited with 1,400 old points and the win. Points earned between the
+  start and the first accepted pose did not count (changed on 2026-12-23, below).
+- Amended 2026-12-23 by the coordinating session, under the same delegation: the first pose no
+  longer sets the start values. While the running match awaits them, the player's page adds its
+  totals of the last 30 seconds to its position messages, each with its age, and the host takes the
+  totals from the match start by its own clock. Points earned before the first accepted pose count.
+  A player whose page never states them finishes with zero. Only the host receives the totals.
+- Known limits of that amendment: a page remembers 30 seconds of scoring, and a longer gap counts
+  from the oldest totals it still has. The ages count from the sending, so points earned within the
+  message's delay before the start are credited too. A kill the host accepts just as the page
+  pauses reaches the page's totals on its return, so it can count in the match (read, not run). If
+  the host changes while a player is awaited, a difference between the two hosts' clocks shifts the
+  start by as much, as it already shifts the match's end.
+- Reason for that amendment: with the first pose as the start value and #1248 merged, a reloaded
+  guest who scored about 3 seconds after the start finished with zero in 6 of 12 browser rounds.
+  The page does not work out the start itself: it restamps snapshots with its own clock and can
+  learn of the match from a message without a send time, and the clocks of two devices can differ.
+- Only a player the arena did not hold at the start carries the mark (`ArenaMatchAwaitedBaseline`). A
+  field on every entry would change the tournament match that `decodeTournamentArenaCheckpoint`
+  compares exactly with a stored one. A page of an earlier version ignores the mark and, as host,
+  measures such a player from zero.
+- Code and tests: `startPreparedArenaMatch` in `packages/ar-eye-hunter/arena-rematch.ts`,
+  `setAwaitedMatchBaseline` in `packages/ar-eye-hunter/arena-match.ts` and its call in
+  `upsertPlayerPose`; `apps/ar-eye-hunter-v1/src/game/scene/arena-recent-totals-recorder.ts` and
+  `publishLocalPose` in `arena-scene-step.ts` beside it;
+  `packages/tests/ar-eye-hunter-v1/arena-rematch.test.ts` and `arena-frame-publication.test.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; the amendments, that session's messages of 2026-12-22 and 2026-12-23.
 
 ### D1189
 
