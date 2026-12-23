@@ -2,6 +2,7 @@ import { readBrowserPageLifecycle } from '@shared-web/browser/al-runtime/browser
 import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import { BROWSER_SERVER_CLOCK_POLICY } from './browser-server-clock-policy.ts';
 import { BrowserServerClockSession } from './browser-server-clock-session.ts';
 import { BrowserServerClock } from './browser-server-clock.ts';
 
@@ -16,15 +17,9 @@ export interface StartDefaultBrowserServerClockSessionInput {
     readonly serverBuildSink: BrowserServerClock.ServerBuildSink;
 }
 
-/** A connection is usable only within these explicit clock-rate and monotonic precision assumptions. */
 const BROWSER_SERVER_CLOCK_DEFAULTS = {
     requestTimeoutMs: 2_000,
-    policy: {
-        maxRoundTripMs: 500,
-        maxAgeMs: 30_000,
-        maxRelativeDriftPpm: 1_000,
-        maxMonotonicErrorMs: 2
-    }
+    policy: BROWSER_SERVER_CLOCK_POLICY
 } satisfies Omit<BrowserServerClock.Config, 'baseUrl' | 'expectedServerPeerId'>;
 
 export async function startDefaultBrowserServerClockSession(

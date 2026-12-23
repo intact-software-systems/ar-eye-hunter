@@ -93,6 +93,15 @@ latest values, such as a frame of every player's pose, beside the events that mu
   sender is the envelope's, and it passes the fresh-director, epoch and sequence checks events and
   snapshots pass. The newest value wins: one no newer than a value already handed over is dropped.
 
+## Deadlines while the server time is lost
+
+`match/rallar-game-deadline-countdown.ts` (`RallarGameDeadlineCountdown`) counts one keyed deadline
+down by the page's live server time. When the page loses that time, as it does while its tab is
+hidden, the count goes on by elapsed device time (`performance.now`) since the last reading, never by
+the device's wall clock. It adds the server clock's own uncertainty and drift allowance, so a deadline
+is over late by up to about 0.6 s, never early. A page that never knew the server time under a key has
+no reading for it. Presence does not use it: a lease needs the live server time.
+
 ## Spectator authorization
 
 `match/rallar-game-participation.ts` reads the current scoped session's participation: `present` with
