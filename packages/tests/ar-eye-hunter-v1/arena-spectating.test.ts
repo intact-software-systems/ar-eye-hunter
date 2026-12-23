@@ -8,7 +8,12 @@ import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { createInitialVitalsState } from '@ar-eye-hunter/arena-player-state.ts';
 import { createInitialLoadoutState } from '@ar-eye-hunter/arena-weapons.ts';
-import { isArenaPlayerSession, isArenaSpectator } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-participation.ts';
+import {
+    isArenaPlayerSession,
+    isArenaSpectator,
+    keepsArenaPlayerSession
+} from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-participation.ts';
+import { readArenaOtherPlayers } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/offer-arena-director-state.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 
 const arena = new ArenaRuntimeTestHarness();
@@ -56,12 +61,22 @@ describe('arena spectator participation', () => {
     it('binds a live session to active player membership and excludes spectators and expired presence', () => {
         const snapshot = spectatingSnapshot();
         expect(isArenaSpectator(snapshot, session.clientId)).toBe(true);
-        expect(isArenaPlayerSession(snapshot, session.sessionId, Date.now())).toBe(false);
-        expect(isArenaPlayerSession(snapshot, 'peer-1', Date.now())).toBe(true);
-        expect(isArenaPlayerSession(snapshot, 'forged', Date.now())).toBe(false);
-        expect(isArenaPlayerSession(snapshot, 'peer-1', Date.now() + 120_000)).toBe(false);
+        expect(isArenaPlayerSession(snapshot, session.sessionId)).toBe(false);
+        expect(isArenaPlayerSession(snapshot, 'peer-1')).toBe(true);
+        expect(isArenaPlayerSession(snapshot, 'forged')).toBe(false);
         const departed = { ...snapshot, members: snapshot.members.filter((member) => member.principalId !== 'peer-1') };
-        expect(isArenaPlayerSession(departed, 'peer-1', Date.now())).toBe(false);
+        expect(isArenaPlayerSession(departed, 'peer-1')).toBe(false);
+        mockRallar.deadlineAfter.mockReturnValue(Date.now() + 120_000);
+        expect(isArenaPlayerSession(snapshot, 'peer-1')).toBe(false);
+        expect(keepsArenaPlayerSession(snapshot, 'peer-1')).toBe(false);
+    });
+
+    it('proves no player and drops none while the page holds no server time', () => {
+        mockRallar.deadlineAfter.mockReturnValue(undefined);
+        const snapshot = arenaMembershipSnapshot();
+        expect(isArenaPlayerSession(snapshot, 'peer-1')).toBe(false);
+        expect(keepsArenaPlayerSession(snapshot, 'peer-1')).toBe(true);
+        expect(readArenaOtherPlayers(snapshot, session.sessionId)).toBeUndefined();
     });
 
     it('rejects a live player session in an expired or archived arena', () => {
@@ -74,16 +89,14 @@ describe('arena spectator participation', () => {
                 ...snapshot,
                 group: { ...snapshot.group, expiresAtEpochMs: nowEpochMs }
             },
-            'peer-1',
-            nowEpochMs
+            'peer-1'
         )).toBe(false);
         expect(isArenaPlayerSession(
             {
                 ...snapshot,
                 group: { ...snapshot.group, status: 'archived', archived: snapshot.group.created, deleted: null }
             },
-            'peer-1',
-            nowEpochMs
+            'peer-1'
         )).toBe(false);
         vi.useRealTimers();
     });
@@ -112,18 +125,7 @@ describe('arena spectator participation', () => {
         if (!config?.onPresence) {
             throw new Error('Expected a connected presence receiver');
         }
-        const pose = {
-            sessionId: session.sessionId,
-            username: 'watcher',
-            color: '#fff',
-            score: 0,
-            position: [0, 2, 0] as const,
-            rotation: [0, 0, 0] as const,
-            seq: 1,
-            sentAtEpochMs: Date.now(),
-            vitals: createInitialVitalsState(),
-            loadout: createInitialLoadoutState()
-        };
+        const pose = createPose(session.sessionId);
         installMembership(spectatingSnapshot());
         await act(async () => {
             await config.onPresence?.(
@@ -162,4 +164,56 @@ describe('arena spectator participation', () => {
         );
         expect(arena.current?.remotePlayers.size).toBe(0);
     });
+
+    it('keeps the players it shows when the room changes while the page holds no server time', async () => {
+        await arena.render();
+        await waitForState(() => arena.current?.networkEnabled === true);
+        const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
+        const room = mockRallar.rooms.state();
+        const publishRoom = async () =>
+            await act(async () => {
+                for (const [listener] of mockRallar.rooms.onChange.mock.calls) {
+                    listener(room);
+                }
+            });
+        await act(async () =>
+            config?.onPresence?.(
+                createRallarGameEnvelope({
+                    protocol: 'ar-eye-hunter.v1',
+                    kind: 'presence',
+                    directorEpoch: 1,
+                    roomRef: { applicationId: 'ar-eye-hunter', workspaceId: 'players', groupId: 'arena-1' },
+                    senderId: 'peer-1',
+                    senderGenerationId: 'generation-peer-1',
+                    seq: 1,
+                    sentAtEpochMs: Date.now(),
+                    payload: { protocol: 'ar-eye-hunter.v1', kind: 'player-pose', pose: createPose('peer-1') }
+                })
+            )
+        );
+        expect(arena.current?.remotePlayers.size).toBe(1);
+
+        mockRallar.deadlineAfter.mockReturnValue(undefined);
+        await publishRoom();
+        expect(arena.current?.remotePlayers.size).toBe(1);
+
+        mockRallar.deadlineAfter.mockReturnValue(Number.MAX_SAFE_INTEGER);
+        await publishRoom();
+        expect(arena.current?.remotePlayers.size).toBe(0);
+    });
 });
+
+function createPose(sessionId: string) {
+    return {
+        sessionId,
+        username: sessionId,
+        color: '#fff',
+        score: 0,
+        position: [0, 2, 0] as const,
+        rotation: [0, 0, 0] as const,
+        seq: 1,
+        sentAtEpochMs: Date.now(),
+        vitals: createInitialVitalsState(),
+        loadout: createInitialLoadoutState()
+    };
+}

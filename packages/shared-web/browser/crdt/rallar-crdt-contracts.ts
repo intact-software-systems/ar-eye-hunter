@@ -73,6 +73,8 @@ export type RallarCrdtFacadeOptions = Readonly<{
     data: RallarDataFacade;
     readDefaults?: () => RallarCrdtFacadeDefaults | undefined;
     readTransport?: () => RallarCrdtMessageTransport | undefined;
+    /** The signed-in account's client id; none while nobody is signed in. */
+    readClientId?: () => string | undefined;
     /**
      * The topic policy the page read at its last connect, kept through a disconnect and a logout, whose update topic may
      * declare a payload limit; none before the page has read one.

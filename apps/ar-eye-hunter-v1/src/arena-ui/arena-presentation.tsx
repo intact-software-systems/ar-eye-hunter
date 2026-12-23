@@ -13,6 +13,7 @@ import type {
 } from '@ar-eye-hunter/arena-contracts.ts';
 import { createInitialCombatState, createInitialVitalsState } from '@ar-eye-hunter/arena-player-state.ts';
 import { createInitialLoadoutState, getWeaponStats } from '@ar-eye-hunter/arena-weapons.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
 import { ModelQualitySelect } from '../../../../packages/game-assets/model-quality-select.tsx';
 import type { ModelQuality } from '../../../../packages/game-assets/model-quality.ts';
 
@@ -147,6 +148,7 @@ function ArenaCanvas({ arena, presentation, roomReady, diagnosticsAttributes }: 
                         arena.directorStatus.appointment.heartbeatTtlMs
                     : 0
             }}
+            compareDeadline={rallar.compareDeadline}
             linkState={arena.linkState}
             presenceNotices={arena.presenceNotices}
             diagnosticsAttributes={diagnosticsAttributes}

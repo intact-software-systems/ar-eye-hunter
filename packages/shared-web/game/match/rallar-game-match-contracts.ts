@@ -24,6 +24,7 @@ import type { RallarGameMatchStatus, RallarGameStatusListener } from './rallar-g
 
 export type RallarGameRallarFacade = Pick<
     RallarFacade,
+    | 'deadlineAfter'
     | 'session'
     | 'subscriptions'
     | 'rooms'

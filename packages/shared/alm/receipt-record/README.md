@@ -10,7 +10,8 @@ Two other builds were weighed: the server's durable `receiver` pending row, corr
 transfer and still loses the ACKs inside the checkpoint window.
 
 The record is one more AL runtime store (D770). It is written directly at WS ingress, guard first and in one
-transaction, as the AL runtime's inbound and outbound stores are; it does not pass through AppInbox. Its only caller
+transaction, as the AL runtime's inbound and outbound stores are; it does not pass through AppInbox, and since 2026-12-23 it is
+`approved` on the transport admission path beside them (D1232, `docs/app-inbox-direct-write-registry.md`). Its only caller
 in production is [`WsQueueBoxServerReceiptAggregation`](../../services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts),
 which translates admissions, ACKs and re-sent copies to the record's operations
 ([WS server README](../../services/ws-queue-box-server/README.md); the protocol is the

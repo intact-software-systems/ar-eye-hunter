@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createRelicGame, RELIC_PROTOCOL_VERSION, type RelicCommand } from '@relic-hunters/mod.ts';
+import { createRelicGame, RELIC_PROTOCOL_VERSION, toRelicPlannedRound, type RelicCommand, type RelicPlannedRound } from '@relic-hunters/mod.ts';
 import { RelicGameMutationService } from '@relic-hunters/server/relic-game-mutation-service.ts';
 import { AuthSessionPersistence } from '@shared-server/rallar-system/auth/persistence/auth-session-persistence.ts';
 import { groupStateGroupStorageKey } from '@shared-server/rallar-system/group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
@@ -40,7 +40,7 @@ describe('Relic tournament authority', () => {
                 for (const session of [game.owner, game.guest]) {
                     const hunter = before?.players.find((player) => player.playerId === session.clientId);
                     if (hunter && !hunter.defeated && !hunter.escaped) {
-                        await move(game, session, { kind: 'submit-action', action: { kind: 'search' } });
+                        await move(game, session, { kind: 'submit-action', ...await readPlannedRound(game), action: { kind: 'search' } });
                     }
                 }
                 await move(game, game.owner, { kind: 'continue-review' });
@@ -131,6 +131,7 @@ describe('Relic tournament authority', () => {
                     gameId: game.ref.groupId,
                     username: game.owner.username,
                     kind: 'submit-action',
+                    ...await readPlannedRound(game),
                     action: { kind: 'search' }
                 }
             }, null);
@@ -147,8 +148,8 @@ describe('Relic tournament authority', () => {
     it('rejects self-steal score inflation before a native save or result can be written', async () => {
         const game = await tournamentFixture();
         try {
-            await move(game, game.owner, { kind: 'submit-action', action: { kind: 'search' } });
-            await move(game, game.guest, { kind: 'submit-action', action: { kind: 'search' } });
+            await move(game, game.owner, { kind: 'submit-action', ...await readPlannedRound(game), action: { kind: 'search' } });
+            await move(game, game.guest, { kind: 'submit-action', ...await readPlannedRound(game), action: { kind: 'search' } });
             await move(game, game.owner, { kind: 'continue-review' });
             const snapshot = await game.service.readCurrentSnapshot(game.command, 'relic-test');
             expect(snapshot?.players.find((hunter) => hunter.playerId === game.owner.clientId)?.relicIds).toEqual(['visitor-badge']);
@@ -162,6 +163,7 @@ describe('Relic tournament authority', () => {
                     gameId: game.ref.groupId,
                     username: game.owner.username,
                     kind: 'submit-action',
+                    ...await readPlannedRound(game),
                     action: { kind: 'steal', targetPlayerId: game.owner.clientId }
                 }
             }, null);
@@ -240,7 +242,7 @@ describe('Relic tournament authority', () => {
 type TournamentMove =
     | { readonly kind: 'join-expedition' | 'start-expedition' | 'continue-review'; }
     | { readonly kind: 'set-round-limit'; readonly timeLimitMs: number; }
-    | { readonly kind: 'submit-action'; readonly action: { readonly kind: 'search'; }; };
+    | { readonly kind: 'submit-action'; readonly action: { readonly kind: 'search'; }; } & RelicPlannedRound;
 
 async function tournamentFixture(): Promise<TournamentGameFixture> {
     const game = await createTournamentGameFixture();
@@ -264,6 +266,14 @@ async function tournamentFixture(): Promise<TournamentGameFixture> {
     expect(initial.result.status).toBe('applied');
     await game.storage.sql.begin((transaction) => game.service.write(transaction, initial));
     return game;
+}
+
+async function readPlannedRound(game: TournamentGameFixture): Promise<RelicPlannedRound> {
+    const snapshot = await game.service.readCurrentSnapshot(game.command, 'relic-test');
+    if (!snapshot) {
+        throw new Error('Expected a stored game');
+    }
+    return toRelicPlannedRound(snapshot);
 }
 
 async function prepareMove(game: TournamentGameFixture, session: typeof game.owner, input: TournamentMove) {

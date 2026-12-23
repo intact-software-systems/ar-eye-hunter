@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 
+import { createPSqlALReceiptRecordStores } from '@shared-server/al-runtime/postgres/create-p-sql-al-receipt-record-stores.ts';
 import {
     createPSqlALInboundRuntimeStores,
     createPSqlALOutboundRuntimeStores,
@@ -35,6 +36,7 @@ const readInboundNamespace: ReadStoreNamespace = (input) => createPSqlALInboundR
 const readOutboundNamespace: ReadStoreNamespace = (input) =>
     createPSqlALOutboundRuntimeStores({ ...input, decodePrepared: decodeALOutboundTransportMessage }).admissionStore
         .namespace;
+const readReceiptRecordNamespace: ReadStoreNamespace = (input) => createPSqlALReceiptRecordStores(input).namespace;
 
 /**
  * Each store on the path as its construction builds it: the namespace comes from the store's own factory, and the
@@ -76,6 +78,7 @@ describeTransportAdmissionPathContract({
     test: postgresIt,
     withSubject: {
         'alm-inbound-admission': (run) => withPostgresSubject(readInboundNamespace, run),
-        'alm-outbound-admission': (run) => withPostgresSubject(readOutboundNamespace, run)
+        'alm-outbound-admission': (run) => withPostgresSubject(readOutboundNamespace, run),
+        'alm-receipt-record': (run) => withPostgresSubject(readReceiptRecordNamespace, run)
     }
 });

@@ -254,6 +254,20 @@
       }
     },
     {
+      "name": "captureCompletedGameId",
+      "type": "set",
+      "output": "completedGameId",
+      "transform": {
+        "concat": [
+          "{gameId}",
+          ":",
+          {
+            "path": "outputs.initialCreatedAt"
+          }
+        ]
+      }
+    },
+    {
       "name": "rejectInvalidCommand",
       "type": "http",
       "connection": "api",
@@ -292,9 +306,61 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "plannedGameId": "{completedGameId}",
+          "round": 1,
           "action": {
             "kind": "move",
             "targetRoomId": 42
+          }
+        }
+      },
+      "expect": {
+        "status": 400
+      }
+    },
+    {
+      "name": "rejectPlanWithoutRound",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/relic/games/{gameId}/commands/requests/rejectPlanWithoutRound-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "protocolVersion": 1,
+          "kind": "submit-action",
+          "plannedGameId": "{completedGameId}",
+          "action": {
+            "kind": "move",
+            "targetRoomId": "hallway"
+          }
+        }
+      },
+      "expect": {
+        "status": 400
+      }
+    },
+    {
+      "name": "rejectPlanWithoutGame",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/relic/games/{gameId}/commands/requests/rejectPlanWithoutGame-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "protocolVersion": 1,
+          "kind": "submit-action",
+          "round": 1,
+          "action": {
+            "kind": "move",
+            "targetRoomId": "hallway"
           }
         }
       },
@@ -544,6 +610,8 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "plannedGameId": "{completedGameId}",
+          "round": 1,
           "gameId": "body-room-must-not-win",
           "username": "untrusted-body-name",
           "action": {
@@ -574,6 +642,8 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "plannedGameId": "{completedGameId}",
+          "round": 1,
           "gameId": "body-room-must-not-win",
           "username": "untrusted-body-name",
           "action": {
@@ -627,6 +697,37 @@
       }
     },
     {
+      "name": "refuseRound1PlanInRound2",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/relic/games/{gameId}/commands/requests/refuseRound1PlanInRound2-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "protocolVersion": 1,
+          "kind": "submit-action",
+          "plannedGameId": "{completedGameId}",
+          "round": 1,
+          "action": {
+            "kind": "move",
+            "targetRoomId": "hallway"
+          }
+        }
+      },
+      "expect": {
+        "status": 409,
+        "body": {
+          "status": "refused",
+          "code": "rule-refused",
+          "error": "That plan was for round 1. The expedition is in round 2 now."
+        }
+      }
+    },
+    {
       "name": "moveAlice2",
       "type": "http",
       "connection": "api",
@@ -640,6 +741,8 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "plannedGameId": "{completedGameId}",
+          "round": 2,
           "gameId": "body-room-must-not-win",
           "username": "untrusted-body-name",
           "action": {
@@ -670,6 +773,8 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "plannedGameId": "{completedGameId}",
+          "round": 2,
           "gameId": "body-room-must-not-win",
           "username": "untrusted-body-name",
           "action": {
@@ -736,6 +841,8 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "plannedGameId": "{completedGameId}",
+          "round": 3,
           "gameId": "body-room-must-not-win",
           "username": "untrusted-body-name",
           "action": {
@@ -766,6 +873,8 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "plannedGameId": "{completedGameId}",
+          "round": 3,
           "gameId": "body-room-must-not-win",
           "username": "untrusted-body-name",
           "action": {
@@ -832,6 +941,8 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "plannedGameId": "{completedGameId}",
+          "round": 4,
           "gameId": "body-room-must-not-win",
           "username": "untrusted-body-name",
           "action": {
@@ -862,6 +973,8 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "plannedGameId": "{completedGameId}",
+          "round": 4,
           "gameId": "body-room-must-not-win",
           "username": "untrusted-body-name",
           "action": {
@@ -928,6 +1041,8 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "plannedGameId": "{completedGameId}",
+          "round": 5,
           "gameId": "body-room-must-not-win",
           "username": "untrusted-body-name",
           "action": {
@@ -953,6 +1068,8 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "plannedGameId": "{completedGameId}",
+          "round": 5,
           "gameId": "body-room-must-not-win",
           "username": "untrusted-body-name",
           "action": {
@@ -1016,20 +1133,6 @@
       },
       "expect": {
         "status": 409
-      }
-    },
-    {
-      "name": "captureCompletedGameId",
-      "type": "set",
-      "output": "completedGameId",
-      "transform": {
-        "concat": [
-          "{gameId}",
-          ":",
-          {
-            "path": "outputs.initialCreatedAt"
-          }
-        ]
       }
     },
     {
@@ -1389,6 +1492,9 @@
         "headers": {
           "Authorization": "{aliceAuthHeader}",
           "x-client-id": "{aliceClientId}"
+        },
+        "outputs": {
+          "secondCreatedAt": "body.createdAtEpochMs"
         }
       },
       "expect": {
@@ -1397,6 +1503,51 @@
           "phase": "planning",
           "round": 1,
           "createdAtEpochMs": "{replayedAppCommand.createdAtEpochMs}"
+        }
+      }
+    },
+    {
+      "name": "captureSecondGameId",
+      "type": "set",
+      "output": "secondGameId",
+      "transform": {
+        "concat": [
+          "{gameId}",
+          ":",
+          {
+            "path": "outputs.secondCreatedAt"
+          }
+        ]
+      }
+    },
+    {
+      "name": "refuseFirstGamePlanAfterRematch",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/relic/games/{gameId}/commands/requests/refuseFirstGamePlanAfterRematch-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "protocolVersion": 1,
+          "kind": "submit-action",
+          "plannedGameId": "{completedGameId}",
+          "round": 1,
+          "action": {
+            "kind": "move",
+            "targetRoomId": "hallway"
+          }
+        }
+      },
+      "expect": {
+        "status": 409,
+        "body": {
+          "status": "refused",
+          "code": "rule-refused",
+          "error": "That plan was for an earlier expedition."
         }
       }
     },
@@ -1414,6 +1565,8 @@
         "body": {
           "protocolVersion": 1,
           "kind": "submit-action",
+          "plannedGameId": "{secondGameId}",
+          "round": 1,
           "gameId": "body-room-must-not-win",
           "username": "untrusted-body-name",
           "action": {
@@ -1580,6 +1733,83 @@
         "body": {
           "reset": 0,
           "replay": 0
+        }
+      }
+    },
+    {
+      "name": "joinAliceAfterReset",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/relic/games/{gameId}/commands/requests/joinAliceAfterReset-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "protocolVersion": 1,
+          "kind": "join-expedition"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "phase": "lobby"
+        }
+      }
+    },
+    {
+      "name": "startAfterReset",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/relic/games/{gameId}/commands/requests/startAfterReset-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "protocolVersion": 1,
+          "kind": "start-expedition"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "phase": "planning"
+        }
+      }
+    },
+    {
+      "name": "refuseSecondGamePlanAfterReset",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/relic/games/{gameId}/commands/requests/refuseSecondGamePlanAfterReset-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "protocolVersion": 1,
+          "kind": "submit-action",
+          "plannedGameId": "{secondGameId}",
+          "round": 1,
+          "action": {
+            "kind": "move",
+            "targetRoomId": "hallway"
+          }
+        }
+      },
+      "expect": {
+        "status": 409,
+        "body": {
+          "status": "refused",
+          "code": "rule-refused",
+          "error": "That plan was for an earlier expedition."
         }
       }
     },
