@@ -682,12 +682,12 @@ window.
 
 ### 11.5 What remains, in order
 
-1. The fix of the re-plan loss (11.7) on `main`: #1249, required before the go-ahead is asked for. It ends the losses
+1. Done: the fix of the re-plan loss (11.7) is on `main` (#1249), which the go-ahead waited for. It ends the losses
    the clocks cause. What remains is in 11.8: overtaken frames, which the judge lists apart (D1181), and two
    platform gaps when layout changes come close together (11.9), which are with the maintainer.
-2. The judge step is built (11.10). Open: the event retention it needs, and a log setting with which the subscribers'
-   pages can prove a skip. Manifests 26 to 31 log no admissions at the subscribers today, so there every overtaken
-   frame fails the run.
+2. The judge step is built (11.10), and so is the log setting with which a subscriber's page can prove a skip
+   (`subscriberAlmDiagnostics: 'admissions'`). Open: the setting's load on the pages, and the event retention the judge
+   needs. Until manifests 26 to 31 switch the setting on, every overtaken frame there fails the run.
 3. Fault 1: first the ruling that 11.11 needs, then a point variant whose gates fit the ruling, the hook in `14` timed from the window, the workflow's
    `always()` restart step, the judge's pass, fail or void.
 4. The recorders of section 6 (replica memory, store row counts).
@@ -889,5 +889,23 @@ receivers out of the room, and 128 to receivers that were never cut off.
 
 So D1144's rule for fault 1, "every admitted frame arrives", fails on a clean stop as the platform is. A deployment
 stops servers too: `02-deploy-controller.sh` and `08-rollout-controller.sh` stop every replica and then start them all.
-Being measured on a scratch copy: a stopping server that leaves the removals to the lease, and the shape of a deployment.
-The question for the maintainer waits for those runs.
+
+**Tried on a scratch copy, not proposed as code: a stopping server leaves the removals to the lease.** All runs with the
+trial fixes of 11.9, 90 frames, 1,260 deliveries:
+
+| What happens                             | As the platform is                            | With the trial change                                                      |
+| ---------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------- |
+| One server stops cleanly                 | 0 of 9 runs without loss                      | 6 of 6 runs without loss                                                   |
+| Every server stops, then starts, 3 runs  | 549, 634 and 645 deliveries lost              | 71, 96 and 319 lost; the cause of the rest is not traced                   |
+| A player closes the page during the stop | removed at once; everyone misses 2.3 to 3.5 s | removed after 115 to 117 s; those behind that player missed 19 s and 114 s |
+
+Without the second fix of 11.9 the trial change lost 6 deliveries in the one valid run of a clean stop.
+
+The last row is a fault the platform already has after a kill: a relay's neighbours see its data channel close within
+0.2 s and stop sending to it, but the server is not told, so everyone behind it gets nothing until the next layout. In
+one killed run eight players got nothing for the 32 s that were left; in another the player who left had nobody behind.
+D1042 accepts a crashed relay as a 1.0 limit; the limits page prints 0.8 to 1.6 s, which was not measured with the
+player's server down.
+
+The maintainer has the question with three options: state the loss as a limit, leave the removals to the lease, or let
+fault 1 kill the server instead. A follow-up in which the neighbour reports the closed peer is being tried locally.
