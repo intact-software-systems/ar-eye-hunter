@@ -11,7 +11,12 @@ import {
     type PostgresStatementLog
 } from '../test-support/record-postgres-statements.ts';
 
-import type { ReceiptEndOutcome } from './receipt-end-app-inbox-prototype.ts';
+import {
+    writeReceiptCommand,
+    type ReceiptCommand,
+    type ReceiptOperation,
+    type ReceiptOutcome
+} from './receipt-end-app-inbox-prototype.ts';
 import {
     createReceiptEndCluster,
     RECEIPT_END_INSTANCE_COUNT,
@@ -19,19 +24,21 @@ import {
     type ReceiptEndRowCounts
 } from './receipt-end-cluster.ts';
 
-// The receipt record's `end`, written two ways on PostgreSQL: directly, as `main` writes it, and as one AppInbox
-// command per message (a prototype in this folder only). Evidence for the maintainer's ruling of 2026-11-28 on the
-// `end` ("Measure first, then decide (Recommended)"), not a gate: its figures compare only between repetitions on one
-// machine with no second load. See `tests/manual-suites.json` for the command.
+// One of the receipt record's writes, made two ways on PostgreSQL: directly, as `main` writes it, and as one AppInbox
+// command (a prototype in this folder only). `RECEIPT_OPERATIONS` names the writes to measure; the default is the
+// `end`, whose ruling of 2026-11-28 ("Measure first, then decide (Recommended)") this harness was built for. Evidence,
+// not a gate: its figures compare only between repetitions on one machine with no second load. See
+// `tests/manual-suites.json` for the command.
 
-/** `background-alone` ends nothing: it is the shared-lane cell's baseline, the background commands by themselves. */
+/** `background-alone` writes no receipt: it is the shared-lane cell's baseline, the background commands by themselves. */
 type Variant = 'direct' | 'app-inbox' | 'background-alone';
 
 /**
  * `paced`: messages arrive at a rate; each is opened, counted by its recipients over `ACK_SPREAD_MS` and ended by the
- * counts that read the set complete, as the WS server does. `closed`: messages are opened and counted beforehand, and
- * `concurrency` callers end them back to back. `shared-lane`: a closed cell beside `backgroundCallers` callers that
- * each send another kind of AppInbox command back to back, for what the `end` costs the mutations that share AppInbox.
+ * counts that read the set complete, as the WS server does, and only the measured write takes the variant's way.
+ * `closed`: messages are prepared up to the measured write, and `concurrency` callers make it back to back.
+ * `shared-lane`: a closed cell beside `backgroundCallers` callers that each send another kind of AppInbox command back
+ * to back, for what the measured write costs the mutations that share AppInbox.
  */
 type MeasuredCell =
     | Readonly<{ name: string; kind: 'paced'; messagesPerSecond: number; messages: number; }>
@@ -42,13 +49,13 @@ interface MeasuredMessage {
     readonly opening: ALReceiptRecordOpening;
     /** `performance.now()` when a paced message was due to arrive; undefined for a prepared one. */
     readonly dueAt: number | undefined;
-    /** `performance.now()` when the first caller decided to end the message. */
+    /** `performance.now()` when the first caller decided to make the measured write. */
     decidedAt: number | undefined;
-    /** How long that caller's call took: the whole `end` when direct, the enqueue when AppInbox. */
+    /** How long that caller's call took: the whole write when direct, the enqueue when AppInbox. */
     callMs: number | undefined;
-    /** `performance.now()` when the ended head and its work row were committed. */
+    /** `performance.now()` when the measured write had committed and its operation had answered. */
     committedAt: number | undefined;
-    endCalls: number;
+    writeCalls: number;
     readonly committed: PromiseWithResolvers<void>;
 }
 
@@ -61,27 +68,31 @@ interface Summary {
 }
 
 interface RepetitionResult {
+    readonly operation: ReceiptOperation;
     readonly cell: string;
     readonly variant: Variant;
     readonly delayMs: number;
     readonly run: number;
     readonly messages: number;
     readonly wallMs: number;
-    readonly endsPerSecond: number;
+    readonly writesPerSecond: number;
     /** A paced cell's offered rate; null elsewhere. */
     readonly offeredPerSecond: number | null;
-    /** A paced cell: from a message's due arrival to its end committed, its open and fourteen counts included. */
+    /** A paced cell: from a message's due arrival to its measured write committed. */
     readonly dueToCommittedMs: Summary | null;
     /** `decidedToCommittedMs` p50 of the first and of the last tenth of the messages: a backlog shows as growth. */
     readonly firstTenthP50Ms: number;
     readonly lastTenthP50Ms: number;
-    /** The shared-lane cell's background commands over the span the ends ran; null elsewhere. */
+    /** The shared-lane cell's background commands over the span the measured writes ran; null elsewhere. */
     readonly background: Readonly<{ commandsPerSecond: number; enqueuedToCommittedMs: Summary; }> | null;
-    /** From the decision to end a message to its ended head and `AL_RECEIPT_ENDED` row committed. */
+    /**
+     * From the decision to make the measured write to its answer: for an `end` its commit, for an `open` or a `count` its
+     * commit and the read of the confirmations that follows it, which the caller needs.
+     */
     readonly decidedToCommittedMs: Summary;
-    /** The deciding caller's own call: the whole `end` when direct, the enqueue alone when AppInbox. */
+    /** The deciding caller's own call: the whole write when direct, the enqueue alone when AppInbox. */
     readonly callMs: Summary;
-    readonly endCallsPerMessage: number;
+    readonly writeCallsPerMessage: number;
     readonly outcomes: Readonly<Record<string, number>>;
     /** Per message, every instance's statements and transactions in the measured span (a paced cell's include its open and counts). */
     readonly statementsPerMessage: number;
@@ -95,13 +106,16 @@ const measureIt = process.env.RALLAR_RECEIPT_END_MEASUREMENT === '1' ? it : it.s
 const OUT = process.env.RECEIPT_END_OUT;
 const RUNS = Number(process.env.RECEIPT_END_RUNS ?? 3);
 const DELAYS_MS = (process.env.RECEIPT_END_DELAYS_MS ?? '0,5').split(',').map(Number);
+const OPERATIONS = (process.env.RECEIPT_OPERATIONS ?? 'end').split(',') as readonly ReceiptOperation[];
+/** What a measured write answers when it wrote its rows. */
+const WRITTEN: Readonly<Record<ReceiptOperation, ReceiptOutcome>> = { open: 'opened', count: 'counted', end: 'ended' };
 const VARIANTS: readonly Variant[] = ['direct', 'app-inbox'];
 const SHARED_LANE_VARIANTS: readonly Variant[] = ['background-alone', 'direct', 'app-inbox'];
-/** How long the background runs when nothing is ended beside it. */
+/** How long the background runs when no receipt is written beside it. */
 const BACKGROUND_ALONE_MS = 10_000;
 
 const CELLS: readonly MeasuredCell[] = [
-    // The record's own points, one `end` per message: 28 ACKs a second, and five publishers' 140.
+    // The record's own points, one measured write per message: 28 ACKs a second, and five publishers' 140.
     { name: 'paced-2', kind: 'paced', messagesPerSecond: 2, messages: 40 },
     { name: 'paced-10', kind: 'paced', messagesPerSecond: 10, messages: 200 },
     // Past the record's points, to find where each variant stops keeping up: 700 and 2 800 ACKs a second.
@@ -111,13 +125,15 @@ const CELLS: readonly MeasuredCell[] = [
     { name: 'closed-4', kind: 'closed', concurrency: 4, messages: 400 },
     { name: 'closed-16', kind: 'closed', concurrency: 16, messages: 800 },
     { name: 'closed-64', kind: 'closed', concurrency: 64, messages: 1_600 },
-    // One caller is the `end` at about the record's own rate once a round trip costs 5 ms; 64 is the flood.
+    // One caller is the write at about the record's own rate once a round trip costs 5 ms; 64 is the flood.
     { name: 'shared-lane-1', kind: 'shared-lane', concurrency: 1, messages: 300, backgroundCallers: 8 },
     { name: 'shared-lane', kind: 'shared-lane', concurrency: 64, messages: 1_600, backgroundCallers: 8 }
 ];
 const SELECTED_CELLS = CELLS.filter((cell) => (process.env.RECEIPT_END_CELLS?.split(',') ?? CELLS.map(({ name }) => name)).includes(cell.name));
 
 const RECIPIENTS = Array.from({ length: 14 }, (_unused, index) => `r${String(index + 1).padStart(2, '0')}`);
+/** The recipient whose confirmation is the measured `count`: the server's own `not-sent`, as a notice or an opening writes it. */
+const NOT_SENT_RECIPIENT = RECIPIENTS.at(-1)!;
 const ACK_SPREAD_MS = 100;
 const LIFETIME_MS = 10 * 60_000;
 const COMMIT_WAIT_MS = 120_000;
@@ -126,7 +142,7 @@ const TEST_TIMEOUT_MS = 20 * 60_000;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
-measureIt('traces one message\'s end, direct and through AppInbox, statement by statement', async () => {
+measureIt.each(OPERATIONS)('traces one %s, direct and through AppInbox, statement by statement', async (operation) => {
     for (const variant of VARIANTS) {
         const log: PostgresStatementLog = { statements: [], transactions: 0 };
         let traced = false;
@@ -138,7 +154,7 @@ measureIt('traces one message\'s end, direct and through AppInbox, statement by 
             traced = true;
             return recordPostgresStatements(sql, log, null);
         };
-        const run = await openRun({ delayMs: 0, toInstanceSql });
+        const run = await openRun({ operation, delayMs: 0, toInstanceSql });
         try {
             const [message] = await prepareMessages(run, 1);
             if (variant === 'app-inbox') {
@@ -149,7 +165,7 @@ measureIt('traces one message\'s end, direct and through AppInbox, statement by 
             const before = await run.cluster.readRowCounts();
             log.statements.splice(0);
             log.transactions = 0;
-            await endMessage(run, variant, message!, 0);
+            await writeMeasured(run, variant, message!, 0);
             await message!.committed.promise;
             const statements = log.statements.map(({ transaction, text, rowCount }) => ({
                 transaction,
@@ -158,12 +174,12 @@ measureIt('traces one message\'s end, direct and through AppInbox, statement by 
             }));
             const transactions = log.transactions;
             const after = await run.cluster.readRowCounts();
-            const trace = { trace: variant, transactions, roundTrips: statements.length + 2 * transactions, statements, rows: { before, after } };
+            const trace = { operation, trace: variant, transactions, roundTrips: statements.length + 2 * transactions, statements, rows: { before, after } };
             if (OUT !== undefined) {
                 appendFileSync(OUT, `${JSON.stringify(trace)}\n`);
             }
             console.log(JSON.stringify(trace, null, 1));
-            expect(run.outcomes).toEqual({ ended: 1 });
+            expect(run.outcomes).toEqual({ [WRITTEN[operation]]: 1 });
         }
         finally {
             await run.cluster.close();
@@ -178,36 +194,40 @@ for (let run = 1; run <= RUNS; run += 1) {
         for (const delayMs of DELAYS_MS) {
             // Alternates which variant goes first, so neither always runs on the machine the other warmed.
             const variants = cell.kind === 'shared-lane' ? SHARED_LANE_VARIANTS : VARIANTS;
-            for (const variant of run % 2 === 1 ? variants : variants.toReversed()) {
-                measureIt(`receipt end ${cell.name} +${delayMs} ms ${variant} run ${run}`, async () => {
-                    const result = await measureRepetition(cell, variant, delayMs, run);
-                    if (OUT !== undefined) {
-                        appendFileSync(OUT, `${JSON.stringify(result)}\n`);
-                    }
-                    console.log(toRow(result));
-                    expect(result.outcomes).toEqual(variant === 'background-alone' ? {} : { ended: cell.messages });
-                }, TEST_TIMEOUT_MS);
+            for (const operation of OPERATIONS) {
+                for (const variant of run % 2 === 1 ? variants : variants.toReversed()) {
+                    measureIt(`receipt ${operation} ${cell.name} +${delayMs} ms ${variant} run ${run}`, async () => {
+                        const result = await measureRepetition({ operation, cell, variant, delayMs, repetition: run });
+                        if (OUT !== undefined) {
+                            appendFileSync(OUT, `${JSON.stringify(result)}\n`);
+                        }
+                        console.log(toRow(result));
+                        expect(result.outcomes)
+                            .toEqual(variant === 'background-alone' ? {} : { [WRITTEN[operation]]: cell.messages });
+                    }, TEST_TIMEOUT_MS);
+                }
             }
         }
     }
 }
 
 interface MeasuredRun {
+    readonly operation: ReceiptOperation;
     readonly cluster: ReceiptEndCluster;
     readonly messages: Map<string, MeasuredMessage>;
     readonly outcomes: Record<string, number>;
-    /** Records an `end`'s answer, and the commit time of the one that ended the message. */
-    readonly commit: (msgId: string, outcome: ReceiptEndOutcome) => void;
+    /** Records a measured write's answer, and the commit time of the one that wrote the message's rows. */
+    readonly commit: (msgId: string, outcome: ReceiptOutcome) => void;
     /** Background commands in flight, by id, each resolved when its transaction commits. */
     readonly background: Map<string, PromiseWithResolvers<void>>;
 }
 
-async function openRun(input: { delayMs: number; toInstanceSql: (sql: PSqlSql) => PSqlSql; }): Promise<MeasuredRun> {
+async function openRun(input: { operation: ReceiptOperation; delayMs: number; toInstanceSql: (sql: PSqlSql) => PSqlSql; }): Promise<MeasuredRun> {
     const messages = new Map<string, MeasuredMessage>();
     const outcomes: Record<string, number> = {};
-    const commit = (msgId: string, outcome: ReceiptEndOutcome): void => {
+    const commit = (msgId: string, outcome: ReceiptOutcome): void => {
         const message = messages.get(msgId);
-        if (outcome === 'ended' && message !== undefined && message.committedAt === undefined) {
+        if (outcome === WRITTEN[input.operation] && message !== undefined && message.committedAt === undefined) {
             message.committedAt = performance.now();
             message.committed.resolve();
         }
@@ -223,7 +243,7 @@ async function openRun(input: { delayMs: number; toInstanceSql: (sql: PSqlSql) =
         onBackgroundCommitted: (commandId) => background.get(commandId)?.resolve(),
         toInstanceSql: input.toInstanceSql
     });
-    return { cluster, messages, outcomes, commit, background };
+    return { operation: input.operation, cluster, messages, outcomes, commit, background };
 }
 
 function newMessage(run: MeasuredRun, dueAt: number | undefined): MeasuredMessage {
@@ -241,52 +261,68 @@ function newMessage(run: MeasuredRun, dueAt: number | undefined): MeasuredMessag
         decidedAt: undefined,
         callMs: undefined,
         committedAt: undefined,
-        endCalls: 0,
+        writeCalls: 0,
         committed: Promise.withResolvers<void>()
     };
     run.messages.set(message.opening.msgId, message);
     return message;
 }
 
-/** Opens and fully counts messages on the undelayed handle, so only their `end` is left. */
+/** Prepares messages on the undelayed handle up to the measured write: nothing before an `open`, all but one confirmation before a `count`. */
 async function prepareMessages(run: MeasuredRun, count: number): Promise<readonly MeasuredMessage[]> {
     const messages = Array.from({ length: count }, () => newMessage(run, undefined));
+    if (run.operation === 'open') {
+        return messages;
+    }
     const { preparation } = run.cluster;
+    const counted = run.operation === 'count' ? RECIPIENTS.filter((peerId) => peerId !== NOT_SENT_RECIPIENT) : RECIPIENTS;
     for (let start = 0; start < messages.length; start += 8) {
         await Promise.all(
             messages.slice(start, start + 8).map(async ({ opening }) => {
                 expect((await preparation.open(opening)).right).toBeDefined();
-                const counted = await Promise.all(
-                    RECIPIENTS.map(async (recipientPeerId) => await preparation.count({ ...opening, recipientPeerId, kind: 'confirmed' }))
+                const results = await Promise.all(
+                    counted.map(async (recipientPeerId) => await preparation.count({ ...opening, recipientPeerId, kind: 'confirmed' }))
                 );
-                expect(counted.filter((result) => result.left !== undefined)).toEqual([]);
+                expect(results.filter((result) => result.left !== undefined)).toEqual([]);
             })
         );
     }
     return messages;
 }
 
-/** One caller's `end` of a message on one instance; the span starts at the message's first such call. */
-async function endMessage(run: MeasuredRun, variant: Variant, message: MeasuredMessage, instanceIndex: number): Promise<void> {
+function toMeasuredCommand(operation: ReceiptOperation, opening: ALReceiptRecordOpening): ReceiptCommand {
+    const { originPeerId, msgId } = opening;
+    switch (operation) {
+        case 'open':
+            return { operation, opening };
+        case 'count':
+            return { operation, confirmation: { originPeerId, msgId, recipientPeerId: NOT_SENT_RECIPIENT, kind: 'not-sent' } };
+        case 'end':
+            return { operation, ref: { originPeerId, msgId } };
+    }
+}
+
+/** One caller's measured write of a message on one instance; the span starts at the message's first such call. */
+async function writeMeasured(run: MeasuredRun, variant: Variant, message: MeasuredMessage, instanceIndex: number): Promise<void> {
     const instance = run.cluster.instances[instanceIndex % RECEIPT_END_INSTANCE_COUNT]!;
     const calledAt = performance.now();
     const first = message.decidedAt === undefined;
+    const command = toMeasuredCommand(run.operation, message.opening);
     message.decidedAt ??= calledAt;
-    message.endCalls += 1;
+    message.writeCalls += 1;
     if (variant === 'app-inbox') {
-        await instance.appInbox.enqueue(message.opening);
+        await instance.appInbox.enqueue(command);
     }
     else {
-        const ended = await instance.record.end(message.opening);
-        run.commit(message.opening.msgId, ended.left === undefined ? 'ended' : ended.left.kind);
+        run.commit(message.opening.msgId, await writeReceiptCommand(instance.record, command));
     }
     if (first) {
         message.callMs = performance.now() - calledAt;
     }
 }
 
-/** Ends prepared messages back to back from `concurrency` callers; resolves when the last one is committed. */
-async function endPreparedMessages(
+/** Makes the measured write of prepared messages back to back from `concurrency` callers; resolves when the last one is committed. */
+async function writePreparedMessages(
     run: MeasuredRun,
     variant: Variant,
     input: { messages: readonly MeasuredMessage[]; concurrency: number; }
@@ -297,7 +333,7 @@ async function endPreparedMessages(
         while (next < messages.length) {
             const index = next;
             next += 1;
-            await endMessage(run, variant, messages[index]!, index);
+            await writeMeasured(run, variant, messages[index]!, index);
             await awaitCommitted(messages[index]!);
         }
     }));
@@ -306,10 +342,10 @@ async function endPreparedMessages(
 async function runClosedCell(run: MeasuredRun, variant: Variant, cell: MeasuredCell & { kind: 'closed'; }): Promise<void> {
     const messages = await prepareMessages(run, cell.messages);
     await markMeasuredSpan(run);
-    await endPreparedMessages(run, variant, { messages, concurrency: cell.concurrency });
+    await writePreparedMessages(run, variant, { messages, concurrency: cell.concurrency });
 }
 
-/** The background runs from before the first `end` until the last one is committed, or alone for a fixed time. */
+/** The background runs from before the first measured write until the last one is committed, or alone for a fixed time. */
 async function runSharedLaneCell(
     run: MeasuredRun,
     variant: Variant,
@@ -331,13 +367,13 @@ async function runSharedLaneCell(
             spans.push(performance.now() - enqueuedAt);
         }
     });
-    // The background is at its own steady rate before the first `end` joins it.
+    // The background is at its own steady rate before the first measured write joins it.
     await sleep(1_000);
     const measuredFrom = spans.length;
     const measuredAt = performance.now();
     await (variant === 'background-alone'
         ? sleep(BACKGROUND_ALONE_MS)
-        : endPreparedMessages(run, variant, { messages, concurrency: cell.concurrency }));
+        : writePreparedMessages(run, variant, { messages, concurrency: cell.concurrency }));
     const measured = spans.slice(measuredFrom);
     const measuredMs = performance.now() - measuredAt;
     running = false;
@@ -360,23 +396,43 @@ async function runPacedCell(run: MeasuredRun, variant: Variant, cell: MeasuredCe
     await Promise.all(inFlight);
 }
 
-/** Admitted on one instance; each recipient's ACK is counted on the instance its index names, as sessions spread. */
+/**
+ * Admitted on one instance; each recipient's confirmation is counted on the instance its index names, as sessions
+ * spread. A measured `open` is awaited before the first confirmation, so no ACK overtakes a head in either variant; a
+ * measured `count` is the server's own `not-sent` of the last recipient, written as soon as the head is open. Beside a
+ * measured `open` or `count` one caller ends the message once every confirmation is stored, outside the span.
+ */
 async function runPacedMessage(run: MeasuredRun, variant: Variant, arrival: { index: number; dueAt: number; }): Promise<void> {
-    const { index } = arrival;
     const message = newMessage(run, arrival.dueAt);
     const { instances } = run.cluster;
-    expect((await instances[index % RECEIPT_END_INSTANCE_COUNT]!.record.open(message.opening)).right).toBeDefined();
+    const admittingIndex = arrival.index % RECEIPT_END_INSTANCE_COUNT;
+    if (run.operation === 'open') {
+        await writeMeasured(run, variant, message, admittingIndex);
+        await awaitCommitted(message);
+    }
+    else {
+        expect((await instances[admittingIndex]!.record.open(message.opening)).right).toBeDefined();
+    }
     await Promise.all(RECIPIENTS.map(async (recipientPeerId, recipientIndex) => {
-        await sleep(recipientIndex * (ACK_SPREAD_MS / RECIPIENTS.length));
         const instanceIndex = recipientIndex % RECEIPT_END_INSTANCE_COUNT;
+        if (run.operation === 'count' && recipientPeerId === NOT_SENT_RECIPIENT) {
+            await writeMeasured(run, variant, message, instanceIndex);
+            await awaitCommitted(message);
+            return;
+        }
+        await sleep(recipientIndex * (ACK_SPREAD_MS / RECIPIENTS.length));
         const counted = await instances[instanceIndex]!.record.count({ ...message.opening, recipientPeerId, kind: 'confirmed' });
         expect(counted.left).toBeUndefined();
         const view = counted.right!.view;
-        if (view.head.phase === 'open' && view.tally.complete) {
-            await endMessage(run, variant, message, instanceIndex);
+        if (run.operation === 'end' && view.head.phase === 'open' && view.tally.complete) {
+            await writeMeasured(run, variant, message, instanceIndex);
         }
     }));
-    await awaitCommitted(message);
+    if (run.operation === 'end') {
+        await awaitCommitted(message);
+        return;
+    }
+    expect((await instances[admittingIndex]!.record.end(message.opening)).right?.phase).toBe('complete');
 }
 
 async function awaitCommitted(message: MeasuredMessage): Promise<void> {
@@ -384,7 +440,7 @@ async function awaitCommitted(message: MeasuredMessage): Promise<void> {
         message.committed.promise,
         sleep(COMMIT_WAIT_MS).then(() => {
             if (message.committedAt === undefined) {
-                throw new Error(`No end of ${message.opening.msgId} committed within ${COMMIT_WAIT_MS} ms`);
+                throw new Error(`No measured write of ${message.opening.msgId} committed within ${COMMIT_WAIT_MS} ms`);
             }
         })
     ]);
@@ -397,11 +453,19 @@ async function markMeasuredSpan(run: MeasuredRun): Promise<void> {
     run.cluster.counts.transactions = 0;
 }
 
-async function measureRepetition(cell: MeasuredCell, variant: Variant, delayMs: number, repetition: number): Promise<RepetitionResult> {
+interface RepetitionInput {
+    readonly operation: ReceiptOperation;
+    readonly cell: MeasuredCell;
+    readonly variant: Variant;
+    readonly delayMs: number;
+    readonly repetition: number;
+}
+
+async function measureRepetition({ operation, cell, variant, delayMs, repetition }: RepetitionInput): Promise<RepetitionResult> {
     const loadAtStart = loadavg()[0]!;
-    const run = await openRun({ delayMs, toInstanceSql: (sql) => sql });
+    const run = await openRun({ operation, delayMs, toInstanceSql: (sql) => sql });
     try {
-        // The background needs AppInbox whichever way the messages end; elsewhere a direct `end` runs without it.
+        // The background needs AppInbox whichever way the messages end; elsewhere a direct write runs without it.
         if (variant === 'app-inbox' || cell.kind === 'shared-lane') {
             run.cluster.instances.forEach(({ appInbox }) => appInbox.start());
         }
@@ -419,7 +483,7 @@ async function measureRepetition(cell: MeasuredCell, variant: Variant, delayMs: 
         const finished = [...run.messages.values()];
         const spans = finished.map(({ decidedAt, committedAt }) => (committedAt ?? NaN) - (decidedAt ?? NaN));
         const tenth = Math.max(1, Math.floor(finished.length / 10));
-        // A paced cell runs from its first message's due time, the others from the first decided `end`.
+        // A paced cell runs from its first message's due time, the others from the first decided write.
         const measuredFrom = Math.min(...finished.map(({ dueAt, decidedAt }) => dueAt ?? decidedAt ?? Infinity));
         const wallMs = finished.length === 0
             ? 0
@@ -427,13 +491,14 @@ async function measureRepetition(cell: MeasuredCell, variant: Variant, delayMs: 
         const { statements, transactions } = run.cluster.counts;
         const after = await run.cluster.readRowCounts();
         return {
+            operation,
             cell: cell.name,
             variant,
             delayMs,
             run: repetition,
             messages: finished.length,
             wallMs: round2(wallMs),
-            endsPerSecond: finished.length === 0 ? 0 : round2(finished.length / (wallMs / 1_000)),
+            writesPerSecond: finished.length === 0 ? 0 : round2(finished.length / (wallMs / 1_000)),
             offeredPerSecond: cell.kind === 'paced' ? cell.messagesPerSecond : null,
             dueToCommittedMs: cell.kind === 'paced'
                 ? summarize(finished.map(({ dueAt, committedAt }) => (committedAt ?? NaN) - (dueAt ?? NaN)))
@@ -443,7 +508,7 @@ async function measureRepetition(cell: MeasuredCell, variant: Variant, delayMs: 
             background,
             decidedToCommittedMs: summarize(spans),
             callMs: summarize(finished.map(({ callMs }) => callMs ?? NaN)),
-            endCallsPerMessage: round2(finished.reduce((sum, { endCalls }) => sum + endCalls, 0) / Math.max(1, finished.length)),
+            writeCallsPerMessage: round2(finished.reduce((sum, { writeCalls }) => sum + writeCalls, 0) / Math.max(1, finished.length)),
             outcomes: { ...run.outcomes },
             statementsPerMessage: round2(statements / Math.max(1, finished.length)),
             transactionsPerMessage: round2(transactions / Math.max(1, finished.length)),
@@ -466,11 +531,12 @@ function summarize(values: readonly number[]): Summary {
 function toRow(result: RepetitionResult): string {
     const span = result.decidedToCommittedMs;
     return [
+        result.operation,
         result.cell,
         `+${result.delayMs}`,
         result.variant,
         `run ${result.run}`,
-        `${result.endsPerSecond}/s`,
+        `${result.writesPerSecond}/s`,
         `decided→committed p50 ${span.p50} p95 ${span.p95} p99 ${span.p99} max ${span.max} ms`,
         `call p50 ${result.callMs.p50} ms`,
         ...(result.dueToCommittedMs === null ? [] : [`due→committed p50 ${result.dueToCommittedMs.p50} p95 ${result.dueToCommittedMs.p95} ms`]),

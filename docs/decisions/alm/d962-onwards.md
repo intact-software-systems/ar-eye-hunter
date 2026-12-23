@@ -7762,8 +7762,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 
 - Date: 2026-12-22
 - Status: In force
-- Other entries: D1141 (the logged-out socket's fix; id to verify at merge, its entry is on #1234's
-  branch), D1142 (#1236), D1136 (part (a)), D1132 (#1229's slice).
+- Other entries: D1141 (the logged-out socket's fix, #1234, merged 2026-12-23), D1142 (#1236), D1136 (part (a)), D1132 (#1229's slice).
 - Question: as the coordinating session put it on a question card: "Should four findings from today
   count toward ALM 1.0's exit? The criteria's words do not settle it: criterion 2 says "No silent
   loss or duplication is known" in the 1.0 modes, criterion 6 says "The trust contract is written
@@ -7934,6 +7933,15 @@ option texts were the drafted options with their costs. The shortened wording sh
   section 12 of `plans/active/app-inbox-direct-writes-review.md`: made on a shared 4-CPU container
   and not on the quiet machine D831's ruling named; the first asking offered "Quiet-machine run
   first" and the maintainer did not pick it.
+- Correction of the figures, 2026-12-23 (#1250); the questions above keep the figures they were asked
+  with. The measurement ran with PostgreSQL's JIT on, which api-v1 turns off. Measured again without
+  it, on the same shared container, three repetitions: 2.5 to 4.2 times the latency (as the
+  card said), about 8 to 10 ms more a message locally (about 9) and 56 to 58 ms at 5 ms a round trip
+  (about 56), 25 to 42 % of the saturation rate (26 to 41 %). Round trips, transactions and rows are
+  unchanged, and both variants still keep up at 2, 10 and 50 messages a second. The comparison points
+  the same way, so the implementing session does not ask for a new ruling. At 200 messages a second,
+  where neither keeps up, the AppInbox `end`'s median is the lower and its slowest the higher, as in
+  the first run; the card did not mention that cell.
 - Read, not shown by a run: what a rejected `end` stops on the three server-made-ACK entries. On a
   cluster notice and a socket opening the live copies are sent before the record is written, so the
   rejection loses no copy; on a repair control it stops the rest of that repair's plan. The
@@ -8310,12 +8318,94 @@ Card G, a dead tab's message, asked on its own after the six:
   - "Only state it": "The limits page explains it; each app writes its own recovery."
 - Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "State it, offer the
   part (Recommended)". The entry stands under "Carriers" on the limits page. It names the shared part
-  as the standard way back once #1246 is on `main`.
+  as the standard way back since #1246 merged (`205727a`).
 - Reason, as the chosen option gives it: the option's own text above.
-- Code and tests: none here; the part is `startRejoinAfterSuspension` of #1246 (D1158). The run's
-  scripts are not kept.
+- Code and tests: `startRejoinAfterSuspension` in
+  `packages/shared-web/browser/connection/server-clock/rejoin-after-suspension.ts`, built by #1246
+  (D1158, which lists its tests). The run's scripts are not kept.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
+
+### D1172
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1160, whose cards did not cover this case; D1159 (messages stuck behind a gap),
+  whose work may change the waiting part.
+- Question: as the coordinating session relayed it from its question card: "An ordered WebSocket
+  message sent with a receipt is given up about 8 seconds after sending if every copy is lost. If the
+  connection only recovers after that, the receiver never gets it. Is that acceptable for ALM 1.0?"
+  The card gave the run's figures: missed in 24 of 24 runs; in 19 asked for after the end and not
+  served; in the 12 runs where the sender stopped, the next message had not arrived after 12.5 s; not
+  run: PostgreSQL, a real browser, the fallback.
+- Options, word for word, in the order shown:
+  - "State it as a limit (Recommended)": "The limits page says the sender is told and can send again,
+    and that the receiver gets no notice. No code. Updated if the work on stuck messages changes the
+    waiting part."
+  - "Serve late requests": "The sender keeps the message after reporting it failed. An app that
+    already sent it again could deliver it twice. Not designed or measured."
+  - "Tell the receiver too": "A new notice about the missing message. May overlap with the work on
+    stuck messages. Not designed or measured."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "State it as a limit
+  (Recommended)". The entry stands under "Receipts" on the limits page.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: none. The run is recorded in section 9 of
+  `plans/active/alm-ws-ordered-hold-bound.md` on #1243.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1254.
+
+### D1179
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: answers the leftover of R7 put on "Measure first" the same day (section 1 of
+  `plans/active/alm-v1-production-readiness.md`); D795; D1129 (no production page opens such a stream).
+- Question: as the coordinating session relayed it from its question card: "On an ordered
+  peer-to-peer (RTC) stream where newer values replace older ones, a player can wait 7 to 10 seconds
+  for a message that was never sent to them. What should ALM 1.0 do? Measured in real Chrome with
+  three pages. It was rare on an idle machine (1 of 800) and common on a busy one (39 of 120). If
+  messages live only 5 seconds, the newer value is lost completely (0 of 16 arrived). No production
+  page uses such a stream today. The current text on the limits page is wrong in two places: it says
+  no value is lost, and that it only happens when people join or leave. A trial fix exists (5 files).
+  It removed the kind that came up by itself: with the sender's processor slowed 4 times, 12 of 200
+  before and 0 of 200 after. It does not help when only one player's connection is stuck. Not run:
+  rooms of 5 or more, and PostgreSQL."
+- Options, word for word, in the order shown:
+  - "State it as a limit (Recommended)": "The two wrong statements are corrected, and apps are advised
+    to let such messages live well over 10 seconds. The trial fix is kept in the backlog for when an
+    app first needs it."
+  - "Build the trial fix now": "Removes the common kind, but a limit remains for the stuck-connection
+    kind. It stores one more kind of position in the browser and goes 1 byte over the browser size
+    limit."
+  - "Design a full fix": "Must also change how copies are counted in small rooms. Not designed or
+    measured."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "State it as a limit
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- For whoever builds the fix, from the scratch runs of 2026-12-22 on `8da451b42`, not kept:
+  - The fix the backlog named, reading the replaced message at the recipient's recorded sequence when
+    the later message is admitted, changes nothing on the RTC mesh fixture (5 of 6 cases failed in
+    each of five receipt modes, as on `main`). A replaced send ends `COMPLETED`, as a sent one does.
+  - The trial acts one message earlier, at the admission that leaves the recipient out. For each
+    left-out recipient whose copy no carrier took, the same commit ends that send and sets the
+    recipient's position back to its last sent sequence, or deletes it. 5 files under
+    `packages/shared/alm/outbound/admission/`, 116 lines added and 24 removed.
+  - Its cost at the store port, the same on memory, IndexedDB and PostgreSQL 16: one read more for
+    each left-out recipient, once, and the writes above. An ordinary send costs the same.
+  - The write: the recipient's `sent-position` row and the completion of its waiting send, in the
+    admission's own transaction. Read, not run: only a browser's RTC sender reaches it. A server
+    caller would write it outside AppInbox, which needs its own answer first.
+  - In Chromium, recipients that waited, before and after: no recipient's copy had left, 32 of 32 and
+    0 of 32; one recipient's copy alone stuck, in a small room, 44 of 44 and 40 of 40; the same in a
+    tree, 36 of 36 and 19 of 32; a copy in flight that comes back unsent, 24 of 24 and 24 of 24.
+  - Why a small room is not cured: every member is linked to every other, so
+    `toRtcServedRecipientPeerIds` counts another recipient's copy as serving the stuck one too.
+  - `browser/rallar.ts` came to 388,096 brotli bytes, one over its budget. Repository tests in
+    `packages/tests/shared/alm`, `multicast` and `services`: 7,168 passed, and one that builds the
+    changed input needed its new required field.
+- Code and tests: none.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1254.
 
 ### D1141
 
@@ -8415,3 +8505,20 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared-test/black-box-runner/cluster-proofs/api-v1-auth-logout-cluster-proof.mts`.
 - Source: the maintainer, 2026-12-22, by four question cards of the coordinating session, relayed
   by it; #1234. The id was given by the coordinating session.
+
+### D1180
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: answers R18 of `plans/active/alm-v1-production-readiness.md`, whose probe question 3 of that
+  plan's table asked to repeat; D1157, which asks a ruling for such an entry; D1173, whose design holds the figures.
+- Question: as the coordinating session relayed it from its question card: "Is this overload limit acceptable for ALM 1.0? The limits page says that under load, some messages to an ordered stream stop being retried and are never delivered. It has never been ruled on. It has now been measured again. At the load written on the page (five senders, 2 messages a second each, slow database), it no longer happens: in 9 of 9 runs since fix #885, no message was left behind. Before that fix it happened in 3 of 5 runs. It can still happen in heavy overload with the server's own rate limit switched off: at 10 messages a second on one stream, 107 of 180 and 133 of 184 delayed messages were never delivered. With the rate limit on, as it is by default, 3 messages were delayed and all 3 arrived. The messages expired before the server had caught up. In the earlier runs where this happened, none of the senders got a receipt for a lost message."
+- Options, word for word, in the order shown:
+  - "Accept, with new figures (Recommended)": "The limits page is corrected: not seen at normal load, possible only in heavy overload with the rate limit switched off. No code."
+  - "Investigate further": "Look for a fix for the case with the rate limit switched off. Not designed or sized."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Accept, with new figures (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Note: of the 107 and 133 rows the question calls never delivered, 27 and 49 had been admitted; the limits entry says
+  so. That entry counts four runs on `main` since #885; the question counts nine, and the list of the nine was not read here.
+- Code and tests: none changed. The limits entry marked R18 in `docs/rallar-alm-limits.md`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session, relayed by it; #1243.

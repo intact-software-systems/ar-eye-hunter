@@ -78,6 +78,24 @@ and it has no status list.
   `api-v1-medium-scale-gate.yml`) wait 30 s for the managed API's startup
   marker (`packages/shared-test/black-box-runner/managed-api/api-v1-managed-api-readiness.mts`),
   which a cold Bun cache can outlast (#728).
+- "API v1 formation-large Postgres" fails now and then in
+  `api-v1-idempotency-contract.json`, step `assertDifferentAdminPruneEvidence`
+  (runs 50476989670, 51187495496, 51235025077 and 51242172584 of 19 to 23
+  December, three branches). Three API processes get different prune requests
+  under one request id; one wins, and the step checks that it ran once and left
+  one or two APP_OUTBOX rows. A prune writes one row for each page of expired
+  rows, so the count also depends on what the group-formation recipes before it
+  left behind. In the last two runs the extra pages were nearly all
+  `runtime-state`. Those runs had faster runners (`churn-large` in 140 and 144 s,
+  155 to 169 s in five runs whose formation recipes passed); that the speed
+  decides it is an inference. The step should check the winner without counting
+  pages of other recipes' rows.
+- "API v1 formation-large Postgres" failed once (run 51245534943, 23 December) in
+  `api-v1-group-formation-managed-burst-medium.json`. Step
+  `managerPlansPublication` takes the first layout whose state is `active`. In
+  that run it covered 19 of the 20 sessions, so the later RTT steps that look up
+  client 19 failed. The step should wait for a layout that covers every joined
+  session; the large recipe reads its layout the same way.
 - ALM persistence outcomes the QoS plan keeps outcome-shaped
   (`playground/alm/alm-qos-product-plan.md` §7.6): a durable owner hosted in a
   worker; a per-message persistence barrier; the Temporal polyfill leaving the
@@ -1139,16 +1157,14 @@ and it has no status list.
   any edit to that file wakes its 20 sleeping `boundary.unknown` findings in
   the changed-range style gate, whose fix renames public validators. Unexport
   it with that rewrite.
-- A latest-wins recipient left out of the frame that superseded its last
-  recorded sequence keeps that prior at its next frame: the RTC origin's
-  admission reads only the messages it newly supersedes (item 29, D795 (a)), so
-  if its copy of that sequence was never sent it asks the gap three times and
-  waits out its bounded hold, 7 to 10.5 s. It needs an audience change on a latest-wins track; a
-  scratch test on 2026-12-22 showed the false gap and the wait (7.6 and
-  10.1 s), and no test is kept. It is
-  on the limits page ("Ordering"), "Stated; not ruled"; ruled
-  2026-12-22 "Measure first". A fix reads the
-  superseded message at the recipient's recorded sequence through the track's message rows.
+- On a hop-ordered latest-wins RTC track a recipient can wait 7 to 10.5 s for a
+  replaced message that was never sent to it, and lose the later message when
+  its lifetime is shorter (R7; limits page, "Ordering"). A stated limit for 1.0
+  ("State it as a limit (Recommended)", D1179). Build a fix when an application
+  first needs such a track. Reading the replaced message at the recipient's
+  recorded sequence, the fix named here before, does not work: by then the unsent
+  copy is stored as completed, like one that was sent. D1179 holds the trial fix
+  that removes part of it, and what it leaves.
 - A server-originated send whose latest-wins comes only from server QoS provider
   defaults is not stamped into its `qos` (#868, D712: explicit plans never
   stamp), so a fresh WS client of such a track can ask for a sequence superseded
@@ -1512,21 +1528,23 @@ and it has no status list.
     A join refused on the first connect or through a button, followed by a tab
     switch within the stated wait (about a second), is repeated at once; shown
     in a test with a stated wait of 30 s.
-- "API v1 formation-large Postgres" fails now and then in
-  `api-v1-idempotency-contract.json`, step `assertDifferentAdminPruneEvidence`
-  (runs 50476989670, 51187495496, 51235025077 and 51242172584 of 19 to 23
-  December, three branches). Three API processes get different prune requests
-  under one request id; one wins, and the step checks that it ran once and left
-  one or two APP_OUTBOX rows. A prune writes one row for each page of expired
-  rows, so the count also depends on what the group-formation recipes before it
-  left behind. In the last two runs the extra pages were nearly all
-  `runtime-state`. Those runs had faster runners (`churn-large` in 140 and 144 s,
-  155 to 169 s in five runs whose formation recipes passed); that the speed
-  decides it is an inference. The step should check the winner without counting
-  pages of other recipes' rows.
-- "API v1 formation-large Postgres" failed once (run 51245534943, 23 December) in
-  `api-v1-group-formation-managed-burst-medium.json`. Step
-  `managerPlansPublication` takes the first layout whose state is `active`. In
-  that run it covered 19 of the 20 sessions, so the later RTT steps that look up
-  client 19 failed. The step should wait for a layout that covers every joined
-  session; the large recipe reads its layout the same way.
+- `npm run check:direct-writes` computes a row family only from an exported key
+  builder, so a store that builds a key inline adds a kind of row the check does
+  not see. Four kinds of the inbound admission store are named in the registry's
+  text for that reason (`dedup`, `claim`, `ordering`, `delivered`); all are covered
+  by the approval of 2026-11-29. Either the check reads inline keys, or those keys
+  move to exported builders with an entry each. No unrecorded server write was
+  found when this was looked for on 2026-12-23.
+- A relayed, receipted message with no lifetime can stop the volatile inbound
+  sweep. A child's ACK or outside-audience NACK rewrites the pending row to end
+  30 minutes after it (`compute-al-inbound-control-admission.ts`,
+  `compute-al-inbound-nack-admission.ts`), while the envelope keeps the end it
+  got at admission. With another child still owed, the row outlives the envelope
+  and each sweep throws `Inbound dependency has no canonical envelope` until the
+  row ends. Finished envelopes stay until their own expiry; 738 of 738 messages
+  sent through the window were delivered. Run in the store on 2026-12-23, below
+  the RTC decoder. No sender was found that reaches it: a browser relays only
+  over RTC, where a room send needs its origin's proof, and a proof without an
+  expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
+  was not traced. A repair keeps the row's existing end on a rewrite, and starts
+  with a red test.
