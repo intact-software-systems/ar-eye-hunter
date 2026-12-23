@@ -13,7 +13,7 @@ sends proportional to what changed, and the platform can show what each product 
 It is a contract across existing products, a meter, and two budgets. It is not a new transport and
 it adds no package of its own.
 
-The maintainer decided the following on 2026-12-01:
+The maintainer decided the following on 2026-12-01 (RW1 to RW4 in `docs/decisions/wire.md`):
 
 - **Two budgets.** One for bytes on the wire (player data usage, server egress) and one for bytes
   before compression (parse time, memory and battery on phones). Compression must not hide waste.
@@ -27,7 +27,7 @@ The maintainer decided the following on 2026-12-01:
   moves to the new envelope in the same change.
 
 The maintainer ruled the following on 2026-12-23, accepting four recommendations from a review of
-this plan ("record all four recommendations as rulings in the plan"):
+this plan ("record all four recommendations as rulings in the plan"; RW5 to RW8):
 
 - **The Grumpy Town budget moves; the app stays outside.** The guest budget before compression is
   what the platform alone reaches with the app unchanged, set from slice 1's "platform levels only"
@@ -293,10 +293,9 @@ slice's evidence select it.
   together, so a frame's size can reveal whether content a sender controls repeats a secret in the
   same stream. Slice 2 lists what secrets travel over the WebSocket and states whether any shares a
   context with content another principal chooses.
-- **Rulings are recorded.** The four rulings of 2026-12-01 and each open decision the maintainer
-  answers go into `docs/decisions/`, in the pull request that first acts on them.
-- **Public surfaces.** A change to a `shared-web` export or entry point includes the public API
-  snapshots and the browser bundle-boundary checks.
+- **Rulings are recorded.** The rulings so far are RW1 to RW8 in `docs/decisions/wire.md`. Each
+  open decision the maintainer answers becomes the next `RW` entry, in the pull request that first
+  acts on it.
 
 ## Decisions still open
 
