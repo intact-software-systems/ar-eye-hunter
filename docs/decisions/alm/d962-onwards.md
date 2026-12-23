@@ -10293,6 +10293,23 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the coordinating session's message of 2026-12-23, which gave the id; #1298.
 
+### D1280
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1157, which asks for this ruling; D776, which states the bound.
+- Question: as the coordinating session showed it on a question card: "What should ALM 1.0 do when one message that asks for a receipt goes to more than 256 players? In a server test with 257 players, a player who missed the message never got it again, and the sender was told that it failed, although the other 256 had received it. With 255 or 256 players, everything worked. No game comes near this: most rooms allow 4 players. AR Eye's open arena allows 256 players plus 16 spectators."
+- Options, word for word, in the order shown:
+  - "State it as a limit (Recommended)": "Nothing is built. The documentation says that receipts and resending work for up to 256 players per message, and that the sender gets a wrong answer above that. The test findings go into an issue, like the others."
+  - "Refuse it when sent": "Such a message is refused at once with a clear reason, so the sender gets a true answer instead of a wrong one. Nobody receives it then, unless the app sends it without a receipt. Its size isn't known yet, so I would first have it sized."
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "State it as a limit (Recommended)". No criterion's wording changes.
+- Reason, as the chosen option gives it: the option's own text above.
+- What ran: `main` at `1bd253ead`, the server's services with fake sockets and memory stores, one recipient losing its first copy, message lifetime set. At 255 and 256 recipients, the sender not counted, the copy was sent again after 2 s and the handle read `acknowledged`. At 257 no receipt opened, the copy was not sent again in 45 s, and the handle read `transport-accepted`, then `failed` (`receipt-exhausted`) after 8 s. Every other recipient had one copy.
+- Read, not run: a room can be that large. The server's default is 256 members (`RALLAR_GROUP_DEFAULT_MAX_MEMBERS`), a client may ask for more, and spectators and a member's further sessions come on top. Relic Hunters, Grumpy Town and Dropworks allow 4 players.
+- Not verified: PostgreSQL, real sockets, a browser.
+- Code and tests: none changed. The [limits page](../../rallar-alm-limits.md) states it.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; #1309.
+
 ### D1242
 
 - Date: 2026-12-23
