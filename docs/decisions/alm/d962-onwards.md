@@ -3951,7 +3951,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 ### D1098
 
 - Date: 2026-12-11
-- Status: In force; amended by D1138
+- Status: In force; amended by D1138 and D1146
 - Other entries: amends D671.
 - Question: T25: `hand-over-mid-stream` over `rtc-with-ws-fallback` stalls (`received-10` or the sender's
   `acknowledged-4`): a send held on RTC is claimed once and not again before the cell's deadline, so it never reaches
@@ -8001,7 +8001,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1138
 
 - Date: 2026-12-22
-- Status: In force
+- Status: In force; amended by D1146
 - Other entries: amends D1117 (rulings 8 to 10, the 60 s hold ceiling and the renewal a row's
   end refuses, now let only a claim still running lapse; a finished claim is released at that
   renewal), D1098 (the batch's end still writes one release; a renewal may write one or two before it)
@@ -8740,6 +8740,92 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: `packages/shared/alm/outbound/message-end/to-al-outbound-message-end-bundle.ts`.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1231.
+
+### D1146
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: amends D1098 (releases still wait for their batch's end; a due `not-ready` claim no
+  longer waits for it to run again) and D1138 (a claim taken back to run again owes no release at a
+  lapsing renewal until it answers). D56 and D65 stand: three `not-ready` attempts still hand a send
+  over.
+- First question, on the defect: a row answered `not-ready` for 50 ms stays reserved until its whole
+  batch ends, 1,262 ms past due behind 13 claims of 100 ms; what should happen? The maintainer picked
+  "Own PR after #1227, test first (Recommended)", typed: "Option 1. But needs evidence that this is
+  possible to solve without detrimental effects to performance. Explain it more while work is
+  starting."
+- Second question, on the fix, as the question card showed it: "The not-ready retry defect (D1146)
+  can be fixed four ways; the measurements are in PR #1237. Which do you approve? A fifth choice,
+  "Record it, do not fix now", is available by typing it under Other. Options B and A write outside
+  AppInbox: they depart from "AppInbox is mandatory for every incoming database mutation" by widening
+  the transport admission path. Rows: `resource_inbox` rows of the ALM work types (stores
+  alm-inbound-admission, alm-outbound-admission, alm-receipt-record). Path: new
+  `ALWorkLoop.releaseEarly` -> `ALWorkQueuePort.releaseAll`, and new `ALWorkLoop.claimRows` ->
+  `readEntry` + `claimObserved`, from inside a running batch. What AppInbox would cost instead: not
+  measured."
+- Options, in order:
+  1. "C: re-run in the batch (Recommended)": "At most one re-run per gap. Does NOT write outside
+     AppInbox beyond today: 0 queue calls added, check:direct-writes +0. On #1227 a row being re-run
+     no longer gets D1138's lapse release. Lateness 1,328 -> 51 ms; other rows' p99 +5 to +11 % in a
+     mixed batch."
+  2. "B: flush due releases, re-claim": "This writes outside AppInbox (two new call sites, as in the
+     question). Lateness 107 ms. Measured cost: 2.3x slower and 2.8x round trips in a mixed batch."
+  3. "A: release each row at once, re-claim": "This writes outside AppInbox (same rows and call sites
+     as B, one release write per not-ready row). Lateness 104 ms. Measured cost: 7.4x slower, 5.5x
+     round trips."
+  4. "D: bound the batch": "No new write call site; today's release and claim writes happen more often
+     (+37 to +62 % round trips, +20 to +29 % elapsed). Lateness 156 ms. A livelock case must be closed
+     first."
+- Decision: "C: re-run in the batch (Recommended)". As built:
+  - Between two claims the batch takes the earliest due `not-ready` release back out of its releases
+    and runs that claim again; its row stays reserved, and the batch's end releases its last answer.
+    It is looked for ahead of the waiting turns and again behind them, and one runs again before the
+    batch takes its next claim.
+  - Expedited claims go first. A claim its dequeue group ran, one no longer held, and any claim once
+    the batch has no selected claim left or is disposed do not run again in the batch.
+  - `getClaimRun` counts the run, and one of an expedited claim's runs is spent on it.
+  - `ALWorkClaimLeases.disown` takes back the release the claim owed (D1138). Without it a renewal at
+    the hold ceiling wrote the stale `not-ready` release while the second run was in flight, and
+    another owner claimed the row. It refuses while a renewal runs, which may be writing that release,
+    and once a renewal of any held claim is due, which renews them all, or would let this claim lapse:
+    that renewal may be the one to write the release.
+- Third question, 2026-12-22, about 20:31 UTC, once the final build was measured against #1227, word
+  for word: "Do you keep your choice for #1237, now that two of the figures you decided on turned out
+  wrong? You chose that an item that is not ready is handed back at once, so it no longer waits for the
+  rest of its batch. The final version was measured: - Benefit confirmed: a retry that came about 1.3
+  seconds late now comes 51 ms late, in memory, in the browser store and on PostgreSQL. - Slowest other
+  work in a mixed batch: 8% slower on PostgreSQL, 11% in the browser store, 13% in memory. The card
+  said 5 to 11%. - Queue calls: a mixed batch usually makes three more, for example 27 to 30 in the
+  browser store. The card said none were added. When nothing else is in the batch, calls drop from 12
+  to 3. - Batches with nothing to retry: no slowdown found, 12 runs each. No new kind of database write
+  is added." Options: "Keep it (Recommended)": "#1237 goes ahead once #1227 is on main. The corrected
+  figures are recorded with the decision."; "Stop and reconsider": "#1237 stays a draft, and I bring
+  the alternatives back with figures measured the same way." Answer: "Keep it (Recommended)".
+  - Two of its descriptions differ from the build: the row is not handed back, it stays reserved and
+    runs again inside its batch, as option 1 says; and calls drop from 12 to 3 with 13 claims of 100 ms
+    beside the row, not with nothing else in the batch. On PostgreSQL a mixed batch makes 27 calls as
+    before, sometimes 30. `npm run perf:alm:work-due-retry` measures the figures again.
+- What stays exposed: a row waits for the claim or the turns in flight when it falls due, and several
+  due rows share one run between two claims, the earliest due first. In the one artifact read (run
+  50691621379) turns took 3.6 s of a 6.2 s batch, and that time is not removed. A batch can hold
+  about twice its runs, so one of slow claims reaches the hold ceiling sooner. Under load a carrier's
+  short unreadiness now reaches three attempts, and so the hand-over, as soon as it does when idle.
+  While the store fails the loop's renewals no row runs again in its batch; it waits for the batch's
+  end, as before.
+- Reason: a release alone does not fix it, since the loop selects again only at its batch's end (both
+  release-only builds stayed 1,250 ms late), and re-claiming after an earlier release costs what
+  options 2 and 3 state. Running every due row in each gap was tried and dropped: 16 rows all
+  `not-ready` at 400 ms a run made a batch of 54 s, against 12 s with one.
+- Findings only, not built: a notice between servers would not change this defect, as nothing is
+  released before the batch's end; and in the same artifact 83 % of the `not-ready` retry lateness
+  is time with no batch running, which is another cause.
+- Code and tests: `packages/shared/alm/work/al-work-loop.ts`,
+  `packages/shared/alm/work/al-work-claim-leases.ts`;
+  `packages/tests/shared/alm/work/al-work-loop-not-ready-due-retry.test.ts`,
+  `al-work-loop-not-ready-due-rerun-owed.test.ts` and `al-work-loop-expedite.test.ts`;
+  `packages/tests/shared/alm/outbound/al-outbound-not-ready-due-retry-lane.test.ts`.
+- Source: the maintainer in person, 2026-12-22, by question cards of the coordinating session,
+  relayed by it; #1237, whose body holds the evidence.
 
 ### D1148
 

@@ -29,7 +29,8 @@ async function runFinishingAt(harness: LapseReleaseHarness, finishAtMs: Readonly
 }
 
 describe.each<ALTestQueueStorage>(['memory', 'indexeddb'])('a batch held past its claims\' hold ceiling (%s queue)', (storage) => {
-    const start = (rows: Readonly<Record<string, LapseReleaseRow>>) => startLapseReleaseHarness({ storage, rows, grouped: false, finalized: undefined });
+    const start = (rows: Readonly<Record<string, LapseReleaseRow>>) =>
+        startLapseReleaseHarness({ storage, rows, grouped: false, finalized: undefined, selectionMs: 0 });
 
     it('releases a claim that finished early at the renewal that would lapse it, lets the one still running lapse, and counts each once', async () => {
         const harness = await start({ a: FINISHED_ROW, b: HELD_ROW });
@@ -68,7 +69,13 @@ describe.each<ALTestQueueStorage>(['memory', 'indexeddb'])('a batch held past it
     });
 
     it('releases a grouped claim that settled before its turn, behind a claim still running, from its settlement', async () => {
-        const harness = await startLapseReleaseHarness({ storage, rows: { a: HELD_ROW, b: FINISHED_ROW }, grouped: true, finalized: undefined });
+        const harness = await startLapseReleaseHarness({
+            storage,
+            rows: { a: HELD_ROW, b: FINISHED_ROW },
+            grouped: true,
+            finalized: undefined,
+            selectionMs: 0
+        });
         const batch = harness.runBatch();
         await harness.running('b');
 
@@ -89,7 +96,8 @@ describe.each<ALTestQueueStorage>(['memory', 'indexeddb'])('a batch held past it
             storage,
             rows: { a: HELD_ROW, b: { held: false, answer: 'throws', expiresAfterMs: undefined } },
             grouped: true,
-            finalized: undefined
+            finalized: undefined,
+            selectionMs: 0
         });
         const batch = harness.runBatch();
         await harness.running('b');
@@ -247,7 +255,7 @@ describe.each<ALTestQueueStorage>(['memory', 'indexeddb'])('a batch held past it
     });
 
     it('releases a finalization claim at the renewal that would lapse it while the selection runs on', async () => {
-        const harness = await startLapseReleaseHarness({ storage, rows: { a: HELD_ROW }, grouped: false, finalized: 'f' });
+        const harness = await startLapseReleaseHarness({ storage, rows: { a: HELD_ROW }, grouped: false, finalized: 'f', selectionMs: 0 });
         const batch = harness.runBatch();
         await harness.running('a');
 
