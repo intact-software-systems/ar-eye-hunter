@@ -1634,6 +1634,30 @@ describe('ALM browser adapter execution', () => {
         expect(elapsedMs).toBeLessThan(2_900);
     });
 
+    it.each([
+        ['states', 2, { ok: true, received: [{ msgId: 'msg-1', traceId: 'trace-inbound-1', corrId: 'msg-1', transport: 'ws', seq: 2 }] }],
+        ['refuses, where it is no number,', '2', { ok: false, received: undefined }]
+    ])('%s the sequence an ordered copy carries', async (_, seq, expected) => {
+        const runtime = createDefaultRallarBlackBoxBrowserTestRuntime({
+            readSession: () => undefined,
+            rallarRuntime: createAlmBrowserRuntimeFake(createAlmRuntimeCaptures())
+        });
+        const event = inboundMessageEvent('msg-1');
+        runtime.receiveRallarBrowserEvent({ ...event, data: { ...event.data, seq } });
+
+        const counted = await runtime.run({
+            kind: 'messages.received',
+            commandId: 'alm-received-sequenced',
+            connection: 'aliceRtc',
+            typeId: 'alm.conformance',
+            count: 1,
+            windowMs: 40
+        });
+
+        expect(counted.ok).toBe(expected.ok);
+        expect(isJsonRecordValue(counted.value) ? counted.value.received : undefined).toEqual(expected.received);
+    });
+
     it('fails a matched copy whose trace is outside the grammar as an invalid runtime result', async () => {
         const runtime = createDefaultRallarBlackBoxBrowserTestRuntime({
             readSession: () => undefined,
