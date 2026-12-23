@@ -406,6 +406,7 @@ export class RelicHuntersRuntime {
             return;
         }
         if (this.connection.diagnostics.middlewareConnected) {
+            this.publish({ error: undefined });
             void this.deps.roomEntry.resume();
         }
     }
@@ -811,11 +812,8 @@ export class RelicHuntersRuntime {
         const refreshesConnection = source === 'bootstrap' || source === 'room-hydration';
         try {
             if (this.admission.hasPending(roomId, session.sessionId)) {
-                await this.deps.withParticipationLock(
-                    roomId,
-                    session.sessionId,
-                    () => this.admission.reconcile(roomId, session.sessionId)
-                );
+                const reconcile = () => this.admission.reconcile(roomId, session.sessionId);
+                await this.deps.withParticipationLock(roomId, session.sessionId, reconcile);
                 if (!this.current(attempt, true) || request !== this.snapshotRequest) {
                     return;
                 }
@@ -1086,7 +1084,7 @@ export class RelicHuntersRuntime {
                 this.diagnose({ commandInFlight: undefined });
             }
             if (this.current(attempt)) {
-                this.leavingRoomId = undefined;
+                this.leavingRoomId = this.leavingRoomId === attempt.roomId ? undefined : this.leavingRoomId;
                 this.entryChanged(this.deps.roomEntry.getState());
             }
         }

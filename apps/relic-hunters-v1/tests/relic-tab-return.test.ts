@@ -430,6 +430,42 @@ describe('a Relic Hunters tab the platform disconnected', () => {
         await vi.waitFor(() => expect(runtime.getState()).toMatchObject({ connectionState: 'connected', roomId: 'room-2' }));
     });
 
+    it('does not return to the second of two rooms it was leaving when only the first leave was answered', async () => {
+        const runtime = await startInExpedition();
+        const answers: PromiseWithResolvers<void>[] = [];
+        backend.withParticipationLock = async (_roomId, _sessionId, run) => await run();
+        backend.leaveRoom = async () => {
+            const answer = Promise.withResolvers<void>();
+            answers.push(answer);
+            await answer.promise;
+        };
+        const first = runtime.getState().leaveRoom();
+        await vi.waitFor(() => expect(answers).toHaveLength(1));
+        backend.setRooms({ rooms: [], members: [] });
+        await runtime.getState().joinRoom('room-2');
+        void runtime.getState().leaveRoom();
+        await vi.waitFor(() => expect(answers).toHaveLength(2));
+        answers[0]?.resolve();
+        await first;
+        hidePage();
+        setVisibility('visible');
+        await vi.waitFor(() => expect(runtime.getState().diagnostics.middlewareConnected).toBe(true));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(runtime.getState().roomId).toBeUndefined();
+    });
+
+    it('takes the message away once its player enters the room by a link', async () => {
+        const runtime = await startInExpedition();
+        backend.joinRoom = () => new Promise<void>(() => undefined);
+        void runtime.getState().joinRoom('room-2');
+        await vi.waitFor(() => expect(runtime.getState().connectionState).toBe('joining-room'));
+        hidePage();
+        setVisibility('visible');
+        await vi.waitFor(() => expect(runtime.getState()).toMatchObject({ connectionState: 'ready', error: INTERRUPTED_ROOM_CHANGE }));
+        chooseRoom('room-2');
+        await vi.waitFor(() => expect(runtime.getState()).toMatchObject({ roomId: 'room-2', error: undefined }));
+    });
+
     it('does not return to the room it was leaving once the platform reported it as left', async () => {
         const runtime = await startInExpedition();
         const leaving = Promise.withResolvers<void>();
