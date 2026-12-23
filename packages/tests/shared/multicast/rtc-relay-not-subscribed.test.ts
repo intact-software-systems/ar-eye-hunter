@@ -74,7 +74,7 @@ describe('a receipted granted publication at a frozen recipient that is not subs
 
         await relay.receive(signed, 'a');
         await leaf.receive((await relay.readSent('c'))[0]!, 'r');
-        await deliverEach(await leaf.readSent('r'), relay, 'c');
+        await deliverEach(toSortedByControlType(await leaf.readSent('r'), ['ack', 'nack']), relay, 'c');
         await origin.accept(await relay.readSent('a'));
 
         expect(leaf.delivered).toEqual([]);
@@ -255,7 +255,8 @@ describe('a receipted granted publication at a frozen recipient that is not subs
 
         await q.receive(gapped, 'a');
         await l.receive((await q.readSent('l'))[0]!, 'q');
-        await deliverEach(await l.readSent('q'), q, 'l');
+        // The leaf's hop-completion ACK arrives before its NACK: the relay forwards whichever arrives first.
+        await deliverEach(toSortedByControlType(await l.readSent('q'), ['ack', 'nack']), q, 'l');
         await origin.accept(await q.readSent('a'));
 
         expect([q.delivered, l.delivered]).toEqual([[], []]);
@@ -302,7 +303,8 @@ describe('a receipted granted publication at a frozen recipient that is not subs
         await subscribed.receive((await relay.readSent('c'))[0]!, 'r');
         await unsubscribed.receive((await relay.readSent('d'))[0]!, 'r');
         await deliverEach(await subscribed.readSent('r'), relay, 'c');
-        await deliverEach(await unsubscribed.readSent('r'), relay, 'd');
+        // The unsubscribed child's hop-completion ACK arrives before its NACK: the relay forwards whichever arrives first.
+        await deliverEach(toSortedByControlType(await unsubscribed.readSent('r'), ['ack', 'nack']), relay, 'd');
 
         expect(relay.delivered).toEqual([]);
         expect(toControlTuples(await relay.readSentControls('a')).toSorted()).toEqual([

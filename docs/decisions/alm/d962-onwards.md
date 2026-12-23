@@ -6095,7 +6095,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/shared/queuebox/resource-entry-observations.ts`,
   `packages/shared/queuebox/in-memory/in-memory-queue-due-read.ts`,
   `packages/shared/queuebox/in-memory/in-memory-queue-work-index.ts`,
-  `packages/shared/queuebox/indexed-db-queue-box-store.ts`, `packages/shared/queuebox/read-indexed-db-due-entries.ts`,
+  `packages/shared/queuebox/indexed-db/read-indexed-db-due-page.ts`,
+  `packages/shared/queuebox/read-indexed-db-due-entries.ts`,
   `packages/shared-server/queuebox/postgres/p-sql-resource-inbox-reservation-repository.ts`,
   `packages/shared-server/queuebox/postgres/resolve-resource-inbox-work-position.ts`,
   `packages/shared/queuebox/resource-inbox/resource-inbox-claim-order.ts`;

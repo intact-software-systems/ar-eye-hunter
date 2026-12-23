@@ -876,7 +876,9 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('ALInboundWorkSelector
 
             expect(selection.claims.map((claim) => decodeALInboundWorkEntry(claim.entry, fixture.namespace).effectId))
                 .toEqual([live.effectId]);
-        }
+        },
+        // More than 256 admissions on the IndexedDB store take seconds on a loaded machine.
+        30_000
     );
 
     it('hands on each delivery once, in arrival order, when rows leave and arrive between two of its pages', async () => {

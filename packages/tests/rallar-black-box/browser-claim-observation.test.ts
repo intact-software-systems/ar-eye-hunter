@@ -65,8 +65,7 @@ it('distinguishes expiration of a never-claimed dispatch from claim, early remov
         { effectId: 'dispatch:peer:pending', stage: 'queued', atEpochMs: 201, expiresAtMs: 200 },
         { effectId: 'dispatch:peer:pending', stage: 'page-start', atEpochMs: 201, expiresAtMs: 200 },
         { effectId: 'dispatch:peer:pending', stage: 'new-page-start', atEpochMs: 201, expiresAtMs: 200 },
-        { effectId: 'dispatch:peer:pending', stage: 'row-visit', atEpochMs: 201, expiresAtMs: 200 },
-        { effectId: 'dispatch:peer:pending', stage: 'expired-skip', atEpochMs: 201, expiresAtMs: 200 },
-        { effectId: 'dispatch:peer:pending', stage: 'pending-at-teardown', atEpochMs: 201, expiresAtMs: 200, selector: { pages: 5, newPages: 1, visits: 1 } }
+        // The selector's pages are read in due order, which leaves an expired row out (D1253): it is never visited.
+        { effectId: 'dispatch:peer:pending', stage: 'pending-at-teardown', atEpochMs: 201, expiresAtMs: 200, selector: { pages: 5, newPages: 1, visits: 0 } }
     ]);
 }, 30000);
