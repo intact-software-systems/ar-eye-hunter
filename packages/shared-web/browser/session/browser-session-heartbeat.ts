@@ -91,6 +91,8 @@ class BrowserStateHeartbeatRuntime {
     readonly #options: InitHeartbeatOptions;
     readonly #scope: StateScope;
     #groupRecoveryAtEpochMs = 0;
+    /** A room still needs the retry although the round renewed the client session, which alone would skip it. */
+    #roomRetryDue = false;
     readonly #timers: Timers;
     #stopped = false;
     #cancelFirstRenewal: (() => void) | undefined;
@@ -163,7 +165,10 @@ class BrowserStateHeartbeatRuntime {
             marginMs: SESSION_HEARTBEAT_RENEWAL_MARGIN_MS,
             lease: this.readOwnSessionLease()
         });
-        if (!this.handle.groupPresence && renewal === 'skip' && this.#timers.nowMs() < this.#groupRecoveryAtEpochMs) {
+        if (
+            !this.handle.groupPresence && renewal === 'skip' && !this.#roomRetryDue &&
+            this.#timers.nowMs() < this.#groupRecoveryAtEpochMs
+        ) {
             return;
         }
         try {
@@ -261,6 +266,7 @@ class BrowserStateHeartbeatRuntime {
                 this.readGroupCacheDeadline()
             );
         }
+        this.#roomRetryDue = refreshed.retryableFailure !== undefined;
         if (refreshed.retryableFailure) {
             throw refreshed.retryableFailure;
         }

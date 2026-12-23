@@ -54,6 +54,7 @@ class HeartbeatServer {
     readGroups: () => Response | Promise<Response> = () => Response.json(this.groups);
     /** How the server answers each heartbeat of the room `other-room` instead of renewing it. */
     otherRoomAnswer: { readonly status: number; readonly code: string; } | undefined;
+    readClient: () => ClientSnapshot = () => createClientSnapshotFixture({ ...scope, principalId: 'alice' });
 
     install(): void {
         vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -65,7 +66,7 @@ class HeartbeatServer {
             }
             if (method === 'POST' && path.includes('/clients/alice/')) {
                 this.clientHeartbeats.push(decodeJsonWireText(String(init?.body)));
-                return Response.json(createClientSnapshotFixture({ ...scope, principalId: 'alice' }));
+                return Response.json(this.readClient());
             }
             if (this.otherRoomAnswer && path.includes('/groups/other-room/')) {
                 const { status, code } = this.otherRoomAnswer;
@@ -627,6 +628,23 @@ describe('heartbeat group recovery', () => {
         expect(server.groupHeartbeats).toHaveLength(renewals);
     });
 
+    it('retries a room failure at the retry interval although the client session was just renewed', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const server = new HeartbeatServer();
+        server.groups = [createJoinedRoomFixture('other-room')];
+        server.otherRoomAnswer = { status: 503, code: 'unavailable' };
+        server.readClient = createRenewedClientSnapshot;
+        server.install();
+        groupSnapshots.setGroupStateSnapshots(server.groups);
+        await initHeartbeat(client, { ...serverTime, publicationKey: null, authSession: session, scope });
+        // The first renewal comes 10 s before the 60 s cache entry lapses, so that one retry still fits.
+        await vi.advanceTimersByTimeAsync(51_000);
+        server.otherRoomAnswer = undefined;
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(groupSnapshots.findGroupStateSnapshotByRef(server.groups[0].group)?.activeSessions[0])
+            .toMatchObject({ lastHeartbeatAtEpochMs: START + 55_000 });
+    });
+
     it('stops and invalidates authentication on a recovery 401', async () => {
         const server = new HeartbeatServer();
         server.readGroups = () => new Response('Unauthorized', { status: 401 });
@@ -678,6 +696,23 @@ function createSocketClientSnapshot(): ClientSnapshot {
         }],
         isOnline: true,
         activeSessionCount: 1
+    };
+}
+
+/** The server's answer to a client heartbeat: the page's own session, renewed now. */
+function createRenewedClientSnapshot(): ClientSnapshot {
+    const snapshot = createSocketClientSnapshot();
+    const now = Date.now();
+    return {
+        ...snapshot,
+        stateRevision: now,
+        lastSeenAtEpochMs: now,
+        activeSessions: snapshot.activeSessions.map((active) => ({
+            ...active,
+            connectedAtEpochMs: START,
+            lastHeartbeatAtEpochMs: now,
+            expiresAtEpochMs: now + 120_000
+        }))
     };
 }
 

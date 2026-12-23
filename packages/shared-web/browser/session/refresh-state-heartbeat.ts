@@ -7,7 +7,7 @@ import {
 import type { ClientSnapshot } from '@shared/api/client-types.ts';
 import type { GroupPresencePublicationKey, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
-import { Command, type CommandOptions } from '@shared/cache/Command.ts';
+import { Command, CommandCancelledError } from '@shared/cache/Command.ts';
 import type { CommandsOrchestratorPolicies } from '@shared/cache/CommandsOrchestrator.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { toError } from '@shared/resilience/to-error.ts';
@@ -16,7 +16,7 @@ import { readStateClientSnapshot } from '../state-read/point-read.ts';
 import { toApiMutationWorkflowRequestId } from '@shared-web/browser/state-read/state-workflow-support.ts';
 
 import { ApiHttpError } from '../api/http-error.ts';
-import { isRetryableApiViewStatus } from '../api/read-api-view.ts';
+import { isDefinitiveApiMutationFailure, shouldRetryApiMutation } from '../api/is-definitive-api-mutation-failure.ts';
 import { defaultStateScope } from '../api/state-http-path.ts';
 import { roomGroupStateHttpApi } from '../rooms/room-group-state-http-api.ts';
 import {
@@ -74,35 +74,9 @@ export async function refreshStateHeartbeat(
     const joinedGroups = guest ? observedGroups.filter((row) => isSameGroupRef(row.group, guest)) : observedGroups;
     const heartbeatAtEpochMs = options.heartbeatAtEpochMs;
     const expiresAtEpochMs = heartbeatAtEpochMs + (options.ttlMs ?? DEFAULT_STATE_HEARTBEAT_TTL_MSECS);
-    const clientRequestId = toApiMutationWorkflowRequestId();
-    const commandPolicy = options.policies?.command;
-    const client = await new Command<StateHeartbeatWorkflowValue>(
-        async (signal) =>
-            guest
-                ? options.clientSnapshot ?? (await readStateClientSnapshot(clientData.clientId, guest, {
-                    signal,
-                    authSession: options.authSession
-                })).snapshot
-                : await heartbeatStateClientSession({
-                    principalId: clientData.clientId,
-                    clientInstanceId: clientData.clientId,
-                    sessionId: clientData.sessionId,
-                    request: clientHeartbeatRequest({
-                        clientData,
-                        generationId: options.wsConnectionGenerationId ??
-                            resolveClientSessionGenerationId(clientData, options),
-                        heartbeatAtEpochMs,
-                        expiresAtEpochMs
-                    }),
-                    options: { requestId: clientRequestId, signal, authSession: options.authSession },
-                    scope
-                }),
-        toHeartbeatCommandOptions(commandPolicy)
-    ).run();
-    validateAuthoritativeClientSnapshot(client, scope);
-
-    const renewals = await Promise.all(joinedGroups.map(async (snapshot) =>
-        await renewGroup({
+    const client = await renewClient({ clientData, options, scope, expiresAtEpochMs });
+    const renewals = await Promise.all(joinedGroups.map((snapshot) =>
+        renewGroup({
             snapshot,
             clientData,
             generationId: options.generationId,
@@ -113,16 +87,54 @@ export async function refreshStateHeartbeat(
                 : heartbeatAtEpochMs + options.groupTtlMs,
             scope,
             authSession: options.authSession,
-            commandPolicy
+            commandPolicy: options.policies?.command
         })
     ));
+    validateAuthoritativeClientSnapshot(client, scope);
     return {
         client,
         groups: renewals.flatMap((renewal) => renewal.right ?? []),
-        retryableFailure: renewals.find((renewal) => renewal.left && !isHeartbeatRefusal(renewal.left))?.left,
+        retryableFailure: renewals.find((renewal) => renewal.left && !isRoomHeartbeatRefusal(renewal.left))?.left,
         heartbeatAtEpochMs,
         expiresAtEpochMs
     };
+}
+
+interface RenewClientInput {
+    readonly clientData: ClientInfo;
+    readonly options: RefreshStateHeartbeatOptions;
+    readonly scope: StateScope;
+    readonly expiresAtEpochMs: number;
+}
+
+/** A guest's client session is renewed by its socket, so a guest only needs the snapshot. */
+async function renewClient(
+    { clientData, options, scope, expiresAtEpochMs }: RenewClientInput
+): Promise<StateHeartbeatWorkflowValue> {
+    const { authSession } = options;
+    const guest = authSession?.guestRoom;
+    const requestId = toApiMutationWorkflowRequestId();
+    return await new Command<StateHeartbeatWorkflowValue>(
+        async (signal) =>
+            guest
+                ? options.clientSnapshot ??
+                    (await readStateClientSnapshot(clientData.clientId, guest, { signal, authSession })).snapshot
+                : await heartbeatStateClientSession({
+                    principalId: clientData.clientId,
+                    clientInstanceId: clientData.clientId,
+                    sessionId: clientData.sessionId,
+                    request: clientHeartbeatRequest({
+                        clientData,
+                        generationId: options.wsConnectionGenerationId ??
+                            resolveClientSessionGenerationId(clientData, options),
+                        heartbeatAtEpochMs: options.heartbeatAtEpochMs,
+                        expiresAtEpochMs
+                    }),
+                    options: { requestId, signal, authSession },
+                    scope
+                }),
+        toHeartbeatCommandOptions(options.policies?.command)
+    ).run();
 }
 
 interface RenewGroupInput {
@@ -137,7 +149,10 @@ interface RenewGroupInput {
     readonly commandPolicy: HeartbeatCommandPolicy;
 }
 
-/** Each room settles on its own, so one that fails costs no other its renewal. A 401 is the session's and rejects. */
+/**
+ * Each room settles on its own, so one that fails costs no other its renewal. A 401 is the session's and a
+ * cancellation is the caller's, so both reject.
+ */
 async function renewGroup(input: RenewGroupInput): Promise<Either<Error, GroupSnapshot>> {
     const groupId = input.snapshot.group.groupId;
     const requestId = toApiMutationWorkflowRequestId();
@@ -168,9 +183,10 @@ async function renewGroup(input: RenewGroupInput): Promise<Either<Error, GroupSn
         return Either.ofRight(renewed);
     }
     catch (error) {
-        if (error instanceof ApiHttpError && error.status === 401) {
+        if ((error instanceof ApiHttpError && error.status === 401) || error instanceof CommandCancelledError) {
             throw error;
         }
+        console.warn(`State heartbeat failed for group ${groupId}:`, error);
         return Either.ofLeft(toError(error));
     }
 }
@@ -197,14 +213,15 @@ function clientHeartbeatRequest(
     };
 }
 
-function toHeartbeatCommandOptions(policy: HeartbeatCommandPolicy): CommandOptions<StateHeartbeatWorkflowValue> {
+function toHeartbeatCommandOptions(policy: HeartbeatCommandPolicy): HeartbeatCommandPolicy {
     return {
         ...policy,
-        shouldRetry: (error, attempt) => !isHeartbeatRefusal(error) && (policy?.shouldRetry?.(error, attempt) ?? true)
+        shouldRetry: (error, attempt) =>
+            shouldRetryApiMutation(error, attempt) && (policy?.shouldRetry?.(error, attempt) ?? true)
     };
 }
 
-/** The server answered that it will not renew this: asking again at once changes nothing. */
-function isHeartbeatRefusal(error: unknown): boolean {
-    return error instanceof ApiHttpError && !isRetryableApiViewStatus(error.status);
+/** The server will not renew this room. An exhausted server attempt only ends its request; a new round may succeed. */
+function isRoomHeartbeatRefusal(error: Error): boolean {
+    return error instanceof ApiHttpError && error.status < 500 && isDefinitiveApiMutationFailure(error);
 }

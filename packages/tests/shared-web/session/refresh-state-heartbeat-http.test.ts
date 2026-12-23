@@ -12,6 +12,7 @@ import { refreshStateHeartbeat } from '@shared-web/browser/session/refresh-state
 import type { ClientInfo } from '@shared/api/api-config.ts';
 import type { ClientSnapshot } from '@shared/api/client-types.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import { CommandCancelledError } from '@shared/cache/Command.ts';
 
 import { RFC_7517_PUBLICATION_KEY } from '../../shared/api/group-presence/group-presence-publication-key-fixtures.ts';
 import {
@@ -105,6 +106,8 @@ describe('state heartbeat HTTP workflow', () => {
         ['the server\'s own answer for a missing room session', 400, 'group-mutation-rejected'],
         ['a not-found answer', 404, 'not-found']
     ])('renews the other room on %s', async (_case, status, code) => {
+        const warnings: string[] = [];
+        vi.spyOn(console, 'warn').mockImplementation((message: string) => void warnings.push(message));
         const calls: FetchCall[] = [];
         stubFetch(calls, ({ url }) => {
             if (url.includes('/clients/principal-1/')) {
@@ -124,6 +127,8 @@ describe('state heartbeat HTTP workflow', () => {
         });
 
         expect(refreshed.groups.map((snapshot) => snapshot.group.groupId)).toEqual(['group-1']);
+        expect(calls.filter((call) => call.url.includes('/groups/group-1/'))).toHaveLength(1);
+        expect(warnings.join()).toContain('group-2');
         expect(refreshed.retryableFailure).toBeUndefined();
     });
 
@@ -209,6 +214,27 @@ describe('state heartbeat HTTP workflow', () => {
         expect(new Set(clientRequestIds).size).toBe(1);
         expect(new Set(groupRequestIds).size).toBe(1);
         expect(groupRequestIds[0]).not.toBe(clientRequestIds[0]);
+    });
+
+    it('rejects when its caller aborts it during a room heartbeat', async () => {
+        const calls: FetchCall[] = [];
+        const abort = new AbortController();
+        stubFetch(calls, ({ url }) => {
+            if (url.includes('/clients/principal-1/')) {
+                return jsonResponse(clientSnapshot('principal-1'));
+            }
+            abort.abort();
+            return new Promise<Response>(() => {});
+        });
+
+        await expect(refreshStateHeartbeat(clientData, [groupSnapshot('group-1')], {
+            heartbeatAtEpochMs: 1_000,
+            publicationKey: null,
+            generationId: 'generation-1',
+            wsConnectionGenerationId: undefined,
+            clientSnapshot: undefined,
+            policies: { command: { signal: abort.signal } }
+        })).rejects.toBeInstanceOf(CommandCancelledError);
     });
 
     it('forwards the provided auth session', async () => {

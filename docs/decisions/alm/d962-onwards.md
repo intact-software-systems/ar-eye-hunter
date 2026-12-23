@@ -7169,6 +7169,37 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it.
 
+### D1204
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1177 (a page is restored to every room it was in, so one refused room beside healthy
+  ones is met more often).
+- Question: the server refuses the heartbeat of one room, for example an archived one. The page
+  stored none of its other rooms' renewals and repeated the round at the retry pace. In a real
+  browser against a real server, a healthy, selected room left the page's own view about 59 s after
+  the archive: for 0.1 s and 2.1 s with the settings of Dropworks and Grumpy Town, and 12.7 s with the
+  default setting, one run each. The server and the other members kept the page in that room. What
+  should the page do?
+- Decided by the coordinating session under delegation, 2026-12-23, not by the maintainer: each room's
+  heartbeat answer is taken by itself. Renewals that succeed are stored even when another room is
+  refused, and a refused room never counts as "all failed". There is no server change. Two points are
+  accepted as they are built:
+  - A refused room is asked again at the normal interval until the next room list drops it. It is not
+    left out until then.
+  - A failure of another room that a new attempt may cure (408, 429, a server error, no network)
+    repeats the whole round at the retry pace, and the refused room is asked again with it.
+- Limit, as before this entry: a room whose heartbeat gets no answer at all holds the round. With a
+  `groupPresence` policy the round ends at `requestTimeoutMs`, and the page stores no renewal of that
+  round, although the server has renewed the rooms that answered. Without one the round waits for the
+  request to end.
+- Reason: a refusal that was only temporary heals within one interval, and leaving refused rooms out
+  would need the page to remember them, with a rule for when to forget.
+- Code and tests: `refreshStateHeartbeat` in `packages/shared-web/browser/session/refresh-state-heartbeat.ts`;
+  `browser-session-heartbeat-recovery.test.ts` ("stores the renewal of a room beside one that …") and
+  `refresh-state-heartbeat-http.test.ts`.
+- Source: the coordinating session, 2026-12-23, which gave the id; #1263.
+
 ### D1131
 
 - Date: 2026-12-21
