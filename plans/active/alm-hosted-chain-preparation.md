@@ -685,7 +685,7 @@ window.
 
 1. Done: the fix of the re-plan loss (11.7) is on `main` (#1249), which the go-ahead waited for. It ends the losses
    the clocks cause. What remains is in 11.8: overtaken frames, which the judge lists apart (D1181), and two
-   platform gaps when layout changes come close together (11.9), which are with the maintainer.
+   platform gaps when layout changes come close together (11.9), ruled a stated limit for 1.0 (D1230).
 2. Done: the judge step (11.10), and the log setting with which a subscriber's page can prove a skip
    (`subscriberAlmDiagnostics: 'admissions'`), which manifests 26 to 31 state. It does not slow deliveries. Ran on one
    4-vCPU machine with all 15 pages and no other work on it, manifest 26 in full, three runs each way in turn, every
@@ -861,13 +861,14 @@ Ran, 15 agents, pairs of layout changes 200 to 500 ms apart every 6 s. Lost of t
 In the trial no delivery was lost to gap 1. The two single losses are skips (D1181); the 69 are mostly gap 2, which the
 trial does not touch. One more trial run did not start. The trial is a scratch edit without tests, not a proposal of code.
 
-Not verified: how often two changes come this close in a real or hosted room. The pairs were made on purpose. Among the
-runs with changes 9 s apart, one loss of this kind was seen, where an RTT refinement fell beside a requested change. Fault
+The pairs were made on purpose. How often two changes come this close by themselves was counted later (D1230): 4 times in
+262 layout changes while up to 8 of 15 players kept leaving and rejoining, never in 30 minutes of steady play. Not
+verified: a hosted room. Among the runs with changes 9 s apart, one loss of this kind was seen, where an RTT refinement fell beside a requested change. Fault
 1 makes sessions leave and return together, which may do the same; that was not run.
 
 Both gaps were known as text: the first was accepted as a stated limit on 2026-12-02 (D907, R11), and D648 keeps the
-history "only for the identity the newest record names". Fixes for both are built on a local branch that is not pushed;
-the maintainer has not ruled. The table above counts skips as lost and leaves out frames that reached nobody. Recounted by the judge
+history "only for the identity the newest record names". Ruled 2026-12-23 (D1230): a
+stated limit for 1.0, with the finished fix kept. The table above counts skips as lost and leaves out frames that reached nobody. Recounted by the judge
 of 11.10, which lists proven skips apart, with #1249: neither fix lost 27 of 4,984 deliveries in 4 runs, the second gap's trial fix alone 56 of 10,066 in 8, both
 trial fixes 17 of 10,010 in 8. Of these, 42 and 14 were frames sent while the publisher's page held no layout: over
 `rtc` alone an unreceipted send is not held then (D96), and its handle ends `failed`, `unroutable`/`no-route` (ran on
