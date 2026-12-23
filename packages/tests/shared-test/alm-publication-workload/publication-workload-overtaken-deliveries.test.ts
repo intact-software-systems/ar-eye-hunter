@@ -244,6 +244,40 @@ describe('publication workload overtaken deliveries', () => {
         expect(overtaken({ admissionLoggers: AGENTS.filter((agentId) => agentId !== silent) })).toEqual({ b: 'b' });
     });
 
+    describe('beside an agent whose page logs no admissions, which could have had the frame and lost it on its edge', () => {
+        const BRANCHES = ['pub-a', 'a-b', 'pub-d', 'd-e'];
+        /** `a` refused the frame, `b` below it got no copy, and `e` two steps down the other side did. */
+        const refusedAtA = { admissions: [toRefusal('a', 900)], arrivedAfterMs: { d: 20, e: 40 }, missing: ['a', 'b'] };
+        const withoutC = AGENTS.filter((agentId) => agentId !== 'c');
+
+        it.each([
+            ['a second publisher', 'c'],
+            ['a member outside the judged roles', 'member']
+        ])('explains only the refusing subscriber where %s stands between the subscriber and a holder, farther from the publisher', (_, silent) => {
+            const ring = [{ afterSendMs: -60_000, edges: toEdges(...BRANCHES, `e-${silent}`, `${silent}-b`) }];
+            expect(overtaken({ ...refusedAtA, layouts: ring, admissionLoggers: withoutC })).toEqual({ a: 'a' });
+        });
+
+        it('explains only the refusing subscriber where that agent stood below it in a layout pages still forward over', () => {
+            const replacedAt = (afterSendMs: number) =>
+                overtaken({
+                    ...refusedAtA,
+                    layouts: [
+                        { afterSendMs: -60_000, edges: toEdges(...BRANCHES, 'b-c') },
+                        { afterSendMs, edges: toEdges(...BRANCHES, 'e-c') }
+                    ],
+                    admissionLoggers: withoutC
+                });
+            expect(replacedAt(-1_000)).toEqual({ a: 'a' });
+            expect(replacedAt(-7_501)).toEqual({ a: 'a', b: 'a' });
+        });
+
+        it('explains the subscriber where that agent has an edge to others alone', () => {
+            const layouts = [{ afterSendMs: -60_000, edges: toEdges(...BRANCHES, 'e-c', 'a-member') }];
+            expect(overtaken({ ...refusedAtA, layouts, admissionLoggers: withoutC })).toEqual({ a: 'a', b: 'a' });
+        });
+    });
+
     it('explains nothing by a refusal at an agent not above the subscriber', () => {
         expect(overtaken({ admissions: [toRefusal('e', 900)], arrivedAfterMs: { a: 20, b: 30, d: 20 }, missing: ['c', 'e'] }))
             .toEqual({ e: 'e' });

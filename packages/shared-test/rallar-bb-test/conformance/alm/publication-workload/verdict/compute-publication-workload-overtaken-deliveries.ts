@@ -43,7 +43,8 @@ export interface PublicationWorkloadFrameArrival {
  * The missing deliveries of a frame that latest-wins explains, each with the agent that refused the frame for a newer
  * one of the same publisher. A subscriber is one of them if its own page refused its first copy so. One whose page logged
  * nothing of it is one if an agent above it on its path from the publisher refused it, over an edge the refusing page
- * would have forwarded over, and no other agent had the frame and an edge to it. Whatever the logs do not prove is left
+ * would have forwarded over, no other agent had the frame and an edge to it, and none with an edge to it may have had the
+ * frame unlogged. Whatever the logs do not prove is left
  * out, and so is a loss.
  */
 export function computePublicationWorkloadOvertakenDeliveries(
@@ -120,7 +121,8 @@ function computeBelowRefusals(input: RefusedFrame): ReadonlyMap<string, string> 
         new Set(layouts.flatMap((edges) => resolveSuppliers(edges, frame.publisherAgentId, agentId)))
     ]));
     const candidates = frame.missingAgentIds.filter((agentId) =>
-        !admissions.some((admission) => admission.agentId === agentId) && !hasHolderNeighbor(agentId, input)
+        !admissions.some((admission) => admission.agentId === agentId) && !hasHolderNeighbor(agentId, input) &&
+        !hasSilentNeighbor(agentId, input)
     );
     let below = resolveReached(candidates, input);
     for (;;) {
@@ -188,6 +190,18 @@ function hasHolderNeighbor(agentId: string, { frame, evidence, admissions }: Ref
     return holders.some(({ holder, atEpochMs }) =>
         resolveLayoutsInForce(evidence, holder, { atEpochMs, untilEpochMs: atEpochMs + frame.handOnWithinMs })
             .some((edges) => edges.get(holder)?.has(agentId) === true)
+    );
+}
+
+/**
+ * Whether a layout in force gives `agentId` an edge from an agent whose page is not known to log its admissions: it could
+ * have had the frame, from any side, and lost it on that edge, and no log would show it.
+ */
+function hasSilentNeighbor(agentId: string, { frame, evidence, layouts }: RefusedFrame): boolean {
+    return layouts.some((edges) =>
+        [...edges].some(([neighbor, hops]) =>
+            hops.has(agentId) && neighbor !== frame.publisherAgentId && !evidence.admissionLoggingAgentIds.has(neighbor)
+        )
     );
 }
 
