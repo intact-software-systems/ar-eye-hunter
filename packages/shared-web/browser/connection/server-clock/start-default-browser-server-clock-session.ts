@@ -20,8 +20,7 @@ export interface StartDefaultBrowserServerClockSessionInput {
 const BROWSER_SERVER_CLOCK_DEFAULTS = {
     requestTimeoutMs: 2_000,
     policy: {
-        maxRoundTripMs: 500,
-        maxAgeMs: 30_000,
+        maxUncertaintyMs: 2_000,
         maxRelativeDriftPpm: 1_000,
         maxMonotonicErrorMs: 2
     }
@@ -64,15 +63,16 @@ function createDefaultBrowserServerClockSession(
     }, {
         fetch: globalThis.fetch.bind(globalThis),
         nowMonotonicMs: () => globalThis.performance.now(),
+        nowDeviceEpochMs: () => Date.now(),
         serverBuildSink: input.serverBuildSink
     });
     return new BrowserServerClockSession({
         clock,
         page: readBrowserPageLifecycle(),
         timers: createDefaultBackgroundTimers(),
-        // Renewing at half the maximum age leaves 15 s of validity for a delayed timer and the timed-out or imprecise
-        // renewals this backoff retries before the observation expires; a page starved for longer still loses its clock.
-        refreshIntervalMs: BROWSER_SERVER_CLOCK_DEFAULTS.policy.maxAgeMs / 2,
+        // Often enough to replace a slow answer soon and to notice a server time step. A held reading outlasts many
+        // failed renewals: drift widens it by 2 ms a second, against the 2 s limit.
+        refreshIntervalMs: 15_000,
         retryBackoff: { baseMs: 500, maxMs: 2_000 },
         acquisitionAttempts: 4,
         renewalDiagnostics: input.renewalDiagnostics,

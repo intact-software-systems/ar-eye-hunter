@@ -267,7 +267,7 @@ describe('scheduled-session browser ownership', () => {
 
     it.each([
         { connection: 'connected', sample: null },
-        { connection: 'slow clock', sample: delayedClockResponse(600) },
+        { connection: 'slow clock', sample: delayedClockResponse(1_995) },
         { connection: 'clock HTTP 503', sample: async () => new Response(null, { status: 503 }) },
         { connection: 'clock offline', sample: offlineResponse },
         { connection: 'clock response interrupted', sample: interruptedResponse }
@@ -297,7 +297,7 @@ describe('scheduled-session browser ownership', () => {
         await vi.advanceTimersByTimeAsync(1);
         if (sample) {
             if (connection === 'slow clock') {
-                await vi.advanceTimersByTimeAsync(6_000);
+                await vi.advanceTimersByTimeAsync(12_000);
             }
             expect(test.owner.getState()).toMatchObject({
                 sessions: [directoryEntry],
@@ -313,7 +313,7 @@ describe('scheduled-session browser ownership', () => {
     });
 
     it.each([
-        { delayMs: 600, error: 'Remote clock request exceeds the allowed round-trip time.' },
+        { delayMs: 1_995, error: 'Remote clock request exceeds the allowed round-trip time.' },
         { delayMs: 2_500, error: 'Command timed out after 2000 ms' }
     ])('identifies the current room for read-only attendance while a $delayMs ms clock sample blocks the preview', async ({ delayMs, error }) => {
         vi.useFakeTimers();

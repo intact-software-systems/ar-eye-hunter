@@ -158,7 +158,7 @@ describe('server clock startup gate', () => {
             observed.push(input.nowEpochMs());
             monotonicNow = 50;
             observed.push(input.nowEpochMs());
-            monotonicNow = 31_000;
+            monotonicNow = 1_000_000;
             expect(() => input.nowEpochMs()).toThrow('Remote clock observation has expired.');
             throw finished;
         });
@@ -216,7 +216,7 @@ describe('server clock startup gate', () => {
             wsTopicPolicy: NO_DECLARATIONS
         });
         vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockImplementation(async () => {
-            // The first renewal is due at half the 30 s maximum age.
+            // The first renewal is due after 15 s.
             await vi.advanceTimersByTimeAsync(15_100);
             throw finished;
         });
@@ -228,7 +228,7 @@ describe('server clock startup gate', () => {
         await expect(initialiseMiddleware(SESSION, 'rtc', options)).rejects.toBe(finished);
 
         expect(failures).toEqual([expect.objectContaining({ code: 'http', roundTripMs: undefined })]);
-        expect(failures[0]!.remainingAgeMs).toBeGreaterThan(14_000);
+        expect(failures[0]!.remainingAgeMs).toBeGreaterThan(900_000);
     });
 
     it('refuses an unavailable server clock before starting transports', async () => {
@@ -284,7 +284,7 @@ describe('the server time bounds a connect hands its RTC channels and its layout
 
         expect(channel.sendRaw('elapsed', { expiresAtEpochMs: LATEST_EPOCH_MS }).status).toBe('expired');
         expect(channel.sendRaw('live', { expiresAtEpochMs: LATEST_EPOCH_MS + 1 }).status).toBe('sent');
-        monotonicNowMs = 31_000;
+        monotonicNowMs = 1_000_000;
         expect(channel.sendRaw('unjudged', { expiresAtEpochMs: Number.MAX_SAFE_INTEGER }).status).toBe('closed');
     });
 
@@ -297,7 +297,7 @@ describe('the server time bounds a connect hands its RTC channels and its layout
 
         acceptLayout(1);
         acceptLayout(2);
-        monotonicNowMs = 31_000;
+        monotonicNowMs = 1_000_000;
         acceptLayout(3);
 
         const transitions = overlaysRepository.readableLayoutTransitionsCache().read(overlayId);

@@ -13,9 +13,9 @@ type SenderFixture = ReturnType<typeof createBrowserMessageSenderFixture>;
 
 const ROOM_SEND = { topicId: 'room.pose', typeId: 'game.pose.v1', payload: { x: 1 }, ttlMs: TTL_MS };
 const SENDS: Record<string, (sender: SenderFixture['sender']) => Promise<unknown>> = {
-    'a room multicast over RTC': (sender) => sender.sendRtc(ROOM_SEND),
-    'a room broadcast over WS': (sender) => sender.sendWs({ ...ROOM_SEND, scope: 'room' }),
-    'a peer message over WS': (sender) => sender.sendWs({ ...ROOM_SEND, scope: 'room', peerId: 'peer-b' })
+    'a room multicast over RTC': (sender) => sender.sendRtc(ROOM_SEND, undefined),
+    'a room broadcast over WS': (sender) => sender.sendWs({ ...ROOM_SEND, scope: 'room' }, undefined),
+    'a peer message over WS': (sender) => sender.sendWs({ ...ROOM_SEND, scope: 'room', peerId: 'peer-b' }, undefined)
 };
 
 /** Everything the carriers are asked to admit from a page whose clock window has the given width. */

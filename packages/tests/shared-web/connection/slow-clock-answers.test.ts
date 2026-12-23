@@ -1,76 +1,167 @@
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import type { BrowserServerClockSession } from '@shared-web/browser/connection/server-clock/browser-server-clock-session.ts';
 import { startDefaultBrowserServerClockSession } from '@shared-web/browser/connection/server-clock/start-default-browser-server-clock-session.ts';
 
-/** Answers time reads `delayMs` late while the wall time since the start lies in [fromMs, untilMs). */
-function stubTimeAnswers(delayMs: number, fromMs: number, untilMs: number): void {
+const MINUTE_MS = 60_000;
+const FAST_ANSWER_MS = 40;
+const MAX_UNCERTAINTY_MS = 2_000;
+
+type AnswerDelay = (sinceStartMs: number) => number;
+
+/** The server reads its time half way through each answer's delay. */
+function stubTimeAnswers(readDelayMs: AnswerDelay): void {
     const startedAtMs = performance.now();
     vi.stubGlobal('fetch', async () => {
-        const atMs = performance.now() - startedAtMs;
-        const waitMs = atMs >= fromMs && atMs < untilMs ? delayMs : 40;
-        await new Promise((resolve) => setTimeout(resolve, waitMs / 2));
+        const delayMs = readDelayMs(performance.now() - startedAtMs);
+        await new Promise((resolve) => setTimeout(resolve, delayMs / 2));
         const serverNowEpochMs = Date.now();
-        await new Promise((resolve) => setTimeout(resolve, waitMs / 2));
+        await new Promise((resolve) => setTimeout(resolve, delayMs / 2));
         return Response.json({ serverPeerId: 'server', serverNowEpochMs, build: null });
     });
 }
 
-function connect() {
-    return startDefaultBrowserServerClockSession({
+async function connect(): Promise<BrowserServerClockSession | Error> {
+    const pending = startDefaultBrowserServerClockSession({
         baseUrl: 'https://test',
         readSocket: () => undefined,
         serverPeerId: 'server',
         signal: undefined,
         renewalDiagnostics: () => {},
         serverBuildSink: () => {}
-    });
+    }).catch((error: Error) => error);
+    await vi.advanceTimersByTimeAsync(20_000);
+    return await pending;
 }
 
-const WATCH_MS = 120_000;
+async function connectSession(): Promise<BrowserServerClockSession> {
+    const session = await connect();
+    if (session instanceof Error) {
+        throw session;
+    }
+    onTestFinished(() => session.close());
+    return session;
+}
+
+/** Runs until the clock ends or `untilMs`, checking each second that the server's true time is inside the window. */
+async function watchClock(session: BrowserServerClockSession, untilMs: number): Promise<number | undefined> {
+    for (let atMs = 20_000; atMs < untilMs; atMs += 1_000) {
+        await vi.advanceTimersByTimeAsync(1_000);
+        const window = session.readWindow().right;
+        if (window === undefined) {
+            return atMs;
+        }
+        expect(window.earliestEpochMs).toBeLessThanOrEqual(Date.now());
+        expect(window.latestEpochMs).toBeGreaterThanOrEqual(Date.now());
+        expect(window.latestEpochMs - window.earliestEpochMs).toBeLessThanOrEqual(MAX_UNCERTAINTY_MS + 2);
+    }
+    return undefined;
+}
+
+beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'] });
+    onTestFinished(() => {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+    });
+});
 
 describe('a server that answers clock requests slowly', () => {
-    it.each([
-        ['600 ms from the first connect', 600, 0, Infinity],
-        ['1000 ms from the first connect', 1_000, 0, Infinity],
-        ['3000 ms from the first connect', 3_000, 0, Infinity],
-        ['600 ms once connected', 600, 5_000, Infinity],
-        ['1000 ms once connected', 1_000, 5_000, Infinity],
-        ['3000 ms once connected', 3_000, 5_000, Infinity],
-        ['600 ms for 20 s', 600, 14_000, 34_000],
-        ['1000 ms for 20 s', 1_000, 14_000, 34_000],
-        ['3000 ms for 20 s', 3_000, 14_000, 34_000]
-    ])('keeps the page connected with answers taking %s', async (name, delayMs, fromMs, untilMs) => {
-        vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'] });
-        onTestFinished(() => {
-            vi.useRealTimers();
-            vi.unstubAllGlobals();
-        });
-        stubTimeAnswers(delayMs, fromMs, untilMs);
-        const startedAtMs = performance.now();
-        let endedAtMs: number | undefined;
-        const outcome = connect().then(
-            (session) => {
-                session.signal.addEventListener('abort', () => endedAtMs = performance.now() - startedAtMs);
-                if (session.signal.aborted) {
-                    endedAtMs = performance.now() - startedAtMs;
-                }
-                return session;
-            },
-            (error: Error) => {
-                endedAtMs = performance.now() - startedAtMs;
-                return error;
+    it.each<[string, AnswerDelay]>([
+        ['600 ms from the first connect', () => 600],
+        ['1000 ms from the first connect', () => 1_000],
+        ['1900 ms from the first connect', () => 1_900],
+        ['600 ms once connected', (atMs) => atMs < 5_000 ? FAST_ANSWER_MS : 600],
+        ['1000 ms once connected', (atMs) => atMs < 5_000 ? FAST_ANSWER_MS : 1_000],
+        ['1900 ms once connected', (atMs) => atMs < 5_000 ? FAST_ANSWER_MS : 1_900],
+        ['3000 ms for 20 s', (atMs) => atMs >= 14_000 && atMs < 34_000 ? 3_000 : FAST_ANSWER_MS],
+        ['3000 ms for 4 minutes', (atMs) => atMs >= 14_000 && atMs < 4 * MINUTE_MS ? 3_000 : FAST_ANSWER_MS]
+    ])('keeps the page connected with answers taking %s', async (_name, readDelayMs) => {
+        stubTimeAnswers(readDelayMs);
+
+        expect(await watchClock(await connectSession(), 30 * MINUTE_MS)).toBeUndefined();
+    });
+
+    it('refuses a connect whose every answer is less certain than the limit', async () => {
+        stubTimeAnswers(() => 3_000);
+
+        expect(await connect()).toBeInstanceOf(Error);
+    });
+
+    it('ends the clock once the reading it holds has grown less certain than the limit', async () => {
+        stubTimeAnswers((atMs) => atMs < 5_000 ? FAST_ANSWER_MS : 3_000);
+        const session = await connectSession();
+
+        const endedAtMs = await watchClock(session, 30 * MINUTE_MS);
+
+        // 0.1% drift each way uses up what the 40 ms answer left of the 2 s after about 16 minutes.
+        expect(endedAtMs).toBeGreaterThan(15 * MINUTE_MS);
+        expect(endedAtMs).toBeLessThan(17 * MINUTE_MS);
+        expect((session.signal.reason as Error).message).toBe('Remote clock observation has expired.');
+    });
+
+    it('does not trade a certain reading for a less certain one', async () => {
+        stubTimeAnswers((atMs) => atMs < 5_000 ? FAST_ANSWER_MS : 1_900);
+        const session = await connectSession();
+
+        // Four renewals later the first reading has widened by 120 ms at most; a 1900 ms answer is far wider.
+        await vi.advanceTimersByTimeAsync(MINUTE_MS);
+
+        const window = session.readWindow().right!;
+        expect(window.latestEpochMs - window.earliestEpochMs).toBeLessThan(300);
+    });
+});
+
+/** A sleeping device stops the page's monotonic time and timers; its wall time goes on. */
+function sleepDevice(durationMs: number): void {
+    vi.setSystemTime(Date.now() + durationMs);
+}
+
+describe('a device that slept', () => {
+    it.each([1_000, 1_500])('keeps the true time inside the window after %i ms of sleep', async (sleptMs) => {
+        stubTimeAnswers(() => FAST_ANSWER_MS);
+        const session = await connectSession();
+
+        sleepDevice(sleptMs);
+
+        const window = session.readWindow().right!;
+        expect(window.earliestEpochMs).toBeLessThanOrEqual(Date.now());
+        expect(window.latestEpochMs).toBeGreaterThanOrEqual(Date.now());
+    });
+
+    it.each([3_000, 60 * MINUTE_MS])('does not use a reading from before %i ms of sleep', async (sleptMs) => {
+        stubTimeAnswers(() => FAST_ANSWER_MS);
+        const session = await connectSession();
+
+        sleepDevice(sleptMs);
+
+        expect(session.readWindow().right).toBeUndefined();
+        expect((session.signal.reason as Error).message).toBe('Remote clock observation has expired.');
+    });
+
+    it('does not use a reading whose own answer slept', async () => {
+        let requests = 0;
+        vi.stubGlobal('fetch', async () => {
+            const serverNowEpochMs = Date.now();
+            if (++requests === 1) {
+                sleepDevice(60 * MINUTE_MS);
             }
-        );
-        await vi.advanceTimersByTimeAsync(WATCH_MS);
-        const settled = await outcome;
-        const refused = settled instanceof Error;
-        console.log(
-            `TABLE ${name}: ${refused ? 'never connected' : 'connected'}; ended at ${endedAtMs?.toFixed(0) ?? '-'} ms; ` +
-                `${refused ? settled.message : (settled.signal.reason as Error | undefined)?.message ?? 'still open'}`
-        );
-        if (!refused) {
-            onTestFinished(() => settled.close());
-        }
-        expect(endedAtMs).toBeUndefined();
+            return Response.json({ serverPeerId: 'server', serverNowEpochMs, build: null });
+        });
+
+        const session = await connectSession();
+
+        expect(requests).toBeGreaterThan(1);
+        expect(session.readWindow().right!.latestEpochMs).toBeGreaterThanOrEqual(Date.now());
+    });
+
+    it('keeps the clock when the device time is set back', async () => {
+        stubTimeAnswers(() => FAST_ANSWER_MS);
+        const session = await connectSession();
+        const before = session.readWindow().right;
+
+        sleepDevice(-60 * MINUTE_MS);
+
+        expect(session.readWindow().right).toEqual(before);
     });
 });
