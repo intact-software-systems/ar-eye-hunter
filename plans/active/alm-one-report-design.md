@@ -301,9 +301,9 @@ and every child confirmed, then sends one closing ACK up
 for the child's ACK and gives up after three windows of 2 s (`normalize-al-qos-policy.ts:326`, `:332`;
 `al-outbound-repair-admission.ts:269-307`). Both rows live on the per-message ACK of the receivers below. The row
 also carries ruled behaviour: it follows a resend that arrives through a new parent
-(`packages/shared/alm/inbound/admission/compute-al-inbound-duplicate-changes.ts:97-104`) and it is widened or opened
-for a child placed late (`:137-157`), the fix ruled in D1126, F1r and F2: "Fix at the relay (Recommended)"
-(`d962-onwards.md:6513-6524`).
+(`computeReparentingCopyChanges` in `packages/shared/alm/inbound/admission/compute-al-inbound-duplicate-changes.ts`) and
+it is widened or opened for a child placed late (`toLatePlacedHopsChanges`), the fix ruled in D1126, F1r and F2: "Fix at
+the relay (Recommended)", and extended by D1161 to a counted leaf and to a new parent's copy.
 
 **Design, step B1. The row lives on what it lives on today.** The ACK stays, so the relay's rows, the ruled fix and
 #1200's retry schedule are untouched. A relay passes a report toward the origin as it passes a gap NACK today,

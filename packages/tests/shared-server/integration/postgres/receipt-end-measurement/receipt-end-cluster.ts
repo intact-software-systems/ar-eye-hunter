@@ -13,7 +13,7 @@ import { createPostgresSqlCall } from '../test-support/create-postgres-sql-call.
 import {
     createReceiptEndAppInbox,
     type ReceiptEndAppInbox,
-    type ReceiptEndOutcome
+    type ReceiptOutcome
 } from './receipt-end-app-inbox-prototype.ts';
 
 export const RECEIPT_END_INSTANCE_COUNT = 3;
@@ -27,7 +27,7 @@ export interface PostgresRoundTripCounts {
     transactions: number;
 }
 
-/** The rows of the three tables an `end` touches: live rows, and inserts and updates since the database was made. */
+/** The rows of the three tables a receipt command touches: live rows, and inserts and updates since the database was made. */
 export interface ReceiptEndRowCounts {
     readonly resourceInboxRows: number;
     readonly resourceInboxResultRows: number;
@@ -53,7 +53,7 @@ export interface ReceiptEndCluster {
 
 export interface ReceiptEndClusterInput {
     readonly delayMs: number;
-    readonly onAppInboxCommitted: (msgId: string, outcome: ReceiptEndOutcome) => void;
+    readonly onAppInboxCommitted: (msgId: string, outcome: ReceiptOutcome) => void;
     readonly onBackgroundCommitted: (commandId: string) => void;
     /** Wraps one instance's undelayed handle, for a statement trace; the identity elsewhere. */
     readonly toInstanceSql: (sql: PSqlSql) => PSqlSql;
@@ -71,7 +71,11 @@ export async function createReceiptEndCluster(input: ReceiptEndClusterInput): Pr
     const databaseName = `receipt_end_${crypto.randomUUID().replaceAll('-', '')}`;
     const admin = await openAdminClient(template);
     await admin.unsafe(`create database ${databaseName} template ${templateName}`);
-    const databaseUrl = Object.assign(new URL(template), { pathname: `/${databaseName}` }).toString();
+    // api-v1 opens its pools with JIT off (`api-v1-database-lifecycle.ts`): with it on, a table that has statistics
+    // puts the record's batched read above `jit_above_cost`, and each read then compiles for about 100 ms.
+    const measured = Object.assign(new URL(template), { pathname: `/${databaseName}` });
+    measured.searchParams.set('jit', 'off');
+    const databaseUrl = measured.toString();
 
     const counts: PostgresRoundTripCounts = { statements: 0, transactions: 0 };
     const clients: PostgresSql[] = [];
@@ -94,6 +98,10 @@ export async function createReceiptEndCluster(input: ReceiptEndClusterInput): Pr
     }
     const preparationClient = await createRuntimeStatePostgresSql(databaseUrl, POOL_SIZE);
     clients.push(preparationClient);
+    const [setting] = await preparationClient<{ jit: string; }[]>`select current_setting('jit') as jit`;
+    if (setting.jit !== 'off') {
+        throw new Error(`The measured connections must run with JIT off as api-v1's do, and run with it ${setting.jit}`);
+    }
     return {
         instances,
         counts,
