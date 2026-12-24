@@ -1780,6 +1780,29 @@ and it has no status list.
   part (3 of 3 runs, 2026-12-23). The controller serves it and answers a missing file with 404. Keep the
   older builds' files there too, or load the parts with the page. `scripts/keep-older-page-files` reads
   the older files from a live site and is not tied to Cloudflare.
+- A mesh could follow dead-link reports when the room would otherwise fall apart,
+  and only then. Today only a tree follows reports, because in browser runs they
+  brought a mesh nothing and cost up to seven more layouts. Those runs took away
+  at most two neighbours. Calculated, 11 % of the rooms of 16 are cut in parts
+  when three players vanish at once and 31 % when a third does, and following the
+  reports repaired them (`docs/rallar-alm-limits.md`). It needs its own proof in
+  the browser: such a loss, no new layout from any other report, a lying player.
+- A page could hold back a dead-link report while its layout is a star or a mesh,
+  where no plan follows it. It would save about 7 rows a report and two planning
+  works. The first tree after it may then use the dead connection for a moment.
+- A page that comes back with a new stay of its own, as after its server stopped,
+  counts every neighbour as new. A lane that had already closed then gets the 10 s
+  of one that never opened, not 1.5 s. Seen 9 times in 24 browser runs of a clean
+  server stop (#1289); another page reported in time each time, so no player missed
+  updates for it, but a second layout can follow. A shorter time must not report a
+  neighbour that this page has only just begun to dial again.
+- The plan record's cause `dead-link-end`, the fields that feed it and the ten
+  minutes an ended report's row stays serve only to name that cause. Removing
+  them changes the stored record and the published list of causes.
+- The transport's room routing keeps no trace when a message that arrives just
+  before its layout is in use is held and never given out. Seen once in 171
+  browser runs of #1289: a copy came 50 ms early, was refused as pending, and
+  its player never got the update. Start with a trace of the pending copies.
 - Six cases of `packages/tests/shared/services/ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts`
   ("delivers the copies released after one that expires before its dispatch") let chat-2 reach the server
   4 to 20 ms before chat-4 expires. On a loaded machine it arrives after the expiry: 439 of 1,152 cases
