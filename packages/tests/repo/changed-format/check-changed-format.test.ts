@@ -168,7 +168,7 @@ describe('npm run check:changed-format', () => {
     });
 
     it.each(['!bang.ts', '#hash.ts', '{a,b}.ts', ' space.ts'])('checks a root-level file named %j', (file) => {
-        const root = createTopic({ 'README.md': '# Fixture\n' });
+        const root = createTopic({ 'src/kept.ts': formatted });
         writeFixtureFiles(root, { [file]: unformatted });
         commitAll(root, 'topic');
 
@@ -191,7 +191,7 @@ describe('npm run check:changed-format', () => {
     });
 
     it.each(['back\\slash.ts', 'new\nline.ts', 'return\r.ts', 'star*.ts', 'mark?.ts'])('refuses the name %j, which dprint cannot be given', (file) => {
-        const root = createTopic({ 'README.md': '# Fixture\n' });
+        const root = createTopic({ 'src/kept.ts': formatted });
         writeFixtureFiles(root, { [`src/${file}`]: formatted });
         commitAll(root, 'topic');
 
@@ -203,7 +203,7 @@ describe('npm run check:changed-format', () => {
     });
 
     it('refuses a name that is not UTF-8', () => {
-        const root = createTopic({ 'README.md': '# Fixture\n' });
+        const root = createTopic({ 'src/kept.ts': formatted });
         writeFileSync(Buffer.concat([Buffer.from(`${root}/latin-`), Buffer.from([0xe9]), Buffer.from('.ts')]), unformatted);
         commitAll(root, 'topic');
 
@@ -250,7 +250,7 @@ describe('npm run check:changed-format', () => {
     });
 
     it('names shfmt when it is missing, instead of reading a shell script as clean', () => {
-        const root = createTopic({ 'README.md': '# Fixture\n' });
+        const root = createTopic({ 'src/kept.ts': formatted });
         writeFixtureFiles(root, { 'scripts/run.sh': 'echo hi\n' });
         commitAll(root, 'topic');
 
@@ -292,7 +292,7 @@ describe('npm run check:changed-format', () => {
     });
 
     it('checks the whole repository when run from a subdirectory', () => {
-        const root = createTopic({ 'README.md': '# Fixture\n' });
+        const root = createTopic({ 'src/kept.ts': formatted });
         writeFixtureFiles(root, { 'src/new.ts': unformatted });
         commitAll(root, 'topic');
 
@@ -303,7 +303,7 @@ describe('npm run check:changed-format', () => {
     });
 
     it('fails when the base cannot be resolved', () => {
-        const root = createTopic({ 'README.md': '# Fixture\n' });
+        const root = createTopic({ 'src/kept.ts': formatted });
 
         const result = runCheck(root, { base: 'no-such-ref' });
 
