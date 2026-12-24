@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-24 the 163 marked points were 72 with a recorded run, 8 with a run not recorded and 83 read only. A point
+behind it. On 2026-12-24 the 163 marked points were 75 with a recorded run, 6 with a run not recorded and 82 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -325,7 +325,10 @@ fault that was only read before building its repair.
   (`apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-network-transport-support.ts:16,115-195`,
   inferred), and the "Arena match started" banner is lost
   (`apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/use-arena-director-message-acceptance.ts:103-123`,
-  inferred). [read in code, not run]
+  inferred). Without forcing it was not seen: 0 of 24
+  joins of a running match on a fast connection had a late drop or a gap, and the match was shown each time (local
+  runs of 2026-12-24 on `main` fb181d562, two Chromium players, in-memory API). Slow networks, and whether the
+  periodic snapshot restores the state after a drop, were not tried. [run: a unit test, only when forced]
 - An AR Eye director can skip an arena snapshot for good. A snapshot held back
   by the once-a-second limit is sent only if it is still the current one when
   its timer fires (`sendReliableArenaSnapshot` in
@@ -1402,12 +1405,13 @@ fault that was only read before building its repair.
   logged), and at 60 fps 12 of 230 taps were refused as `input-rate` and dropped without a word (the
   page spaces inputs 50 ms apart, the server saw 35 to 45 ms). Then draw and aim at the eyes moved
   forward to the server's present time, on the match clock of D1233. [run not recorded]
-- AR Eye Hunter holds a guest's shots for some seconds after a reconnect,
-  because the director's state still counts as stale
-  (`use-arena-combat-actions.ts`, `!director.isFresh`). Two runs with D1200:
-  shots at 2.4 and 6.2 to 6.7 s were dropped, the one at 9.9 s was sent; without
-  it, 7.0 s dropped and 10.0 s sent (2026-12-23). The test tries a shot about
-  every 3.5 s. The cause was not looked for. [run not recorded]
+- AR Eye Hunter drops a guest's shots for a short time after a reconnect, because the director's state still
+  counts as stale (`use-arena-combat-actions.ts`, `!director.isFresh`). At one shot per second, 9 of 9 runs lost
+  shots after the connection was back: 1 to 4 shots after a 20 s cut (6 runs), the last one at 1.0 to 4.2 s; 1 or 2
+  after a 5 s cut (3 runs), the last one at 0.1 to 1.2 s. All later shots arrived. The weapon fires, and nothing
+  tells the player that the shot does not count. The 6.2 to 7.0 s seen on 2026-12-23 did not come back. No repair for
+  now: low harm.
+  [run: local runs of 2026-12-24 on `main` fb181d562, two Chromium players, in-memory API; the logs are not on GitHub]
 - Relic Hunters reads its expedition's snapshot before it re-enters the same
   room, and decides nothing from it there (`changeFromCheckedRoom` in
   `change-relic-room.ts`). It is part of the about one second longer that D1200
@@ -1423,15 +1427,12 @@ fault that was only read before building its repair.
   runs. Read from the code, not run; on `main` before the C2-a reclaim, which
   handles only its own `schema-mismatch` reset this way. It needs a red test
   before any change. [read in code, not run]
-- AR Eye Hunter: an arena link opened while a leave is in flight joins at once,
-  and when the leave lands last the player is left outside with no message.
-  Page and server agree, so no wrong state is shown. Five browser runs on the
-  real server on 2026-12-23, a guest leaving and entering the same arena: with
-  the leave held until the join was committed (2 runs) the guest ended outside;
-  with nothing held (3 runs) the leave was done before the join and the guest
-  was inside. A leave took 1.3 to 1.8 s, which is the window; opening a link
-  within it without holding the leave was not tried. Follow-up: the rule Relic
-  Hunters has (D1171), the entry waits for the leave. [run not recorded]
+- AR Eye Hunter: a player who opens an arena link right after pressing Leave is left outside with no message.
+  With nothing held back: outside in 8 of 8 tries at 0.2 s after the press, 7 of 8 at 0.5 s, 0 of 6 at 1 s; the same
+  link opened again later worked each time. In 4 of the 15 failures the join was answered before the leave landed, in
+  9 the page sent no join, in 2 the join came after the leave. Being repaired as D1318: the entry waits for the leave,
+  as in Relic Hunters (D1171).
+  [run: local runs of 2026-12-24 on `main` fb181d562, two Chromium players, in-memory API; the logs are not on GitHub]
 - Relic Hunters: after a short connection loss (2 s measured, 12 of 12 runs, before and after #1265) the page
   shows "No Expedition" for 0.2 to 0.4 s before the game is back. It should keep showing the last game while it
   returns. Cause not looked for. #1255 has probably repaired it, by reading; repeat the run before this entry
