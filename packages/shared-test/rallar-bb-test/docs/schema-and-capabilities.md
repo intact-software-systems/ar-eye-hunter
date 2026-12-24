@@ -2161,10 +2161,14 @@ port since the page's last `close` (D191; 0 before a store opened a track) — t
 `health`'s `stats`, the `rallar.bb.stats` event and `latestStats`, so an
 `assert` reads it as `latestStats.rallar.alm.usage.admissions`. The block is
 absent before the page's connect completes, on a runtime that drives no Rallar
-page, and in the control client's periodic stats envelopes and final report,
-which read no page. A page answer that is not a whole report fails the `stats`
-command, naming each bad field. No command kind is added: a manifest's
-existing stats loops record the ledger over time.
+page, and in the control client's final report, its browser census stats and the
+stats it sends as its socket opens or while no recipe runs, which read no page. A
+page answer that is not a whole report fails the `stats` command, naming each bad
+field. While a recipe runs, the control client's periodic stats carry the same
+page readings, so a run records them over time without a stats loop. There each of the three readings stands alone: one
+that fails or gives no answer within 1.5 s is left out, the others are sent, and the failure is published once, until a
+reading succeeds, as a `rallar.bb.stats_reading_failed` diagnostic. The next interval reads the page again, but a
+reading with three answers outstanding is not asked a fourth time.
 
 Beside it, `stats.rallar.congestion` carries the page's congestion counters,
 `{ dropped, deferred, handedOver }` (D186): one count per `congestion` outbound
@@ -2185,6 +2189,17 @@ page held queued (`bufferedAmount`) when a submission read it, from its
 `rtc-queued-bytes-high-water` diagnostics. All six counters are counted before
 the `almDiagnostics` flag is read, so they hold with the diagnostic stream off,
 and a page answer missing any of them fails the `stats` command.
+
+`stats.rallar.rtcPaths`, absent in the same places, says how the page reaches
+each RTC peer it knows: `{ sessionId, peers: [{ peerId, connectionState,
+candidatePairId, localCandidateType, remoteCandidateType, bytesSent,
+bytesReceived }] }`. The candidate types are the browser's own (`host`, `srflx`,
+`prflx`, `relay`) and the bytes are those of the selected pair, which start again
+from zero on another pair; all of them are absent before a pair is selected. A
+page that knows no peer answers an empty list. The block holds no address, port
+or server name. It only records, so it fails no `stats` command: where the page's
+answer is not whole, fails or takes longer than 1.5 s, the block is left out and a
+`rallar.bb.stats_reading_failed` diagnostic says why.
 
 `rtc.stream` is the high-rate RTC traffic primitive. Use it when a recipe wants
 to model a realtime stream, such as 100 frames at 20 Hz, without expanding that

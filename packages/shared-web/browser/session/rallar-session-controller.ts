@@ -78,7 +78,10 @@ export interface RallarSessionController {
     /** The topic policy the page read at its last connect, kept through a disconnect and a logout; none before one. */
     readWsTopicPolicy(): RallarServerWsTopicPolicy | undefined;
     requireSession(): AuthSession;
-    /** The session the tab runs as, read at send time: undefined once another tab stored another session (D1135). */
+    /**
+     * The session the tab runs as, read at send time: undefined once another tab stored another session (D1135), and
+     * while the browser blocks the storage.
+     */
     readSession(): AuthSession | undefined;
     /**
      * The public half of the session's key, which room entry registers on the presence row; `null` for a keyless page.
@@ -154,7 +157,7 @@ export function createRallarSessionController(
         requireMiddleware: () => options.connectionRuntime.requireMiddleware(),
         readWsTopicPolicy: () => options.transportRuntime.readWsTopicPolicy(),
         requireSession: () => authLifecycle.requireSession(),
-        readSession: () => authLifecycle.readSession(),
+        readSession: () => options.tabSession.readUnlessBlocked(),
         readPublicationKey: async () =>
             toGroupPresencePublicationKey(await publicationCrypto.read(authLifecycle.requireSession().sessionId)),
         readDefaults: () => options.connectionRuntime.readDefaults(),

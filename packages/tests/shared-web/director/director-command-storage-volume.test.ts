@@ -128,6 +128,9 @@ function createCommandTransport(sender: BrowserRallarMessageSender): BrowserDire
             onOrderingTrackBreak: () => () => undefined,
             readUsage: () => {
                 throw new Error('A director command reads no ledger.');
+            },
+            readLinkEstimateDiagnostics: () => {
+                throw new Error('A director command reads no link estimate.');
             }
         },
         readSession: () => ({

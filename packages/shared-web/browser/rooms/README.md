@@ -21,7 +21,7 @@ that cannot be restored, including a missing or inactive room.
 | Account-scoped recent history and local Forget                             | `recent-rooms/rallar-recent-rooms.ts`; Return uses the entry owner above          |
 | Create a room                                                              | `create-and-join-room.ts`                                                         |
 | Join, Watch, Quick Join, Move, and clean up the previous room              | `join-room.ts`                                                                    |
-| Restore presence in every entered room when the socket reopens             | `entry/entered-room-recovery.ts`; one room in `entry/entered-room-restore.ts`     |
+| Restore presence in entered rooms on a new socket; check access on notice  | `entry/entered-room-recovery.ts`; one room in `entry/entered-room-restore.ts`     |
 | Remember which rooms this page entered and has not left                    | `entry/entered-rooms.ts`, held by `room-state-store.ts`                           |
 | Remember the rooms no return is assumed to, after a refusal or a leave     | `entry/room-absences.ts`, held by `room-state-store.ts`                           |
 | Wait until a presence write is listed in the room's presence summary       | `room-presence.ts`                                                                |
@@ -136,8 +136,9 @@ by passing their previously saved room admission to `activateGuest` again; for a
 lobby as `eventLobby` too, or the end of the court seat ends the session. A guest visit is a login
 in its tab: it leaves a signed-in account's stored session in place, but deletes that account
 session's unsent local messages unless another open tab still runs as it (D1135). A signed-out event
-watcher waits for authentication. With an active court visit, the watcher retrieves the
-same player's lobby grant from the protected credential store before reading the event.
+watcher waits for authentication. When a guest's session ends because the seat has, the `error`
+of the watcher and of its `organizerView()` says so, also when it is started again
+afterwards (D1312). With an active court visit, the watcher retrieves the same player's lobby grant from the protected credential store before reading the event.
 
 A signed-in event organizer can mount `event.organizerView()` independently of the player view.
 Call `start()`, subscribe with `onChange`, and call `stop()` when the roster closes.

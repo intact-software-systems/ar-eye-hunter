@@ -650,7 +650,12 @@ handling: no remote description and no answer. Each refusal is a
 the `appliedRemoteGeneration`. An equal generation is the same remote
 connection renegotiating and is applied as before; a higher one is applied and
 raises the mark, so a remote connection that answered this side's offer
-outranks an older one whose offer arrives later.
+outranks an older one whose offer arrives later. An offer of a higher
+generation is answered on a fresh native connection when the current one has
+taken an earlier description and carries no data channel of this side
+([D1317](decisions/alm/d962-onwards.md#d1317)); the instance and its mark stay.
+When the fresh one cannot answer, the connection reports itself closed with the
+termination issuer `replacement-unanswered`.
 
 The answer rule applies only to an answer to the offer this side has
 outstanding: a stale answer is `answer-ineligible` first, whatever its

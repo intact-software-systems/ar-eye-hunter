@@ -88,8 +88,14 @@ test('temporary friends consent to one party, independently enter their court an
         await guest.evaluate(({ event }) => event.stop());
         await operator.evaluate(({ event }, targetId) => event.act({ action: 'remove', targetId }), guestId);
         await guest.evaluate(({ event }) => event.start());
-        await expect.poll(() => guest.evaluate(({ event }) => event.getState().view)).toBeNull();
-        await expect.poll(() => guest.evaluate(({ event }) => event.getState().error)).toContain('403');
+        // The guest's own refused read and the end of the session come in either order (D1312).
+        await expect.poll(() => guest.evaluate(({ event }) => event.getState()))
+            .toMatchObject({ view: null, error: 'Your seat has ended. Open a new invitation or sign in to continue.' });
+        await guest.evaluate(({ event }) => {
+            event.stop();
+            return event.start();
+        });
+        expect(await guest.evaluate(({ event }) => event.getState().error)).toContain('Your seat has ended.');
     } finally {
         await Promise.all([guestPage.close(), friendPage.close()]);
     }
@@ -199,6 +205,15 @@ test('a guest retries a committed queue request on the same page and recovers th
         await expect(guest.getByRole('button', {name:'Enter east'})).toBeVisible();
         await guest.reload();
         await expect(guest.getByRole('status')).toHaveText('Your court is ready: east');
+        await operator.evaluate(async ({ event }) => {
+            const roster = event.organizerView();
+            await roster.start();
+            const targetId = roster.getState().view!.courts[0].seats[0].principalId;
+            roster.stop();
+            await event.act({ action: 'remove', targetId });
+        });
+        await expect(guest.getByRole('alert')).toHaveText('Your seat has ended. Open a new invitation or sign in to continue.');
+        await expect(guest.getByRole('status')).toHaveText('Event unavailable.');
     } finally { await guest.close(); }
 });
 

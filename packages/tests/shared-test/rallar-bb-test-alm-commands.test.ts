@@ -251,6 +251,7 @@ function createAlmBrowserRuntimeFake(
         },
         readAlmUsage: async () => undefined,
         readCongestionCounters: async () => undefined,
+        readRtcPaths: async () => undefined,
         waitForRoom: async () => {
             throw new Error('This ALM command test does not exercise room readiness.');
         },

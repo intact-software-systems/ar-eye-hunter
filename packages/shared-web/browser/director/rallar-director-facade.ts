@@ -72,11 +72,11 @@ export type RallarDirectorRelaySendStatus =
 
 export interface RallarDirectorRelaySendResult {
     readonly status: RallarDirectorRelaySendStatus;
-    /** A heartbeat's or a snapshot's RTC send. */
+    /** A heartbeat's RTC send. */
     readonly rtc?: RallarMessageHandle;
-    /** A heartbeat's or a snapshot's WS send. */
+    /** A heartbeat's WS send. */
     readonly ws?: RallarMessageHandle;
-    /** The one room message an output was sent as, receipted or not, or a command. */
+    /** The one room message an output or a snapshot was sent as, receipted or not, or a command. */
     readonly receipt?: RallarMessageHandle;
     readonly reason?: string;
 }

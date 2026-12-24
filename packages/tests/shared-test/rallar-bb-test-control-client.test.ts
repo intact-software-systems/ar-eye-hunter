@@ -9,7 +9,7 @@ import { BlackBoxRallarPublicationLimits } from '@shared-test/black-box-runner/b
 import { BlackBoxRallarVolatileLimits } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-volatile-limits.ts';
 import { readIndexedDbRequest, waitForIndexedDbTransaction } from '@shared/persistence/indexed-db-request.ts';
 import { IDBFactory } from 'fake-indexeddb';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
     createDefaultRallarBlackBoxControlClient,
     RallarBlackBoxControlClient,
@@ -48,6 +48,7 @@ import type {
 } from '../../shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import { createDefaultRallarBlackBoxTestRuntime } from '../../shared-test/rallar-bb-test/runtime/create-rallar-black-box-test-runtime.ts';
 import { decodeRecord } from '../../shared-test/rallar-bb-test/runtime/decode-runtime-result-values.ts';
+import { toRuntimeStats } from '../../shared-test/rallar-bb-test/runtime/to-runtime-stats.ts';
 import { isJsonRecordValue } from '../../shared-test/rallar-bb-test/schema/json-schema-validation.ts';
 import { createBrowserTestStorage } from './browser-test-storage.ts';
 import { FakeControlSocket } from './rallar-bb-runtime/fake-control-socket.ts';
@@ -1262,6 +1263,189 @@ describe('shared rallar black-box control client', () => {
         finally {
             client.dispose();
             vi.useRealTimers();
+        }
+    });
+
+    describe('periodic stats that read the page', () => {
+        const COUNTERS = { dropped: 1, deferred: 2, handedOver: 0, rateLimited: 0, circuitOpen: 0, queuedBytesHighWater: 0 };
+
+        /** The client of a page that runs a recipe until `recipe` settles; without a recipe where that is `none`. */
+        async function startClient(
+            readCongestionCounters: () => Promise<typeof COUNTERS>,
+            recipe: Promise<void> | 'none' = new Promise(() => undefined)
+        ) {
+            vi.useFakeTimers();
+            const sockets: FakeControlSocket[] = [];
+            const runtime = createDefaultRallarBlackBoxTestRuntime({
+                readCongestionCounters,
+                commandRunner: async () => {
+                    await recipe;
+                    return { status: 'ok' };
+                }
+            });
+            const client = new RallarBlackBoxControlClient({ ...toClientOptions(runtime, toRecordingSocketFactory(sockets)), statsIntervalMs: 1_000 });
+            onTestFinished(() => {
+                client.dispose();
+                vi.useRealTimers();
+            });
+            connectToRunOne(client);
+            sockets[0].open();
+            if (recipe !== 'none') {
+                void runtime.run({
+                    kind: 'recipe.run',
+                    commandId: 'held-recipe',
+                    recipe: { schemaVersion: 1, recipeId: 'held', commands: [{ kind: 'health', commandId: 'held-health' }] }
+                });
+                await vi.advanceTimersByTimeAsync(0);
+            }
+            return { client, runtime, sockets };
+        }
+
+        function toCongestions(socket: FakeControlSocket) {
+            return toStatsPayloads(socket).map((payload) => decodeRecord(payload.rallar).congestion);
+        }
+
+        it('reads no page where no recipe runs, and sends the stats it always sent', async () => {
+            const pageReads: string[] = [];
+            const { runtime, sockets } = await startClient(async () => {
+                pageReads.push('read');
+                return COUNTERS;
+            }, 'none');
+            await vi.advanceTimersByTimeAsync(3_000);
+
+            expect(pageReads).toEqual([]);
+            const now = Date.now();
+            expect(toStatsPayloads(sockets[0])).toHaveLength(4);
+            expect(toStatsPayloads(sockets[0]).at(-1)).toEqual(JSON.parse(JSON.stringify(toRuntimeStats(runtime.state(), now))));
+        });
+
+        it('reads the page until its recipe ends, and not after', async () => {
+            const recipe = Promise.withResolvers<void>();
+            const { sockets } = await startClient(async () => COUNTERS, recipe.promise);
+            await vi.advanceTimersByTimeAsync(2_000);
+            recipe.resolve();
+            await vi.advanceTimersByTimeAsync(2_000);
+
+            expect(toCongestions(sockets[0])).toEqual([undefined, COUNTERS, COUNTERS, undefined, undefined]);
+        });
+
+        it('carries the page readings the stats command carries, but for the stats of the opening socket', async () => {
+            const { runtime, sockets } = await startClient(async () => COUNTERS);
+            await vi.advanceTimersByTimeAsync(2_000);
+
+            expect(toCongestions(sockets[0])).toEqual([undefined, COUNTERS, COUNTERS]);
+            expect(runtime.state().events.filter(({ topic }) => topic === 'rallar.bb.stats')).toEqual([]);
+        });
+
+        it('sends the plain stats while the page keeps failing, and says so once', async () => {
+            let failure: string | undefined = 'the page is gone';
+            const { runtime, sockets } = await startClient(async () => {
+                if (failure !== undefined) {
+                    throw new Error(failure);
+                }
+                return COUNTERS;
+            });
+            await vi.advanceTimersByTimeAsync(3_000);
+            failure = undefined;
+            await vi.advanceTimersByTimeAsync(1_000);
+
+            expect(toCongestions(sockets[0])).toEqual([undefined, undefined, undefined, undefined, COUNTERS]);
+            expect(
+                runtime.state().events.filter(({ topic }) => topic === 'rallar.bb.stats_reading_failed').map(({ payload }) => payload)
+            ).toEqual([{ error: 'congestion: the page is gone' }]);
+        });
+
+        it('starts no second reading beside one still running, and keeps sending the plain stats', async () => {
+            const held = Promise.withResolvers<typeof COUNTERS>();
+            const pageReads: string[] = [];
+            const { sockets } = await startClient(() => {
+                pageReads.push('read');
+                return held.promise;
+            });
+            await vi.advanceTimersByTimeAsync(2_000);
+            expect(pageReads).toEqual(['read']);
+            expect(toCongestions(sockets[0])).toEqual([undefined, undefined]);
+
+            held.resolve(COUNTERS);
+            await vi.advanceTimersByTimeAsync(0);
+            expect(toCongestions(sockets[0])).toEqual([undefined, undefined, COUNTERS]);
+        });
+
+        it('reads the page again after a reading that never settles, and says so once', async () => {
+            const pageReads: string[] = [];
+            const { runtime, sockets } = await startClient(async () => {
+                pageReads.push('read');
+                return pageReads.length < 3 ? await new Promise<never>(() => undefined) : COUNTERS;
+            });
+            await vi.advanceTimersByTimeAsync(5_000);
+
+            expect(toCongestions(sockets[0]).at(-1)).toEqual(COUNTERS);
+            expect(toReadingErrors(runtime)).toEqual(['congestion: no answer within 1500 ms']);
+        });
+
+        it('reports a failure again to a new assignment, and once more after a reading that succeeded', async () => {
+            let failure: string | undefined = 'the page is gone';
+            const { client, runtime, sockets } = await startClient(async () => {
+                if (failure !== undefined) {
+                    throw new Error(failure);
+                }
+                return COUNTERS;
+            });
+            await vi.advanceTimersByTimeAsync(2_000);
+            expect(toReadingErrors(runtime)).toHaveLength(1);
+
+            failure = undefined;
+            await vi.advanceTimersByTimeAsync(1_000);
+            failure = 'the page is gone';
+            await vi.advanceTimersByTimeAsync(2_000);
+            expect(toReadingErrors(runtime)).toHaveLength(2);
+
+            client.connect({ url: 'ws://control.example.test', runId: 'run-2', agentId: 'agent-1', completedCommandIds: [] });
+            sockets[1].open();
+            await vi.advanceTimersByTimeAsync(2_000);
+            expect(toReadingErrors(runtime)).toHaveLength(3);
+        });
+
+        function toReadingErrors(runtime: RallarBlackBoxTestRuntime) {
+            return runtime.state().events.filter(({ topic }) => topic === 'rallar.bb.stats_reading_failed')
+                .map(({ payload }) => decodeRecord(payload).error);
+        }
+
+        it.each(['resolve', 'reject'] as const)('drops a reading that settles after the stats stopped: %s', async (settlement) => {
+            const held = Promise.withResolvers<typeof COUNTERS>();
+            const { client, runtime, sockets } = await startClient(() => held.promise);
+            await vi.advanceTimersByTimeAsync(1_000);
+            client.disconnect();
+            const events = runtime.state().events.length;
+
+            settle(held, settlement);
+            await vi.advanceTimersByTimeAsync(5_000);
+
+            expect(toStatsPayloads(sockets[0])).toHaveLength(1);
+            expect(runtime.state().events).toHaveLength(events);
+        });
+
+        it.each(['resolve', 'reject'] as const)('drops a reading that settles after a new assignment: %s', async (settlement) => {
+            const held = Promise.withResolvers<typeof COUNTERS>();
+            const { client, runtime, sockets } = await startClient(() => held.promise);
+            await vi.advanceTimersByTimeAsync(1_000);
+            client.connect({ url: 'ws://control.example.test', runId: 'run-2', agentId: 'agent-1', completedCommandIds: [] });
+
+            settle(held, settlement);
+            await vi.advanceTimersByTimeAsync(0);
+            sockets[1].open();
+
+            expect(toCongestions(sockets[1])).toEqual([undefined]);
+            expect(runtime.state().events.filter(({ topic }) => topic === 'rallar.bb.stats_reading_failed')).toEqual([]);
+        });
+
+        function settle(held: PromiseWithResolvers<typeof COUNTERS>, settlement: 'resolve' | 'reject'): void {
+            if (settlement === 'resolve') {
+                held.resolve(COUNTERS);
+            }
+            else {
+                held.reject(new Error('the page is gone'));
+            }
         }
     });
 

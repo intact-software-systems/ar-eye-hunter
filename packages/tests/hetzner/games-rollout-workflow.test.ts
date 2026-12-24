@@ -144,6 +144,7 @@ async function createGamesHost(context: TestContext): Promise<GamesHost> {
 function rollOutGames(context: TestContext, host: GamesHost, rollout: GamesRollout): Promise<string> {
     return runWorkflowSteps(context, {
         workflow: 'deploy-hetzner-games.yml',
+        job: 'deploy',
         stepNames: rollout.stepNames,
         expressions: {
             'inputs.commit': rollout.commit,
@@ -182,6 +183,7 @@ function rollOutApi(context: TestContext, host: GamesHost, rollout: ApiRollout):
     ];
     return runWorkflowSteps(context, {
         workflow: 'deploy-hetzner-controller.yml',
+        job: 'deploy',
         stepNames: rollout.stepNames,
         expressions: {
             'inputs.ref': 'main',

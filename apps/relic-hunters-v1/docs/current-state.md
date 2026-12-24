@@ -62,8 +62,8 @@ save CAS share the deletion fence; no process-local game cache or serial command
 Only the explicit administrator identity grants Keeper controls, badges and start permission.
 Room membership and cosmetic avatar motion never authorize game actions.
 
-Disconnected expedition hunters remain in game state. After the round deadline,
-an active hunter can resolve the submitted plans and skip missing ones. Reset
+Disconnected expedition hunters remain in game state. A few seconds after the round deadline,
+once a plan sent at the deadline has had time to arrive, an active hunter can resolve the submitted plans and skip missing ones. Reset
 rebuilds the roster. The runtime repairs a missed timeout-resolution snapshot and
 cancels its subscriptions/timers when the room or session changes.
 

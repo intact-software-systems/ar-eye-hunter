@@ -3,6 +3,7 @@ import type { RallarApiClientConfig } from '@shared-web/browser/api-client-confi
 import type { BrowserInboundOrderingCountersSink } from '@shared-web/browser/connection/browser-inbound-ordering-counters-sink.ts';
 import type { BrowserOutboundCongestionEpisodesSink } from '@shared-web/browser/connection/browser-outbound-congestion-episodes-sink.ts';
 import type { BrowserOwnWsConnectionGeneration } from '@shared-web/browser/connection/browser-own-ws-connection-generation.ts';
+import type { BrowserOutboundLinkEstimatesSink } from '@shared-web/browser/connection/link-estimate/browser-outbound-link-estimates-sink.ts';
 import type { RallarDiagnosticsPortsInput } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import type { RallarPeopleState } from '@shared-web/browser/people/rallar-people-contracts.ts';
 import type {
@@ -76,6 +77,8 @@ export interface RallarBrowserMiddleware {
     /** The ordering positions both carriers' runtimes stated on this connect, by status (S4ii-R6). */
     readonly orderingCounters: Pick<BrowserInboundOrderingCountersSink, 'readReport'>;
     readonly congestionEpisodes: Pick<BrowserOutboundCongestionEpisodesSink, 'readReport'>;
+    /** The connect's link estimates, measured from both carriers' settlements; no policy and no public read uses them. */
+    readonly linkEstimates: Pick<BrowserOutboundLinkEstimatesSink, 'readReport'>;
     /** What the connect's publication stage holds at once (D477), read once when the connect began. */
     readonly publicationStageLimits: ALPublicationStageLimits;
     /** The sender reserves ordered sends against the same session ledger as the carriers. */

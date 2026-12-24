@@ -23,6 +23,7 @@ import {
     createBrowserSessionVolatileBound,
     type BrowserSessionVolatileBound
 } from '@shared-web/browser/connection/create-browser-session-volatile-bound.ts';
+import { BrowserOutboundLinkEstimatesSink } from '@shared-web/browser/connection/link-estimate/browser-outbound-link-estimates-sink.ts';
 import type { RallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import type { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import { createBrowserQueueBoxEngine } from '@shared-web/browser/queuebox/create-browser-queue-box-engine.ts';
@@ -210,6 +211,8 @@ export interface InitialiseBrowserTransportInput {
     readonly readServerExpiryEpochMs: rtcEngine.InitialiseRtcConnectionServiceInput['readServerExpiryEpochMs'];
     readonly rttCreationNowEpochMs: () => number;
     readonly workNowEpochMs: () => number;
+    /** The page's monotonic clock, which the connect's link estimates time receipts on. */
+    readonly nowMonotonicMs: () => number;
     readonly connectionId: RtcSignalingDiagnostics.Readout<string>;
     readonly creation: BrowserMiddlewareCreation;
     readonly session: AuthSession;
@@ -229,6 +232,11 @@ export interface InitialiseBrowserTransportInput {
     /** Built once per connect over the session's port; both carriers' runtimes report through it. */
     readonly inboundOrderingCounters: BrowserInboundOrderingCountersSink;
     readonly congestionEpisodes: BrowserOutboundCongestionEpisodesSink;
+    /**
+     * Built once per connect in front of `congestionEpisodes`: both carriers' runtimes state their diagnostics and
+     * settlements to its ports, which hand each on to the episodes' and so to the connect's own sinks.
+     */
+    readonly linkEstimates: BrowserOutboundLinkEstimatesSink;
     readonly publicationStageLimits: ALPublicationStageLimits;
     readonly wsTopicPolicy: RallarServerWsTopicPolicy;
     /** Built once per connect, under its claim; the WS client and the RTC overlay each take their own. */
@@ -250,6 +258,7 @@ export type BrowserTransportDependencies = Pick<
     | 'nowEpochMs'
     | 'readServerExpiryEpochMs'
     | 'workNowEpochMs'
+    | 'nowMonotonicMs'
     | 'rttCreationNowEpochMs'
     | 'wsTopicPolicy'
 >;
@@ -364,6 +373,7 @@ export async function initialiseMiddleware(
             readServerExpiryEpochMs: () => serverClock.readWindow().right?.latestEpochMs,
             rttCreationNowEpochMs: () => readBrowserServerCreationEpochMs(serverClock),
             workNowEpochMs: () => serverClock.readWorkEpochMs(),
+            nowMonotonicMs: () => globalThis.performance.now(),
             publicationCrypto,
             publicationVerifier: options.publicationVerifier,
             wsTopicPolicy: apiConfig.wsTopicPolicy
@@ -443,6 +453,10 @@ export function createBrowserTransportInput(
         qosProvider: options.qosProvider,
         nowMs: dependencies.nowEpochMs
     });
+    const congestionEpisodes = new BrowserOutboundCongestionEpisodesSink({
+        diagnostics: options.diagnosticsPorts.outboundDiagnostics,
+        settlements: options.deliverySettlements
+    });
     return {
         connectionId: readBrowserConnectionIdentity(),
         session,
@@ -465,9 +479,11 @@ export function createBrowserTransportInput(
         }),
         orderedTrackRate: new ALOrderedTrackRate(options.readOrderedTrackRateLimits()),
         inboundOrderingCounters: new BrowserInboundOrderingCountersSink(options.diagnosticsPorts.inboundDiagnostics),
-        congestionEpisodes: new BrowserOutboundCongestionEpisodesSink({
-            diagnostics: options.diagnosticsPorts.outboundDiagnostics,
-            settlements: options.deliverySettlements
+        congestionEpisodes,
+        linkEstimates: new BrowserOutboundLinkEstimatesSink({
+            diagnostics: congestionEpisodes.diagnostics,
+            settlements: congestionEpisodes.settlements,
+            nowMonotonicMs: dependencies.nowMonotonicMs
         }),
         publicationStageLimits: options.readPublicationStageLimits(),
         checkpointStores: resolveBrowserALCheckpointStores(clientData.sessionId, options.durableWorkOwnership),
@@ -534,6 +550,7 @@ export function toBrowserMiddleware(
         | 'volatileBudget'
         | 'orderingCounters'
         | 'congestionEpisodes'
+        | 'linkEstimates'
         | 'publicationStageLimits'
         | 'orderedTrackRate'
         | 'wsTopicPolicy'
@@ -546,10 +563,11 @@ export function toBrowserMiddleware(
         volatileBudget: input.volatileBound.budget,
         orderingCounters: input.inboundOrderingCounters,
         congestionEpisodes: input.congestionEpisodes,
+        linkEstimates: input.linkEstimates,
         publicationStageLimits: input.publicationStageLimits,
         orderedTrackRate: input.orderedTrackRate,
         wsTopicPolicy: input.wsTopicPolicy,
-        outboundDiagnostics: input.congestionEpisodes.diagnostics,
+        outboundDiagnostics: input.linkEstimates.diagnostics,
         groupStateDiagnostics: input.options.diagnosticsPorts.groupStateDiagnostics
     };
 }
@@ -575,8 +593,8 @@ export function toBrowserWebSocketQueueBoxInput(
         connectTimeoutMs: input.options.timeoutMs ??
             DEFAULT_WS_QUEUE_BOX_CLIENT_RECONNECT_OPTIONS.connectTimeoutMsecs,
         newConnectionRequestId: input.creation.newConnectionRequestId,
-        outboundDiagnostics: input.congestionEpisodes.diagnostics,
-        outboundSettlements: input.congestionEpisodes.settlements.ws,
+        outboundDiagnostics: input.linkEstimates.diagnostics,
+        outboundSettlements: input.linkEstimates.settlements.ws,
         inboundDiagnostics: input.inboundOrderingCounters.sink,
         onResyncRequired: input.options.onResyncRequired,
         onOrderingSkip: input.options.onOrderingSkip,
@@ -600,8 +618,8 @@ export function toRtcOverlayMulticastManagerInput(
         // Every browser composition registers the delivery lifecycle, whose `resumed-fallback-sends` participant
         // watches the connect's resumed sends and so lets the durable and checkpoint lanes claim (P4).
         holdsResumedFallbacks: true,
-        outboundDiagnostics: input.congestionEpisodes.diagnostics,
-        outboundSettlements: input.congestionEpisodes.settlements.rtc,
+        outboundDiagnostics: input.linkEstimates.diagnostics,
+        outboundSettlements: input.linkEstimates.settlements.rtc,
         faultPort: input.options.diagnosticsPorts.transportFaultPort,
         // The advertised policy alone makes a topic granted, whether or not the frame names a room.
         grantedTopics: {

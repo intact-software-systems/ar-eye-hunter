@@ -206,6 +206,8 @@ interface CreateClusterInstanceInput {
      * does when absent. One that does not holds a row itself for a session whose upgrade committed here.
      */
     readonly joinsCluster?: boolean;
+    /** Where the instance's end is registered: a concurrent case passes its own context's. The running case's when absent. */
+    readonly onTestFinished?: typeof onTestFinished;
 }
 
 /** A clock the test advances by hand; the test's end restores the real one. */
@@ -369,7 +371,7 @@ export async function createClusterInstance(input: CreateClusterInstanceInput): 
             );
         }
     });
-    onTestFinished(async () => {
+    (input.onTestFinished ?? onTestFinished)(async () => {
         const cleanup = await Promise.allSettled([service.dispose(), engine.stop()]);
         const failure = cleanup.find((outcome) => outcome.status === 'rejected');
         if (failure?.status === 'rejected') {

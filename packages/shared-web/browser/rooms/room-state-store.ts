@@ -41,6 +41,8 @@ export interface RallarRoomStateStorePort {
         options?: RallarOnChangeOptions
     ): RallarUnsubscribe;
     onCacheChange(listener: StateCacheChangeListener): RallarUnsubscribe;
+    /** Tells when the page left a room it entered, which need not change a snapshot. */
+    onRoomLeft(listener: () => void): RallarUnsubscribe;
     resolveCurrentRoomRef(): GroupRef | undefined;
     /** Whether the page is present in the room or on its way back to it, selected or not (D1200). */
     isInRoom(room: string | GroupRef): boolean;
@@ -157,6 +159,10 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         return this.input.stateCache.onCacheChange(listener);
     }
 
+    onRoomLeft(listener: () => void): RallarUnsubscribe {
+        return this.entered.onLeave(listener);
+    }
+
     wasGroupSnapshotObserved(room: string | GroupRef | undefined): boolean {
         const roomRef = typeof room === 'string' ? this.resolveGroupRefFromRoomId(room) : room;
         if (!roomRef) {
@@ -188,10 +194,9 @@ export class RoomStateStore implements RallarRoomStateStorePort {
     }
 
     isInRoom(room: string | GroupRef): boolean {
-        const session = this.input.readSession();
         const snapshot = this.findGroupSnapshot(room);
-        return session !== undefined && snapshot !== undefined &&
-            this.absences.isInRoom(snapshot, session, this.entered.find(snapshot.group));
+        const roomRef = snapshot?.group ?? this.resolveRoomRef(room);
+        return this.absences.isInRoom(snapshot, this.input.readSession(), this.entered.find(roomRef));
     }
 
     readGroupSnapshots(): GroupSnapshot[] {

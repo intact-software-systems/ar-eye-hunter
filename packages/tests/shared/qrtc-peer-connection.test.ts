@@ -741,18 +741,55 @@ describe('QRtcPeerConnection', () => {
             .toEqual(['first-offer', 'renegotiation-offer']);
     });
 
-    it('applies a higher generation and refuses the generations below it', async () => {
+    it('answers a higher generation on a fresh native connection and refuses the generations below it', async () => {
         const { peer, native, sentSignals } = createPeerFixture(true);
         await peer.receiveSignal(createRemoteOffer('older-offer', 10, 'older-offer-sdp'));
         await peer.receiveSignal(createRemoteOffer('newer-offer', 20, 'newer-offer-sdp'));
         await peer.receiveSignal(createRemoteOffer('between-offer', 15, 'between-offer-sdp'));
 
-        expect(native.receivedDescriptions).toEqual([
-            { type: 'offer', sdp: 'older-offer-sdp' },
-            { type: 'offer', sdp: 'newer-offer-sdp' }
-        ]);
+        expect(native.receivedDescriptions).toEqual([{ type: 'offer', sdp: 'older-offer-sdp' }]);
+        expect(native.connectionState).toBe('closed');
+        expect(readNativeConnection(peer).receivedDescriptions).toEqual([{ type: 'offer', sdp: 'newer-offer-sdp' }]);
         expect(sentSignals.map((signal) => 'offerId' in signal ? signal.offerId : undefined))
             .toEqual(['older-offer', 'newer-offer']);
+    });
+
+    it('restarts a fresh native connection that fails while the restart of the one it replaced was waiting', async () => {
+        vi.useFakeTimers();
+        const restartIce = vi.spyOn(SimulatedNativeRtcPeerConnection.prototype, 'restartIce');
+        const { peer, native } = createPeerFixture(true);
+        const fail = (failing: SimulatedNativeRtcPeerConnection) => {
+            failing.connectionState = 'failed';
+            failing.onconnectionstatechange?.call(failing, new Event('connectionstatechange'));
+        };
+        await peer.receiveSignal(createRemoteOffer('older-offer', 10, 'older-offer-sdp'));
+        fail(native);
+        await peer.receiveSignal(createRemoteOffer('newer-offer', 20, 'newer-offer-sdp'));
+        const fresh = readNativeConnection(peer);
+        fail(fresh);
+        await vi.advanceTimersByTimeAsync(20_000);
+
+        expect(restartIce.mock.contexts).toEqual([fresh]);
+    });
+
+    it('keeps its native connection for an ICE restart of the same remote connection', async () => {
+        const { peer, native } = createPeerFixture(true);
+        await peer.receiveSignal(createRemoteOffer('first-offer', 20, 'first-offer-sdp'));
+        await peer.receiveSignal(createRemoteOffer('ice-restart-offer', 20, 'ice-restart-offer-sdp'));
+
+        expect(readNativeConnection(peer)).toBe(native);
+        expect(native.receivedDescriptions.map(({ sdp }) => sdp)).toEqual(['first-offer-sdp', 'ice-restart-offer-sdp']);
+    });
+
+    it('keeps a native connection that carries a data channel of this page when a newer remote connection offers', async () => {
+        const { peer, native } = createPeerFixture(true);
+        peer.createDataChannel('own-channel');
+        await peer.receiveSignal(createRemoteOffer('older-offer', 10, 'older-offer-sdp'));
+        await peer.receiveSignal(createRemoteOffer('newer-offer', 20, 'newer-offer-sdp'));
+
+        expect(readNativeConnection(peer)).toBe(native);
+        expect(native.connectionState).not.toBe('closed');
+        expect(native.receivedDescriptions.map(({ sdp }) => sdp)).toEqual(['older-offer-sdp', 'newer-offer-sdp']);
     });
 
     it('keeps the applied generation across a native reset but not into another connection', async () => {
@@ -786,7 +823,9 @@ describe('QRtcPeerConnection', () => {
         expect(peer.readDiagnostics().pendingIceCandidateQueueLength).toBe(1);
 
         await peer.receiveSignal(createRemoteOffer('third-offer', 30, 'third-offer-sdp'));
-        expect(applications).toEqual([{ candidate: 'third-candidate', remoteSdp: 'third-offer-sdp' }]);
+        expect(applications).toEqual([]);
+        expect(readNativeConnection(peer).receivedDescriptions).toEqual([{ type: 'offer', sdp: 'third-offer-sdp' }]);
+        expect(readNativeConnection(peer).receivedCandidates).toEqual([{ candidate: 'third-candidate' }]);
         expect(peer.readDiagnostics().pendingIceCandidateQueueLength).toBe(0);
     });
 
@@ -830,7 +869,7 @@ describe('QRtcPeerConnection', () => {
         ]);
     });
 
-    it('holds a newer candidate through a polite rollback and applies it to the offer that rolled back its own', async () => {
+    it('holds a newer candidate while its own offer is open and applies it to the newer connection offer that ends it', async () => {
         const { peer, native } = createPeerFixture(true);
         const applications = recordCandidateApplications(native);
         await peer.receiveSignal(createRemoteOffer('first-offer', 20, 'first-offer-sdp'));
@@ -840,8 +879,10 @@ describe('QRtcPeerConnection', () => {
         expect(applications).toEqual([]);
 
         await peer.receiveSignal(createRemoteOffer('replacement-offer', 30, 'replacement-offer-sdp'));
-        expect(peer.readDiagnostics().politeOfferRollbackCount).toBe(1);
-        expect(applications).toEqual([{ candidate: 'replacement-candidate', remoteSdp: 'replacement-offer-sdp' }]);
+        expect(applications).toEqual([]);
+        expect(native.connectionState).toBe('closed');
+        expect(readNativeConnection(peer).receivedDescriptions).toEqual([{ type: 'offer', sdp: 'replacement-offer-sdp' }]);
+        expect(readNativeConnection(peer).receivedCandidates).toEqual([{ candidate: 'replacement-candidate' }]);
     });
 
     it('judges the answering connection candidates by the generation its answer carried', async () => {
@@ -859,10 +900,8 @@ describe('QRtcPeerConnection', () => {
             .toEqual([expect.objectContaining({ connectionGeneration: 40, appliedRemoteGeneration: 50 })]);
 
         await peer.receiveSignal(createRemoteOffer('replacement-offer', 60, 'replacement-offer-sdp'));
-        expect(applications).toEqual([
-            { candidate: 'answering-candidate', remoteSdp: 'answer-sdp' },
-            { candidate: 'replacement-candidate', remoteSdp: 'replacement-offer-sdp' }
-        ]);
+        expect(applications).toEqual([{ candidate: 'answering-candidate', remoteSdp: 'answer-sdp' }]);
+        expect(readNativeConnection(peer).receivedCandidates).toEqual([{ candidate: 'replacement-candidate' }]);
         expect(sentSignals.map((signal) => [signal.signalType, signal.connectionGeneration])).toEqual([
             ['Offer', 7],
             ['Answer', 7]
@@ -1568,6 +1607,15 @@ interface CandidateApplication {
     readonly candidate: string | undefined;
     /** The SDP of the remote description the native connection held when the candidate was added. */
     readonly remoteSdp: string | undefined;
+}
+
+/** The native connection the peer uses now; an offer of a newer remote connection replaces the one before. */
+function readNativeConnection(peer: QRtcPeerConnection): SimulatedNativeRtcPeerConnection {
+    const native = peer.status.pc;
+    if (!(native instanceof SimulatedNativeRtcPeerConnection)) {
+        throw new Error('Expected a simulated native connection');
+    }
+    return native;
 }
 
 function recordCandidateApplications(native: SimulatedNativeRtcPeerConnection): readonly CandidateApplication[] {

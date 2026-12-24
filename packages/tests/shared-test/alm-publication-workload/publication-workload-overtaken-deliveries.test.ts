@@ -56,13 +56,19 @@ function toRefusal(agentId: string, afterSendMs: number): LoggedAdmission {
         carrier: 'rtc',
         atEpochMs: SENT_AT + afterSendMs,
         outcome: 'rejected',
-        supersededByMsgId: 'next frame'
+        supersededByMsgId: 'next frame',
+        awaitedRoomVersion: false
     };
 }
 
 /** A row of the page's admission of the frame that is no refusal of it. */
 function toAdmission(agentId: string, outcome: string, carrier = 'rtc'): LoggedAdmission {
-    return { agentId, msgId: 'frame', carrier, atEpochMs: SENT_AT + 1_000, outcome, supersededByMsgId: undefined };
+    return { agentId, msgId: 'frame', carrier, atEpochMs: SENT_AT + 1_000, outcome, supersededByMsgId: undefined, awaitedRoomVersion: false };
+}
+
+/** The page held the frame back until it knows the room's version, and takes a copy again later. */
+function toWait(agentId: string, afterSendMs: number): LoggedAdmission {
+    return { ...toAdmission(agentId, 'rejected'), atEpochMs: SENT_AT + afterSendMs, awaitedRoomVersion: true };
 }
 
 /** `b` refuses the frame 900 ms after its send, and `c` below it gets no copy. */
@@ -152,6 +158,19 @@ describe('publication workload overtaken deliveries', () => {
             expect(overtaken({ admissions: [at(earlier, 900), toRefusal('b', 900)] })).toEqual({});
             // A page's rows stand in its own order: its clock can have been stepped back between two of them.
             expect(overtaken({ admissions: [at(earlier, 1_100), toRefusal('b', 900)] })).toEqual({});
+        });
+
+        it('explains the loss where the page only waited for the room\'s version before a newer frame came', () => {
+            expect(overtaken({ admissions: [toWait('b', 512), toRefusal('b', 860)] })).toEqual({ b: 'b', c: 'b' });
+            expect(overtaken({ admissions: [toWait('b', 512), toWait('b', 612), toRefusal('b', 860)] })).toEqual({ b: 'b', c: 'b' });
+        });
+
+        it('explains nothing where the wait is not all that came before the skip, or no skip followed it', () => {
+            expect(overtaken({ admissions: [toWait('b', 512)] })).toEqual({});
+            expect(overtaken({ admissions: [toWait('b', 512), at(toAdmission('b', 'rejected'), 700), toRefusal('b', 860)] })).toEqual({});
+            const forOlder = { ...toRefusal('b', 860), supersededByMsgId: 'previous frame' };
+            expect(overtaken({ admissions: [toWait('b', 512), forOlder] })).toEqual({});
+            expect(overtaken({ admissions: [toWait('b', 512), toRefusal('b', 860), toAdmission('b', 'committed')] })).toEqual({});
         });
 
         it('explains the loss where every copy was refused for a newer frame, and where only a later one was not', () => {

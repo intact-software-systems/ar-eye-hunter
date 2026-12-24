@@ -44,6 +44,7 @@ import type {
     ALInboundRuntimeDiagnosticsSink
 } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
+import { toALOutboundEffectId } from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
 import { AL_VOLATILE_SESSION_LIMITS } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import { AppTopics, type AuthSession } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
@@ -92,6 +93,7 @@ const TRANSPORT_DEPENDENCIES: BrowserTransportDependencies = {
     nowEpochMs: Date.now,
     readServerExpiryEpochMs: Date.now,
     workNowEpochMs: Date.now,
+    nowMonotonicMs: () => 0,
     publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
     wsTopicPolicy: NO_DECLARATIONS
@@ -741,6 +743,92 @@ describe('the congestion episodes a connect measures across its diagnostics and 
             openEpisodes: 0,
             unrecordedSamples: 0,
             durationMs: { count: 1, sum: 75 }
+        });
+    });
+});
+
+describe('the link estimates a connect measures in front of its congestion episodes', () => {
+    it('times a receipt on the connect\'s monotonic clock and hands every event on to the episodes and the session', () => {
+        configureBrowserALRuntimeStores(SESSION.sessionId, { scope: defaultStateScope(), diagnosticsPorts: OPTIONS.diagnosticsPorts });
+        const qboxEngine = new InboxOutboxEngine();
+        onTestFinished(() => qboxEngine.stop());
+        const forwarded: string[] = [];
+        let monotonicMs = 0;
+        const input = createBrowserTransportInput(
+            SESSION,
+            {
+                ...OPTIONS,
+                diagnosticsPorts: toRallarDiagnosticsPorts({
+                    outboundDiagnostics: (event) => forwarded.push(`diagnostic ${event.kind}`)
+                }),
+                deliverySettlements: {
+                    ws: (settlement) => forwarded.push(`ws ${settlement.kind}`),
+                    rtc: (settlement) => forwarded.push(`rtc ${settlement.kind}`)
+                }
+            },
+            { ...TRANSPORT_DEPENDENCIES, nowMonotonicMs: () => monotonicMs }
+        );
+        const ws = toBrowserWebSocketQueueBoxInput(input, {
+            qboxEngine,
+            socket: new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort()),
+            ownWsConnectionGeneration: { readKnown: () => undefined },
+            serverPeerId: 'server'
+        });
+        const middleware = toBrowserMiddleware(input, createDefaultApiMiddlewareTestDouble().middleware);
+        const stamp = { msgId: 'm1', traceId: 'trace-1', carrier: 'ws' as const, lane: 'volatile' as const };
+        const attemptId = toALOutboundEffectId(['send', 'm1', 'immediate', 'initial', 0, 'fingerprint']);
+
+        ws.outboundSettlements?.({ kind: 'attempt-started', ...stamp, atMs: 5_000, attemptId });
+        middleware.outboundDiagnostics({
+            kind: 'congestion',
+            carrier: 'ws',
+            cause: 'backpressured',
+            action: 'defer',
+            priority: 5,
+            msgId: 'm1',
+            atMs: 5_000,
+            traceId: 'trace-1',
+            corrId: 'corr-1'
+        });
+        monotonicMs = 100;
+        ws.outboundSettlements?.({
+            kind: 'attempt-settled',
+            ...stamp,
+            atMs: 5_040,
+            attemptId,
+            outcome: 'sent',
+            submissionAttempted: true,
+            detail: undefined,
+            willRetry: false
+        });
+        monotonicMs = 180;
+        ws.outboundSettlements?.({
+            kind: 'acknowledgement',
+            ...stamp,
+            // The server-clock stamp stepped back across a renewal; the estimate reads the monotonic clock alone.
+            atMs: 4_900,
+            mode: 'receiver',
+            confirmedHopPeerIds: [],
+            unconfirmedHopPeerIds: [],
+            expectedRecipientPeerIds: ['peer-a'],
+            confirmedRecipientPeerIds: ['peer-a'],
+            unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
+            outsideAudienceRecipientPeerIds: [],
+            complete: true
+        });
+        monotonicMs = 200;
+
+        expect(forwarded).toEqual(['ws attempt-started', 'diagnostic congestion', 'ws attempt-settled', 'ws acknowledgement']);
+        expect(middleware.congestionEpisodes.readReport()).toMatchObject({ openEpisodes: 0, durationMs: { count: 1, sum: 40 } });
+        expect(middleware.linkEstimates.readReport()).toMatchObject({
+            ws: {
+                receiptLatency: { receiver: { meanMs: 80, sampleCount: 1, lastSampleAgeMs: 20 }, hop: undefined },
+                backpressure: { firstSends: 1, deferredFirstSends: 1 }
+            },
+            rtc: { receiptLatency: [] },
+            openMessages: 0,
+            unrecordedSamples: 0
         });
     });
 });

@@ -26,16 +26,18 @@ describe('the WS server releases a browser origin\'s held WS-leg copy whose carr
     // Receipted sends. The server confirms 4, which names 3; 3 is lost until it ends. 5 then names 2: the origin awaits
     // neither 3 nor 4. Before this release the server delivered 5 and let the stored 4 go.
     it('delivers a stored copy whose WS send ended before the copy released past it, and keeps the track', async () => {
-        const link = await createLossyLink({ 'chat-2': 2, 'chat-3': Number.POSITIVE_INFINITY }, []);
+        const link = await createLossyLink({ 'chat-2': Number.POSITIVE_INFINITY, 'chat-3': Number.POSITIVE_INFINITY }, []);
         await link.send(1, { ack: 'receiver' });
-        await link.run(600);
+        await link.runUntilConfirmed('chat-1');
         await link.send(2, { ack: 'receiver' });
-        await link.run(600);
-        await link.send(3, { ack: 'receiver', ttlMs: 900 });
-        await link.run(600);
-        await link.send(4, { ack: 'receiver' });
-        await link.run(600);
+        await link.withStoppedClock(async () => {
+            await link.send(3, { ack: 'receiver', ttlMs: 900 });
+            await link.send(4, { ack: 'receiver' });
+        });
+        await link.run(1_200);
+        await link.runUntilConfirmed('chat-4');
         await link.send(5, { ack: 'receiver' });
+        link.heal('chat-2');
 
         expect(link.carrierPriorSeqs()).toMatchObject({ 'chat-4': 3, 'chat-5': 2 });
         await expect.poll(link.receivedByPeer, { timeout: 8_000, interval: 50 })
@@ -51,13 +53,15 @@ describe('the WS server releases a browser origin\'s held WS-leg copy whose carr
     it('delivers a stored copy whose WS send ended before an arriving copy that passes it, and keeps the track', async () => {
         const link = await createLossyLink({ 'chat-3': Number.POSITIVE_INFINITY }, []);
         await link.send(1, { ack: 'receiver' });
-        await link.run(600);
+        await link.runUntilConfirmed('chat-1');
         await link.send(2, { ack: 'receiver' });
-        await link.run(600);
-        await link.send(3, { ack: 'receiver', ttlMs: 900 });
-        await link.run(600);
-        await link.send(4, { ack: 'receiver' });
-        await link.run(600);
+        await link.runUntilConfirmed('chat-2');
+        await link.withStoppedClock(async () => {
+            await link.send(3, { ack: 'receiver', ttlMs: 900 });
+            await link.send(4, { ack: 'receiver' });
+        });
+        await link.run(1_200);
+        await link.runUntilConfirmed('chat-4');
         await link.send(5, { ack: 'receiver' });
 
         expect(link.carrierPriorSeqs()).toMatchObject({ 'chat-4': 3, 'chat-5': 0 });
@@ -79,9 +83,12 @@ describe('the WS server releases a browser origin\'s held WS-leg copy whose carr
         await link.send(1);
         await link.send(2);
         await link.send(3, { supersedenceKey: 'K' });
-        await link.send(4, { ttlMs: 300 });
-        await link.send(5, { ack: 'receiver' });
+        await link.withStoppedClock(async () => {
+            await link.send(4, { ttlMs: 300 });
+            await link.send(5, { ack: 'receiver' });
+        });
         await link.run(700);
+        await link.runUntilConfirmed('chat-5');
         await link.send(6);
         await link.send(7, { supersedenceKey: 'K' });
         await link.run(300);
@@ -102,14 +109,17 @@ describe('the WS server releases a browser origin\'s held WS-leg copy whose carr
         const link = await createLossyLink({ 'chat-2': Number.POSITIVE_INFINITY, 'chat-4': Number.POSITIVE_INFINITY }, ['chat-3']);
         const receipted = { ack: 'receiver' } as const;
         await link.send(1, receipted);
-        await link.run(400);
+        await link.runUntilConfirmed('chat-1');
         await link.send(2, receipted);
         await link.send(3, { ...receipted, supersedenceKey: 'K' });
-        await link.send(4, { ...receipted, ttlMs: 300 });
-        await link.send(5, receipted);
+        await link.withStoppedClock(async () => {
+            await link.send(4, { ...receipted, ttlMs: 300 });
+            await link.send(5, receipted);
+        });
         await link.run(700);
+        await link.runUntilConfirmed('chat-5');
         await link.send(6, receipted);
-        await link.run(400);
+        await link.runUntilConfirmed('chat-6');
         await link.send(7, { ...receipted, supersedenceKey: 'K' });
         await link.run(400);
         link.heal('chat-2');
@@ -143,21 +153,24 @@ describe.concurrent('the WS server delivers two stored copies that name one ende
     ])(
         'delivers both and keeps the track at a copy\'s $form, on the ordering key $orderingKey',
         { timeout: 30_000 },
-        async ({ form, orderingKey }, { expect }) => {
+        async ({ form, orderingKey }, { expect, onTestFinished }) => {
             const losses = { ...(form === 'release' ? { 'chat-2': Number.POSITIVE_INFINITY } : {}), 'chat-3': Number.POSITIVE_INFINITY };
-            const link = await createLossyLink(losses, [], orderingKey);
+            const link = await createLossyLink(losses, [], { orderingKey, onTestFinished });
             const receipted = { ack: 'receiver' } as const;
             await link.send(1, receipted);
-            await link.run(600);
+            await link.runUntilConfirmed('chat-1');
             await link.send(2, receipted);
             if (form === 'arrival') {
-                await link.run(600);
+                await link.runUntilConfirmed('chat-2');
             }
-            await link.send(3, { ...receipted, ttlMs: 1_500 });
-            await link.send(4, receipted);
-            await link.run(400);
-            await link.send(5, receipted);
-            await link.run(1_500);
+            await link.withStoppedClock(async () => {
+                await link.send(3, { ...receipted, ttlMs: 1_500 });
+                await link.send(4, receipted);
+                await link.runUntilConfirmed('chat-4');
+                await link.send(5, receipted);
+            });
+            await link.run(1_900);
+            await link.runUntilConfirmed('chat-5');
             await link.send(6, receipted);
             await link.run(400);
             link.heal('chat-2');
@@ -177,25 +190,46 @@ describe.concurrent('the WS server delivers two stored copies that name one ende
 // names chat-5, and chat-7, sent once the server confirmed chat-4 and chat-6, names chat-2. chat-2 reaches the server
 // a few milliseconds before chat-4 expires, so chat-4 is released and expires before its row runs; at 15 ms or more it
 // is delivered first. Either way chat-6 and every later copy are delivered. Several leads run at once: the window between
-// the release's commit and chat-4's dispatch depends on the server's load.
+// the release's commit and chat-4's dispatch depends on the server's load. They start apart, so that no case's busy wait
+// delays the arrival another case times.
 describe.concurrent('the WS server delivers the copies released after one that expires before its dispatch', () => {
-    it.for([4, 6, 8, 10, 15, 20])('delivers them when chat-2 arrives %i ms before chat-4 expires', { timeout: 30_000 }, async (leadMs, { expect }) => {
-        const link = await createLossyLink({
-            'chat-2': Number.POSITIVE_INFINITY,
-            'chat-3': Number.POSITIVE_INFINITY,
-            'chat-5': Number.POSITIVE_INFINITY
-        }, []);
+    it.for([
+        { leadMs: 4, startsAfterMs: 0 },
+        { leadMs: 6, startsAfterMs: 200 },
+        { leadMs: 8, startsAfterMs: 400 },
+        { leadMs: 10, startsAfterMs: 600 },
+        { leadMs: 15, startsAfterMs: 800 },
+        { leadMs: 20, startsAfterMs: 1_000 }
+    ])('delivers them when chat-2 arrives $leadMs ms before chat-4 expires', { timeout: 30_000 }, async (
+        { leadMs, startsAfterMs },
+        { expect, onTestFinished }
+    ) => {
+        const link = await createLossyLink(
+            {
+                'chat-2': Number.POSITIVE_INFINITY,
+                'chat-3': Number.POSITIVE_INFINITY,
+                'chat-5': Number.POSITIVE_INFINITY
+            },
+            [],
+            { onTestFinished }
+        );
         const receipted = { ack: 'receiver' } as const;
+        await link.run(startsAfterMs);
         await link.send(1, receipted);
-        await link.run(400);
+        await link.runUntilConfirmed('chat-1');
         await link.send(2, receipted);
-        await link.send(3, { ...receipted, ttlMs: 300 });
-        await link.send(4, { ...receipted, ttlMs: 3_000 });
+        await link.withStoppedClock(async () => {
+            await link.send(3, { ...receipted, ttlMs: 300 });
+            await link.send(4, { ...receipted, ttlMs: 3_000 });
+        });
         await link.run(500);
-        await link.send(5, { ...receipted, ttlMs: 300 });
-        await link.run(100);
-        await link.send(6, receipted);
+        await link.withStoppedClock(async () => {
+            await link.send(5, { ...receipted, ttlMs: 300 });
+            await link.send(6, receipted);
+        });
         await link.run(500);
+        await link.runUntilConfirmed('chat-4');
+        await link.runUntilConfirmed('chat-6');
         await link.send(7, receipted);
         await link.run(300);
         const arriveAtMs = link.expiresAtMs('chat-4') - leadMs;
@@ -230,8 +264,10 @@ describe('the WS server holding a browser origin\'s track at its start, when the
 
     it('keeps admitting the track and delivers the later copies in order once the bounded hold ends', async () => {
         const link = await createLossyLink({ 'chat-1': Number.POSITIVE_INFINITY }, []);
-        await link.send(1, { ttlMs: 2_000 });
-        await link.send(2, { ttlMs: 2_000 });
+        await link.withStoppedClock(async () => {
+            await link.send(1, { ttlMs: 2_000 });
+            await link.send(2, { ttlMs: 2_000 });
+        });
         await link.run(2_500);
         await link.send(3);
         await link.send(4);
@@ -244,11 +280,14 @@ describe('the WS server holding a browser origin\'s track at its start, when the
     it('delivers the origin\'s next copy after the held copy it follows, a sequence between, once the hold ends', async () => {
         const lost = Number.POSITIVE_INFINITY;
         const link = await createLossyLink({ 'chat-1': lost, 'chat-2': lost, 'chat-4': lost }, []);
-        await link.send(1, { ttlMs: 2_000 });
-        await link.send(2, { ttlMs: 2_000 });
-        await link.send(3, { ack: 'receiver' });
-        await link.send(4, { ttlMs: 2_000 });
+        await link.withStoppedClock(async () => {
+            await link.send(1, { ttlMs: 2_000 });
+            await link.send(2, { ttlMs: 2_000 });
+            await link.send(3, { ack: 'receiver' });
+            await link.send(4, { ttlMs: 2_000 });
+        });
         await link.run(2_500);
+        await link.runUntilConfirmed('chat-3');
         await link.send(5);
 
         expect(link.carrierPriorSeqs()).toMatchObject({ 'chat-3': 2, 'chat-5': 0 });
