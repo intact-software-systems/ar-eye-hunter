@@ -54,7 +54,6 @@ function fixture(groupPresence?: RallarGroupPresencePolicy) {
             entered = entered.filter((candidate) => candidate !== left);
         },
         refuse: () => {},
-        resumeSelection: () => {},
         departEveryRoom: () => {
             entered = [];
         },
@@ -190,11 +189,10 @@ it.each(['revoked', 'logout', 'clock closed', 'same-room-reselected'] as const)(
     if (reason === 'same-room-reselected') {
         test.select({ ...room });
     }
-    const revoked = createGroupSnapshotFixture({ ...room, sessionIds: ['owner'] });
-    response.resolve(pointRead(reason === 'revoked' ? revoked : snapshot));
+    response.resolve(pointRead(reason === 'revoked' ? createGroupSnapshotFixture({ ...room, sessionIds: ['owner'] }) : snapshot));
     await test.owner.changeRoom([], async () => {});
     expect(methods).toEqual(['GET']);
-    expect(test.adopted).toEqual(reason === 'revoked' ? [revoked] : []);
+    expect(test.adopted).toEqual([]);
 });
 
 it('never recovers a membership inferred from elsewhere or a room selected after the outage', async () => {

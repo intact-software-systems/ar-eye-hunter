@@ -4374,9 +4374,10 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 - Form in the browser: on that notice the page reads the room it names again, if it entered that room. It reads every
   room it entered again only when notices may have been lost, which the server says with `view.resync`. A room that is
   gone, not active, or no longer lists the player as an active member is left, and `rooms.onPresenceRestore` reports
-  `ended`. When the server answered with the room's snapshot, the page keeps that snapshot, so an archived room leaves
-  the room list at once and not at the next full read of the rooms. A refused read brings no snapshot and leaves
-  the list as it is. The check writes nothing on the server, so leaving, switching or joining again does not wait
+  `ended`. When the server answered with the room's snapshot, the page puts it in its cache, unless the cache holds a
+  later one, so an archived room leaves the room list at once and not at the next full read of the rooms. The page still
+  takes the state of the rooms it is in, also when the ended room is in another workspace. A refused read brings no
+  snapshot and leaves the list as it is. The check writes nothing on the server, so leaving, switching or joining again does not wait
   for it. `rooms.watchAccess` reports a room that is not active as `denied`, `unavailable`, though members may still read
   an archived room.
 - Decided by the coordinating session under delegation, not by the maintainer:
@@ -4403,7 +4404,8 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   `packages/shared-web/browser`; `rallar-system/group-state/mutation/room-access-notices.test.ts`,
   `rallar-system/group-state/retention/group-retention-view-publication.test.ts` and
   `rallar-system/room-events/event-room-access-effects.test.ts` in `packages/tests/shared-server`;
-  `entry/entered-rooms-restore.test.ts`, `entry/entered-room-recovery.test.ts` and `room-access-archived.test.ts` in
+  `entry/entered-rooms-restore.test.ts`, `entry/entered-room-recovery.test.ts`,
+  `entry/ended-room-state-scope.test.ts` and `room-access-archived.test.ts` in
   `packages/tests/shared-web/rooms`;
   `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-business-status.json`.
 - Source: the maintainer's answer, relayed by the coordinating session on 2026-12-24. The figures are in the pull request.

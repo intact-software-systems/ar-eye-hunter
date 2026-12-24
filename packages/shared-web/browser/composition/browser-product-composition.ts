@@ -119,8 +119,10 @@ export function createBrowserRoomsComposition(
         requireSession: input.session.requireSession,
         connect: input.session.acquireConnection,
         readPublicationKey: input.session.readPublicationKey,
-        resumeSelection: (restored) => input.state.roomStateStore.resumeSelection(restored),
-        acceptSnapshots: async (accepted) => await input.state.stateStore.acceptSnapshots(accepted)
+        acceptSnapshots: async (restored) => {
+            restored.groups.forEach((snapshot) => input.state.roomStateStore.resumeSelection(snapshot));
+            await input.state.stateStore.acceptSnapshots(restored);
+        }
     });
     registerBrowserRoomsLifecycle({ lifecycle: input.lifecycle, page: input.page, enteredRoomRecovery: recovery });
     input.realtime.wsController.facade.onLifecycle((event) => recovery.onSocket(event.kind), { emitCurrent: false });
