@@ -5,6 +5,7 @@ import type { StateScope } from '@shared/api/state-types.ts';
 import { readConfiguredValue } from '@shared/cache/RepositoryManager.ts';
 import * as clientSnapshots from '@shared/repository/client-state-snapshots-repository.ts';
 import * as groupSnapshots from '@shared/repository/group-state-snapshots-repository.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import type { RallarRoomStateStorePort } from '../rooms/room-state-store.ts';
 import { emitBrowserStateReadDiagnostic } from './diagnostics.ts';
@@ -113,4 +114,18 @@ export async function removeMissingRoomSnapshot(roomRef: GroupRef, observed: Gro
         durationMs: 0
     });
     await groupSnapshots.waitForGroupStateSnapshotChangesIdle();
+}
+
+/**
+ * Shows a room the page has lost as the server ended it, unless the cache holds a later snapshot. It writes the cache
+ * alone: hydrating would point the page's state at this room's scope, away from the rooms it is still in. The room is
+ * lost also when the cache cannot take the snapshot, so that is told and not thrown.
+ */
+export function acceptEndedRoomSnapshot(ended: GroupSnapshot): void {
+    try {
+        groupSnapshots.setGroupStateSnapshot(ended);
+    }
+    catch (error) {
+        console.warn('Showing an ended room failed', toError(error));
+    }
 }

@@ -1,9 +1,13 @@
 {
-  "description": "No-browser API-v1 business status: group-archived and group-deleted are returned by no recipe in the corpus. An archived group refuses new joins while its own members can still read, and is terminal at the route -- the owner and a plain member meet the same denial, so it is raised ahead of the role check and the group can be neither revived nor deleted. Deletion is reachable only from active, each transition stamps its own audit entry and clears the other, and a deleted group refuses the read path and the mutation path with the message and the envelope that separate them.",
+  "description": "No-browser API-v1 business status: group-archived and group-deleted are returned by no recipe in the corpus. An archived group refuses new joins while its own members can still read, and is terminal at the route -- the owner and a plain member meet the same denial, so it is raised ahead of the role check and the group can be neither revived nor deleted. Deletion is reachable only from active, each transition stamps its own audit entry and clears the other, and a deleted group refuses the read path and the mutation path with the message and the envelope that separate them. Every active member connected by WebSocket is told to read their access again when the group is archived and when it is deleted.",
   "variables": {
     "rallarApiBaseUrl": {
       "env": "RALLAR_API_BASE_URL",
       "default": "http://127.0.0.1:18080"
+    },
+    "rallarWsBaseUrl": {
+      "env": "RALLAR_WS_BASE_URL",
+      "default": "ws://127.0.0.1:18080"
     },
     "applicationId": {
       "env": "RALLAR_BB_BIZSTAT_APPLICATION_ID",
@@ -45,6 +49,14 @@
         "Content-Type": "application/json"
       },
       "timeoutMs": 10000
+    },
+    "ownerSocket": {
+      "type": "ws",
+      "timeoutMs": 20000
+    },
+    "memberSocket": {
+      "type": "ws",
+      "timeoutMs": 20000
     }
   },
   "steps": [
@@ -81,6 +93,7 @@
         },
         "outputs": {
           "ownerClientId": "body.clientId",
+          "ownerSessionId": "body.sessionId",
           "ownerAccessToken": {
             "path": "body.accessToken",
             "secret": true
@@ -143,6 +156,7 @@
         },
         "outputs": {
           "memberClientId": "body.clientId",
+          "memberSessionId": "body.sessionId",
           "memberAccessToken": {
             "path": "body.accessToken",
             "secret": true
@@ -235,6 +249,126 @@
       }
     },
     {
+      "name": "ticketOwnerSocket",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/ws-ticket/requests/bizstat-ticket-owner-{runId}",
+        "headers": {
+          "Authorization": "{ownerAuthHeader}",
+          "x-client-id": "{ownerClientId}"
+        },
+        "outputs": {
+          "ownerTicket": {
+            "path": "body.ticket",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "deriveOwnerSocketUrl",
+      "type": "set",
+      "output": "ownerSocketUrl",
+      "secret": true,
+      "redactAs": "ownerSocketUrl",
+      "transform": {
+        "concat": [
+          {
+            "path": "variables.rallarWsBaseUrl"
+          },
+          "/api/ws/",
+          {
+            "path": "outputs.ownerSessionId"
+          },
+          "?ticket=",
+          {
+            "urlEncode": {
+              "path": "outputs.ownerTicket"
+            }
+          },
+          "&applicationId={applicationId}&workspaceId={workspaceId}"
+        ]
+      }
+    },
+    {
+      "name": "openOwnerSocket",
+      "type": "ws.open",
+      "connection": "ownerSocket",
+      "request": {
+        "url": "{ownerSocketUrl}",
+        "snapshotScope": {
+          "applicationId": "{applicationId}",
+          "workspaceId": "{workspaceId}"
+        },
+        "timeoutMs": 20000
+      }
+    },
+    {
+      "name": "ticketMemberSocket",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/ws-ticket/requests/bizstat-ticket-member-{runId}",
+        "headers": {
+          "Authorization": "{memberAuthHeader}",
+          "x-client-id": "{memberClientId}"
+        },
+        "outputs": {
+          "memberTicket": {
+            "path": "body.ticket",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "deriveMemberSocketUrl",
+      "type": "set",
+      "output": "memberSocketUrl",
+      "secret": true,
+      "redactAs": "memberSocketUrl",
+      "transform": {
+        "concat": [
+          {
+            "path": "variables.rallarWsBaseUrl"
+          },
+          "/api/ws/",
+          {
+            "path": "outputs.memberSessionId"
+          },
+          "?ticket=",
+          {
+            "urlEncode": {
+              "path": "outputs.memberTicket"
+            }
+          },
+          "&applicationId={applicationId}&workspaceId={workspaceId}"
+        ]
+      }
+    },
+    {
+      "name": "openMemberSocket",
+      "type": "ws.open",
+      "connection": "memberSocket",
+      "request": {
+        "url": "{memberSocketUrl}",
+        "snapshotScope": {
+          "applicationId": "{applicationId}",
+          "workspaceId": "{workspaceId}"
+        },
+        "timeoutMs": 20000
+      }
+    },
+    {
       "name": "createTheGroupThatWillBeArchived",
       "type": "http",
       "connection": "api",
@@ -299,7 +433,8 @@
         "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{archivedGroupId}/requests/bizstat-archive-the-group-{runId}",
         "headers": {
           "Authorization": "{ownerAuthHeader}",
-          "x-client-id": "{ownerClientId}"
+          "x-client-id": "{ownerClientId}",
+          "x-request-id": "bizstat-archive-change-{runId}"
         },
         "body": {
           "status": "archived"
@@ -319,6 +454,92 @@
             "deleted": null
           }
         }
+      }
+    },
+    {
+      "name": "theMemberIsToldThatTheGroupWasArchived",
+      "type": "ws.wait",
+      "connection": "memberSocket",
+      "expect": {
+        "connection": "memberSocket",
+        "withinMs": 10000,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ],
+        "message": {
+          "id": {
+            "traceId": "bizstat-archive-change-{runId}"
+          },
+          "route": {
+            "topicId": "view.invalidated"
+          },
+          "targets": {
+            "mode": "broadcast",
+            "scope": "principal",
+            "principalRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "principalId": "{memberClientId}"
+            }
+          },
+          "payload": {
+            "typeId": "view.invalidated",
+            "resource": {
+              "version": 1,
+              "resource": "room-access",
+              "scope": {
+                "applicationId": "{applicationId}",
+                "workspaceId": "{workspaceId}"
+              },
+              "groupId": "{archivedGroupId}",
+              "principalId": "{memberClientId}"
+            }
+          }
+        },
+        "consume": true
+      }
+    },
+    {
+      "name": "theOwnerIsToldThatTheGroupWasArchived",
+      "type": "ws.wait",
+      "connection": "ownerSocket",
+      "expect": {
+        "connection": "ownerSocket",
+        "withinMs": 10000,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ],
+        "message": {
+          "id": {
+            "traceId": "bizstat-archive-change-{runId}"
+          },
+          "route": {
+            "topicId": "view.invalidated"
+          },
+          "targets": {
+            "mode": "broadcast",
+            "scope": "principal",
+            "principalRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "principalId": "{ownerClientId}"
+            }
+          },
+          "payload": {
+            "typeId": "view.invalidated",
+            "resource": {
+              "version": 1,
+              "resource": "room-access",
+              "scope": {
+                "applicationId": "{applicationId}",
+                "workspaceId": "{workspaceId}"
+              },
+              "groupId": "{archivedGroupId}",
+              "principalId": "{ownerClientId}"
+            }
+          }
+        },
+        "consume": true
       }
     },
     {
@@ -510,7 +731,8 @@
         "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{deletedGroupId}/requests/bizstat-delete-the-group-{runId}",
         "headers": {
           "Authorization": "{ownerAuthHeader}",
-          "x-client-id": "{ownerClientId}"
+          "x-client-id": "{ownerClientId}",
+          "x-request-id": "bizstat-delete-change-{runId}"
         },
         "body": {
           "status": "deleted"
@@ -530,6 +752,92 @@
             }
           }
         }
+      }
+    },
+    {
+      "name": "theMemberIsToldThatTheGroupWasDeleted",
+      "type": "ws.wait",
+      "connection": "memberSocket",
+      "expect": {
+        "connection": "memberSocket",
+        "withinMs": 10000,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ],
+        "message": {
+          "id": {
+            "traceId": "bizstat-delete-change-{runId}"
+          },
+          "route": {
+            "topicId": "view.invalidated"
+          },
+          "targets": {
+            "mode": "broadcast",
+            "scope": "principal",
+            "principalRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "principalId": "{memberClientId}"
+            }
+          },
+          "payload": {
+            "typeId": "view.invalidated",
+            "resource": {
+              "version": 1,
+              "resource": "room-access",
+              "scope": {
+                "applicationId": "{applicationId}",
+                "workspaceId": "{workspaceId}"
+              },
+              "groupId": "{deletedGroupId}",
+              "principalId": "{memberClientId}"
+            }
+          }
+        },
+        "consume": true
+      }
+    },
+    {
+      "name": "theOwnerIsToldThatTheGroupWasDeleted",
+      "type": "ws.wait",
+      "connection": "ownerSocket",
+      "expect": {
+        "connection": "ownerSocket",
+        "withinMs": 10000,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ],
+        "message": {
+          "id": {
+            "traceId": "bizstat-delete-change-{runId}"
+          },
+          "route": {
+            "topicId": "view.invalidated"
+          },
+          "targets": {
+            "mode": "broadcast",
+            "scope": "principal",
+            "principalRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "principalId": "{ownerClientId}"
+            }
+          },
+          "payload": {
+            "typeId": "view.invalidated",
+            "resource": {
+              "version": 1,
+              "resource": "room-access",
+              "scope": {
+                "applicationId": "{applicationId}",
+                "workspaceId": "{workspaceId}"
+              },
+              "groupId": "{deletedGroupId}",
+              "principalId": "{ownerClientId}"
+            }
+          }
+        },
+        "consume": true
       }
     },
     {
@@ -575,6 +883,24 @@
           "status": 403,
           "message": "Group is deleted."
         }
+      }
+    },
+    {
+      "name": "closeOwnerSocket",
+      "type": "ws.close",
+      "connection": "ownerSocket",
+      "request": {
+        "code": 1000,
+        "reason": "business-status-proof-complete"
+      }
+    },
+    {
+      "name": "closeMemberSocket",
+      "type": "ws.close",
+      "connection": "memberSocket",
+      "request": {
+        "code": 1000,
+        "reason": "business-status-proof-complete"
       }
     }
   ],

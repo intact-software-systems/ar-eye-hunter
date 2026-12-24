@@ -13,6 +13,7 @@ import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canoni
 import { mutationDescriptor, toGroupMutationEventId } from '../../group-state/group-mutation-authority.ts';
 import { toAggregateMutationCommand, toMembershipMutationCommand } from '../../group-state/group-mutation-command.ts';
 import type { GroupMutationCommand, GroupMutationComputedWrite } from '../../group-state/mutation/group-mutation-contracts.ts';
+import { replaceActiveMembers } from '../../group-state/mutation/membership/compute-group-cohort-admission.ts';
 import type { GroupGuestAdmission } from '../../group-state/mutation/membership/group-guest-admission.ts';
 import { readGroupGuestTransportRows } from '../../group-state/mutation/membership/group-guest-transport-lifecycle.ts';
 import { readGroupMutation } from '../../group-state/mutation/read/read-group-mutation.ts';
@@ -54,16 +55,19 @@ export class EventRoomAccessEffects {
             const initial = reads[0]?.read.group;
             const writes: GroupMutationComputedWrite[] = [];
             let group = initial;
+            let activeMembers = reads[0]?.read.activeMembers ?? null;
             for (const [index, change] of roomChanges.entries()) {
                 const data = reads[index]!;
                 if (data.read.group?.entry.revision !== initial?.entry.revision) throw new RuntimeStateWriteConflictError();
-                const current = { ...data, read: { ...data.read, group: group ?? null } };
+                const current = { ...data, read: { ...data.read, group: group ?? null, activeMembers } };
                 const computed = computeEventRoomChange(input, change, current);
                 if (!computed) continue;
                 if (computed.outcome !== 'write' || computed.guard.kind !== 'group') throw new TypeError('Event room access change refused.');
                 writes.push(computed);
-                if (group) group = { value: computed.guard.value, entry: { ...group.entry,
+                if (!group) continue;
+                group = { value: computed.guard.value, entry: { ...group.entry,
                     revision: group.entry.revision + 1, value: JSON.stringify(computed.guard.value) } };
+                activeMembers = replaceActiveMembers(activeMembers, computed.members);
             }
             return writes;
         }))).flat();
