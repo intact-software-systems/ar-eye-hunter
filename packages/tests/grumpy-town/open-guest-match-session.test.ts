@@ -2,6 +2,7 @@
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { toAuthSessionHoldName } from '@shared-web/browser/session/browser-tab-session.ts';
 import { AUTH_SESSION_STORAGE_KEY, type AuthSession } from '@shared/api/api-config.ts';
@@ -10,6 +11,7 @@ import { resetAuthSessionStorage } from '@shared/api/auth.ts';
 import type { AdmittedGuestVisit } from '../../../apps/grumpy-town/src/online/guest-visit.ts';
 import { openGuestMatch } from '../../../apps/grumpy-town/src/online/open-guest-match.ts';
 import { configureTestCacheRepositories } from '../configure-test-cache-repositories.ts';
+import { createDefaultApiMiddlewareTestDouble } from '../shared-web/api-middleware-test-double.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 
 /** The session ids whose browser AL runtime rows the page purged, at the boundary the platform's own tests watch. */
@@ -215,6 +217,34 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
         expect(document.body.textContent).toContain('Your seat is saved.');
 
         // The last listener is the match's own; the first belongs to this test.
+        auth.mock.calls.at(-1)?.[0]({ authenticated: false, reason: 'expired' });
+        expect(document.querySelector('[role=alert]')?.textContent)
+            .toBe('Guest access has ended. Ask the owner for a fresh invitation.');
+    });
+
+    it('leaves a refused join after a lost clock to the platform, which alone says that the seat has ended', async () => {
+        const lifecycle = vi.spyOn(rallar.ws, 'onLifecycle');
+        const auth = vi.spyOn(rallar.auth, 'onChange');
+        const connect = vi.spyOn(rallar, 'connect');
+        const join = vi.spyOn(rallar.rooms, 'join').mockRejectedValue(new ApiHttpError('POST', '/presence', 403, 'Refused'));
+        onTestFinished(() => {
+            for (const spy of [lifecycle, auth, connect, join]) {
+                spy.mockRestore();
+            }
+        });
+        opened = await openGuestPage();
+        await vi.waitFor(() => expect(document.body.textContent).toContain('Your seat is saved.'));
+        connect.mockResolvedValue(createDefaultApiMiddlewareTestDouble());
+        const status = document.querySelector('[role=status]')!;
+        status.textContent = '';
+
+        for (const [listener] of lifecycle.mock.calls) {
+            listener({ kind: 'disconnected', status: rallar.ws.status(), reason: 'server-clock-ended:lease', atEpochMs: Date.now() });
+        }
+        status.textContent = '';
+        await vi.waitFor(() => expect(status.textContent).toBe('Your seat is saved. Reconnect to play.'));
+        expect(document.querySelector('[role=alert]')?.textContent ?? '').not.toContain('Guest access has ended.');
+
         auth.mock.calls.at(-1)?.[0]({ authenticated: false, reason: 'expired' });
         expect(document.querySelector('[role=alert]')?.textContent)
             .toBe('Guest access has ended. Ask the owner for a fresh invitation.');

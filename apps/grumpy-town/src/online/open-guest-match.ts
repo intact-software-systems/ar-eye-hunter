@@ -1,4 +1,3 @@
-import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
@@ -85,14 +84,7 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
     const cancelRecovery = watchTownClockLoss(rallar, signal, async (attempt) => {
         await rallar.connect({ signal: attempt });
         await enterVerifiedRoom(attempt);
-    }, (error) => {
-        if (error instanceof ApiHttpError && [401, 403, 404].includes(error.status)) {
-            endAccess();
-        }
-        else {
-            showRetry();
-        }
-    });
+    }, showRetry);
     const stopAuth = rallar.auth.onChange((state) => {
         if (!state.authenticated && (state.reason === 'expired' || state.reason === 'unauthorized')) {
             endAccess();
