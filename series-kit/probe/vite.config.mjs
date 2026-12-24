@@ -2,7 +2,7 @@
 import fs from 'node:fs'; import path from 'node:path';
 const W = process.env.W; const seen = new Set();
 const HOOKS = [
-  ['rtc-overlay', 'shared/webrtc/qrtc-peer-connection.ts', /const pc = new RTCPeerConnection\(this\.configuration\);/, (m) => `${m} (globalThis as any).__s7?.pc(this.input.peerSessionId, pc);`],
+  ['rtc-overlay', 'shared/webrtc/qrtc-peer-connection.ts', /private startNativeConnection\(pc: RTCPeerConnection\): void \{|const pc = new RTCPeerConnection\(this\.configuration\);/, (m) => `${m} (globalThis as any).__s7?.pc(this.input.peerSessionId, pc);`],
   ['signal', 'shared/webrtc/qrtc-peer-connection.ts', /private async sendSignal\([^)]*\): Promise<void> \{/, (m) => `${m} if ((globalThis as any).__s7?.signalsBlocked(this.input.peerSessionId)) { return; }`],
   ['report', 'shared-web/browser/rtc/dead-link/start-browser-rtc-dead-link-reporter.ts', /function sendDeadLinkReport\([\s\S]*?\): 'sent' \| 'not-sent' \{/, (m) => `${m} const s7 = (globalThis as any).__s7?.report(report); if (s7 === 'withheld') { return 'sent'; } if (s7 === 'not-sent') { return 'not-sent'; }`],
   ['layout', 'shared-web/browser/state-cache/overlay-topology-message-dispatch.ts', /export async function adoptOverlayTopology\([\s\S]*?\): Promise<AdoptOverlayTopologyResult> \{/, (m) => `${m} (globalThis as any).__s7?.layout(input.topology.version);`],
