@@ -588,6 +588,76 @@ Done when the paired 75-agent local run on one replica shows zero expired unclai
 messages and zero database operations on the path, and the public API snapshot, the browser
 bundle check and the new lane cell are in the same change.
 
+#### What slice 1 left, and the steps of slice 2
+
+Read and run on #1229's code on 2026-12-24. #1229 removed the per-signal database read: for a
+recipient connected here the relay decides in memory and writes the socket without awaiting
+(`packages/shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts`). It did
+not remove the queue or the worker, and a client's application unicast still publishes its notice
+before it writes the addressee's connection here, at 23 SQL statements and one notice per event
+(`publishUnicastLiveWsNotice` in
+`packages/shared-server/rallar-system/websocket/router/publish-rallar-server-live-ws-notice.ts`).
+
+What still queues or awaits, with the cost the baselines record:
+
+| Hop               | What queues or awaits                                                              | Recorded today                                                                           |
+| ----------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Browser sender    | `QRtcPeerConnection`'s one outbound chain                                          | A candidate waits out an offer's 250 ms admission retry pause                            |
+| Browser sender    | The signaling adapter's `send`, through the outbox admission                       | 3 outbox rows; the socket is written 14 turns after the call                             |
+| Server ingress    | Socket admission, the inbound store, the admitted receipt                          | Part of the next row                                                                     |
+| Server worker     | One serial work loop, then the relay or the router                                 | 23 turns for a first signal, 51 after; a signal waits behind a relay's unanswered notice |
+| Server, app event | The shared store, three room authorizations, the topic's handlers, then the notice | 23 SQL statements and one notice; waits behind a handler, dropped after its 30 s         |
+| Recipient browser | Inbound admission and work loop, then the peer's signaling chain                   | 111 turns; a later message waits behind a running handler                                |
+
+Three facts the build must respect:
+
+- With the socket closed, a send does not read `failed` today. Its admission answers `admitted`,
+  its attempt waits for readiness and its rows are gone when its 30 s end. `no-route` is answered
+  only when the plan holds no prepared message
+  (`packages/shared/alm/outbound/compute-al-outbound-dispatch.ts`). An immediate send has no
+  fallback, so it must read the socket in the calling turn, as `sendLive` does
+  (`packages/shared/services/ws-queue-box-client-service.ts`), and end `failed` with `no-route`
+  there.
+- A room message is authorized by a read three times: at socket admission, again at dispatch and in
+  the router (`authorizeRallarServerWsIngress` in
+  `packages/shared-server/rallar-system/websocket/router/decode-rallar-server-ws-ingress.ts`). In
+  API-v1 each is a version probe of the current room snapshot, one statement at least
+  (`packages/shared-server/rallar-system/group-state/snapshot/group-state-current-snapshot-cache.ts`).
+  A message that names no room returns without it. The room list a process holds in memory answers
+  without a read and is what room fan-out resolves its receivers from, but it can lack a session
+  that joined and can name one that left until a lease ends (D1235, D1243). Whether an immediate
+  room event may be authorized from it is a question for the maintainer, not yet asked.
+- A candidate that overtakes its offer is kept when its peer is admitted: it creates the
+  connection, waits in it and is applied to the offer. From a peer the creation policy holds, the
+  hand-over answers `retry` and leaves the candidate to its queue. An immediate hand-over has no
+  queue, so the recipient step must keep such a candidate itself or it is lost
+  (`packages/tests/shared/services/web-rtc-connection-service-held-signals.test.ts`).
+
+Steps, each its own pull request, a test red first:
+
+1. Server: an eligible ICE candidate whose recipient is connected here is written in the ingress
+   turn, with no admission and no work row. `not-here` is dropped and counted. Behind a
+   composition switch that is off on a cluster until slice 3.
+2. Browser sender: an ICE candidate goes straight to the socket, past the outbox and the outbound
+   chain. A closed socket reads `failed`, `no-route`, in the calling turn. Offers and answers keep
+   today's path.
+3. Recipient browser: an immediate frame is validated and handed to its callback in the socket's
+   turn. Duplicates are suppressed by the at-most-once record that exists. A candidate whose peer
+   is held is kept until the peer is admitted or the candidate ends.
+4. The application event, once the two questions below are answered: on an immediate topic the
+   router writes first and runs the handler without awaiting it (D1251).
+5. The composed proof and the measurement.
+
+What slice 2 can be measured by here, without PostgreSQL 17 or the 75-agent rig: the turns between
+a call and its socket write (14, 23 or 51, and 111 today; 0 after), the statements of the
+application event (23 today), the outbox rows (3), the wait behind a blocked worker and behind the
+offer's pause, and repeated hand-overs. The queue age of the paired 75-agent runs is measured on
+three processes, where the publication is most of the worker's time, so slice 2 alone is not read
+against it. Queue age and time to connected on one replica need the rig.
+
+To be asked before step 4: how an application asks for an immediate send (see "Still to be asked"),
+and whether an immediate room event may be authorized from the room list a process holds in memory.
+
 For every slice use strict red/green tests for fixes, observed baselines for new behavior,
 independent review and focused package tests and type checks before broad gates. Run the
 unweakened API medium-scale PostgreSQL gate for server changes, topology replay for lifecycle
