@@ -1068,8 +1068,8 @@ sentence, or the question); its status.
 - [D1010](alm/d962-onwards.md#d1010): Item 17, question 4: what expiry does the owner row get on the rewrite? Status: In force.
 - [D1011](alm/d962-onwards.md#d1011): Item 17, question 5: is an unordered message, or an ordered one admitted in order, answered at dispatch? Status: In force.
 - [D1012](alm/d962-onwards.md#d1012): A copy recorded during the release's completion made that completion lose; what changes? Status: In force.
-- [D1013](alm/d962-onwards.md#d1013): Should ALM gain a per-recipient carrier fallback for `live` channels? Status: In force.
-- [D1014](alm/d962-onwards.md#d1014): How is per-recipient fallback spelled? Status: In force.
+- [D1013](alm/d962-onwards.md#d1013): Should ALM gain a per-recipient carrier fallback for `live` channels? Status: In force; the narrowed WS leg is not built for 1.0 (D1295).
+- [D1014](alm/d962-onwards.md#d1014): How is per-recipient fallback spelled? Status: In force; not built for 1.0 (D1295).
 - [D1015](alm/d962-onwards.md#d1015): Which per-peer acceptance does the RTC leg surface? Status: In force.
 - [D1016](alm/d962-onwards.md#d1016): Item 38, question 8: are the stream floors enforced with the slice, without a counting-only slice first? Status: In force.
 - [D1017](alm/d962-onwards.md#d1017): R20: does the fix leave forwarding unchanged? Status: In force.
@@ -1283,6 +1283,7 @@ sentence, or the question); its status.
 - [D1289](alm/d962-onwards.md#d1289): What is done about a message that grows too large for a direct connection when it is signed? It is stated as a limit; decided under delegation. Status: In force.
 - [D1292](alm/d962-onwards.md#d1292): The server can fail to store an `outbox` message it already admitted, and nobody is told: what is done? It is stated as a limit, no code; decided by the orchestrator under delegation. Status: In force.
 - [D1293](alm/d962-onwards.md#d1293): What do the limits say about two page versions side by side? Two suspected cases fall away on evidence; stored messages wait only beside a tab from before #1070, until it is closed. Decided under delegation. Status: In force.
+- [D1295](alm/d962-onwards.md#d1295): What to do about a send without a receipt that misses a member RTC does not reach? State it as a limit; the narrowed WS leg of D1013 is not built for 1.0. Status: In force.
 - [D1242](alm/d962-onwards.md#d1242): Does a receipt over WebSocket cover a member who was away, and is that member told? Only members present at admission; the returning app was told `gave-up`. Status: In force; documents only, ordered by the coordinating session.
 - [D1179](alm/d962-onwards.md#d1179): On an ordered RTC stream where newer values replace older ones, a recipient can wait 7 to 10 seconds for a message never sent to it: what should ALM 1.0 do? "State it as a limit (Recommended)": the limits entry is corrected and advises a lifetime well above 10 s; the trial fix is kept for when an application first needs it. Status: In force.
 - [D1169](alm/d962-onwards.md#d1169): The storage mode `local-outbox` has no game: what should happen with it for 1.0? "Preview, find the cause (Recommended)": it is a preview, and a session finds out, evidence only, why storing a command took over 8 s in a trial. Status: In force.

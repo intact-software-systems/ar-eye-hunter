@@ -2,6 +2,8 @@
 
 Prepared: 2026-12-06\
 Decided: 2026-12-08 (section 11, rulings 1, 2 and 3)\
+State: slice 1 is built (#1115). Slice 2 is not built for 1.0, ruled 2026-12-24 on the figures in section 8
+([D1295](../../docs/decisions/alm/d962-onwards.md#d1295)); ruling 2 (D1014) stands\
 Motivated by: Grumpy Town's `TownMatchTransport`, which hand-rolled a per-recipient WS
 fallback around `rallar.realtime` because no built-in carrier does it.\
 Related: T1, closed by #1204 (one send lifecycle across the hand-over of `rtc-with-ws-fallback`;
@@ -217,7 +219,7 @@ Option C and the `fallback: 'per-recipient'` spelling on 2026-12-08 (section 11)
     - `packages/tests/shared/multicast/compute-rtc-origin-hop-acceptance.test.ts`
     - `packages/tests/shared-web/messages/browser-message-rtc-hop-acceptance.test.ts`
     - `packages/tests/shared/alm/delivery/compute-al-delivery-lifecycle.test.ts`
-- **Slice 2 — narrow the WS leg.** Add the `fallback: 'per-recipient'` modifier and the narrowed WS
+- **Slice 2 — narrow the WS leg. Not built for 1.0 (D1295); the skipped member is a stated limit.** Add the `fallback: 'per-recipient'` modifier and the narrowed WS
   re-admission for live channels, with the evidence and cells of section 7. Focused validation: the
   new semantic tests; `npm run test:api-v1:black-box:memory` for the WS leg.
 

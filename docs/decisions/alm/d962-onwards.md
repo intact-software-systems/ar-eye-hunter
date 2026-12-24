@@ -1702,7 +1702,7 @@ Record, verbatim from the source:
 ### D1013
 
 - Date: 2026-12-08
-- Status: In force
+- Status: In force; its second half, the narrowed WS leg, is not built for 1.0 (D1295)
 - Question: Should ALM gain a per-recipient carrier fallback for `live` channels?
 - Options: in the record below.
 - Decision: "Build Option C in ALM (Recommended)". A live channel send option narrows the WS leg to
@@ -1737,7 +1737,7 @@ Record, verbatim from the source:
 ### D1014
 
 - Date: 2026-12-08
-- Status: In force
+- Status: In force; the modifier is not built for 1.0 (D1295)
 - Question: How is per-recipient fallback spelled?
 - Options: in the record below.
 - Decision: "fallback: 'per-recipient' (Recommended)". A `fallback: 'per-recipient'` modifier beside
@@ -1767,7 +1767,7 @@ Record, verbatim from the source:
 ### D1015
 
 - Date: 2026-12-08
-- Status: In force
+- Status: In force; built (#1115). The slice that would act on it is not built for 1.0 (D1295)
 - Question: Which per-peer acceptance does the RTC leg surface?
 - Options: in the record below.
 - Decision: "Hop-level at admission (Recommended)". Accepted is the planned next hops whose lane is
@@ -11414,6 +11414,32 @@ Card G, a dead tab's message, asked on its own after the six:
 - Not verified: the applications' own reload; a hosted server; messages that expire while they wait; an old tab on another login.
 - Code and tests: none changed; the runs were not kept as tests. The [limits page](../../rallar-alm-limits.md) is corrected.
 - Source: runs of 2026-12-23 for #1309 on `af8dacb7e` and `56b9520cd1`, and the coordinating session's answer of the same day.
+
+### D1295
+
+- Date: 2026-12-24
+- Status: In force; ruled by the maintainer
+- Other entries: D1013 to D1015, whose narrowed WS leg (slice 2 of the per-recipient fallback) is not built for 1.0 because of the figures below; D1014, "Absent, behavior is unchanged", stands.
+- Question: "Messages normally go directly between players (RTC). If a player has no open direct connection while others do, that player misses a message sent without a receipt, and the sender isn't told. Measured: 160 of 160 such messages were lost. With a receipt, 0 of 140 were lost, but they came about 8 seconds late. Of the games checked, only AR Eye is affected; Dropworks and Grumpy Town are not. What should we do for 1.0?"
+- Options:
+  - "State it as a limit (Recommended)": "Nothing is built. The limits page says: such a player misses the message during a join, for about 7 s after a connection dies, or for as long as they have no direct connection. Ask for a receipt, or use the server route, when everyone must get it."
+  - "Build a switch for apps": "An app can choose to have the server also reach the skipped player. AR Eye would use it; everything else keeps the limit. In rooms of 8 and 15 players it would hardly ever have made a difference."
+  - "Always reach everyone": "Every such message also goes over the server for a skipped player. This changes an earlier decision of yours (D1014) and brings AR Eye close to the limit of 20 messages a second."
+- Decision: "State it as a limit (Recommended)".
+- Measured on `56b9520cd1` with three local Chromium pages on the in-memory API, room sends under `rtc-with-ws-fallback`:
+
+  | Case                                                  | Without a receipt                                      | With a receipt                |
+  | ----------------------------------------------------- | ------------------------------------------------------ | ----------------------------- |
+  | A member that never has RTC, 20 rounds                | 300 of 300 lost; the sender reads `transport-accepted` | 0 of 280 lost, about 8 s late |
+  | A member cut from everyone for good, 20 rounds        | everything after the cut lost, watched for 40 s        | 0 lost, 8 to 9 s late         |
+  | One pair cut, a third member reaching both, 10 rounds | lost for about 7 s (130 of 780), then relayed          | 0 lost                        |
+  | A cut of 5 s, 20 rounds                               | 0 lost, up to 5.6 s late                               | 0 lost, up to 5.9 s late      |
+  | A normal join, 20 rounds                              | lost for the first 0.5 to 1 s after `joinRoom`         | 0 lost                        |
+
+- A local trial of the switch: with three pages and a member that never connected it lost 0 of 580. With the joiner's RTC held closed, the sender listed the joiner as a closed hop in 4 of 34 rounds at 8 pages and in 0 of 10 at 15, so in the 28 rounds with the switch on nothing was copied and everything was lost.
+- Not verified: PostgreSQL, real networks. That a relay drops the message for a closed lane without telling the sender is inferred, not traced.
+- Code and tests: none changed; the runs were not kept as tests. The [limits page](../../rallar-alm-limits.md) states it.
+- Source: runs of the session that measured it, 2026-12-23 and 24; the question and answer as relayed by the coordinating session for #1309.
 
 ### D1242
 
