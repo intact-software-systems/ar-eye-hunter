@@ -34,8 +34,6 @@ export interface TestProcess {
     readonly refused: Set<string>;
     /** Every claim this process's verifier was asked about. */
     readonly claims: ReplicaLinkPeerClaim[];
-    /** Every stream id the service reported as claimed by a peer it was not told about. */
-    readonly unknownPeers: string[];
     /** Replaces the verifier's answer; by default it accepts every stream id not in `refused`. */
     verify: ((claim: ReplicaLinkPeerClaim) => Promise<boolean>) | undefined;
     /** The value the process's random source returns next. */
@@ -62,7 +60,6 @@ export function addProcess(cluster: TestCluster, streamId: string): TestProcess 
         changes: [],
         refused: new Set<string>(),
         claims: [],
-        unknownPeers: [],
         verify: undefined,
         random: 1,
         service: new ReplicaLinkService(
@@ -75,9 +72,6 @@ export function addProcess(cluster: TestCluster, streamId: string): TestProcess 
                 verifyPeer: (claim) => {
                     process.claims.push(claim);
                     return process.verify?.(claim) ?? Promise.resolve(!process.refused.has(claim.streamId));
-                },
-                onUnknownPeer: (unknownStreamId) => {
-                    process.unknownPeers.push(unknownStreamId);
                 },
                 onLinkStateChanged: (state) => {
                     process.changes.push(state);

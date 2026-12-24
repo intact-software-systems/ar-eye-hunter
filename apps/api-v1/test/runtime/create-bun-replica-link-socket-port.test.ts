@@ -76,7 +76,6 @@ async function startEnd(streamId: string, tls: ReplicaLinkTlsMaterial = hostTls)
                 claims.push(claim);
                 return Promise.resolve(true);
             },
-            onUnknownPeer: () => {},
             onLinkStateChanged: (state) => {
                 for (const waiter of [...waiters]) {
                     waiter(state);

@@ -32,18 +32,6 @@ describe('the inbound connections a replica link service refused', () => {
         expect(b.service.getRefusalCounts()).toEqual({ ...NONE, [cause]: 1 });
     });
 
-    it('names the stream id of an unknown peer, and of no other refusal, to whoever reads the peers', async () => {
-        const { cluster, process: b } = await startAlone(B, A);
-        for (const frame of [hello('0', B), hello(A, C), 'not a frame', hello('00', B)]) {
-            const raw = cluster.sockets.dialRaw(addressOf(B));
-            await cluster.sockets.settle();
-            raw.socket.send(frame);
-            await cluster.sockets.settle();
-        }
-
-        expect(b.unknownPeers).toEqual(['0', '00']);
-    });
-
     it('count a verifier\'s refusal and its failure', async () => {
         const { cluster, process: b } = await startAlone(B, A);
         b.refused.add(A);

@@ -16,7 +16,6 @@ import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import { createBunReplicaLinkSocketPort } from '../create-bun-replica-link-socket-port.ts';
-import { createReplicaLinkPeerRefresh } from './create-replica-link-peer-refresh.ts';
 
 /** How often a process reads which other processes hold a valid lease and an address. */
 export const API_REPLICA_LINK_PEER_READ_INTERVAL_MS = 1_000;
@@ -97,17 +96,16 @@ export function startApiReplicaLinks(input: StartApiReplicaLinksInput): ApiRepli
             verifyPeer: createReplicaLinkPeerVerifier(async (streamId) =>
                 (await readPeers()).find((peer) => peer.streamId === streamId)?.address
             ),
-            // The dialing process registered after this one last read the peers: read them now, not at the next second.
-            onUnknownPeer: () => void refreshPeers().catch(() => undefined),
             onLinkStateChanged: (state) => input.log(JSON.stringify({ event: 'api-v1.replica-link', ...state }))
         }
     );
     let stopped = false;
-    const refreshPeers = createReplicaLinkPeerRefresh(readPeers, (peers) => {
+    const refreshPeers = async (): Promise<void> => {
+        const peers = await readPeers();
         if (!stopped) {
             service.setPeers(peers);
         }
-    });
+    };
     let stopRefresh: (() => void) | undefined;
     const started = input.registered.then(async () => {
         if (stopped) {
