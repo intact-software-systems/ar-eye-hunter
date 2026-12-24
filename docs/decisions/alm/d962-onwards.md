@@ -10281,8 +10281,13 @@ option texts were the drafted options with their costs. The shortened wording sh
   | Relic, as Keeper and as hunter                 | 0 of 5 returned    | 4 of 4 returned and played the round      |
 
   Every page that did not return showed the notice of another tab. The existing browser cases with a real second tab pass
-  in both games with the change. How often this happens in play was not measured. The scripts that force it stood in a
-  scratch tree and are not in the repository; the unit tests guard the rule.
+  in both games with the change. The scripts that force it stood in a scratch tree and are not in the repository; the
+  unit tests guard the rule.
+- When it occurs: the server ranks connections by the order in which their tickets were issued, so the old request must
+  reach the server after the newer one. An old answer that only comes back late closes nothing. Without the change, as a
+  Relic Keeper, three runs each: the notice came in 3 of 3 with the old request held past the newer one, and in 0 of 3
+  each with a late answer, an outage that released both requests together, a page hidden for 2 s, and a clock jump as
+  after sleep. How often players meet it was not measured.
 - Code and tests: `packages/shared/websocket/json-web-socket-client.ts`;
   `packages/tests/shared/websocket/json-web-socket-client.test.ts`,
   `packages/tests/shared/services/ws-queue-box-client-reconnect.test.ts`.

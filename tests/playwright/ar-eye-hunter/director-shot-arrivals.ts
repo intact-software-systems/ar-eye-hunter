@@ -15,6 +15,7 @@ export interface DirectorShotArrival {
 }
 
 const SHOT_MARK = 'director-shot-accepted';
+const DIRECTOR_OUTPUT_TYPE = 'room.ar-eye-hunter.director.event.v1';
 
 function readEdgeOrder(candidate: JsonObject): DirectorShotArrival['edgeOrder'] {
     const stated = candidate['edgeOrder'];
@@ -24,6 +25,10 @@ function readEdgeOrder(candidate: JsonObject): DirectorShotArrival['edgeOrder'] 
 }
 
 function toDirectorShotArrival(frame: MarkedPageFrame): DirectorShotArrival {
+    // A player's request to the director states the shot too, and only a page that directs the arena is handed one.
+    if (!frame.text.includes(DIRECTOR_OUTPUT_TYPE)) {
+        throw new Error('The page was handed a shot as a request: it directs the arena now, so its director changed.');
+    }
     const shotSeq = findInFrame(frame.text, (candidate) => {
         const accepted = candidate['accepted'];
         const shot = isJsonObject(accepted) ? accepted['shot'] : undefined;
