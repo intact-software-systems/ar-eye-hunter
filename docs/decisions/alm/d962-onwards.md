@@ -13534,7 +13534,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answer of 2026-12-24; the orchestrator put the options in this order in condensed
   wording and relayed the answer word for word. The question and options are quoted as the slice's session
   wrote them. [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2,
-  ruling 8; the profile's pull request.
+  ruling 8; #1358.
 
 ### D1328
 
@@ -13565,7 +13565,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answer of 2026-12-24; the orchestrator put the options in this order in condensed
   wording and relayed the answer word for word. The question and options are quoted as the slice's session
   wrote them. [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2,
-  ruling 9; the profile's pull request.
+  ruling 9; #1358.
 
 ### D1329
 
@@ -13596,7 +13596,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answer of 2026-12-24; the orchestrator put the options in this order in condensed
   wording and relayed the answer word for word. The question and options are quoted as the slice's session
   wrote them. [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2,
-  ruling 10; the profile's pull request.
+  ruling 10; #1358.
 
 ### D1330
 
@@ -13626,4 +13626,4 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answer of 2026-12-24; the orchestrator put the options in this order in condensed
   wording and relayed the answer word for word. The question and options are quoted as the slice's session
   wrote them. [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2,
-  ruling 11; the profile's pull request.
+  ruling 11; #1358.

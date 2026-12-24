@@ -508,8 +508,8 @@ twice, delivered age, time to recover after the impairment ends.
   cells use it. That port acts on one page's own sends of one message type. It does not delay or
   silently lose an RTC frame, reaches no frame the page receives, no receipt, heartbeat or
   signalling frame, composes no two impairments on one frame, and counts no bytes, so it cannot
-  state an operating point for a whole path. The harness is one pull request of its own (#1339), and
-  the profile follows it in the next.
+  state an operating point for a whole path. The harness is built and merged (#1339).
+  The profile follows it in #1358.
 - **Where it is applied, by ruling 7: relays below the application.** A TCP relay stands in front
   of the API, and a UDP relay carries each peer connection, the page's ICE host candidates rewritten
   to it by the test (`packages/shared-test/network-impairment/`). A lane run opts in through
