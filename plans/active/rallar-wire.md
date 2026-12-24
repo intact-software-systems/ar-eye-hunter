@@ -122,11 +122,11 @@ Guest frames in one 10 s window:
    (`packages/shared-web/browser/session/browser-session-heartbeat.ts`); a room's presence policy
    can shorten it, and Grumpy Town renews every second (`apps/grumpy-town/src/online/town-server.ts`).
    The ~10 KiB/s of platform traffic is therefore this room's figure, not a platform constant. A
-   room on the default interval was not captured; the same frames twenty times less often would be
-   about 0.5 KiB/s (Derived).
-5. **The same page arrives twice (Measured).** Each `client-state.snapshot` reaches one session as
-   a principal broadcast and again as a unicast, 2–12 ms apart, with the same transfer identity.
-   `state-snapshot-page.ts` materializes both audiences.
+   room on the default interval receives about 0.3 KiB/s (Measured in the second round below).
+5. **The same page arrives twice (Measured; gone in a steady room by the second round).** Each
+   `client-state.snapshot` reached one session as a principal broadcast and again as a unicast,
+   2–12 ms apart, with the same transfer identity. `state-snapshot-page.ts` materialized both
+   audiences.
 6. **A room delta carries the whole room (Measured).** Each `group-state.event` for a session
    heartbeat carried the complete `group` record with its metadata, every active session id, and the
    changed session with its publication key as a JWK. The director's lease expiry lives in group
@@ -182,18 +182,63 @@ frame. One run per mode, on 2026-12-24; the probe is not in the repository.
 Setting `perMessageDeflate` is not enough: every mode left the frames uncompressed until each `send`
 call also passed its compress argument.
 
+### Second evidence round, 2026-12-24
+
+Twenty-seven recordings, three of each scenario, on an in-memory API with a repeatable harness
+(`scripts/platform/perf/wire-capture/`, on branch `claude/rallar-wire-evidence`). Each figure is the
+median. Where it differs from the sections above, this round is the newer one: the server changed
+between the two.
+
+What a member carries now, in KiB/s (Measured; the deflate columns are Derived with zlib):
+
+| Member                     | WS received | reset deflate | shared context | HTTP received |
+| -------------------------- | ----------- | ------------- | -------------- | ------------- |
+| Grumpy Town guest, moving  | 58.2        | 11.5          | 4.0            | 4.5           |
+| Grumpy Town host, moving   | 9.1         | 3.5           | 0.8            | 4.7           |
+| Idle room of 2, 1 s        | 5.9         | 1.8           | 0.3            | 7.7           |
+| Idle room of 8, 1 s        | 5.0         | 1.5           | 0.3            | 13.4          |
+| Idle room of 2, 20 s       | 0.3         | 0.1           | 0.03           | 0.3           |
+| Idle room of 8, 20 s       | 0.3         | 0.1           | 0.03           | 0.7           |
+| Sender of 5 notes a second | 9.5         | 5.1           | 0.9            | 0.2           |
+
+What each fix saves of the received WebSocket bytes on its own (Derived). The proposed bar is 20% of
+the uncompressed bytes or 10% of the bytes left by a shared context:
+
+| Fix                                     | Best case for it  | Uncompressed | Compressed | Clears the bar                     |
+| --------------------------------------- | ----------------- | ------------ | ---------- | ---------------------------------- |
+| Compression, shared context             | guest, moving     | 93%          | -          | yes                                |
+| Silent liveness                         | guest, moving     | 10%          | 48%        | yes, at a 1 s heartbeat only       |
+| Silent liveness                         | host, moving      | 69%          | 56%        | yes, at a 1 s heartbeat only       |
+| One receipt per message                 | sender of notes   | 47%          | 29%        | yes; not in the slices yet         |
+| Platform payload as a value             | guest, moving     | 25%          | 21%        | yes; 13% compressed after liveness |
+| Lean envelope                           | receiver of notes | 20%          | 8%         | borderline; 3% and 6% for a guest  |
+| Room event without unchanged room facts | guest, moving     | 2%           | 12%        | nothing left after silent liveness |
+| One copy of a snapshot page             | any steady room   | 0%           | 0%         | no: the second copy is gone        |
+
+- **The idle cost is the heartbeat interval.** At the default 20 s an idle member receives 0.3 KiB/s,
+  below the 1 KiB/s at which silent liveness was to be reconsidered. Grumpy Town renews about every
+  2 s in practice. Slowing it would also cut its HTTP traffic, which silent liveness does not; the
+  price is in how soon the room notices a host that is gone. That trade is not measured.
+- **Heartbeat responses grow with the room.** The group heartbeat answers with 5.8 KB in a room of two
+  and 15.4 KB in a room of eight. They, not the WebSocket, are the largest idle cost at 1 s.
+- **Receipts outweigh the messages they confirm.** A sender receives two of about 970 B, `admitted`
+  and `complete`, for each 1,000 B note, and the receiver answers it with an acknowledgement of
+  1,070 B. Whether a caller relies on `admitted` is not checked.
+- **Little of a repeated payload changes** (Measured, by JSON field): 19% of a client snapshot, 11% of
+  a host heartbeat's room event, 52% of a client event, whose payload is mostly new ids and times.
+- The app's own two string levels would take another 27% off the guest's uncompressed bytes after
+  every platform fix (18% compressed). RW5 leaves them to the app.
+
 ### Not measured
 
 - RTC data-channel frames, including the envelope a realtime room send carries.
-- HTTP requests and responses, including the heartbeat that runs every second in this workload. Its
-  response returns room snapshots, and it is how a member learns the leases others renewed
+- What a heartbeat's HTTP response needs to carry. It returns room snapshots, and it is how a member
+  learns the leases others renewed
   (`packages/shared-web/browser/state-cache/group-heartbeat-snapshot-adoption.ts`).
-- Receipts (this workload sends with `ack: 'none'`), NACKs, and steady-state topology pushes (two
-  frames of ~4,600 B appeared during setup only).
-- Rooms larger than two, Postgres-backed delivery, more than one API instance, and real networks.
+- NACKs, and steady-state topology pushes (two frames of ~4,600 B appeared during setup only).
+- Postgres-backed delivery, more than one API instance, and real networks.
 - CPU and memory cost of compression on the server and on phones.
 - Compressed bytes on a real connection. Every compressed figure in this plan is Derived.
-- A room on the default 20 s session heartbeat.
 
 ## Wire rules
 
