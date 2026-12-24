@@ -20,13 +20,14 @@
   stops before any test runs with "this repository needs Node >=26, running vX". It fails exactly where the
   unexplained failures appear and leaves installs and the Hetzner hosts alone. The cost is an edit to shared
   test configuration and a second place that reads the version. "D. Both B and C."
-- Decision: "guard in the test config" (option C). `vitest.config.ts` reads the major from `.nvmrc` and throws
+- Decision: "guard in the test config" (option C). Each Vitest configuration that loads the test setup reads the major from `.nvmrc` and throws
   `This repository needs Node >=<major> (.nvmrc), running v<version>` when the running Node is older. There is no
   `engine-strict`. Workflow steps that set up Node keep their own `node-version`, because a pull request's gate
   checks out a head commit that may predate `.nvmrc`; a repository test keeps them, `engines` and `.nvmrc` equal.
 - Reason, as the question or the chosen option gives it: "It fails exactly where the unexplained failures appear
   and leaves installs and the Hetzner hosts alone."
-- Code and tests: `.nvmrc`, `package.json`, `vitest.config.ts`,
+- Code and tests: `.nvmrc`, `package.json`, `packages/tests/assert-declared-node-version.ts`, `vitest.config.ts`,
+  `packages/tests/shared-server/vitest.bun.config.mjs`,
   `packages/tests/repo/node-version-declaration.test.ts`
 - Source: the maintainer's answer of 2026-12-24, relayed by the coordinating session;
   [PR #1321](https://github.com/intact-software-systems/ar-eye-hunter/pull/1321)

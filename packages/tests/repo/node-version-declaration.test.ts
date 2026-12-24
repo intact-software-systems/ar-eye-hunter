@@ -25,14 +25,21 @@ interface AutomationDocument {
 const repoRoot = path.resolve(__dirname, '../../..');
 const githubAutomationRoot = '.github';
 const thisTestFile = 'packages/tests/repo/node-version-declaration.test.ts';
+// Every Vitest configuration that loads `packages/tests/setup-vitest.ts`, which installs the polyfill.
+const polyfillingConfigs = ['vitest.config.ts', 'packages/tests/shared-server/vitest.bun.config.mjs'];
 
-// Starts Vitest on this file's own listing under a Node that reports the given version of itself.
-function listTestsAsNode(reportedVersion: string): { readonly status: number | null; readonly output: string; } {
-    const reportVersion = `data:text/javascript,Object.defineProperty(process.versions,'node',{value:'${reportedVersion}'})`;
+interface TestListing {
+    readonly status: number | null;
+    readonly output: string;
+}
+
+// Starts Vitest on this file's own listing under a Node that reports the given major of itself.
+function listTestsAsNode(reportedMajor: number, config: string): TestListing {
+    const reportVersion = `data:text/javascript,Object.defineProperty(process.versions,'node',{value:'${reportedMajor}.9.0'})`;
     const listing = spawnSync(
         process.execPath,
-        ['--import', reportVersion, 'node_modules/vitest/vitest.mjs', 'list', thisTestFile],
-        { cwd: repoRoot, encoding: 'utf8' }
+        ['--import', reportVersion, 'node_modules/vitest/vitest.mjs', 'list', '--config', config, thisTestFile],
+        { cwd: repoRoot, encoding: 'utf8', timeout: 50_000 }
     );
 
     return { status: listing.status, output: `${listing.stdout}${listing.stderr}` };
@@ -85,19 +92,23 @@ describe('Node version declaration', () => {
         expect(installs.filter((install) => !install.endsWith(` installs Node ${declaredMajor}`))).toEqual([]);
     });
 
-    it('stops Vitest before any test with the required and the running version, below the declared major', async () => {
-        const declaredMajor = Number(await readDeclaredNodeMajor());
-        const listing = listTestsAsNode(`${declaredMajor - 1}.9.0`);
+    it.each(polyfillingConfigs)(
+        'stops Vitest under %s before any test, naming the required and the running version',
+        async (config) => {
+            const declaredMajor = Number(await readDeclaredNodeMajor());
+            const listing = listTestsAsNode(declaredMajor - 1, config);
 
-        expect(listing.output).toContain(
-            `This repository needs Node >=${declaredMajor} (.nvmrc), running v${declaredMajor - 1}.9.0`
-        );
-        expect(listing.output).not.toContain('Node version declaration >');
-        expect(listing.status).not.toBe(0);
-    }, 60_000);
+            expect(listing.output).toContain(
+                `This repository needs Node >=${declaredMajor} (.nvmrc), running v${declaredMajor - 1}.9.0`
+            );
+            expect(listing.output).not.toContain('Node version declaration >');
+            expect(listing.status).not.toBe(0);
+        },
+        60_000
+    );
 
-    it('lets Vitest start on a later major than the declared one', async () => {
-        const listing = listTestsAsNode(`${Number(await readDeclaredNodeMajor()) + 2}.0.0`);
+    it.each(polyfillingConfigs)('lets Vitest start under %s on a later major than the declared one', async (config) => {
+        const listing = listTestsAsNode(Number(await readDeclaredNodeMajor()) + 2, config);
 
         expect(listing.output).toContain('Node version declaration >');
         expect(listing.status).toBe(0);
