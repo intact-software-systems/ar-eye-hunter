@@ -30,7 +30,7 @@ roomBrowserTest(
 );
 
 roomBrowserTest(
-    'a guest recovers a booking after a lost response and enters the expedition lobby',
+    'a guest recovers a booking after a lost response, enters the expedition lobby and is told when the seat has ended',
     async ({ page, guest, browser }) => {
         roomBrowserTest.skip(
             process.env.RELIC_HUNTERS_FULL_STACK !== '1',

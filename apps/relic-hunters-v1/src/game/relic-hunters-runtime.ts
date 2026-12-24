@@ -69,21 +69,12 @@ import { RelicTabReturn, UNFINISHED_EXPEDITION, type RelicDisconnectedPhase } fr
 import { subscribeRelicRoom, type RelicRoomSubscription } from './runtime/subscribe-relic-room.ts';
 import { toCreatedRelicRoomSnapshot } from './runtime/to-created-relic-room-snapshot.ts';
 import { toRelicRoomConnection } from './runtime/to-relic-room-connection.ts';
+import { NO_EXPEDITION, toSignedOutRelicConnection } from './runtime/to-signed-out-relic-connection.ts';
 import type { RelicWsCommandDelivery } from './send-relic-ws-command.ts';
 import { toFailedRelicCommandPhase, toRelicCommandPhase, type RelicCommandResult } from './to-relic-command-phase.ts';
 
 const SNAPSHOT_REPAIR_INTERVAL_MS = 2_000;
 const LEAVE_IN_FLIGHT = 'leave-expedition';
-const NO_EXPEDITION = {
-    roomId: undefined,
-    rooms: [],
-    participation: undefined,
-    onlinePlayerCount: 0,
-    directory: { status: 'idle', entries: [], error: undefined },
-    snapshot: undefined,
-    roundTransition: undefined,
-    lastHunterEvent: undefined
-} as const satisfies Partial<RelicHuntersRuntime.Connection>;
 
 export type RelicHuntersRuntimePhase =
     | RelicDisconnectedPhase
@@ -182,6 +173,8 @@ export namespace RelicHuntersRuntime {
         joinAsPlayer(): Promise<void>;
         leaveRoom(): Promise<void>;
         leaveExpedition(): Promise<void>;
+        /** Takes the results a guest still read after its seat had ended off the screen. */
+        closeResults(): void;
         takeKeeper(): Promise<RelicCommandResult>;
         joinExpedition(characterId?: RelicCharacterId): Promise<RelicCommandResult>;
         startExpedition(): Promise<RelicCommandResult>;
@@ -323,6 +316,7 @@ export class RelicHuntersRuntime {
             joinAsPlayer: () => this.joinAsPlayer(),
             leaveRoom: () => this.depart(true),
             leaveExpedition: () => this.depart(false),
+            closeResults: () => this.publish(NO_EXPEDITION),
             takeKeeper: () => this.sendCommand({ kind: 'take-keeper' }),
             joinExpedition: (characterId) => this.sendCommand({ kind: 'join-expedition', characterId }),
             startExpedition: () => this.sendCommand({ kind: 'start-expedition' }),
@@ -371,7 +365,7 @@ export class RelicHuntersRuntime {
             return;
         }
         if (!state.authenticated || !state.session) {
-            this.signedOut();
+            this.signedOut(state);
             return;
         }
         if (isSameAuthSession(this.connection.session, state.session)) {
@@ -429,15 +423,9 @@ export class RelicHuntersRuntime {
                 roomId !== this.connection.roomId);
     }
 
-    private signedOut(): void {
+    private signedOut(ended?: RallarAuthState): void {
         this.invalidateConnection();
-        this.publish({
-            session: undefined,
-            connectionState: 'signed-out',
-            diagnostics: createInitialRelicRuntimeDiagnostics(undefined),
-            ...NO_EXPEDITION,
-            error: undefined
-        });
+        this.publish(toSignedOutRelicConnection(this.connection, ended));
         // An ended connection stopped it; it captures the invitations opened while signed out.
         this.deps.roomEntry.start();
     }

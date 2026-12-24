@@ -129,6 +129,8 @@ export const AUTH_SESSION_STORAGE_KEY = 'auth.session';
 export interface AuthSession {
     /** A guest transport reads only this room and its own session. The server authorizes every operation. */
     readonly guestRoom?: GroupRef;
+    /** The lobby a guest returns to; present only while `guestRoom` is a court of that lobby's event. */
+    readonly eventLobby?: GroupRef;
     readonly clientId: string;
     readonly accessToken: string;
     readonly username: string;

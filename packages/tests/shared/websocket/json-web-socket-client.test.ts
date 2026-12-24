@@ -224,6 +224,24 @@ describe('JsonWebSocketClient', () => {
         expect(socket.readyState).toBe(TestWebSocket.CLOSED);
     });
 
+    it('tells its listeners why a connect got no URL, and opens no socket', async () => {
+        vi.stubGlobal('WebSocket', TestWebSocket);
+        const refusal = new Error('The ticket is refused');
+        const client = new JsonWebSocketClient(() => Promise.reject(refusal), createPassThroughTransportFaultPort());
+        const heard: string[] = [];
+        client.onWebsocketCallbacksDo('lifecycle', {
+            onOpen: () => void heard.push('open'),
+            onError: () => void heard.push('error'),
+            onClose: () => void heard.push('close'),
+            onUrlFailed: (error) => void heard.push(error.message)
+        });
+
+        await expect(client.connect()).rejects.toBe(refusal);
+
+        expect(heard).toEqual(['The ticket is refused']);
+        expect(TestWebSocket.instances).toHaveLength(0);
+    });
+
     it('opens no socket for a ticket that arrives after the client was closed', async () => {
         vi.stubGlobal('WebSocket', TestWebSocket);
         const ticket = Promise.withResolvers<string>();
