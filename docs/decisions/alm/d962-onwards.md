@@ -12964,6 +12964,12 @@ Card G, a dead tab's message, asked on its own after the six:
   - The page offers a guest no planning companion for now, because the page asks for it over the socket.
   - The hunter's name is "Guest" and the lowest number no hunter of the party has. It comes from no id or token.
   - A guest's seat lasts 4 h from its claim, as in the other games. An expedition does not extend it.
+- Repaired with it, in shared-web: when the page's own lease in a room is renewed, room listeners are told, once a
+  heartbeat. The change they get names no room, and RTC is not touched. Another member's renewal still tells nobody.
+  An account's page was told by its own client heartbeat, which a guest does not send. So a guest's game kept the leases
+  from its entry, and about 108 s after it entered it counted everybody as gone: Relic offered the guest "Take over as
+  Keeper" while the Keeper was present, which the server refused, and neither Relic nor AR Eye let a guest press "Play
+  again". The AR Eye fault was there before this decision.
 - One function in shared server code answers "the guest's session, else the account's" for the game and for the two
   places in api-v1 that already did so.
 - Rollout: the page first, then the games server, which the deployment updates by itself (D1319). No message and no
@@ -12984,8 +12990,10 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: `packages/shared-server/http/room-guest-request.ts`,
   `apps/relic-hunter-server-v1/src/relic-game-routes.ts`, `packages/relic-hunters/server/relic-guest-participation.ts`,
   `apps/relic-hunters-v1/src/game/runtime/deliver-relic-command.ts`,
-  `apps/relic-hunters-v1/src/game/runtime/relic-hunter-feedback.ts`;
+  `apps/relic-hunters-v1/src/game/runtime/relic-hunter-feedback.ts`,
+  `packages/shared-web/browser/state-cache/browser-state-cache-lifecycle.ts`;
   `apps/relic-hunters-v1/tests/relic-hunters-runtime.test.ts`,
+  `packages/tests/shared-web/state-cache/browser-state-cache-lifecycle.test.ts`,
   `apps/relic-hunter-server-v1/test/relic-guest-play.test.ts`,
   `apps/relic-hunter-server-v1/test/recipes/relic-guest-play.json`,
   `packages/tests/relic-hunters/relic-guest-participation.test.ts`.
