@@ -4,6 +4,7 @@ import {
     describe,
     expect,
     it,
+    onTestFinished,
     vi
 } from 'vitest';
 
@@ -20,6 +21,7 @@ import {
 import { DeterministicRtcOfferIds } from './deterministic-rtc-offer-ids.ts';
 import { createAgreeingRtcSendClocks } from './rtc-send-clocks-fixture.ts';
 
+const ACCEPTED_CHANNEL_SETTLE_MS = 1_000;
 const HIGH_WATERMARK_BYTES = 32 * 1024;
 const MICROTASKS_OF_ONE_TASK = 200;
 
@@ -191,6 +193,61 @@ describe('a lane that accepted its channel', () => {
         await expect(wait).resolves.toBe(false);
         expect(lifecycle).toEqual(['close']);
         expect(lane.readHealth()).toMatchObject({ state: 'Closed', readyState: undefined });
+    });
+
+    it('closes a channel that the browser reported open and then left connecting, so the peer can replace it', async () => {
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const lane = createLane({});
+        const lifecycle: string[] = [];
+        lane.onRtcCallbacksDo('observer', {
+            onOpen: async () => {
+                lifecycle.push('open');
+            },
+            onClose: async () => {
+                lifecycle.push('close');
+            }
+        });
+        lane.connect(false);
+        const halfDead = await receiveChromiumChannel();
+        await openChromiumChannel(lane, halfDead);
+        expect(lane.isOpen()).toBe(true);
+        halfDead.readyState = 'connecting';
+        expect(lane.isOpen()).toBe(false);
+        await halfDead.receive('a frame of the peer still arrives');
+        expect(lifecycle).toEqual(['open']);
+
+        await vi.advanceTimersByTimeAsync(ACCEPTED_CHANNEL_SETTLE_MS);
+        expect(halfDead.readyState).toBe('closed');
+        expect(lifecycle).toEqual(['open', 'close']);
+        expect(lane.isReadyToConnect()).toBe(true);
+
+        lane.connect(false);
+        const replacement = await receiveChromiumChannel();
+        await openChromiumChannel(lane, replacement);
+        await vi.advanceTimersByTimeAsync(ACCEPTED_CHANNEL_SETTLE_MS);
+        expect(lifecycle).toEqual(['open', 'close', 'open']);
+        expect(lane.sendRaw('later').status).toBe('sent');
+    });
+
+    it('keeps a channel that is open again after it read as connecting', async () => {
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const lane = createLane({});
+        lane.connect(false);
+        const channel = await receiveChromiumChannel();
+        await openChromiumChannel(lane, channel);
+        channel.readyState = 'connecting';
+        await vi.advanceTimersByTimeAsync(2);
+        void channel.open();
+
+        await vi.advanceTimersByTimeAsync(ACCEPTED_CHANNEL_SETTLE_MS);
+        expect(lane.sendRaw('later').status).toBe('sent');
+        expect(channel.sent).toEqual(['later']);
     });
 });
 
