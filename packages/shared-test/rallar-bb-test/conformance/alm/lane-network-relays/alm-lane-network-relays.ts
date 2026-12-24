@@ -56,7 +56,7 @@ const LOOPBACK_ADDRESS = '127.0.0.1';
 const DEFAULT_REGISTRATION_WAIT_MS = 5000;
 
 /**
- * The two relays of one lane family run (D1318), from before its first page opens until after its last has closed.
+ * The two relays of one lane family run (D1322), from before its first page opens until after its last has closed.
  * The stream relay listens on the port the pages are given as the API's and passes each connection on to the port the
  * API listens on. The datagram relay stands in for the UDP ports of the pages' peer connections, which
  * `initRelayedPeerConnections` rewrites each candidate to with `getPeerEndpoints()`; a browser context without it

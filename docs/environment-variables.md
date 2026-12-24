@@ -665,7 +665,7 @@ scope, carriers and rooms, and rerun it first with the same seed;
 `RALLAR_BLACK_BOX_ALM_ONLY=<scenarioKey>` then narrows the rerun to one cell.
 
 `RALLAR_BLACK_BOX_ALM_RELAYED_API_PORT` runs the lane behind the two relays of
-`packages/shared-test/network-impairment` (D1318). Unset, the lane starts no relay and writes no
+`packages/shared-test/network-impairment` (D1322). Unset, the lane starts no relay and writes no
 relay file. Set to a port, the full-stack configuration starts the lane's API on that port while the
 API still advertises `VITE_RALLAR_API_BASE_URL`, and reads the API's readiness there; each family
 test then opens a TCP relay on the advertised port, which passes every connection on to the API, and

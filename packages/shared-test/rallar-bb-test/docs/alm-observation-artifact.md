@@ -117,7 +117,7 @@ In 92 `rtc` runs of 2026-12-20 to 2026-12-23 `relayed-gap-renewal` failed in non
 
 ## The relay traffic file
 
-A lane run that sets `RALLAR_BLACK_BOX_ALM_RELAYED_API_PORT` puts two relays below its pages (D1318,
+A lane run that sets `RALLAR_BLACK_BOX_ALM_RELAYED_API_PORT` puts two relays below its pages (D1322,
 `docs/environment-variables.md`): a TCP relay between the pages and the API, and a UDP relay between
 the pages' peer connections. Each family test opens its own pair before its first page, and a fixture
 closes it when the test is over, timed out or not. The family writes `<carrier>-<scope>[-<family>][-retry<n>]-network-relays.json` beside its

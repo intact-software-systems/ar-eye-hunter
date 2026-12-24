@@ -1,7 +1,7 @@
 import { decodeAlmLaneRelayedApiPort } from '../../packages/shared-test/rallar-bb-test/conformance/alm/lane-network-relays/decode-alm-lane-network-relay-parameters.ts';
 
 /**
- * The port the ALM lane's API listens on behind its stream relay (`RALLAR_BLACK_BOX_ALM_RELAYED_API_PORT`, D1318),
+ * The port the ALM lane's API listens on behind its stream relay (`RALLAR_BLACK_BOX_ALM_RELAYED_API_PORT`, D1322),
  * or none when the variable is unset. Only the lane opens that relay: under any other spec nothing listens on the
  * advertised port while it is set.
  */

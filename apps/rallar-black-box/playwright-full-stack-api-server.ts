@@ -51,7 +51,7 @@ export interface FullStackApiV1WebServerInput {
     readonly apiBaseUrl: string;
     /**
      * The port the API process listens on. When it is not the advertised address's, a relay stands on the advertised
-     * port and passes connections on to this one (D1318).
+     * port and passes connections on to this one (D1322).
      */
     readonly apiListenPort: number;
     readonly spaBaseUrl: string;

@@ -108,7 +108,7 @@ Asked on 2026-12-23 by the plan's orchestrator, as slice 1 started. Recorded as 
      the connect's internals.
    - Answer: **"Method on messages (Recommended)"**.
 
-Asked on 2026-12-24 by the plan's orchestrator, as slice 2 started. Recorded as D1318.
+Asked on 2026-12-24 by the plan's orchestrator, as slice 2 started. Recorded as D1322.
 
 7. **Where the lane's impairment is applied.** "Adaptive ALM slice 2: where should the lane's
    network impairment (latency, jitter, loss, a bandwidth cap, backpressure) be applied? The lane
