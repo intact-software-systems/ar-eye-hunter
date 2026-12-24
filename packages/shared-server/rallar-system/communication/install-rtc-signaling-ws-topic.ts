@@ -4,6 +4,10 @@ import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { AtMostOnceRuns } from '@shared/cache/at-most-once-runs.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
+import { toGroupStateSnapshotRepositoryKey } from '@shared/repository/group-state-snapshots-repository.ts';
+import { SingleFlight } from '@shared/resilience/single-flight.ts';
+import type { Timers } from '@shared/resilience/timers.ts';
+import { runWithClaimableDeadline } from '@shared/resilience/timing/run-with-claimable-deadline.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import type { WebSocketServerMessageContext } from '@shared/services/queue-message-callbacks.ts';
 import type { WsServerLiveSendResult } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
@@ -41,11 +45,14 @@ export interface InstallRtcSignalingWsTopicInput {
     /** Asked once for each hand-over, with the recipient's socket here, before anything is written or published. */
     readonly decideDelivery: DecideSessionRouteDelivery;
     /**
-     * The current snapshot of the room a signal names, read once for each hand-over before the route is asked (D1256);
-     * undefined when the store holds no such room.
+     * The current snapshot of the room a signal names, read at most once for each hand-over before the route is asked
+     * (D1256); undefined when the store holds no such room. A read must end at some time: until a read past its
+     * deadline ends, no other is made for its room.
      */
     readonly readRoom: (room: GroupRef) => Promise<GroupSnapshot | undefined>;
     readonly nowEpochMs: () => number;
+    /** Ends the wait for a room read at its deadline. */
+    readonly timers: Timers;
     /**
      * Receives one `rtc-signaling-relay` row per hand-over of a signal, named for where that hand-over left it and
      * timed from its dispatch: a copy handed again has a row for each hand-over. The `ws-receipt` row of the same
@@ -67,6 +74,8 @@ interface RelayRtcSignalingMessageInput extends InstallRtcSignalingWsTopicInput 
      * twice.
      */
     readonly writtenSockets: AtMostOnceRuns<string>;
+    /** The room reads past their deadline that have not ended, by room. */
+    readonly overdueRoomReads: SingleFlight<string, GroupSnapshot | undefined>;
 }
 
 interface PublishRtcSignalingNoticeInput {
@@ -92,8 +101,12 @@ type RtcSignalingRelayOperation = typeof RTC_SIGNALING_STAGES.relay[number];
 /** Past it the write remembered first is forgotten, and a copy of that signal handed again is written again. */
 const RTC_SIGNALING_WRITTEN_SOCKET_KEYS = 4_096;
 
+/** How long a signal's room read may hold the lane, which relays the signals of every room one after another. */
+const RTC_SIGNALING_ROOM_READ_DEADLINE_MS = 1_000;
+
 export function installRtcSignalingWsTopic(input: InstallRtcSignalingWsTopicInput): void {
     const writtenSockets = new AtMostOnceRuns<string>({ maxKeys: RTC_SIGNALING_WRITTEN_SOCKET_KEYS });
+    const overdueRoomReads = new SingleFlight<string, GroupSnapshot | undefined>();
     input.service.onInboxMessageDo(AppTopics.rtcSignaling, {
         onMessage: (
             message: ALMessage,
@@ -115,7 +128,8 @@ export function installRtcSignalingWsTopic(input: InstallRtcSignalingWsTopicInpu
                     context,
                     recipientSessionId: route.right.toId,
                     room: route.right.room,
-                    writtenSockets
+                    writtenSockets,
+                    overdueRoomReads
                 };
                 return input.timing && input.queryTiming
                     ? input.queryTiming.run(() => relayRtcSignalingMessage(relay))
@@ -159,11 +173,30 @@ async function relayRtcSignalingMessage(relay: RelayRtcSignalingMessageInput): P
     }
 }
 
+/**
+ * A read that has not answered at its deadline fails the hand-over, and the lane hands the copy again later. Until that
+ * read ends, each hand-over for its room fails at once, without a read and without holding the lane.
+ */
+async function readRoomWithinDeadline(relay: RelayRtcSignalingMessageInput): Promise<GroupSnapshot | undefined> {
+    const roomKey = toGroupStateSnapshotRepositoryKey(relay.room);
+    if (relay.overdueRoomReads.isInFlight(roomKey)) {
+        throw new Error('The read of the room an RTC signal names is past its deadline and has not ended.');
+    }
+    const read = relay.readRoom(relay.room);
+    const outcome = await runWithClaimableDeadline(relay.timers, RTC_SIGNALING_ROOM_READ_DEADLINE_MS, () => read);
+    if (outcome.kind === 'settled') {
+        return outcome.value;
+    }
+    // The hand-over has failed already: a late answer or failure of the read only ends the wait of its room.
+    relay.overdueRoomReads.run(roomKey, () => read).catch(() => undefined);
+    throw new Error(`The read of the room an RTC signal names did not answer within ${outcome.deadlineMs} ms.`);
+}
+
 /** Reads the room the signal names, once, and answers whether its sender and its recipient are current members. */
 async function readRtcSignalBetweenRoomMembers(relay: RelayRtcSignalingMessageInput): Promise<boolean> {
     return isRtcSignalBetweenRoomMembers({
         room: relay.room,
-        snapshot: await relay.readRoom(relay.room),
+        snapshot: await readRoomWithinDeadline(relay),
         senderSessionId: relay.message.id.senderId,
         recipientSessionId: relay.recipientSessionId,
         nowEpochMs: relay.nowEpochMs()
@@ -173,6 +206,7 @@ async function readRtcSignalBetweenRoomMembers(relay: RelayRtcSignalingMessageIn
 /**
  * A signal names its room, and it is relayed only between current members of that room (D1256): the room is read once
  * on this process, the sender's, before the route is asked, and a signal that fails is neither written nor published.
+ * One whose room does not answer in time is not relayed either, and the lane hands it again until it expires.
  * The session route then decides before anything is written (D1254) and reads nothing. A recipient whose connection is
  * here is sent the signal at once and nothing is published. One with no connection here, or whose socket here did not
  * take the signal, has it published for the other instances, whose subscribers skip this publisher's own notices and

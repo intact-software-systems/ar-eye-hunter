@@ -11,6 +11,7 @@ import type { RallarTimingEvent } from '@shared-server/rallar-system/observabili
 import type { LiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
 import { newALEventRoute, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { createApiV1WsReceiptObserver } from '../../../../../apps/api-v1/src/composition/create-api-v1-ws-receipt-observer.ts';
 import { toSafeApiTimingRecord } from '../../../../../apps/rallar-black-box/scripts/to-safe-api-timing-record.ts';
@@ -57,6 +58,7 @@ describe('the RTC signaling relay', () => {
             decideDelivery: deliverToOpenSocket,
             readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: undefined
         });
         const message = createRtcSignalingMessage('offer-1');
@@ -81,6 +83,7 @@ describe('the RTC signaling relay', () => {
             decideDelivery: deliverToOpenSocket,
             readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: undefined
         });
         const message = createRtcSignalingMessage('offer-1');
@@ -112,6 +115,7 @@ describe('the RTC signaling relay', () => {
             decideDelivery: () => 'not-here',
             readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: undefined
         });
         const message = createRtcSignalingMessage('offer-1');
@@ -138,6 +142,7 @@ describe('the RTC signaling relay', () => {
                 return 'refuse';
             },
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: (event) => timing.push(event)
         });
         const message = createRtcSignalingMessage('offer-1');
@@ -170,6 +175,7 @@ describe('the RTC signaling relay', () => {
                 decideDelivery: process.handover.decideDelivery,
                 readRoom: readRtcSignalingRoom,
                 nowEpochMs: Date.now,
+                timers: createDefaultTimers(),
                 timing: undefined
             });
         }
@@ -222,6 +228,7 @@ describe('the RTC signaling relay', () => {
                 decideDelivery: process.handover.decideDelivery,
                 readRoom: readRtcSignalingRoom,
                 nowEpochMs: Date.now,
+                timers: createDefaultTimers(),
                 timing: undefined
             });
             return { server, process };
@@ -270,6 +277,7 @@ describe('the RTC signaling relay', () => {
             decideDelivery: deliverToOpenSocket,
             readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: undefined
         });
 
@@ -289,6 +297,7 @@ describe('the RTC signaling relay', () => {
             decideDelivery: deliverToOpenSocket,
             readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: undefined
         });
         const message = createRtcSignalingMessage('offer-1', { sdp: 'v=0\r\n'.repeat(2_000) });
@@ -366,6 +375,7 @@ describe('the RTC signaling relay', () => {
                 return await readRtcSignalingRoom();
             },
             nowEpochMs: () => now,
+            timers: createDefaultTimers(),
             queryTiming: {
                 run: async (action) => {
                     scoped = true;
@@ -407,6 +417,7 @@ describe('the RTC signaling relay', () => {
             decideDelivery: () => 'not-here',
             readRoom: readRtcSignalingRoom,
             nowEpochMs: () => 0,
+            timers: createDefaultTimers(),
             timing: (event) => timing.push(event)
         });
 
@@ -426,6 +437,7 @@ describe('the RTC signaling relay', () => {
             decideDelivery: deliverToOpenSocket,
             readRoom: readRtcSignalingRoom,
             nowEpochMs: () => 0,
+            timers: createDefaultTimers(),
             timing: (event) => timing.push(event),
             queryTiming: {
                 run: (action) => action(),
@@ -470,6 +482,7 @@ describe('the RTC signaling relay', () => {
             decideDelivery: deliverToOpenSocket,
             readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: record
         });
         const local = createRtcSignalingMessage('offer-1');
@@ -584,6 +597,7 @@ describe('the RTC signaling relay', () => {
             decideDelivery: deliverToOpenSocket,
             readRoom: readRtcSignalingRoom,
             nowEpochMs: () => Number.MAX_SAFE_INTEGER,
+            timers: createDefaultTimers(),
             timing: (event) => timing.push(event)
         });
         const local = createRtcSignalingMessage('expired');
@@ -608,6 +622,7 @@ describe('the RTC signaling relay', () => {
             decideDelivery: deliverToOpenSocket,
             readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: undefined
         });
         const message = newALUnicastMessage(

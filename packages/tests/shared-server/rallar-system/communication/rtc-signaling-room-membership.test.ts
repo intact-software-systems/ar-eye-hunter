@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { installRtcSignalingWsTopic } from '@shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 import type { GroupMember, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { withGroupStatus } from '../websocket/ws-topic-room-authorizer-fixture.ts';
@@ -35,6 +36,7 @@ async function relayWithRoom(readRoom: RoomRead, message = createRtcSignalingMes
             return await readRoom(room);
         },
         nowEpochMs: Date.now,
+        timers: createDefaultTimers(),
         timing: (event) => timing.push(event)
     });
     const accepted = await fixture.service.acceptIncomingMessage(message, 'sender');
@@ -192,6 +194,7 @@ describe('the RTC signaling relay and the room a signal names', () => {
                 throw new Error('the room store is not reachable');
             },
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: (event) => timing.push(event)
         });
 
@@ -266,6 +269,7 @@ describe('the RTC signaling relay and the room a signal names', () => {
                 return createRtcSignalingRoom();
             },
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: undefined
         });
         const message = createRtcSignalingMessage('offer-1');
@@ -289,6 +293,7 @@ describe('the RTC signaling relay and the room a signal names', () => {
             decideDelivery: deliverToOpenSocket,
             readRoom: async () => withMember(createRtcSignalingRoom(['receiver', 'sender']), 'sender', departed('removed')),
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: (event) => timing.push(event)
         });
 

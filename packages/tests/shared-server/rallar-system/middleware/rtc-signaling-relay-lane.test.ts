@@ -34,6 +34,7 @@ import { toALOutboundMessage } from '@shared/alm/outbound/to-al-outbound-message
 import { AppTopics } from '@shared/api/api-config.ts';
 import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
 import { CircuitBreakerPolicy } from '@shared/resilience/circuit-breaker.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
@@ -377,6 +378,7 @@ async function createRelayServer(
         decideDelivery: deliverToOpenSocket,
         readRoom: async () => createRtcSignalingRoom(['sender', 'receiver', 'session-not-here'], ROOM),
         nowEpochMs: Date.now,
+        timers: createDefaultTimers(),
         timing: undefined
     });
     onTestFinished(() => runtime.wsQBoxServerService.dispose());

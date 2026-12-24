@@ -22,6 +22,7 @@ import { AppTopics } from '@shared/api/api-config.ts';
 import { isStateSnapshotTopic } from '@shared/api/state-snapshot-page.ts';
 import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
 import { CircuitBreakerPolicy } from '@shared/resilience/circuit-breaker.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
@@ -94,6 +95,7 @@ describe('middleware pre-admission', () => {
                 decideDelivery: deliverToOpenSocket,
                 readRoom: async () => createRtcSignalingRoom(['sender', 'receiver'], ROOM),
                 nowEpochMs: Date.now,
+                timers: createDefaultTimers(),
                 timing: undefined
             });
             runtime.qboxEngine.start();

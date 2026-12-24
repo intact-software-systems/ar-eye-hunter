@@ -27,6 +27,7 @@ import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgre
 import type { RallarCrdtAdminReadRepository, RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
 import type { EnqueueResourceEntryController } from '@shared/queuebox/queue-box-types.ts';
 import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
+import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
 
 import type {
     ApiV1GrantedWsTopicConfiguration,
@@ -92,6 +93,7 @@ function installApiV1SystemTopics(
         readRoom: (room) => runtime.groupStateService.readCurrentSnapshot(room),
         queryTiming: input.rtcQueryTiming,
         nowEpochMs: input.nowEpochMs,
+        timers: createDefaultBackgroundTimers(),
         timing: input.timing
     });
     installRtcRttSystemTopic(runtime.wsQBoxServerService, {

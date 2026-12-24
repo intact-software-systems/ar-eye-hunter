@@ -9,6 +9,7 @@ import {
 import { installRtcSignalingWsTopic } from '@shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 import { toSafeApiTimingRecord } from '../../../../../apps/rallar-black-box/scripts/to-safe-api-timing-record.ts';
@@ -64,6 +65,7 @@ describe('the RTC signaling relay whose publication fails', () => {
             decideDelivery: () => 'not-here',
             readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: undefined
         });
         const message = createRtcSignalingMessage('offer-1');
@@ -99,6 +101,7 @@ describe('the RTC signaling relay whose publication fails', () => {
             decideDelivery: deliverToOpenSocket,
             readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: (event) => timing.push(event)
         });
         const message = createRtcSignalingMessage('offer-1');
@@ -136,6 +139,7 @@ describe('the RTC signaling relay whose publication fails', () => {
             decideDelivery: () => 'not-here',
             readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: undefined
         });
 
@@ -185,6 +189,7 @@ describe('the RTC signaling relay behind a notice that is not yet published', ()
             readRoom: readRtcSignalingRoom,
             decideDelivery: deliverToOpenSocket,
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: undefined
         });
         // Each signal lives 30 s from its creation, as the fixture stamps it.
@@ -223,6 +228,7 @@ describe('the RTC signaling relay handed a copy again after its relay succeeded'
             decideDelivery: deliverToOpenSocket,
             readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: undefined
         });
         let observations = 0;
@@ -253,6 +259,7 @@ describe('the RTC signaling relay handed a copy again after its relay succeeded'
             decideDelivery: deliverToOpenSocket,
             readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: (event) => timing.push(event)
         });
         let observations = 0;
