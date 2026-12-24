@@ -7394,7 +7394,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1123
 
 - Date: 2026-12-19
-- Status: In force
+- Status: In force; confirmed by D1259
 - Question: How do Rallar Server replicas communicate?
 - Options: recorded below, selected option first unless the answer supplies a separate ruling.
 - Decision: Use a general Rallar Server transport. Live delivery defaults to direct native Bun WebSockets over mutually authenticated links. The later transport choice narrows the database-free requirement to that path. An explicit live override may select PostgreSQL NOTIFY for remote publication only. No live fallback. Discover replicas through PostgreSQL and reuse existing leases where possible. Heartbeats never transfer ownership.
@@ -8722,6 +8722,260 @@ Record, the question as it was put and the answer, word for word:
 > Selected: "Today's lease, about 2 min (Recommended)"
 >
 > Other options: "Shorten the lease, e.g. 30 s" / "Separate short lease"
+
+### D1250
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: follows D1123 ("Automatic discovery through PostgreSQL") and D1132 (the lease
+  fencing relies on); changes neither.
+- Question: Live delivery, slice 3 (`plans/active/live-delivery.md`), put as "This writes outside
+  AppInbox": may the row each API process inserts into `rtc_topology_delivery_stream` when it starts
+  also carry the process's internal link address, so that servers find each other through it?
+- Options: four, quoted below word for word, in the order shown.
+- Decision: the maintainer, 2026-12-23, in their own words: "yes, one column on the lease row,
+  continue". That is option 1. Worded by the session that asked, not said by the maintainer:
+  - The approval covers one thing: the address, in one new nullable column, in the insert that
+    registers the stream at process start. It is written at registration and never on a path a
+    request, a WebSocket frame or a peer message can start.
+  - It approves no other write. The lease's renewal and every other statement stay as they are.
+  - The incarnation the plan also asked about needs no column: the row's key already is one.
+- Reason, as the question and the chosen option give it:
+  - The write is not on an incoming path; it widens a write that already exists outside AppInbox.
+    The register holds that write as `downstream-work`, "which is a record, not an approval".
+  - Peers read the address with the discovery read they already make every second, and liveness
+    and removal are the lease's.
+  - What AppInbox would cost instead: not measured.
+  - Not verified when asked: whether the direct-write check reports the wider insert.
+- What the code on `main` shows, read on 2026-12-23 at `5cd22c3ef`:
+  - The stream id is the process's incarnation: one `crypto.randomUUID()` per process start
+    (`apps/api-v1/src/runtime/runtime-identity.ts:1-3`), passed as the stream id
+    (`apps/api-v1/src/composition/create-default-rallar-server.ts:239`).
+  - The insert is `registerStream`
+    (`packages/shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-delivery-repository.ts:64-81`),
+    one statement guarded by `on conflict (stream_id) do nothing`. Its one caller in the servers is
+    `RtcTopologyDeliveryStreamService.start`
+    (`packages/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts:107,127`),
+    which the API process calls once when it starts
+    (`apps/api-v1/src/runtime/rtc-topology/rtc-topology-delivery-startup.ts:51`). A second start of
+    the same id is a conflict and throws.
+  - The lease is 120 s and its renewal runs every 10 s (`topology.delivery.leaseDurationMs` and
+    `heartbeatIntervalMs` in `apps/api-v1/resources/configuration/defaults-config.json`).
+  - Each process reads every stream row once a second (`antiEntropyIntervalMs` 1000 in the same
+    file): the replay consumer's `discoverPublishers`
+    (`packages/shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-replay-repository.ts:127`)
+    joins its cursors to `rtc_topology_delivery_stream`
+    (`packages/shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-replay-rows.ts:95`).
+  - The register's entry for the repository file lists `insert:rtc_topology_delivery_stream` under
+    class `downstream-work` (`docs/app-inbox-direct-write-registry.md`).
+- Code and tests: none. The column's migration and the wider insert come with slice 3.
+  `plans/active/live-delivery.md`.
+- Source: the maintainer's answer of 2026-12-23 to the live delivery orchestrating session, in that
+  session's own conversation. The question was not written down in the repository before this
+  entry, so it is quoted here with every option. The id was given by that session.
+
+Record, the question as it was put and the answer, word for word:
+
+> May the lease row carry the server's internal address? (slice 3: how servers find each other)
+>
+> This writes outside AppInbox.
+>
+> - The rule: "AppInbox is mandatory for incoming database mutations". This write is not on an
+>   incoming path; it widens a write that already exists outside AppInbox.
+> - Row: the one `rtc_topology_delivery_stream` row each API process inserts when it starts. The
+>   register records it as `downstream-work`, which is a record, not an approval.
+> - Change: that insert also stores the process's internal link address, in one new nullable
+>   column.
+> - Path: process start, then `RtcTopologyDeliveryStreamService.start`, then `registerStream`. One
+>   statement, guarded by `on conflict (stream_id) do nothing`. The 10 s renewal and all other
+>   statements stay as they are. No HTTP request, WebSocket frame or peer message leads to it.
+> - What AppInbox would cost instead: not measured.
+>
+> Options:
+>
+> 1. Yes, one column on the lease row (recommended). Peers read it with the discovery read they
+>    already make every second. Liveness and removal are the lease's.
+> 2. No, a row of its own. A new row per process written at start, with its own expiry: a new row
+>    family outside AppInbox, and a second lifetime to keep in step with the lease.
+> 3. No row, announce by notification. No database write, but a lost notice delays a link until the
+>    next announce.
+> 4. Static addresses in configuration. No write, but D1123 ruled "Automatic discovery through
+>    PostgreSQL".
+>
+> Not verified: whether the direct-write check reports the wider insert. That shows only when it is
+> built.
+>
+> Answer: "yes, one column on the lease row, continue"
+
+### D1257
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: none changed. The plan's order of slices 2 and 3 changes
+  (`plans/active/live-delivery.md`, "Roadmap and qualification").
+- Question: live delivery, slice 2 builds the path that sends at once to a recipient on the same
+  API process. Where does that path run before slice 3 links the processes?
+- Options: three, quoted below word for word, in the order shown.
+- Decision: the maintainer, 2026-12-24, in their own words: "Build slice 3 first". Worded by the
+  session that asked, not said by the maintainer:
+  - The link between API processes is built before slice 2's product code.
+  - Slice 2's baselines stay as they are, and its steps keep their order; they follow slice 3.
+  - The question of where slice 2's first step runs is closed: it runs once a recipient on another
+    process can be reached over a link.
+- Reason, as the question gives it: "The plan forbids both a temporary switch and a fall-back to the
+  old path."
+- Code and tests: `packages/shared-server/rallar-system/replica-link/`.
+- Source: the maintainer's answer of 2026-12-24 to the live delivery orchestrating session, in that
+  session's own conversation, relayed by it. The question was not written down in the repository
+  before this entry. The id was given by that session.
+
+Record, the question as it was put and the answer, word for word:
+
+> Slice 2 builds the 'send at once' path for a recipient on the same server. Until slice 3 links the
+> servers, a recipient on another server cannot be reached that way. The plan forbids both a
+> temporary switch and a fall-back to the old path. Where does the new path run before slice 3?
+>
+> Options: "Merge now, production in slice 3" / "Same server at once, else old path" / "Build slice 3
+> first"
+>
+> Answer: "Build slice 3 first"
+
+### D1258
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: follows D1123 ("Full mesh with one bidirectional connection per pair") and D1254
+  (the receiving process decides whether it writes); changes neither. The plan's "A remote delivery
+  targets the owning replica" changes (`plans/active/live-delivery.md`, "Replica transport").
+- Question: live delivery, slice 3. When a recipient is not on the sender's API process, which
+  processes does the sender's process send the message to over the links?
+- Options: three, quoted below word for word, in the order shown.
+- Decision: the maintainer, 2026-12-24, in their own words: "Every other server (Recommended)".
+  Worded by the session that asked, not said by the maintainer:
+  - A message for a session this process does not hold goes over every link that is up.
+  - Each receiving process decides for itself whether it holds the session's connection and writes
+    (D1254), as it does today for a notice.
+  - No directory of which process holds which session is built, in memory or in the database.
+- Reason, as the question gives it: "Today's route view only knows 'this session is here' or 'not
+  here'; it cannot name the server that holds a session elsewhere."
+- What was measured when asked, locally on one machine: with three processes this is two frames per
+  message; one frame of about 1.4 KB took 0.12 to 0.31 ms at the median over a link on loopback
+  (n = 200 to 2,000 per transport and rate).
+- Code and tests: none. `packages/shared-server/rallar-system/websocket/session-route/session-route-view.ts`
+  is the view the question names.
+- Source: as D1257.
+
+Record, the question as it was put and the answer, word for word:
+
+> Slice 3: when a recipient is not on the sender's server, which servers does the sender's server
+> send the message to over the new direct links? Today's route view only knows 'this session is
+> here' or 'not here'; it cannot name the server that holds a session elsewhere.
+>
+> Options: "Every other server (Recommended)" / "Directory in memory" / "Directory in the database"
+>
+> Answer: "Every other server (Recommended)"
+
+### D1259
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: confirms D1123 ("Drop immediately (recommended)").
+- Question: live delivery, slice 3. When the link to another API process is down, what happens to
+  a message for a recipient there?
+- Options: two, quoted below word for word, in the order shown.
+- Decision: the maintainer, 2026-12-24, in their own words: "Drop and count (Recommended)". Worded
+  by the session that asked, not said by the maintainer:
+  - The message is dropped at once and counted. Nothing falls back to the database notice.
+  - D1123's answer to the same question stands.
+- Reason, as the question gives it: "D1123 and the plan's cutover text already say 'drop
+  immediately' and 'no fall-back'".
+- What was measured when asked, locally on one machine:
+  - A killed peer is seen in 0.1 to 6.3 ms (n = 40), and one frame sent in between is lost.
+  - A frozen peer gives no sign on the transport: of 1,000 frames sent to a peer stopped for 5 s,
+    every send was reported as written. Only the heartbeat finds it.
+  - The awaited database notice, which a fall-back would bring back into the worker, took 3.6 ms on
+    average under CPU load; at 200 signals a second the cross-process p99 was 1,076 ms, against
+    72 ms on one process.
+- Code and tests: none.
+- Source: as D1257.
+
+Record, the question as it was put and the answer, word for word:
+
+> Slice 3: when the direct link to another server is down, what happens to a message for a recipient
+> there? D1123 and the plan's cutover text already say 'drop immediately' and 'no fall-back'; I ask
+> you to confirm it with the new figures.
+>
+> Options: "Drop and count (Recommended)" / "Fall back to the database notice"
+>
+> Answer: "Drop and count (Recommended)"
+
+### D1260
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: follows D1123 ("Mutual TLS (recommended)") and D1250 (the address on the lease
+  row); changes neither.
+- Question: live delivery, slice 3. Which deployment are the links built for?
+- Options: three, quoted below word for word, in the order shown.
+- Decision: the maintainer, 2026-12-24, in their own words: "Separate hosts are coming". Worded by
+  the session that asked, not said by the maintainer:
+  - The links keep mutual TLS (D1123).
+  - The address a process publishes (D1250) is one that another host can reach, not a loopback
+    address.
+  - The link's design is fixed on figures from a real network, not from loopback alone.
+- Reason, as the question gives it: "Only you know what is planned."
+- What the repository shows, read on 2026-12-24: the three API processes run on one machine, on
+  `127.0.0.1` ports 8080 to 8082, behind Caddy
+  (`scripts/hosted-rallar/controller/rallar-controller-role.sh`).
+- Code and tests: `packages/shared-server/rallar-system/replica-link/replica-link-socket-port.ts`
+  (the links take TLS material).
+- Source: as D1257.
+
+Record, the question as it was put and the answer, word for word:
+
+> Slice 3: which deployment do I build the links for? From the repository, all three API servers run
+> today on one machine, on 127.0.0.1 ports 8080 to 8082, behind Caddy. D1123 requires mutual TLS on
+> the links. Only you know what is planned.
+>
+> Options: "One host, keep mutual TLS" / "One host, unix socket" / "Separate hosts are coming"
+>
+> Answer: "Separate hosts are coming"
+
+### D1261
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: none changed.
+- Question: live delivery, slice 3. During a rollout, do old and new API processes ever run side by
+  side?
+- Options: three, quoted below word for word, in the order shown.
+- Decision: the maintainer, 2026-12-24, in their own words: "Yes, one after another". Worded by the
+  session that asked, not said by the maintainer:
+  - A rollout may restart the API processes one after another, so a process with links and a process
+    without them can run at the same time.
+  - A link says its protocol version in its hello and refuses a peer that speaks another.
+  - The ruling does not say what carries a message between an old and a new process during that
+    time.
+- Reason, as the question gives it: "a new server (direct links) and an old one (database notices)
+  cannot reach each other's recipients unless something bridges them."
+- What the repository shows, read on 2026-12-24: the controlled rollout as it is written stops every
+  API process, applies the migrations, and then starts them all
+  (`scripts/hosted-rallar/controller/08-rollout-controller.sh`), so no old and new process run side
+  by side in it today.
+- Code and tests: `packages/shared-server/rallar-system/replica-link/replica-link-frame.ts`
+  (`REPLICA_LINK_PROTOCOL_VERSION`).
+- Source: as D1257.
+
+Record, the question as it was put and the answer, word for word:
+
+> Slice 3: during a rollout, do old and new API servers ever run side by side? If they do, a new
+> server (direct links) and an old one (database notices) cannot reach each other's recipients
+> unless something bridges them. I cannot tell from the repository; the deploy script restarts the
+> servers in a loop.
+>
+> Options: "Yes, one after another" / "No, all stop then start" / "Not decided yet"
+>
+> Answer: "Yes, one after another"
 
 ### D1133
 
