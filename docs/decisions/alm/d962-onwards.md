@@ -11700,10 +11700,19 @@ Card G, a dead tab's message, asked on its own after the six:
 - What it costs: both game servers stop for 10 to 12 seconds per update (the two manual runs on the real server). The
   busiest day of that replay, 2026-12-23, has 18 updates. The card of D1247 said 2 to 5 seconds and several short
   pauses. A deployment that updates the servers also holds the deployment queue about 2 minutes longer.
+- Second question, 2026-12-24, as the coordinating session relayed it: "Should the games server still update itself
+  after every page deployment?", with these figures: 10 and 12 seconds of interruption in the two real updates (the
+  earlier card said 2 to 5 seconds), 47 updates in the 68 successful deployments since 17 December, 18 of them on 23
+  December; rooms and matches are kept, the round's clock keeps running.
+- Its options: "Keep it, after every page deployment (recommended)"; "Once a night instead", at most one interruption
+  a day, pages up to a day newer than the server, not built or tested.
+- Its decision: the maintainer first asked "You mean on every main build?". The coordinating session explained: only
+  after a green main build whose pages are all published, and only when code the servers run has changed; never for
+  pull requests. The maintainer, 2026-12-24: "Keep it, after every such build".
 - Database writes outside AppInbox: none.
 - Code and tests: `.github/workflows/deploy.yml`, `.github/workflows/deploy-hetzner-games.yml`,
   `packages/tests/hetzner/games-server-changes.test.ts`, `packages/tests/hetzner/deploy-release-gate.test.ts`.
-- Source: the coordinating session's message of 2026-12-24, after the second manual run (51609793856). The id was given
+- Source: the coordinating session's messages of 2026-12-24, after the second manual run (51609793856). The id was given
   by it.
 
 ### D1172
