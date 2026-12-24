@@ -1,5 +1,5 @@
 import { ReconfigAlgo } from '@shared-graph/algo-props.ts';
-import type { WeightedGraph } from '@shared-graph/graph-props.ts';
+import type { TreeGraph, WeightedGraph } from '@shared-graph/graph-props.ts';
 import { createGroupMesh, type GlobalMeshArgs } from '@shared-graph/graphs-mesh-service.ts';
 import { createGroupTree } from '@shared-graph/graphs-tree-service.ts';
 import { DynamicMeshAlgo } from '@shared-graph/mesh/group-dynamics-mesh-types.ts';
@@ -93,21 +93,17 @@ interface PlannedRtcTopologyNextHops extends DerivedRtcTopologyNextHops {
     readonly topology: RallarRtcTopologyKind;
 }
 
-interface CreateWeightedTopologyNextHopsInput {
-    readonly topology: RallarRtcTopologyKind;
-    readonly group: GroupSnapshot;
-    readonly leaderSessionId: string | undefined;
-    readonly activeSessionIds: readonly string[];
-    readonly globalGraph: WeightedGraph;
-    readonly options: RallarRtcTopologyServiceOptions;
-}
-
 interface CreateRoomGraphInput {
     readonly group: GroupSnapshot;
     readonly leaderSessionId: string | undefined;
     readonly rttMeasurements: readonly RttMeasurementInfo[];
     readonly topology: RallarRtcTopologyKind;
     readonly options: RallarRtcTopologyServiceOptions;
+}
+
+interface CreateWeightedTopologyNextHopsInput extends CreateRoomGraphInput {
+    readonly activeSessionIds: readonly string[];
+    readonly globalGraph: WeightedGraph;
 }
 
 export namespace RtcTopologyPlanner {
@@ -238,7 +234,7 @@ export class RtcTopologyPlanner {
         return result;
     }
 
-    /** The graph a weighted rebuild of the room plans over, for the kind the planner selects for it. */
+    /** The graph a weighted rebuild of the room plans over first, for the kind the planner selects for it. */
     createRoomGraph(
         group: GroupSnapshot,
         rttMeasurements: readonly RttMeasurementInfo[],
@@ -399,13 +395,11 @@ export class RtcTopologyPlanner {
         rebuildDerivation: RtcTopologyPlanDerivation,
         publicDispatch: RtcTopologyPlanner.PublicDispatch
     ): DerivedRtcTopologyNextHops {
+        const roomGraphInput = toRoomGraphInput(plan);
         const rebuiltNextHopsBySessionId = this.createNextHopMap({
-            topology: plan.topology,
-            group: plan.group,
-            leaderSessionId: plan.leaderSessionId,
+            ...roomGraphInput,
             activeSessionIds: plan.activeSessionIds,
-            globalGraph: this.createRebuildRoomGraph(toRoomGraphInput(plan), publicDispatch),
-            options: plan.topologyOptions
+            globalGraph: this.createRebuildRoomGraph(roomGraphInput, publicDispatch)
         });
         if (
             plan.planningIntent !== 'full-rebuild' || plan.topology !== 'tree' || plan.previous?.state !== 'active' ||
@@ -576,12 +570,7 @@ export class RtcTopologyPlanner {
         const startedAtMs = this.dependencies.durationNowMs();
         this.dependencies.metrics.recordWeightedPlanAttempt();
         const graph = input.topology === 'tree'
-            ? createGroupTree({
-                group: input.group,
-                globalGraph: input.globalGraph,
-                maxDegree: this.readDegreeLimit(input.options),
-                preferredSource: input.leaderSessionId
-            }).tree
+            ? this.createRebuiltTree(input)
             : createGroupMesh({
                 group: input.group,
                 globalGraph: input.globalGraph,
@@ -599,6 +588,26 @@ export class RtcTopologyPlanner {
             this.dependencies.durationNowMs() - startedAtMs
         );
         return nextHopsBySessionId;
+    }
+
+    /**
+     * The measured graph lacks most pairs, so with a degree limit below the reporting limit its tree can run out of
+     * free links before it reaches every member. Only then does the tree take the complete graph, where a member with a
+     * free link can always take the next one; a tree that reaches everyone keeps the measured graph's shape.
+     */
+    private createRebuiltTree(input: CreateWeightedTopologyNextHopsInput): TreeGraph {
+        const treeInput = {
+            group: input.group,
+            maxDegree: this.readDegreeLimit(input.options),
+            preferredSource: input.leaderSessionId
+        };
+        const measured = createGroupTree({ ...treeInput, globalGraph: input.globalGraph });
+        return measured.success
+            ? measured.tree
+            : createGroupTree({
+                ...treeInput,
+                globalGraph: this.createCompleteRoomGraph(input, input.activeSessionIds)
+            }).tree;
     }
 
     private readTopologyOptions(

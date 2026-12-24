@@ -181,7 +181,8 @@ body with the same `readApiErrorBody`.
    initial state and topology hydration plus reopen resync, and heartbeat in
    that order.
 4. [BrowserSessionAuthLifecycle](./session/session-auth-lifecycle.ts) owns auth
-   expiry, 401 termination, login activation, logout/revoke, browser-local data
+   expiry, 401 termination, the end of a guest's seat (observed by
+   [GuestSeatObserver](./session/guest-seat-observer.ts)), login activation, logout/revoke, browser-local data
    cleanup, and auth notifications. It delegates transport work to the completed
    [BrowserSessionConnectionLifecycle](./session/session-connection-lifecycle.ts).
 5. Connection disconnect detaches lifecycle participants, asks the canonical
