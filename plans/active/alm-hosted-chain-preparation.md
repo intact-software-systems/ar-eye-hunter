@@ -644,7 +644,7 @@ Corrected from 4.3: `14-run-distributed-recipe.sh` runs on the same machine as t
 session to `HETZNER_HOST` runs `08` and `14`, runner `:533-737`; no workflow sets the role, so it is `api`). The hook
 needs no second host.
 
-### 11.2 The rung's manifests (built, proven locally)
+### 11.2 The rung's manifests (built; 26 and 31 proven locally, 27 to 30 not yet at the final payload)
 
 Manifests 26 to 31 in `apps/rallar-black-box/manifests/hetzner/`: steady state and 10 % seeded loss (seed 7) over
 `rtc`, `ws` and `rtc-with-ws-fallback`; 15 agents, one publisher, 600 frames at 500 ms, the lane pose payload from
