@@ -29,6 +29,7 @@ export interface ArenaMatchRuntimeInput
         >,
         ArenaPeerMessageAcceptance {
     readonly nowMs: () => number;
+    readonly nowMonotonicMs: () => number;
     readonly acceptDirectorOutput: (message: GameRealtimeMessage, isCurrent: () => boolean) => void;
     readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
     readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;

@@ -307,7 +307,7 @@ function toAcceptedPoses(playerCount: number): ReadonlyMap<string, ArenaAccepted
     return new Map(
         Array.from({ length: playerCount }, (_, index) => {
             const pose = toPlayerPose(index, toMovingPose(index * 0.731));
-            return [pose.sessionId, { pose, acceptedAtEpochMs: NOW }] as const;
+            return [pose.sessionId, { pose, acceptedAtMonotonicMs: NOW }] as const;
         })
     );
 }

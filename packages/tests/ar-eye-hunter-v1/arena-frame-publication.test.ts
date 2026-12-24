@@ -159,7 +159,7 @@ it('keeps the director\'s kill when its pose from the frame that fired the shot 
 
     now += 50;
     runtime.input.fire = true;
-    const remotePlayers = new Map([[GUEST, { pose: weakGuestPose, lastSeenEpochMs: now }]]);
+    const remotePlayers = new Map([[GUEST, { pose: weakGuestPose, lastSeenMonotonicMs: now }]]);
     await act(async () => runFrame({ ...frameProps(), remotePlayers, runtime }));
     runtime.input.fire = false;
     expect(getLivePlayer(GUEST)?.vitals).toMatchObject({ health: 0, deaths: 1 });

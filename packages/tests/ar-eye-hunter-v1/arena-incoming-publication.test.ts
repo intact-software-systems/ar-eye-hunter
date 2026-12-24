@@ -405,6 +405,7 @@ async function mountIncoming(fixture: IncomingFixture): Promise<IncomingOwners> 
                 fixture.startRefusal = refusal;
             },
             nowMs: () => fixture.clock,
+            nowMonotonicMs: () => fixture.clock,
             nowDeviceEpochMs: () => fixture.clock,
             publishMatchLifecycleOutput: async (
                 match: Pick<ArenaRallarGameMatchHandle, 'publishEvent'>,

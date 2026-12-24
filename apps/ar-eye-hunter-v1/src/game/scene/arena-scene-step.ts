@@ -200,7 +200,7 @@ function syncScenePresentation(input: ArenaSceneStepInput, now: number): void {
             if (!existing || existing.pose.seq <= player.seq) {
                 players.set(player.sessionId, {
                     pose: { ...player, score: player.score ?? 0, sentAtEpochMs: player.updatedAtEpochMs },
-                    lastSeenEpochMs: now
+                    lastSeenMonotonicMs: runtime.clock.nowMonotonicMs()
                 });
             }
         }

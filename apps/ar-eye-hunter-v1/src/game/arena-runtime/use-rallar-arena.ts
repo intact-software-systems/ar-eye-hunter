@@ -188,6 +188,7 @@ function useArenaMessageAcceptance(
     });
     const acceptDirectorOutput = useArenaDirectorMessageAcceptance({
         nowMs: clock.nowMatchEpochMs,
+        nowMonotonicMs: clock.nowMonotonicMs,
         setError: state.setError,
         acceptEyeAttack: stateAcceptance.acceptEyeAttack,
         acceptPickup: stateAcceptance.acceptPickup,
@@ -203,6 +204,7 @@ function useArenaMessageAcceptance(
     });
     const peerMessages = useArenaPeerMessageAcceptance({
         nowMs: clock.nowMatchEpochMs,
+        nowMonotonicMs: clock.nowMonotonicMs,
         sessionRef: state.sessionRef,
         setRemotePlayers: state.setRemotePlayers,
         setRemoteShots: state.setRemoteShots
@@ -222,7 +224,7 @@ function useArenaConnectionLifecycle(
         directorAttemptRef: state.directorAttemptRef,
         arenaSnapshotRef: state.arenaSnapshotRef,
         setArenaSnapshot: state.setArenaSnapshot,
-        nowMs: clock.nowMatchEpochMs,
+        nowMonotonicMs: clock.nowMonotonicMs,
         nowDeviceEpochMs: clock.nowDeviceEpochMs,
         clearRoomScopedArenaState: state.clearRoomScopedArenaState,
         bumpNetworkGeneration: state.bumpNetworkGeneration,
@@ -271,6 +273,7 @@ function useArenaMatchLifecycles({ state, clock, messages, transport, casual }: 
     useArenaMatchRuntime(
         {
             nowMs: clock.nowMatchEpochMs,
+            nowMonotonicMs: clock.nowMonotonicMs,
             acceptDirectorOutput: messages.acceptDirectorOutput,
             acceptPeerShot: messages.acceptPeerShot,
             acceptMatchStartIntent: messages.acceptMatchStartIntent,
@@ -363,7 +366,7 @@ interface ArenaGameActionsInput {
 function useArenaGameActions(input: ArenaGameActionsInput) {
     const { state, clock, transport } = input;
     const presenceActions = useArenaPresenceActions({
-        nowMs: clock.nowMatchEpochMs,
+        nowMonotonicMs: clock.nowMonotonicMs,
         arenaMatchRef: state.arenaMatchRef,
         isNetworkEnabled: state.isNetworkEnabled,
         localAvatarProfileRef: state.localAvatarProfileRef,

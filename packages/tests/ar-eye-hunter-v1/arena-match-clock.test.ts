@@ -26,6 +26,9 @@ const TARGET = 'peer-1';
 const SERVER_START_EPOCH_MS = 1_800_000_000_000;
 const DEVICE_AHEAD_MS = [10_000, -10_000];
 const FRAME_MS = 16;
+const POSE_INTERVAL_MS = 50;
+/** The stand a closer reading can cause, and one after the server's own clock was set back. */
+const STAND_MS = [450, 20_000];
 
 const arena = new ArenaRuntimeTestHarness();
 const page = { serverEpochMs: 0, monotonicMs: 0, deviceAheadMs: 0, readsServer: true };
@@ -92,21 +95,6 @@ describe('a page whose device clock is wrong', () => {
         });
     });
 
-    it.each(DEVICE_AHEAD_MS)('dates what it hears of a player for its scene by the server while its device is %d ms ahead', async (deviceAheadMs) => {
-        page.deviceAheadMs = deviceAheadMs;
-        await arena.render();
-        await waitForState(() => arena.current?.connectionState === 'connected');
-        const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)![0];
-        await act(async () =>
-            config.onLive?.(toEnvelope('live', {
-                protocol: 'ar-eye-hunter.v1',
-                kind: 'director-pose-frame',
-                poses: [createPlayerPoseFixture(ATTACKER, 2, page.serverEpochMs)]
-            }))
-        );
-        expect(arena.current?.remotePlayers.get(ATTACKER)?.lastSeenEpochMs).toBe(page.serverEpochMs);
-    });
-
     // The page reads the server for the first time as it connects; until then its match clock shows the device's time.
     it.each(DEVICE_AHEAD_MS)('fires and dashes at once after it did both in the preview %d ms ahead and joined', async (deviceAheadMs) => {
         page.deviceAheadMs = deviceAheadMs;
@@ -145,6 +133,62 @@ describe('a page whose device clock is wrong', () => {
 });
 
 describe('a match clock that stands still', () => {
+    it.each(STAND_MS)('sends a pose every 50 ms all the same, for %d ms', async (standMs) => {
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        const heldEpochMs = setServerBehind(standMs);
+        for (let elapsedMs = 0; elapsedMs < standMs; elapsedMs += POSE_INTERVAL_MS / 2) {
+            const { sessionId: _, username: _name, color: _color, ...pose } = createPlayerPoseFixture(session.sessionId, elapsedMs, heldEpochMs);
+            arena.current!.sendPose(pose);
+            advance(POSE_INTERVAL_MS / 2);
+        }
+        expect(arena.clock.nowMatchEpochMs()).toBe(heldEpochMs);
+        await waitForState(() => mockMatch.sendPresence.mock.calls.length > 0);
+        expect(mockMatch.sendPresence).toHaveBeenCalledTimes(standMs / POSE_INTERVAL_MS);
+    });
+
+    it('publishes a player whose scene began again a second after their last pose, and nobody who fell silent', async () => {
+        const config = await mountDirector();
+        const heldEpochMs = setServerBehind(20_000);
+        await receivePose(config, createPlayerPoseFixture(TARGET, 7, heldEpochMs));
+        await receivePose(config, createPlayerPoseFixture(ATTACKER, 500, heldEpochMs));
+        expect(getPublishedPoses()).toEqual([[TARGET, 7], [ATTACKER, 500]]);
+        advance(1_001);
+        await receivePose(config, createPlayerPoseFixture(ATTACKER, 1, heldEpochMs));
+        expect(arena.clock.nowMatchEpochMs()).toBe(heldEpochMs);
+        expect(getPublishedPoses()).toEqual([[ATTACKER, 1]]);
+    });
+
+    it('drops a player it has heard nothing of for ten seconds', async () => {
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+        const config = await mountGuest();
+        const heldEpochMs = setServerBehind(20_000);
+        await receivePoseFrame(config, createPlayerPoseFixture(ATTACKER, 1, heldEpochMs));
+        for (const [elapsedMs, isListed] of [[10_000, true], [2_000, false]] as const) {
+            advance(elapsedMs);
+            await act(async () => void vi.advanceTimersByTime(2_000));
+            expect(arena.current?.remotePlayers.has(ATTACKER)).toBe(isListed);
+        }
+        expect(arena.clock.nowMatchEpochMs()).toBe(heldEpochMs);
+    });
+
+    it('draws another player where they go', async () => {
+        const config = await mountGuest();
+        const runtime = createScene('arena-1');
+        const heldEpochMs = setServerBehind(450);
+        const drawn: number[] = [];
+        for (let seq = 1; seq <= 5; seq += 1) {
+            await receivePoseFrame(config, createPlayerPoseFixture(ATTACKER, seq, heldEpochMs));
+            playFrame(runtime, {}, { remotePlayers: arena.current!.remotePlayers });
+            drawn.push(runtime.avatars.get(ATTACKER)!.root.position.x);
+            advance(POSE_INTERVAL_MS);
+        }
+        expect(arena.clock.nowMatchEpochMs()).toBe(heldEpochMs);
+        // Drawn 75 ms late, so between the poses heard before.
+        expect(drawn.at(-1)).toBeGreaterThan(2);
+        expect(drawn.at(-1)).toBeLessThan(5);
+    });
+
     it('does not hold the player or the speed the page states of them', () => {
         const matchEpochMs = page.serverEpochMs;
         const poses: Pick<PlayerPose, 'velocity'>[] = [];
@@ -166,6 +210,35 @@ function advance(elapsedMs: number): void {
     page.monotonicMs += elapsedMs;
 }
 
+/** The server's clock is set back, so the match clock stands still for as long; returns the time it holds. */
+function setServerBehind(byMs: number): number {
+    const heldEpochMs = arena.clock.nowMatchEpochMs();
+    page.serverEpochMs -= byMs;
+    expect(arena.clock.nowMatchEpochMs()).toBe(heldEpochMs);
+    return heldEpochMs;
+}
+
+async function mountGuest(): Promise<ArenaMatchConfig> {
+    await arena.render();
+    await waitForState(() => arena.current?.connectionState === 'connected');
+    return vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)![0];
+}
+
+async function receivePoseFrame(config: ArenaMatchConfig, pose: PlayerPose): Promise<void> {
+    await act(async () => config.onLive?.(toEnvelope('live', { protocol: 'ar-eye-hunter.v1', kind: 'director-pose-frame', poses: [pose] })));
+}
+
+async function receivePose(config: ArenaMatchConfig, pose: PlayerPose): Promise<void> {
+    const payload = { protocol: 'ar-eye-hunter.v1', kind: 'player-pose-intent', pose } as const;
+    await act(async () => config.onInput?.(toEnvelope('input', payload, pose.sessionId)));
+}
+
+/** The players and their seq in the pose frame the director published last. */
+function getPublishedPoses() {
+    const [frame] = mockMatch.publishLive.mock.calls.at(-1)!;
+    return frame.kind === 'director-pose-frame' ? frame.poses.map((pose) => [pose.sessionId, pose.seq]) : [];
+}
+
 async function mountDirector(): Promise<ArenaMatchConfig> {
     mockRallar.director.status.mockReturnValue(freshDirectorStatus());
     mockMatch.status.mockReturnValue({ ...mockMatch.status(), directorPeerId: session.sessionId, directorIsFresh: true });
@@ -183,7 +256,7 @@ function readPlayer(sessionId: string) {
     return arena.current?.getArenaSnapshot()?.players.find((player) => player.sessionId === sessionId);
 }
 
-function toEnvelope<TPayload extends GameRealtimeMessage>(kind: 'intent' | 'live', payload: TPayload, senderId = ATTACKER) {
+function toEnvelope<TPayload extends GameRealtimeMessage>(kind: 'input' | 'intent' | 'live', payload: TPayload, senderId = ATTACKER) {
     return createRallarGameEnvelope({
         protocol: 'ar-eye-hunter.v1',
         kind,
@@ -200,12 +273,13 @@ function toEnvelope<TPayload extends GameRealtimeMessage>(kind: 'intent' | 'live
 /** One drawn frame with the given controls held, and whether the player fired and dashed in it. */
 function playFrame(
     runtime: ArenaSceneRuntime,
-    controls: Partial<ArenaSceneRuntime['input']>
+    controls: Partial<ArenaSceneRuntime['input']>,
+    changed: Partial<BabylonArenaProps> = {}
 ): Readonly<{ fired: boolean; dashed: boolean; }> {
     advance(FRAME_MS);
     const before = { shots: runtime.shotSeqRef.current, dashUntil: runtime.localPlayer.dashUntilEpochMs };
     Object.assign(runtime.input, { fire: false, dash: false, moveZ: 0 }, controls);
-    runFrame({ ...getSceneProps(runtime), runtime });
+    runFrame({ ...getSceneProps(runtime), ...changed, runtime });
     const { dashUntilEpochMs } = runtime.localPlayer;
     return {
         fired: runtime.shotSeqRef.current > before.shots,

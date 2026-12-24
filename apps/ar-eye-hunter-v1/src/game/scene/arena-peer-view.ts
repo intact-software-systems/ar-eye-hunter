@@ -35,7 +35,7 @@ export function syncRemoteAvatars(
     remotePlayers: ReadonlyMap<string, RemotePlayer>
 ): void {
     syncRemoteMotionSamples(runtime, remotePlayers);
-    const estimates = runtime.motionBuffer.sampleAll(runtime.clock.nowEpochMs());
+    const estimates = runtime.motionBuffer.sampleAll(runtime.clock.nowMonotonicMs());
 
     for (const [sessionId, remote] of remotePlayers) {
         const estimate = estimates.get(sessionId);
@@ -97,14 +97,14 @@ function syncRemoteMotionSamples(
     remotePlayers: ReadonlyMap<string, RemotePlayer>
 ): void {
     for (const [sessionId, remote] of remotePlayers) {
-        const sampleKey = `${remote.pose.seq}:${remote.lastSeenEpochMs}`;
+        const sampleKey = `${remote.pose.seq}:${remote.lastSeenMonotonicMs}`;
         if (runtime.motionSampleKeys.get(sessionId) === sampleKey) {
             continue;
         }
 
         runtime.motionBuffer.push({
             entityId: sessionId,
-            observedAtEpochMs: remote.lastSeenEpochMs,
+            observedAtEpochMs: remote.lastSeenMonotonicMs,
             position: remote.pose.position,
             rotation: remote.pose.rotation,
             velocity: remote.pose.velocity,
@@ -115,7 +115,7 @@ function syncRemoteMotionSamples(
         runtime.motionSampleKeys.set(sessionId, sampleKey);
     }
 
-    runtime.motionBuffer.prune(runtime.clock.nowEpochMs());
+    runtime.motionBuffer.prune(runtime.clock.nowMonotonicMs());
 }
 
 export function syncRemoteShots(runtime: ArenaSceneRuntime, remoteShots: readonly RemoteShot[]): void {

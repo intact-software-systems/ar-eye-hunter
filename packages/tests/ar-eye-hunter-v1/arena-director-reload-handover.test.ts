@@ -1008,6 +1008,7 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
             acceptPeerShot: ignore,
             acceptDirectorOutput: ignore,
             nowMs: () => Date.now(),
+            nowMonotonicMs: () => performance.now(),
             arenaMatchRef,
             ...live,
             offerAnswers,
