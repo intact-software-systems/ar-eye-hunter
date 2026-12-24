@@ -101,12 +101,21 @@ async function scoreWithTouch(page: Page, roomId: string, frames: TournamentFram
     }
     // The server judges a shot against its own present eyes. A page busy with software drawing aims at eyes that are
     // seconds old and misses the same one again and again; paused drawing keeps its state and its touch input current.
-    await page.evaluate(() => window.dispatchEvent(new Event('test-pause-animation-frames')));
-    await observeArenaScore({
-        observe: () => frames.playing(roomId),
-        tap: (state, isActive) => tapVisibleTarget({ page, state, viewport, isActive })
-    });
-    await page.evaluate(() => window.dispatchEvent(new Event('test-resume-animation-frames')));
+    const isUnpaused = await page.evaluate(() =>
+        window.dispatchEvent(new Event('test-pause-animation-frames', { cancelable: true }))
+    );
+    if (isUnpaused) {
+        throw new Error('The page still draws: it needs installAnimationFrameGate before it loads.');
+    }
+    try {
+        await observeArenaScore({
+            observe: () => frames.playing(roomId),
+            tap: (state, isActive) => tapVisibleTarget({ page, state, viewport, isActive })
+        });
+    }
+    finally {
+        await page.evaluate(() => window.dispatchEvent(new Event('test-resume-animation-frames')));
+    }
 }
 
 export interface ArenaScoreInput {
