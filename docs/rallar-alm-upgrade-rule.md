@@ -452,6 +452,12 @@ new server states the same build (1 run). A hidden tab ends its connection and h
 by itself 0.8 s and 1.9 s after the API answered (3 of 3 each), after 20 s it still
 reloaded (1 run), after 60 s it had given up (0 of 3). The three hosted deploys read that day kept the API away for about 10 s to 13 s.
 
+Run again on 2026-12-24 on `c4a82a6ea` with the live shape: three API processes on PostgreSQL behind Caddy 2.6.2 with the hosted proxy settings, Chromium on
+Linux with separate windows, 13 minutes connected, then 11 to 12 s without an API, three runs. The two pages kept visible reloaded by themselves 1.0 to 2.1 s
+after the API was back (6 of 6), after 4 or 5 refused attempts. The two pages that another window fully covered lost their connection as they were covered and did
+not reload in the 2 minutes watched, uncovered about 7 minutes before the outage or 1 minute after it (0 of 6); one click then reloaded each within 0.5 s (6 of 6).
+A covered page said "Connected true" all that time.
+
 **Before**
 
 1. Open `https://api.rallar.intactss.com/api/time` and note `build.id`: the previous build.
