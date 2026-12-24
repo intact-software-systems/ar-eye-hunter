@@ -1,0 +1,100 @@
+// @vitest-environment happy-dom
+
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+
+import { rallar, type RallarWsLifecycleEvent } from '@shared-web/browser/rallar.ts';
+import { AUTH_SESSION_STORAGE_KEY, type AuthSession } from '@shared/api/api-config.ts';
+import { resetAuthSessionStorage } from '@shared/api/auth.ts';
+
+import { OnlineSession } from '../../../apps/grumpy-town/src/online/online-session.ts';
+import { GRUMPY_TOWN_SCOPE } from '../../../apps/grumpy-town/src/online/town-server.ts';
+import { configureTestCacheRepositories } from '../configure-test-cache-repositories.ts';
+
+vi.hoisted(() => {
+    // The page's tab session reads the runtime's Web Locks as its modules load; happy-dom's navigator has none.
+    const { locks } = process.getBuiltinModule('node:worker_threads');
+    Object.defineProperty(globalThis.navigator, 'locks', { configurable: true, get: () => locks });
+});
+vi.mock(import('@shared-web/browser/al-runtime/browser-al-runtime-cleanup.ts'), () => ({
+    deleteBrowserALRuntimeEntriesForSession: async () => ({
+        dbNames: [],
+        storeName: 'entries',
+        keyPrefixes: [],
+        scanned: 0,
+        deleted: 0
+    })
+}));
+
+const SESSION_ENDED = 'Your session has ended. Sign in to continue.';
+const API_BASE_URL = 'https://api.example.test';
+const ACCOUNT: Omit<AuthSession, 'sessionId'> = {
+    clientId: 'account-client',
+    accessToken: 'account-token',
+    username: 'anna',
+    expiresAtEpochMs: Date.now() + 60_000
+};
+
+function openOnlinePage(): OnlineSession {
+    const online = new OnlineSession(rallar, API_BASE_URL);
+    onTestFinished(() => online.stop());
+    return online;
+}
+
+describe('a server that no longer accepts the session of an online page', () => {
+    beforeEach(() => {
+        configureTestCacheRepositories();
+        rallar.configure({ apiBaseUrl: API_BASE_URL });
+        localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify({ ...ACCOUNT, sessionId: crypto.randomUUID() }));
+        vi.stubGlobal('fetch', async () => Response.json({ error: 'Unauthorized' }, { status: 401 }));
+    });
+    afterEach(async () => {
+        vi.restoreAllMocks();
+        await rallar.auth.endLocalSession();
+        resetAuthSessionStorage();
+        localStorage.clear();
+        vi.unstubAllGlobals();
+    });
+
+    it('is told as the end of the session when the player creates a town', async () => {
+        const online = openOnlinePage();
+        await online.createTown();
+        expect(online.getState()).toMatchObject({ username: undefined, busy: false, error: SESSION_ENDED });
+    });
+
+    it('is told as the end of the session when the page loads with it', async () => {
+        const online = openOnlinePage();
+        await online.start();
+        expect(online.getState()).toMatchObject({ busy: false, error: SESSION_ENDED });
+    });
+
+    it('is told as the end of the session when the device wakes up in a town', async () => {
+        const lifecycle = vi.spyOn(rallar.ws, 'onLifecycle');
+        const rooms = vi.spyOn(rallar.rooms, 'onChange');
+        vi.stubGlobal('fetch', async () => Response.json({ error: 'Busy' }, { status: 503 }));
+        const online = openOnlinePage();
+        vi.spyOn(rallar, 'setup').mockResolvedValue({ connected: true, session: undefined });
+        await online.start();
+        vi.spyOn(rallar.rooms, 'selected').mockReturnValue({ ...GRUMPY_TOWN_SCOPE, groupId: 'market' });
+        for (const [listener] of rooms.mock.calls) {
+            listener({ rooms: [], members: [] });
+        }
+        vi.stubGlobal('fetch', async () => Response.json({ error: 'Unauthorized' }, { status: 401 }));
+
+        const clockEnded: RallarWsLifecycleEvent = {
+            kind: 'disconnected',
+            atEpochMs: 100,
+            reason: 'server-clock-ended: expired',
+            status: rallar.ws.status()
+        };
+        for (const [listener] of lifecycle.mock.calls) {
+            listener(clockEnded);
+        }
+        await vi.waitFor(() => expect(online.getState().error).toBe(SESSION_ENDED));
+    });
+
+    it('is not told of a wrong password, though the browser still stores the session', async () => {
+        const online = openOnlinePage();
+        await online.authenticate({ username: 'anna', password: 'wrong' }, false);
+        expect(online.getState().error).toMatch(/^API POST \/api\/auth\/login\/.* failed: 401 /);
+    });
+});

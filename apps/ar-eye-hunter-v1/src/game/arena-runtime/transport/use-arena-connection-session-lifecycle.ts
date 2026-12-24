@@ -148,7 +148,10 @@ function endArenaConnection(input: ArenaConnectionSessionLifecycleInput): void {
     const principalId = rallar.session()?.clientId;
     input.bumpNetworkGeneration();
     arenaRoomEntry.stop();
-    input.setError(undefined);
+    // Signed out, the page may be saying why (D1320); an attempt to rejoin ends after that.
+    if (principalId) {
+        input.setError(undefined);
+    }
     if (refused && input.roomIdRef.current && principalId) {
         arenaRoomEntry.returnTo({ ...ARENA_ROOM_SCOPE, groupId: input.roomIdRef.current }, principalId);
     }

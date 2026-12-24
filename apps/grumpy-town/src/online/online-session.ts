@@ -1,17 +1,18 @@
-import { trackAccountTownRecovery } from './track-account-town-recovery.ts';
-import { issueTownInvitation } from './issue-town-invitation.ts';
-import { leaveCurrentTown } from './leave-current-town.ts';
 import type { AuthenticatedResource } from '@shared-web/browser/api/authenticated-resource.ts';
 import { RallarFriends } from '@shared-web/browser/friends/rallar-friends.ts';
 import { RallarMatchmaking } from '@shared-web/browser/matchmaking/rallar-matchmaking.ts';
 import type { RallarFacade, RallarRoomState } from '@shared-web/browser/rallar.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
-import type { LoginRequest } from '@shared/api/api-config.ts';
+import { toRequestFailureMessage } from '@shared-web/browser/session/to-session-end-message.ts';
+import type { AuthSession, LoginRequest } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { FriendsView } from '@shared/api/friends/friends-view.ts';
 import type { MatchmakingSnapshot } from '@shared/api/matchmaking/matchmaking-snapshot.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
+import { issueTownInvitation } from './issue-town-invitation.ts';
+import { leaveCurrentTown } from './leave-current-town.ts';
+import { trackAccountTownRecovery } from './track-account-town-recovery.ts';
 
 import { GRUMPY_TOWN_SCOPE, townGroupPresence } from './town-server.ts';
 
@@ -45,7 +46,7 @@ export class OnlineSession {
         console.error('Lobby listener failed', error)
     );
     private rooms: RallarRoomState = { rooms: [], members: [] };
-    private invitation: { groupId: string; owner: string; link: URL } | undefined;
+    private invitation: { groupId: string; owner: string; link: URL; } | undefined;
     private invitationTimeout: ReturnType<typeof setTimeout> | undefined;
     private error = '';
     private busy = false;
@@ -72,7 +73,9 @@ export class OnlineSession {
         return {
             ownsTown,
             invitation: ownsTown && this.invitation && this.invitation.owner === principal &&
-                this.invitation.groupId === room?.groupId ? this.invitation.link : null,
+                    this.invitation.groupId === room?.groupId
+                ? this.invitation.link
+                : null,
             username: this.browser.session()?.username,
             connected: this.connected,
             busy: this.busy,
@@ -85,8 +88,8 @@ export class OnlineSession {
     }
 
     async start(): Promise<void> {
-        this.cancelVisitRecovery = trackAccountTownRecovery(this.browser, this.lifetime.signal, error => {
-            this.error = error?.message ?? '';
+        this.cancelVisitRecovery = trackAccountTownRecovery(this.browser, this.lifetime.signal, (failure) => {
+            this.error = failure;
             this.publish();
         });
         this.entry.start();
@@ -117,7 +120,8 @@ export class OnlineSession {
     }
 
     async authenticate(credentials: LoginRequest, register: boolean): Promise<void> {
-        await this.run(async () => {
+        // A refused password says nothing about a session the browser still stores.
+        await this.runAs(undefined, async () => {
             const options = { signal: this.lifetime.signal };
             if (register) {
                 await this.browser.auth.registerAndLogin(
@@ -166,7 +170,9 @@ export class OnlineSession {
             this.invitation = undefined;
             const issuedAt = performance.now();
             const { link } = await issueTownInvitation(this.browser, room, this.lifetime.signal);
-            if (this.lifetime.signal.aborted) return;
+            if (this.lifetime.signal.aborted) {
+                return;
+            }
             this.invitation = { groupId: room.groupId, owner, link };
             this.invitationTimeout = setTimeout(() => {
                 this.invitation = undefined;
@@ -179,7 +185,7 @@ export class OnlineSession {
         await this.run(async () => {
             const { rooms, ownsTown } = this.getState();
             const room = rooms.currentRoomRef;
-            const guest = rooms.currentRoom?.members.find(member => member.principalId === principalId);
+            const guest = rooms.currentRoom?.members.find((member) => member.principalId === principalId);
             if (!ownsTown || !room || guest?.status !== 'active' || !guest.guestLease) {
                 return;
             }
@@ -285,6 +291,11 @@ export class OnlineSession {
     }
 
     private async run(operation: () => Promise<void>): Promise<void> {
+        await this.runAs(this.browser.session(), operation);
+    }
+
+    /** A refused request has ended the session by the time it fails, so the failure is told to the one it began with. */
+    private async runAs(session: AuthSession | undefined, operation: () => Promise<void>): Promise<void> {
         if (this.busy || this.lifetime.signal.aborted) {
             return;
         }
@@ -296,7 +307,9 @@ export class OnlineSession {
         }
         catch (error) {
             if (!this.lifetime.signal.aborted) {
-                this.error = error instanceof Error ? error.message : 'Could not reach Rallar. Try again.';
+                this.error = error instanceof Error
+                    ? toRequestFailureMessage(error, session)
+                    : 'Could not reach Rallar. Try again.';
             }
         }
         finally {

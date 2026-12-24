@@ -291,7 +291,7 @@ admission write. Room-wide movement is a separate selection choice, not an alter
 `RallarParty`, `RallarFriends` and `RallarMatchmaking` share `AuthenticatedResource` for private-view
 lifetime, active-browser refresh, single-flight reads, cancellation, immutable pending commands and
 exact retry. Their adapters own protocol/account/scope validation and refusal messages; the base alone
-says that the session has ended, also for a request refused with 401 (D1320). Account
+says that the session has ended, also for a registered player's request refused with 401 (D1320). Account
 replacement or disposal fences late responses. `PartyPanel`, `MatchmakingPanel` and `RoomMovePanel`
 in `packages/shared-react` subscribe to one party owner per game UI; React never enters shared-web,
 shared-server or Bun dependencies. Existing entry and game owners retain admission and gameplay

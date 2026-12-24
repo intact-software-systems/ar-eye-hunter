@@ -294,9 +294,9 @@ describe('a request refused with 401', () => {
     const refusal = new ApiHttpError('GET', '/api/parties/game', 401, '{"type":"api-mutation-failure"}');
 
     it.each([
-        ['a registered player', alice, 'Your session has ended. Sign in to continue.'],
-        ['a guest', guest, 'Your seat has ended. Open a new invitation or sign in to continue.']
-    ])('is told to %s as the end of the session, for a read and for an action', async (_player, session, error) => {
+        ['tells a registered player that the session has ended', alice, 'Your session has ended. Sign in to continue.'],
+        ['does not tell a guest, whose seat may stand, that it has ended', guest, refusal.message]
+    ])('%s, for a read and for an action', async (_player, session, error) => {
         const test = browser();
         test.login(session);
         await test.owner.start();

@@ -14,11 +14,14 @@ export function toSessionEndNotice(previous: AuthSession | undefined, state: Ral
 }
 
 /**
- * What a player reads about a request that failed. A 401 says that the server no longer accepts the request's session,
- * which the page itself may notice only later (D1141), so the player reads that and not the API's answer.
+ * What a player reads about a request that failed. A 401 to a registered player says that the server no longer accepts
+ * the session, which the page itself may notice only later (D1141). To a guest it says nothing about the seat: routes
+ * for accounts answer every guest with it.
  */
-export function toRequestFailureMessage(error: Error, session: AuthSession): string {
-    return hasApiErrorStatus(error, 401) ? toSessionEndMessage(session) : error.message;
+export function toRequestFailureMessage(error: Error, session: AuthSession | undefined): string {
+    return session !== undefined && session.guestRoom === undefined && hasApiErrorStatus(error, 401)
+        ? SESSION_ENDED
+        : error.message;
 }
 
 export function toSessionEndMessage(session: AuthSession): string {

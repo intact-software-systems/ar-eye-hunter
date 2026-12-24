@@ -339,7 +339,7 @@ describe('browser canonical outbound cleanup', () => {
     });
 });
 
-/** Every request is answered one tick after it was made, however many are made in one tick. */
+/** Every read is answered one tick after it was asked for, however many are asked for in one tick. */
 function createSlowIndexedDbClock(): { elapsedTicks(): number; } {
     let tick = 0;
     const answerAtNextTick = <Value>(request: IDBRequest<Value>): IDBRequest<Value> => {
@@ -347,9 +347,18 @@ function createSlowIndexedDbClock(): { elapsedTicks(): number; } {
         request.addEventListener('success', () => tick = answeredAt, { once: true });
         return request;
     };
-    const { get, openCursor } = IDBObjectStore.prototype;
+    const { get, getAll, getAllKeys, openCursor, openKeyCursor } = IDBObjectStore.prototype;
     vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (this: IDBObjectStore, query) {
         return answerAtNextTick(get.call(this, query));
+    });
+    vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(function (this: IDBObjectStore, query, count) {
+        return answerAtNextTick(getAll.call(this, query, count));
+    });
+    vi.spyOn(IDBObjectStore.prototype, 'getAllKeys').mockImplementation(function (this: IDBObjectStore, query, count) {
+        return answerAtNextTick(getAllKeys.call(this, query, count));
+    });
+    vi.spyOn(IDBObjectStore.prototype, 'openKeyCursor').mockImplementation(function (this: IDBObjectStore, query) {
+        return answerAtNextTick(openKeyCursor.call(this, query));
     });
     vi.spyOn(IDBObjectStore.prototype, 'openCursor').mockImplementation(function (this: IDBObjectStore, query) {
         return answerAtNextTick(openCursor.call(this, query));

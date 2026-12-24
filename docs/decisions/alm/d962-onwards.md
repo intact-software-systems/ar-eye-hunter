@@ -10485,8 +10485,8 @@ Record, the question as it was put and the answer, word for word:
   being overturned by the maintainer.
 - Other entries: amends D1312 (a registered player is told as well); D1141 (when a page notices a session that was
   ended elsewhere, unchanged)
-- Question: What does a view that needs the session say to a registered player whose session has ended, and to any
-  player whose request is refused because the session is no longer accepted?
+- Question: What does a view that needs the session say to a registered player whose session has ended, or whose
+  request is refused because the session is no longer accepted?
 - Evidence, on main at 939dd435b, five runs a case. A registered session that ended as `expired` or `unauthorized` left
   every view of `AuthenticatedResource` without a view and without an error:
   - Relic Hunters: the panels go and a sign-in form comes after 5.4 to 6.0 s. Nothing says what happened.
@@ -10499,19 +10499,26 @@ Record, the question as it was put and the answer, word for word:
   - `AuthenticatedResource` says "Your session has ended. Sign in to continue." when a registered session ends as
     `expired` or `unauthorized`, with the rules of D1312: once, again when the resource is started again afterwards, and
     until the next session. A resource that has had no session stays silent and waits.
-  - It is not told after the player's own logout, nor when another tab's session replaced this one.
-  - A request refused with 401 is told with the same text in place of the API's answer, for reads and for actions, and
-    also by `RallarRoomEvent.enterCourt` and `returnToLobby`, which reject to their caller, and by the tournament
-    catalogue, which has a session handling of its own. The refusal does not end the session. A 403 and every other
-    failure keep their text.
-  - A guest's 401 is told with the guest's text of D1312. The server answers 401 only when it no longer accepts the
-    request's credentials, and the end of the guest's session, which the page tells next, has that text already. The
-    guest's session is the seat, and a new invitation is a way back that the other text does not name.
+  - It is not told after the player's own logout.
+  - A registered player's request refused with 401 is told with the same text in place of the API's answer, for reads
+    and for actions, and also by `RallarRoomEvent.enterCourt` and `returnToLobby`, which reject to their caller, and
+    by the tournament catalogue, which has a session handling of its own. The refusal does not end the session. A 403
+    and every other failure keep their text.
+  - A guest's 401 keeps the API's answer until the auth change tells the end of the seat (D1312). It does not say that
+    the seat has ended: the routes for accounts, such as parties, friends, matchmaking, tournaments and room lobbies,
+    look for the token among the accounts' sessions only and so answer every guest with 401, and the management of a
+    room that needs an account does the same. A seat that has ended is answered with 403.
   - Relic Hunters, AR Eye Hunter and Grumpy Town take their panels off the screen with the session, so they say it once
-    beside their sign-in form. The first two leave a guest to their own dialog.
+    beside their sign-in form. The first two leave a guest to their own dialog. Grumpy Town's own operations, its page
+    load and the return of a sleeping device to its town tell a 401 with the same text, except a sign-in, whose 401 is
+    about the password.
 - Reason: a page must not leave a player without a view and without a reason, and the API's answer is no text for a
   player.
 - Not covered:
+  - Two tabs on one login: the first to find the end clears the stored session, and the other tab hears `replaced`, as
+    after a logout in the first. It cannot tell the two apart and stays silent.
+  - A resource that is stopped after it told the end hears nothing of a player who signs in and out meanwhile. Started
+    again without a session, it tells the earlier end once more.
   - A registered session that ends while the resource is stopped: the resource cannot tell the end from a logout and
     stays silent. An object first created after the end stays silent as well.
   - Owners outside the base that show a failed request's own text: `RallarRoomMove`, the session series, the guest
@@ -10523,12 +10530,19 @@ Record, the question as it was put and the answer, word for word:
   `packages/shared-web/browser/tournaments/rallar-tournament-catalog.ts`,
   `apps/relic-hunters-v1/src/game/runtime/to-signed-out-relic-connection.ts`,
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-runtime-state.ts`,
-  `apps/grumpy-town/src/online/online-lobby.ts`; `packages/tests/shared-web/api/authenticated-resource.test.ts`,
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-connection-session-lifecycle.ts`,
+  `apps/grumpy-town/src/online/online-lobby.ts`, `apps/grumpy-town/src/online/online-session.ts`,
+  `apps/grumpy-town/src/online/track-account-town-recovery.ts`; the server's 401 to a guest:
+  `packages/shared-server/http/request-auth-service.ts`, `packages/shared-server/http/room-guest-request.ts`,
+  `apps/api-v1/src/composition/create-api-v1-route-installers.ts`;
+  `packages/tests/shared-web/api/authenticated-resource.test.ts`,
   `packages/tests/shared-web/rooms/events/rallar-room-event.test.ts`,
   `packages/tests/shared-web/tournaments/rallar-tournament-catalog.test.ts`,
   `packages/tests/relic-hunters/use-relic-hunters-auth-lifecycle.test.ts`,
   `packages/tests/ar-eye-hunter-v1/arena-guest-seat-ended-results.test.ts`,
-  `packages/tests/grumpy-town/online-lobby-session-end.test.ts`.
+  `packages/tests/ar-eye-hunter-v1/arena-disconnection.test.ts`,
+  `packages/tests/grumpy-town/online-lobby-session-end.test.ts`,
+  `packages/tests/grumpy-town/online-session-end.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's task of 2026-12-24.
 

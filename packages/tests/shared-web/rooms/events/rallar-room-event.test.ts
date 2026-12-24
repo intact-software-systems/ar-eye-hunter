@@ -55,6 +55,7 @@ function trial(beforeActivation?: () => Promise<void>) {
         }
     };
     const push = new ViewPushBrowser(session);
+    const connect = vi.fn<RallarRoomEvent.Browser['connect']>();
     const browser: RallarRoomEvent.Browser = {
         session,
         ws: push.ws,
@@ -71,7 +72,7 @@ function trial(beforeActivation?: () => Promise<void>) {
                 switchSession({ ...access, guestRoom: room, username, ...(eventLobby && { eventLobby }) });
             }
         },
-        connect: vi.fn<RallarRoomEvent.Browser['connect']>(),
+        connect,
         rooms: {
             join: async (target) => {
                 selected = decodeExactGroupRef(target, 'Event room selection');
@@ -79,7 +80,7 @@ function trial(beforeActivation?: () => Promise<void>) {
             }
         }
     };
-    return { storage, switchSession, push, selected: () => selected, session, open: () => new RallarRoomEvent(browser, lobby, storage) };
+    return { connect, storage, switchSession, push, selected: () => selected, session, open: () => new RallarRoomEvent(browser, lobby, storage) };
 }
 
 afterEach(() => {
@@ -509,18 +510,21 @@ it('watches the organizer roster across reconnect, clears it on denial and stays
 });
 
 it.each([
-    { player: 'a guest', session: grant, status: 401, error: 'Your seat has ended. Open a new invitation or sign in to continue.' },
+    { player: 'a guest', session: grant, status: 401, error: 'API GET /api/refused failed: 401 {"code":"refused"}' },
     { player: 'a registered player', session: { ...grant, guestRoom: undefined }, status: 401, error: 'Your session has ended. Sign in to continue.' },
     { player: 'a guest', session: grant, status: 403, error: 'API GET /api/refused failed: 403 {"code":"refused"}' }
-])('tells $player whose court claim is refused with $status what happened', async ({ session, status, error }) => {
+])('tells $player whose way into the court or back is refused with $status what happened', async ({ session, status, error }) => {
     const fixture = trial();
     fixture.switchSession(session);
     vi.stubGlobal('fetch', async () => Response.json(view));
     const event = fixture.open();
     await event.start();
     expect(event.getState().view).toEqual(view);
+    const refusal = new ApiHttpError('GET', '/api/refused', status, '{"code":"refused"}');
+    fixture.connect.mockRejectedValueOnce(refusal);
+    await expect(event.returnToLobby()).rejects.toMatchObject({ message: error });
     vi.stubGlobal('fetch', async () => {
-        throw new ApiHttpError('GET', '/api/refused', status, '{"code":"refused"}');
+        throw refusal;
     });
     await expect(event.enterCourt()).rejects.toMatchObject({ message: error });
     expect(event.getState().busy).toBe(false);

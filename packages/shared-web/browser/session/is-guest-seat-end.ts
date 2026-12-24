@@ -7,7 +7,10 @@ export function isGuestSeatEnd(previous: AuthSession | undefined, state: RallarA
     return previous?.guestRoom !== undefined && isUnrequestedSessionEnd(state);
 }
 
-/** Whether the session ended without its player's doing; a logout or another tab's session is the player's. */
+/**
+ * Whether this tab found the session ended without its player's doing. `replaced` is not told apart: another tab may
+ * have signed in or out, or have been the first to find the same end.
+ */
 export function isUnrequestedSessionEnd({ session, reason }: RallarAuthState): boolean {
     return session === undefined && (reason === 'expired' || reason === 'unauthorized');
 }
