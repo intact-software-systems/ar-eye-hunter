@@ -92,8 +92,8 @@ describe('general agent guidance routing', () => {
             'no maintainer question on it is unanswered, no review thread or finding is unresolved, no condition in a ruling is unmet, GitHub reports it mergeable',
             'gives no decision id under `docs/decisions/` to two entries',
             'Pin the merge to the verified head SHA',
-            'uses administrator rights, which the go-ahead covers only where the maintainer has said so',
-            'report the merge commit, the files and the message to the maintainer',
+            'The go-ahead is not that review, but it covers merging without one, which uses administrator rights',
+            'report the merge commit, the files and the message to the maintainer, and whether administrator rights were used',
             'or these default-branch rules here, in `CLAUDE.md` or in `publishing-plan-progress`, is not covered',
             'Every direct commit to `main`, direct push, force push and history rewrite keeps the two rules above unchanged'
         ]);

@@ -205,9 +205,8 @@ limit.
     maintainer's answer, not by the merging session's own dismissal. In doubt,
     it is not settled.
   - Pin the merge to the verified head SHA; a head that moved is verified again.
-  - `main` requires one approving review. The go-ahead is not that review: a
-    merge without one uses administrator rights, which the go-ahead covers only
-    where the maintainer has said so.
+  - `main` requires one approving review. The go-ahead is not that review, but
+    it covers merging without one, which uses administrator rights.
   - After the merge, report the merge commit, the files and the message to the
     maintainer, and whether administrator rights were used.
   - A pull request that changes `docs/app-inbox-direct-write-registry.md`, or

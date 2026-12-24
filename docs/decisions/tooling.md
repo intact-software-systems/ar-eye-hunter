@@ -37,13 +37,20 @@
 
 - Date: 2026-12-24
 - Status: In force
-- Question: none was put; the maintainer said it to one agent session.
-- Options: none were put.
+- Question: none was put for the go-ahead itself; the maintainer said it to one agent session. Asked afterwards: "Does
+  your go-ahead include merging without an approving review, which uses administrator rights?" `main` requires one
+  approving review, and GitHub does not let an author approve their own pull request.
+- Options, for the question asked afterwards: "A. Yes, included (recommended). Every report says administrator rights
+  were used. Cost: no person looks at a change before it reaches `main`; the green check and the "settled" conditions
+  are the only guard." "B. No, only with an approving review. Cost: with one account, nothing can be merged under the
+  go-ahead until a second account reviews, so in practice you merge or approve each one." "C. Ask for administrator
+  rights each time. Cost: one request per merge, which is close to today's rule."
 - Decision: "Note, when a branch is green and all is settled you can merge it to main". A session to which the
   maintainer has given this go-ahead may merge a pull request into `main` through GitHub without a permission request
-  for that merge. The statement does not define its terms. `AGENTS.md` does, and its conditions are the wording of the
+  for that merge. To the question on administrator rights: "yes, included, report when administrator rights were used"
+  (option A). The statement does not define its terms. `AGENTS.md` does, and its conditions are the wording of the
   sessions that wrote it, not the maintainer's words: what green and settled mean, who holds the go-ahead, the pinned
-  head, the report, the limit on administrator rights and the pull requests it leaves out. Direct commits, direct
+  head, the rest of the report and the pull requests it leaves out. Direct commits, direct
   pushes, force pushes and history rewrites keep their per-operation approval.
 - Reason not recorded.
 - Code and tests: `AGENTS.md`, `CLAUDE.md`, `.agents/skills/publishing-plan-progress/SKILL.md`,
