@@ -5485,6 +5485,11 @@ The question and its options, word for word as put to the maintainer:
     alone wrote after a lapse.
   - The refusal counter counts a unicast not written to a held connection. At the subscriber of another process's
     publication that unicast was published, by that other process.
+  - #1291 (D1154) merged first and extends the same `lost-notices` scenario. The two run one after the other in the
+    window before the old process closes the socket: the renames through that process with the two others paused,
+    then the second sender on it until the close. Three runs of the combined scenario: 12 of 12 rows sent by the old
+    process and none written to its socket, 6 of 6 renames on the new one, 35 of 35 unheard signals on the old socket
+    only, the close 13.6 to 13.7 s after the handover, and a whole batch afterwards from each sender.
   - The black-box pool harness's mode for the deleted read went too: `RALLAR_BLACK_BOX_RTC_RESERVE`, the SQL matcher,
     the `generationRead` and `reserved` query fields, the `localShared` and `localReserved` routes and the
     notice-contention test. The hand-run full-stack signaling spec lost its assertions on them and was not run.

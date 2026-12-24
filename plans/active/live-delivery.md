@@ -373,7 +373,7 @@ Still to be asked, each when its slice has the evidence:
   `admittedConnections` field that nothing writes (#1230). Then the writer, in three steps (the
   maintainer, 2026-12-22, D1154: "Client rows now, room next (Recommended)" and "Hold it
   (Recommended)"):
-  1. **Client rows (step 2).** Client-state and personal CRDT rows name each WebSocket session's
+  1. **Client rows (step 2).** Merged as #1291. Client-state and personal CRDT rows name each WebSocket session's
      connection from the client rows their producers already read. The live send refuses a socket
      whose id differs from the named one and whose number is smaller; a refused row waits for a
      connection of that session still opening here. It needs #1230 released first, and it merges
@@ -389,7 +389,9 @@ Still to be asked, each when its slice has the evidence:
      the rows that process takes from the queue itself can reach the old socket, so the two other
      processes are paused for the renames and the scenario reads from its log how many rows it sent.
      With the refusal switched off the old socket took a frame for each of the 12 rows; with it, none.
-     Every rename reached the new socket before the old one closed.
+     Every rename reached the new socket before the old one closed. Since #1229 the same scenario then
+     has a second sender on that process send until the close (D1254). The renames come first, because
+     those batches run until the close and the renames need the socket open.
   2. **Room presence learns the number (step 3, first release).** Group presence accepts an optional
      connection number on its session rows, and nothing writes it. It is not presence's own
      `generationVersion`, which is a connect time. Done when old and new rows both decode.
