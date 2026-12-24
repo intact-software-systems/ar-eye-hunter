@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react';
+import {
+    useContext,
+    useEffect,
+    useState
+} from 'react';
 
 import {
     disableCourtReadyNotifications,
@@ -6,6 +10,7 @@ import {
 } from '@shared-web/browser/rooms/events/court-ready-notifications.ts';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 
+import { NightDiagnostics } from '../../diagnostics/night.ts';
 import { readAlertDevice, type AlertDevice } from './alert-device.ts';
 
 type ConsentAction = 'enable-court-alerts' | 'disable-court-alerts';
@@ -57,6 +62,10 @@ interface ConsentControlsProps extends TableAlertsProps {
 
 function ConsentControls({ event, disabled, device, onConsentChange }: ConsentControlsProps) {
     const [consent, setConsent] = useState<Consent>('unknown');
+    const night = useContext(NightDiagnostics);
+    useEffect(() => {
+        night?.setConsent(consent === 'enabled' || consent === 'disabled' ? consent : 'unknown');
+    }, [night, consent]);
     useEffect(() => {
         if (disabled || (consent !== 'enable-court-alerts' && consent !== 'disable-court-alerts')) {
             return;

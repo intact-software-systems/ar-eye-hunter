@@ -7,6 +7,7 @@ import {
     type ReactNode
 } from 'react';
 
+import { isStandalone } from './standalone.ts';
 import './install-table.css';
 
 interface InstallPrompt extends Event {
@@ -20,10 +21,7 @@ interface InstallChoice {
 const Installation = createContext<InstallChoice | undefined>(undefined);
 
 export function TableInstallation({ children }: { readonly children: ReactNode; }) {
-    const [installed, setInstalled] = useState(() =>
-        window.matchMedia('(display-mode: standalone)').matches ||
-        ('standalone' in navigator && navigator.standalone === true)
-    );
+    const [installed, setInstalled] = useState(isStandalone);
     const [offer, setOffer] = useState<InstallPrompt>();
     useLayoutEffect(() => {
         function remember(event: Event) {

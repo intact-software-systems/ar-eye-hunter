@@ -26,13 +26,7 @@ interface OnlineMatchProps<P extends TurnState, A>
 export function OnlineMatch<P extends TurnState, A>(props: OnlineMatchProps<P, A>) {
     const { table, leave, colours, Board, connection } = props;
     const { session, view, offline, error, reconnect } = useOnlineMatch(props);
-    const controls = (
-        <>
-            {error && <p role="alert">{error}</p>}
-            {view?.moveError && <p role="alert">{view.moveError}</p>}
-            {(offline || !view?.connected) && <button onClick={() => void reconnect()}>Reconnect</button>}
-        </>
-    );
+    const controls = <ConnectionControls view={view} offline={offline} error={error} reconnect={reconnect} />;
     if (!view?.match) {
         return (
             <main className="page lobby">
@@ -51,13 +45,7 @@ export function OnlineMatch<P extends TurnState, A>(props: OnlineMatchProps<P, A
             title={table.game.name}
             gameId={props.rules.id}
             seat={seat}
-            status={offline
-                ? 'Reconnecting…'
-                : view.canPlay
-                ? 'Your turn'
-                : view.status === 'Connected'
-                ? 'Friend’s turn'
-                : view.status}
+            status={turnLabel(view, offline)}
             players={[
                 (seat === 0 ? 'You' : 'Friend') + ' · ' + colours[0],
                 (seat === 1 ? 'You' : 'Friend') + ' · ' + colours[1]
@@ -92,16 +80,42 @@ export function OnlineMatch<P extends TurnState, A>(props: OnlineMatchProps<P, A
     );
 }
 
+function turnLabel(view: OnlineView<TurnState>, offline: boolean) {
+    if (offline) {
+        return 'Reconnecting…';
+    }
+    if (view.canPlay) {
+        return 'Your turn';
+    }
+    return view.status === 'Connected' ? 'Friend’s turn' : view.status;
+}
+
+interface ConnectionControlsProps {
+    readonly view: OnlineView<TurnState> | undefined;
+    readonly offline: boolean;
+    readonly error: string;
+    reconnect(): Promise<void>;
+}
+
+function ConnectionControls({ view, offline, error, reconnect }: ConnectionControlsProps) {
+    return (
+        <>
+            {error && <p role="alert">{error}</p>}
+            {view?.moveError && <p role="alert">{view.moveError}</p>}
+            {(offline || !view?.connected) && <button onClick={() => void reconnect()}>Reconnect</button>}
+        </>
+    );
+}
+
 function useOnlineMatch<P extends TurnState, A>(
     { table, connection, rules, isAction, isPosition, onEnd }: OnlineMatchProps<P, A>
 ) {
     const [view, setView] = useState<OnlineView<P>>();
-    const [waitingForRoom, setWaitingForRoom] = useState(false);
-    const [error, setError] = useState('');
     const [session] = useState(() =>
         new OnlineTable({
             room: table.room,
             series: connection.state?.series,
+            diagnostics: connection.diagnostics,
             rules,
             isAction,
             isPosition,
@@ -128,6 +142,19 @@ function useOnlineMatch<P extends TurnState, A>(
         };
     }, [session, lifetime]);
 
+    return { session, view, ...useReconnect({ connection, session, lifetime, room: table.room }) };
+}
+
+interface ReconnectProps {
+    readonly connection: FriendMatchProps['connection'];
+    readonly room: FriendMatchProps['table']['room'];
+    readonly lifetime: AbortController;
+    readonly session: Pick<OnlineTable<TurnState, never>, 'sync'>;
+}
+
+function useReconnect({ connection, session, lifetime, room }: ReconnectProps) {
+    const [waitingForRoom, setWaitingForRoom] = useState(false);
+    const [error, setError] = useState('');
     useEffect(() => {
         if (waitingForRoom && !connection.offline) {
             session.sync();
@@ -143,7 +170,7 @@ function useOnlineMatch<P extends TurnState, A>(
             return;
         }
         try {
-            await reconnectTable(table.room, lifetime.signal);
+            await reconnectTable(room, lifetime.signal);
             if (!lifetime.signal.aborted) {
                 session.sync();
             }
@@ -154,5 +181,5 @@ function useOnlineMatch<P extends TurnState, A>(
             }
         }
     }
-    return { session, view, offline: connection.offline || waitingForRoom, error, reconnect };
+    return { offline: connection.offline || waitingForRoom, error, reconnect };
 }

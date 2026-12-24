@@ -52,6 +52,22 @@ when a real system notification arrived. If the host confirms a live offer but t
 notification never arrives, record the miss and use the lobby. An opened URL or
 simulated worker event cannot prove delivery.
 
+## Inspect a missed seat in a field build
+
+1. Before joining, open **Diagnostics** in the header. Check the display mode,
+   service worker, push support and notification permission. Close the drawer,
+   join and opt in. Check the event consent after confirmation. On a new
+   launch, an unknown consent means this client has no confirmation yet.
+2. After a late return, check for a recovered click, private refresh and expired
+   offer. Verify no claim happened until you chose **Take seat** on a live offer.
+3. During a separate round interrupt the connection briefly. Restore the network
+   and reconnect. Compare lobby and round status, occurrence and last revision
+   with the other player. Check that an old sample is marked stale.
+4. As a Battleship watcher, inspect the preview. Stop if you see a name, code,
+   link, identifier, board position or private fleet. If safe, choose
+   **Copy diagnostics** and compare the pasted text with the preview at copy
+   time. Delete the copy and clear the clipboard after the check.
+
 ## Run one Checkers evening
 
 1. A chooses **Host Game Night**, **Checkers** and **Two tables** and creates the

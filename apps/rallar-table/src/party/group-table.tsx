@@ -14,11 +14,11 @@ export interface GroupTableProps {
 
 export function GroupTable(props: GroupTableProps) {
     const connection = useTableConnection(props);
-    const { game, state } = connection;
+    const { game, seriesKey } = connection;
     const Friend = game.friend;
     return (
         <Friend
-            key={state?.series ?? ''}
+            key={seriesKey}
             table={{ ...props.table, game }}
             connection={connection}
             onEnd={props.onEnd}

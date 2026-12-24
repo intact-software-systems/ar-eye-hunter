@@ -11,6 +11,7 @@ import {
 } from '@shared-web/game/mod.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 
+import type { FriendDiagnostics } from '../diagnostics/friend.ts';
 import type { TableRules, TurnState } from '../table-match.ts';
 import {
     computeOnlineView,
@@ -41,6 +42,7 @@ const hostLossMs = 8_000;
 export namespace OnlineTable {
     export interface Config<P extends TurnState, A> {
         readonly series?: string;
+        readonly diagnostics?: FriendDiagnostics;
         readonly room: Pick<RallarRoomSession, 'roomRef' | 'snapshot'>;
         readonly rules: TableRules<P, A>;
         readonly isAction: TableDecoder<A>;
@@ -107,7 +109,11 @@ export class OnlineTable<P extends TurnState, A> {
             timeoutMs: retryMs,
             newId: dependencies.newId,
             now: dependencies.now,
-            sendIntent: (intent) => this.match.sendIntent(intent)
+            sendIntent: (intent) => {
+                const send = this.match.sendIntent(intent);
+                config.diagnostics?.observeSend(send, true);
+                return send;
+            }
         });
     }
 
@@ -245,7 +251,9 @@ export class OnlineTable<P extends TurnState, A> {
             this.acceptSnapshot(this.authority.snapshot());
         }
         else {
-            void this.match.requestSync({ reason: 'table-reconcile' }).catch(
+            const send = this.match.requestSync({ reason: 'table-reconcile' });
+            this.config.diagnostics?.observeSend(send);
+            void send.catch(
                 () => {/* Periodic reconciliation retries. */}
             );
         }
@@ -279,7 +287,9 @@ export class OnlineTable<P extends TurnState, A> {
         }
         const snapshot = authority.decide(sender, envelope.payload, this.presence.participants());
         this.acceptSnapshot(snapshot);
-        void this.match.publishSnapshot(snapshot, { reliable: true }).catch(
+        const send = this.match.publishSnapshot(snapshot, { reliable: true });
+        this.config.diagnostics?.observeSend(send);
+        void send.catch(
             () => {/* Peers can request the current full snapshot. */}
         );
     }
@@ -313,6 +323,7 @@ export class OnlineTable<P extends TurnState, A> {
     }
 
     private acceptSnapshot(snapshot: TableSnapshot<P>): void {
+        this.config.diagnostics?.accepted(snapshot.match.revision);
         const recovering = this.needsSync;
         if (shouldResetBoard(this.snapshot, snapshot, recovering)) {
             this.boardGeneration++;
@@ -329,6 +340,8 @@ export class OnlineTable<P extends TurnState, A> {
     }
 
     private view(): OnlineView<P> {
+        const directorAvailable = !!this.presence.currentDirector();
+        this.config.diagnostics?.observeDirector(directorAvailable);
         return computeOnlineView({
             moveError: this.commands.moveError,
             snapshot: this.snapshot,
@@ -336,7 +349,7 @@ export class OnlineTable<P extends TurnState, A> {
             principal: this.presence.principal,
             owner: this.presence.owner,
             transportConnected: this.dependencies.connected(),
-            directorAvailable: !!this.presence.currentDirector(),
+            directorAvailable,
             connectedToDirector: this.presence.connectedToDirector(),
             seatsReady: this.presence.seatsReady(this.snapshot),
             syncing: this.needsSync,

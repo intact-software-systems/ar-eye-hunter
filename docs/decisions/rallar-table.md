@@ -510,3 +510,17 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 - Code and tests: `apps/rallar-table/src/install/table-worker.ts`, `apps/rallar-table/src/game-night/alerts/`,
   `apps/rallar-table/src/game-night/seating.tsx`, `apps/rallar-table/browser/game-night/alerts/`
 - Source: [Connected Game Night, table-ready alerts](https://github.com/intact-software-systems/ar-eye-hunter/blob/9eec9904af514dc9152c8954443a1b210aa2f397/plans/active/rallar-table-connected-game-night.md#2-get-a-table-ready-alert-and-return-safely)
+
+### RT31
+
+- Date: 2026-12-24
+- Status: In force
+- Question: How can a field tester describe a missed offer without sharing a private game?
+- Options: Capture raw network logs or show a bounded local report of existing observations.
+- Decision: Gate the drawer at build time. Separate lobby, round and Friend observations.
+  Display known roles, revisions, relative times and connection outcomes. Copy only the
+  preview on request. Exclude identifiers, endpoints, commands, boards and personal data.
+- Reason: A probe can change the connection under test. A subscription or an open socket
+  alone cannot confirm an offer, delivery or a claim. Missing measurements stay unknown.
+- Code and tests: `apps/rallar-table/src/diagnostics/`, `apps/rallar-table/browser/diagnostics/`
+- Source: [Connected Game Night, diagnostics](https://github.com/intact-software-systems/ar-eye-hunter/blob/9eec9904af514dc9152c8954443a1b210aa2f397/plans/active/rallar-table-connected-game-night.md#rallar-diagnostics-panel)

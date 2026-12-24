@@ -17,6 +17,9 @@ import { GameLibrary } from './library/game-library.tsx';
 import type { SavedSetup } from './library/library-preferences.ts';
 import './table.css';
 
+const Diagnostics = import.meta.env.VITE_TABLE_DIAGNOSTICS === 'true'
+    ? lazy(async () => ({ default: (await import('./diagnostics/drawer.tsx')).Diagnostics }))
+    : undefined;
 const Lobby = lazy(async () => ({ default: (await import('./game-night/lobby.tsx')).Lobby }));
 const enabled = import.meta.env.VITE_GAME_NIGHT === 'true';
 const FriendLobby = lazy(async () => ({ default: (await import('./friend-lobby.tsx')).FriendLobby }));
@@ -69,6 +72,11 @@ function RallarTable() {
         <>
             <header>
                 <span className="logo" aria-hidden="true" />Rallar Table
+                {Diagnostics && (
+                    <Suspense fallback={null}>
+                        <Diagnostics />
+                    </Suspense>
+                )}
             </header>
             <TableAlertsOpened enabled={enabled} visits={visits} launch={launch} library={!current} open={open}>
                 <Suspense fallback={<p role="status">Loading table…</p>}>

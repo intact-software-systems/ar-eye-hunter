@@ -1,8 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+    useContext,
+    useEffect,
+    useRef,
+    useState
+} from 'react';
 
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 
 import type { Action } from '../battleship/battleship.ts';
+import { NightDiagnostics } from '../diagnostics/night.ts';
 import { credentials } from '../party/credentials.ts';
 import type { NightGame, RoundView } from './round.ts';
 
@@ -30,6 +36,7 @@ export function useRound({ game, lobbyId, groupId, occurrence, watch, event, set
     const [view, update] = useState<RoundView>();
     const [status, setStatus] = useState<RoundStatus>('joining');
     const [attempt, reconnect] = useState(0);
+    useRoundObservations({ watch, occurrence, event, status, view, attempt });
     const socket = useRef<WebSocket | null>(null);
     useEffect(() => {
         const ws = new WebSocket('/table-round');
@@ -91,4 +98,46 @@ function connectRound(
         }
         void event.refresh();
     };
+}
+
+interface RoundObservations {
+    readonly occurrence: number;
+    readonly watch: boolean;
+    readonly event: RallarRoomEvent;
+    readonly status: RoundStatus;
+    readonly view: RoundView | undefined;
+    readonly attempt: number;
+}
+
+function useRoundObservations({ watch, occurrence, event, status, view, attempt }: RoundObservations) {
+    const night = useContext(NightDiagnostics);
+    const sync = useRef<number>(undefined);
+    const previous = useRef<RoundStatus>('joining');
+    useEffect(() => {
+        if (!night) {
+            return;
+        }
+        if (status === 'online') {
+            sync.current = performance.now();
+            if (attempt && previous.current === 'joining') {
+                night.record('Round reconnected');
+            }
+        }
+        else if (status === 'joining' && attempt) {
+            night.record('Round retry');
+        }
+        else if (status === 'offline' || status === 'gone' || status === 'denied') {
+            night.record('Round disconnected');
+        }
+        previous.current = status;
+        const summary = watch && event.getState().view?.offer?.deadline === null;
+        return night.observeRound({
+            role: !watch ? 'Player' : summary ? 'Summary spectator' : 'Spectator',
+            occurrence,
+            retries: attempt,
+            status: status === 'pending' ? 'online' : status,
+            revision: view?.match?.revision,
+            sync: sync.current
+        });
+    }, [night, watch, event, occurrence, status, view, attempt]);
 }

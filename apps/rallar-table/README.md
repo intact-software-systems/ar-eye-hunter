@@ -159,3 +159,17 @@ See the [decisions](../../docs/decisions/rallar-table.md) for the limits of casu
 Run `npm --workspace rallar-table test`, `npm --workspace rallar-table run build` and
 `npm --workspace rallar-table run test:browser`. The last command needs Playwright Chromium and
 Bun and starts its own API and Vite servers on ports 18281 and 5281.
+
+## Rallar diagnostics for field tests
+
+Set `VITE_TABLE_DIAGNOSTICS=true` when building a field client. Add
+`VITE_GAME_NIGHT=true` to include Game Night. Ordinary builds omit the drawer.
+Open **Diagnostics** in the header. The preview updates every second while open.
+**Copy diagnostics** copies the visible report for manual sharing. It never uploads a report.
+
+Compare the lobby connection with the round connection. A working lobby can still
+have an interrupted board. Check the offer result separately. An expired offer
+can follow a successful return. A device subscription alone cannot confirm consent
+for an evening. A missing observation reads **unknown**. Measurements more than
+30 seconds old are marked **stale**. The panel sends no test messages. An event
+refresh includes server processing time and cannot measure socket latency.

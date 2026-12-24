@@ -4,6 +4,7 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
+import { NightDiagnostics, useNightDiagnostics } from '../diagnostics/night.ts';
 import { toGameNightReference, useTableAlert } from './alerts/table-alerts-opened.tsx';
 import { TableAlerts } from './alerts/table-alerts.tsx';
 import type { GameNightEntry } from './event.ts';
@@ -33,15 +34,11 @@ function changesHosting(action: PendingAction['action']) {
         action === 'offer-handover' || action === 'cancel-handover';
 }
 
-function useCourts(event: RallarRoomEvent) {
+function useLobbyReturn(event: RallarRoomEvent) {
     const [state, setState] = useState(event.getState());
-    const [selection, select] = useState<RoundSelection>();
     const [failure, report] = useState('');
-    const [hostingFailure, reportHosting] = useState('');
-    const [pending, setPending] = useState<PendingAction>();
     useEffect(() => event.onChange(setState), [event]);
     const { view, busy, retryPending } = state;
-    const { dismiss } = useTableAlert(event);
     const offer = view?.offer;
     const open = view && !view.closed;
     const room = rallar.session()?.guestRoom;
@@ -53,6 +50,16 @@ function useCourts(event: RallarRoomEvent) {
         }
         void event.returnToLobby().catch(() => report('Could not return to the lobby. Reload to recover your place.'));
     }, [event, returning, busy, retryPending, failure]);
+    return { state, failure, report, disabled: busy || retryPending || !!returning };
+}
+
+function useCourts(event: RallarRoomEvent) {
+    const { state, failure, report, disabled } = useLobbyReturn(event);
+    const [selection, select] = useState<RoundSelection>();
+    const [hostingFailure, reportHosting] = useState('');
+    const [pending, setPending] = useState<PendingAction>();
+    const night = useNightDiagnostics(event, state.view, rallar.ws);
+    const { dismiss } = useTableAlert(event);
 
     function begin(description: string, action: PendingAction['action']) {
         report('');
@@ -71,25 +78,28 @@ function useCourts(event: RallarRoomEvent) {
             await event.refresh();
         }
     }
-    const actions: EventActions = { disabled: busy || retryPending || !!returning, act };
+    const actions: EventActions = { disabled, act };
 
     async function takeSeat() {
+        const offer = state.view?.offer;
         if (!offer) {
             return;
         }
         begin('taking your seat', 'claim');
         try {
             await event.enterCourt();
+            night?.record('Claim confirmed');
             void dismiss();
             select({ groupId: offer.groupId, occurrence: offer.occurrence, watch: false });
         }
         catch {
+            night?.record('Claim unconfirmed');
             await event.refresh();
             report('Could not take that seat. Check your current offer and try again.');
         }
     }
 
-    return { state, actions, pending, failure: failure || hostingFailure, selection, select, takeSeat, begin };
+    return { state, actions, pending, failure: failure || hostingFailure, selection, select, takeSeat, begin, night };
 }
 
 function visibleRound(view: RoomEvent.View | null, selection?: RoundSelection) {
@@ -115,20 +125,13 @@ export function ActiveLobby({ event, visit, game }: Extract<GameNightEntry, { ki
     }
     const selection = visibleRound(view, courts.selection);
     return (
-        <>
+        <NightDiagnostics value={courts.night}>
             <h1>Game Night lobby</h1>
-            <p>{toGameNightReference(view.lobby.groupId)}</p>
             <p>
                 Welcome, <bdi>{visit.displayName}</bdi> <bdi>{toParticipantCode(view.principalId)}</bdi>.{' '}
                 {view.isOrganizer ? 'You are hosting.' : 'You joined as a guest.'}
             </p>
             {!view.isOrganizer && <HostingOffer view={view} {...actions} />}
-            <TableAlerts
-                key={view.principalId}
-                event={event}
-                disabled={actions.disabled}
-                onConsentChange={(action) => courts.begin('alerts', action)}
-            />
             <Seating
                 game={game}
                 view={view}
@@ -149,6 +152,13 @@ export function ActiveLobby({ event, visit, game }: Extract<GameNightEntry, { ki
                     {...actions}
                 />
             ))}
+            <p>{toGameNightReference(view.lobby.groupId)}</p>
+            <TableAlerts
+                key={view.principalId}
+                event={event}
+                disabled={actions.disabled}
+                onConsentChange={(action) => courts.begin('alerts', action)}
+            />
             {error && !failure && <p role="alert">Could not complete the action. Check your connection.</p>}
             {failure && <p role="alert">{failure}</p>}
             {busy && pending && <p role="status">Pending {pending.description}…</p>}
@@ -156,7 +166,7 @@ export function ActiveLobby({ event, visit, game }: Extract<GameNightEntry, { ki
             {view.isOrganizer && <OrganizerControls event={event} visit={visit} {...actions} view={view} />}
             <p>Your place stays reserved while you’re away. Return from the library or reopen your invitation.</p>
             <button onClick={() => gameNightNavigation.returnToLibrary(true)}>Back to library</button>
-        </>
+        </NightDiagnostics>
     );
 }
 
