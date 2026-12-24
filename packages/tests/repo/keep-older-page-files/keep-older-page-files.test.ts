@@ -22,13 +22,24 @@ describe('keepOlderPageFiles', () => {
     let server: Server;
     let live: SiteFiles;
     let unavailable: Set<string>;
+    let failuresLeft: Map<string, 'refuse' | 'hang'>;
 
     beforeEach(async () => {
         root = await mkdtemp(path.join(tmpdir(), 'older-page-files-'));
         live = { 'index.html': INDEX_HTML };
         unavailable = new Set();
+        failuresLeft = new Map();
         server = createServer((request, response) => {
             const file = decodeURIComponent(new URL(request.url ?? '/', 'http://site').pathname.slice(1));
+            const failure = failuresLeft.get(file);
+            failuresLeft.delete(file);
+            if (failure === 'hang') {
+                return;
+            }
+            if (failure === 'refuse') {
+                response.writeHead(503).end();
+                return;
+            }
             response.statusCode = unavailable.has(file) || unavailable.has('*') ? 503 : 200;
             response.end(live[file] ?? INDEX_HTML);
         });
@@ -36,6 +47,7 @@ describe('keepOlderPageFiles', () => {
     });
 
     afterEach(async () => {
+        server.closeAllConnections();
         await new Promise((resolve) => server.close(resolve));
         await rm(root, { recursive: true, force: true });
     });
@@ -58,7 +70,9 @@ describe('keepOlderPageFiles', () => {
             nowEpochMs,
             maxAgeMs: 7 * DAY_MS,
             maxSiteFiles,
-            deadlineMs: 5_000
+            deadlineMs: 5_000,
+            readTimeoutMs: 200,
+            retryPausesMs: [1, 1]
         });
         live = {};
         for (const entry of await readdir(siteDirectory, { recursive: true, withFileTypes: true })) {
@@ -68,6 +82,15 @@ describe('keepOlderPageFiles', () => {
             }
         }
         return report;
+    }
+
+    function runProgram(siteDirectory: string, ...options: readonly string[]): Promise<{ readonly stdout: string; }> {
+        return promisify(execFile)(process.execPath, [
+            'scripts/keep-older-page-files/main.ts',
+            siteDirectory,
+            `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+            ...options
+        ]);
     }
 
     it('serves the files of every build replaced in the last seven days, counted from when each was replaced', async () => {
@@ -140,6 +163,28 @@ describe('keepOlderPageFiles', () => {
         expect(live).toHaveProperty(['assets/lobby-b.js'], 'b');
     });
 
+    it.each(['refuse', 'hang'] as const)('reads again when the live site is slow or refuses once (%s)', async (failure) => {
+        await deploy({ 'assets/lobby-a.js': 'a' }, FIRST_DEPLOY);
+        failuresLeft = new Map([['older-page-files.json', failure], ['assets/lobby-a.js', failure]]);
+
+        const report = await deploy({ 'assets/lobby-b.js': 'b' }, FIRST_DEPLOY + DAY_MS);
+
+        expect(report).toMatchObject({ listed: true, kept: 1, unreadable: [] });
+        expect(live).toHaveProperty(['assets/lobby-a.js'], 'a');
+    });
+
+    it('waits longer than a short outage of the live site before it gives the older files up', async () => {
+        await deploy({ 'assets/lobby-a.js': 'a' }, FIRST_DEPLOY);
+        const siteDirectory = await mkdtemp(path.join(root, 'build-'));
+        await mkdir(path.join(siteDirectory, 'assets'));
+        unavailable.add('*');
+        setTimeout(() => unavailable.clear(), 700);
+
+        const { stdout } = await runProgram(siteDirectory);
+
+        expect(stdout).toMatch(/^Kept 1 older files/u);
+    });
+
     it('publishes the new build alone when told to drop the older files, and keeps that build afterwards', async () => {
         await deploy({ 'assets/lobby-a.js': 'a' }, FIRST_DEPLOY);
         await deploy({ 'assets/lobby-b.js': 'b' }, FIRST_DEPLOY + DAY_MS);
@@ -153,18 +198,34 @@ describe('keepOlderPageFiles', () => {
         expect(live).not.toHaveProperty('assets/lobby-b.js');
     });
 
-    it('ends well with a warning in the job when the live site cannot be read', async () => {
+    it('drops the older files when the program is started with that option', async () => {
+        await deploy({ 'assets/lobby-a.js': 'a' }, FIRST_DEPLOY);
         const siteDirectory = await mkdtemp(path.join(root, 'build-'));
-        unavailable.add('*');
 
-        const { stdout } = await promisify(execFile)(process.execPath, [
-            'scripts/keep-older-page-files/main.ts',
-            siteDirectory,
-            `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-        ]);
+        const { stdout } = await runProgram(siteDirectory, '--drop-older-files');
+
+        expect(stdout).toMatch(/^::warning::Deploying without older files, as asked/u);
+        expect(await readdir(siteDirectory)).toEqual(['older-page-files.json']);
+    });
+
+    it('ends well with a warning in the job when the live site has no list', async () => {
+        const siteDirectory = await mkdtemp(path.join(root, 'build-'));
+
+        const { stdout } = await runProgram(siteDirectory);
 
         expect(stdout).toMatch(/^::warning::.*Deploying without older files/u);
         expect(await readdir(siteDirectory)).toEqual(['older-page-files.json']);
+    });
+
+    it('lists the new build even when copying the older files breaks off', async () => {
+        await deploy({ 'assets/lobby-a.js': 'a' }, FIRST_DEPLOY);
+
+        // A folder where an older file belongs makes the copy fail, as a full disk would.
+        await expect(deploy({ 'assets/lobby-a.js/part.js': 'b', 'assets/lobby-b.js': 'b' }, FIRST_DEPLOY + DAY_MS))
+            .rejects.toThrow();
+
+        const lists = await Promise.all((await readdir(root)).map((name) => readFile(path.join(root, name, 'older-page-files.json'), 'utf8')));
+        expect(lists.filter((list) => list.includes('assets/lobby-b.js'))).toHaveLength(1);
     });
 
     it('drops the files replaced longest ago when the site would hold more files than Cloudflare accepts', async () => {

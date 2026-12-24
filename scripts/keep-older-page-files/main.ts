@@ -4,6 +4,8 @@ const MAX_AGE_MS = 7 * 86_400_000;
 /** Cloudflare's limit for one Worker version on its free plan. */
 const MAX_SITE_FILES = 20_000;
 const DEADLINE_MS = 120_000;
+const READ_TIMEOUT_MS = 15_000;
+const RETRY_PAUSES_MS = [500, 1_000, 2_000, 4_000, 8_000];
 
 const [siteDirectory, liveOrigin, option] = process.argv.slice(2);
 if (!siteDirectory || !liveOrigin || (option !== undefined && option !== '--drop-older-files')) {
@@ -21,7 +23,9 @@ const report = await keepOlderPageFiles({
     nowEpochMs: Date.now(),
     maxAgeMs: MAX_AGE_MS,
     maxSiteFiles: MAX_SITE_FILES,
-    deadlineMs: DEADLINE_MS
+    deadlineMs: DEADLINE_MS,
+    readTimeoutMs: READ_TIMEOUT_MS,
+    retryPausesMs: RETRY_PAUSES_MS
 });
 for (const line of toMessages(report)) {
     console.log(line);

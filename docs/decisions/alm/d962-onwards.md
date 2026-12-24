@@ -11583,6 +11583,8 @@ Card G, a dead tab's message, asked on its own after the six:
 - Form of the deployment: each deployment publishes the files of the builds replaced in the last 7 days beside its own.
   They are stored on the live site, with a list of their checksums and of when each was replaced. The next deployment
   reads them back from there. What cannot be read back is left out with a warning, and the new build ships.
+- Limits of that form: pages opened before the first deployment that has the step, and pages opened on a build newer than
+  one that a rollback in Cloudflare's dashboard brings back, still need a reload.
 - Scope of the deployment, the orchestrating session under the maintainer's delegation, 2026-12-23; the maintainer can
   take it back: all four games, not only the two the option names. It is the same step for each, and it repairs the case
   of AR Eye Hunter's session link above.

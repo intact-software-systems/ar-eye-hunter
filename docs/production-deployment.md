@@ -52,19 +52,26 @@ build and the deploy step:
   when each older one is no longer part of the newest build. The next deployment
   reads that list and those files from the live site, checks them and publishes
   them again.
-- A file is kept for 7 days after the deployment that replaced it. When a site
+- A file is kept for at least 7 days after the deployment that replaced it, and
+  until the next deployment after that. When a site
   would hold more than 20,000 files, Cloudflare's limit, those replaced longest
   ago go first.
 - A file of the new build is never replaced, and only files under `assets/` are
   kept, so never `index.html`.
 - When the list or a file cannot be read back, the deployment goes on without it
-  and the job shows a warning. Such a file is gone; keeping goes on from the new
-  build.
+  and the job shows a warning. Each read is tried again for about 15 seconds
+  first, because such a file is gone; keeping goes on from the new build. The
+  first deployment with this step finds no list, so pages opened before it are
+  not helped.
 - Two deployments never run at the same time: `deploy.yml` has one concurrency
   group and does not cancel a running deployment.
+- A rollback in the Cloudflare dashboard brings back that version's files and list.
+  Pages opened on a newer build then need a reload, also after the next deployment.
 - To remove an older file at once, start **Deploy Web + API** by hand with
-  `drop_older_files`. It publishes the new build alone. Pages opened before it
-  may need a reload.
+  `drop_older_files` and, not to wait for the Release Gate, `skip_release_gate`.
+  It publishes the new build alone. Check that the run finished: a newer push
+  cancels a run that is still waiting, and then deploys the older files again.
+  Pages opened before it may need a reload.
 
 ## Cloudflare settings
 
