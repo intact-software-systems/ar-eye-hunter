@@ -1061,8 +1061,7 @@ function authorityFingerprintFor(group: GroupSnapshot): string {
         effectiveConfig: createTopologyConfigView().effective,
         kindHysteresisWidths: { meshExitWidth: 0, treeExitWidth: 0 },
         rttReportingDegreeLimit: 5,
-        deadLinkReports: [],
-        deadLinkEndSessionIds: []
+        deadLinkReports: []
     });
 }
 
