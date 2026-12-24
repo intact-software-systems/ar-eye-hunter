@@ -46,6 +46,10 @@ export async function acceptArenaMatchInput(
         return;
     }
     const nowEpochMs = input.nowMs();
+    const nowMonotonicMs = input.nowMonotonicMs();
+    if (!isReplacingAcceptedPose(acceptedPoses.get(envelope.senderId), message.pose, nowMonotonicMs)) {
+        return;
+    }
     const pose = toValidatedPlayerPose(message.pose);
     const previous = input.arenaSnapshotRef.current;
     if (previous) {
@@ -61,31 +65,17 @@ export async function acceptArenaMatchInput(
         input.setArenaSnapshot(next);
     }
 
-    const nowMonotonicMs = input.nowMonotonicMs();
-    if (isReplacingAcceptedPose(acceptedPoses.get(pose.sessionId), pose, nowMonotonicMs)) {
-        acceptedPoses.set(pose.sessionId, { pose, acceptedAtMonotonicMs: nowMonotonicMs });
-    }
+    acceptedPoses.set(pose.sessionId, { pose, acceptedAtMonotonicMs: nowMonotonicMs });
     await input.arenaMatchRef.current?.publishLive(toArenaDirectorPoseFrame(acceptedPoses, nowMonotonicMs));
 }
 
-/**
- * A position that came through other players' links. It may repeat one that also arrived directly, or arrive after a
- * newer one, and then it is dropped.
- */
+/** A position that came through other players' links: only the page that directs the room takes it. */
 export async function acceptArenaRelayedPose(
     owner: ArenaMatchInputOwner,
     envelope: ArenaMatchInputEnvelope
 ): Promise<void> {
     const status = owner.input.arenaMatchRef.current?.status();
     if (!status?.directorIsFresh || status.directorPeerId !== rallar.session()?.sessionId) {
-        return;
-    }
-    const recorded = owner.acceptedPoses.get(envelope.senderId);
-    if (
-        !isArenaPoseIntentFromSender(envelope.payload, envelope.senderId) ||
-        recorded?.pose.seq === envelope.payload.pose.seq ||
-        !isReplacingAcceptedPose(recorded, envelope.payload.pose, owner.input.nowMonotonicMs())
-    ) {
         return;
     }
     await acceptArenaMatchInput(owner, envelope);

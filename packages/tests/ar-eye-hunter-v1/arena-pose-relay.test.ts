@@ -13,6 +13,7 @@ import {
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { GameRealtimeMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 
 const DIRECTOR = 'director-session';
@@ -74,6 +75,21 @@ describe('an arena position without a direct link to the director', () => {
         expect(mockMatch.publishLive).not.toHaveBeenCalled();
     });
 
+    it('counts once when it arrives through other players and then directly', async () => {
+        await renderConnected(session.sessionId);
+        await receiveSnapshot();
+        await receiveRelayedPose(5, 1);
+        mockMatch.publishLive.mockClear();
+
+        const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)![0];
+        await act(async () => {
+            await config.onInput!({ ...toEnvelopeFields(), kind: 'input', payload: toGuestPoseIntent(5, 9) });
+        });
+
+        expect(guestInArena()).toMatchObject({ seq: 5, position: [1, 0, 0] });
+        expect(mockMatch.publishLive).not.toHaveBeenCalled();
+    });
+
     it('is ignored by a page that does not direct the room', async () => {
         await renderConnected(DIRECTOR);
         await receiveSnapshot();
@@ -113,19 +129,9 @@ describe('an arena position without a direct link to the director', () => {
 
     async function receiveRelayedPose(seq: number, x: number): Promise<void> {
         const listener = mockPoseChannel.onRtc.mock.calls.at(-1)![0];
-        const pose = {
-            sessionId: GUEST,
-            username: 'guest',
-            color: '#ffffff',
-            position: [x, 0, 0],
-            rotation: [0, 0, 0],
-            score: 0,
-            seq,
-            sentAtEpochMs: Date.now()
-        };
         await act(async () => {
             await listener(
-                { protocol: 'ar-eye-hunter.v1', kind: 'player-pose-intent', pose },
+                toGuestPoseIntent(seq, x),
                 { senderId: GUEST, raw: { targets: { mode: 'multicast', groupRef: arenaRoomRef } } }
             );
         });
@@ -135,3 +141,23 @@ describe('an arena position without a direct link to the director', () => {
         return arena.current?.arenaSnapshot?.players.find((player) => player.sessionId === GUEST);
     }
 });
+
+function toGuestPoseIntent(seq: number, x: number): GameRealtimeMessage {
+    return {
+        protocol: 'ar-eye-hunter.v1',
+        kind: 'player-pose-intent',
+        pose: { sessionId: GUEST, username: 'guest', color: '#ffffff', position: [x, 0, 0], rotation: [0, 0, 0], score: 0, seq, sentAtEpochMs: Date.now() }
+    };
+}
+
+function toEnvelopeFields() {
+    return {
+        protocol: 'ar-eye-hunter.v1',
+        roomRef: arenaRoomRef,
+        senderId: GUEST,
+        senderGenerationId: `${GUEST}-generation`,
+        seq: 1,
+        directorEpoch: 1,
+        sentAtEpochMs: Date.now()
+    };
+}
