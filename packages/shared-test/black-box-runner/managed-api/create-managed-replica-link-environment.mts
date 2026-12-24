@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
@@ -33,7 +33,7 @@ export function createManagedReplicaLinkEnvironment(
         '-days',
         '2'
     ]);
-    Bun.write(path('host.ext'), 'subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth,clientAuth\n');
+    writeFileSync(path('host.ext'), 'subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth,clientAuth\n');
     runOpenssl(['req', ...NEW_KEY, '-keyout', path('host.key'), '-out', path('host.csr'), '-subj', '/CN=managed host']);
     runOpenssl([
         'x509',
