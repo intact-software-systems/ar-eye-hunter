@@ -291,9 +291,9 @@ it, the new process asks that process to close the socket and learns when it has
   publishes the unicast, and a process that receives a publication only writes.
   A process whose own lease is not valid writes nothing to a connection it holds,
   publishes nothing for that session where it was the one to publish, and counts
-  the refusal (`wsUnicastRefusedLeaseLapsedCount`); a unicast for a session it
-  holds no open socket of it publishes like any other process: it has nothing
-  there to refuse. Its fence closes its sockets
+  the refusal (`wsUnicastRefusedLeaseLapsedCount`); for a session whose socket it
+  does not hold, it still publishes like any other process: it has nothing there
+  to refuse. Its fence closes its sockets
   before it reads a frame, so no cluster run reaches the refusal, and unit tests
   hold it at the view and at each of the four places. Room, principal and broad
   audiences do not ask the route. The cost: a process that has not heard of a

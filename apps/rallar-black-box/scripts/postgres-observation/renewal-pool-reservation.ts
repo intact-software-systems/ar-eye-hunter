@@ -1,6 +1,6 @@
 import { readLivenessCapture } from './read-liveness-capture.ts';
 
-export type RtcReservationMode = 'shared' | 'renewal';
+export type RenewalReservationMode = 'shared' | 'renewal';
 
 interface RenewalRoute {
     poolMax: number | null;
@@ -9,7 +9,7 @@ interface RenewalRoute {
 
 export const renewalRoutes = new WeakMap<object, RenewalRoute>();
 
-export function readReservationMode(env: NodeJS.ProcessEnv): RtcReservationMode {
+export function readReservationMode(env: NodeJS.ProcessEnv): RenewalReservationMode {
     return readRenewalReserve(env) ? 'renewal' : 'shared';
 }
 
@@ -40,13 +40,13 @@ interface Reservation {
 }
 
 // The driver supplies its own reserve lease. No second pool or change in connection limit.
-export class RtcPoolReservation {
+export class RenewalPoolReservation {
     private pending?: Promise<Reservation>;
     private readonly acquire: () => Promise<Reservation>;
     private readonly max: number;
-    private readonly mode: RtcReservationMode;
+    private readonly mode: RenewalReservationMode;
 
-    constructor(acquire: () => Promise<Reservation>, max: number, mode: RtcReservationMode) {
+    constructor(acquire: () => Promise<Reservation>, max: number, mode: RenewalReservationMode) {
         this.acquire = acquire;
         this.max = max;
         this.mode = mode;
@@ -62,7 +62,7 @@ export class RtcPoolReservation {
             return false;
         }
         if (this.max < 2) {
-            throw new Error('RTC reserve requires a shared pool with at least two slots');
+            throw new Error('The renewal reserve requires a shared pool with at least two slots');
         }
         this.pending ??= this.acquire();
         void this.pending.then((lease) => {

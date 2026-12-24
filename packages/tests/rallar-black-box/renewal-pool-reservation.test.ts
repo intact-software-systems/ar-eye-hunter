@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import {
     readReservationMode,
-    renewalRoutes,
-    RtcPoolReservation
-} from '../../../apps/rallar-black-box/scripts/postgres-observation/rtc-pool-reservation.ts';
+    RenewalPoolReservation,
+    renewalRoutes
+} from '../../../apps/rallar-black-box/scripts/postgres-observation/renewal-pool-reservation.ts';
 
 const renewal = 'update rtc_topology_delivery_stream set lease_expires_at = clock_timestamp()';
 it('permits protected renewals only for isolated liveness capture with optional sustained load', () => {
@@ -26,7 +26,7 @@ it('permits protected renewals only for isolated liveness capture with optional 
 it('protects only traced lease updates within the original pool and records dispatch on that lease', async () => {
     let slots = 5;
     const sent: object[] = [];
-    const reservation = new RtcPoolReservation(
+    const reservation = new RenewalPoolReservation(
         async () => {
             slots--;
             return {
@@ -62,15 +62,15 @@ it('records unreserved renewals and rejects a protected single-slot pool', () =>
     };
     const query = { trace: {}, reject: () => {} };
     renewalRoutes.set(query.trace, { poolMax: null, reserved: null });
-    expect(new RtcPoolReservation(acquire, 5, 'shared').route(query, renewal)).toBe(false);
+    expect(new RenewalPoolReservation(acquire, 5, 'shared').route(query, renewal)).toBe(false);
     expect(renewalRoutes.get(query.trace)).toEqual({ poolMax: 5, reserved: false });
-    expect(() => new RtcPoolReservation(acquire, 1, 'renewal').route(query, renewal)).toThrow(/at least two/);
+    expect(() => new RenewalPoolReservation(acquire, 1, 'renewal').route(query, renewal)).toThrow(/at least two/);
 });
 
 it('reports acquisition failure to the renewal without a second unhandled shutdown rejection', async () => {
     const error = new Error('connection unavailable');
     const failures: Error[] = [];
-    const reservation = new RtcPoolReservation(
+    const reservation = new RenewalPoolReservation(
         async () => {
             throw error;
         },

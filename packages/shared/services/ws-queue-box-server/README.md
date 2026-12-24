@@ -965,8 +965,8 @@ their full text.
     audience, and a socket here that is not the session's connection is written
     nothing. While the process's own lease is not valid, a unicast for an addressee
     whose connection it holds is neither written nor published, and `publish` reads
-    `no-recipients`; one for an addressee it holds no socket of is published as
-    above. A notice of 8,000 bytes or more crosses as fragments:
+    `no-recipients`; for an addressee whose socket it does not hold, it publishes
+    as above. A notice of 8,000 bytes or more crosses as fragments:
     one NOTIFY per 5,500 bytes to every process, 13 for a reply of 64 KiB of text,
     and about 16 for 64 KiB of JSON, which the notice escapes again. A lost fragment
     loses the message on that process, with no repair and no error line, as a lost

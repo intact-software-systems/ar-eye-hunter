@@ -9,7 +9,7 @@ import { bindHeartbeatQuery } from './heartbeat/observe-heartbeats.ts';
 import { PostgresTransactionLeases } from './postgres-transaction-leases.ts';
 import { ahead, assignments, transactionPicks } from './postgres-wait-queue.ts';
 import { readLivenessCapture } from './read-liveness-capture.ts';
-import { readReservationMode, renewalRoutes } from './rtc-pool-reservation.ts';
+import { readReservationMode, renewalRoutes } from './renewal-pool-reservation.ts';
 import { bindRenewalQuery } from './topology-health/observe-topology-health.ts';
 
 interface Wait {

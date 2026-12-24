@@ -37,12 +37,15 @@ interface ToLiveWsPublicationInput {
     readonly inboundScope: StateScope | null | undefined;
 }
 
-/** A notice ready to publish: every part encoded before anything is written or published. */
+/** What the session route answered for a unicast's addressees when it was asked. */
 interface UnicastDeliveries {
+    /** The sessions whose newest connection this process holds, under a valid lease. */
     readonly heldHere: readonly string[];
+    /** Whether an addressee has no such connection here, so the notice is owed to the other processes. */
     readonly isElsewhere: boolean;
 }
 
+/** A notice ready to publish: every part encoded before anything is written or published. */
 interface EncodedLiveWsPublication {
     readonly input: PublishRallarServerWsMessageInput;
     readonly publication: NonNullable<PublishRallarServerWsMessageInput['livePublication']>;
