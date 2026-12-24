@@ -10147,7 +10147,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1225
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; amended by D1324
 - Other entries: amends D1144. Its fault 1 stops one API server cleanly and asks that every admitted frame arrives; a
   server that stops cleanly now leaves its players in the room for 20 s, where it removed them at once. D1227 settles
   how the reports are stored. D1230 states what is left when a layout changes twice within a second.
@@ -13547,6 +13547,34 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer of 2026-12-23 to the orchestrator's question, relayed by it word for word;
   [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2, ruling 6; #1314.
+
+### D1324
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: amends D1225, in which only a tree followed reports.
+- Question, options and answer: the third question under D1225, 20:12 UTC. "Should I merge #1289 as it is and have the
+  repair for large rooms built next?" The maintainer: "Merge now, repair next".
+- Rule: the server plans the mesh as it would without reports. It leaves out the links reported dead, and the players
+  whom two users reported and who did not answer. If the others can then no longer all reach each other, it adds one
+  link for each part that fell off. Otherwise the mesh stays as it is. A player answers by reporting the same link, or
+  any link later.
+- Decided by the coordinating session under delegation:
+  - One rule for one dead connection and for several vanished players, no new row and no new write path.
+  - A layout that was not needed is accepted when three or more players vanish at once. A vanished player whose
+    neighbours all vanished too looks like a healthy one who is cut off. Leaving such a part alone avoids those layouts,
+    but then 0.8 to 4.7 % of the rooms of 16 stay cut off.
+- What the calculation shows is on the [limits page](../../rallar-alm-limits.md). Two of the eight criteria written
+  before it failed: the needless layouts above, and a layout when the reports ended, in 4 of 18,000 rooms.
+- A lying player can now move a mesh, which it could not before. Calculated for 16 players: one liar forces at most
+  three layouts in 150 s and makes no way longer; two together force at most five. Nobody is cut off by them.
+- Found by review: the stored digest of a plan's inputs did not hold whether a reported player had answered, so the
+  server skipped the plan that would have repaired the room. It holds it now. The digests of rooms without such an
+  answer are as before.
+- Code and tests: `packages/shared-server/rallar-system/topology/planning/dead-link/join-mesh-parts.ts` and
+  `dead-link-reports-in-a-mesh.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-24 to the coordinating session's question, relayed by it word for word.
 
 ### D1323
 
