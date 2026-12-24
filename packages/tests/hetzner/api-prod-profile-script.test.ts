@@ -16,6 +16,8 @@ import {
 } from 'vitest';
 import type { TestContext } from 'vitest';
 
+import { PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID } from '../../shared-test/rallar-bb-test/conformance/alm/publication-workload/validate-publication-workload-topic.ts';
+
 import { runOwnedTestProcess, type OwnedTestProcessOutcome } from './owned-test-process.ts';
 
 interface ScriptRunInput {
@@ -349,6 +351,25 @@ describe('Hetzner controller API prod profile on the VM Postgres', () => {
 
         expect(operatorClientIds).toMatch(expected);
         expect(await readEnvValue(envFile, 'RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS')).toBe(operatorClientIds);
+    });
+
+    it('declares the publication workload\'s granted topic, and no other, at every rollout and deploy', async (context) => {
+        const stubDirectory = await createStubDirectory(context, {});
+        const envFile = path.join(stubDirectory, 'api-v1.env');
+        await writeFile(envFile, `DATABASE_URL=postgres://rallar:${'a'.repeat(64)}@127.0.0.1:5432/rallar_api_v1\n`);
+        for (const selfTest of ['write-api-prod-environment', 'normalize-api-environment']) {
+            await runScript(context, {
+                scriptPath: rolloutScriptPath,
+                stubDirectory,
+                environment: { RALLAR_ROLLOUT_SCRIPT_SELF_TEST: selfTest, RALLAR_API_ENV_FILE: envFile }
+            });
+            expect(JSON.parse(await readEnvValue(envFile, 'RALLAR_GRANTED_WS_TOPICS_JSON') ?? 'null'), selfTest).toEqual([
+                { topicId: PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID, fanout: 'live-only', serverProducerIds: [] }
+            ]);
+        }
+
+        const deployScript = await readFile(path.join(controllerDirectory, '02-deploy-controller.sh'), 'utf8');
+        expect(deployScript).toContain('\nRALLAR_GRANTED_WS_TOPICS_JSON=${RALLAR_API_GRANTED_WS_TOPICS_JSON}\n');
     });
 
     it('keeps the effective secret-file operator allowlist when rewriting the ordinary environment', async (context) => {

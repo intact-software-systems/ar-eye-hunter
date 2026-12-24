@@ -316,6 +316,13 @@ rallar_role_app_dirs() {
 	done | sort -u
 }
 
+# Not date +%s%3N: the date of Ubuntu 26.04 prints the milliseconds without their leading zeros. EPOCHREALTIME always
+# has six digits after the separator, which is the locale's.
+epoch_ms_now() {
+	local epoch_us="${EPOCHREALTIME//[!0-9]/}"
+	echo "${epoch_us%???}"
+}
+
 # Polls a URL until it answers: the given number of tries, one second apart. Arguments after the URL go to curl.
 wait_for_url_attempts() {
 	local attempts="$1"
