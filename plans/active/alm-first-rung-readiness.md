@@ -36,7 +36,10 @@ code or the plan) or **estimate**.
 | 28 fallback, one replica stopped 30 s | three processes, PostgreSQL, without #1289 | 8,355    | 45          | 2,507 ms | 338 s | failed |
 
 In the last run 42 frames were lost around the stop. Three subscribers also lost frame 317, about a minute
-after the replica was back; the cause is not known.
+after the replica was back. No connection failed: one of them, the relay of the other two, was about 0.7 s late with
+a room change that came with a new layout, held the frame back for it, and refused it when the next frame had overtaken
+it. The judge counts all three as lost today, because the relay's first refusal was the wait. Whether it is a skip under D1181 is an open
+question; the run fails either way.
 
 ## 3. The fault script on real units
 
