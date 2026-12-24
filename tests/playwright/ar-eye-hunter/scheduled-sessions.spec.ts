@@ -113,6 +113,10 @@ roomBrowserTest(
             await assertIdleViewReads(receivingPage, 'guest-booking');
             await source.getByRole('button', { name: 'Claim my lobby seat' }).click();
             await expect(guest.getByText(`Entered ${session.groupId}.`, { exact: true })).toBeVisible();
+            // A guest who leaves is signed out without being told that the seat has ended.
+            await guest.getByRole('button', { name: 'Leave arena', exact: true }).click();
+            await expect(guest.getByLabel('Username', { exact: true })).toBeVisible({ timeout: 30_000 });
+            await expect(guest.getByRole('alertdialog')).toHaveCount(0);
         }
         finally {
             await receivingPage.close();

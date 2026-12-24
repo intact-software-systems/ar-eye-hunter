@@ -255,6 +255,57 @@ test('a player invited before the first host arrives can return to solo and star
     await expect(page.locator('#room-status')).toContainText('1/4 players', { timeout: 25000 });
 });
 
+/** The board has no control that ends a player's seat or renews the invitation, so the host asks the server itself. */
+async function endSeatAndInviteAgain(host: Page, guest: Page): Promise<string> {
+    const [owner, ended] = await Promise.all([host, guest].map(async (page) => {
+        const heartbeat = await page.waitForRequest((request) => request.url().includes('/heartbeat/requests/'));
+        return { room: heartbeat.url().replace(/\/sessions\/.*$/, ''), headers: await heartbeat.allHeaders() };
+    }));
+    const headers = {
+        authorization: owner.headers.authorization,
+        'x-client-id': owner.headers['x-client-id']
+    };
+    const removed = await host.request.post(
+        `${owner.room}/members/${ended.headers['x-client-id']}/remove/requests/${randomUUID()}`,
+        { headers, data: {} }
+    );
+    expect(removed.status()).toBe(200);
+    const invite = randomBytes(32).toString('hex');
+    const invited = await host.request.put(`${owner.room}/requests/${randomUUID()}`, {
+        headers,
+        data: { guestInvitationVerifier: createHash('sha256').update(invite).digest('hex') }
+    });
+    expect(invited.status()).toBe(200);
+    const link = new URL(await host.locator('#invite').inputValue());
+    const invitation = new URLSearchParams(link.hash.slice(1));
+    invitation.set('invite', invite);
+    link.hash = invitation.toString();
+    return link.href;
+}
+
+workshopTest(
+    'a player whose seat has ended is told so and joins the same workshop with a fresh invitation',
+    async ({ player }) => {
+        test.setTimeout(60000);
+        const host = await player('/');
+        const guest = await player(await host.locator('#invite').inputValue());
+        await tapShape(guest);
+        await expect(host.locator('#count')).toHaveText('1 shape');
+        const invitation = await endSeatAndInviteAgain(host, guest);
+        await expect(guest.locator('#room-status')).toHaveText('Your seat in this workshop has ended.');
+        await expect(guest.locator('#status')).toContainText('open a new invitation to join again');
+        await expect(guest.locator('#drop')).toBeDisabled();
+        await expect(host.locator('#room-status')).toContainText('1/4');
+        await guest.goto(invitation);
+        await guest.getByRole('button', { name: 'Join game' }).click();
+        await expect(guest.locator('#room-status')).toContainText('2/4 players', { timeout: 25000 });
+        await tapShape(guest, 4);
+        for (const page of [host, guest]) {
+            await expect(page.locator('#count')).toHaveText('2 shapes');
+        }
+    }
+);
+
 workshopTest('a connected artist resends an unconfirmed stroke after the host leaves', async ({ player }) => {
     test.setTimeout(120000);
     const host = await player('/');
