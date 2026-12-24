@@ -11588,7 +11588,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Scope of the deployment, the orchestrating session under the maintainer's delegation, 2026-12-23; the maintainer can
   take it back: all four games, not only the two the option names. It is the same step for each, and it repairs the case
   of AR Eye Hunter's session link above.
-- Rejected as storage, with 168 older builds (24 a day for 7 days):
+- Storage compared, with 168 older builds (24 a day for 7 days):
 
   | Storage                   | Measured                                                                                            |
   | ------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -11597,11 +11597,12 @@ Card G, a dead tab's message, asked on its own after the six:
   | A GitHub Actions artifact | the same packing; needs a check that the archive came from a `main` deployment                      |
 
   The live site needs no secret, permission or second copy that can disagree with what is served. Reading it from GitHub's
-  runners was not tried.
+  runners was not tried. A dry run of the Cloudflare CLI took 5 s instead of 1 s on the largest of these sites.
 - Rejected: an automatic reload. It could end a round, and it could repeat.
 - Code and tests: `packages/shared-react/session-series-panel.tsx`,
   `packages/shared-react/scheduled-booking-actions.tsx`; `packages/tests/repo/game-page-later-parts.test.ts` fails when
-  one of the two games gets another later part.
+  one of the two games gets another later part. The deployment: `scripts/keep-older-page-files/`,
+  `.github/workflows/deploy.yml`; `packages/tests/repo/keep-older-page-files/`.
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer, relayed by the orchestrating session on 2026-12-23. The scripts that ran the figures
   stood in a scratch tree and are not in the repository. #1320.
