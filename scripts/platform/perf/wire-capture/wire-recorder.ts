@@ -33,12 +33,15 @@ export interface WireCapture {
 /** Records what one page's sockets and requests carry, before any compression the browser undoes. */
 export class WireRecorder {
     readonly role: string;
+    /** Each socket the page opened, newest last. */
+    readonly socketUrls: string[] = [];
     private frames: WireCaptureFrame[] = [];
     private pendingExchanges: Promise<WireCaptureExchange | undefined>[] = [];
 
     constructor(page: Page, role: string) {
         this.role = role;
         page.on('websocket', (socket) => {
+            this.socketUrls.push(socket.url());
             socket.on('framereceived', ({ payload }) => this.recordFrame('received', payload));
             socket.on('framesent', ({ payload }) => this.recordFrame('sent', payload));
         });
