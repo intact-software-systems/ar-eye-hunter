@@ -87,7 +87,10 @@ function publicExpedition(): GroupDirectoryEntry {
     };
 }
 
-/** Only timers can be moved ahead; a date moved with them looks like a device that slept, which ends the connection. */
+/**
+ * Only timers can be moved ahead; a date moved with them looks like a device that slept, which ends the connection.
+ * Cached room snapshots therefore do not expire here; the full-stack private room tests cover that.
+ */
 async function installTimerClock(page: Page): Promise<void> {
     await page.context().addInitScript(() => {
         const { Date: SystemDate, performance: elapsed } = window;

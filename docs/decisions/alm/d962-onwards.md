@@ -11721,11 +11721,11 @@ Card G, a dead tab's message, asked on its own after the six:
     0.3 to 1.2 s; `main` keeps it. Such a jump cannot be told from a device that slept. A jump of 0.5 s does nothing.
     Those runs were of games that return by themselves. An app without its own way back
     (`startRejoinAfterSuspension`) stays disconnected: a plain Rallar page had not returned after 30 s.
-  - Tried in a trial build and not taken: at the first read after such a jump give no time, ask for a fresh reading over
-    the open connection, and end the connection only if none arrives within 2 s. Messages that arrive before the reading
+  - Tried in a trial build and dropped by the coordinating session on 2026-12-24: at the first read after such a jump give
+    no time, ask for a fresh reading over the open connection, and end the connection only if none arrives within 2 s. Messages that arrive before the reading
     are then dropped, because their readers get no time. When three pages jumped as a new room layout arrived, all three
     stayed connected without a direct (RTC) link to any other: 2 of 29 runs, and 6 of 6 with the reading held back for
-    300 ms. In AR Eye a connected player who pressed "Play again" at that moment was told to reconnect, 4 of 4. It would
+    300 ms. The build as it is has no count there, because the jump ends its connections; the 6 of 6 is the evidence. In AR Eye a connected player who pressed "Play again" at that moment was told to reconnect, 4 of 4. It would
     need incoming messages held in order on both carriers, and every direct reader of the time to know this state.
   - Six browser tests moved a page's date ahead by 3 to 65 s and failed for this reason. The D1166 test now has its pages
     return as the games do. Relic's directory test needs only its timers moved, so its date now stays. The other four meant
