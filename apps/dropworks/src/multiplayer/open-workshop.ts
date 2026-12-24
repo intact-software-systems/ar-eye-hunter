@@ -2,7 +2,7 @@ import { renderSVG } from 'uqr';
 
 import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 import { Either } from '@shared/resilience/Either.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
 
 import type { DropworksBoard } from '../board/dropworks-board.ts';
 import { toDrawingInk } from '../drawing/ink.ts';
@@ -71,7 +71,7 @@ async function startWorkshop(input: StartWorkshopInput): Promise<void> {
         transport,
         drafts,
         // The host's silence is measured on the page's monotonic clock, which a wall-clock change cannot move.
-        timers: { ...createDefaultTimers(), nowMs: () => performance.now() },
+        timers: createDefaultElapsedTimers(),
         isOnline: () => navigator.onLine,
         initialBoard: board.boardKey,
         initialInk: board.getStrokes().map((stroke) => toDrawingInk(stroke)),

@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { toArenaSnapshot } from '@ar-eye-hunter/simulation.ts';
 import { readAuthSessionStorageKind } from '@shared/api/auth.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { createDefaultElapsedTimers, createDefaultTimers } from '@shared/resilience/timers.ts';
 import { useArenaTournament } from '../tournament/use-arena-tournament.ts';
 
 import { useArenaDiagnosticActions } from './actions/use-arena-diagnostic-actions.ts';
@@ -163,7 +163,8 @@ function useArenaMessageAcceptance(
     publishMatchLifecycleOutput: ArenaMatchDelivery['publishMatchLifecycleOutput']
 ) {
     const stateAcceptance = useArenaStateAcceptance({
-        setError: state.setError,
+        completeMatchStart: state.completeMatchStart,
+        refuseMatchStart: state.refuseMatchStart,
         nowMs: Date.now,
         publishMatchLifecycleOutput,
         arenaMatchRef: state.arenaMatchRef,
@@ -238,7 +239,9 @@ interface ArenaMatchLifecyclesInput {
 function useArenaMatchLifecycles({ state, messages, transport, casual }: ArenaMatchLifecyclesInput) {
     const [timers] = useState(createDefaultTimers);
     const [offerAnswers] = useState(() => new ArenaDirectorOfferAnswers());
-    const [stateRecovery] = useState(() => new ArenaDirectorStateRecovery({ timers, answers: offerAnswers }));
+    const [stateRecovery] = useState(() =>
+        new ArenaDirectorStateRecovery({ timers: createDefaultElapsedTimers(), answers: offerAnswers })
+    );
     const director = useArenaDirectorAppointment({
         timers,
         offerAnswers,
@@ -365,6 +368,8 @@ function useArenaGameActions(
     });
     const worldActions = useArenaWorldActions({
         nowMs: Date.now,
+        beginMatchStart: state.beginMatchStart,
+        refuseMatchStart: state.refuseMatchStart,
         publishMatchLifecycleOutput: world.publishMatchLifecycleOutput,
         stateRecovery: world.stateRecovery,
         isCurrentNetworkGeneration: state.isCurrentNetworkGeneration,
@@ -423,6 +428,7 @@ function toArenaConnectionView(input: ArenaConnectionViewInput): ArenaConnection
         aiError: state.aiError,
         activeEvent: state.activeEvent,
         arenaSnapshot,
+        matchStart: state.matchStart,
         getArenaSnapshot: () => tournament.mode === 'casual' ? state.arenaSnapshotRef.current : arenaSnapshot,
         remoteEvents: state.remoteEvents,
         remotePlayers: state.remotePlayers,
@@ -434,6 +440,7 @@ function toArenaConnectionView(input: ArenaConnectionViewInput): ArenaConnection
         handOverDirector,
         reconnect,
         dismissPresenceNotice: presence.dismissPresenceNotice,
+        dismissMatchStartRefusal: state.clearMatchStart,
         ...gameActions.presenceActions,
         ...gameActions.combatActions,
         ...gameActions.worldActions

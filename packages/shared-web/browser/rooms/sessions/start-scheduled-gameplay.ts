@@ -11,18 +11,28 @@ interface StartScheduledGameplayInput {
     readonly isCurrent: () => boolean;
 }
 
-/** A host starting a game also commits the scheduled session start before dispatching the game move. */
-export async function startScheduledGameplay({ room, session, isCurrent }: StartScheduledGameplayInput): Promise<void> {
+export interface ScheduledGameplayRefusal {
+    readonly message: string;
+}
+
+/**
+ * A host starting a game also commits the scheduled session start before dispatching the game move. Returns why the
+ * session does not start, if it does not. Throws when the server refuses or fails the start, or does not answer both
+ * requests within 10 s; a guest's reads of this browser's credential store are outside those 10 s.
+ */
+export async function startScheduledGameplay(
+    { room, session, isCurrent }: StartScheduledGameplayInput
+): Promise<ScheduledGameplayRefusal | undefined> {
     const signal = AbortSignal.timeout(10_000);
     const guest = session.guestRoom ? new GuestSessionBooking(room) : undefined;
     const preview = guest ? await guest.preview(signal) : await scheduledSessionHttpApi.read(room, session, signal);
     if (!isCurrent()) {
-        return;
+        return undefined;
     }
     if (
         !preview || !isSameGroupRef(preview.roomRef, room) || !preview.canEnter || preview.participation !== 'admitted'
     ) {
-        throw new Error('This scheduled lobby is not available to your account.');
+        return { message: 'This scheduled lobby is not available to your account.' };
     }
     if (
         preview.schedule.liveStandby && preview.schedule.startedAtEpochMs === undefined && preview.standbyOpen &&
@@ -45,13 +55,10 @@ export async function startScheduledGameplay({ room, session, isCurrent }: Start
                 }
             });
         }
-        return;
+        return undefined;
     }
-    const refusal = groupSessionStartRefusal(
+    return groupSessionStartRefusal(
         { rallarSessionSchedule: { ...preview.schedule } },
         preview.serverNowEpochMs
-    );
-    if (refusal) {
-        throw new Error(refusal.message);
-    }
+    ) ?? undefined;
 }

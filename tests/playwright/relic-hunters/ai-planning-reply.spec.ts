@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { RELIC_TYPES, type RelicCommand, type RelicPlanningAiSuggestion } from '../../../packages/relic-hunters/mod.ts';
-import { createGroupSnapshot, initBrowserTestTransport, startRelicBrowserBackend } from './relic-browser-backend.ts';
+import { createGroupSnapshot, enterRelicExpedition, startRelicBrowserBackend } from './relic-browser-backend.ts';
 import { createRelicSnapshotWithPlayers } from './relic-browser-snapshots.ts';
 
 const SERVER_HEADLINE = 'The server companion says: take this route';
@@ -50,19 +50,11 @@ async function startPlanningExpedition(
         planningReplyHeadline?: string;
     }>
 ): Promise<void> {
-    await initBrowserTestTransport(page);
     await startRelicBrowserBackend(page, {
         rooms: [createGroupSnapshot({ onlineMemberCount: 1 })],
         relicSnapshot: createRelicSnapshotWithPlayers(1, 'planning'),
         ...options
     });
-    await page.goto('/');
-    await page.getByRole('button', { name: 'Register' }).click();
-    await page.getByLabel('Username').fill('alice');
-    await page.getByLabel('Display name').fill('Alice');
-    await page.getByLabel('Password').fill('test-only-password');
-    await page.getByRole('button', { name: 'Create Hunter' }).click();
-    // The authenticated session already has presence in this expedition.
-    await expect(page.getByRole('button', { name: 'Relic Hunters Expedition' })).toBeDisabled({ timeout: 30_000 });
+    await enterRelicExpedition(page);
     await expect(page.locator('#hud-ai').getByRole('button', { name: 'Ask' })).toBeEnabled();
 }

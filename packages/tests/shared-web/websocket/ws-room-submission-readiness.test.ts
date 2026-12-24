@@ -45,6 +45,7 @@ function createReadyRoomSubmission(): ReadyRoomSubmission {
         client: { clientId: 'alice', sessionId: 'alice', isOnline: true },
         currentSession: { clientId: 'alice', sessionId: 'alice', accessToken: 'test-only', username: 'alice', expiresAtEpochMs: 60_000 },
         snapshot: createGroupSnapshotFixture({ ...roomRef, sessionIds: ['alice'] }),
+        connectionGenerationId: 'ws-generation-alice',
         nowMs: 1_000
     };
 }
@@ -66,6 +67,10 @@ const invalidObservations: readonly SnapshotCase[] = [
     },
     { name: 'wrong session scope', change: (s) => ({ ...s, activeSessions: s.activeSessions.map((v) => ({ ...v, workspaceId: 'other' })) }) },
     { name: 'expired sender presence', change: (s) => ({ ...s, activeSessions: s.activeSessions.map((v) => ({ ...v, expiresAtEpochMs: 1_000 })) }) },
+    {
+        name: 'sender presence of a closed connection',
+        change: (s) => ({ ...s, activeSessions: s.activeSessions.map((v) => ({ ...v, connectionGenerationId: 'ws-generation-closed' })) })
+    },
     {
         name: 'disconnected sender presence',
         change: (s) => ({
@@ -92,6 +97,7 @@ interface OriginalCase {
 
 const invalidOriginals: readonly OriginalCase[] = [
     { name: 'missing snapshot', change: (input) => ({ ...input, snapshot: undefined }) },
+    { name: 'an open connection whose generation is not known yet', change: (input) => ({ ...input, connectionGenerationId: undefined }) },
     { name: 'missing auth', change: (input) => ({ ...input, currentSession: undefined }) },
     { name: 'changed session', change: (input) => ({ ...input, currentSession: { ...input.currentSession, sessionId: 'next' } }) },
     { name: 'changed principal', change: (input) => ({ ...input, currentSession: { ...input.currentSession, clientId: 'next' } }) },
