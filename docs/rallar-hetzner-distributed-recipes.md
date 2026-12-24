@@ -547,13 +547,14 @@ included), `resource_inbox_results`, `client_state_events`, `group_state_events`
 processes and not the run, and the app data and CRDT tables, which no checked-in Hetzner manifest writes.
 
 A count that was cut off has a `notRecorded` that begins "the row count was cut off" and names the limit:
-2 s of waiting for a lock (another session holds a table, as a migration does), 4 s in the database server
-(the store is too large or too slow to count), or 5 s without any answer. The first two limits are the
+2 s of waiting for a lock (another session holds a table, as a migration does), 15 s in the database server
+for the first count and 8 s for the last (the store is too large or too slow to count), or a second more
+without any answer. The first two limits are the
 database server's own, so no query of the recorder is left there after it. Compare such a run with no other
 by store size. A run that ends during the first count is not counted again, and its `after` says so.
 
-The run waits for the recorder at its end: well under a second as a rule, about 9 s at worst, when neither
-systemd nor the database server answers.
+The run waits for the recorder at its end: 1 to 3 s on the hosted store, about 13 s at worst, when neither
+systemd nor the database server answers. A run that ends during the first count waits for it, 17 s at most.
 
 A recorder that fails never fails the run. The run's log says "The api host figures were not recorded" when
 there is no file, and "The api host figures end before the run did" when the file could not be written any

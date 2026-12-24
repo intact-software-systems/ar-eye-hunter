@@ -321,10 +321,18 @@ describe('Hetzner api host figures recorder', { timeout: 30_000 }, () => {
     });
 
     it.for([
-        { refusal: 'echo "ERROR:  55P03" >&2; exit 1', reason: 'the row count was cut off: it waited more than 2 s for a lock on a table' },
-        { refusal: 'echo "ERROR:  57014" >&2; exit 1', reason: 'the row count was cut off: the database server had not finished it after 4 s' },
-        { refusal: 'echo not-counts', reason: 'the store answered without the row counts' }
-    ])('says why no row count was recorded: $reason', async ({ refusal, reason }, context) => {
+        {
+            refusal: 'echo "ERROR:  55P03" >&2; exit 1',
+            before: 'the row count was cut off: it waited more than 2 s for a lock on a table',
+            after: 'the row count was cut off: it waited more than 2 s for a lock on a table'
+        },
+        {
+            refusal: 'echo "ERROR:  57014" >&2; exit 1',
+            before: 'the row count was cut off: the database server had not finished it after 15 s',
+            after: 'the row count was cut off: the database server had not finished it after 8 s'
+        },
+        { refusal: 'echo not-counts', before: 'the store answered without the row counts', after: 'the store answered without the row counts' }
+    ])('says why no row count was recorded: $before', async ({ refusal, before, after }, context) => {
         const fixture = await createHostFixture(context);
         await writeStub(fixture.binDirectory, 'runuser', refusal);
         const run = runRecorder(context, fixture, { launch: launchRecorder, role: 'api' });
@@ -333,23 +341,24 @@ describe('Hetzner api host figures recorder', { timeout: 30_000 }, () => {
         await signalProcess(fixture, 'recorder', 'SIGTERM');
         await run;
 
-        expect((await readFigures(fixture)).storeRows).toEqual({ before: { notRecorded: reason }, after: { notRecorded: reason } });
+        expect((await readFigures(fixture)).storeRows).toEqual({ before: { notRecorded: before }, after: { notRecorded: after } });
     });
 
-    it('ends within 10 s of the run when neither the store nor systemd answers', async (context) => {
+    it('ends within 14 s of the run when neither the store nor systemd answers any more', async (context) => {
         const fixture = await createHostFixture(context);
         await writeStub(fixture.binDirectory, 'systemctl', neverAnswers);
-        await writeStub(fixture.binDirectory, 'runuser', neverAnswers);
+        await writeStub(fixture.binDirectory, 'runuser', 'echo not-counts');
         const run = runRecorder(context, fixture, { launch: launchRecorder, role: 'api' });
 
         await waitForReading(fixture, units[2], { notRecorded: 'systemctl show failed with exit code 124' });
+        await writeStub(fixture.binDirectory, 'runuser', neverAnswers);
         const runEndedAtEpochMs = Date.now();
         await signalProcess(fixture, 'recorder', 'SIGTERM');
         await run;
 
-        expect(Date.now() - runEndedAtEpochMs).toBeLessThan(10_000);
-        const unread = { notRecorded: 'the row count was cut off: the store gave no answer within 5 s' };
-        expect(await readFigures(fixture)).toMatchObject({ endedBy: 'run-ended', storeRows: { before: unread, after: unread } });
+        expect(Date.now() - runEndedAtEpochMs).toBeLessThan(14_000);
+        const after = { notRecorded: 'the row count was cut off: the store gave no answer within 9 s' };
+        expect(await readFigures(fixture)).toMatchObject({ endedBy: 'run-ended', storeRows: { after } });
     });
 
     it('does not count again when the run ends during the count before it', async (context) => {

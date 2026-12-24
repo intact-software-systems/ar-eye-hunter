@@ -229,6 +229,9 @@ Controller** workflow with `action=inspect` and `ref` set to the reviewed full
 validator, and `07-status-controller.sh --inspect` over SSH stdin. It prints one JSON object
 with only source, migration, timing/topology, reviewed public operator settings,
 readiness, service/activity, health, and aggregate store-continuity evidence.
+`queueRows` counts `resource_inbox` and `resource_inbox_results` by type, state, month of
+creation and year of expiry; a row whose expiry year is 9999 is never removed. It reads each
+table once and is cut off after 20 s, and then says `notRecorded` while the inspect goes on.
 `operatorSettingsSha256` fingerprints the complete validated ten-setting value
 projection as compact JSON with sorted keys and a trailing newline. Compare this
 opaque SHA-256 before and after operations at the same reviewed source, even

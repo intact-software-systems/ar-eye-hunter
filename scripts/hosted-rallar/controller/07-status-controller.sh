@@ -215,6 +215,38 @@ COMMIT;" 2>/dev/null)" || {
 	printf '%s' "${database}"
 }
 
+# The queue table and its results by type, state, creation month and expiry year: how many rows wait for their end, and
+# how many have none. The inspect does not depend on it, so a count that is cut off is recorded as such. Topics stay out:
+# a client can choose one, and the workflow's log is public.
+inspect_queue_rows() {
+	local answer rows
+	answer="$(
+		PGOPTIONS='-c statement_timeout=20s -c lock_timeout=2s -c max_parallel_workers_per_gather=0' \
+			runuser -u postgres -- psql --no-psqlrc --quiet -At -v ON_ERROR_STOP=1 -d rallar_api_v1 -c "
+BEGIN TRANSACTION READ ONLY;
+SELECT json_build_object(
+  'resourceInbox', (SELECT coalesce(json_agg(g ORDER BY g.rows DESC), '[]'::json) FROM (
+    SELECT coalesce(substring(type_id from '^([A-Z_]+)(:|\$)'), 'OTHER') AS type, status, to_char(created, 'YYYY-MM') AS \"createdMonth\",
+      extract(year FROM expires)::int AS \"expiryYear\", sum(rows)::bigint AS rows FROM (
+      SELECT ri_type_id AS type_id, ri_status AS status, date_trunc('month', created_ts) AS created, date_trunc('year', expire_ts) AS expires,
+        count(*) AS rows FROM resource_inbox GROUP BY 1, 2, 3, 4) raw GROUP BY 1, 2, 3, 4) g),
+  'resourceInboxResults', (SELECT coalesce(json_agg(g ORDER BY g.rows DESC), '[]'::json) FROM (
+    SELECT coalesce(substring(type_id from '^([A-Z_]+)(:|\$)'), 'OTHER') AS type, status, to_char(created, 'YYYY-MM') AS \"createdMonth\",
+      extract(year FROM expires)::int AS \"expiryYear\", sum(rows)::bigint AS rows FROM (
+      SELECT ris_type_id AS type_id, ris_status AS status, date_trunc('month', created_ts) AS created, date_trunc('year', expire_ts) AS expires,
+        count(*) AS rows FROM resource_inbox_results GROUP BY 1, 2, 3, 4) raw GROUP BY 1, 2, 3, 4) g)
+);
+COMMIT;" 2>/dev/null
+	)" || true
+	rows="$(jq -ce 'select(type == "object") | {resourceInbox, resourceInboxResults} |
+		select(all(.[]; type == "array")) |
+		map_values(map({type, status, createdMonth, expiryYear, rows})) |
+		select(all(.[][]; (.type | test("^[A-Z_]{1,40}$")) and (.status | test("^[A-Z_]{1,20}$")) and
+			(.createdMonth | test("^[0-9]{4}-[0-9]{2}$")) and (.expiryYear | type == "number") and (.rows | type == "number")))' \
+		<<<"${answer}" 2>/dev/null)" || rows='{"notRecorded":"the queue rows could not be counted; the count is cut off after 20 s"}'
+	printf '%s' "${rows}"
+}
+
 inspect_services() {
 	local control_state postgres_state caddy_state headless_state
 	local control_process headless_process services processes
@@ -316,7 +348,7 @@ inspect_health() {
 }
 
 inspect_hosted_controller() {
-	local configuration operator_settings operator_settings_sha256 source_state readiness database services activity health
+	local configuration operator_settings operator_settings_sha256 source_state readiness database queue_rows services activity health
 	configuration="$(inspect_configuration)" || return 1
 	operator_settings="$(inspect_operator_settings)" || return 1
 	operator_settings_sha256="$(printf '%s' "${operator_settings}" | jq -cS 'with_entries(.value = .value.value)' | sha256sum)" || {
@@ -334,24 +366,25 @@ inspect_hosted_controller() {
 			select(.deployedCommit | test("^[0-9a-f]{40}$")) |
 			select(all(.apiHealthStatus, .controlHealthStatus, .publicHealthStatus; . == "passed" or . == "failed"))' \
 			"${RALLAR_DEPLOYMENT_READINESS_PATH}" 2>/dev/null)" || {
-			inspect_fail "readiness"
-			return 1
-		}
+				inspect_fail "readiness"
+				return 1
+			}
 	else
 		readiness='{"deployedCommit":null,"note":"deployment-readiness is a control-host marker"}'
 	fi
 	database="$(inspect_database)" || return 1
+	queue_rows="$(inspect_queue_rows)"
 	services="$(inspect_services)" || return 1
 	activity="$(inspect_activity)" || return 1
 	health="$(inspect_health "${operator_settings}")" || return 1
 	jq -cn --argjson source "${source_state}" \
 		--argjson configuration "${configuration}" --argjson operatorSettings "${operator_settings}" \
 		--arg operatorSettingsSha256 "${operator_settings_sha256}" \
-		--argjson readiness "${readiness}" --argjson database "${database}" \
+		--argjson readiness "${readiness}" --argjson database "${database}" --argjson queueRows "${queue_rows}" \
 		--argjson services "${services}" --argjson activity "${activity}" --argjson health "${health}" \
 		--argjson failureFence "$([[ -e "${RALLAR_API_STORE_FAILURE_FILE}" || -L "${RALLAR_API_STORE_FAILURE_FILE}" ]] && echo true || echo false)" \
 		'$source + {configuration: $configuration, operatorSettings: $operatorSettings, operatorSettingsSha256: $operatorSettingsSha256, readiness: $readiness,
-		database: $database, failureFence: $failureFence, health: $health} + $services + $activity'
+		database: $database, queueRows: $queueRows, failureFence: $failureFence, health: $health} + $services + $activity'
 }
 
 if [[ "${1:-}" == "--inspect" ]]; then

@@ -15,11 +15,12 @@ SAMPLES_PER_PROGRESS_LINE=12
 # The run waits for this script at its end, so no command it runs may hang: at worst for one memory sample and one count,
 # each with a second more when its command ignores TERM.
 UNIT_READ_TIMEOUT_SECONDS=2
-# A database server goes on with a query whose client is gone, so it gets limits of its own, below the client's.
-# 2.2 million rows in six tables, 3 GB, took 3 s from a cold disk and 1.5 s from memory.
+# A database server goes on with a query whose client is gone, so it gets limits of its own, a second below the client's.
+# The hosted store of 1.7 million rows took 1 to 3 s from memory, and once more than 4 s just after a rollout. The first
+# count runs beside the run and may take long; the run waits for the last one.
 STORE_LOCK_TIMEOUT_SECONDS=2
-STORE_STATEMENT_TIMEOUT_SECONDS=4
-STORE_READ_TIMEOUT_SECONDS=5
+STORE_FIRST_COUNT_TIMEOUT_SECONDS=15
+STORE_LAST_COUNT_TIMEOUT_SECONDS=8
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/rallar-controller-role.sh"
@@ -106,9 +107,10 @@ read_memory_sample() {
 # inbox and every outbox. authUserRows and groupRows count what the operator inspect counts under the same names.
 # The caller exports the run's password and tokens, so the database user's process starts from an empty environment.
 query_store_rows() {
+	local statement_timeout_seconds="$1"
 	env -i PATH="${PATH}" \
-		PGOPTIONS="-c statement_timeout=${STORE_STATEMENT_TIMEOUT_SECONDS}s -c lock_timeout=${STORE_LOCK_TIMEOUT_SECONDS}s" \
-		timeout --kill-after=1 "${STORE_READ_TIMEOUT_SECONDS}" \
+		PGOPTIONS="-c statement_timeout=${statement_timeout_seconds}s -c lock_timeout=${STORE_LOCK_TIMEOUT_SECONDS}s" \
+		timeout --kill-after=1 "$((statement_timeout_seconds + 1))" \
 		runuser -u postgres -- psql --no-psqlrc --quiet -At -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate -d "${RALLAR_API_DATABASE_NAME}" -c "
 BEGIN TRANSACTION READ ONLY;
 SELECT json_build_object(
@@ -126,9 +128,9 @@ COMMIT;" 2>&1
 }
 
 read_store_rows() {
-	local at_epoch_ms answer exit_code=0 rows
+	local statement_timeout_seconds="$1" at_epoch_ms answer exit_code=0 rows
 	at_epoch_ms="$(epoch_ms_now)"
-	answer="$(query_store_rows)" || exit_code=$?
+	answer="$(query_store_rows "${statement_timeout_seconds}")" || exit_code=$?
 	case "${exit_code}:${answer}" in
 	0:*)
 		# A notice of psql, as about a directory it cannot read, can stand beside the counts.
@@ -138,8 +140,8 @@ read_store_rows() {
 		printf '%s' "${rows:-$(to_not_recorded "the store answered without the row counts")}"
 		;;
 	*"  55P03"*) to_not_recorded "the row count was cut off: it waited more than ${STORE_LOCK_TIMEOUT_SECONDS} s for a lock on a table" ;;
-	*"  57014"*) to_not_recorded "the row count was cut off: the database server had not finished it after ${STORE_STATEMENT_TIMEOUT_SECONDS} s" ;;
-	124:* | 137:*) to_not_recorded "the row count was cut off: the store gave no answer within ${STORE_READ_TIMEOUT_SECONDS} s" ;;
+	*"  57014"*) to_not_recorded "the row count was cut off: the database server had not finished it after ${statement_timeout_seconds} s" ;;
+	124:* | 137:*) to_not_recorded "the row count was cut off: the store gave no answer within $((statement_timeout_seconds + 1)) s" ;;
 	*) to_not_recorded "the store's row counts could not be read (exit code ${exit_code})" ;;
 	esac
 }
@@ -176,10 +178,10 @@ write_record() {
       storeRows: {before: $before, after: $after}
     }' 2>/dev/null >"${record_file}.partial" &&
 		mv -fT -- "${record_file}.partial" "${record_file}" 2>/dev/null || {
-		rm -f -- "${record_file}.partial" 2>/dev/null || true
-		echo "Could not write ${record_file}." >&2 || true
-		exit 1
-	}
+			rm -f -- "${record_file}.partial" 2>/dev/null || true
+			echo "Could not write ${record_file}." >&2 || true
+			exit 1
+		}
 }
 
 if [[ "${RALLAR_CONTROLLER_ROLE}" != "api" ]]; then
@@ -194,7 +196,7 @@ fi
 
 parent_process_id="$(read_parent_process_id)"
 rows_after="$(to_not_recorded "the recorder had not ended when this was written")"
-rows_before="$(read_store_rows)"
+rows_before="$(read_store_rows "${STORE_FIRST_COUNT_TIMEOUT_SECONDS}")"
 
 sample_count=0
 while [[ -z "${ended_by}" ]]; do
@@ -224,7 +226,7 @@ done
 if ((sample_count == 0)); then
 	rows_after="$(to_not_recorded "the run ended during the count before it")"
 else
-	rows_after="$(read_store_rows)"
+	rows_after="$(read_store_rows "${STORE_LAST_COUNT_TIMEOUT_SECONDS}")"
 fi
 ended_at="$(epoch_ms_now)"
 write_record
