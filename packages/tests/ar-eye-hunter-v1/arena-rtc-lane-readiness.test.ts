@@ -25,4 +25,13 @@ describe('AR Eye RTC lane readiness', () => {
             expect.objectContaining({ connect: true })
         );
     });
+
+    it.each(['timeout', 'not-ready'] as const)('shows a lane without a ready peer as closed when the wait ends as %s', async (status) => {
+        mockRallar.rtc.waitForRoomLane.mockResolvedValue({ status, ready: [], notReady: [{ peerId: 'peer-b' }] });
+
+        await arena.render();
+        await waitForState(() => (arena.current?.rtcLanes.length ?? 0) > 0);
+
+        expect(new Set(arena.current?.rtcLanes.map((lane) => lane.status))).toEqual(new Set(['closed']));
+    });
 });

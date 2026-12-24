@@ -3,20 +3,20 @@ import type { ArenaDirectorPoseFrame, PlayerPose } from '../../arena-contracts.t
 
 export interface ArenaAcceptedPose {
     readonly pose: PlayerPose;
-    readonly acceptedAtEpochMs: number;
+    readonly acceptedAtMonotonicMs: number;
 }
 
 const ARENA_POSE_FRAME_WINDOW_MS = 1_000;
 
 export function toArenaDirectorPoseFrame(
     acceptedPoses: ReadonlyMap<string, ArenaAcceptedPose>,
-    nowEpochMs: number
+    nowMonotonicMs: number
 ): ArenaDirectorPoseFrame {
     return {
         protocol: GAME_PROTOCOL,
         kind: 'director-pose-frame',
         poses: [...acceptedPoses.values()]
-            .filter((accepted) => isInArenaPoseFrameWindow(accepted, nowEpochMs))
+            .filter((accepted) => isInArenaPoseFrameWindow(accepted, nowMonotonicMs))
             .map((accepted) => accepted.pose)
             .sort((left, right) => left.sessionId < right.sessionId ? -1 : 1)
     };
@@ -30,11 +30,11 @@ export function toArenaDirectorPoseFrame(
 export function isReplacingAcceptedPose(
     recorded: ArenaAcceptedPose | undefined,
     pose: PlayerPose,
-    nowEpochMs: number
+    nowMonotonicMs: number
 ): boolean {
-    return !recorded || recorded.pose.seq <= pose.seq || !isInArenaPoseFrameWindow(recorded, nowEpochMs);
+    return !recorded || recorded.pose.seq <= pose.seq || !isInArenaPoseFrameWindow(recorded, nowMonotonicMs);
 }
 
-function isInArenaPoseFrameWindow(accepted: ArenaAcceptedPose, nowEpochMs: number): boolean {
-    return accepted.acceptedAtEpochMs >= nowEpochMs - ARENA_POSE_FRAME_WINDOW_MS;
+function isInArenaPoseFrameWindow(accepted: ArenaAcceptedPose, nowMonotonicMs: number): boolean {
+    return accepted.acceptedAtMonotonicMs >= nowMonotonicMs - ARENA_POSE_FRAME_WINDOW_MS;
 }

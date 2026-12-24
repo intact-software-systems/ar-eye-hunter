@@ -21,6 +21,7 @@ interface ArenaShotProjectionInput {
 }
 
 export interface ArenaDirectorPeerMessageInput extends ArenaShotProjectionInput {
+    readonly nowMonotonicMs: () => number;
     readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
     readonly roomIdRef: RefObject<string | undefined>;
     readonly setArenaSnapshot: (snapshot: ArenaSnapshot | undefined) => void;
@@ -91,6 +92,7 @@ function acceptArenaDirectorPoseFrame(
     isCurrent: () => boolean
 ): void {
     const nowEpochMs = input.nowMs();
+    const nowMonotonicMs = input.nowMonotonicMs();
     const currentSessionId = input.sessionRef.current?.sessionId;
     const poses = frame.poses
         .filter((pose) => pose.sessionId !== currentSessionId && isCurrentArenaPlayerSession(pose.sessionId))
@@ -99,7 +101,7 @@ function acceptArenaDirectorPoseFrame(
         return;
     }
     input.setRemotePlayers((previous) =>
-        isCurrent() ? toRemotePlayersWithNewerPoses(previous, poses, nowEpochMs) : previous
+        isCurrent() ? toRemotePlayersWithNewerPoses(previous, poses, nowMonotonicMs) : previous
     );
     const previous = input.arenaSnapshotRef.current;
     if (!previous) {

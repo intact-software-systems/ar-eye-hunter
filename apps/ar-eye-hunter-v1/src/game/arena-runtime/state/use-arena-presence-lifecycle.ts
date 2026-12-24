@@ -24,6 +24,8 @@ import {
 import type { ArenaConnectionState, ArenaTransportDiagnostics } from '../arena-connection-contracts.ts';
 
 interface ArenaPresenceLifecycleInput {
+    /** Notices stay on this page, and one dated before the connect must not be moved by the first server reading. */
+    readonly nowDeviceEpochMs: () => number;
     readonly connectionState: ArenaConnectionState;
     readonly directorStatus: RallarDirectorStatus;
     readonly isNetworkEnabled: () => boolean;
@@ -122,7 +124,7 @@ function useArenaPresenceTransitions(
             nextLink: linkState,
             previousDirectorLabel: presenceDirectorLabelRef.current,
             nextDirectorLabel: directorNoticeLabel,
-            nowEpochMs: Date.now()
+            nowEpochMs: input.nowDeviceEpochMs()
         });
         presencePlayersRef.current = presencePlayers;
         presenceLinkRef.current = linkState;
@@ -132,6 +134,7 @@ function useArenaPresenceTransitions(
         }
     }, [
         directorNoticeLabel,
+        input.nowDeviceEpochMs,
         linkState,
         presenceDirectorLabelRef,
         presenceInitializedRef,
@@ -149,9 +152,9 @@ function useArenaPresenceExpiry(input: ArenaPresenceLifecycleInput): void {
             return;
         }
         const interval = window.setInterval(() => {
-            const now = Date.now();
+            const now = input.nowDeviceEpochMs();
             setPresenceNotices((previous) => previous.filter((notice) => now - notice.createdAtEpochMs < 6_500));
         }, 1_000);
         return () => window.clearInterval(interval);
-    }, [presenceNotices.length, setPresenceNotices]);
+    }, [input.nowDeviceEpochMs, presenceNotices.length, setPresenceNotices]);
 }
