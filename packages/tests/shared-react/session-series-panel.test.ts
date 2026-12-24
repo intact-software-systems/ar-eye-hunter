@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { SessionSeriesPanel } from '@shared-react/session-series-panel.tsx';
-import '@shared-react/session-series-editor.tsx';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';

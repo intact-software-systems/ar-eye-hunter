@@ -38,12 +38,6 @@ export async function publishRallarServerWsFanout(
             if (hasALDeliveryDurableWork(result.verdict)) {
                 input.wakeOutbox?.();
             }
-            if (result.verdict.kind === 'failed') {
-                console.warn(
-                    `The WS outbox did not take message ${input.message.id.msgId} on topic ` +
-                        `${input.message.route.topicId}: ${result.verdict.detail}`
-                );
-            }
             return toRallarServerWsOutboxPublishResult(input.fanout, result);
         }
         case 'live-only': {

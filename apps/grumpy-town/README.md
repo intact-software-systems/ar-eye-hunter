@@ -162,8 +162,9 @@ The healthy shared-match flow and temporary checkpoint-loss pause/resume are imp
 If confirmation stops for 4.5 seconds, the game pauses while retrying checkpoints.
 Movement and dash pressed during that pause are discarded. With three players, closing
 the host can appoint an eligible survivor and continue the same confirmed round with
-a backup. Losing either member of a two-player match pauses play. It interrupts after at most
-14.5 seconds without a confirmed checkpoint. Confirmed points remain visible and every player can
+a backup. Losing either member of a two-player match pauses play. It interrupts after
+14.5 seconds without a confirmed checkpoint, or a little later when the page or its
+connection is slow. Confirmed points remain visible and every player can
 leave. After agreement returns, the director can open a fresh ready cycle.
 A newcomer during play interrupts the round. In a continuing three-player round,
 an original player can close and reopen their browser and rejoin within a ten-second
@@ -187,6 +188,8 @@ the round as the other player ended it and gives up that last moment, at most 4.
 of play with its points. A player who does not have to catch up keeps what it confirmed.
 This also holds for a round that had already finished on that host's screen: both screens end
 on "Round interrupted" and the winner shown there no longer counts (D1201, a stated limit).
+If the new host has meanwhile opened a new lobby, or is back in the lobby because it never saw the round
+start confirmed, the returning host drops its old round and joins that lobby (D1210).
 An old host can return as an observer after two survivors appoint a replacement;
 it cannot preempt the current host merely because its local heartbeat is stale.
 Real two-account browser trials now cover shared fruit/cleanup, a full three-minute

@@ -338,13 +338,38 @@ Still to be asked, each when its slice has the evidence:
   fence. The send-time connection check, D1136's part (a), is two pull requests (the maintainer,
   2026-12-22: "Split 1225", then "Readers first, two steps (Recommended)", D1140). First the
   readers: the WS outbox producer proof and the captured outbound policy accept an optional
-  `admittedConnections` field that nothing writes. Then, with #1224's connection
-  number (D1137) in place and the readers released, the writer and the refusal. The refusal planned from the
-  runs in #1225 is "only when the socket's connection is older than the one the row names":
-  plain equality lost rows in three of the four cases run there. Not ruled yet: which producers
-  write the field first (room producers hold group presence's connect time, not the number), and
-  what holds a row whose connection has not opened. Until the refusal lands, a frame written
-  between a frozen process's resume and its fence is not refused.
+  `admittedConnections` field that nothing writes (#1230). Then the writer, in three steps (the
+  maintainer, 2026-12-22, D1154: "Client rows now, room next (Recommended)" and "Hold it
+  (Recommended)"):
+  1. **Client rows (step 2).** Client-state and personal CRDT rows name each WebSocket session's
+     connection from the client rows their producers already read. The live send refuses a socket
+     whose id differs from the named one and whose number is smaller; a refused row waits for a
+     connection of that session still opening here. It needs #1230 released first, and it merges
+     after slice 1's takeover, which closes a session's older socket on another process: without
+     that, a second tab there would stay open and miss these rows without being told.
+     Done when the send, producer and hold tests are green and the old socket takes no client-state
+     frame created after the reconnect. Measured on 2026-12-23 on three processes, 10 reconnects,
+     before the takeover was on this branch (its code as of `0a8f64327`): 1,036 before and 0 after,
+     with none missing on the new socket. With the takeover the old socket closes within
+     milliseconds, so that count cannot be measured that way again. The `lost-notices` scenario of the
+     session ownership proof stands for it: there the old socket stays open about 14 s because its
+     process is not told, and the session renames its principal six times through that process. Only
+     the rows that process takes from the queue itself can reach the old socket, so the two other
+     processes are paused for the renames and the scenario reads from its log how many rows it sent.
+     With the refusal switched off the old socket took a frame for each of the 12 rows; with it, none.
+     Every rename reached the new socket before the old one closed.
+  2. **Room presence learns the number (step 3, first release).** Group presence accepts an optional
+     connection number on its session rows, and nothing writes it. It is not presence's own
+     `generationVersion`, which is a connect time. Done when old and new rows both decode.
+  3. **Room rows (step 3, second release).** Presence writes store the number, and room rows, room
+     CRDT rows among them, name connections from presence without an extra read; the repair request
+     `al-outbound-repair-admission.ts` builds for a room message then carries them too. A row written
+     before presence knows the new connection names none or the older one, so it is not refused (15
+     of 512 in a test with a 300 ms delay). Done when the same measurement counts only those.
+
+  Room chat and live notices carry no producer proof, and view-invalidation rows (friends, parties,
+  sessions) name no connection, so no step covers them. Until step 3 lands, room rows also still reach
+  a session's old socket while it stays open.
 - **#1236, a relay that fails after its local send (D1142).** A copy the lane hands again after a
   failed currentness read or a failed publication is no longer written to the same connection
   twice: the relay remembers the connection it wrote. Its tests are
@@ -354,7 +379,7 @@ Still to be asked, each when its slice has the evidence:
   publication and deletes its cases. The memory and the later-handler case stay for as long as the
   lane can hand the relay a copy it already wrote.
 - **Decision numbers.** D1118 is #1207's, D1119 #1204's and D1120 #1195's. This plan holds D1121
-  to D1124, D1132, D1136, D1140 and D1149. D1142 is #1236's.
+  to D1124, D1132, D1136, D1140, D1149 and D1154. D1142 is #1236's.
 
 ## First two implementation slices
 
