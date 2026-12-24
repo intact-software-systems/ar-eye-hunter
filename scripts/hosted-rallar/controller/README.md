@@ -83,6 +83,9 @@ Install base runtime dependencies (Node.js, Bun, Caddy, and — only for the
 ./01-install-runtime.sh
 ```
 
+To move a server that already runs to another Node.js major, follow
+[Changing the Node.js Major](#changing-the-nodejs-major).
+
 Deploy the repo, configure the role's env files, install the role's systemd
 units, build the SPA on `api`, and configure the role's Caddy:
 
@@ -390,6 +393,63 @@ The default controller deployment uses local ICE unless Metered TURN is
 configured. Do not treat it as the hardened `prod-hardened` profile. For
 production, follow the exact selector and platform-secret guardrails in
 [`docs/production-env-hardening-checklist.md`](../../../docs/production-env-hardening-checklist.md).
+
+## Changing the Node.js Major
+
+`01-install-runtime.sh` installs the Node.js major that the repository's `.nvmrc`
+declares. The number is written in the script, because the script is copied to
+the server without the rest of the repository; a test fails when the two differ.
+Merging a new number changes no server. No workflow runs this script, so a server
+keeps its Node.js until an operator runs the script there.
+
+What runs on Node.js: `npm ci` and the Prisma migrations of a deploy or rollout,
+the SPA builds and Playwright on `api`, and Playwright and the headless worker on
+`control`. The headless worker is the only service. The API, control and game
+servers run on Bun.
+
+Before you start, confirm from any machine that NodeSource serves the major. The
+first command must list the server's `dpkg --print-architecture`, the second must
+print a version of that major (shown for Node.js 26 on `amd64`):
+
+```sh
+curl -fsS https://deb.nodesource.com/node_26.x/dists/nodistro/InRelease | grep '^Architectures:'
+curl -fsS https://deb.nodesource.com/node_26.x/dists/nodistro/main/binary-amd64/Packages | grep '^Version: 26'
+```
+
+Then, on one server at a time, while no recipe, deploy or rollout runs:
+
+1. Copy the scripts as in [Copy Scripts To The VM](#copy-scripts-to-the-vm) and set
+   `RALLAR_CONTROLLER_ROLE`.
+2. Note `node -v`. On `control`, also note whether the headless worker is active,
+   then stop it with `./10-stop-headless-workers.sh`.
+3. Run `./01-install-runtime.sh`. apt upgrades the installed `nodejs` package in
+   place. The script also upgrades the Ubuntu packages and Caddy and installs its
+   pinned Bun, so allow for short restarts of those services.
+4. Check that `node -v` prints the new major. When NodeSource has no package for
+   the server's architecture, apt leaves the old Node.js and the script still ends
+   with `Runtime installation complete.`
+5. On `control`, start the worker again with `./11-restart-headless-workers.sh` if
+   it was active.
+6. Run `./03-smoke-controller.sh`. The next rollout runs `npm ci` on the new
+   Node.js; the installed packages need no rebuild before that.
+
+The script itself restarts no service for Node.js. A worker that was left running
+keeps the old, deleted Node.js binary until it restarts. Where Ubuntu's
+`needrestart` is installed, its Ubuntu 24.04 default restarts such a service
+during the upgrade, which would interrupt a recipe; step 2 avoids both.
+
+**To go back**, running an older commit's script is not enough: apt keeps the
+newer package. Stop the worker as in step 2, then name the older major (here 24):
+
+```sh
+sed -i 's/node_26\.x/node_24.x/' /etc/apt/sources.list.d/nodesource.list
+apt update
+apt install --allow-downgrades 'nodejs=24.*'
+node -v
+```
+
+Start the worker again as in step 5. The next run of the current
+`01-install-runtime.sh` upgrades Node.js again.
 
 ## Controlled Rollout
 
