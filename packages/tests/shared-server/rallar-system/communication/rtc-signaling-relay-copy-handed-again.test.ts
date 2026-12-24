@@ -10,10 +10,10 @@ import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 import { toSafeApiTimingRecord } from '../../../../../apps/rallar-black-box/scripts/to-safe-api-timing-record.ts';
 
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { SimulatedWebSocket } from '../../../shared/native-websocket-fixture.ts';
 import { createServerIngressFixture } from '../../../shared/services/ws-queue-box-server-ingress-fixture.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
-import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import {
     connectRtcSignalingReceiver,
     createLiveWsNoticeBus,

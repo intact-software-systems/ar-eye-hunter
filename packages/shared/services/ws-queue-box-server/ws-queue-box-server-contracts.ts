@@ -174,8 +174,8 @@ export type WsDeliveryDiagnosticsEvent =
      */
     | Readonly<{ kind: 'room-publication-no-recipient'; }>
     /**
-     * A unicast for a session whose connection this process holds, neither written nor published because the process's
-     * own lease was not valid (D1254).
+     * A unicast for a session whose connection this process holds, not written to it because the process's own lease
+     * was not valid (D1254).
      */
     | Readonly<{ kind: 'unicast-refused-lease-lapsed'; }>
     | Readonly<{ kind: 'live-resend'; outcome: 'republished'; recipientCount: number; }>

@@ -8095,9 +8095,10 @@ components:
           minimum: 0
           description: >-
             Unicasts (RTC signals, a server reply, a client's unicast) for a session whose connection this API process
-            held, neither written to it nor published, because the process's own lease was not valid when one was to
-            be delivered (D1254). Zero in normal use: a process past its lease closes its sockets before it reads
-            another frame. The admin metrics reset's `group-formation` category resets it.
+            held and did not write to it, because the process's own lease was not valid when one was to be written
+            (D1254). Where this process was to publish the unicast too, it published none; a process that received
+            another's publication counts the missing write alone. Zero in normal use: a process past its lease closes
+            its sockets before it reads another frame. The admin metrics reset's `group-formation` category resets it.
         wsOutboundRejectedWorkCount:
           type: integer
           minimum: 0

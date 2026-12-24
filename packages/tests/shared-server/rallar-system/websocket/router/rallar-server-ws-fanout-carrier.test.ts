@@ -34,9 +34,9 @@ import {
     JsonWebSocketServer
 } from '@shared/websocket/json-web-socket-server.ts';
 
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
-import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { createRecordingLiveWsPublication } from './recording-live-ws-publication.ts';
 
 const ROOM: GroupRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };

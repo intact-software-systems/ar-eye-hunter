@@ -15,10 +15,10 @@ import { Either } from '@shared/resilience/Either.ts';
 import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
 import { createGroupSnapshot } from '../../group-state/snapshot/group-state-snapshot-test-fixtures.ts';
-import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 
 const SCOPE = { applicationId: 'app-1', workspaceId: 'workspace-1' };
 

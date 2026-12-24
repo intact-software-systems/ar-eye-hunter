@@ -1,10 +1,11 @@
 import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 /**
- * What a process does with a unicast for a session (D1254). `write`: its socket here is the newest connection this
- * process holds for the session. `refuse`: it is, but this process's own lease is not valid, so the message is neither
- * written nor published. `not-here`: this process holds no such open socket; the sender's process publishes the message
- * and a process that received it does nothing.
+ * What a process does with a live unicast for a session (D1254). `write`: its socket here is the newest connection
+ * this process holds for the session. `refuse`: it is, but this process's own lease is not valid, so the message is
+ * not written here, and the process that was to publish it publishes none. `not-here`: this process holds no such open
+ * socket, whether or not its lease is valid; the sender's process publishes the message, and a process that receives
+ * that publication writes nothing.
  */
 export type SessionRouteDelivery = 'write' | 'refuse' | 'not-here';
 

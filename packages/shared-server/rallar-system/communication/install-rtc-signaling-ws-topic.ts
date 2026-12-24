@@ -151,7 +151,8 @@ async function relayRtcSignalingMessage(relay: RelayRtcSignalingMessageInput): P
  * The session route decides before anything is written (D1254), and no read is made. A recipient whose connection is
  * here is sent the signal at once and nothing is published. One with no connection here, or whose socket here did not
  * take the signal, has it published for the other instances, whose subscribers skip this publisher's own notices and
- * ask their own route. A signal refused because this process's lease is not valid is neither written nor published.
+ * ask their own route. A signal for a connection held here is neither written nor published while this process's lease
+ * is not valid; one for a recipient with no connection here is published also then.
  */
 async function relayRtcSignalingAttempt(attempt: RtcSignalingRelayAttempt, scope: StateScope): Promise<void> {
     const { relay } = attempt;

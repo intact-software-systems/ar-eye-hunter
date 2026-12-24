@@ -273,26 +273,35 @@ it, the new process asks that process to close the socket and learns when it has
   here, which no unicast is written to (below). That deadline
   counts from the send of the last confirmed renewal and the database's expiry
   from its execution, so it passes first, and another process waits 1 s more.
-- **Who writes a unicast** (D1254): every place that writes a unicast to a
-  session's socket asks the handover (`SessionRouteHandover.decideDelivery`,
-  `session-route-delivery.ts`), which reads the view and nothing else: the RTC
-  signal relay, a process's own unicast (`publishUnicastLiveWsNotice`), the local
-  copy of a client's unicast, and the subscriber that receives a published unicast
-  (`filterEligibleLiveWsSessionIds`). The process that holds the session's newest
+- **Who writes a live unicast** (D1254): the four places that write a live
+  unicast to a session's socket ask the handover
+  (`SessionRouteHandover.decideDelivery`, `session-route-delivery.ts`), which
+  reads the view and nothing else: the RTC signal relay, a process's own unicast
+  (`publishUnicastLiveWsNotice`), the local copy of a client's unicast, which
+  asks again once its notice is published, and the subscriber that receives a
+  published unicast (`filterEligibleLiveWsSessionIds`). Four other writers of a
+  frame for one session do not ask it: a stored unicast sent from the outbox
+  (`queue-box-pub-sub-bridge.ts`), the router's NACK to a sender
+  (`rallar-server-ws-router.ts`), a view resync and topology replay. The process
+  that holds the session's newest
   connection writes it there, also while it still awaits another holder
   (`awaiting-holders`): a frozen or dead predecessor does not hold a session's
   unicasts back. A process whose connection of the session is not the newest it
   knows of, or that has no open socket of it, writes nothing; the sender's process
   publishes the unicast, and a process that receives a publication only writes.
-  A process whose own lease is not valid neither writes nor publishes, and counts
-  the refusal (`wsUnicastRefusedLeaseLapsedCount`); its fence closes its sockets
+  A process whose own lease is not valid writes nothing to a connection it holds,
+  publishes nothing for that session where it was the one to publish, and counts
+  the refusal (`wsUnicastRefusedLeaseLapsedCount`); a unicast for a session it
+  holds no open socket of it publishes like any other process: it has nothing
+  there to refuse. Its fence closes its sockets
   before it reads a frame, so no cluster run reaches the refusal, and unit tests
   hold it at the view and at each of the four places. Room, principal and broad
   audiences do not ask the route. The cost: a process that has not heard of a
   reconnect still holds the newest connection it knows of, so a sender connected
   to it reaches the old socket alone until that process hears the claim or its
   comparison with the database finds the newer connection, 15 s at most between
-  two comparisons (`docs/rallar-alm-limits.md`, Carriers).
+  two comparisons, and a sender on a third process reaches both sockets for that
+  time (`docs/rallar-alm-limits.md`, Carriers).
 - **Stopping:** a process whose delivery health failed, or that is stopping,
   answers no claim from then on, as it drops the other cluster notices. A stop in
   order closes its sockets and enqueues their disconnects, so a session that moved

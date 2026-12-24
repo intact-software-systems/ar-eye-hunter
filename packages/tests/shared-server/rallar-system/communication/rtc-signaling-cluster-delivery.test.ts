@@ -15,12 +15,12 @@ import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-sto
 import { createApiV1WsReceiptObserver } from '../../../../../apps/api-v1/src/composition/create-api-v1-ws-receipt-observer.ts';
 import { toSafeApiTimingRecord } from '../../../../../apps/rallar-black-box/scripts/to-safe-api-timing-record.ts';
 
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import {
     createServerIngressFixture,
     type ServerIngressFixture
 } from '../../../shared/services/ws-queue-box-server-ingress-fixture.ts';
 import { TestWebSocket } from '../../../shared/websocket/test-web-socket.ts';
-import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { SESSION, TestCluster, TestProcess } from '../websocket/session-route/session-route-test-cluster.ts';
 import {
     connectRtcSignalingReceiver,

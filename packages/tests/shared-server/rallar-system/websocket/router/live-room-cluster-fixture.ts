@@ -31,6 +31,7 @@ import type { WsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-
 import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import type { SimulatedWebSocket } from '../../../../shared/native-websocket-fixture.ts';
 import {
     connect,
@@ -46,7 +47,6 @@ import {
     type ReceiptClusterState,
     type ReceiptInstanceStores
 } from '../../../../shared/services/ws-queue-box-server-receipt-fixture.ts';
-import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { createLiveNoticeBus, type LiveNoticeBus } from './live-notice-bus.ts';
 import { createLiveRoomSend, LIVE_ROOM_ORIGIN, LIVE_ROOM_REF, type LiveRoom } from './live-room.ts';
 

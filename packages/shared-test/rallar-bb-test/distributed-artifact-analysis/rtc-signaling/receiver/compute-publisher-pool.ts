@@ -143,7 +143,8 @@ function totals(rows: readonly Assignment[] = []): AssignmentTotals {
 
 function coverage(pool: readonly ApiJsonValue[]): QueryCoverage {
     const preSendMs = pool.flatMap((row) =>
-        isApiJsonObject(row) && row.kind === 'query' && typeof row.queryPreSendMs === 'number' && row.queryPreSendMs >= 0
+        isApiJsonObject(row) && row.kind === 'query' && typeof row.queryPreSendMs === 'number' &&
+            row.queryPreSendMs >= 0
             ? [row.queryPreSendMs]
             : []
     );

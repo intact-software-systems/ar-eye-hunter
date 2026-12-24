@@ -10,6 +10,7 @@ import { AR_EYE_TOURNAMENT_RULES_ID, createTournamentArena } from '@ar-eye-hunte
 import { createServerPublishRoomAudienceReader } from '@shared-server/rallar-system/websocket/read-server-publish-room-audience.ts';
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
@@ -25,7 +26,6 @@ import {
 import { createSqlServerAppInbox } from '../../../packages/tests/shared-server/rallar-server/create-test-server-app-inbox.ts';
 import { createAppInboxTestResilience } from '../../../packages/tests/shared-server/rallar-system/app-inbox/test-support/app-inbox-resource-fixtures.ts';
 import { createGroupSnapshot } from '../../../packages/tests/shared-server/rallar-system/group-state/snapshot/group-state-snapshot-test-fixtures.ts';
-import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { ArenaTournamentClusterNode } from './arena-tournament-cluster-node.ts';
 
 const scope = { applicationId: 'ar-eye-hunter', workspaceId: 'default' };

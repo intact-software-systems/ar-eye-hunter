@@ -5465,6 +5465,29 @@ The question and its options, word for word as put to the maintainer:
   - Deleted: `readAuthorisedWsConnectionCurrentness`, `createCurrentAuthorisedWsConnectionReader`, the router option
     `readConnectionCurrentness`, the relay's `currentnessMs` stage and the trace summary's `localGenerationReads`.
   - No row is written, no stored field is added, and the direct-write registry is unchanged.
+- Corrected after a review of #1229 at `c15920074`, stated by the session and not said by the maintainer:
+  - "Nothing on both" in option B's text holds where it was measured: with the old process healthy and told, frozen,
+    killed or resumed. It does not hold while a healthy old process has not heard of the reconnect and the sender is on
+    a third process: that process publishes, the new connection's process writes it there, and the old process, which
+    still holds the newest connection it knows of, writes its old socket too. In a test of three processes one signal
+    reached both sockets from one publication (`rtc-signaling-cluster-delivery.test.ts`, "reaches both sockets from a
+    third process…"). The same happened on `main` before the rule, and it lasts as long as the window of the sender on
+    the old process: 15 s at most. The Carriers entry of `docs/rallar-alm-limits.md` states both.
+  - The second bullet of the rule covers a connection the process holds. For a session it holds no open socket of, the
+    third bullet applies whatever its lease: it publishes, counts nothing, and the process that holds the connection
+    decides for itself (`session-route-delivery.test.ts`; the same test of three processes).
+  - "The four places" are those that write a live unicast. A stored unicast sent from the outbox
+    (`queue-box-pub-sub-bridge.ts`), the router's NACK to a sender (`rallar-server-ws-router.ts`), a view resync and
+    topology replay write to one session's socket and do not ask the route; the ruling's question was about a
+    connection signal, and they are as on `main`.
+  - A client's unicast asks the route twice: before its notice, to know whether anything is published, and again at
+    the local write, because the answer can change while the notice is published. A probe showed the first answer
+    alone wrote after a lapse.
+  - The refusal counter counts a unicast not written to a held connection. At the subscriber of another process's
+    publication that unicast was published, by that other process.
+  - The black-box pool harness's mode for the deleted read went too: `RALLAR_BLACK_BOX_RTC_RESERVE`, the SQL matcher,
+    the `generationRead` and `reserved` query fields, the `localShared` and `localReserved` routes and the
+    notice-contention test. The hand-run full-stack signaling spec lost its assertions on them and was not run.
 - Code and tests: `session-route-delivery.test.ts`, `session-route-view.test.ts`,
   `rtc-signaling-cluster-delivery.test.ts`, `rtc-signaling-relay-copy-handed-again.test.ts`,
   `rallar-server-ws-live-publication.test.ts`, `apps/api-v1/test/services/filter-eligible-live-ws-session-ids.test.ts`;

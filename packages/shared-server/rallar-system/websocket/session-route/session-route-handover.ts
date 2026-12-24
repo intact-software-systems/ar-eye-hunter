@@ -64,7 +64,7 @@ export namespace SessionRouteHandover {
         readonly timers: Timers;
         /** The clock the view reads. */
         readonly nowMs: () => number;
-        /** Told of each unicast neither written nor published because this process's own lease is not valid. */
+        /** Told of each unicast not written to a connection held here because this process's own lease is not valid. */
         readonly onDeliveryRefused: () => void;
         readonly onFailure: (error: Error) => void;
     }
@@ -148,9 +148,10 @@ export class SessionRouteHandover {
     }
 
     /**
-     * The one decision of every place that writes a unicast to a session's socket (D1254). A connection that still
-     * awaits an older one's holder is written to: the old holder writes nothing once it heard the claim, and until
-     * then only it knows of no newer connection.
+     * The one decision of the four places that write a live unicast to a session's socket (D1254). A connection that
+     * still awaits an older one's holder is written to: the old holder writes nothing once it heard the claim, and
+     * until then only it knows of no newer connection. A session this process holds no open socket of is `not-here`
+     * whatever its lease: there is nothing here to refuse, and its sender's process publishes.
      */
     readonly decideDelivery: DecideSessionRouteDelivery = (connection): SessionRouteDelivery => {
         if (!connection?.isOpen) {
