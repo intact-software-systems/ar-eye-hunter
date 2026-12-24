@@ -13503,7 +13503,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answer of 2026-12-24 to the orchestrator's question, relayed by it word for word;
   [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2, ruling 7; #1339.
 
-### D1327
+### D1331
 
 - Date: 2026-12-24
 - Status: In force
@@ -13540,7 +13540,7 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-24
 - Status: In force
-- Other entries: D1322 (where the impairment is applied), D1327 (the same design)
+- Other entries: D1322 (where the impairment is applied), D1331 (the same design)
 - Question: "Adaptive ALM slice 2: what should run on the bad network? The plan says the lane's existing test
   cells. But a cell stops at its first failure, so on a bad network it mostly tells us 'passed' or 'failed'. A
   steady stream of messages tells us how many arrived, how late, and how long recovery took."
@@ -13571,7 +13571,7 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-24
 - Status: In force
-- Other entries: D1322 (where the impairment is applied), D1327 (the same design)
+- Other entries: D1322 (where the impairment is applied), D1331 (the same design)
 - Question: "Adaptive ALM slice 2: which network conditions should the profile use? Every later adaptive
   mechanism must beat today's fixed figures on these. In each run players connect on a good network, then it
   turns bad for about a minute, then it recovers."
@@ -13602,7 +13602,7 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-24
 - Status: In force
-- Other entries: D1322 (where the impairment is applied), D1327 (the same design)
+- Other entries: D1322 (where the impairment is applied), D1331 (the same design)
 - Question: "Adaptive ALM slice 2: when should the profile call a room online? The plan promises that a room
   stays online at a minimum level before it goes offline, so that minimum needs a definition we can measure.
   This only defines the measurement. It adds nothing for applications."

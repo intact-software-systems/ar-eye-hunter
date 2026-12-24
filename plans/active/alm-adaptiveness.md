@@ -148,7 +148,7 @@ Asked on 2026-12-24 by the plan's orchestrator, as slice 2 started. Recorded as 
 
 Asked on 2026-12-24 by the plan's orchestrator, as the severe-environment profile was designed. The questions
 are quoted as the slice's session wrote them; the orchestrator put the options in this order in condensed wording and relayed the answer word for word.
-Recorded as D1327, D1328, D1329, D1330.
+Recorded as D1331, D1328, D1329, D1330.
 
 8. **When the bad network begins.** "Adaptive ALM slice 2: when should the severe-environment
    profile's bad network begin: before the players connect, or after? It matters because a browser
@@ -579,6 +579,9 @@ twice, delivered age, time to recover after the impairment ends.
   run-to-run spread of each measure. The benefit gate reads that spread (section 7).
 - **In-memory API.** Database time is left out, so the figures are a floor set by the network and not
   production figures.
+- **Three players form a star.** The server builds a tree from 5 players on, and only a tree follows a
+  page's report of a dead RTC link (#1289). So the baseline does not exercise that repair, and every
+  record states this limit.
 - It writes down the platform floor per carrier (section 5.2): which frames are ALM's, which are
   not, and whether anything orders the two on a shared connection. It records slice 1's link estimate
   in each phase, which section 5.1 needs to decide how many levels can be told apart.
@@ -592,7 +595,9 @@ twice, delivered age, time to recover after the impairment ends.
 ### Later outcomes, after 1.0
 
 Outcome-shaped, in the order current evidence suggests. Each needs its own design and its own
-benefit gate, and the order follows what slice 2 measures.
+benefit gate, and the order follows what slice 2 measures. A mechanism that touches `rtc` delivery
+also needs a severe point with at least 5 players before its benefit gate, because the baseline's
+three do not exercise the dead-link repair (slice 2).
 
 - **Timing follows the path.** In the sending browser session, retries grow with jitter and the
   ACK timeout follows observed receipt latency inside its bounds. Its named measure comes from
@@ -628,8 +633,8 @@ benefit gate, and the order follows what slice 2 measures.
     in the lane by letting the same seeded run deliver them. That count is a measure the gate
     names, with a stated ceiling.
 - **Comparable runs only.** A mechanism is compared against a baseline with the same connection limit,
-  server settings, workload and API mode. The profile's summary refuses to join or compare runs that
-  differ in any of them.
+  server settings, workload, API mode and `main` commit. The profile's summary refuses to join or
+  compare runs that differ in any of them.
 - **Determinism.** Every estimator and every adaptive computation is a pure function with an
   injected clock; the lane seeds its impairments.
 - **Hosted runs are guidance** until the first hosted rung of the readiness plan has passed.
