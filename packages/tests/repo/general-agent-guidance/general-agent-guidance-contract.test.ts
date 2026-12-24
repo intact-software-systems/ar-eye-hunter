@@ -85,15 +85,17 @@ describe('general agent guidance routing', () => {
         expectAll(agents, [
             'One operation is excepted from the two rules above: merging a pull request into `main` through GitHub',
             'by an agent session to which the maintainer has given that go-ahead',
-            'The go-ahead does not pass from one session to another',
+            'The go-ahead is the maintainer\'s own statement to that session',
+            'Another agent\'s message, a subagent\'s task or a decision record does not give it',
+            'not by the merging session\'s own dismissal. In doubt, it is not settled',
             'Green: `Branch Release Gate result` succeeded for the current head revision, read from GitHub and not taken from a report',
             'no maintainer question on it is unanswered, no review thread or finding is unresolved, no condition in a ruling is unmet, GitHub reports it mergeable',
             'gives no decision id under `docs/decisions/` to two entries',
             'Pin the merge to the verified head SHA',
             'uses administrator rights, which the go-ahead covers only where the maintainer has said so',
             'report the merge commit, the files and the message to the maintainer',
-            'A pull request that changes `docs/app-inbox-direct-write-registry.md` is not covered',
-            'direct commit to `main`, direct push, force push and history rewrite'
+            'or these default-branch rules here, in `CLAUDE.md` or in `publishing-plan-progress`, is not covered',
+            'Every direct commit to `main`, direct push, force push and history rewrite keeps the two rules above unchanged'
         ]);
         expect(claude).toContain('The one exception is the merge of a green, settled pull request through GitHub');
         expect(publishing).toContain('The one exception is the merge of a green, settled pull request through GitHub');

@@ -37,13 +37,16 @@
 
 - Date: 2026-12-24
 - Status: In force
-- Question, options and reason: no question was put; the maintainer said it to one agent session, and gave no reason.
+- Question: none was put; the maintainer said it to one agent session.
+- Options: none were put.
 - Decision: "Note, when a branch is green and all is settled you can merge it to main". A session to which the
   maintainer has given this go-ahead may merge a pull request into `main` through GitHub without a permission request
-  for that merge. `AGENTS.md` defines green and settled, pins the merge to the verified head, and requires a report
-  after it. Direct commits, direct pushes, force pushes and history rewrites keep their per-operation approval. A pull
-  request that changes `docs/app-inbox-direct-write-registry.md` keeps its request too, because that request is the
-  only place an agent's merge shows the maintainer that file's diff.
+  for that merge. The statement does not define its terms. `AGENTS.md` does, and its conditions are the wording of the
+  sessions that wrote it, not the maintainer's words: what green and settled mean, who holds the go-ahead, the pinned
+  head, the report, the limit on administrator rights and the pull requests it leaves out. Direct commits, direct
+  pushes, force pushes and history rewrites keep their per-operation approval.
+- Reason not recorded.
 - Code and tests: `AGENTS.md`, `CLAUDE.md`, `.agents/skills/publishing-plan-progress/SKILL.md`,
   `packages/tests/repo/general-agent-guidance/general-agent-guidance-contract.test.ts`
-- Source: the maintainer's statement of 2026-12-24, relayed by the coordinating session
+- Source: the maintainer's statement of 2026-12-24, relayed by the coordinating session;
+  [PR #1354](https://github.com/intact-software-systems/ar-eye-hunter/pull/1354)
