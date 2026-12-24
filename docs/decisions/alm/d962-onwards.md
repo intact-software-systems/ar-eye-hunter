@@ -12657,6 +12657,43 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answer, relayed by the orchestrating session on 2026-12-23. The scripts that ran the figures
   stood in a scratch tree and are not in the repository. #1320, #1322.
 
+### D1304
+
+- Date: 2026-12-24
+- Status: In force
+- Question: What does a page do with a data channel that it accepted, that opened, and that it cannot send on?
+- Evidence. Chromium 159 can report an accepted channel `open`, let its `readyState` fall back to `connecting` 1 to 6 ms
+  later without an event, and leave it there. Messages of the peer still arrive, but every send throws
+  `InvalidStateError`. The page that created the channel sees it open. Plain pages without Rallar code show it too, 29
+  times in one run. Mostly the channel opens again by itself within a few milliseconds.
+
+  | Forced case: 8 pairs of pages connecting over and over | Without | With           |
+  | ------------------------------------------------------ | ------- | -------------- |
+  | Connections                                            | 16,420  | 15,978         |
+  | A channel fell back and opened again by itself         | 30      | 26             |
+  | A channel fell back and stayed                         | 17      | 11             |
+  | Of those, both pages can send on every lane within 6 s | 0 of 17 | 11 of 11       |
+  | Time to that from the start of the connection          | never   | 1.09 to 1.12 s |
+
+  The forced case runs the real connection service in plain pages. The redial of a closed lane, which the group manager
+  does in the app, is copied in it. In the full app, reconnecting room after room, 4 of 779 rounds stayed stuck without
+  the repair and none of 809 with it. That difference alone could be chance (about 6 in 100); the forced case is not.
+  Not counted there are 14 rounds in which the browser refused an answer (D1310), 9 without the repair and 5 with it, and
+  the rounds a run's end cut off.
+- Cause: the lane took its own `open` event for the truth, so it was "ready" while the browser refused each send.
+- Options: read the browser's state beside the lane's own, and leave the channel; or replace the channel. The first makes
+  the status true, but the page can never send on that lane.
+- Decision: a lane is ready only while its channel can send. Every reader sees it: the ready check and the sends by
+  `QRtcDataChannel.getLaneReadyState`, the lane's health by `getLaneState`, which says `connecting` during a fallback. A channel that reads `connecting` 1 s after the page accepted it is closed.
+  Closing it ends it at the peer too, whose group manager then creates another one on the same connection, if it still wants the
+  peer.
+- Why 1 s: the short fallbacks last a few milliseconds, so a busy page has time to settle. Only channels the page
+  accepted are timed; a channel it created reads `connecting` for as long as its connection takes.
+- Code and tests: `packages/shared/webrtc/qrtc-data-channel.ts`;
+  `packages/tests/shared/webrtc/rtc-accepted-channel-open.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's task of 2026-12-24.
+
 ### D1306
 
 - Date: 2026-12-24
@@ -12699,10 +12736,13 @@ Card G, a dead tab's message, asked on its own after the six:
 - A page that returns after a dropped connection has not left its room: the server drops its presence with the socket, and
   the wait goes on, by the rule of D1200. The room store answers that for each room the page entered
   (`RoomStateStore.isInRoom`). The first version of this change ended the wait there; a review found it.
-- A room without a snapshot counts as left, as in D1200: a deleted room, or one the player was removed from, can go that
-  way. So does one the page heard nothing of for 60 s, which ends a longer wait.
-- The wait learns that the page left, or was refused, with the next change of the room, the layout or a connection. When
-  the last such change comes before the page counts as having left, the wait lasts its budget.
+- A room whose snapshot is gone is not left by that. A snapshot goes 60 s after the page's last news of the room, and also
+  when the room is deleted or the player removed, and the page cannot tell the two apart. It asks the server for each room
+  it entered once it is connected: the answer restores the room or makes the page leave it, and the leaving ends the wait.
+  The first version ended the wait with the snapshot, so a wait of 30 s could end early when an outage of a minute crossed
+  it. `rooms.current()` still names no room without a snapshot, as D1200 says.
+- The wait learns that the page left at once. It learns that the server refused the page's presence, while the page is
+  still to return, with the next change of the room, the layout or a connection; without one it lasts its budget.
 - The reason says "timeout" only when the budget is used up.
 - The other waits on the same path, when the connection is replaced:
   - `waitForLane`, `waitForOpen` and `waitForRoomLane` with `connect: true` go on, as does a call's wait.
@@ -12725,12 +12765,61 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared-web/browser/rtc/browser-rtc-room-runtime.ts`,
   `packages/shared-web/browser/rooms/room-state-store.ts`;
   `packages/tests/shared/webrtc-connection-service.test.ts`,
+  `packages/tests/shared-web/rooms/entry/entered-rooms-restore.test.ts`,
   `packages/tests/shared-web/rtc/browser-rtc-room-wait-end.test.ts`,
   `packages/tests/shared-web/rtc/browser-rtc-room-authority.test.ts`,
   `packages/tests/shared-web/rallar-game-match.test.ts`,
   `packages/tests/ar-eye-hunter-v1/arena-rtc-lane-readiness.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's task of 2026-12-24.
+
+### D1310
+
+- Date: 2026-12-24
+- Status: In force
+- Question: What does a page do when the browser refuses the answer it is about to give? RTC2 covers a refused offer only.
+- Evidence. Chromium 159 can refuse the answering page's `setLocalDescription` as it can the offering page's ("Fingerprint
+  provided but no identity available"): 10 times in 19,045 connections of plain pages and 15 times in 29,255. The page
+  then keeps the offer without an answer, the other page waits for one, and neither hears of it: both wait out the 30 s
+  establishment timeout. In the full app, with one answer refused by force, 4 of 4 rooms did so.
+
+  | After a refused answer, 15 refusals by the browser itself | Took the offer |
+  | --------------------------------------------------------- | -------------- |
+  | The same connection, five tries over 2 s                  | 0 of 15        |
+  | A fresh connection, the same offer                        | 15 of 15       |
+
+  | With the repair, plain pages running the real connection service | Connections | Refused answers    | Ready within 6 s |
+  | ---------------------------------------------------------------- | ----------- | ------------------ | ---------------- |
+  | Nothing forced                                                   | 45,798      | 27, by the browser | all              |
+  | One refusal forced, an older page offering                       | 1,069       | 1,069              | all              |
+
+  In the full app with one answer refused by force, both pages were ready 37 to 166 ms after the refusal in 25 of 25 runs.
+  Without the repair the same test failed 4 of 4 times, 29 s after the refusal.
+- Options: release the peer as RTC2 does for an offer; or answer the same offer on a fresh native connection. A released
+  answering page has nothing to dial with: the other page makes the offers, holds one that was sent, and would have to be
+  told by a new message.
+- Decision: the answering page replaces its native connection and answers the same offer on the fresh one. The peer, its
+  connection number, its lanes and the establishment timeout stay. The offering page gets the one answer it waits for, so
+  it notices nothing and a page of an older version works as well.
+  - The fresh connection gets the candidates that came before the offer, and those that wait behind it. Until now a
+    signal that waited while its connection was replaced was dropped.
+  - It gets the page's own camera and microphone tracks too.
+  - Only a connection that never had a local description is replaced, because the other page knows nothing of it; an own
+    offer that was withdrawn counts as one. A connection on which this page created a data channel stays too, because the
+    channel would be lost. The answering page creates none by default.
+- Limit: three fresh connections for one offer, one after another without a pause; one of the 27 refusals above came
+  twice in a row. Then, or when a fresh connection does not take the offer, the application hears of it at once
+  (`signaling-failed`, `answer`, on `rallar.rtc.onLifecycle`), as it does for an offer. The two pages still wait for the
+  establishment timeout: to end the offering page's wait sooner needs a message that does not exist.
+- Accepted: when the offer carries media, a listener for remote streams can get the refused connection's stream before
+  the working one, with the same id. Changing camera or microphone during the swap can fail, as it can when a peer is
+  removed.
+- Not known: why Chromium has no identity for that connection.
+- Code and tests: `packages/shared/webrtc/qrtc-peer-connection.ts`;
+  `packages/tests/shared/webrtc/rtc-refused-answer.test.ts`,
+  `tests/playwright/rallar-black-box/full-stack-rtc-refused-local-offer.spec.ts`.
+- Database writes outside AppInbox: none.
+- Source: decided by the orchestrating session under delegation, 2026-12-24.
 
 ### D1300
 
