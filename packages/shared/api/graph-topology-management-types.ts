@@ -166,7 +166,7 @@ export type GroupTopologyManagementView = Readonly<{
      */
     acceptedSnapshot: RallarOverlayTopologySnapshot | null;
     config: GroupTopologyConfigView;
-    /** Of the planned `snapshot`; null when it is the kind the configuration asks for, or there is no layout. */
+    /** Of the planned `snapshot`; null says only that the degree limit is not why the layout is no star. */
     kindFallback: GroupTopologyKindFallback | null;
     pending: PendingTopologyReplan | null;
 }>;

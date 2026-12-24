@@ -4,7 +4,7 @@ import type {
 } from '@shared/api/graph-topology-management-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 
-import { isStarWithinDegreeLimit } from './topology-kind-hysteresis.ts';
+import { isStarWithinDegreeLimit } from '../planning/topology-kind-hysteresis.ts';
 
 /** Why the layout is not the star its room's configuration asks for; null when there is nothing to explain. */
 export function resolveTopologyKindFallback(

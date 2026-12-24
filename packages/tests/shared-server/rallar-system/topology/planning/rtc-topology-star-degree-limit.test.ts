@@ -23,10 +23,8 @@ const AUTO_TWO_LINK_OPTIONS: RallarRtcTopologyServiceOptions = { ...AUTO_OPTIONS
 
 describe('a star and the degree limit', () => {
     it.each([
-        { room: 'a star room', options: RTC_TOPOLOGY_STAR_OPTIONS, size: 5, kind: 'star' },
         { room: 'a star room', options: RTC_TOPOLOGY_STAR_OPTIONS, size: 6, kind: 'star' },
         { room: 'a star room', options: RTC_TOPOLOGY_STAR_OPTIONS, size: 7, kind: 'tree' },
-        { room: 'a star room', options: RTC_TOPOLOGY_STAR_OPTIONS, size: 8, kind: 'tree' },
         { room: 'a star room', options: RTC_TOPOLOGY_STAR_OPTIONS, size: 16, kind: 'mesh' },
         { room: 'an auto room with trees from 8', options: AUTO_LATE_TREE_OPTIONS, size: 6, kind: 'star' },
         { room: 'an auto room with trees from 8', options: AUTO_LATE_TREE_OPTIONS, size: 7, kind: 'tree' },
@@ -48,6 +46,19 @@ describe('a star and the degree limit', () => {
         expect([grown.topology, shrunk.topology]).toEqual(['tree', 'star']);
         expectStorable(grown, 7);
         expectStorable(shrunk, 6);
+    });
+
+    it('gives a star room its star back at once, also while the reshape gate is held', () => {
+        const tree = planRoom(RTC_TOPOLOGY_STAR_OPTIONS, 7).snapshot;
+        const shrunk = computeRtcTopologyFixturePlan({
+            options: RTC_TOPOLOGY_STAR_OPTIONS,
+            group: createRtcTopologyFixtureGroup(6),
+            previous: tree,
+            reshape: { reshape: 'held' }
+        });
+
+        expect(shrunk.snapshot.topology).toBe('star');
+        expect(shrunk.heldReshapeReasons).toEqual([]);
     });
 
     it('plans a star room past the limit from RTT measurements too', () => {

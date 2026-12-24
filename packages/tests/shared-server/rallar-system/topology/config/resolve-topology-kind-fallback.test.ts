@@ -1,8 +1,8 @@
-import { resolveTopologyKindFallback } from '@shared-server/rallar-system/topology/planning/resolve-topology-kind-fallback.ts';
+import { resolveTopologyKindFallback } from '@shared-server/rallar-system/topology/config/resolve-topology-kind-fallback.ts';
 import type { EffectiveGroupTopologyConfig } from '@shared/api/graph-topology-management-types.ts';
 import { describe, expect, it } from 'vitest';
 
-import { computeRtcTopologyFixturePlan, createRtcTopologyFixtureGroup } from './rtc-topology-planning-fixtures.ts';
+import { computeRtcTopologyFixturePlan, createRtcTopologyFixtureGroup } from '../planning/rtc-topology-planning-fixtures.ts';
 
 const DEFAULTS: EffectiveGroupTopologyConfig = {
     topologyKind: 'auto',
@@ -24,7 +24,7 @@ describe('the reason a room has another layout than the star it asks for', () =>
         { room: 'a room with trees from 8', config: { ...DEFAULTS, treeMinSize: 8 }, size: 8, expected: null },
         { room: 'a room with the defaults', config: DEFAULTS, size: 7, expected: null },
         { room: 'a tree room', config: { ...DEFAULTS, topologyKind: 'tree' } as const, size: 7, expected: null }
-    ])('is $expected.plannedKind for $room of $size', ({ config, size, expected }) => {
+    ])('is $expected for $room of $size', ({ config, size, expected }) => {
         const { snapshot } = computeRtcTopologyFixturePlan({
             options: config,
             group: createRtcTopologyFixtureGroup(size),

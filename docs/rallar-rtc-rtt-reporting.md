@@ -174,8 +174,9 @@ and a `tree` group stays `tree` until it falls below
 
 A star links every session to every other, so it is planned only while the room has
 at most `degreeLimit + 1` sessions, whether the configuration names `star` or the
-size selects it. A larger room gets the kind its size selects, a `tree` at least,
-and its star back when it is small enough again (decision D1300).
+size selects it. A larger room gets the kind its size selects, a `tree` at least.
+A room set to `star` gets its star back as soon as it fits; under `auto` the way
+back follows the hysteresis above (decision D1300).
 
 The topology service has two broad planning modes:
 
