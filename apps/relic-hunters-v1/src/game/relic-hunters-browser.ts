@@ -103,9 +103,7 @@ export function browserRelicRuntimeDeps(): RelicHuntersRuntime.Dependencies {
                 roomId
             );
         },
-        leaveRoom: async (roomId) => {
-            await rallar.rooms.leave({ roomRef: { ...RELIC_ROOM_SCOPE, groupId: roomId } });
-        },
+        leaveRoom: leaveRelicRoom,
         initializeGame: (roomId) => initializeRelicGame(roomId),
         fetchSnapshot: (roomId) => fetchRelicSnapshot(roomId),
         sendWsCommand: (roomId, command) => sendRelicWsCommand(rallar, roomId, command),
@@ -206,6 +204,16 @@ function createDefaultRelicRoomChangeDependencies(
         participation,
         fetchSnapshot: (roomId) => fetchRelicSnapshot(roomId)
     };
+}
+
+/** Its error is a sentence for the player; the runtime shows none once the page is out of the room. */
+async function leaveRelicRoom(roomId: string): Promise<void> {
+    try {
+        await rallar.rooms.leave({ roomRef: { ...RELIC_ROOM_SCOPE, groupId: roomId } });
+    }
+    catch (error) {
+        throw new Error('The server did not confirm that you left the room. Try again.', { cause: error });
+    }
 }
 
 function createRelicRoomCapabilities(

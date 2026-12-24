@@ -344,7 +344,7 @@ describe('the rooms a page returns to when its socket is replaced', { timeout: 2
         server.refuseDeparture('a', true);
         await expect(page.rooms.leave()).rejects.toThrow();
         expect([server.isMember('a'), server.isPresent('a')]).toEqual([true, false]);
-        expect(page.rooms.current()?.group.groupId).toBe('a');
+        expect(page.rooms.current()).toBeUndefined();
 
         await publishRoomSnapshots([server.snapshot('a')]);
 

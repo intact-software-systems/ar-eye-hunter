@@ -71,6 +71,12 @@ export interface RallarRoomStateStorePort {
      * returns to it on its next socket.
      */
     withdrawPresence(room: GroupRef): void;
+    /**
+     * The server's answer to the disconnect of that withdrawn presence. Once it no longer lists the page's session, that
+     * presence makes the room current no more, although the held snapshot, of the same revision, still lists it. True
+     * when that changed which room is current.
+     */
+    endWithdrawnPresence(presenceGenerationId: string, answer: GroupSnapshot): boolean;
     /** Drops what is recorded of a refused or withdrawn presence once a snapshot lists a later one. */
     forgetEndedAbsences(): void;
     readGroupSnapshots(): GroupSnapshot[];
@@ -292,6 +298,12 @@ export class RoomStateStore implements RallarRoomStateStorePort {
 
     withdrawPresence(room: GroupRef): void {
         this.absences.withdraw(room);
+    }
+
+    endWithdrawnPresence(presenceGenerationId: string, answer: GroupSnapshot): boolean {
+        const current = this.resolveCurrentRoomRef();
+        this.absences.endWithdrawn(presenceGenerationId, answer);
+        return this.resolveCurrentRoomRef() !== current;
     }
 
     forgetEndedAbsences(): void {

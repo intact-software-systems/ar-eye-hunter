@@ -4,7 +4,7 @@ import { observeBrowserWebGlContexts } from '../../../packages/shared-test/obser
 
 import { roomBrowserTest } from '../room-browser-fixture.ts';
 import { roomEntryRecoveryJourney } from '../room-entry-recovery-journey.ts';
-import { openArenaOperations, signInRoomPlayer } from '../room-player-journey.ts';
+import { openArenaOperations, signInRoomPlayer, toGroupId } from '../room-player-journey.ts';
 import { scheduleThroughControls } from '../scheduled-session-journey.ts';
 
 roomBrowserTest(
@@ -61,6 +61,47 @@ roomBrowserTest(
 
         await expect(guest.getByText(`Entered ${arenaId}.`)).toBeVisible();
         await expect(guest.locator('.room-row.active')).toHaveAttribute('data-room-id', arenaId!);
+    }
+);
+
+roomBrowserTest(
+    'the creator of an arena who leaves it is out at once, also after a reload, and can come back',
+    async ({ page }) => {
+        roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the local server and built SPA.');
+        await signInRoomPlayer(page, 'alice', 'arena');
+        await page.getByRole('button', { name: 'New Arena', exact: true }).click();
+        const activeRow = page.locator('.room-row.active');
+        const leave = page.getByRole('button', { name: 'Leave arena', exact: true });
+        const errors = page.locator('.error-panel');
+        await expect(activeRow).toHaveCount(1);
+        const link = new URL(await page.getByLabel('Room link', { exact: true }).inputValue());
+        const arenaId = toGroupId(link.href);
+
+        const refused = page.waitForResponse((response) =>
+            response.request().method() === 'PUT' && response.url().includes(`/groups/${arenaId}/members/alice/`)
+        );
+        await leave.click();
+        // The server keeps the membership of a last owner, whose presence has already ended.
+        expect((await refused).status()).toBe(403);
+        await expect(activeRow).toHaveCount(0, { timeout: 3_000 });
+        await expect(leave).toHaveCount(0);
+        await expect(errors).toHaveCount(0);
+
+        // Time enough for a page that would enter the arena again, before the reload and after it.
+        await page.waitForTimeout(8_000);
+        await expect(activeRow).toHaveCount(0);
+        await expect(errors).toHaveCount(0);
+        await page.reload();
+        await openArenaOperations(page);
+        await expect(page.getByRole('button', { name: 'New Arena', exact: true })).toBeEnabled();
+        await page.waitForTimeout(5_000);
+        await expect(activeRow).toHaveCount(0);
+        await expect(leave).toHaveCount(0);
+
+        await page.evaluate((hash) => void (window.location.hash = hash), link.hash);
+        await expect(page.getByText(`Entered ${arenaId}.`)).toBeVisible();
+        await expect(activeRow).toHaveAttribute('data-room-id', arenaId);
+        await expect(errors).toHaveCount(0);
     }
 );
 

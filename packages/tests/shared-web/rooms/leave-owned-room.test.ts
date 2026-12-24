@@ -1,0 +1,291 @@
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+
+// First: its auth mock must be in place before a shared-web module binds the page's tab session (D1135).
+import {
+    createRoomSnapshot,
+    getRoomWorkflowMocks,
+    publishRoomSnapshots,
+    resetRoomWorkflowTestRuntime,
+    seedRoomSnapshots
+} from './room-workflow-test-runtime.ts';
+
+import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
+import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
+import { requireRecord } from '@shared/api/exact-object-decoding.ts';
+import type { GroupSnapshot } from '@shared/api/group-types.ts';
+
+import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
+
+const runtime = getRoomWorkflowMocks();
+const scope = { applicationId: 'app-1', workspaceId: 'workspace-1' };
+const OTHER_TAB = 'session-of-the-other-tab';
+
+installFakeBroadcastChannelPerTest();
+
+describe('leaving a room whose server keeps the player as its last owner', () => {
+    let server: OwnedRoomServer;
+
+    beforeEach(async () => {
+        resetRoomWorkflowTestRuntime();
+        configureApiClient({ apiBaseUrl: '' });
+        const actual = await vi.importActual<typeof import('@shared-web/browser/rooms/room-group-state-workflows.ts')>(
+            '@shared-web/browser/rooms/room-group-state-workflows.ts'
+        );
+        runtime.createAndJoinStateGroup.mockImplementation(actual.createAndJoinStateGroup);
+        runtime.joinStateGroup.mockImplementation(actual.joinStateGroup);
+        runtime.leaveStateGroup.mockImplementation(actual.leaveStateGroup);
+        server = new OwnedRoomServer();
+        vi.stubGlobal('fetch', async (url: RequestInfo | URL, init?: RequestInit) => await server.answer(String(url), init));
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    it('tells the app at once that it is in no room, and still rejects with the refusal', async () => {
+        const page = await openPageIn('owned');
+        const listed = page.rooms.current();
+        const named = recordNamedRooms(page);
+
+        await expect(page.rooms.leave()).rejects.toMatchObject({ status: 403 });
+
+        expect(named).toEqual(['owned', undefined]);
+        expect(page.rooms.current()).toBeUndefined();
+        expect(page.rooms.selected()?.groupId).toBe('owned');
+        expect(page.rooms.list().map((room) => room.snapshot)).toEqual([listed]);
+    });
+
+    it('tells it also when a page that never selected the room leaves it', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        seedRoomSnapshots([server.snapshot('owned', ['session-1'])]);
+        const page = createRallarFacade();
+        const named = recordNamedRooms(page);
+
+        await expect(page.rooms.leave()).rejects.toMatchObject({ status: 403 });
+
+        expect(named.at(0)).toBe('owned');
+        expect(named.at(-1)).toBeUndefined();
+    });
+
+    it('is out although another tab of the player is still in the room', async () => {
+        const page = await openPageIn('owned');
+        server.present.add(OTHER_TAB);
+
+        await expect(page.rooms.leave()).rejects.toMatchObject({ status: 403 });
+
+        expect(page.rooms.current()).toBeUndefined();
+    });
+
+    it('leaves the player\'s other tab in the room', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const session = { ...runtime.session, sessionId: OTHER_TAB };
+        runtime.readSession.mockReturnValue(session);
+        seedRoomSnapshots([server.snapshot('owned', ['session-1', OTHER_TAB])]);
+        const otherTab = createRallarFacade();
+        const named = recordNamedRooms(otherTab);
+
+        await publishRoomSnapshots([server.snapshot('owned', [OTHER_TAB])]);
+
+        expect(named).not.toContain(undefined);
+        expect(otherTab.rooms.current()?.group.groupId).toBe('owned');
+    });
+
+    it.each<Readonly<{ name: string; prepare: (served: OwnedRoomServer) => void; }>>([
+        { name: 'still lists the presence', prepare: (served) => void (served.keepsPresence = true) },
+        { name: 'is an error', prepare: (served) => void (served.disconnectFailure = 409) },
+        { name: 'says that there is no such presence', prepare: (served) => void (served.disconnectFailure = 404) }
+    ])('keeps naming the room when the answer to its disconnect $name', async ({ prepare }) => {
+        const page = await openPageIn('owned');
+        prepare(server);
+        const named = recordNamedRooms(page);
+
+        await expect(page.rooms.leave()).rejects.toThrow();
+
+        expect(named).toEqual(['owned']);
+        expect(page.rooms.current()?.group.groupId).toBe('owned');
+    });
+
+    it('stays in the room it entered again before the refusal arrived', async () => {
+        const page = await openPageIn('owned');
+        const refusal = server.holdRefusal();
+        const leaving = page.rooms.leave();
+        const refused = expect(leaving).rejects.toMatchObject({ status: 403 });
+        await refusal.asked;
+        await page.rooms.join('owned', { scope });
+        const named = recordNamedRooms(page);
+
+        refusal.release();
+        await refused;
+
+        expect(named).not.toContain(undefined);
+        expect(page.rooms.current()?.group.groupId).toBe('owned');
+    });
+
+    it('stays in the room it entered again and is leaving once more, until that leave has ended its presence', async () => {
+        const page = await openPageIn('owned');
+        const refusal = server.holdRefusal();
+        const firstRefused = expect(page.rooms.leave()).rejects.toMatchObject({ status: 403 });
+        await refusal.asked;
+        await page.rooms.join('owned', { scope });
+        const disconnect = server.holdDisconnect();
+        const secondRefused = expect(page.rooms.leave()).rejects.toMatchObject({ status: 403 });
+        await disconnect.asked;
+
+        refusal.release();
+        await firstRefused;
+        expect(page.rooms.current()?.group.groupId).toBe('owned');
+
+        disconnect.release();
+        await secondRefused;
+        expect(page.rooms.current()).toBeUndefined();
+    });
+
+    it.each<Readonly<{ change: string; run: (page: RallarFacade) => Promise<object>; }>>([
+        { change: 'join', run: async (page) => await page.rooms.join('next', { scope }) },
+        {
+            change: 'create and switch',
+            run: async (page) => await page.rooms.createAndSwitch({ displayName: 'next', groupId: 'next', scope })
+        }
+    ])('stays in the next room after a $change, and is not back in the owned one when it loses the next', async ({ run }) => {
+        const page = await openPageIn('owned');
+
+        await expect(run(page)).rejects.toMatchObject({ name: 'RallarRoomSwitchPartialFailureError' });
+        expect(page.rooms.current()?.group.groupId).toBe('next');
+
+        const named = recordNamedRooms(page);
+        const next = server.snapshot('next', []);
+        await publishRoomSnapshots([
+            page.rooms.list().find((room) => room.roomId === 'owned')!.snapshot,
+            { ...next, members: [], memberCount: 0 }
+        ]);
+
+        expect(named.at(0)).toBe('next');
+        expect(named).not.toContain('owned');
+        expect(page.rooms.current()).toBeUndefined();
+    });
+
+    it('tells an ordinary member once that it is in no room, after the whole leave', async () => {
+        const page = await openPageIn('owned');
+        server.keepsOwner = false;
+        const named = recordNamedRooms(page);
+
+        await page.rooms.leave();
+
+        expect(named).toEqual(['owned', undefined, undefined]);
+        expect(page.rooms.selected()).toBeUndefined();
+    });
+});
+
+/** What the page names from now on, first the room it names already. */
+function recordNamedRooms(page: RallarFacade): readonly (string | undefined)[] {
+    const named: (string | undefined)[] = [];
+    onTestFinished(page.rooms.onChange((state) => void named.push(state.currentRoomRef?.groupId)));
+    return named;
+}
+
+async function openPageIn(room: string): Promise<RallarFacade> {
+    const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+    const page = createRallarFacade();
+    page.setDefaults(scope);
+    onTestFinished(async () => await page.disconnect());
+    await page.rooms.join(room, { scope });
+    expect(page.rooms.current()?.group.groupId).toBe(room);
+    return page;
+}
+
+interface HeldAnswer {
+    readonly asked: Promise<void>;
+    readonly release: () => void;
+}
+
+/** Ends a presence although it keeps the member; its answer to that has the causal revision the page already holds. */
+class OwnedRoomServer {
+    /** The sessions present beside this page's. */
+    readonly present = new Set<string>();
+    keepsOwner = true;
+    keepsPresence = false;
+    disconnectFailure: number | undefined;
+    private generationId = 'generation-session-1';
+    private presenceRevision = 1;
+    private readonly holds = new Map<string, Readonly<{ ask: () => void; released: Promise<void>; }>>();
+
+    holdRefusal(): HeldAnswer {
+        return this.hold('/members/');
+    }
+
+    holdDisconnect(): HeldAnswer {
+        return this.hold('/disconnect/');
+    }
+
+    snapshot(room: string, sessionIds: readonly string[]): GroupSnapshot {
+        const { clientId } = runtime.session;
+        const snapshot = createRoomSnapshot(room, ['session-1']);
+        const [presence] = snapshot.activeSessions;
+        return {
+            ...snapshot,
+            causalRevision: { ...snapshot.causalRevision, presenceRevision: this.presenceRevision },
+            group: { ...snapshot.group, presenceVersion: this.presenceRevision },
+            onlineMemberCount: sessionIds.length > 0 ? 1 : 0,
+            activeSessions: sessionIds.map((sessionId) => ({
+                ...presence,
+                principalId: clientId,
+                sessionId,
+                generationId: sessionId === 'session-1' ? this.generationId : `generation-${sessionId}`,
+                expiresAtEpochMs: Date.now() + 120_000
+            }))
+        };
+    }
+
+    async answer(url: string, init?: RequestInit): Promise<Response> {
+        const body = init?.body === undefined ? {} : requireRecord(JSON.parse(String(init.body)), 'Request');
+        const room = /\/groups\/([^/?]+)/.exec(url)?.[1] ?? String(body.groupId);
+        await this.passHold(url);
+        if (url.includes('/disconnect/')) {
+            return this.disconnectFailure === undefined
+                ? Response.json(this.snapshot(room, this.keepsPresence ? ['session-1', ...this.present] : [...this.present]))
+                : new Response('failed', { status: this.disconnectFailure });
+        }
+        if (url.includes('/members/') && this.keepsOwner) {
+            return Response.json({ error: 'Cannot remove the last active owner' }, { status: 403 });
+        }
+        if (url.includes('/members/')) {
+            const left = this.snapshot(room, [...this.present]);
+            return Response.json({
+                ...left,
+                causalRevision: { ...left.causalRevision, groupRevision: left.causalRevision.groupRevision + 1 },
+                group: { ...left.group, snapshotVersion: left.causalRevision.groupRevision + 1 }
+            });
+        }
+        if (typeof body.generationId === 'string') {
+            this.generationId = body.generationId;
+            this.presenceRevision++;
+        }
+        const entered = this.snapshot(room, ['session-1', ...this.present]);
+        return Response.json(entered, {
+            headers: {
+                'cache-control': 'no-store',
+                'rallar-state-source': 'durable',
+                'rallar-group-revision': String(entered.causalRevision.groupRevision),
+                'rallar-presence-revision': String(entered.causalRevision.presenceRevision)
+            }
+        });
+    }
+
+    /** The next request of this kind waits for its release. */
+    private hold(path: string): HeldAnswer {
+        const asked = Promise.withResolvers<void>();
+        const released = Promise.withResolvers<void>();
+        this.holds.set(path, { ask: asked.resolve, released: released.promise });
+        return { asked: asked.promise, release: released.resolve };
+    }
+
+    private async passHold(url: string): Promise<void> {
+        const held = [...this.holds].find(([path]) => url.includes(path));
+        if (held) {
+            this.holds.delete(held[0]);
+            held[1].ask();
+            await held[1].released;
+        }
+    }
+}

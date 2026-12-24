@@ -15,8 +15,8 @@ export namespace RoomAbsences {
     export interface Absence {
         readonly session: string;
         readonly room: GroupRef;
-        readonly cause: 'refused' | 'withdrawn';
-        /** The presence that ended, as the page's snapshot listed it. */
+        readonly cause: 'ended' | 'withdrawn';
+        /** The presence it concerns, as the page's snapshot listed it. */
         readonly presenceGenerationId: string | undefined;
     }
 }
@@ -31,15 +31,29 @@ export class RoomAbsences {
     }
 
     refuse(room: GroupRef): void {
-        this.record(room, 'refused');
+        this.record(room, 'ended');
     }
 
-    /** Leaves a recorded refusal as it is: asking to leave does not make the refused presence count again. */
+    /** Leaves a recorded end as it is: asking to leave does not make the ended presence count again. */
     withdraw(room: GroupRef): void {
         const session = this.input.readSession();
         if (session && !this.find(room, session)) {
             this.record(room, 'withdrawn');
         }
+    }
+
+    /** Ends the withdrawn presence unless the answer still lists this session, or the page has entered the room again. */
+    endWithdrawn(presenceGenerationId: string, answer: GroupSnapshot): void {
+        const session = this.input.readSession();
+        if (!session || findPresence(answer, session)) {
+            return;
+        }
+        const withdrawn = this.find(answer.group, session);
+        this.absences = this.absences.map((absence) =>
+            absence === withdrawn && absence.presenceGenerationId === presenceGenerationId
+                ? { ...absence, cause: 'ended' }
+                : absence
+        );
     }
 
     clear(room: GroupRef): void {
@@ -76,12 +90,12 @@ export class RoomAbsences {
         return isGroupActive(snapshot) && (isReturning || this.isPresent(snapshot, session));
     }
 
-    /** A snapshot from before a refusal still lists the presence that the server no longer accepts. */
+    /** A snapshot from before the end still lists the presence that the server refused or has ended. */
     isPresent(snapshot: GroupSnapshot, session: AuthSession): boolean {
         const presence = findPresence(snapshot, session);
         const absence = this.find(snapshot.group, session);
         return presence !== undefined &&
-            !(absence?.cause === 'refused' && absence.presenceGenerationId === presence.generationId);
+            !(absence?.cause === 'ended' && absence.presenceGenerationId === presence.generationId);
     }
 
     private record(room: GroupRef, cause: RoomAbsences.Absence['cause']): void {

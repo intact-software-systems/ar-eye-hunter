@@ -39,6 +39,7 @@ export interface CreateAndJoinRoomInput {
     readonly resolveOperationScope: (scope?: StateScope) => StateScope | undefined;
     readonly runAuthAwareOperation: <T>(operation: () => Promise<T>) => Promise<T>;
     readonly acceptSnapshots: (input: RallarStateSnapshotAcceptanceInput) => Promise<void>;
+    readonly endWithdrawnPresence: LeaveRoomInput['endWithdrawnPresence'];
 }
 
 export async function createAndJoinRoom(input: CreateAndJoinRoomInput): Promise<GroupSnapshot> {

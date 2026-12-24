@@ -144,6 +144,7 @@ export interface CreateBrowserRallarRoomsInput {
     readonly runAuthAwareOperation: <T>(operation: () => Promise<T>) => Promise<T>;
     readonly runRoomLeave: LeaveRoomForGoodInput['runRoomLeave'];
     readonly acceptSnapshots: (input: RallarStateSnapshotAcceptanceInput) => Promise<void>;
+    readonly endWithdrawnPresence: LeaveRoomForGoodInput['endWithdrawnPresence'];
     readonly roomLayoutSlots: RallarRoomLayoutSlotsPort;
 }
 

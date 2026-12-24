@@ -366,11 +366,16 @@ async function leaveArenaRoom(
     input.setLeaving(true);
     try {
         await leaveArena(roomId).finally(() => input.setLeaving(false));
-        await refreshRooms();
     }
     catch (error) {
-        if (input.roomIdRef.current === roomId && input.sessionRef.current === session) {
+        if (input.sessionRef.current !== session) {
+            return;
+        }
+        // A last owner stays a member, so their leave is refused, but the page is out of the arena.
+        if (input.roomIdRef.current === roomId) {
             input.setError(error instanceof Error ? error.message : String(error));
+            return;
         }
     }
+    await refreshRooms();
 }

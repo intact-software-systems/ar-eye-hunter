@@ -291,7 +291,8 @@ function createLeaveRoomHarness(input: LeaveRoomHarnessInput): LeaveRoomHarness 
             resolveDefaultRoomRef: () => ROOM_REF,
             runAuthAwareOperation: async (operation) => await operation(),
             runRoomLeave: async (leave) => await leave(),
-            acceptSnapshots: async () => undefined
+            acceptSnapshots: async () => undefined,
+            endWithdrawnPresence: () => undefined
         },
         promote: async (identity) => {
             accepted = identity;

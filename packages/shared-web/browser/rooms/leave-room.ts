@@ -48,6 +48,8 @@ export interface LeaveRoomInput {
     readonly resolveDefaultRoomRef: () => GroupRef | undefined;
     readonly runAuthAwareOperation: <T>(operation: () => Promise<T>) => Promise<T>;
     readonly acceptSnapshots: (input: RallarStateSnapshotAcceptanceInput) => Promise<void>;
+    /** The server's answer to the disconnect of this presence, when the membership leave after it failed. */
+    readonly endWithdrawnPresence: (presenceGenerationId: string, answer: GroupSnapshot) => void;
 }
 
 /** The page's own leave of a room, which is not a step to another one. */
@@ -147,17 +149,19 @@ function toLeaveStateGroupInput(
 ): LeaveStateGroupInput {
     const { input, context, target } = departure;
     const session = fence.session;
+    const generationId =
+        input.stateStore.findGroupSnapshot(target.roomRef ?? target.roomId)?.activeSessions.find((presence) =>
+            presence.sessionId === session.sessionId
+        )?.generationId ?? context.middleware.heartbeat.generationId;
     return {
         groupId: target.roomId,
         principalId: session.clientId,
         sessionId: session.sessionId,
-        generationId:
-            input.stateStore.findGroupSnapshot(target.roomRef ?? target.roomId)?.activeSessions.find((presence) =>
-                presence.sessionId === session.sessionId
-            )?.generationId ?? context.middleware.heartbeat.generationId,
+        generationId,
         scope: target.scope,
         authSession: session,
         assertCurrent: fence.assertCurrent,
+        onDisconnectedOnly: (answer) => input.endWithdrawnPresence(generationId, answer),
         policies: toRallarWorkflowPolicies<StateGroupWorkflowValue>(operationOptions)
     };
 }

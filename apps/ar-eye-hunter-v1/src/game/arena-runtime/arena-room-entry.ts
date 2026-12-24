@@ -54,7 +54,10 @@ async function leaveAndForgetArena(roomId: string): Promise<void> {
     }
 }
 
-/** Races the limit as well: a relaying player's departure goes on although its signal aborted. */
+/**
+ * Races the limit as well: a relaying player's departure goes on although its signal aborted. Its errors are sentences
+ * for the player.
+ */
 async function leaveWithinLimit(roomId: string): Promise<void> {
     const limit = new AbortController();
     const expired = Promise.withResolvers<never>();
@@ -65,6 +68,11 @@ async function leaveWithinLimit(roomId: string): Promise<void> {
     }, ARENA_LEAVE_LIMIT_MS);
     try {
         await Promise.race([rallar.rooms.leave({ roomId, signal: limit.signal }), expired.promise]);
+    }
+    catch (error) {
+        throw limit.signal.aborted
+            ? error
+            : new Error('The server did not confirm that you left the arena. Try again.', { cause: error });
     }
     finally {
         clearTimeout(timeout);

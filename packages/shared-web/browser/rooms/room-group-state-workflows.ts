@@ -81,6 +81,8 @@ export interface LeaveStateGroupInput {
     readonly policies?: CommandsOrchestratorPolicies<StateGroupWorkflowValue>;
     readonly authSession?: AuthSession;
     readonly assertCurrent?: () => void;
+    /** Hears the disconnect's answer when the membership leave then fails; a leave that succeeds answers for both. */
+    readonly onDisconnectedOnly?: (disconnected: GroupSnapshot) => void;
 }
 
 export async function createAndJoinStateGroup(
@@ -226,8 +228,16 @@ export async function leaveStateGroup(input: LeaveStateGroupInput): Promise<Grou
     const memberRequestId = toApiMutationWorkflowRequestId();
     const disconnect = createLeavingPresenceCommand(input, disconnectRequestId);
     const leave = createLeavingMembershipCommand(input, memberRequestId);
-    await disconnect.run();
-    return await leave.run();
+    const disconnected = await disconnect.run();
+    try {
+        return await leave.run();
+    }
+    catch (error) {
+        if (disconnected) {
+            input.onDisconnectedOnly?.(disconnected);
+        }
+        throw error;
+    }
 }
 
 /**

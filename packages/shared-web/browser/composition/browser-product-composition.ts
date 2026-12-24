@@ -166,6 +166,11 @@ export function createBrowserRoomsComposition(
         resolveDefaultRoomRef: input.state.resolveDefaultRoomRef,
         runAuthAwareOperation: input.session.runAuthAwareOperation,
         runRoomLeave: input.session.runRoomLeave,
+        endWithdrawnPresence: (presenceGenerationId, answer) =>
+            publishRoomLoss(
+                input.state,
+                input.state.roomStateStore.endWithdrawnPresence(presenceGenerationId, answer)
+            ),
         acceptSnapshots: async (snapshotInput) => await input.state.stateStore.acceptSnapshots(snapshotInput)
     });
     return { rooms };
