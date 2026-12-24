@@ -5413,6 +5413,15 @@ The question and its options, word for word as put to the maintainer:
   - A guest's frames are held to the guest's room by the guest frame policy as well
     (`apps/api-v1/src/runtime/room-guest-frame-policy.ts`), which also holds the frames written to a guest. Both
     rules hold for a guest's signal.
+- Chosen by the session, on the maintainer's instruction to take the recommended option where the evidence is clear:
+  a current member is live in the room's presence, and membership alone does not pass. In local runs of three
+  browsers on one API process, with one member's network cut for 17 s, 18.5 s, 20 s and 45 s (5 runs each), the
+  connections were whole again no later with the rule than without it. A page whose socket returns before its room
+  presence has its signals refused until presence is back, and dials again: 18 of 212 signals, all in outages of 17 s
+  and 18.5 s. In an outage of 5 s the connections did not drop and no signal was sent; from about 20 s the browser
+  SDK ends the page's connection, and the next connect restores presence before a signal is sent.
+- Not answered here: a rule that asks for membership without live presence. The room read holds presence rows of live
+  sessions only, so the relay would need another source for the member a session belongs to.
 - Stated by the session, not said by the maintainer:
   - The member rule is `toAuthorizedRoomAudience`, the audience of a room message. The room authorizer itself is not
     called: it decides for application data.
