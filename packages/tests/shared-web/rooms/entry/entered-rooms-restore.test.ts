@@ -571,6 +571,32 @@ describe('the rooms a page returns to when its socket is replaced', { timeout: 2
             expect(server.isPresent('a')).toBe(true);
         });
 
+        it.each<{ name: string; expected: string | undefined; run: (page: RallarFacade) => Promise<void>; }>([
+            { name: 'leave', expected: undefined, run: async (page) => void await page.rooms.leave() },
+            { name: 'switch', expected: 'b', run: async (page) => void await page.rooms.join('b', { scope }) },
+            { name: 'join of the same room', expected: 'a', run: async (page) => void await page.rooms.join('a', { scope }) }
+        ])('does not hold a $name behind a read of the room it is in, nor tells of its late answer', { timeout: 5_000 }, async ({ expected, run }) => {
+            const page = await openPage(server);
+            await page.rooms.join('a', { scope });
+            await settle();
+            const statuses: string[] = [];
+            onTestFinished(page.rooms.onPresenceRestore((event) => void statuses.push(event.status)));
+            const answer = server.holdRefusal('a');
+            onTestFinished(answer.release);
+            await server.announceAccess('a');
+            await answer.asked;
+
+            await run(page);
+            const named = recordNamedRooms(page);
+            answer.release();
+            await settle();
+
+            expect(statuses).toEqual([]);
+            expect(new Set(named)).toEqual(new Set([expected]));
+            expect(page.rooms.current()?.group.groupId).toBe(expected);
+            expect(server.presentRooms()).toEqual(expected ? [expected] : []);
+        });
+
         it('keeps naming the room while the server fails to answer, and tells no return', async () => {
             const page = await openPage(server);
             await page.rooms.join('a', { scope });

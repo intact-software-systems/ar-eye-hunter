@@ -124,7 +124,7 @@ export class EnteredRoomRecovery {
     }
 
     /**
-     * Runs a change that enters or leaves the named groups. It waits only for the restores of those rooms and of the
+     * Runs a change that enters or leaves the named groups. It waits only for the returns to those rooms and to the
      * ones a change may leave unnamed, so a room that is slow to answer delays no other room's change.
      */
     async changeRoom<T>(groupIds: readonly string[], operation: () => Promise<T>): Promise<T> {
@@ -153,7 +153,7 @@ export class EnteredRoomRecovery {
         const fence = captureRoomSession(this.input.requireSession, undefined);
         const owner = toAuthSessionKey(fence.session);
         const changed = [...this.restores].flatMap(([room, restore]) => groupIds.has(room.groupId) ? [restore] : []);
-        const pending = changed.flatMap((restore) => restore.readPending(owner) ?? []);
+        const pending = changed.flatMap((restore) => restore.readPendingReturn(owner) ?? []);
         if (pending.length > 0) {
             await Promise.all(pending);
             fence.assertCurrent();

@@ -135,9 +135,9 @@ export class EnteredRoomRestore {
         this.unconfirmed = undefined;
     }
 
-    /** The attempt this session has in flight, if any; it settles without rejecting. */
-    readPending(owner: string): Promise<void> | undefined {
-        return this.pending?.owner === owner ? this.pending.settled : undefined;
+    /** The return this session has in flight, if any; it settles without rejecting. A check writes no presence. */
+    readPendingReturn(owner: string): Promise<void> | undefined {
+        return this.pending?.purpose === 'return' && this.pending.owner === owner ? this.pending.settled : undefined;
     }
 
     /** Resolves a write whose reply was lost, so a departure names the presence generation the server holds. */
@@ -199,10 +199,17 @@ export class EnteredRoomRestore {
         return !isSessionRejection(error) && this.retries.getConsecutiveFailures() <= UNUSABLE_CHECK_RETRIES;
     }
 
-    /** Leaves the page's presence and its snapshot as they are: the page may be absent here because it asked to be. */
+    /**
+     * Leaves the page's presence and its snapshot as they are: the page may be absent here because it asked to be. A
+     * room that is gone while a change of it runs may be gone because of that change, so the check runs again after it.
+     */
     private async check(): Promise<'kept' | 'ended'> {
         const restore = await this.beginRead();
         const read = await readRestoreSnapshot(restore, () => this.assertCurrent(restore));
+        if (!read && !this.input.socket().ready) {
+            this.ask('check');
+            return 'kept';
+        }
         return read ? 'kept' : 'ended';
     }
 

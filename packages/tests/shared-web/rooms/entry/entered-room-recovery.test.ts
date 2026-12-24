@@ -793,7 +793,12 @@ it('spaces out the attempts for a room that keeps failing while the page keeps o
     expect(calls.filter((call) => call.startsWith('PUT'))).toHaveLength(2);
 });
 
+async function flushReads(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+}
+
 async function settleReads(test: ReturnType<typeof fixture>): Promise<void> {
+    await flushReads();
     await test.owner.changeRoom([], async () => {});
 }
 
@@ -880,4 +885,29 @@ it('still returns to a room whose failed return met a notice on the way', async 
     await settleReads(test);
     await passSeconds(test, 1);
     expect(test.restores.map((event) => event.status)).toEqual(['retrying', 'restored']);
+});
+
+it.each([
+    { name: 'leaves the room', change: (test: ReturnType<typeof fixture>) => test.select(undefined), entered: [], late: [], reads: 1 },
+    { name: 'enters the room again', change: (test: ReturnType<typeof fixture>) => test.select({ ...room }), entered: [room], late: [], reads: 1 },
+    { name: 'leaves the room as it is', change: () => {}, entered: [], late: ['ended'], reads: 2 }
+])('waits to tell of a refused check until a change ends that $name', async ({ change, entered, late, reads }) => {
+    const test = fixture();
+    const read = Promise.withResolvers<Response>();
+    const answers = [new Response('gone', { status: 403 }), read.promise];
+    const calls = serveRooms(() => answers.pop());
+    test.owner.onSocket('open');
+    test.owner.observeAccessNotice(room);
+    await vi.waitFor(() => expect(calls).toEqual(['GET selected']));
+    await test.owner.changeRoom([], async () => {
+        read.resolve(new Response('gone', { status: 403 }));
+        await flushReads();
+        expect(test.restores).toEqual([]);
+        expect(test.entered).toEqual([room]);
+        change(test);
+    });
+    await flushReads();
+    expect(test.restores.map((event) => event.status)).toEqual(late);
+    expect(test.entered).toEqual(entered);
+    expect(calls).toHaveLength(reads);
 });
