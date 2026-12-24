@@ -16,6 +16,11 @@ import { createGameRoomStateFixture } from './rallar-game-room-state-fixture.ts'
 const ROOM_REF: GroupRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };
 const TOPIC_ID = 'game.topic';
 const SERVER_START_EPOCH_MS = 1_800_000_000_000;
+/**
+ * The member whose reported capability scores higher. An election that counts no report picks the first by name,
+ * `peer-a`, so only one that counts the reports elects this member.
+ */
+const BETTER_HOST_ID = 'peer-b';
 /** Between two pages' reports, well inside the 15 s a capability report counts. */
 const REPORTS_APART_MS = 300;
 
@@ -66,9 +71,9 @@ describe('two members whose devices are 20 s apart after their director left', (
         ];
         await reportInTurn(pages);
 
-        expect(await electEach(pages)).toEqual({ 'peer-a': 'peer-a', 'peer-b': 'peer-a' });
+        expect(await electEach(pages)).toEqual({ 'peer-a': 'peer-b', 'peer-b': 'peer-b' });
         const answers = await Promise.all(pages.map((page) => onDevice(page, () => page.match.appointIfElected())));
-        expect(answers.map(({ status }) => status)).toEqual(['appointed', 'not-elected']);
+        expect(answers.map(({ status }) => status)).toEqual(['not-elected', 'appointed']);
     });
 
     it('send reports the server dates, and count one no longer than its 15 s', async () => {
@@ -99,7 +104,7 @@ describe('a member page 20 s ahead that holds no server time', () => {
         // It could not place the sender of a report it heard before, so it hears the next one.
         joining.readsServer = true;
         await reportInTurn([present, joining]);
-        expect(await electEach([present, joining])).toEqual({ 'peer-a': 'peer-a', 'peer-b': 'peer-a' });
+        expect(await electEach([present, joining])).toEqual({ 'peer-a': 'peer-b', 'peer-b': 'peer-b' });
     });
 
     it('elects no one through an outage, and the same host as the others after it', async () => {
@@ -110,7 +115,7 @@ describe('a member page 20 s ahead that holds no server time', () => {
         cutOff.readsServer = false;
         expect((await onDevice(cutOff, () => cutOff.match.election())).host).toBeUndefined();
         cutOff.readsServer = true;
-        expect(await electEach([steady, cutOff])).toEqual({ 'peer-a': 'peer-a', 'peer-b': 'peer-a' });
+        expect(await electEach([steady, cutOff])).toEqual({ 'peer-a': 'peer-b', 'peer-b': 'peer-b' });
     });
 });
 
@@ -196,7 +201,8 @@ async function openPage(input: MemberPageInput, readsServer = true): Promise<Mem
             protocol: 'test.game.v1',
             topicId: TOPIC_ID,
             roomRef: ROOM_REF,
-            nowEpochMs: () => clock.nowEpochMs()
+            nowEpochMs: () => clock.nowEpochMs(),
+            readCapability: () => ({ scoreBias: input.sessionId === BETTER_HOST_ID ? 100 : 0 })
         })
     });
     room.pages.set(input.sessionId, page);

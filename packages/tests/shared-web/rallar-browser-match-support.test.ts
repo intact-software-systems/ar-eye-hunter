@@ -166,6 +166,7 @@ describe('Rallar browser match support', () => {
                 principalId: 'principal-a',
                 sessionId: 'session-a'
             },
+            finishedAtEpochMs: 2_000,
             summary: { reason: 'complete' },
             standings: [
                 { participantId: 'principal-b', rank: 1 },
