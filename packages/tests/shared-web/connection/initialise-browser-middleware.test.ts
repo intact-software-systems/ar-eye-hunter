@@ -724,6 +724,7 @@ describe('the link estimates a connect measures in front of its congestion episo
         const ws = toBrowserWebSocketQueueBoxInput(input, {
             qboxEngine,
             socket: new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort()),
+            ownWsConnectionGeneration: { readKnown: () => undefined },
             serverPeerId: 'server'
         });
         const middleware = toBrowserMiddleware(input, createDefaultApiMiddlewareTestDouble().middleware);
