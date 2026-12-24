@@ -1,4 +1,5 @@
 import { createSocket, type Socket } from 'node:dgram';
+import { networkInterfaces } from 'node:os';
 import { setImmediate as waitForNextTurn } from 'node:timers/promises';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -42,6 +43,12 @@ const UNIMPAIRED: NetworkImpairment = {
     seed: 20_261_224
 };
 const LOOPBACK_ADDRESS = '127.0.0.1';
+const ALICE = { realHost: LOOPBACK_ADDRESS, endpointName: 'alice' };
+const BOB = { realHost: LOOPBACK_ADDRESS, endpointName: 'bob' };
+/** An IPv4 address of this machine other than the loopback address, when it has one. */
+const INTERFACE_ADDRESS = Object.values(networkInterfaces())
+    .flatMap((addresses) => addresses ?? [])
+    .find((address) => address.family === 'IPv4' && !address.internal)?.address;
 /** Few enough that a receiving socket's buffer holds them all while the sender keeps the turn. */
 const PACKETS_PER_TURN = 20;
 
@@ -57,18 +64,26 @@ function toRight<Left, Right>(either: Either<Left, Right>): Right {
     );
 }
 
-async function bindLoopbackSocket(port: number): Promise<Socket> {
+async function bindSocket(port: number, address: string): Promise<Socket> {
     const socket = createSocket('udp4');
     openSockets.push(socket);
     await new Promise<void>((resolve, reject) => {
         socket.once('error', reject);
-        socket.bind(port, LOOPBACK_ADDRESS, resolve);
+        socket.bind(port, address, resolve);
     });
     return socket;
 }
 
-async function openPeer(): Promise<Peer> {
-    const socket = await bindLoopbackSocket(0);
+function bindLoopbackSocket(port: number): Promise<Socket> {
+    return bindSocket(port, LOOPBACK_ADDRESS);
+}
+
+function openPeer(): Promise<Peer> {
+    return openPeerAt(LOOPBACK_ADDRESS);
+}
+
+async function openPeerAt(address: string): Promise<Peer> {
+    const socket = await bindSocket(0, address);
     const received: ReceivedPacket[] = [];
     socket.on('message', (packet, sender) => received.push({ text: packet.toString('utf8'), fromPort: sender.port }));
     return { socket, port: socket.address().port, received };
@@ -85,8 +100,8 @@ async function openRelayedPair(impairment: NetworkImpairment): Promise<RelayedPa
         timers,
         alice,
         bob,
-        aliceStandInPort: toRight(await relay.openStandIn({ realPort: alice.port, endpointName: 'alice' })),
-        bobStandInPort: toRight(await relay.openStandIn({ realPort: bob.port, endpointName: 'bob' }))
+        aliceStandInPort: toRight(await relay.openStandIn({ ...ALICE, realPort: alice.port })),
+        bobStandInPort: toRight(await relay.openStandIn({ ...BOB, realPort: bob.port }))
     };
 }
 
@@ -302,7 +317,7 @@ describe('network impairment datagram relay', () => {
         const armedTimerCountWhileHolding = pair.timers.getArmedTimerCount();
 
         await pair.relay.close();
-        const afterClose = await pair.relay.openStandIn({ realPort: pair.alice.port, endpointName: 'alice' });
+        const afterClose = await pair.relay.openStandIn({ ...ALICE, realPort: pair.alice.port });
         await bindLoopbackSocket(pair.aliceStandInPort);
         await bindLoopbackSocket(pair.bobStandInPort);
 
@@ -317,11 +332,46 @@ describe('network impairment datagram relay', () => {
         const pair = await openRelayedPair(UNIMPAIRED);
         const carol = await openPeer();
 
-        const again = await pair.relay.openStandIn({ realPort: pair.alice.port, endpointName: 'alice' });
-        const sameName = await pair.relay.openStandIn({ realPort: carol.port, endpointName: 'bob' });
+        const again = await pair.relay.openStandIn({ ...ALICE, realPort: pair.alice.port });
+        const sameName = await pair.relay.openStandIn({ ...BOB, realPort: carol.port });
 
         expect(again.right).toBe(pair.aliceStandInPort);
         expect(sameName.left).toEqual({ kind: 'endpoint-name-in-use', endpointName: 'bob', realPort: pair.bob.port });
+    });
+
+    it.skipIf(INTERFACE_ADDRESS === undefined)(
+        'passes packets both ways to and from an endpoint bound to an interface address, which the loopback address does not reach',
+        async () => {
+            const interfaceAddress = INTERFACE_ADDRESS ?? '';
+            const relay = toRight(NetworkImpairmentDatagramRelay.createDefault(UNIMPAIRED));
+            openRelays.push(relay);
+            const alice = await openPeer();
+            const bob = await openPeerAt(interfaceAddress);
+            const aliceStandInPort = toRight(await relay.openStandIn({ ...ALICE, realPort: alice.port }));
+            const bobStandInPort = toRight(
+                await relay.openStandIn({ realHost: interfaceAddress, realPort: bob.port, endpointName: 'bob' })
+            );
+            answerEveryPacket(bob);
+
+            sendText(alice, bob.port, 'to the loopback address');
+            sendText(alice, bobStandInPort, 'to the stand-in');
+            await waitForReceivedCount(alice, 1);
+
+            expect(bob.received).toEqual([{ text: 'to the stand-in', fromPort: aliceStandInPort }]);
+            expect(alice.received).toEqual([{ text: 'to the stand-in', fromPort: bobStandInPort }]);
+            expect([...relay.getCounts().byLinkName.keys()]).toEqual(['alice>bob', 'bob>alice']);
+        }
+    );
+
+    it('refuses to stand in for an endpoint whose address is not an IPv4 address', async () => {
+        const pair = await openRelayedPair(UNIMPAIRED);
+        const carol = await openPeer();
+
+        const named = await pair.relay.openStandIn({ realHost: 'carol.local', realPort: carol.port, endpointName: 'carol' });
+        const sixth = await pair.relay.openStandIn({ realHost: '::1', realPort: carol.port, endpointName: 'carol' });
+
+        expect(named.left).toEqual({ kind: 'real-host-not-ipv4', realHost: 'carol.local' });
+        expect(sixth.left).toEqual({ kind: 'real-host-not-ipv4', realHost: '::1' });
     });
 
     it('refuses an impairment that cannot be applied, at creation and afterwards, naming every issue', async () => {

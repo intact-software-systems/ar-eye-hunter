@@ -4,7 +4,10 @@ Playwright configs are app-owned. Run suites through the app config so the
 right tests, dev server, ports, and browser options are selected. The ALM
 durable-send harness serves no app, so its config sits beside its suite. It
 measures two plans, the ledger's minimal send and a receipted command the server
-acknowledges; its CPU profile covers the minimal plan only.
+acknowledges; its CPU profile covers the minimal plan only. The network impairment relay proof,
+`tests/playwright/rallar-black-box/network-impairment-relays`, loads no app either: it sits in the
+Rallar Black Box suite because `npm run test:rallar` selects every spec under that folder, so the
+Release Gate runs it on a hosted runner.
 
 | App                                                           | Tests                                                    | Config                                                  | Command                                                                   | Ports                                                      |
 | ------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------- |

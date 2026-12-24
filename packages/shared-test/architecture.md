@@ -27,6 +27,15 @@ server facade.
   `NetworkImpairmentStreamRelay` stands in front of a TCP server and stops reading a sender whose
   bytes it holds. `NetworkImpairmentRelayLinks` names each direction and derives its seed;
   `NetworkImpairmentHeldUnits` holds each unit until its time. These are Node-only modules.
+  `network-impairment/relayed-peer-connections/` puts a Playwright page's WebRTC traffic through the
+  datagram relay without changing the page's code: `initRelayedPeerConnections` exposes a binding and
+  installs `installRelayedPeerConnections`, the one function here that runs in the page, which
+  exchanges every remote candidate for its stand-in before the browser sees it.
+  `RelayedPeerEndpoints` names each gathered UDP port `<page label>/pc<n>/c<m>` and opens its
+  stand-in, and `relayed-ice-candidates.ts` rewrites candidate and SDP text. A candidate that is
+  not a UDP host candidate is removed, so a relayed page connects only to another page of the same
+  test. `tests/playwright/rallar-black-box/network-impairment-relays/` proves both relays against a
+  real Chromium.
 - `create-test-group.ts` is the single construction point for `Group` in tests.
   Its defaults are annotated `Group`, so a new required field on the aggregate
   fails to compile here instead of failing at runtime in every test that omits

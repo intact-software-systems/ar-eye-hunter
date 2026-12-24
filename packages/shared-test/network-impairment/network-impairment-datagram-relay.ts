@@ -1,4 +1,5 @@
-import { createSocket, type Socket } from 'node:dgram';
+import { createSocket, type RemoteInfo, type Socket } from 'node:dgram';
+import { isIPv4 } from 'node:net';
 
 import { Either } from '@shared/resilience/Either.ts';
 import { createDefaultElapsedTimers, type Timers } from '@shared/resilience/timers.ts';
@@ -15,14 +16,21 @@ export namespace NetworkImpairmentDatagramRelay {
         readonly timers: Timers;
     }
 
-    /** A real UDP port on the loopback address, and the name its links are known by in every run. */
+    /**
+     * A real UDP socket of this machine and the name its links are known by in every run. The relay knows an
+     * endpoint by its port alone, whatever address its packets come from: a socket bound to every address sends
+     * from the loopback address, and one bound to an interface's address sends from that one.
+     */
     export interface Endpoint {
+        /** The IPv4 address the endpoint's packets are passed on to. */
+        readonly realHost: string;
         readonly realPort: number;
         readonly endpointName: string;
     }
 
     export type StandInFailure =
         | Readonly<{ kind: 'relay-closed'; }>
+        | Readonly<{ kind: 'real-host-not-ipv4'; realHost: string; }>
         | Readonly<{ kind: 'endpoint-name-in-use'; endpointName: string; realPort: number; }>
         | Readonly<{ kind: 'bind-failed'; cause: Error; }>;
 }
@@ -43,9 +51,9 @@ interface HeldPacket {
 const LOOPBACK_ADDRESS = '127.0.0.1';
 
 /**
- * A user-space UDP relay on the loopback address that applies one impairment to every direction between the
- * endpoints it stands in for. Each real port has a stand-in port; a peer that is told the stand-in instead of the
- * real port sends through the relay. A packet that reaches the stand-in of X from port P is passed on to X from the
+ * A user-space UDP relay that applies one impairment to every direction between the endpoints it stands in for.
+ * Each real port has a stand-in port on the loopback address; a peer that is told the stand-in instead of the
+ * real address and port sends through the relay. A packet that reaches the stand-in of X from port P is passed on to X from the
  * stand-in of P, so the answer of X returns through the relay to P and seems to come from X's stand-in.
  *
  * Each direction is one datagram link, named `<source endpoint name>><destination endpoint name>`. The link decides
@@ -83,15 +91,19 @@ export class NetworkImpairmentDatagramRelay {
     }
 
     /**
-     * The stand-in port of a real port, bound on first request. Name an endpoint here before its first packet
-     * reaches the relay: a port first seen as a packet's source is named `first-seen-<n>` in the order such ports
-     * appear, and keeps that name, so its links repeat across runs only when that order does.
+     * The stand-in port of a real port, bound on first request; a port the relay already stands in for keeps the
+     * name and address it was first given. Name an endpoint here before its first packet reaches the relay: a port
+     * first seen as a packet's source is named `first-seen-<n>` in the order such ports appear, and keeps that
+     * name, so its links repeat across runs only when that order does.
      */
     async openStandIn(
         endpoint: NetworkImpairmentDatagramRelay.Endpoint
     ): Promise<Either<NetworkImpairmentDatagramRelay.StandInFailure, number>> {
         if (this.#closed) {
             return Either.ofLeft({ kind: 'relay-closed' });
+        }
+        if (!isIPv4(endpoint.realHost)) {
+            return Either.ofLeft({ kind: 'real-host-not-ipv4', realHost: endpoint.realHost });
         }
         const held = this.#standInByRealPort.get(endpoint.realPort);
         if (held !== undefined) {
@@ -100,7 +112,11 @@ export class NetworkImpairmentDatagramRelay {
         const named = [...this.#standInByRealPort.values()]
             .find((standIn) => standIn.endpoint.endpointName === endpoint.endpointName);
         if (named !== undefined) {
-            return Either.ofLeft({ kind: 'endpoint-name-in-use', ...named.endpoint });
+            return Either.ofLeft({
+                kind: 'endpoint-name-in-use',
+                endpointName: named.endpoint.endpointName,
+                realPort: named.endpoint.realPort
+            });
         }
         return this.#bindStandIn(endpoint).port;
     }
@@ -141,17 +157,17 @@ export class NetworkImpairmentDatagramRelay {
         });
         const standIn: StandIn = { endpoint, socket, port };
         this.#standInByRealPort.set(endpoint.realPort, standIn);
-        socket.on('message', (packet, sender) => this.#relayPacket(packet, sender.port, standIn));
+        socket.on('message', (packet, sender) => this.#relayPacket(packet, sender, standIn));
         socket.bind(0, LOOPBACK_ADDRESS);
         return standIn;
     }
 
-    #relayPacket(packet: Buffer, sourcePort: number, destination: StandIn): void {
+    #relayPacket(packet: Buffer, sender: RemoteInfo, destination: StandIn): void {
         const arrivalMs = this.#timers.nowMs();
         if (this.#closed) {
             return;
         }
-        const source = this.#standInByRealPort.get(sourcePort) ?? this.#bindFirstSeenStandIn(sourcePort);
+        const source = this.#standInByRealPort.get(sender.port) ?? this.#bindFirstSeenStandIn(sender);
         const decision = this.#links
             .getLink(`${source.endpoint.endpointName}>${destination.endpoint.endpointName}`)
             .scheduleUnit({ sizeBytes: packet.length, arrivalMs });
@@ -160,14 +176,19 @@ export class NetworkImpairmentDatagramRelay {
         }
     }
 
-    #bindFirstSeenStandIn(realPort: number): StandIn {
+    #bindFirstSeenStandIn(sender: RemoteInfo): StandIn {
         this.#firstSeenEndpointCount += 1;
-        return this.#bindStandIn({ realPort, endpointName: `first-seen-${this.#firstSeenEndpointCount}` });
+        return this.#bindStandIn({
+            realHost: sender.address,
+            realPort: sender.port,
+            endpointName: `first-seen-${this.#firstSeenEndpointCount}`
+        });
     }
 
     /** From the source's stand-in, so the destination answers to it. A send before the bind waits for the bind. */
     #sendPacket(held: HeldPacket): void {
-        held.source.socket.send(held.packet, held.destination.endpoint.realPort, LOOPBACK_ADDRESS);
+        const { realPort, realHost } = held.destination.endpoint;
+        held.source.socket.send(held.packet, realPort, realHost);
     }
 }
 
