@@ -9822,7 +9822,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1144
 
 - Date: 2026-12-22
-- Status: In force
+- Status: In force; amended by D1225
 - Other entries: for fault 1 on a `live` point, adds a reconnect bound and a void rule to the ruling of 2026-11-27
   named M2 in the campaign document, which stands for the loss fault; applies the condition of the readiness plan's decision 13 (the rung's go-ahead is asked again
   "when the workload family runs hosted and the hosted fault step exists") without changing it; settles which of
@@ -10089,6 +10089,9 @@ Record, the question as it was put and the answer, word for word:
   With the first half alone, and with both, one more update reached nobody because it never left the publisher. The fix has two halves: a page
   keeps the record of the layout it replaced when a newer layout than the named one arrives, and it forwards over every
   replaced layout still inside the first half of its overlap.
+- Counted again in the 2026-12-24 runs of #1289, all with a deliberate fault: two layouts within a second came 67 times in
+  the runs with reports; 18 of them cost updates, 321 in all, the longest 17 updates over 8 s at one player. Without a
+  lying page in the room it was 40 times and 82 updates. In the `main` runs beside them it came once, and cost 35.
 - Where the fix is kept: branch `claude/rtc-replaced-layout-overlap`, commits 809bb7d1f and 23d5beb23 with their
   tests, on `main` of 2026-12-23 (c5968f0bb). It must be redone on a newer `main`.
 - Code and tests: none changed. The [limits page](../../rallar-alm-limits.md#delivery-and-repeats) states it.
@@ -10140,6 +10143,143 @@ Record, the question as it was put and the answer, word for word:
 - Code and tests: `tests/playwright/rallar-black-box/announce-alm-lane-runner-speed.ts`;
   `packages/tests/rallar-black-box/announce-alm-lane-runner-speed.test.ts`.
 - Source: the coordinating session, 2026-12-23, on job logs of the ALM Conformance Observation workflow; #1233.
+
+### D1225
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: amends D1144. Its fault 1 stops one API server cleanly and asks that every admitted frame arrives; a
+  server that stops cleanly now leaves its players in the room for 20 s, where it removed them at once. D1227 settles
+  how the reports are stored. D1230 states what is left when a layout changes twice within a second.
+- Question: "In larger rooms, players pass updates on to each other. If such a connection dies, the server often learns
+  of it late, and the players behind it miss updates. In a trial, a player reports a dead neighbour at once. The server
+  then only stops using the reported player to pass updates on; they stay in the room. Tested with 15 players and 3
+  servers, 3 runs each (seconds until the last missed update): One connection breaks, both players fine: today 29–60 s,
+  trial 1.4–1.9 s. A server stops cleanly: today 2.5–5.1 s, trial 1.8–2.2 s. A server crashes: today 33 s; only an
+  earlier trial form was run, 2.2–2.4 s. Reports use the existing AppInbox path, so there is no new kind of database
+  write. Not tested: other room sizes and the hosted machines. Should this be built for 1.0?"
+- Options: as shown, in the order shown.
+  1. "Build it for 1.0 (Recommended)": "Own pull request. The trial is about 80 lines, but the real design still has to
+     settle how reports are numbered, how long one counts, whether one is enough, and what happens when no other player
+     has room. The crash is measured in the final form, and you get the merge question. A cleanly stopping server would
+     also no longer remove its players at once, which changes decision D1144."
+  2. "State it as a limit": "Nothing is built for 1.0. The limits page says that after a broken connection or a crashed
+     server, some players can miss updates for up to about a minute. The trial and its figures are kept for later."
+- Decision: the maintainer, 2026-12-23: "Build it for 1.0 (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- What the question did not say, found afterwards:
+  - The first row's connection was closed on both pages at once, so both heard of it. A connection that goes silent is
+    noticed later: the page notices it after up to about 19 s, and the last missed update was sent 13 to 20 s after the
+    cut.
+  - The row of the clean stop held only for a player who goes to another page. A player whose browser is closed says
+    nothing: if a player who passed updates on closes the browser at the moment of the stop, the last missed update came
+    after 12 to 21 s, where `main` took 1 to 2.5 s.
+  - The question gave no time for how long a player who does not come back stays in the lists of a room: 20 s after a
+    clean stop, up to about 126 s after a crash. On `main` it is about a second after a clean stop.
+  - "No new kind of database write" was true of the trial and not of the design. D1227 asked that.
+- Which rooms follow a report: only those whose layout is a tree, by default 5 to 15 players. Decided on 2026-12-24 by the
+  coordinating session under delegation, from browser runs with and without reports: in a star of 6 and in meshes of 15
+  and 30 as many updates were missed with reports as without, and the reports cost one to six more layouts. A report is
+  accepted and kept there, and the next tree of the room follows it. What a mesh gives up by it is a
+  [stated limit](../../rallar-alm-limits.md): it can fall apart when several players vanish at once, or when one
+  connection dies on which two parts depend. It is calculated, not run with real pages:
+  when three players vanish at once, a healthy player is cut off in 11 % of the rooms of 16, and in 31 % when a third
+  does. `main` has the same today. A full room of AR Eye Hunter is a mesh of 16.
+- The mesh limit, first asked for one dying connection only, 2026-12-24, 19:59 UTC, with these figures: none of 300
+  fresh rooms, 75 of 1,200 after joins and leaves, 0.2 % of the connections, 0 of 45 repaired. Question: "Should #1289
+  keep the simple rule and state the rare case as a limit?" Options: 1 "State it as a limit (my recommendation). #1289
+  stays on schedule, and the repair goes on the list for later. The case is rare and exists today as well." 2 "Repair
+  it now. The server would then also use a report in a mesh if the room would otherwise split. That's about 15 lines,
+  but a new rule with its own tests: about 2 hours more, and #1268 and the runs on the real servers would move back
+  too." The maintainer: "Approved", taken as option 1. The figures for several players at once came after that
+  answer. They were put to the maintainer at 20:12 UTC, with how long it lasts, that `main` has the same fault, and that
+  no run with real pages took away three or more players: "Should I merge #1289 as it is and have the repair for large
+  rooms built next?" Options: 1 "Merge now, repair next (my recommendation). The limit is stated openly, and the repair
+  for large rooms comes as its own pull request, with tests on real pages. In the calculation, reports repaired all of
+  these rooms. #1268 and the runs on the real servers aren't held up." 2 "Repair it first, inside #1289. About 2 to 3
+  hours more, and everything after it moves back too." 3 "Merge and leave it as a limit. The repair only goes on the
+  list for later." The maintainer: "Merge now, repair next".
+- What was measured, 15 players in a tree, three runs each, seconds from the event until the last missed update was sent.
+  "Without" is the same build with its pages' reports held back.
+
+  | Event                                                | `main` or without reports      | With reports     |
+  | ---------------------------------------------------- | ------------------------------ | ---------------- |
+  | A connection closes at both ends, for 60 s           | without: 60, 60, 60            | 5.5, 5.5, 5.0    |
+  | A connection goes silent for 40 s                    | `main`: 40, 40, 40             | 17.9, 19.4, 17.9 |
+  | A connection goes silent for 180 s                   | without: 180, 180, 198 or more | 18.4, 17.9, 20.0 |
+  | A server is killed, a player behind it leaves        | without: 87, 125, 123          | 2.5, 2.4, 2.4    |
+  | Two neighbours lose power                            | without: 85, 130, 127          | 23.5, 21.5, 15.5 |
+  | A server stops cleanly, a relay goes to another page | `main`: 1.9, 2.5, 2.0          | 2.5, 2.0, 2.0    |
+  | A server stops cleanly, a relay's browser closes     | `main`: 2.5, 2.4, 1.0          | 12.9, 20.9, 12.0 |
+
+  In trees of 8 and 30 the reports helped in the same way. An ordinary leave is not slower. `main` was not run for a
+  crash. The figures are from the build before only trees followed reports; its trees are planned the same.
+- With `main` merged in, three runs an event, every figure stayed within a second of the slowest above but one: in one
+  clean stop the last missed update came after 12 s. A page that hears of a new layout before it arrives holds none for a
+  moment, and the reporter forgot its links then. They now keep their time through such a gap, for at most 5 s. After
+  the repair eight clean stops took 2.4 to 3.0 s, `main` 1.4 to 3.4 s in eight.
+- One of three servers stopped for 30 s in the full run of 15 pages: no loss in 7 of 8 runs and 2 of 8,400 deliveries
+  in one, against 17 to 54 in each of four without reports. The two are the subject of D1326.
+- The merge: asked on 2026-12-24 with these gains and costs, "May I merge #1289 into `main` once the final checks and the
+  gate are green?" Options: "Merge #1289 when green", "Ask me after the checks". The maintainer: "Approved".
+- Asked again on 2026-12-24, 21:58 UTC, with those runs with a stopped server and their cause: "May I still merge #1289
+  once everything else is green, and have this gap repaired separately?" Options: 1 "Merge #1289 when everything else is
+  green (my recommendation). It's still far better than today. The gap gets its own repair, which has to be finished
+  before the four runs with a stopped server on the real servers." 2 "Repair the gap first. #1289, #1268 and everything
+  after them wait. I don't have a reliable time for that yet." The maintainer: "1. merge it".
+- Code and tests: `packages/shared-server/rallar-system/topology/dead-link-report/` and `planning/dead-link/`; the page's
+  part in `packages/shared-web/browser/`; the recipes `api-v1-rtc-dead-link-report` and
+  `api-v1-cluster-subscriber-server-stop`. The [limits page](../../rallar-alm-limits.md) states what remains.
+- Source: the maintainer, 2026-12-23, by a question card of the coordinating session, relayed by it; #1289.
+
+### D1227
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: settles for D1225 where a report is stored.
+- Question: "May the report of dead connections store its own rows in the database? When you approved it this morning, my
+  card said there would be no new kind of database write. That was true of the trial, but not of the final design. Each
+  report now gets its own row, plus a receipt that prevents double counting. Both are written through AppInbox, so the
+  rule on database writes is kept. Why: the trial put reports into the existing delay measurement for the pair. The
+  second report overwrote the first, every cut gave two new layouts, and the pair's real measurements were then refused.
+  The design also limits dishonest players. In the trial form, one liar ended up alone in the room's layout at every
+  simulated size from 3 to 30. Now one user can stop at most three others from passing messages on, for 150 seconds per
+  report, and nobody is removed from the layout. Simulated, a third of the players vanish at once, rooms of 15 with
+  someone still cut off: 184 of 200 without reports, 0 of 200 with them. The recovery time after a crash is not measured
+  yet for this form."
+- Options: as shown, in the order shown.
+  1. "Yes, own rows (Recommended)": "Build it as designed, through AppInbox. Before the merge you get the measured
+     recovery times for rooms of 8, 15 and 30 and the added database load."
+  2. "Measure first": "Build only the part without storage now. The database part waits until a trial of this form shows
+     the recovery time and the load."
+  3. "Leave it out of 1.0": "Stop here and state it as a limit: after a crash that also takes the server down, the room
+     can wait about 126 seconds."
+- Decision: the maintainer, 2026-12-23: "Yes, own rows (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- How it was built, where the question left it open:
+  - One report is enough. Two were compared: in 200 simulated rooms of 15 with a third of the players gone, someone was
+    still cut off in 19 rooms, and in none when one is enough.
+  - When both ends report one link, both rows are stored and the plan follows one: about the player that more users
+    report, else the earlier. The second ends with the first. One dead link gives one layout.
+  - A player whom two users have reported is not reported again while plans follow both reports.
+  - The report ends after 150 s, or when either player's stay in the room ends. **The player gets the role back only with
+    a later change of the layout, so "for 150 seconds" can be longer.** Kept on purpose, as giving it back would cost
+    every room one more layout per report; it was so in five of six measured cases.
+  - Guests cannot report.
+- Rows and load: 7 rows for a report and 12 for the layout it causes; the second end's report costs 7 rows and two works
+  of 2 rows. This does not grow with the room. Sending the layout to the players does: 292 to 368 rows for 8 players, 418
+  for 15, as for any change of the layout on `main`. The report's row is deleted ten minutes after its end by the
+  existing expiry worker.
+- What 150 s without the role costs a healthy player: in a tree of 15 its own updates arrived 17, 35 and 46 ms later on
+  average (3 runs), in a tree of 8 between 4 ms sooner and 14 ms later.
+- A lying reporter in a real room: a page that reports everyone it is linked to got 6 reports accepted in 3 minutes. The
+  honest players missed 28, 0 and 0 updates in a tree of 15, 2, 0 and 0 in one of 8, and 77, 0, 28 and 51 in one of 30.
+- Compared and not built: a wait of 75 ms before the plan, which would spare a second layout within a second in some
+  rooms (simulated, 35 % of the rooms in which one player loses all links) and make every recovery about 0.1 s longer;
+  keeping a link's time over a page's own reconnect, which gained nothing with one failure alone.
+- Code and tests: as D1225; [Persistence and replay](../../../packages/shared-server/docs/persistence-and-replay.md)
+  holds the rows and their retention.
+- Source: the maintainer, 2026-12-23, by a question card of the coordinating session, relayed by it; #1289.
 
 ### D1221
 
@@ -13408,11 +13548,31 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answer of 2026-12-23 to the orchestrator's question, relayed by it word for word;
   [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2, ruling 6; #1314.
 
-### D1316
+### D1323
 
 - Date: 2026-12-24
 - Status: In force
-- Other entries: D1314, D1315 (the diagnostic read the estimator serves)
+- Other entries: amends D1316, which set 388 KiB
+- Question: "May the size limit for the Rallar browser code go up from 388 to 390 KiB?" Put with sizes measured on
+  joint trees, brotli: `main` 387.2 KiB; with #1289 388.4; plus #1268 389.2; plus #1252, #1350, #1347 and #1349 389.5;
+  the headless page 499.90 against 497, "I'd set that to 501".
+- Options:
+  - "Raise it to 390 KiB (my recommendation). One raise covers all six pull requests. About 0.5 KiB is left for the
+    repair for leaving your own arena, which isn't built yet."
+  - "Look for savings first. Nobody has looked for them yet, so I can't say how much could be saved or how long it
+    would take. #1289 and everything after it would wait."
+- Decision: "Raise it to 390 KiB".
+- Reason: not recorded beyond the option's text.
+- Code and tests: #1289 sets `browser/rallar.ts` to 390 in `packages/shared-web/bundle-budgets.json` and the headless
+  page to 501 in `packages/tests/rallar-black-box-headless/headless-bundle-budget.json`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-24 to the orchestrator's question, relayed by it word for word; #1289.
+
+### D1316
+
+- Date: 2026-12-24
+- Status: In force; amended by D1323
+- Other entries: D1314, D1315 (the diagnostic read the estimator serves); amended by D1323
 - Question: "Which do you want for the bundle budget: raise to 388 KiB, or lazy loading?" Put with these
   figures, measured by the slice's session on Node 26 with `check:browser-bundles`: `browser/rallar.ts` is
   383.2 KiB brotli on `main` (56b9520) and 385.7 KiB on #1315 merged with it, against a budget of under

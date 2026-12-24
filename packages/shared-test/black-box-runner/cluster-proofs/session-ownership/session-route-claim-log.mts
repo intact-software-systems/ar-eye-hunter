@@ -11,7 +11,7 @@ interface LoggedClaim {
 /**
  * Every claim the API processes publish, heard on their own channel. A process repeats a session's claim, at most
  * 16 s apart, for as long as it awaits another process, so the claims' end shows from outside that the session's route
- * is no longer uncertain. No delivery reads that route yet, so a signal that arrives shows nothing about it.
+ * is no longer uncertain. A signal is written while it still is, so one that arrives shows nothing about it.
  */
 export class SessionRouteClaimLog {
     readonly #sql: ReturnType<typeof postgres>;

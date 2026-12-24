@@ -197,11 +197,13 @@ export class SimulatedNativeRtcDataChannel extends EventTarget implements RTCDat
         await this.onopen?.call(this, new Event('open'));
     }
 
+    /** As in a browser, the close event comes after `close()` has returned. */
     async close(): Promise<void> {
         if (this.readyState === 'closed') {
             return;
         }
         this.readyState = 'closed';
+        await Promise.resolve();
         await this.onclose?.call(this, new Event('close'));
     }
 
