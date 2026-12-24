@@ -1,7 +1,10 @@
 import path from 'node:path';
 import { defineConfig } from 'vitest/config';
+import { assertDeclaredNodeVersion } from './packages/tests/assert-declared-node-version';
 
 process.chdir(__dirname);
+
+assertDeclaredNodeVersion();
 
 const SUITE_TESTS = [
     'packages/tests/**/*.test.ts',

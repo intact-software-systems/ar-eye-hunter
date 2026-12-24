@@ -1,17 +1,17 @@
 import { readGroupRetentionState } from '@shared/api/group-retention.ts';
-import { toCanonicalGroupRef } from '@shared/api/group-types.ts';
+import { toCanonicalGroupRef, type Group } from '@shared/api/group-types.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { startDrainableRepeating } from '@shared/resilience/timing/start-drainable-repeating.ts';
 
 import type { GroupStateRepository } from '../persistence/group-state-repository.ts';
 import type { GroupRetentionService } from './group-retention-service.ts';
+import { isArchivedGroupRetirementDue } from './is-archived-group-retirement-due.ts';
 
 export interface StartGroupRetentionReconciliationInput {
     readonly repository: Pick<GroupStateRepository, 'listGroupsPage'>;
     readonly enqueue: (command: GroupRetentionService.Command) => Promise<void>;
     readonly timers: Timers;
     readonly now: () => number;
-    readonly newObservationId: () => string;
     readonly onFailure: (error: Error) => void;
     readonly intervalMs: number;
     readonly pageSize: number;
@@ -49,18 +49,26 @@ async function reconcileGroupRetention(
     if (stopping.aborted) {
         return;
     }
-    const requestId = input.newObservationId();
-    const observedAtEpochMs = input.now();
+    const nowEpochMs = input.now();
+    // Every process names the same command for a room and interval, so the inbox keeps one of them.
+    const observedAtEpochMs = nowEpochMs - nowEpochMs % input.intervalMs;
+    const requestId = `retention-scan-${observedAtEpochMs}`;
     for (const group of page.groups) {
         if (stopping.aborted) {
             return;
         }
-        if (
-            (group.status === 'active' || group.status === 'archived') &&
-            readGroupRetentionState(group.metadata) !== null
-        ) {
+        if (mayGroupRetentionBeDue(group, nowEpochMs)) {
             await input.enqueue({ groupRef: toCanonicalGroupRef(group), requestId, observedAtEpochMs });
         }
     }
     cursor.afterKey = page.nextKey;
+}
+
+/** An active room's row does not say whether someone is present, so only its command can tell. */
+function mayGroupRetentionBeDue(group: Group, nowEpochMs: number): boolean {
+    if (readGroupRetentionState(group.metadata) === null) {
+        return false;
+    }
+    return group.status === 'active' ||
+        (group.status === 'archived' && isArchivedGroupRetirementDue(group, nowEpochMs));
 }

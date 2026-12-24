@@ -557,11 +557,12 @@ records what the runner was doing while the cell ran:
   `dropped` is how many more the lane's 200-per-page cap discarded; `first` is the earliest 20 records
   across the agent pages, each `{ agentId, role, atMs, kind, message, stack? }` with `atMs` relative
   to the cell's first control event when the snapshot decoded, else the earlier page's own creation.
-- `ledger` — the session ledgers' fullest reading (D180), from the `rallar.alm` block of each `stats`
-  command's result: every ALM recipe ends with one, so each page reads its ledger once per cell. The
+- `ledger` — the session ledgers' fullest reading (D180), from the `rallar.alm` block of each `stats` event: of a
+  `stats` command, with which every ALM recipe ends, and of the control client's periodic stats while a recipe runs
+  on a connected page. The
   decoded snapshot keeps each reading as `ledgerReadings`, `{ atEpochMs, agentId, usage, own, inbound,
-  overloaded, orderingTracks }` per agent; the control client's periodic stats read no page, carry no
-  `alm`, and are skipped, as is a reading whose block does not decode (one without its pools, its
+  overloaded, orderingTracks }` per agent; a stats without the block is skipped, as is a reading whose block does not
+  decode (one without its pools, its
   `orderingTracks` or its `publication` stage report included; the ledger keeps no publication
   field). `{ outcome: 'measured', readingCount, maxAdmissions, maxBytes,
   maxOldestAgeMs, maxTracks, maxInboundAdmissions, maxInboundBytes, maxOrderingTracks,
@@ -572,7 +573,7 @@ records what the runner was doing while the cell ran:
   ledger: an artifact from before the block existed, or a cell whose recipes stopped before their
   `stats` step. No threshold reads it, so it fails no cell.
 - `congestion` — the congestion decisions the cell's pages counted (D186), from the `rallar.congestion` block of
-  each `stats` command's result; the decoded snapshot keeps each reading as `congestionReadings`,
+  the same `stats` events; the decoded snapshot keeps each reading as `congestionReadings`,
   `{ atEpochMs, agentId, counters }`. A page's counters only grow until its next `close`, so each page contributes its
   largest reading of each count and the cell sums its pages: `{ outcome: 'measured', readingCount, dropped, deferred,
   handedOver }`. The sum is a lower bound for a page that reconnects inside the cell: the counts of its earlier

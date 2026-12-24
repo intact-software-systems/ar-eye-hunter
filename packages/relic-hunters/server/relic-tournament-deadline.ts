@@ -3,6 +3,7 @@ import { computeAppOutboxSignal } from '@shared-server/rallar-system/app-outbox/
 import { computeSha256CanonicalJson } from '@shared-server/rallar-system/protocol/compute-sha256-canonical-json.ts';
 import { toAppQueueKey } from '@shared/queuebox/AppQueueIdentity.ts';
 import type { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
+import { computeRelicRoundClose } from '../src/compute-relic-round-close.ts';
 import type { RelicGameState } from '../src/model.ts';
 import { RELIC_TOURNAMENT_REVIEW_MS } from '../src/tournament-expedition.ts';
 import type { RelicGameInboxService } from './relic-game-inbox-service.ts';
@@ -24,7 +25,7 @@ export function computeRelicTournamentDeadline(
         return [];
     }
     const dueAtEpochMs = next.phase === 'planning'
-        ? next.roundStartedAtEpochMs! + next.roundTimeLimitMs
+        ? computeRelicRoundClose(next)!
         : next.updatedAtEpochMs + RELIC_TOURNAMENT_REVIEW_MS;
     const clock = { phase: next.phase, round: next.round, dueAtEpochMs };
     const requestId = computeSha256CanonicalJson({ binding: read.tournament.binding, clock });

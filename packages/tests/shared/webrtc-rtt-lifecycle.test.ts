@@ -116,6 +116,20 @@ describe('RTC single-reporter heartbeat lifecycle', () => {
         expect(responder.wire.sent.map((message) => JSON.parse(message).pingType)).toEqual(['pong']);
     });
 
+    it('measures a peer whose channel fell back to connecting when its reporting began', async () => {
+        const reporter = createStreamingEndpoint('session-a', 'session-b');
+        const responder = createStreamingEndpoint('session-b', 'session-a');
+        openStreamingPair(reporter, responder);
+        reporter.streamer.setRttReportingPeerIds([]);
+        reporter.wire.readyState = 'connecting';
+        reporter.streamer.setRttReportingPeerIds(['session-b']);
+        reporter.wire.readyState = 'open';
+
+        await vi.advanceTimersByTimeAsync(5_020);
+
+        expect(reporter.measurements.map((measurement) => measurement.rttMs)).toEqual([20]);
+    });
+
     it('cleans up removed peers and resumes one monotonic stream after reconnect', async () => {
         const reporter = createStreamingEndpoint('session-a', 'session-b');
         const responder = createStreamingEndpoint('session-b', 'session-a');

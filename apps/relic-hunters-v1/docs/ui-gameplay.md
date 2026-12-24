@@ -124,7 +124,7 @@ immediately, so clue trails and room objectives can update after the first find.
   drift indefinitely.
 - Stale or disconnected joined players still remain in the active expedition
   after start. The player-facing policy is now timer-based: reset rebuilds the
-  roster, while continuing keeps those hunters; after the round timer expires,
+  roster, while continuing keeps those hunters; shortly after the round timer expires,
   any active hunter can resolve the round and skip missing plans. If another
   browser misses the push update for that timeout resolution, it now repairs from
   the authoritative room snapshot after the deadline instead of staying on the

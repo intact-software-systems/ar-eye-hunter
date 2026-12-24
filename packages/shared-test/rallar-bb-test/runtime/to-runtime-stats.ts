@@ -12,6 +12,7 @@ import type {
     RallarBlackBoxTestStatsSnapshot
 } from '../rallar-black-box-test-contracts.ts';
 import { decodeRecord } from './decode-runtime-result-values.ts';
+import type { RallarBlackBoxRtcPaths } from './runtime-stats-contracts.ts';
 
 export interface RallarBlackBoxTestRuntimeHealth {
     readonly status: RallarBlackBoxTestState['status'];
@@ -210,13 +211,19 @@ function toRuntimeConnectionStats(state: RallarBlackBoxTestState): RallarBlackBo
     };
 }
 
+/** What a page answered for one stats; a reading is `undefined` before the page connects. */
+export interface RallarBlackBoxPageReadings {
+    readonly alm: RallarBlackBoxTestAlmUsage | undefined;
+    readonly congestion: ALCongestionCounters | undefined;
+    readonly rtcPaths: RallarBlackBoxRtcPaths | undefined;
+}
+
 /** The page's readings join the runtime's own stats only where the page answered them, so absence stays absence. */
 export function toStatsWithPageReadings(
     stats: RallarBlackBoxTestStatsSnapshot,
-    alm: RallarBlackBoxTestAlmUsage | undefined,
-    congestion: ALCongestionCounters | undefined
+    { alm, congestion, rtcPaths }: RallarBlackBoxPageReadings
 ): RallarBlackBoxTestStatsSnapshot {
-    if (alm === undefined && congestion === undefined) {
+    if (alm === undefined && congestion === undefined && rtcPaths === undefined) {
         return stats;
     }
     return {
@@ -224,7 +231,8 @@ export function toStatsWithPageReadings(
         rallar: {
             ...stats.rallar,
             ...(alm === undefined ? {} : { alm }),
-            ...(congestion === undefined ? {} : { congestion })
+            ...(congestion === undefined ? {} : { congestion }),
+            ...(rtcPaths === undefined ? {} : { rtcPaths })
         }
     };
 }

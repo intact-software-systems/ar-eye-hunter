@@ -38,13 +38,6 @@ and it has no status list.
     `src/db`, `src/group-state`, `src/main.ts` and `prisma/`.
 
   Open: whether a rollout should depend on the test selection at all.
-- The games server updates itself right after the Relic Hunters page is live, when code it runs changed
-  (D1247). Start only after `Deploy Hetzner Games` has worked at least twice by hand on the real server.
-  - It rolls out the commit the page was deployed from, not each merge: a newer merge can replace a
-    waiting deployment.
-  - `deploy.yml` can call the same workflow. A failed rollout is a red run that names the earlier commit.
-  - It does not help with a change that makes the server refuse the old page's plans, as #1264 did. For
-    that, the server accepts both forms for one release.
 - A shared-document edit the server refuses for good (for example over `maxUpdateBytes`, unset by
   default) keeps the page's later edits from other pages, because they depend on it: 2 of 2 runs with
   a 3,000-byte limit, also after a sync and one more edit. Left as a recorded limit (D1246). Idea, not
@@ -52,10 +45,8 @@ and it has no status list.
 - The server ends the round of a casual Relic Hunters expedition itself when its time is over.
   Today such a round ends when every plan is in, or when a player presses "Resolve Timed-Out Round". A
   hidden tab sends its plan only after the return (D1209) and a closed tab sends none, so the others
-  wait. For a tournament the server already does it (`relic-tournament-deadline.ts`): start there, but
-  leave time after the deadline. A page sends its plan by itself only when the round is certainly
-  over, and a plan that arrives after the server ended the round is refused. A tournament has that
-  race today; how often a plan is lost in it is not measured.
+  wait. For a tournament the server already does it (`relic-tournament-deadline.ts`): start there.
+  `computeRelicRoundClose` already leaves time for the plan a page sends at the round's end (D1308).
 - No CI job type-checks `apps/relic-hunters-v1/tests`. A check finds 29 real errors in 12 files (counted
   2026-12-23): `relic-planning-ai` 7, `relic-hunters-runtime` 5, `send-relic-ws-command` 3,
   `subscribe-relic-hunter-events` 3, `send-relic-planning-request` 2,
@@ -379,6 +370,10 @@ and it has no status list.
   - With both pages 500 ms from the server, the director's position frames, which live 1 s
     (`AL_LIVE_CHANNEL_TTL_MS`), arrived with about 0.17 s left, and the page dropped them. One hit was
     fired in 40 s; with 2 s, as a trial, 15 of 15 counted. Every live channel shares that value.
+  - With RTC cut off, the server's send limit refuses about 28% of the director's messages other than its
+    snapshots, announced hits among them, once it sends 9 position frames and 25 announcements a second; at 9
+    and 16 about 3%, and at 9 and 10, the traffic of the browser runs, none. 25 announcements are about 10
+    hits a second in the room. (Run: limiter alone, not in a browser; D1302.)
 - The flood of distinct forged statements at a relay (S8-ii, D600, D602): a
   child may send any number of distinct forged statements about a recipient,
   and each is stored, forwarded once and refused at the origin; each retried
@@ -1560,10 +1555,10 @@ and it has no status list.
   reads as no room 60 s after the last snapshot (`BROWSER_STATE_CACHE_TTL_MS`),
   and `rooms.onChange` says nothing until another cache change emits: on `main`
   an archived room was gone from `state()` at 60.0 s and from `onChange` at
-  72.4 s; after an API restart that ended the page's connection, `onChange` said
-  nothing in the 70 s watched (4 runs, 2026-12-23). The browser caches set no
-  `deleteExpiredIntervalMs` (`initialise-browser-cache-repositories.ts`); the
-  server's do. D1202's trial tries that setting, game by game.
+  72.4 s, before D1202's notice; after an API restart that ended the page's
+  connection, `onChange` said nothing in the 70 s watched (4 runs, 2026-12-23).
+  The browser caches set no `deleteExpiredIntervalMs`
+  (`initialise-browser-cache-repositories.ts`); the server's do.
 - A well-aimed tournament shot in AR Eye Hunter can miss because it is judged late. The server judges it
   against its own present state (`fireTournamentShot`), not the one the player saw. Do this before
   tournaments are switched on in a deployed build (`VITE_ARENA_TOURNAMENTS`); it is not part of ALM 1.0.
@@ -1588,6 +1583,23 @@ and it has no status list.
   shots at 2.4 and 6.2 to 6.7 s were dropped, the one at 9.9 s was sent; without
   it, 7.0 s dropped and 10.0 s sent (2026-12-23). The test tries a shot about
   every 3.5 s. The cause was not looked for.
+- Grumpy Town goes on reading a room that is gone about once a second, for all of the 240 s watched
+  (2026-12-24, on `main` and with D1202). `OnlineMatch.reconcile` stops the match only when
+  `rooms.selected()` is empty, and that still names an archived room after `rooms.current()` is empty.
+- No game tells a registered player why the room went away. The page shows its start view 1 to 2 s after an
+  archive or a deletion, also in the middle of a round; only a guest and a removed player get a reason.
+- Relic Hunters does not come back by itself after a longer server failure. With
+  the page offline for 2 s and then every API answer 503 for 20 s, it shows
+  "This tab was disconnected" with a button to reconnect: 3 of 3 runs with D1296,
+  2 of 2 without (2026-12-24). Dropworks came back 5.8 s after the failure ended,
+  Grumpy Town 18.3 s and AR Eye Hunter 5.1 s, one run each. Which lengths of
+  failure each game survives, and why they differ, is not measured. A hosted
+  restart lasts 9 to 13 s, so 10 s has to work in all four.
+- A guest cannot play Relic Hunters. A guest with a booked seat enters the lobby,
+  where "Join as…" and "Leave room" fail with 401: the Relic server looks access
+  tokens up among account sessions only (`relic-game-routes.ts`), and has done so
+  since guest booking came (#918). The maintainer decided on 2026-12-24 that
+  guests play (D1305), in a pull request of its own.
 - Relic Hunters reads its expedition's snapshot before it re-enters the same
   room, and decides nothing from it there (`changeFromCheckedRoom` in
   `change-relic-room.ts`). It is part of the about one second longer that D1200
@@ -1778,3 +1790,9 @@ and it has no status list.
   them. It needs both carriers to hold incoming messages in order until the time
   is known, and every direct reader of the time, apps included, to tell this
   state from a lost connection.
+- Six cases of `packages/tests/shared/services/ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts`
+  ("delivers the copies released after one that expires before its dispatch") let chat-2 reach the server
+  4 to 20 ms before chat-4 expires. On a loaded machine it arrives after the expiry: 439 of 1,152 cases
+  with 16 processes at once, none of 24 on a quiet one (2026-12-24). Such a case passes without testing
+  its point. The arrival is timed by the real clock. A server clock the test holds, as it now holds the
+  origin's, may make it certain: the server's stores and service take a clock. Not tried.
