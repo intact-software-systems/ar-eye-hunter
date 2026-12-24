@@ -89,9 +89,9 @@ test('temporary friends consent to one party, independently enter their court an
             const { isGuestSeatEnd }: typeof import('@shared-web/browser/session/is-guest-seat-end.ts') = await import(seatEndModule);
             event.stop();
             const observed = { views: 0, seatEnded: false };
-            const removed = rallar.session();
+            const beforeRemoval = rallar.session();
             event.onChange(state => { if (state.view) observed.views += 1; });
-            rallar.auth.onChange(state => { if (isGuestSeatEnd(removed, state)) observed.seatEnded = true; }, { emitCurrent: false });
+            rallar.auth.onChange(state => { if (isGuestSeatEnd(beforeRemoval, state)) observed.seatEnded = true; }, { emitCurrent: false });
             return observed;
         }, sharedWeb + 'session/is-guest-seat-end.ts');
         await operator.evaluate(({ event }, targetId) => event.act({ action: 'remove', targetId }), guestId);
@@ -99,7 +99,7 @@ test('temporary friends consent to one party, independently enter their court an
         // The removal ends the guest's session (D1296), which clears the watch: a refused read shows its 403 only until then, if at all.
         await expect.poll(() => afterRemoval.evaluate(observed => observed.seatEnded)).toBe(true);
         expect(await afterRemoval.evaluate(observed => observed.views)).toBe(0);
-        expect(await guest.evaluate(({ event }) => event.getState().view)).toBeNull();
+        expect(await guest.evaluate(({ event }) => event.getState())).toEqual({ view: null, busy: false, retryPending: false, error: null });
     } finally {
         await Promise.all([guestPage.close(), friendPage.close()]);
     }
