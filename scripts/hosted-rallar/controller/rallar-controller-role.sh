@@ -25,6 +25,10 @@ RALLAR_API_REPLICA_PORTS_DEFAULT=(8080 8081 8082)
 RALLAR_API_REPLICA_HOSTNAME="127.0.0.1"
 RALLAR_API_REPLICA_SERVICES_DEFAULT=(rallar-api-v1.service rallar-api-v1-2.service rallar-api-v1-3.service)
 
+# The longest time a fault may hold one api replica down: 18-fault-api-replica.sh stops it, and
+# 20-fault-api-replica-in-window.sh refuses a manifest that asks for more before its run is created.
+RALLAR_API_REPLICA_FAULT_MAX_HOLD_SECONDS=300
+
 RALLAR_API_STORE_FAILURE_FILE_DEFAULT="/etc/rallar/api-v1.store-failure"
 
 RALLAR_RELIC_HOST_DEFAULT="relic.rallar.intactss.com"

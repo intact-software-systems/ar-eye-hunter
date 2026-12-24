@@ -339,6 +339,41 @@ stop_api_host_recorder() {
 	fi
 }
 
+# A fault that does not complete leaves the run's result alone: it runs beside the run, its exit code is only logged,
+# and whoever judges the run reads the record.
+api_replica_fault_pid=""
+api_replica_fault_record_file=""
+manifest_names_api_replica_fault() {
+	jq -e '(.metadata // {}) | has("apiReplicaFault")' "$1" >/dev/null
+}
+
+start_api_replica_fault() {
+	api_replica_fault_record_file="${run_artifact_dir}/api-replica-fault.json"
+	# An earlier run under the same id may have left its record.
+	rm -f -- "${api_replica_fault_record_file}"
+	# In a session of its own, as the recorder is: a signal to this script's process group does not cut its restore short.
+	RALLAR_CONTROL_HTTP_URL="${RALLAR_CONTROL_HTTP_URL}" RALLAR_BLACK_BOX_ADMIN_TOKEN="${admin_token}" \
+		setsid "${SCRIPT_DIR}/20-fault-api-replica-in-window.sh" \
+		--manifest "${run_artifact_dir}/manifest.json" --record "${api_replica_fault_record_file}" &
+	api_replica_fault_pid=$!
+}
+
+# TERM ends a fault that has not stopped its replica, and makes one that has start every replica before it ends.
+stop_api_replica_fault() {
+	local exit_code=0
+	if [[ -z "${api_replica_fault_pid}" ]]; then
+		return
+	fi
+	# A fault can have ended long ago and its process id be another process's by now, so only a job still running gets TERM.
+	if [[ $'\n'"$(jobs -pr)"$'\n' == *$'\n'"${api_replica_fault_pid}"$'\n'* ]]; then
+		kill -TERM "${api_replica_fault_pid}" 2>/dev/null || true
+	fi
+	wait "${api_replica_fault_pid}" || exit_code=$?
+	if [[ "${exit_code}" != 0 ]]; then
+		echo "The api replica fault did not complete: exit code ${exit_code}. Its record, if it tried the stop: ${api_replica_fault_record_file}" >&2
+	fi
+}
+
 terminal_state() {
 	case "$1" in
 	passed | failed | cancelled | timed-out) return 0 ;;
@@ -622,6 +657,9 @@ terminal_timeout_seconds="$(resolve_terminal_timeout_seconds "${manifest_file}")
 validate_positive_integer RALLAR_DISTRIBUTED_TERMINAL_TIMEOUT_SECONDS "${terminal_timeout_seconds}"
 echo "RALLAR_OPERATION_STAGE=manifest-scope-validation"
 validate_manifest_scope "${manifest_file}"
+if manifest_names_api_replica_fault "${manifest_file}"; then
+	"${SCRIPT_DIR}/20-fault-api-replica-in-window.sh" --manifest "${manifest_file}" --check
+fi
 echo "RALLAR_OPERATION_STAGE=recipe-execution"
 
 distributed_run_id="$(jq -r '.distributedRunId // empty' "${manifest_file}")"
@@ -674,14 +712,20 @@ else
 				"distributed-run.json" \
 				"start"; then
 				final_state="failed"
-			elif ! final_state="$(wait_for_state "${distributed_run_id}" "${distributed_run_path_id}" "${terminal_timeout_seconds}" terminal)"; then
-				final_state="timed-out"
+			else
+				if manifest_names_api_replica_fault "${manifest_file}"; then
+					start_api_replica_fault
+				fi
+				if ! final_state="$(wait_for_state "${distributed_run_id}" "${distributed_run_path_id}" "${terminal_timeout_seconds}" terminal)"; then
+					final_state="timed-out"
+				fi
 			fi
 		fi
 	fi
 fi
 
 echo "Final state: ${final_state}"
+stop_api_replica_fault
 stop_api_host_recorder
 export_artifacts "${distributed_run_id}" "${control_run_id}" "${distributed_run_path_id}" "${control_run_path_id}"
 

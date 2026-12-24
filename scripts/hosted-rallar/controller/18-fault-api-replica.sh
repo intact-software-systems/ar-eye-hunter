@@ -16,8 +16,6 @@ refuse_preflight() {
 
 [[ "$(id -u)" == "0" ]] || refuse_preflight "Run this script as root."
 
-# The controller lock is held for the whole hold, so no deploy or rollout starts during it.
-MAX_HOLD_SECONDS=300
 # One health attempt is a request curl gives up on after HEALTH_REQUEST_MAX_SECONDS, then wait_for_url_attempts' 1 s pause.
 DEFAULT_HEALTH_ATTEMPTS=30
 MAX_HEALTH_ATTEMPTS=60
@@ -26,6 +24,8 @@ HEALTH_REQUEST_MAX_SECONDS=2
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/rallar-controller-role.sh"
 source "${SCRIPT_DIR}/rallar-controller-lock.sh"
+# The controller lock is held for the whole hold, so no deploy or rollout starts during it.
+MAX_HOLD_SECONDS="${RALLAR_API_REPLICA_FAULT_MAX_HOLD_SECONDS}"
 
 unit=""
 hold_seconds=""

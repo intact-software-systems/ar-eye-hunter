@@ -12,6 +12,12 @@ import {
     computePublicationWorkloadVerdict,
     type PublicationWorkloadVerdict
 } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/compute-publication-workload-verdict.ts';
+import {
+    computePublicationWorkloadReplicaFaultVerdict,
+    toPublicationWorkloadVoidVerdict
+} from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/fault/compute-publication-workload-replica-fault-verdict.ts';
+import type { PublicationWorkloadRecoveredReplica } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/fault/decode-publication-workload-replica-fault-record.ts';
+import { decodePublicationWorkloadReplicaFault } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/fault/decode-publication-workload-replica-fault.ts';
 import { toPublicationWorkloadVerdictMarkdown } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/to-publication-workload-verdict-markdown.ts';
 import type { ControlDistributedRunSnapshot } from '@shared-test/rallar-bb-test/control-snapshots.ts';
 import {
@@ -19,10 +25,16 @@ import {
     toDistributedRunManifestValidationText
 } from '@shared-test/rallar-bb-test/distributed-run-validation.ts';
 import type { RallarBlackBoxDistributedRunManifest } from '@shared-test/rallar-bb-test/distributed-run.ts';
+import { decodeJsonValue } from '@shared-test/rallar-bb-test/runtime/decode-runtime-result-values.ts';
+import type { Either } from '@shared/resilience/Either.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import { resolvePublicationWorkloadManifestPoint } from '../../src/hetzner/resolve-publication-workload-manifest-point.ts';
-import { readPublicationWorkloadEvidence } from './read-publication-workload-evidence.ts';
+import {
+    readPublicationWorkloadEvidence,
+    readPublicationWorkloadReplicaFaultRecord,
+    type PublicationWorkloadUnreadableEvidence
+} from './read-publication-workload-evidence.ts';
 
 export interface WritePublicationWorkloadVerdictInput {
     /** The directory a run's artifacts were exported or downloaded to. */
@@ -75,26 +87,59 @@ async function judgeArtifacts(
     const { rooms } = createPublicationWorkloadRecipes(parameters).fold((issues) => {
         throw new Error(`The manifest's point is no point of the family: ${JSON.stringify(issues)}`);
     }, (recipes) => recipes);
+    const replica = await readReplicaFault(artifactDir, manifest);
     return (await readPublicationWorkloadEvidence(artifactDir)).fold<PublicationWorkloadVerdict>(
-        ({ distributedRun, issues }) => {
-            const mismatch = validateRunOfManifest(distributedRun, manifest);
-            return distributedRun !== undefined && mismatch.length === 0 &&
-                    hasPublicationWorkloadRunFailed(distributedRun.state)
-                ? toPublicationWorkloadIncompleteVerdict({
-                    runState: distributedRun.state,
-                    evidenceIssues: issues,
-                    soFar: NO_PUBLICATION_WORKLOAD_DELIVERY_SO_FAR,
-                    recordings: null
-                })
-                : { outcome: 'unusable', runState: distributedRun?.state ?? null, issues: [...mismatch, ...issues] };
-        },
+        (unreadable) => toUnreadableVerdict(unreadable, manifest, replica),
         (evidence) => {
             const issues = validateRunOfManifest(evidence.distributedRun, manifest);
-            return issues.length === 0
+            if (issues.length > 0) {
+                return { outcome: 'unusable', runState: evidence.distributedRun.state, issues };
+            }
+            return replica === undefined
                 ? computePublicationWorkloadVerdict({ parameters, rooms, evidence })
-                : { outcome: 'unusable', runState: evidence.distributedRun.state, issues };
+                : computePublicationWorkloadReplicaFaultVerdict({ parameters, rooms, evidence }, replica);
         }
     );
+}
+
+type ReplicaFaultRecord = Either<readonly string[], PublicationWorkloadRecoveredReplica>;
+
+/** `undefined` for a manifest that stops no replica. */
+async function readReplicaFault(
+    artifactDir: string,
+    { metadata }: RallarBlackBoxDistributedRunManifest
+): Promise<ReplicaFaultRecord | undefined> {
+    if (metadata.apiReplicaFault === undefined) {
+        return undefined;
+    }
+    const planned = decodePublicationWorkloadReplicaFault(decodeJsonValue(metadata.apiReplicaFault)).fold((issue) => {
+        throw new Error(issue);
+    }, (fault) => fault);
+    return await readPublicationWorkloadReplicaFaultRecord(artifactDir, planned);
+}
+
+/** Without every artifact no dropped session can be shown, so a run whose replica was stopped is void. */
+function toUnreadableVerdict(
+    { distributedRun, issues }: PublicationWorkloadUnreadableEvidence,
+    manifest: RallarBlackBoxDistributedRunManifest,
+    replica: ReplicaFaultRecord | undefined
+): PublicationWorkloadVerdict {
+    const runState = distributedRun?.state ?? null;
+    const mismatch = validateRunOfManifest(distributedRun, manifest);
+    if (mismatch.length > 0) {
+        return { outcome: 'unusable', runState, issues: [...mismatch, ...issues] };
+    }
+    if (replica !== undefined) {
+        return toPublicationWorkloadVoidVerdict(runState, [...(replica.left ?? []), ...issues]);
+    }
+    return runState !== null && hasPublicationWorkloadRunFailed(runState)
+        ? toPublicationWorkloadIncompleteVerdict({
+            runState,
+            evidenceIssues: issues,
+            soFar: NO_PUBLICATION_WORKLOAD_DELIVERY_SO_FAR,
+            recordings: null
+        })
+        : { outcome: 'unusable', runState, issues };
 }
 
 /** A run that failed says nothing of the manifest's own run where it is another one. */

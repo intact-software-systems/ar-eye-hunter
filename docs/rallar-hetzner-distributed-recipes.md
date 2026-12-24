@@ -84,8 +84,10 @@ green order:
 | `apps/rallar-black-box/manifests/hetzner/29-publication-workload-rtc-loss-15-agent-5m-2hz.json`                                                               |       15 | Manifest 26's point with a tenth of the publisher's frames lost, by seed.                      |
 | `apps/rallar-black-box/manifests/hetzner/30-publication-workload-ws-loss-15-agent-5m-2hz.json`                                                                |       15 | Manifest 27's point under the same seeded loss.                                                |
 | `apps/rallar-black-box/manifests/hetzner/31-publication-workload-rtc-with-ws-fallback-loss-15-agent-5m-2hz.json`                                              |       15 | Manifest 28's point under the same seeded loss.                                                |
+| `apps/rallar-black-box/manifests/hetzner/32-publication-workload-rtc-replica-fault-15-agent-5m-2hz.json`                                                      |       15 | Manifest 26's point while one of three API replicas is stopped for 30 s.                       |
+| `apps/rallar-black-box/manifests/hetzner/33-publication-workload-rtc-with-ws-fallback-replica-fault-15-agent-5m-2hz.json`                                     |       15 | Manifest 28's point under the same stop.                                                       |
 
-Manifests 26 to 31 are the first rung of the first hosted ALM campaign
+Manifests 26 to 33 are the first rung of the first hosted ALM campaign
 (decision D1144). None has run hosted. They carry no topology key, so they need
 no rollout for their topology (a run still rolls the API out when its
 `server_timing` input differs from what the last rollout left, and a topology
@@ -501,6 +503,7 @@ Important files:
 ```text
 runner-summary.json
 api-host-figures.json         # api replica memory and store row counts
+api-replica-fault.json        # manifests with metadata.apiReplicaFault, when the stop was tried
 distributed-run.json
 distributed-artifact-bundle.json
 manifest.json
@@ -576,14 +579,16 @@ The recipe step is allowed to fail while the workflow continues long enough to
 copy artifacts and run analysis. The final workflow step fails the job if the
 distributed run did not pass.
 
-A manifest of the publication workload family (25 to 31) is judged once more, by the
+A manifest of the publication workload family (25 to 33) is judged once more, by the
 `Judge publication workload run` step. Its recipes pass a subscriber that got 95 % of the
 frames; the step fails the job unless every admitted frame reached every subscriber
 exactly once or is proven overtaken by a newer one, and also when the artifacts are
 missing or cut. The proof needs subscribers that connect with `almDiagnostics` `true` or
-`"admissions"`: manifests 26 to 31 state `"admissions"`; 25 states `false`, so every missing
+`"admissions"`: manifests 26 to 33 state `"admissions"`; 25 states `false`, so every missing
 frame fails it. A run that itself failed is judged failed, with what its logs lack so far
 and who was not compared. A run that has not ended is unusable evidence.
+A run of manifest 32 or 33 also fails if a session the stop dropped is not back in time, and is
+unusable, to be run again, if the stop dropped none or has no record that the replica recovered.
 With no verdict written, the step exits 2 and the reason is in its log. Read
 `analysis/publication-workload-verdict.md`, which is in the step summary too. "The verdict" in
 `packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md` states the rule.

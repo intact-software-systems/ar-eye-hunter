@@ -1,6 +1,7 @@
 import type { ControlDistributedRunSnapshot } from '../../../../control-snapshots.ts';
 
 import type { PublicationWorkloadDeliverySoFar } from './compute-publication-workload-delivery-so-far.ts';
+import type { PublicationWorkloadReplicaFaultReport } from './fault/compute-publication-workload-replica-fault-report.ts';
 import type { PublicationWorkloadRecordings } from './recordings/compute-publication-workload-recordings.ts';
 
 type RunState = ControlDistributedRunSnapshot['state'];
@@ -15,6 +16,8 @@ export interface PublicationWorkloadIncompleteVerdict extends PublicationWorkloa
     readonly evidenceIssues: readonly string[];
     /** Reported, never judged; `null` where an artifact cannot be read. */
     readonly recordings: PublicationWorkloadRecordings | null;
+    /** Absent for a run no replica was stopped in. */
+    readonly replicaFault?: PublicationWorkloadReplicaFaultReport;
 }
 
 interface PublicationWorkloadIncompleteVerdictInput {

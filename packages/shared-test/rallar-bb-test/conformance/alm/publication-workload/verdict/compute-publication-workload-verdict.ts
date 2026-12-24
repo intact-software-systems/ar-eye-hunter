@@ -36,6 +36,7 @@ import {
     resolvePublicationWorkloadStartedAgentRuns,
     type PublicationWorkloadEvidence
 } from './decode-publication-workload-agent-runs.ts';
+import type { PublicationWorkloadReplicaFaultReport } from './fault/compute-publication-workload-replica-fault-report.ts';
 import {
     computePublicationWorkloadRecordings,
     type PublicationWorkloadRecordings
@@ -78,6 +79,8 @@ export interface PublicationWorkloadJudgedVerdict {
     /** Reported, never judged. */
     readonly recordings: PublicationWorkloadRecordings;
     readonly figures: PublicationWorkloadFigures;
+    /** Absent for a run no replica was stopped in. */
+    readonly replicaFault?: PublicationWorkloadReplicaFaultReport;
 }
 
 /**

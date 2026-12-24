@@ -1257,7 +1257,7 @@ the run: nothing was measured.
   page. `'admissions'` keeps every outcome of every copy, not the refusals alone: a `committed` row shows that the
   page had a frame it never handed on, an earlier refusal for another reason shows that the frame was lost there, and
   a row over `ws` ends the path argument. Without those rows a loss would pass as overtaken. The
-  subscribers of manifests 26 to 31 state `'admissions'` and their publisher `false`. Those of manifest 25 state `false`,
+  subscribers of manifests 26 to 33 state `'admissions'` and their publisher `false`. Those of manifest 25 state `false`,
   so in a run of it no missing frame can be proven overtaken and each one fails the run; the summary says that no
   subscriber's page logged its admissions. The layouts and their edges are logged either way.
   A second publisher logs no admissions unless the point measures its lateness, and the judge reads none of a member a granted topic excludes, so a subscriber's missing frame counts as a loss wherever such an agent has an edge to that subscriber, above or below it, unless the subscriber's own page logged the skip; manifests 25 to 31 have one publisher, and 25 alone excludes members.
@@ -1270,6 +1270,41 @@ the run: nothing was measured.
   `relayed`, `failed` (never connected), `not-finished` or `not-recorded`; `relayedAtSomeTime` stands beside it. The pairs
   that could not connect directly are the relayed and the failed. The relayed bytes are a lower bound. What no artifact
   holds is `not recorded`, and `recordings` is `null` or absent where the artifacts cannot be read.
+
+### A run whose API replica was stopped
+
+Manifests 32 and 33 are manifests 26 and 28 with `metadata.apiReplicaFault`: the API unit the runner stops, for how
+many seconds, and how long after the window opens. The run's artifacts then hold `api-replica-fault.json`, the record
+of `scripts/hosted-rallar/controller/18-fault-api-replica.sh`. For such a manifest
+`computePublicationWorkloadReplicaFaultVerdict` judges the run (D1144, ruling 7). It passes if:
+
+- the run passes the verdict above: every admitted frame arrived once, or is proven overtaken;
+- every session that dropped was connected again within 45 s of the replica being healthy;
+- at least one session dropped.
+
+A session dropped if its page's socket to the API, open until then, closed between the stop request and the moment the
+replica was healthy. A socket that closed earlier or later closed for another reason and is not counted, and a failed
+attempt to reconnect is no second close. The publisher's session counts like any other. A session that came back and
+closed again before the 45 s were over is held to its last return.
+
+The pages log these times (`rallar.browser.ws.lifecycle`) on their own clocks. The judge puts them on the API's clock,
+which the record is on too. A socket closes some 20 ms after the stop, so a close also counts if it is before the stop
+by no more than the page's two clock readings leave uncertain.
+
+A run that measured no fault is void and has to be run again. Void is the outcome `unusable`, exit code 2, with issues
+that start with "void, to be run again", and it comes before a failure: a run that failed without a fault says nothing
+about the fault. A run is void if:
+
+- the record is missing, cannot be read, does not say `recovered`, or names another unit or hold than the manifest;
+- the stop was requested before the first frame or after the last;
+- no session is shown to have dropped;
+- a page's row of its socket, or a whole artifact, cannot be read.
+
+The verdict and its summary name the times of the fault and each dropped session with how long it was away
+(`replicaFault`). In a failed run an agent can lack a clock reading; it is named in `unplacedAgentIds`, since whether its
+session dropped is not known. A run without a stopped replica has no `replicaFault`.
+
+### Evidence that gives no verdict
 
 The third outcome is `unusable`: evidence that cannot show an exact run is no pass and no count of losses. It
 is given for a run that has not ended, however whole its evidence, and for a missing or cut artifact, a missing agent or result, a record the figures refuse, a frame from a sender
@@ -1488,12 +1523,10 @@ With these limits:
   table's 1,524 bytes, on `rtc`, `ws` and `rtc-with-ws-fallback`, in steady state (26 to 28) and
   under a tenth seeded loss from seed 7 (29 to 31). They are on the room topic, so they need no
   principals file. None carries `metadata.rtcTopologyEnv`: each states the API's default topology
-  config and a tree, which the owner checks. The campaign's replica fault runs manifests 26 and 28
-  while a controller step stops a replica. That step's script,
-  `scripts/hosted-rallar/controller/18-fault-api-replica.sh`, exists and is proven against stubs
-  only; no workflow runs it, and the run script's hook for it, the workflow's restart step and the
-  rule of what a run under it is held to are not built: "The verdict" judges a run without a fault. Not established before a hosted run: that the hosted page honours a seeded `loss` action,
+  config and a tree, which the owner checks. Not established before a hosted run: that the hosted page honours a seeded `loss` action,
   and that the hosted API serves the family's room topic over `ws`.
+- A hosted run of `32-` and `33-publication-workload-...-replica-fault-15-agent-5m-2hz.json` (extended, never on a
+  `main` push), the points of 26 and 28 while one API replica is stopped.
 - Hosted manifests of any other point.
 - A hosted measurement of a clock offset: what the round trips to a hosted API leave uncertain is known
   only from a hosted run.
