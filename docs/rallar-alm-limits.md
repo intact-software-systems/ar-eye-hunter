@@ -695,7 +695,7 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`.
   - Removed by: Nothing planned.
   - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); #965; #1005.
-- **Stated limit for 1.0.** An RTC signal names its room, and the server relays it only between current members of that room: sessions live in the room's presence for members whose status is active, in a room that is neither archived, deleted nor expired. The rule is per room: two sessions signal through a room both are current members of. A member that left, was removed or was banned is relayed no signal of that room, to it or from it, and neither is a member's session while its presence in the room is not live: a page whose socket returns before its room presence has its signals refused until presence is back, and dials again. That was seen in outages of 17 s and 18.5 s (18 of 212 signals in local runs of three browsers, 5 runs for each outage); the time until the connections were whole again was not longer than without the rule, in those runs and in outages of 20 s and 45 s. The sender is told nothing of a signal the relay does not deliver. The sender's API process reads the room once for each signal (one statement, and a second when the room's row changed since the last read, as after a presence heartbeat); a process that receives a signal through the cluster notice writes it without reading the room, so the window of a message already on its way (D1235) holds for a signal too. A browser names the first of its rooms that allows dialing the peer, and sends no signal for a peer none of its rooms allows dialing.
+- **Stated limit for 1.0.** An RTC signal names its room, and the server relays it only between current members of that room: sessions live in the room's presence for members whose status is active, in a room that is neither archived, deleted nor expired. The rule is per room: two sessions signal through a room both are current members of. A member that left, was removed or was banned is relayed no signal of that room, to it or from it, and neither is a member's session while its presence in the room is not live: a page whose socket returns before its room presence has its signals refused until presence is back, and dials again. That was seen in outages of 17 s and 18.5 s (18 of 212 signals in local runs of three browsers, 5 runs for each outage); after outages of 17 s, 18.5 s, 20 s and 45 s the connections were whole again 3.0 to 4.0 s after the network came back (the median of each), at most 6.3 s. The sender is told nothing of a signal the relay does not deliver. The sender's API process reads the room once for each signal (one statement, and a second when the room's row changed since the last read, as after a presence heartbeat); a process that receives a signal through the cluster notice writes it without reading the room, so the window of a message already on its way (D1235) holds for a signal too. The rule holds for a signal when the process that sends it runs a build that reads the room: in a rollout that restarts the processes one at a time, for the signals of the processes already restarted; a hosted rollout stops all processes together. A browser names the first of its rooms that allows dialing the peer, and sends no signal for a peer none of its rooms allows dialing.
   - Applies to: RTC signalling through the server (`rtc`, `rtc-with-ws-fallback`); every API process count.
   - Removed by: Nothing planned. Ruled 2026-12-24 ([D1256](decisions/alm/d962-onwards.md#d1256)): "yes, build the room check on every signal, continue".
   - Source: D1256; `isRtcSignalBetweenRoomMembers` in [`is-rtc-signal-between-room-members.ts`](../packages/shared-server/rallar-system/communication/is-rtc-signal-between-room-members.ts); `rtc-signaling-room-membership.test.ts`.
@@ -952,11 +952,13 @@ who looks for it finds where it went.
   [D1142](decisions/alm/d962-onwards.md#d1142): "Own PR now, test first (Recommended)"). What is
   left: the memory #1236 adds holds the process's last 4,096 writes, one signal on one connection
   generation each, and a copy of one it forgot is written again when handed again. Since #1229 the
-  relay makes no read ([D1254](decisions/alm/d962-onwards.md#d1254)): the failed read is gone, and
-  with it the stop #1236 found on `main`, where a database that stopped answering without refusing
-  held the relay's worker on one pending read (115.7 s in one local run). A signal for a session
-  with no connection on the process is still published through the database and waits on it; that
-  was not measured again.
+  relay no longer reads whether the socket is current
+  ([D1254](decisions/alm/d962-onwards.md#d1254)), so that failed read is gone. The relay still waits
+  for its database in two places: the one read of the room a signal names
+  ([D1256](decisions/alm/d962-onwards.md#d1256)), and the notice of a signal for a session with no
+  connection on the process. A database that stops answering without refusing holds the relay's
+  worker at either of them; #1236 found such a stop on `main` at the read it then made (115.7 s in
+  one local run).
 - **Closed by #1004.** A crashed server's sessions stayed in room presence; the presence entry
   under [Delivery and repeats](#delivery-and-repeats) states what is left. [R3]
 - **Closed by #1011.** Over `rtc`, a member that relayed live frames and left the room closed its

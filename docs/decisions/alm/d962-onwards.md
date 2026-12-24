@@ -5444,15 +5444,15 @@ The question and its options, word for word as put to the maintainer:
 - Other entries: amends D1254 (the relay makes one room read for each signal before it asks the session route;
   D1254's rule for the route, which reads nothing, stands); D1235 (its stated window for a room message on its way
   holds for a signal as well); D1252 (no public result name is added).
-- Question: what does the RTC signaling relay check of the room a signal belongs to, and where?
-- Options: A, the delivering process checks the room list it holds in memory; A2, each socket keeps the sessions it
-  shares a room with, refreshed on a timer; B, the signal names its room, and the sender's process checks it with one
-  room read when the signal is sent; C, no change to the relay. The question and its options as put to the maintainer
-  are kept in the session's record and are not repeated here.
+- Question, summarized by the session: what does the RTC signaling relay check of the room a signal belongs to, and
+  where?
+- Options, summarized by the session: A, the delivering process checks the room list it holds in memory; A2, each
+  socket keeps the sessions it shares a room with, refreshed on a timer; B, the signal names its room, and the
+  sender's process checks it with one room read when the signal is sent; C, the relay checks no room.
 - Decision: the maintainer: "yes, build the room check on every signal, continue". That is option B: a room named on
   every signal and checked with one read when it is sent.
-- Reason, as the question or the chosen option gives it: one room read for each signal, at a connection's set-up, and
-  no read while no signal is sent.
+- Reason, as the chosen option gives it: one room read for each signal, at a connection's set-up, and no read while
+  no signal is sent.
 - The rule, as worded by the session and not said by the maintainer:
   - A signal names its room: the `groupRef` of its unicast target. A signal that names no room is refused at ingress
     as malformed, and its sender is sent nothing. A signal that names a room outside the application and workspace
@@ -5472,7 +5472,10 @@ The question and its options, word for word as put to the maintainer:
     room that is forming, planned, connecting or reconnecting. The rules a room's application data passes (the
     pre-activation policy, a halted transport, a spectator's role) are not asked.
   - A process that receives a signal through a cluster notice writes it by its own session route and reads no room:
-    the room was read where the signal was sent. D1235's window for a message on its way holds for it.
+    the room was read where the signal was sent. D1235's window for a message on its way holds for it. The rule holds
+    for a signal when the process that sends it runs a build that reads the room: in a rollout that restarts the
+    processes one at a time, for the signals of the processes already restarted. A hosted rollout stops all processes
+    together.
   - A signal the relay does not deliver is neither written nor published. Its sender is told nothing, as for a signal
     the session route refuses, and the relay's timing row reads `undelivered`. No counter and no result name is added.
   - A browser names the first room that allows dialing the peer, and sends no signal for a peer no room of its own
@@ -5483,7 +5486,8 @@ The question and its options, word for word as put to the maintainer:
 - Chosen by the session, on the maintainer's instruction to take the recommended option where the evidence is clear:
   a current member is live in the room's presence, and membership alone does not pass. In local runs of three
   browsers on one API process, with one member's network cut for 17 s, 18.5 s, 20 s and 45 s (5 runs each), the
-  connections were whole again no later with the rule than without it. A page whose socket returns before its room
+  connections were whole again 3.0 to 4.0 s after the network came back (the medians of the four cuts), at most
+  6.3 s. A page whose socket returns before its room
   presence has its signals refused until presence is back, and dials again: 18 of 212 signals, all in outages of 17 s
   and 18.5 s. In an outage of 5 s the connections did not drop and no signal was sent; from about 20 s the browser
   SDK ends the page's connection, and the next connect restores presence before a signal is sent.
