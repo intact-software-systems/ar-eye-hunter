@@ -16,6 +16,7 @@ import {
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { isPendingALOutboundWork } from '@shared/alm/outbound/al-outbound-work-entry.ts';
+import type { WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
 import { createScriptedTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import {
     QRtcSignalingChannel,
@@ -143,8 +144,9 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         expect(wakes).toBe(0);
     });
 
-    it('baseline of the outbox path: writes a candidate to an open socket after its send has returned, before any timer', async () => {
-        // Timers are held and never advanced: whatever is written below was written without one.
+    // Slice 2 step 2 of `plans/active/live-delivery.md` sends a candidate straight to the socket and deletes this test.
+    it('baseline of the outbox path: a candidate\'s send stores three outbox rows and returns before its socket write, which it reaches before any timer', async () => {
+        // Timers are held until the last step: the write below is reached without one.
         vi.useFakeTimers();
         onTestFinished(() => {
             vi.useRealTimers();
@@ -154,15 +156,7 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
         const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks);
         const payload = createCandidateSignal('candidate-1');
-
-        const sending = transport.send(payload);
-
-        expect(socket.sent).toEqual([]);
-        await sending;
-        await runTurnsUntil(() => socket.sent.length === 1);
-        expect(JSON.parse(decodePersistedALMessage(socket.sent[0]).payload.resource)).toEqual(payload);
-
-        // The send does not wait for the write: with the socket holding the next frame back, the send still returns.
+        // The socket holds the frame back, so a send that waited for its write would not return.
         faults.inject({
             faultId: 'held-write',
             carrier: 'ws',
@@ -170,22 +164,15 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
             action: { delayMs: WRITE_HELD_MS },
             remaining: 1
         });
-        await transport.send(createCandidateSignal('candidate-2'));
+
+        await transport.send(payload);
+
         await runTurnsUntil(() => faults.getObservations().length === 1);
         expect(faults.getObservations()).toEqual([{ faultId: 'held-write', carrier: 'ws', decision: 'delay' }]);
-        expect(socket.sent).toHaveLength(1);
-        // Each candidate's admission stored three rows in the outbox.
-        const rows = await Promise.all((await service.outbox.getAllKeys()).map((key) => service.outbox.getItem(key)));
-        expect(rows.map((row) => row?.key.topicId).sort()).toEqual([
-            'AL_OUTBOUND',
-            'AL_OUTBOUND',
-            'AL_OUTBOUND_IDENTITY',
-            'AL_OUTBOUND_IDENTITY',
-            'AL_OUTBOUND_MESSAGE',
-            'AL_OUTBOUND_MESSAGE'
-        ]);
+        expect(socket.sent).toEqual([]);
+        expect(await readOutboxTopicIds(service)).toEqual(['AL_OUTBOUND', 'AL_OUTBOUND_IDENTITY', 'AL_OUTBOUND_MESSAGE']);
         await vi.advanceTimersByTimeAsync(WRITE_HELD_MS);
-        expect(socket.sent).toHaveLength(2);
+        expect(socket.sent.map((frame) => JSON.parse(decodePersistedALMessage(frame).payload.resource))).toEqual([payload]);
     });
 
     it('preserves the original submission error without exposing it to diagnostics', async () => {
@@ -335,6 +322,12 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         expect(await service.outbox.getAllKeys()).toEqual(keys);
     });
 });
+
+/** The topic of each row the page's outbox holds, sorted. */
+async function readOutboxTopicIds(service: WsQueueBoxClientService): Promise<readonly string[]> {
+    const rows = await Promise.all((await service.outbox.getAllKeys()).map((key) => service.outbox.getItem(key)));
+    return rows.map((row) => row?.key.topicId ?? '').sort();
+}
 
 function createSignalingObservations(): SignalingObservations {
     const lifecycle: string[] = [];
