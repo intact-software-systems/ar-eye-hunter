@@ -38,6 +38,7 @@ BLOCKS=collections.OrderedDict([
  ('calm-30',('mesh of 30, 30 s of calm first',calm(rounds([('silent',30,ME,'reports'),('two-relays',30,ME,'reports'),('cut',30,ME,'on'),('server-kill',30,ME,'on')])+rounds([('none',30,ME,'on')],1)))),
  ('calm-30-short',('mesh of 30, 30 s of calm first: with and without reports',calm(rounds([('silent',30,ME,'reports'),('two-relays',30,ME,"reports")]),50))),
  ('star-pair',('star of 6: with and without reports',rounds([('silent',6,'star','reports'),('two-relays',6,'star','reports')]))),
+ ('star-final',('star of 6 with the final form, reports on',rounds([('silent',6,ST,'on'),('two-relays',6,ST,'on')]))),
  ('variant',('the variant against the frozen build: a mesh that shrinks to a tree; a tree; a mesh',[(u,[dict(r,expect='mesh') if r['event']=='shrink' else r for r in R]) for u,R in calm(rounds([('shrink',16,'auto','shrink')]))]+rounds([('silent',15,T,'frozen')])+calm(rounds([('silent',15,ME,'on'),('two-relays',15,ME,'on')])))),
  ('liar-30',('30 players, tree: lying page',rounds([('liar',30,T,'on')])+rounds([('none',30,T,'on')],1))),
  ('30-stop',('30 players: clean stop, main against ours',rounds([('server-stop',30,T,'main'),('server-stop-close',30,T,'main')]))),

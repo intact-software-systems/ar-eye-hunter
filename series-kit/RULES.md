@@ -137,3 +137,11 @@ The variant is the frozen build with `variant.patch`: a plan whose result is a m
 - `silent` and `two-relays`, mesh of 15: reports are accepted, and no layout has the cause `dead-link`.
 
 A criterion that fails is reported as failed, and no limit is moved afterwards.
+
+## The final form: only a tree follows reports
+
+`variant-tree.patch`. The plan it makes was compared with the frozen build's for the same room, layout before and reports: the same
+in every case that ends as a tree. Block `star-final`, on the machine that measured `star-pair`, criteria written before its runs:
+
+- `silent` and `two-relays`, star of 6: reports are accepted, no layout has the cause `dead-link`, and the last missed update is at most
+  1 s later than in the slowest run of `star-pair` without reports.
