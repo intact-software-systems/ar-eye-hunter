@@ -1,20 +1,4 @@
-import { expect, type Page } from '@playwright/test';
-
-/** Drive timer deadlines and cached expiry while measurements and rendering share the live browser's time. */
-export async function installRoomCacheClock(page: Page): Promise<void> {
-    await page.context().addInitScript(() => {
-        const elapsed = window.performance;
-        const requestFrame = window.requestAnimationFrame.bind(window);
-        const cancelFrame = window.cancelAnimationFrame.bind(window);
-        document.addEventListener('room-cache-clock-installed', () => {
-            Object.defineProperty(window, 'performance', { configurable: true, value: elapsed });
-            window.requestAnimationFrame = requestFrame;
-            window.cancelAnimationFrame = cancelFrame;
-        }, { once: true });
-    });
-    await page.clock.install();
-    await page.addInitScript(() => document.dispatchEvent(new Event('room-cache-clock-installed')));
-}
+import { expect, test, type Page } from '@playwright/test';
 
 /** Longer than a cached room snapshot lives, shorter than the server's lease for the page's session. */
 export const PAGE_STALL_MS = 65_000;
@@ -25,6 +9,7 @@ export const PAGE_STALL_MS = 65_000;
  * that slept, which ends the connection.
  */
 export async function stallPageUntilRoomSnapshotsExpire(page: Page): Promise<void> {
+    test.setTimeout(test.info().timeout + PAGE_STALL_MS);
     await page.evaluate((stallMs) => {
         const endsAtMs = performance.now() + stallMs;
         while (performance.now() < endsAtMs);

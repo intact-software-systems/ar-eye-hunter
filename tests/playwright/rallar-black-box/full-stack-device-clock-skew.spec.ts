@@ -158,8 +158,8 @@ async function sendWhileReshaping(members: readonly Member[], skewMs: number): P
 }
 
 /**
- * Skews the clock of one seat of the path while its page is connected, as when a device corrects its time. A page that
- * returns can get another seat, so all clocks jump ahead before the seats are read; setting one back ends nothing.
+ * Leaves one seat of the path on a skewed clock and the others on the right one. A page that returns can get another
+ * seat, so for a fast clock all pages jump ahead before the seats are read; setting a clock back ends nothing.
  * The message sent before the next skew has every page read its clock, so the next jump is noticed.
  */
 async function skewSeat(
