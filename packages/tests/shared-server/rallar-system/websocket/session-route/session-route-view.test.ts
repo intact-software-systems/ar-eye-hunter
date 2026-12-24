@@ -60,7 +60,7 @@ describe('SessionRouteView connect', () => {
         const view = createView('p2');
 
         expect(connect(view, 5, ['p1', 'p2', 'p1'])).toEqual({ status: 'registered', claim: toClaim(5, ['p1']) });
-        expect(view.resolveRoute(SESSION, 'g5')).toBe('uncertain');
+        expect(view.resolveRoute(SESSION, 'g5')).toBe('awaiting-holders');
         expect(connect(createView('p2'), 5, ['p2'])).toEqual({ status: 'registered', claim: undefined });
     });
 
@@ -92,8 +92,22 @@ describe('SessionRouteView own lease', () => {
 
         clock.isLeaseValid = false;
 
-        expect(view.resolveRoute(SESSION, 'g5')).toBe('uncertain');
+        expect(view.resolveRoute(SESSION, 'g5')).toBe('lease-lapsed');
         expect(view.resolveRoute(SESSION, 'g4')).toBe('elsewhere');
+    });
+
+    it('names its own lapsed lease, not the holders it still awaits, while both keep it from answering here', () => {
+        const clock: TestClock = { nowMs: 1_000 };
+        const view = createView('p2', clock);
+        connect(view, 5, ['p1']);
+        expect(view.resolveRoute(SESSION, 'g5')).toBe('awaiting-holders');
+
+        clock.isLeaseValid = false;
+        expect(view.resolveRoute(SESSION, 'g5')).toBe('lease-lapsed');
+
+        clock.isLeaseValid = true;
+        view.applyRelease(toRelease('p1', 5));
+        expect(view.resolveRoute(SESSION, 'g5')).toBe('here');
     });
 
     it('refuses a connect that committed before its lease ran out', () => {
@@ -159,7 +173,7 @@ describe('SessionRouteView claim', () => {
         connect(view, 5, ['p1']);
 
         expect(view.applyClaim(toClaim(5, ['p1']))).toBeUndefined();
-        expect(view.resolveRoute(SESSION, 'g5')).toBe('uncertain');
+        expect(view.resolveRoute(SESSION, 'g5')).toBe('awaiting-holders');
     });
 });
 
@@ -169,7 +183,7 @@ describe('SessionRouteView release', () => {
         connect(view, 8, ['p1', 'p2']);
 
         view.applyRelease(toRelease('p1', 8));
-        expect(view.resolveRoute(SESSION, 'g8')).toBe('uncertain');
+        expect(view.resolveRoute(SESSION, 'g8')).toBe('awaiting-holders');
         expect(view.getUnansweredClaims()).toEqual([toClaim(8, ['p2'])]);
         view.applyRelease(toRelease('p2', 8));
         expect(view.resolveRoute(SESSION, 'g8')).toBe('here');
@@ -183,7 +197,7 @@ describe('SessionRouteView release', () => {
         view.applyRelease(toRelease('p2', 6));
         view.applyRelease(toRelease('p1', 8));
         view.applyRelease({ ...toRelease('p2', 8), sessionId: 'session-2' });
-        expect(view.resolveRoute(SESSION, 'g8')).toBe('uncertain');
+        expect(view.resolveRoute(SESSION, 'g8')).toBe('awaiting-holders');
     });
 
     it('takes a release given to a later successor, which covers every older generation too', () => {
@@ -225,7 +239,7 @@ describe('SessionRouteView deleted records', () => {
 
         view.removeDeletedRecords(['r1', 'r3', 'unknown']);
         expect(view.getUnansweredClaims()).toEqual([toClaim(8, ['p1'])]);
-        expect(view.resolveRoute(SESSION, 'g8')).toBe('uncertain');
+        expect(view.resolveRoute(SESSION, 'g8')).toBe('awaiting-holders');
         view.removeDeletedRecords(['r2']);
         expect(view.resolveRoute(SESSION, 'g8')).toBe('here');
         expect(view.getUnansweredClaim(SESSION)).toBeUndefined();
@@ -244,7 +258,7 @@ describe('SessionRouteView deleted records', () => {
         });
 
         view.removeDeletedRecords(askedFor);
-        expect(view.resolveRoute(SESSION, 'g9')).toBe('uncertain');
+        expect(view.resolveRoute(SESSION, 'g9')).toBe('awaiting-holders');
     });
 });
 

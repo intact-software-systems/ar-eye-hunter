@@ -19,8 +19,6 @@ interface QueueAhead {
 }
 
 export interface QueryDispatch {
-    readonly generationRead: boolean | null;
-    readonly reserved: boolean | null;
     readonly transactionPick: TransactionPick | null;
     readonly ahead: QueueAhead | null;
     readonly kind: 'query';
@@ -70,8 +68,6 @@ export function decodeRtcPoolObservation(row: ApiJsonValue): Lease | QueryDispat
     const wait = decodeWait(row);
     return {
         kind: 'query',
-        generationRead: typeof row.generationRead === 'boolean' ? row.generationRead : null,
-        reserved: typeof row.reserved === 'boolean' ? row.reserved : null,
         at,
         key,
         assignmentMs: isNonnegativeNumber(row.assignmentMs) && row.assignmentMs <= queryPreSendMs

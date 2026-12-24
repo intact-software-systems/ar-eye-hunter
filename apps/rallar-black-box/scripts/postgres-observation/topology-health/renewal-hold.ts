@@ -16,7 +16,6 @@ export function readRestartC(env: NodeJS.ProcessEnv): boolean {
             'WRITE_PRESSURE',
             'ANSWER_DELAY',
             'GROUP_READ_REPLAY',
-            'RTC_RESERVE',
             'RETRY_REPLAY',
             'HEARTBEAT_DELAY'
         ].some((key) => env['RALLAR_BLACK_BOX_' + key] !== undefined)

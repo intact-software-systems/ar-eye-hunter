@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-WORKFLOW_NAME="hetzner-distributed-recipe.yml"
+KNOWN_WORKFLOW_NAME="hetzner-distributed-recipe.yml"
+WORKFLOW_NAME="${KNOWN_WORKFLOW_NAME}"
 REF="main"
 ROLLOUT_BEFORE_RUN="true"
 INSTALL_PLAYWRIGHT="true"
@@ -15,6 +16,8 @@ STOP_AFTER_RUN="true"
 SERVER_TIMING="0"
 HEADLESS_ENTRY="headless"
 BROWSER_ENGINE="chromium"
+OPERATOR_PHASE="full"
+DRY_RUN="0"
 FAST_MODE="0"
 ALLOW_DIAGNOSTIC="0"
 RUN_ID=""
@@ -37,6 +40,9 @@ RTC_TOPOLOGY_ENV_KEYS=(
 	RALLAR_RTC_TOPOLOGY_MESH_PARAM_K
 )
 
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/controller/rallar-api-rollout-cause.sh"
+
 usage() {
 	cat <<'USAGE'
 Usage: scripts/hosted-rallar/dispatch-distributed-recipe.sh <manifest.json> [options]
@@ -48,6 +54,7 @@ Options:
   --rtc-capture-mode <mode>      Optional RUN capture mode; blank preserves the authored manifest.
   --workflow <name>              Workflow file name. Default: hetzner-distributed-recipe.yml.
   --rollout-before-run <bool>    Pass rollout_before_run. Default: true.
+  --operator-phase <phase>       Pass operator_phase. Values: full, prepare, run. Default: full; run never restarts the API.
   --install-playwright <bool>    Pass install_playwright. Default: true.
   --npm-ci <bool>                Pass npm_ci. Default: false.
   --wait-for-agents <bool>       Pass wait_for_agents. Default: true.
@@ -61,6 +68,7 @@ Options:
   --keep-headless                Keep browsers running after artifacts and analysis for debugging.
   --server-timing                Run with the API's timing logs on; the run rolls the API out to apply them.
   --allow-diagnostic            Allow manifests marked as diagnostic.
+  --dry-run                     Print whether the run restarts the API and the inputs, then stop; calls no gh.
   -h, --help                    Show this help.
 USAGE
 }
@@ -132,6 +140,46 @@ normalize_headless_entry() {
 	esac
 }
 
+normalize_operator_phase() {
+	case "$1" in
+	full | prepare | run)
+		printf '%s' "$1"
+		;;
+	*)
+		fail "operator_phase must be full, prepare, or run. Received: $1"
+		;;
+	esac
+}
+
+# Asks the runner's own rule once for each server timing the API can run with, since only the host knows which it is.
+print_api_restart_statement() {
+	local requested_server_timing=false api_server_timing cause rollout_cause=""
+	local unchanged_timings=()
+	if [[ "${WORKFLOW_NAME}" != "${KNOWN_WORKFLOW_NAME}" ]]; then
+		echo "Restart  : MAY restart the API: this script knows the rule of ${KNOWN_WORKFLOW_NAME} only, not of ${WORKFLOW_NAME}."
+		return 0
+	fi
+	if [[ "${SERVER_TIMING}" == "1" ]]; then
+		requested_server_timing=true
+	fi
+	for api_server_timing in "${RALLAR_API_SERVER_TIMINGS[@]}"; do
+		cause="$(resolve_rallar_api_rollout_cause \
+			"${OPERATOR_PHASE}" "${ROLLOUT_BEFORE_RUN}" "${requested_server_timing}" "${api_server_timing}")"
+		if [[ -n "${cause}" ]]; then
+			rollout_cause="${cause}"
+		else
+			unchanged_timings+=("${api_server_timing}")
+		fi
+	done
+	if [[ "${#unchanged_timings[@]}" -eq 0 ]]; then
+		echo "Restart  : WILL restart the API: ${rollout_cause}, and a rollout stops and starts every replica."
+	elif [[ -z "${rollout_cause}" ]]; then
+		echo "Restart  : WILL NOT restart the API: operator_phase ${OPERATOR_PHASE} rolls nothing out; the API keeps its build and settings."
+	else
+		echo "Restart  : MAY restart the API: it will unless the API runs with server timing ${unchanged_timings[*]}. Only the host knows: RALLAR_TIMING_LOGS in ${RALLAR_API_ENV_FILE}, as the last rollout left it."
+	fi
+}
+
 github_secret_names() {
 	{
 		gh secret list
@@ -188,6 +236,11 @@ while [[ $# -gt 0 ]]; do
 	--rollout-before-run)
 		[[ $# -ge 2 ]] || fail "--rollout-before-run requires a value."
 		ROLLOUT_BEFORE_RUN="$2"
+		shift 2
+		;;
+	--operator-phase)
+		[[ $# -ge 2 ]] || fail "--operator-phase requires a value."
+		OPERATOR_PHASE="$2"
 		shift 2
 		;;
 	--install-playwright)
@@ -261,6 +314,10 @@ while [[ $# -gt 0 ]]; do
 		ALLOW_DIAGNOSTIC="1"
 		shift
 		;;
+	--dry-run)
+		DRY_RUN="1"
+		shift
+		;;
 	-h | --help)
 		usage
 		exit 0
@@ -286,6 +343,7 @@ REGISTER_BEFORE_LOGIN="$(normalize_bool register_before_login "${REGISTER_BEFORE
 STOP_AFTER_RUN="$(normalize_bool stop_after_run "${STOP_AFTER_RUN}")"
 HEADLESS_ENTRY="$(normalize_headless_entry "${HEADLESS_ENTRY}")"
 BROWSER_ENGINE="$(normalize_browser_engine "${BROWSER_ENGINE}")"
+OPERATOR_PHASE="$(normalize_operator_phase "${OPERATOR_PHASE}")"
 validate_positive_integer ready_timeout_seconds "${READY_TIMEOUT_SECONDS}"
 validate_positive_integer terminal_timeout_seconds "${TERMINAL_TIMEOUT_SECONDS}"
 
@@ -378,8 +436,10 @@ if [[ "${#rtc_topology_env_lines[@]}" -gt 0 ]]; then
 fi
 validate_positive_integer terminal_timeout_seconds "${TERMINAL_TIMEOUT_SECONDS}"
 
-require_command gh
-require_github_secrets
+if [[ "${DRY_RUN}" != "1" ]]; then
+	require_command gh
+	require_github_secrets
+fi
 
 if [[ -z "${RUN_ID}" ]]; then
 	manifest_slug="$(basename "${manifest_path}" .json)"
@@ -388,7 +448,9 @@ fi
 safe_run_id="$(sanitize_run_id "${RUN_ID}")"
 
 mode="custom"
-if [[ "${ROLLOUT_BEFORE_RUN}" == "true" ]]; then
+if [[ "${OPERATOR_PHASE}" != "full" ]]; then
+	mode="${OPERATOR_PHASE} phase"
+elif [[ "${ROLLOUT_BEFORE_RUN}" == "true" ]]; then
 	mode="rollout"
 elif [[ "${FAST_MODE}" == "1" &&
 	"${INSTALL_PLAYWRIGHT}" == "false" &&
@@ -398,10 +460,15 @@ elif [[ "${FAST_MODE}" == "1" &&
 	mode="fast"
 fi
 
-echo "Dispatching ${WORKFLOW_NAME}"
+if [[ "${DRY_RUN}" == "1" ]]; then
+	echo "Dry run of ${WORKFLOW_NAME}"
+else
+	echo "Dispatching ${WORKFLOW_NAME}"
+fi
 echo "Manifest : ${manifest_path}"
 echo "Ref      : ${REF}"
 echo "Mode     : ${mode}"
+print_api_restart_statement
 echo "Run ID   : ${safe_run_id}"
 echo "Agents   : ${agent_count}"
 if [[ -n "${ROOM_ID}" ]]; then
@@ -440,6 +507,9 @@ fi
 if [[ "${SERVER_TIMING}" == "1" ]]; then
 	workflow_args+=(-f "server_timing=true")
 fi
+if [[ "${OPERATOR_PHASE}" != "full" ]]; then
+	workflow_args+=(-f "operator_phase=${OPERATOR_PHASE}")
+fi
 workflow_args+=(
 	-f "application_id=${application_id}"
 	-f "workspace_id=${workspace_id}"
@@ -456,6 +526,17 @@ workflow_args+=(
 	-f "ref=${REF}"
 	-f "run_id=${safe_run_id}"
 )
+
+if [[ "${DRY_RUN}" == "1" ]]; then
+	echo "Inputs   :"
+	for workflow_arg in "${workflow_args[@]}"; do
+		if [[ "${workflow_arg}" == *=* ]]; then
+			echo "  ${workflow_arg}"
+		fi
+	done
+	echo "Dry run: nothing was dispatched. GitHub secrets were not checked."
+	exit 0
+fi
 
 gh "${workflow_args[@]}"
 

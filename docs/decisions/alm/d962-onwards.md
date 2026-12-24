@@ -5370,6 +5370,188 @@ The question and its options, word for word as put to the maintainer:
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1229.
 
+### D1254
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: amends D1132 (its second answer: the accepted hold of about two minutes becomes no hold; its first
+  answer, that fencing relies on the existing lease, stands and is what the drop below reads) and D1122 (for these
+  messages a process no longer fails closed on every uncertainty, and the new connection is served before the old
+  process has acknowledged or its lease has lapsed; the rest of D1122 stands); D1149 (the comparison every 15 s that
+  bounds the stated cost); D1137 (the order that makes a connection the newest).
+- Question: asked in the live delivery orchestrating session. "When a player reconnects on another server, the new
+  server does not know for a while whether the old one has stopped. What should happen to a connection signal for that
+  player in that time?" The whole question, with its figures and options, is quoted below.
+- Options: A, "Drop while uncertain (the plan's rule, D1132)"; B, "Deliver to the newest connection on this server; drop
+  only when this server's own lease is no longer valid (recommended)"; C, "Keep today's database read for every
+  signal". Their text is quoted below.
+- Decision: the maintainer: "yes, deliver to the newest connection, continue". That is option B.
+- Reason, as the question gives it: "I recommend B because removing the read is the purpose of the slice, and the window
+  is the stated bound #1300 already carries."
+- The rule, as worded by the session and not said by the maintainer:
+  - A process writes a message to the session's newest connection it holds when its view answers `here`, and also when
+    the view answers `uncertain` only because other holders are still awaited while this process's own lease is valid.
+    As built, the view names the two causes: `awaiting-holders` and `lease-lapsed`, and no longer answers `uncertain`.
+  - It writes nothing when its own lease is not valid, and publishes nothing for that session either.
+  - When the view answers `elsewhere`, or the process has no open socket of the session, the sender's process publishes
+    the message and a process that receives the publication does nothing.
+  - No database read decides any of this.
+- What the code on `main` had for it before #1229, read at `45701c351`:
+  - `SessionRouteView.resolveRoute`
+    (`packages/shared-server/rallar-system/websocket/session-route/session-route-view.ts:193`) answers `elsewhere` for
+    a connection that is not the one this process claims for, `here` when no holder is awaited and the lease is valid,
+    and otherwise `uncertain`, without saying which of the two made it so (`:198`). The rule needs that cause.
+  - "Its own lease is valid" is `isOwnLeaseValid` (`session-route-view.ts:20`): the topology delivery stream lease
+    D1132 relies on (`apps/api-v1/src/composition/create-api-v1-runtime.ts:332`), and always true where no other
+    process exists (`apps/api-v1/src/composition/create-api-v1-session-route-handover.ts:31`).
+  - No delivery asks the view. The relay writes to the socket here and then reads the session's row
+    (`packages/shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts:176`). The server's own
+    unicast does the same (`packages/shared-server/rallar-system/websocket/router/publish-rallar-server-live-ws-notice.ts:116`,
+    `:159`). A process that receives a publication writes to any open, authorised socket of the session
+    (`apps/api-v1/src/services/filter-eligible-live-ws-session-ids.ts:55`).
+- Stated by the session, not said by the maintainer:
+  - The two checks the question names as not covered were run before the rule was built: a server frozen past its
+    two-minute lease and resumed under B, and the twelve existing proof scenarios under today's read and under B. Their
+    result is below.
+  - The cost the question states is a limit, written on `docs/rallar-alm-limits.md` when the rule is built: a sender on
+    a process that has not heard of the reconnect reaches only the old connection until that process notices. Measured
+    3 to 8 s; the bound is about 15 s, the comparison with the database every 15 s that #1300 added
+    (`RECONCILIATION_INTERVAL_MS`,
+    `packages/shared-server/rallar-system/websocket/session-route/start-newer-ws-connection-reconciliation.ts:17`).
+  - Where the figures come from: an experiment that is never merged, branch
+    `claude/live-delivery-route-rule-experiment-never-merge`, commit `b2afd7403`, cut from #1300's branch one commit of
+    documents and comments before the head that was merged. One environment variable, `ROUTE_RULE=today|drop|newest`,
+    chose the rule: `today` is the first column, `drop` is A, `newest` is B, and C is `today` in the scenario of the
+    sender that never heard. 57 runs on one 4-core container, PostgreSQL 16, three API processes. The artifacts are kept
+    outside the repository, and none of it is a test.
+  - The "drop" figures of 111 to 121 s with the old server frozen or killed come from runs that sent a batch again
+    every 250 ms.
+  - The runs exercised two of the places that write such a message: the relay on the sender's process and the
+    subscriber on a process that receives the publication. The experiment also built the rule into the server's own
+    unicast, and no scenario exercised it there.
+- The two checks, and a third, run on the experiment branch at `d84194781` (the same container; artifacts outside the
+  repository; none of it a test):
+  - A process frozen past its lease (129.7 s) and resumed, 10 sessions a run, 5 runs under B and 4 under today's read:
+    0 signal frames and 0 frames of any kind on the old socket after the resume; signals from another process reached
+    the new connection only, 50 of 50 in every phase.
+  - B's own drop fired 0 times in those runs. On resume the process finds its lease lost by its own clock
+    (`#fenceAtLeaseDeadline`,
+    `packages/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts:232`) and
+    closes its sockets with `1012 rtc-topology-delivery-lease-lost`
+    (`apps/api-v1/src/runtime/serve-api-application.ts:116`) before it reads a frame or a notice: the old socket closed
+    16 to 51 ms after the resume. The refusal is therefore a second line behind the fence that no cluster run reaches.
+    It is kept, as the ruling words it, and held by unit tests at the view and at each place that writes.
+  - A sender connected to the resumed process lost what it sent, 100 of 100 signals, the same under today's read.
+    `docs/rallar-alm-limits.md` states it.
+  - The twelve session ownership scenarios, the whole proof: 1 run under today's read and 3 under B. All passed, with no
+    violation, no setup failure, the same two "part not exercised" lines in all four, and 0 drops.
+  - The server's own unicast, a CRDT catch-up answer: 10 sessions, 2 runs a cell, asked on the new socket as it opened
+    and about 1 s later. Answered 20 of 20 on the new socket under today's read and under B, with the old holder healthy
+    and frozen, and 0 on the old socket. Under A with a frozen holder, 0 of 20.
+- Built in #1229:
+  - `SessionRouteView.resolveRoute` answers `here`, `elsewhere`, `awaiting-holders` or `lease-lapsed`; a lapsed lease
+    wins over an awaited holder.
+  - One decision, `SessionRouteHandover.decideDelivery` (`write`, `refuse`, `not-here`;
+    `packages/shared-server/rallar-system/websocket/session-route/session-route-delivery.ts`), asked by the four
+    places that write a unicast: the RTC signal relay (`install-rtc-signaling-ws-topic.ts`), the server's own unicast
+    and the local copy of a client's unicast (`publishUnicastLiveWsNotice` in
+    `publish-rallar-server-live-ws-notice.ts`), and the subscriber of a published unicast
+    (`filter-eligible-live-ws-session-ids.ts`).
+  - A client's unicast still publishes its notice before the local write, as before; only the local write follows the
+    decision, and a refused one publishes nothing. Room, principal and broad audiences are outside the ruling and do
+    not ask the route.
+  - A refusal is counted: WS delivery diagnostic `unicast-refused-lease-lapsed`, read as
+    `wsUnicastRefusedLeaseLapsedCount` in the group formation metrics of the admin realtime read.
+  - Deleted: `readAuthorisedWsConnectionCurrentness`, `createCurrentAuthorisedWsConnectionReader`, the router option
+    `readConnectionCurrentness`, the relay's `currentnessMs` stage and the trace summary's `localGenerationReads`.
+  - No row is written, no stored field is added, and the direct-write registry is unchanged.
+- Corrected after a review of #1229 at `c15920074`, stated by the session and not said by the maintainer:
+  - "Nothing on both" in option B's text holds where it was measured: with the old process healthy and told, frozen,
+    killed or resumed. It does not hold while a healthy old process has not heard of the reconnect and the sender is on
+    a third process: that process publishes, the new connection's process writes it there, and the old process, which
+    still holds the newest connection it knows of, writes its old socket too. In a test of three processes one signal
+    reached both sockets from one publication (`rtc-signaling-cluster-delivery.test.ts`, "reaches both sockets from a
+    third process…"). The same happened on `main` before the rule, and it lasts as long as the window of the sender on
+    the old process: 15 s at most. The Carriers entry of `docs/rallar-alm-limits.md` states both.
+  - The second bullet of the rule covers a connection the process holds. For a session it holds no open socket of, the
+    third bullet applies whatever its lease: it publishes, counts nothing, and the process that holds the connection
+    decides for itself (`session-route-delivery.test.ts`; the same test of three processes).
+  - "The four places" are those that write a live unicast. A stored unicast sent from the outbox
+    (`queue-box-pub-sub-bridge.ts`), the router's NACK to a sender (`rallar-server-ws-router.ts`), a view resync and
+    topology replay write to one session's socket and do not ask the route; the ruling's question was about a
+    connection signal, and they are as on `main`.
+  - A client's unicast asks the route twice: before its notice, to know whether anything is published, and again at
+    the local write, because the answer can change while the notice is published. A probe showed the first answer
+    alone wrote after a lapse.
+  - The refusal counter counts a unicast not written to a held connection. At the subscriber of another process's
+    publication that unicast was published, by that other process.
+  - #1291 (D1154) merged first and extends the same `lost-notices` scenario. The two run one after the other in the
+    window before the old process closes the socket: the renames through that process with the two others paused,
+    then the second sender on it until the close. Three runs of the combined scenario on a trial branch before #1291
+    merged (`e4a02d26b`), and four after the merge of `main` (two alone, one in the short set, one in the whole proof):
+    in each, 12 of 12 rows sent by the old process and none written to its socket, 6 of 6 renames on the new one,
+    35 of 35 unheard signals on the old socket only, and a whole batch afterwards from each sender. The close came
+    13.6 to 13.7 s after the handover in the trial's three and 13.9 to 14.1 s in the four after the merge.
+  - The black-box pool harness's mode for the deleted read went too: `RALLAR_BLACK_BOX_RTC_RESERVE`, the SQL matcher,
+    the `generationRead` and `reserved` query fields, the `localShared` and `localReserved` routes and the
+    notice-contention test. The hand-run full-stack signaling spec lost its assertions on them and was not run.
+- Code and tests: `session-route-delivery.test.ts`, `session-route-view.test.ts`,
+  `rtc-signaling-cluster-delivery.test.ts`, `rtc-signaling-relay-copy-handed-again.test.ts`,
+  `rallar-server-ws-live-publication.test.ts`, `apps/api-v1/test/services/filter-eligible-live-ws-session-ids.test.ts`;
+  the `lost-notices`, `delayed-close` and `pause-past-expiry` scenarios of the session ownership proof.
+  `plans/active/live-delivery.md`.
+- Source: the maintainer's answer of 2026-12-23 in the live delivery orchestrating session; #1229.
+
+> When a player reconnects on another server, the new server does not know for a while whether the old one has stopped.
+> What should happen to a connection signal for that player in that time?
+>
+> Each figure is from 30 sessions for each rule and scenario, three passes of 10. Times are from the new connection
+> opening to the first complete batch of 5 signals on it: lowest, median, highest.
+>
+> | The old server is | Today (database read) | A: drop while uncertain | B: deliver to the newest connection |
+> | ----------------- | --------------------- | ----------------------- | ----------------------------------- |
+> | healthy           | 51 / 79 / 131 ms      | 101 / 162 / 414 ms      | 51 / 128 / 264 ms                   |
+> | frozen            | 50 / 76 / 160 ms      | 111 to 113 s            | 51 / 76 / 135 ms                    |
+> | killed            | 51 / 76 / 105 ms      | 119 to 121 s            | 51 / 78 / 138 ms                    |
+>
+> A. Drop while uncertain (the plan's rule, D1132)
+>
+> - With the old server frozen or killed, no signal reached the player for about two minutes after reconnecting.
+> - With the old server frozen for 2 s and then resumed, all 150 signals sent during the freeze were lost, and 37 of 150
+>   sent at the resume.
+> - What the drop is meant to prevent did not happen once without it: 0 signals reached the old connection under
+>   today's rule or under B, in the healthy, frozen, killed and resumed cases.
+>
+> B. Deliver to the newest connection on this server; drop only when this server's own lease is no longer valid
+> (recommended)
+>
+> - Matched today in all four cases: nothing lost, nothing on the old connection, nothing on both.
+> - One measured cost, which A shares: a sender on a server that never heard of the reconnect has its signals written
+>   only to the old connection until that server notices by itself. That took 3 to 8 s in these runs and can take about
+>   15 s. All 855 such signals went to the old connection only.
+>
+> C. Keep today's database read for every signal
+>
+> - The only rule under which that sender still reached the new connection: 924 of 935 arrived on both connections, 11
+>   on the new one only.
+> - It keeps the read that slice 1 exists to remove. These runs did not measure what the read costs.
+>
+> Where the figures point: clearly to B over A. Between B and C they do not decide by themselves: it is one database
+> read for every signal against a window of up to about 15 s that only opens when a server has lost its notices. I
+> recommend B because removing the read is the purpose of the slice, and the window is the stated bound #1300 already
+> carries.
+>
+> Not covered by these runs
+>
+> - B's own drop condition never fired: no run froze a server past its two-minute lease and resumed it under B.
+> - The twelve existing proof scenarios were not run under A or B.
+>
+> If you choose B, I run both of those before building it, and come back if either shows a signal on a connection the
+> player left. B changes D1132's accepted two-minute hold into no hold, so it is recorded as a new decision that amends
+> D1132.
+>
+> Answered: "yes, deliver to the newest connection, continue"
+
 ### D1116
 
 - Date: 2026-12-19
@@ -7097,7 +7279,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1122
 
 - Date: 2026-12-19
-- Status: In force
+- Status: In force; amended by D1254
 - Question: When may a replica deliver a live message?
 - Options: recorded below, selected option first unless the answer supplies a separate ruling.
 - Decision: Only with current, scoped, in-memory ownership and permission evidence. PostgreSQL remains authoritative. Propagate changes and reconcile separately. Fence the old owner by acknowledgement or proven safe expiry before activating its successor. Fail closed on uncertainty. This rule concerns the new live path. D860 still governs ordinary local-first replies.
@@ -8342,7 +8524,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1132
 
 - Date: 2026-12-21
-- Status: In force
+- Status: In force; amended by D1254
 - Question: Live delivery, slice 1 (`plans/active/live-delivery.md`). This entry records two questions:
   - May fencing rely on the existing topology delivery stream lease?
   - How long may fencing hold back live messages for a browser whose old server froze or died?
@@ -8498,6 +8680,33 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: `tests/playwright/grumpy-town/online-responsiveness.spec.ts`.
 - Source: the coordinating session's message of 2026-12-23 to the working session; #1244.
 
+### D1284
+
+- Date: 2026-12-23
+- Status: In force. Decided by the coordinating session under delegation, not by the maintainer.
+- Question: a Grumpy Town round with a room guest has a clock in the room, which says how long the guest may
+  finish. When a start is lost and the round is started again, which start does that clock follow?
+- Cause: a round started again keeps its match id, and the page wrote no clock when the room's clock already
+  named that id. The clock kept the end of the lost start.
+- Decision: every start of a round with a guest writes the clock. The request id is made from the content of the
+  request, for a start, an extension and the end of a round: a request without an answer is repeated under the same
+  id, and any other content gets an id of its own. The room keeps a refusal under its id and refuses that id with
+  other content, so before, a start refused because a player had left stayed refused after the roster was right.
+- Follows from it: a round started again is refused, as a first start is, when a guest's time is over or a player
+  is no longer in the room.
+- Measured in a browser, a host cut off at the start and a guest who starts again, "Extend by 1 minute"
+  pressed in the last 8 s: refused in 2 of 2 runs before ("Only a live or paused phase can be revised."),
+  accepted in 2 of 2 after. The clock had ended about 14 s too early.
+- Database writes: no new path. One more update of the room, through its existing route and AppInbox
+  (`GROUP_UPDATE`), when a round with a guest is started again, or started twice before the start is confirmed.
+- Limits: a start whose answer is lost and which is pressed again before the page sees the new clock keeps the
+  first press's end. A refused request with the same content stays refused until the clock or the host changes, so
+  also a start refused because a player left, once the same player is back. A round started again without its guest
+  writes no clock; an extension after the lost start's end is then refused.
+- Code and tests: `apps/grumpy-town/src/match/guest-round-clock.ts`;
+  `packages/tests/grumpy-town/town-guest-round-clock.test.ts`.
+- Source: the coordinating session, 2026-12-23, which gave the id.
+
 ### D1244
 
 - Date: 2026-12-23
@@ -8507,6 +8716,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 - When the member's page is still present in another shared room, the connection stays by the ordinary rules. The room that removed the member delivers nothing more from it to its `realtime.room(...)` listeners until it admits it again. Media, `realtime.onJson(...)`, `realtime.onBinary(...)`, targeted channels and call channels belong to the connection, not to a room, and go on.
 - A removal counts once, in the first reconcile pass after it: a later drop or departure from another room gets the ordinary grace. So does a member that was removed, admitted again and removed again while this page was out of the room.
 - Reason: the room snapshot already tells a removal from an absence, so nothing on the server changes.
+- The maintainer's ruling of 2026-12-23, relayed by the coordinating session. Question, in short: two members share two rooms and one is removed or banned from the first; should camera and sound between them stop although both are still in the second? Options: "State it as a limit (Recommended)"; "Stop camera and sound" (also stops in the second room); "Let apps choose the room" (new public interface). Answer: "State it as a limit (Recommended)". `docs/rallar-api-reference.md` states it.
 - Code and tests: `packages/shared/services/group-dial/revoked-room-peers.ts`, `packages/shared/services/group-dial/retained-peer-connections.ts`, `packages/shared-web/browser/realtime/browser-room-realtime-runtime.ts`, `packages/tests/shared/web-rtc-group-manager-removed-member.test.ts`, `packages/tests/shared-web/realtime/browser-room-realtime-runtime.test.ts`
 - Source: the coordinating session's message of 2026-12-23.
 
@@ -8993,8 +9203,9 @@ option texts were the drafted options with their costs. The shortened wording sh
   implementing session, not said by the maintainer: the two stored shapes that will carry the
   field, the WS outbox producer proof and the captured outbound policy, each decode an optional
   `admittedConnections` field, a record from a session id of the admitted audience to that
-  session's connection: `generationId`, and `generationVersion`, the client session's connect
-  counter and not group presence's connect time. The proof's digest binds the field when it is
+  session's connection: `generationId`, and `generationVersion`, the client session's number
+  (an inbox row number: larger is newer, and one session's numbers are not consecutive) and not
+  group presence's connect time. The proof's digest binds the field when it is
   present and is unchanged when it is absent. A process of this release carries a field it reads
   from the proof into the captured policy it stores: each entry unchanged for a session its dequeue
   re-check keeps, and no field when it keeps none of the named sessions. No part of it acts on the
@@ -9207,6 +9418,37 @@ option texts were the drafted options with their costs. The shortened wording sh
   refused the frame, and were not traced to that agent; 2 are the unexplained loss. The table is in section 11.8 of
   `plans/active/alm-hosted-chain-preparation.md`. No hosted run was made.
 - Source: #1233.
+
+### D1230
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: confirms the relay case printed beside D907 (R11) as a limit, and corrects its text: a second fault is
+  not needed. Leaves D645 and D648 as they are.
+- Question: "When a room's connection plan changes twice within a second, some live updates on their way are lost.
+  Should this be a stated limit for 1.0? How often it happens (15 players, local runs without the fix): never in 30
+  minutes of steady play, and 4 times in 262 plan changes over 24 minutes in which up to 8 players kept leaving and
+  rejoining. No update was lost in the 3 of those 4 cases that were checked. What a finished fix gives: when such
+  changes were forced every 6 seconds, losses fell from 52 to 2 of 10,080 updates, for 23% more copies sent. In the
+  rooms where 8 players kept leaving, it made no difference: 74 lost without it and 78 with it, of 6,480. Not run: page
+  reloads, and new players joining during play."
+- Options: as shown, in the order shown.
+  1. "State it as a limit (Recommended)": "Nothing is built. The limits page gives these figures, and the finished fix
+     is kept for later."
+  2. "Build it for 1.0": "Own pull request, redone on today's main. Fewer losses when plans change in quick succession,
+     for more traffic just after each change."
+- Decision: the maintainer, 2026-12-23: "State it as a limit (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- What ran: 15 Chromium pages on one machine, in-memory API, `rtc`, two updates a second, on 683485b4a. The 52 and 2 are
+  sums of 8 runs each (0, 14, 12, 2, 13, 10, 1, 0 and 0, 1, 0, 0, 0, 1, 0, 0); the first half of the fix alone lost 20.
+  With the first half alone, and with both, one more update reached nobody because it never left the publisher. The fix has two halves: a page
+  keeps the record of the layout it replaced when a newer layout than the named one arrives, and it forwards over every
+  replaced layout still inside the first half of its overlap.
+- Where the fix is kept: branch `claude/rtc-replaced-layout-overlap`, commits 809bb7d1f and 23d5beb23 with their
+  tests, on `main` of 2026-12-23 (c5968f0bb). It must be redone on a newer `main`.
+- Code and tests: none changed. The [limits page](../../rallar-alm-limits.md#delivery-and-repeats) states it.
+- Source: the maintainer, 2026-12-23, by a question card of the coordinating session, relayed by it; the traces are in
+  section 11.9 of `plans/active/alm-hosted-chain-preparation.md`; #1282.
 
 ### D1192
 
@@ -9491,6 +9733,120 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: the `grumpy-town` lane of `.github/workflows/games-release-gate.yml`;
   `packages/tests/repo/games-release-gate-lanes.test.ts`.
 - Source: the Grumpy Town session's messages of 2026-12-23, which name the orchestrator; #1235.
+
+### D1297
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
+  overturned by the maintainer.
+- Other entries: D463 (group-state deltas are receiver-receipted; stands)
+- Question: the group delta cluster proof failed once in a gate. It required the delta's
+  `resultingCausalRevision` to equal the revision the update was answered with. Which of the two is wrong,
+  the proof or the delta?
+- Finding: the proof. `resultingCausalRevision` labels the snapshot the delta was built from, which
+  `packages/shared/api/group-state-delta.ts` says since #811. A layout publication that commits before that
+  snapshot is read makes it later than the answer. The update's own revision is on the delta's event.
+- Options:
+  - Repair the proof, so that it states what the delta promises.
+  - Give the delta the revision of the write it reports. The delta carries the group as it was read, so the
+    label would not match its content: relabelled that way, both captured late forms were refused by the
+    browser's decoder, which drops such a delta. #811 repaired pages that held the wrong room state after
+    deltas whose label and rows did not match.
+- Decision: the coordinating session, 2026-12-24: change the delta only if the later revision can mislead a
+  client, otherwise only the proof. It misled none in what ran, so only the proof changed.
+- What the proof requires of the delta now: its event carries the answered revision, and its state holds the
+  written description, is not older than the answer, and is not ahead of the room as read afterwards.
+- Captured, on `main` at `62fd5f90e` with three processes on PostgreSQL. The update was answered with group
+  revision 2 and the layout publication wrote revision 3. The late delta came in two forms:
+
+  | Form                                   | Predecessor | Resulting | What a page that holds revision 1 does |
+  | -------------------------------------- | ----------- | --------- | -------------------------------------- |
+  | Both writes in one batch               | 1           | 3         | Applies it                             |
+  | The batch did not hold the other write | 3           | 3         | Pulls the snapshot                     |
+
+- Whether the later revision can mislead a client: the frames of 20 runs, 3 of them late, went through the
+  browser's reconciliation, from the snapshot before and the one after the update, in the order sent and
+  reversed. All 80 ended with the server's revision, group record and members. Sessions and grants were not
+  compared, and the update was a description, whose value travels whole in the group record.
+- Found beside it, not caused by the later revision and not changed here: two deltas of one batch claim the
+  same range, but only the first carries the rows of all its writes. A page that gets the second one first
+  applies it, drops the first as already applied, and lacks the first write's rows without a pull. Reproduced
+  with the server's and the browser's code in one test process. On a live server 0 of 39 such batches came
+  out of order.
+- Runs of the proof. To make the two writes meet, the update was started 260, 300 or 340 ms later, ten runs
+  each; no server code was changed:
+
+  | Proof    | Shifted                               | Not shifted    |
+  | -------- | ------------------------------------- | -------------- |
+  | Before   | 7 of 30 failed, all with a late delta | 0 of 30 failed |
+  | Repaired | 0 of 30 failed, 9 had a late delta    | 0 of 30 failed |
+
+- The repaired proof failed, one run each, against a server changed to send no delta, one without the
+  description, one ahead of the room, or one whose event has another revision.
+- Database writes outside AppInbox: none.
+- Code: `packages/shared-test/black-box-runner/cluster-proofs/api-v1-group-delta-cluster-proof.mts`.
+- Source: the coordinating session, 2026-12-24; the first trace is in #1301.
+
+### D1294
+
+- Date: 2026-12-23
+- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
+  overturned by the maintainer.
+- Other entries: D1211 (runs the file as an observation; stands), D1188 (the same kind of question for
+  the smoothness test)
+- Question, in short: the browser case in which two survivors replace a silent host fails now and then
+  because the new host took longer than 14.5 s. Is that a promise of the game, or only the test's limit?
+- Finding: 14.5 s is a number of the game, but for something else. `TOWN_MATCH_MAX_COMMIT_SILENCE_MS`
+  interrupts a round after 14.5 s without a confirmed checkpoint. The test timed from the network cut
+  until it had read both pages, and compared that with 14.5 s.
+- Options, in short:
+  - Check the promise itself, and only record the time (recommended).
+  - Leave the case as an observation that fails now and then.
+  - Raise 14.5 s in the game: more margin for the players, but a round that cannot recover stays paused
+    longer.
+- Decision: the coordinating session, 2026-12-23: the first. The game does not change. The test fails if
+  a survivor shows results at any moment from the cut until play goes on, also when they are gone again
+  before the test looks, and still requires play to go on in the same match. It prints how long the
+  pause and the recovery took.
+- The case had two more waits of 5 s, Playwright's default. The game pauses after 4.5 s without a
+  confirmation: the README says so, and `town-match-recovery-window.test.ts` pins that it does not pause at
+  4 s and does at 4.5 s. How soon a loaded machine then draws "Waiting for confirmed match state", or shows
+  that play goes on, is promised nowhere. Those waits are now 10 s and 20 s, and the limit for the whole
+  case is 150 s instead of 90 s, which two loaded runs of the total outage reached after play had resumed.
+- Figures, time from the cut until the test had read both pages:
+
+  | Where                                                 | Runs | Over 14.5 s | Longest |
+  | ----------------------------------------------------- | ---- | ----------- | ------- |
+  | Quiet machine                                         | 20   | 0           | 13.0 s  |
+  | The same machine with 6 busy processes                | 10   | 1           | 14.8 s  |
+  | GitHub, 18 logs of 2026-12-23, both cases of the file | 36   | 5           | 15.3 s  |
+
+  One of the 10 failed on the 5 s wait for the text instead.
+- Earlier runs on `main` on the same machine, which the backlog named: 3 of 8 over 14.5 s, mean 14.2 s. Why
+  they were slower than the 20 quiet runs is not known; what else the machine did then was not recorded.
+- Traced inside the game afterwards, with 8 busy processes (the 14.8 s run itself was not traced). 9 runs
+  gave figures; one more ran into the test's own 90 s limit, cause not found. The test's clock read up to
+  16.5 s, and the longest time without a confirmation was 14.56 s. In a run the test timed at 15.4 s it was
+  14.4 s.
+- The game can interrupt later than 14.5 s. It checks the time only once in each pass of its match loop. A
+  pass can wait up to 1 s for a room refresh, and on the page that takes over also for its appointment, which
+  has no such limit. The page that went 14.56 s without a confirmation had last checked at 14.38 s and was
+  not interrupted. On the busy machine up to 2.4 s passed between two checks.
+- Proof that the test fails when the promise breaks, with messages between the survivors held back until
+  after 14.5 s (not kept). With the new host's commits held until 15.2 s, one survivor showed "Round
+  interrupted" and then played on: every check before the new one passed, and the new one failed, in 3 of 3
+  runs. With the answers and proposals held until 14.8 s, play did not go on, and the case failed on that.
+- Runs of the changed file, both cases:
+  - Quiet machine: 8 of 8 passed.
+  - 6 busy processes: 8 of 10 passed, two of them with play going on only after 14.8 and 16.1 s. No survivor
+    saw an interruption. The two failures came later in the test, in checks this decision does not touch: the
+    old host plays again within 12 s of its return, and moves within 5 s of a key press.
+  - 6 busy processes and other heavy work beside them, before the 150 s limit: 5 of 10 passed. In two a
+    survivor did see "Round interrupted", and play went on after 17.8 and 16.7 s; two reached the 90 s limit;
+    one failed in the lobby, before the cut. So on an overloaded machine the case can still fail, and then
+    says what a player saw.
+- Code and tests: `tests/playwright/grumpy-town/online-host-loss.spec.ts`.
+- Source: the coordinating session's message of 2026-12-23.
 
 ### D1145
 
@@ -11311,6 +11667,72 @@ Card G, a dead tab's message, asked on its own after the six:
 - Publication: the maintainer allowed the push and the draft pull request in the implementing session on
   2026-12-23. That was a permission to publish, not a ruling on this question.
 
+### D1154
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1136 (part (a), which this entry details), D1140 (the field and its two releases).
+- Question, the first of two, as the question card put it: "The next step of the stale-socket fix
+  makes stored messages name the connection they were written for, so an old socket is refused.
+  Which messages should do that first? Measured with three real API processes on PostgreSQL: a
+  session reconnects on another process and its client never closes the old socket. In 5 runs with
+  healthy processes, the old socket received 1,225 frames created after the reconnect: 458
+  client-state (37%), 512 room (42%) and 255 room chat (21%). The new socket received all of them
+  too, so this is duplication, not loss. The shares follow the test's traffic mix, not production.
+  No option covers room chat, which carries no proof to put the name in."
+- Options, word for word, in the order shown:
+  - "Client rows now, room next (Recommended)": "Start with client-state and personal CRDT rows: no
+    extra read. Room rows follow as the next step by storing the connection's number in group
+    presence, also with no extra read (from the code), but with its own two-release rollout. That
+    next step would miss rows written before presence knows the new connection: 15 of 512 in a test
+    with a 300 ms delay."
+  - "Client rows only": "Same start, and room rows stay as they are, stated on the limits page. The
+    old socket keeps getting room traffic until it closes."
+  - "Both now, with an extra read": "Room writes also read the client sessions each time. No second
+    rollout, but it nearly doubles the presence read: p95 3.68 to 6.89 ms for a room of 50 on a
+    local database. A whole room write was not timed."
+- Question, the second, as the question card put it: "A stored message may name a new connection
+  that this process has not finished opening, while the session's old socket is still open on the
+  same process. What should happen to that message? This is rare: 0 times in 40 same-process
+  reconnects on real servers. The outcomes below were run in an in-process test with in-memory
+  stores, not PostgreSQL."
+- Options, word for word, in the order shown:
+  - "Hold it (Recommended)": "The new connection gets it when it opens; the old socket gets nothing.
+    If it never opens, nobody gets it. It blocks no other message, and memory is capped at 64
+    messages per session (about 0.6 MB). Needs a small addition: today's hold does not start while
+    any socket of the session is open. A later message that names no connection can overtake it."
+  - "Finish it undelivered": "No new code. Nobody gets the message, even when the new connection
+    opens a moment later, and no error is shown."
+  - "Send it to the old socket": "The old socket gets it and the new connection never does. This
+    keeps a small part of the fault the fix is meant to remove."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: on the first, "Client
+  rows now, room next (Recommended)"; on the second, "Hold it (Recommended)". Not picked: "Client
+  rows only", "Both now, with an extra read"; "Finish it undelivered", "Send it to the old socket".
+- Worded by the implementing session, not said by the maintainer: a client-state or personal CRDT
+  row, and an answer to an application document's CRDT command, names the connection of each audience
+  session whose client row says `ws` and holds a connection id equal to its generation id. An HTTP
+  connect states its own transport, so `ws` alone does not prove a socket. The live send refuses a
+  session's open socket when its connection id differs from the named one and its number is smaller.
+  Both are compared because an HTTP connect can store the open socket's own id under a larger number.
+  A retry or a repair skips the refused socket too, so its NACK does not fetch the row. A socket
+  without a number is never refused, and neither is a session the row does not name. A refused row
+  waits while the process still expects a connection of that session, with a cluster publisher or
+  without one. If the one that opens is also older than the named one, the row keeps its place and
+  waits on. Without a publisher, a row is lost if the named connection opens between the row's
+  dispatch and its hold; api-v1 runs without one only when its pub/sub is disabled.
+- Reason, as the chosen options give it: the options' own text above.
+- Code and tests: `packages/shared-server/rallar-system/websocket/outbox/to-client-session-admitted-connections.ts`,
+  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-recipient-selection.ts`,
+  `packages/shared/websocket/expected-connection-holds.ts`,
+  `packages/shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts`,
+  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts` (repairs);
+  `packages/tests/shared-server/rallar-system/queue-pubsub/admitted-connection-send.test.ts`,
+  `packages/tests/shared-server/rallar-system/client-state/client-mutation-admitted-connections.test.ts`,
+  `packages/tests/shared-server/rallar-system/crdt/mutation/crdt-command-and-outbox-invariants.test.ts`,
+  `apps/api-v1/test/crdt/inbox/crdt-document-authority.test.ts`.
+- Source: the maintainer, 2026-12-22, by two question cards of the coordinating session, relayed by
+  it.
+
 ### D1235
 
 - Date: 2026-12-23
@@ -11502,6 +11924,83 @@ Card G, a dead tab's message, asked on its own after the six:
   to a member who joined after the list was filled.
 - Database writes outside AppInbox: none.
 - Source: the implementing session's runs and the orchestrator's messages of 2026-12-23; #1296.
+
+### D1291
+
+- Date: 2026-12-23
+- Status: In force
+- Fault: a game page that stays open across a deployment stops working when it asks for a script file it has not loaded
+  yet. Every build carries its own id, so every deployment renames most later files, also when no code changed. Only the
+  new files are uploaded. The games are Cloudflare Workers static assets with `single-page-application` handling, which
+  answers a missing file with status 200 and `index.html`, and the browser refuses that as a script.
+- Figures, Chromium, two production builds of one commit with different build ids, 3 runs each, 3 of 3 every time. The
+  page was opened on the first build, then only the second was served:
+
+  | Game          | Later part, and when                                          | What the player saw                  |
+  | ------------- | ------------------------------------------------------------- | ------------------------------------ |
+  | AR Eye Hunter | "Host a weekly series", idle or in a round                    | a blank page                         |
+  | AR Eye Hunter | the seat alerts, on joining a waitlist                        | worked; the file kept its name       |
+  | Relic Hunters | "Host a weekly series", idle or in a round                    | a blank page                         |
+  | Relic Hunters | the seat alerts, on joining a waitlist                        | a blank page                         |
+  | Dropworks     | "Create room"; "Join game" from an open invitation            | "Failed to fetch dynamically impor…" |
+  | Grumpy Town   | "Play with friends"; "Join this town" from an open invitation | an error text                        |
+  | Grumpy Town   | "Start a game"                                                | worked; the file kept its name       |
+
+  A round that was running went on in all four games. A reload by hand always helped. 24 deployments succeeded on
+  2026-12-23 (UTC).
+- Question: "A game page that's left open while a new version is published can stop working. Every deployment does this,
+  and there were 24 of them today. Tested in all four games, 3 of 3 runs each: in AR Eye and Relic Hunters the page goes
+  blank when the player opens the weekly series, even in the middle of a round. In Dropworks and Grumpy Town, creating or
+  joining an online game fails with an error. Rounds already running go on, and reloading the page always helps. Shall I
+  have this repaired?"
+- Options:
+  - "Repair both ways (Recommended)": "AR Eye and Relic Hunters load the missing parts at the start, about 4 to 9 kB more
+    (tried, 3 of 3 runs work). For Dropworks and Grumpy Town, each deployment also keeps the files of older versions for 7
+    days (tried once with one older version, and it worked). No page reloads by itself. The deployment change is about 30
+    lines and isn't written yet, so you get it in its own pull request."
+  - "Only AR Eye and Relic": "The blank page goes away with the small, tested change. Dropworks and Grumpy Town keep the
+    error until the player reloads, and nothing changes in the deployment."
+  - "Leave it for later": "Nothing is built now. It goes on the later list, because it isn't part of ALM 1.0. Players with
+    an old page have to reload it."
+- Decision, the maintainer, 2026-12-23: "Repair both ways (Recommended)".
+- Form in AR Eye Hunter and Relic Hunters: the weekly series and the seat alerts are ordinary imports of
+  `packages/shared-react`, so they come with the page.
+- Reason, as the question or the chosen option gives it: the page stops working at every deployment, "even in the middle
+  of a round"; with this answer "No page reloads by itself."
+- Accepted later parts of these two games, listed in the test:
+  - Babylon's model loaders, which come with the scene. In AR Eye Hunter the scene opens with the page, except when the
+    page was opened from a scheduled session's link: then it waits until the player closes Ops, signs in or enters a room.
+    A deployment in between leaves the robots and props out until a reload; the page does not go blank (3 of 3 runs, and
+    0 of 3 without a deployment). In Relic Hunters the scene opens with the expedition; the loaders kept their names
+    there, and joining and playing after a deployment worked, 3 of 3.
+  - The browser AI library, which loads only in a build that turns the browser AI on. Not tested.
+- Babylon also loads shader files of its own later. They kept their names when only the build id changed.
+- Form of the deployment: each deployment publishes the files of the builds replaced in the last 7 days beside its own.
+  They are stored on the live site, with a list of their checksums and of when each was replaced. The next deployment
+  reads them back from there. What cannot be read back is left out with a warning, and the new build ships.
+- Limits of that form: pages opened before the first deployment that has the step, and pages opened on a build newer than
+  one that a rollback in Cloudflare's dashboard brings back, still need a reload.
+- Scope of the deployment, the orchestrating session under the maintainer's delegation, 2026-12-23; the maintainer can
+  take it back: all four games, not only the two the option names. It is the same step for each, and it repairs the case
+  of AR Eye Hunter's session link above.
+- Storage compared, with 168 older builds (24 a day for 7 days):
+
+  | Storage                   | Measured                                                                                            |
+  | ------------------------- | --------------------------------------------------------------------------------------------------- |
+  | The live site (chosen)    | 168 to 2,184 files and 388 to 592 MB a game; read back in 2 to 4 s from a local server              |
+  | A GitHub Actions cache    | 107 to 166 MB packed a game, 19 to 32 s to pack; 12.6 GB a day would push out the gates' own caches |
+  | A GitHub Actions artifact | the same packing; needs a check that the archive came from a `main` deployment                      |
+
+  The live site needs no secret, permission or second copy that can disagree with what is served. Reading it from GitHub's
+  runners was not tried. A dry run of the Cloudflare CLI took 5 s instead of 1 s on the largest of these sites.
+- Rejected: an automatic reload. It could end a round, and it could repeat.
+- Code and tests: `packages/shared-react/session-series-panel.tsx`,
+  `packages/shared-react/scheduled-booking-actions.tsx`; `packages/tests/repo/game-page-later-parts.test.ts` fails when
+  one of the two games gets another later part. The deployment: `scripts/keep-older-page-files/`,
+  `.github/workflows/deploy.yml`; `packages/tests/repo/keep-older-page-files/`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer, relayed by the orchestrating session on 2026-12-23. The scripts that ran the figures
+  stood in a scratch tree and are not in the repository. #1320, #1322.
 
 ### D1314
 

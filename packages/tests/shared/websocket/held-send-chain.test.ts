@@ -22,6 +22,8 @@ function holdSends(
     input.deferreds.forEach((deferred, index) => {
         chain.holdForAudience(holds, [input.id], {
             expiresAtEpochMs: EXPIRES_AT_MS,
+            refusedIds: [],
+            isRefused: () => false,
             send: async (sessionId) => {
                 input.started.push(`${sessionId}:${index}`);
                 await deferred.promise;
@@ -101,6 +103,8 @@ describe('HeldSendChain', () => {
 
         const hold = chain.holdForAudience(holds, ['awaited', 'open'], {
             expiresAtEpochMs: EXPIRES_AT_MS,
+            refusedIds: [],
+            isRefused: () => false,
             send: async () => undefined
         });
 

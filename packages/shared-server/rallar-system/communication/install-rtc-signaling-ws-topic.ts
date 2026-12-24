@@ -17,6 +17,7 @@ import {
 } from '../observability/timing.ts';
 import { encodeLiveWsNotice } from '../queue-pubsub/live-ws-notice.ts';
 import type { RallarServerWsRouterOptions } from '../websocket/router/rallar-server-ws-router-contracts.ts';
+import type { DecideSessionRouteDelivery } from '../websocket/session-route/session-route-delivery.ts';
 import { decodeRtcSignalingRoute } from './decode-rtc-signaling-route.ts';
 import { isInstanceLocalRtcSignal } from './is-instance-local-rtc-signal.ts';
 
@@ -26,14 +27,17 @@ export interface RtcSignalingQueryTiming {
     getDetails(): RtcSignalingQueryDetails | undefined;
 }
 
+/** The cluster notice of a signal whose recipient has no connection here. */
+type RtcSignalingPublication = Pick<
+    NonNullable<RallarServerWsRouterOptions['livePublication']>,
+    'transport' | 'channel' | 'publisherId'
+>;
+
 export interface InstallRtcSignalingWsTopicInput {
     readonly service: WsQueueBoxServerService;
-    readonly publication: RallarServerWsRouterOptions['livePublication'];
-    /**
-     * Whether a socket here is its session's current connection generation. A signal only a stale socket here took
-     * is published too: the session's live socket may be on another instance.
-     */
-    readonly readConnectionCurrentness: (connection: ConnectionContext) => Promise<boolean>;
+    readonly publication: RtcSignalingPublication | undefined;
+    /** Asked once for each hand-over, with the recipient's socket here, before anything is written or published. */
+    readonly decideDelivery: DecideSessionRouteDelivery;
     readonly nowEpochMs: () => number;
     /**
      * Receives one `rtc-signaling-relay` row per hand-over of a signal, named for where that hand-over left it and
@@ -51,15 +55,15 @@ interface RelayRtcSignalingMessageInput extends InstallRtcSignalingWsTopicInput 
     readonly recipientSessionId: string;
     /**
      * The sockets here a signal was written to, by signal and connection generation. The lane hands a copy again when
-     * its dispatch fails after that write, at the read, at the publication or in an observer the lane calls after the
-     * relay, and that copy is not written twice.
+     * its dispatch fails after that write, in an observer the lane calls after the relay, and that copy is not written
+     * twice.
      */
     readonly writtenSockets: AtMostOnceRuns<string>;
 }
 
 interface PublishRtcSignalingNoticeInput {
     readonly relay: RelayRtcSignalingMessageInput;
-    readonly publication: NonNullable<RallarServerWsRouterOptions['livePublication']>;
+    readonly publication: RtcSignalingPublication;
     readonly scope: StateScope;
     readonly expiresAtMs: number;
 }
@@ -70,17 +74,10 @@ interface RtcSignalingRelayAttempt {
     readonly dispatchedAtMs: number;
     sent: Pick<WsServerLiveSendResult, 'sentCount' | 'recipientCount'>;
     operation: RtcSignalingRelayOperation;
-    currentnessStartedAtMs: number | undefined;
     publicationStartedAtMs: number | undefined;
 }
 
 type RtcSignalingRelayOperation = typeof RTC_SIGNALING_STAGES.relay[number];
-
-interface RtcSignalWrittenHere {
-    readonly sent: Pick<WsServerLiveSendResult, 'sentCount' | 'recipientCount'>;
-    /** The socket here known to hold the signal, written now or by an earlier hand-over; none when none took it. */
-    readonly holder: ConnectionContext | undefined;
-}
 
 /** Past it the write remembered first is forgotten, and a copy of that signal handed again is written again. */
 const RTC_SIGNALING_WRITTEN_SOCKET_KEYS = 4_096;
@@ -129,7 +126,6 @@ async function relayRtcSignalingMessage(relay: RelayRtcSignalingMessageInput): P
         dispatchedAtMs: relay.nowEpochMs(),
         sent: { recipientCount: 0, sentCount: 0 },
         operation: 'undelivered',
-        currentnessStartedAtMs: undefined,
         publicationStartedAtMs: undefined
     };
     let status: RallarTimingStatus = 'ok';
@@ -152,9 +148,11 @@ async function relayRtcSignalingMessage(relay: RelayRtcSignalingMessageInput): P
 }
 
 /**
- * A recipient connected here is sent the signal at once. A signal that reached no current socket here is published for
- * the other instances, whose subscribers skip this publisher's own notices, so a live socket receives it once. Without
- * a publication nothing reads the socket's currentness.
+ * The session route decides before anything is written (D1254), and no read is made. A recipient whose connection is
+ * here is sent the signal at once and nothing is published. One with no connection here, or whose socket here did not
+ * take the signal, has it published for the other instances, whose subscribers skip this publisher's own notices and
+ * ask their own route. A signal for a connection held here is neither written nor published while this process's lease
+ * is not valid; one for a recipient with no connection here is published also then.
  */
 async function relayRtcSignalingAttempt(attempt: RtcSignalingRelayAttempt, scope: StateScope): Promise<void> {
     const { relay } = attempt;
@@ -163,19 +161,20 @@ async function relayRtcSignalingAttempt(attempt: RtcSignalingRelayAttempt, scope
         attempt.operation = 'expired-before-dispatch';
         return;
     }
-    const here = writeRtcSignalHereOnce(relay, scope, expiresAtMs);
-    attempt.sent = here.sent;
-    if (here.sent.sentCount > 0) {
-        attempt.operation = 'local-send';
+    const socket = relay.context.server.connections.get(relay.recipientSessionId);
+    const delivery = relay.decideDelivery(socket);
+    if (delivery === 'refuse') {
+        return;
+    }
+    if (delivery === 'write' && socket !== undefined) {
+        attempt.sent = writeRtcSignalHereOnce(relay, socket, { scope, expiresAtMs });
+        if (attempt.sent.sentCount > 0) {
+            attempt.operation = 'local-send';
+            return;
+        }
     }
     if (!relay.publication) {
         return;
-    }
-    if (here.holder !== undefined) {
-        attempt.currentnessStartedAtMs = relay.timing ? relay.nowEpochMs() : undefined;
-        if (await relay.readConnectionCurrentness(here.holder)) {
-            return;
-        }
     }
     attempt.operation = 'cluster-notice';
     attempt.publicationStartedAtMs = relay.timing ? relay.nowEpochMs() : undefined;
@@ -188,22 +187,18 @@ async function relayRtcSignalingAttempt(attempt: RtcSignalingRelayAttempt, scope
  */
 function writeRtcSignalHereOnce(
     relay: RelayRtcSignalingMessageInput,
-    scope: StateScope,
-    expiresAtMs: number
-): RtcSignalWrittenHere {
-    const socket = relay.context.server.connections.get(relay.recipientSessionId);
-    const writtenKey = socket === undefined ? undefined : toWrittenSocketKey(relay.message, socket);
-    if (writtenKey !== undefined && relay.writtenSockets.isKnown(writtenKey)) {
-        return { sent: { recipientCount: 1, sentCount: 1 }, holder: socket };
+    socket: ConnectionContext,
+    { scope, expiresAtMs }: { readonly scope: StateScope; readonly expiresAtMs: number; }
+): RtcSignalingRelayAttempt['sent'] {
+    const writtenKey = toWrittenSocketKey(relay.message, socket);
+    if (relay.writtenSockets.isKnown(writtenKey)) {
+        return { recipientCount: 1, sentCount: 1 };
     }
     const sent = sendRtcSignalHere(relay, scope, expiresAtMs);
-    if (sent.sentCount === 0) {
-        return { sent, holder: undefined };
-    }
-    if (writtenKey !== undefined) {
+    if (sent.sentCount > 0) {
         relay.writtenSockets.note(writtenKey);
     }
-    return { sent, holder: socket };
+    return sent;
 }
 
 /** One signal on one connection generation: a session that reconnects here has a socket the signal was not written to. */
@@ -263,10 +258,9 @@ function recordRtcSignalingRelayTiming(
     status: RallarTimingStatus,
     publicationError: Error | undefined
 ): void {
-    const { relay, sent, operation, dispatchedAtMs, currentnessStartedAtMs, publicationStartedAtMs } = attempt;
+    const { relay, sent, operation, dispatchedAtMs, publicationStartedAtMs } = attempt;
     const end = relay.nowEpochMs();
-    const socketEnd = currentnessStartedAtMs ?? publicationStartedAtMs ?? end;
-    const currentnessEnd = publicationStartedAtMs ?? end;
+    const socketEnd = publicationStartedAtMs ?? end;
     recordRallarTiming({
         sink: relay.timing,
         event: {
@@ -283,9 +277,6 @@ function recordRtcSignalingRelayTiming(
                 ...(operation === 'expired-before-dispatch'
                     ? {}
                     : { socketSendMs: Math.max(0, socketEnd - dispatchedAtMs) }),
-                ...(currentnessStartedAtMs === undefined
-                    ? {}
-                    : { currentnessMs: Math.max(0, currentnessEnd - currentnessStartedAtMs) }),
                 ...(publicationStartedAtMs === undefined
                     ? {}
                     : { publicationMs: Math.max(0, end - publicationStartedAtMs) })

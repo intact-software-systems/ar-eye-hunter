@@ -10,6 +10,7 @@ import { AR_EYE_TOURNAMENT_RULES_ID, createTournamentArena } from '@ar-eye-hunte
 import { createServerPublishRoomAudienceReader } from '@shared-server/rallar-system/websocket/read-server-publish-room-audience.ts';
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
@@ -89,7 +90,7 @@ function clusterPublisher(node: ArenaTournamentClusterNode): RallarServerWsRoute
     };
     return new RallarServerWsRouter(node.service, {
         grantedTopics: new WsGrantedTopicSet(),
-        livePublication: { transport: node.transport, channel: node.channel, publisherId: node.id },
+        livePublication: { transport: node.transport, channel: node.channel, publisherId: node.id, decideDelivery: deliverToOpenSocket },
         readServerPublishAudience: createServerPublishRoomAudienceReader({
             nowEpochMs: Date.now,
             readGroupSnapshot: async () => snapshot,

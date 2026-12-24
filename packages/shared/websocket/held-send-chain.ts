@@ -4,6 +4,8 @@ import type { ExpectedConnectionHolds } from './expected-connection-holds.ts';
 export namespace HeldSendChain {
     export interface AudienceSend {
         readonly expiresAtEpochMs: number;
+        readonly refusedIds: readonly string[];
+        readonly isRefused: (sessionId: string) => boolean;
         /** Re-checks and sends one awaited session's copy, once its socket opens or its upgrade settles. */
         readonly send: (sessionId: string) => Promise<void>;
     }
@@ -24,6 +26,8 @@ export class HeldSendChain {
     ): ExpectedConnectionHolds.AudienceHold {
         return holds.holdForAudience(audience, {
             expiresAtEpochMs: audienceSend.expiresAtEpochMs,
+            refusedIds: audienceSend.refusedIds,
+            isRefused: audienceSend.isRefused,
             send: (sessionId) => {
                 void this.#chains.admit(toExclusionKeySegment(sessionId), () => audienceSend.send(sessionId))
                     .catch((error) => console.error('Held WebSocket send failed:', error));
