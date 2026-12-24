@@ -950,6 +950,30 @@ function createConnectionService(): WebRtcConnectionService {
     });
 }
 
+describe('the room a connect\'s RTC signals name', () => {
+    it('is the room that holds the peer, on the signal the page sends that peer', async () => {
+        const nativeRuntime = installNativeRtcRuntime();
+        onTestFinished(() => nativeRuntime.dispose());
+        const { connected } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
+        const { webSocketQueueBox, webRtcGroupManager } = connected.middleware;
+        const sent = vi.spyOn(webSocketQueueBox, 'enqueueOutboxIfAbsent');
+        const group = createAcceptedGroupSnapshotFixture([SESSION.sessionId, 'room-peer']);
+        const { applicationId, workspaceId, groupId } = group.group;
+        groupStateSnapshotsRepository.setGroupStateSnapshot(group);
+        overlaysRepository.setAcceptedOverlayById(toScopedOverlayId(group.group), createAcceptedOverlayFixture(group, 1, ['room-peer']));
+        await webRtcGroupManager.acceptGroupUpdate(group);
+
+        await webSocketQueueBox.acceptIncomingMessage(toHeldOfferEnvelope('room-peer'));
+
+        await vi.waitFor(() =>
+            expect(sent.mock.calls.map(([message]) => message.targets)).toContainEqual({
+                mode: 'unicast',
+                toPeerId: 'room-peer',
+                groupRef: { applicationId, workspaceId, groupId }
+            }), { timeout: 2_000 });
+    });
+});
+
 describe('the publication stage limits a connect hands its middleware (D477)', () => {
     it('gives the middleware the limits the session reads when the connect begins', () => {
         configureBrowserALRuntimeStores(SESSION.sessionId, { scope: defaultStateScope(), diagnosticsPorts: OPTIONS.diagnosticsPorts });

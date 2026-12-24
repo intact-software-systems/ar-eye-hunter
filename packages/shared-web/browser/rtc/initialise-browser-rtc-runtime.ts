@@ -35,6 +35,7 @@ import type {
     IceConfig,
     OverlayId
 } from '@shared/api/api-config.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import type { WebRtcOverlayMulticaster } from '@shared/multicast/overlay-multicast-contracts.ts';
 import type { RtcGrantedTopicReader } from '@shared/multicast/publication/rtc-granted-topic-reader.ts';
 import type { RtcPublicationProofVerifierPort } from '@shared/multicast/publication/rtc-publication-proof-verifier-port.ts';
@@ -217,6 +218,8 @@ export interface InitialiseRtcConnectionServiceInput {
     readonly dataChannelLanes?: readonly RtcDataChannelLaneConfig[];
     readonly maxPeerConnections?: number;
     readonly peerAdmission: WebRtcConnectionService.PeerAdmission;
+    /** The room a signal to the peer names: the first that allows dialing it; undefined when none does. */
+    readonly resolveSignalRoom: (peerId: string) => GroupRef | undefined;
 }
 
 export interface BrowserRtcConnectionInitialization {
@@ -230,8 +233,11 @@ export async function initialiseRtcConnectionService(
     const signaler = new WsRtcSignalingTransportUsingWsQBox(
         input.webSocketQueueBox,
         input.rtcSignalingTopicId,
-        input.creationEpochMs,
-        () => input.qboxEngine.wake()
+        {
+            creationEpochMs: input.creationEpochMs,
+            resolveSignalRoom: input.resolveSignalRoom,
+            wakeOutbox: () => input.qboxEngine.wake()
+        }
     );
     // The server's time, not the device's: a page's next connect must number above this one after the device's clock went
     // back. The earliest that time can be, so that a slow answer to this connect's reading cannot put it above the next.
