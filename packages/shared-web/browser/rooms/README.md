@@ -71,6 +71,8 @@ A signed-in owner creates an invitation using a fresh secret and sends its verif
 
 A guest is told that the seat has ended through `auth.onChange`, as the end of the session with the reason `expired` (D1296). While the guest's socket is closed, the browser SDK asks the room whether the seat stands: at once after a policy close (code 1008) or a socket ticket refused with 403, otherwise after 2 seconds, and again with waits that grow to 30 seconds until the socket opens or the room answers 401, 403 or 404. A connect refused with 403 asks once. No other failure ends the session. The server answers every ended seat alike, so an app says that the seat has ended and names no cause. A guest who leaves the room with `leave` is signed out with the reason `logout` instead, so the same app text does not appear after the guest's own leave. An app may keep the results of a finished round on the screen beside the notice; `isGuestSeatEnd` tells the two ends apart.
 
+A view that needs the session, such as `RallarRoomEvent`, says as its `error` that the guest's seat has ended (D1312), or that a registered player's session has ended without a logout (D1320). It says the same when the server refuses one of its requests with 401, which can come before the page notices the end; every other refusal keeps its own text.
+
 ## Scheduled sessions
 
 Import `sessions/rallar-scheduled-sessions.ts` directly. Its account-bound owner loads personal

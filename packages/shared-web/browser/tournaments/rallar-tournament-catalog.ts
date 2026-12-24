@@ -17,6 +17,7 @@ import type { SubscribeViewRecovery } from '../api/subscribe-view-recovery.ts';
 import { toAuthSessionKey } from '../auth/to-auth-session-key.ts';
 import { BrowserActivity } from '../browser-activity.ts';
 import type { RallarRoomEntry } from '../rooms/entry/rallar-room-entry.ts';
+import { toRequestFailureMessage } from '../session/to-session-end-message.ts';
 import { readTournamentCatalogRange } from './read-tournament-catalog-range.ts';
 import { tournamentCatalogHttpApi } from './tournament-catalog-http-api.ts';
 
@@ -265,7 +266,12 @@ export class RallarTournamentCatalog {
                 if (error instanceof ApiHttpError && (error.status === 401 || error.status === 403)) {
                     this.reset(true);
                 }
-                this.publish({ ...this.state, status: 'error', stale: this.pages > 0, error: error.message });
+                this.publish({
+                    ...this.state,
+                    status: 'error',
+                    stale: this.pages > 0,
+                    error: toRequestFailureMessage(error, session)
+                });
             }
         }
         finally {

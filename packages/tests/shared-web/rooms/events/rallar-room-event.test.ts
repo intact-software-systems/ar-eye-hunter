@@ -1,3 +1,4 @@
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RallarAuthChangeListener } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import { newALBroadcastMessage, newALRoute } from '@shared/al-contracts/al-contract.ts';
@@ -505,4 +506,23 @@ it('watches the organizer roster across reconnect, clears it on denial and stays
     finally {
         roster.stop();
     }
+});
+
+it.each([
+    { player: 'a guest', session: grant, status: 401, error: 'Your seat has ended. Open a new invitation or sign in to continue.' },
+    { player: 'a registered player', session: { ...grant, guestRoom: undefined }, status: 401, error: 'Your session has ended. Sign in to continue.' },
+    { player: 'a guest', session: grant, status: 403, error: 'API GET /api/refused failed: 403 {"code":"refused"}' }
+])('tells $player whose court claim is refused with $status what happened', async ({ session, status, error }) => {
+    const fixture = trial();
+    fixture.switchSession(session);
+    vi.stubGlobal('fetch', async () => Response.json(view));
+    const event = fixture.open();
+    await event.start();
+    expect(event.getState().view).toEqual(view);
+    vi.stubGlobal('fetch', async () => {
+        throw new ApiHttpError('GET', '/api/refused', status, '{"code":"refused"}');
+    });
+    await expect(event.enterCourt()).rejects.toMatchObject({ message: error });
+    expect(event.getState().busy).toBe(false);
+    event.stop();
 });

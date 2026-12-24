@@ -15,6 +15,7 @@ import {
     type RallarRoomSummary
 } from '@shared-web/browser/rallar.ts';
 import { isGuestSeatEnd } from '@shared-web/browser/session/is-guest-seat-end.ts';
+import { toSessionEndNotice } from '@shared-web/browser/session/to-session-end-message.ts';
 import type { RallarGameDiagnostics } from '@shared-web/game/mod.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupDirectoryEntry, GroupDirectoryOrder } from '@shared/api/group-directory/group-directory-types.ts';
@@ -146,6 +147,7 @@ function useArenaAuthenticationLifecycle(
             if (state.authenticated) {
                 if (!previous) {
                     clearRoomScopedArenaState();
+                    auth.setError(undefined);
                 }
                 auth.setSession(state.session);
                 return;
@@ -155,6 +157,10 @@ function useArenaAuthenticationLifecycle(
             // A guest whose seat has ended still reads the results, until the guest closes them or a player signs in.
             if (arena?.match?.status === 'complete' && isGuestSeatEnd(previous, state)) {
                 simulation.setArenaSnapshot(arena);
+            }
+            // Beside the sign-in form; the page has a dialog of its own for a guest.
+            if (!previous?.guestRoom) {
+                auth.setError(toSessionEndNotice(previous, state) ?? undefined);
             }
         }, { emitCurrent: true }), [
         auth.setSession,
