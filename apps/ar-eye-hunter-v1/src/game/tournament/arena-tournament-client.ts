@@ -31,7 +31,7 @@ import { ArenaTournamentFrames } from './arena-tournament-frames.ts';
 
 export namespace ArenaTournamentClient {
     export interface Dependencies extends AuthenticatedResource.Dependencies {
-        readonly browser: SubscribeViewRecovery.Browser;
+        readonly browser: SubscribeViewRecovery.RoomBrowser;
     }
     export interface View {
         readonly tournament: ArenaTournamentSnapshot | null;

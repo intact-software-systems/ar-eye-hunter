@@ -294,6 +294,19 @@ describe('group formation metrics recorder', () => {
         expect(recorder.readMetrics().wsOutboundRejectedWorkCount).toBe(1);
     });
 
+    it('counts each unicast refused because the process\'s lease is not valid, and a reset clears the count', () => {
+        const recorder = createGroupFormationMetricsRecorder();
+        expect(emptyGroupFormationMetrics().wsUnicastRefusedLeaseLapsedCount).toBe(0);
+
+        recorder.wsDelivery({ kind: 'unicast-refused-lease-lapsed' });
+        recorder.wsDelivery({ kind: 'unicast-refused-lease-lapsed' });
+        expect(recorder.readMetrics().wsUnicastRefusedLeaseLapsedCount).toBe(2);
+        expect(recorder.readMetrics().wsRoomPublicationNoRecipientCount).toBe(0);
+
+        recorder.resetMetrics();
+        expect(recorder.readMetrics().wsUnicastRefusedLeaseLapsedCount).toBe(0);
+    });
+
     it('counts each room publication admitted to no recipient, and a reset clears the count', () => {
         const recorder = createGroupFormationMetricsRecorder();
         expect(emptyGroupFormationMetrics().wsRoomPublicationNoRecipientCount).toBe(0);

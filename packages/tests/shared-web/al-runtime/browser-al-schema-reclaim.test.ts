@@ -71,7 +71,8 @@ it.each(
             principalId: sessionId,
             faults: createScriptedTransportFaultPort(),
             beforeOpenDelayMs: 0,
-            storage: (event) => events.push(event)
+            storage: (event) => events.push(event),
+            ownWsConnectionGeneration: { readKnown: () => `ws-generation-${sessionId}` }
         });
         const sendVerdict = await owner.service.enqueueOutboxIfAbsent(createDurableMessage(sessionId)).then((sent) => sent.verdict, toFailure);
         const inboundStore = await resolveBrowserSessionALInboundRuntimeStores(sessionId).admissionStore.ready().then(() => 'ready', toFailure);

@@ -56,6 +56,15 @@ and it has no status list.
   leave time after the deadline. A page sends its plan by itself only when the round is certainly
   over, and a plan that arrives after the server ended the round is refused. A tournament has that
   race today; how often a plan is lost in it is not measured.
+- No CI job type-checks `apps/relic-hunters-v1/tests`. A check finds 29 real errors in 12 files (counted
+  2026-12-23): `relic-planning-ai` 7, `relic-hunters-runtime` 5, `send-relic-ws-command` 3,
+  `subscribe-relic-hunter-events` 3, `send-relic-planning-request` 2,
+  `subscribe-relic-round-transitions` 2, `rallar-game-authority-adapter` 2, and one each in
+  `lighting-presets`, `relic-tab-return`, `scene-movement`, `relic-scene-lifecycle` and
+  `relic-scene-startup`. Fix them, then add the folder to a type check that CI runs.
+- AR Eye Hunter's director hand-over before a page reload is bounded by 20 s on the device's clock
+  (`hand-over-arena-director.ts`), so a clock set back meanwhile lengthens it. The same timers stamp
+  `startedAtEpochMs`, so changing them is not a one-line fix.
 - The WebSocket router answers a payload that can never pass (invalid JSON, or refused by its topic's
   check) with `no-route`, which a page treats as "try again". A refused Relic Hunters plan so looked
   like a silent server: the player was told after 32.3 s and 32.4 s (one run each, #1264).
@@ -1524,13 +1533,6 @@ and it has no status list.
   would not remove the need for the capture's `released` answer, since a
   publisher can still lapse, be released or be retired between a discovery and
   its capture.
-- One session's older socket on another API instance. When a newer connection of
-  the session commits on one instance, nothing closes an older socket the
-  session has on another, and it still receives messages addressed to the
-  principal: 2 of 2 runs, measured 2026-12-22 on two instances with PostgreSQL,
-  not published. The later fix: the instance holding the older socket closes it
-  when the newer connect commits. Not urgent, frequency not measured (D1137,
-  #1224).
 - A logout does not end a session connected over HTTP (D1193, #1224). It stays
   active, in its rooms too, until it expires, 24 h by default; it keeps no
   access. The fix is one for all three forms of the HTTP connect. Logout knows
@@ -1546,6 +1548,24 @@ and it has no status list.
   hash, which takes 44 to 51 of them on an idle machine (6 runs, 2026-12-23), so
   a slower hash fails it: seen on `main` and on #1224 in one container. The fix:
   bound the wait by time.
+- A room that lapses from the browser's cache is never reported. `rooms.state()`
+  reads as no room 60 s after the last snapshot (`BROWSER_STATE_CACHE_TTL_MS`),
+  and `rooms.onChange` says nothing until another cache change emits: on `main`
+  an archived room was gone from `state()` at 60.0 s and from `onChange` at
+  72.4 s; after an API restart that ended the page's connection, `onChange` said
+  nothing in the 70 s watched (4 runs, 2026-12-23). The browser caches set no
+  `deleteExpiredIntervalMs` (`initialise-browser-cache-repositories.ts`); the
+  server's do. D1202's trial tries that setting, game by game.
+- AR Eye Hunter holds a guest's shots for some seconds after a reconnect,
+  because the director's state still counts as stale
+  (`use-arena-combat-actions.ts`, `!director.isFresh`). Two runs with D1200:
+  shots at 2.4 and 6.2 to 6.7 s were dropped, the one at 9.9 s was sent; without
+  it, 7.0 s dropped and 10.0 s sent (2026-12-23). The test tries a shot about
+  every 3.5 s. The cause was not looked for.
+- Relic Hunters reads its expedition's snapshot before it re-enters the same
+  room, and decides nothing from it there (`changeFromCheckedRoom` in
+  `change-relic-room.ts`). It is part of the about one second longer that D1200
+  states after a 25 s outage. What leaving it out would save is not measured.
 - A browser cleanup sweep that observes another context's reset of an ALM
   database leaves the next connect's stores reporting `restored`, not
   `storage-reset`. The sweep's open reports the reset under the database name
@@ -1661,10 +1681,7 @@ and it has no status list.
   watched from the network's return, three software-rendered pages on one
   machine, 2026-12-23). With #1263 it was 3.4 to 3.9 s in three runs and 7.4 s
   in one. In some runs a page that stayed briefly read a roster without one
-  member just before it paused. The cause was not looked for. The browser case
-  `online-host-loss.spec.ts` also misses its 14.5 s limit for a new host on this
-  machine: 3 of 8 runs on `main`, 2 of 8 with #1263, mean 14.2 and 14.0 s. No CI
-  job runs it.
+  member just before it paused. The cause was not looked for.
 - A realtime send ignores three of the options its type admits.
   `RallarRealtimeSendOptions` takes `expiresAtEpochMs`, `onSettled` and `signal`
   from `RtcDataChannelSendOptions`, but `browser-realtime-send-runtime.ts` passes
@@ -1716,3 +1733,7 @@ and it has no status list.
   stores are `approved` since D1232 (2026-12-23). Wording only: no write, class
   or count changes. Left alone because a change to the register needs the
   maintainer's own yes.
+- The black-box page has the fault of D1291: open across a rollout, it goes blank when it loads a later
+  part (3 of 3 runs, 2026-12-23). The controller serves it and answers a missing file with 404. Keep the
+  older builds' files there too, or load the parts with the page. `scripts/keep-older-page-files` reads
+  the older files from a live site and is not tied to Cloudflare.

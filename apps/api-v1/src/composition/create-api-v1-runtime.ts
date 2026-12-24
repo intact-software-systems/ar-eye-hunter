@@ -84,6 +84,7 @@ import {
     type PrincipalSessionReader
 } from '@shared-server/rallar-system/websocket/read-principal-session-ids.ts';
 import type { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
+import type { SessionRouteHandover } from '@shared-server/rallar-system/websocket/session-route/session-route-handover.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { RuntimeStateExpiryWorker } from '@shared-server/runtime-state/postgres/runtime-state-expiry-worker.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
@@ -142,6 +143,7 @@ import {
     type ApiV1MutationRuntime,
     type CreateApiV1MutationRuntimeInput
 } from './create-api-v1-mutation-runtime.ts';
+import { createApiV1SessionRouteHandover } from './create-api-v1-session-route-handover.ts';
 import {
     createApiV1TopologyServices,
     type ApiV1TopologyServices,
@@ -213,6 +215,7 @@ interface CreateSharedMiddlewareInput {
     readonly appInboxCompletionNotices: AppInboxCompletionNoticeChannel | undefined;
     readonly rtcTopology: ApiRtcTopologyRuntime;
     readonly topology: ApiV1TopologyServices;
+    readonly sessionRoutes: SessionRouteHandover;
     readonly wsRuntimeName: string;
     readonly queuePubSubChannel: string;
     readonly queuePubSubPublisherId: string;
@@ -262,6 +265,15 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         appInboxCompletionNotices,
         rtcTopology,
         topology,
+        sessionRoutes: createApiV1SessionRouteHandover({
+            holderId: input.publisherStreamId,
+            socketServer: mutation.webSocketServer,
+            database: input.database,
+            mode: input.databasePubSubMode,
+            notification: input.databaseNotification,
+            isOwnLeaseValid: () => rtcTopology.hasValidLease(),
+            deliveryDiagnostics: mutation.groupFormationMetrics.wsDelivery
+        }),
         almReceiptDiagnostics,
         almReceiptLosses,
         almCapacityCounts,
@@ -278,6 +290,8 @@ interface ApiV1RuntimeParts {
     readonly appInboxCompletionNotices: AppInboxCompletionNoticeChannel | undefined;
     readonly rtcTopology: ApiRtcTopologyRuntime;
     readonly topology: ApiV1TopologyServices;
+    /** Built before the middleware, whose notice subscriber asks it; started after, before the first socket opens. */
+    readonly sessionRoutes: SessionRouteHandover;
     readonly almReceiptDiagnostics: RallarAlmReceiptDiagnosticsRecorder;
     readonly almReceiptLosses: WsQueueBoxServerReceiptLosses;
     readonly almCapacityCounts: WsQueueBoxServerCapacityCounts;
@@ -297,6 +311,7 @@ function toSharedMiddlewareInput(parts: ApiV1RuntimeParts): CreateSharedMiddlewa
         appInboxCompletionNotices: parts.appInboxCompletionNotices,
         rtcTopology: parts.rtcTopology,
         topology: parts.topology,
+        sessionRoutes: parts.sessionRoutes,
         wsRuntimeName: input.wsRuntimeName,
         queuePubSubChannel: input.queuePubSubChannel,
         queuePubSubPublisherId: input.queuePubSubPublisherId,
@@ -318,10 +333,11 @@ function toSharedMiddlewareInput(parts: ApiV1RuntimeParts): CreateSharedMiddlewa
 
 /** The AppInbox and the workers that enqueue to it start once the middleware owns its queue. */
 function startApiV1RuntimeServices(services: StartApiV1RuntimeServicesInput): ApiV1Runtime {
-    const { input, mutation, runtime, inboundStores } = services;
+    const { input, mutation, runtime, inboundStores, sessionRoutes } = services;
     const appInbox = createApiV1AppInbox({ mutation, runtime, timing: input.timing });
     input.backgroundTasks.register(() => appInbox.stop());
     startGroupMaintenance({ runtime, mutation, input });
+    input.backgroundTasks.register(sessionRoutes.start());
     startSessionDeadlines({ appInbox, runtime, mutation, input });
     startGroupLobbyExpiry({ appInbox, runtime, mutation, input });
     installGroupDurableDeadlines({ runtime, input });
@@ -330,6 +346,7 @@ function startApiV1RuntimeServices(services: StartApiV1RuntimeServicesInput): Ap
         runtime,
         appInbox,
         viewWatches,
+        sessionRoutes,
         authSessionRepository: mutation.authSessionRepository,
         passwordDerivationAdmission: mutation.passwordDerivationAdmission,
         ...createRuntimeStateQueries(mutation, input.timing),
@@ -686,15 +703,17 @@ function createMiddlewareInboxServiceFactories(
 /** The final WS boundary rechecks producer provenance and the current recipient authority. */
 function createWsDeliveryAuthority(
     input: CreateSharedMiddlewareInput
-): Pick<
-    CreateRallarMiddlewareOptions,
-    | 'readAuthenticatedConnectionScope'
-    | 'readWsOutboxProducerProvenance'
-    | 'findGroupSnapshotByRef'
-    | 'findClientSnapshotByRef'
-    | 'grantedTopics'
-    | 'capturedRecipientEligibilityFilters'
-> {
+):
+    & Pick<
+        CreateRallarMiddlewareOptions,
+        | 'readAuthenticatedConnectionScope'
+        | 'readWsOutboxProducerProvenance'
+        | 'findGroupSnapshotByRef'
+        | 'findClientSnapshotByRef'
+        | 'grantedTopics'
+        | 'capturedRecipientEligibilityFilters'
+    >
+    & Required<Pick<CreateRallarMiddlewareOptions, 'readCurrentGroupSnapshot'>> {
     const { mutation } = input;
     const principalSessionReader: PrincipalSessionReader = {
         readClientSnapshot: async (principalRef) =>
@@ -710,6 +729,7 @@ function createWsDeliveryAuthority(
         readAuthenticatedConnectionScope: readAuthorisedWsConnectionEligibility,
         readWsOutboxProducerProvenance: (message, entry) => wsOutboxProvenance.readProducerProvenance(message, entry),
         findGroupSnapshotByRef: (ref) => mutation.groupSnapshotCache.findByRef(ref),
+        readCurrentGroupSnapshot: (ref) => mutation.groupStateService.readCurrentSnapshot(ref),
         findClientSnapshotByRef: (ref) => findCurrentClientSnapshot(mutation.clientSnapshotCache, ref),
         grantedTopics: input.grantedTopics,
         capturedRecipientEligibilityFilters: createCapturedRecipientEligibilityFilters(input)
@@ -845,7 +865,8 @@ function createApiV1LiveWsNoticeSubscriber(
                 socketServer: input.mutation.webSocketServer,
                 candidateSessionIds,
                 notice,
-                nowMs: input.nowEpochMs()
+                nowMs: input.nowEpochMs(),
+                decideDelivery: input.sessionRoutes.decideDelivery
             })
     };
 }

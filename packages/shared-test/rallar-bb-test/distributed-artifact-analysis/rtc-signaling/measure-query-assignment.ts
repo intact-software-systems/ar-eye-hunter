@@ -3,7 +3,7 @@ import type { QueryDispatch } from './decode-rtc-pool-observation.ts';
 import type { RtcDispatchPhases } from './decode-rtc-timing.ts';
 
 export interface Assignment {
-    readonly route: 'localShared' | 'localReserved' | 'clusterNotice' | 'unclassified';
+    readonly route: 'clusterNotice' | 'unclassified';
     readonly transactionPick: QueryDispatch['transactionPick'];
     readonly ahead: QueryDispatch['ahead'];
     readonly ordinal: number;
@@ -26,16 +26,10 @@ export interface Relay {
     readonly response: number;
 }
 
-// Only single-query relays reach this join. Confirm the operation against
-// that exact query's driver flags before attributing its wait to a treatment.
-function route(relay: Relay, row: QueryDispatch): Assignment['route'] {
-    if (relay.operation === 'local-send' && row.generationRead && row.reserved !== null) {
-        return row.reserved ? 'localReserved' : 'localShared';
-    }
-    if (relay.operation === 'cluster-notice' && row.generationRead === false && row.reserved === false) {
-        return 'clusterNotice';
-    }
-    return 'unclassified';
+// Only single-query relays reach this join. A publication issues its one query; a local send issues none, so a query
+// beside one belongs to no treatment.
+function route(relay: Relay): Assignment['route'] {
+    return relay.operation === 'cluster-notice' ? 'clusterNotice' : 'unclassified';
 }
 
 interface QueryObservations {
@@ -88,7 +82,7 @@ export function computeAssignments(
         }
         const wait = row.deferredMs === null ? undefined : row.wait;
         assignments.push({
-            route: route(relay, row),
+            route: route(relay),
             ordinal: dispatch.ordinal,
             ahead: row.ahead,
             transactionPick: row.transactionPick,

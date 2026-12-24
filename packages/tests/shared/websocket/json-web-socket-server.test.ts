@@ -263,8 +263,34 @@ describe('JsonWebSocketServer', () => {
         expect(late!.socket).toMatchObject({ closedWith: { code: 1000, reason: 'connection-replaced' } });
         expect(current!.socket).toMatchObject({ closedWith: undefined });
         expect(server.connections.get('session-1')).toBe(current);
-        expect(server.isOvertaken('session-1', 2)).toBe(true);
-        expect(server.isOvertaken('session-1', 3)).toBe(false);
+    });
+
+    it('closes the registered connection as replaced only for a newer version', () => {
+        vi.stubGlobal('WebSocket', TestWebSocket);
+        const server = new JsonWebSocketServer();
+        const socket = new TestWebSocket('current');
+        socket.open();
+        server.registerConnection(new ConnectionContext({ id: 'session-1', socket }), 2);
+
+        server.closeReplacedConnection('missing-session', { generationVersion: 3, isOpen: true });
+        server.closeReplacedConnection('session-1', { generationVersion: 2, isOpen: true });
+        expect(socket.closedWith).toBeUndefined();
+
+        server.closeReplacedConnection('session-1', { generationVersion: 3, isOpen: true });
+        expect(socket.closedWith).toEqual({ code: 1000, reason: 'connection-replaced' });
+    });
+
+    it('gives a connection replaced by one that is not open a close its browser reconnects after', () => {
+        vi.stubGlobal('WebSocket', TestWebSocket);
+        const server = new JsonWebSocketServer();
+        const socket = new TestWebSocket('current');
+        socket.open();
+        server.registerConnection(new ConnectionContext({ id: 'session-1', socket }), 2);
+        expect([...server.getGenerationVersions()]).toEqual([['session-1', 2]]);
+
+        server.closeReplacedConnection('session-1', { generationVersion: 3, isOpen: false });
+
+        expect(socket.closedWith).toEqual({ code: 1012, reason: 'replacement-not-open' });
     });
 
     it('registers any connection once the one before it has closed', () => {
@@ -288,8 +314,8 @@ describe('JsonWebSocketServer', () => {
         const holds = server.expectedConnections;
         holds.expect({ id: 'session-1', generationId: generation.generationId, expiresAtEpochMs: FAR_FUTURE_MS });
 
-        expect(holds.hold('session-1', { expiresAtEpochMs: FAR_FUTURE_MS, send: () => sent.push('first') })).toBe('held');
-        expect(holds.hold('session-1', { expiresAtEpochMs: FAR_FUTURE_MS, send: () => sent.push('second') })).toBe('held');
+        expect(holds.hold('session-1', { expiresAtEpochMs: FAR_FUTURE_MS, isRefused: () => false, send: () => sent.push('first') })).toBe('held');
+        expect(holds.hold('session-1', { expiresAtEpochMs: FAR_FUTURE_MS, isRefused: () => false, send: () => sent.push('second') })).toBe('held');
         const socket = new TestWebSocket('session-1');
         attachTestWebSocket(server, new ConnectionContext({ id: 'session-1', socket, ...generation }));
         expect(sent).toEqual([]);
@@ -308,7 +334,7 @@ describe('JsonWebSocketServer', () => {
         const generation = server.mintConnectionGeneration();
         const settled: string[] = [];
         server.expectedConnections.expect({ id: 'session-1', generationId: generation.generationId, expiresAtEpochMs: FAR_FUTURE_MS });
-        server.expectedConnections.hold('session-1', { expiresAtEpochMs: FAR_FUTURE_MS, send: () => settled.push('held') });
+        server.expectedConnections.hold('session-1', { expiresAtEpochMs: FAR_FUTURE_MS, isRefused: () => false, send: () => settled.push('held') });
         const socket = new TestWebSocket('session-1');
         attachTestWebSocket(server, new ConnectionContext({ id: 'session-1', socket, ...generation }));
 

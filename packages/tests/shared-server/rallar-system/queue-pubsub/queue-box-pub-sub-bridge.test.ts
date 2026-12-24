@@ -2084,6 +2084,7 @@ function createTestQueueBoxPubSubWsService(
         socket: new JsonWebSocketServer(),
         requiresFrozenAudience: (message) => input.requiresFrozenAudience?.(message) ?? false,
         readSentPositions: () => Promise.resolve(null),
+        resolveSupersededPeerIds: () => [],
         writeOutsideAudience: (message, sessionIds, judgement) => {
             input.outsideWrites?.push({ msgId: message.id.msgId, sessionIds, judgement });
             return Promise.resolve();
@@ -2139,7 +2140,8 @@ function sentLiveResult(message: ALMessage): WsServerLiveSendResult {
         sentCount: 1,
         failedCount: 0,
         failures: [],
-        belowPositionPeerIds: []
+        belowPositionPeerIds: [],
+        supersededPeerIds: []
     };
 }
 
@@ -2153,7 +2155,8 @@ function failedLiveSendResult(message: ALMessage): WsServerLiveSendResult {
         sentCount: 0,
         failedCount: 1,
         failures: [{ ...recipient, reason: 'connection closed before the frame left' }],
-        belowPositionPeerIds: []
+        belowPositionPeerIds: [],
+        supersededPeerIds: []
     };
 }
 
@@ -2166,7 +2169,8 @@ function noRecipientLiveSendResult(message: ALMessage): WsServerLiveSendResult {
         sentCount: 0,
         failedCount: 0,
         failures: [],
-        belowPositionPeerIds: []
+        belowPositionPeerIds: [],
+        supersededPeerIds: []
     };
 }
 

@@ -8,7 +8,10 @@ import {
 } from 'vitest';
 
 import { createPSqlALInboundRuntimeStores } from '@shared-server/al-runtime/postgres/create-p-sql-al-runtime-stores.ts';
-import { installRtcSignalingWsTopic } from '@shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts';
+import {
+    installRtcSignalingWsTopic,
+    type InstallRtcSignalingWsTopicInput
+} from '@shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts';
 import { isInstanceLocalRtcSignal } from '@shared-server/rallar-system/communication/is-instance-local-rtc-signal.ts';
 import { createRallarMiddleware } from '@shared-server/rallar-system/middleware/create-rallar-middleware.ts';
 import type { CreateRallarMiddlewareOptions } from '@shared-server/rallar-system/middleware/rallar-middleware-construction.ts';
@@ -33,6 +36,7 @@ import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resourc
 import { CircuitBreakerPolicy } from '@shared/resilience/circuit-breaker.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import {
     recordPGliteStatements,
     type RecordedPGliteStatement,
@@ -261,29 +265,37 @@ describe('the WS server relay lane', () => {
         onTestFinished(() => {
             vi.useRealTimers();
         });
-        const earlierRead = Promise.withResolvers<boolean>();
-        let reads = 0;
-        const server = await createRelayServer(CLUSTER, async () => {
-            reads += 1;
-            return reads === 1 ? await earlierRead.promise : true;
+        const earlierNotice = Promise.withResolvers<void>();
+        let notices = 0;
+        const server = await createRelayServer(CLUSTER, {
+            transport: {
+                publish: async () => {
+                    notices += 1;
+                    await earlierNotice.promise;
+                },
+                subscribe: async () => {}
+            },
+            channel: 'ws-channel',
+            publisherId: 'server-a'
         });
-        const warmup = signalingMessage('offer-0');
-        await server.sender.receive(JSON.stringify(warmup));
-        await runTurnsUntil(() => reads === 1);
+        // No connection here holds the earlier signal's session, so the relay publishes its notice and waits for it.
+        const earlier = signalingMessage('offer-0', 'sdp', 'session-not-here');
+        await server.sender.receive(JSON.stringify(earlier));
+        await runTurnsUntil(() => notices === 1);
         const candidate = candidateMessage('candidate:1 1 udp 2122260223 192.0.2.1 54321 typ host');
 
         const ingress = server.sender.receive(JSON.stringify(candidate));
 
-        expect(server.receiver.sent).toEqual([JSON.stringify(warmup)]);
-        // The ingress does not wait for the write: the worker is held on the earlier signal's unanswered read, and
+        expect(server.receiver.sent).toEqual([]);
+        // The ingress does not wait for the write: the worker is held on the earlier signal's unanswered notice, and
         // the candidate's ingress still returns.
         await ingress;
         await runTurnsUntil(() => false);
-        expect(reads).toBe(1);
-        expect(server.receiver.sent).toEqual([JSON.stringify(warmup)]);
-        earlierRead.resolve(true);
-        await runTurnsUntil(() => server.receiver.sent.length === 2);
-        expect(server.receiver.sent).toEqual([JSON.stringify(warmup), JSON.stringify(candidate)]);
+        expect(notices).toBe(1);
+        expect(server.receiver.sent).toEqual([]);
+        earlierNotice.resolve();
+        await runTurnsUntil(() => server.receiver.sent.length === 1);
+        expect(server.receiver.sent).toEqual([JSON.stringify(candidate)]);
     });
 
     it('beside other instances, keeps a signal too large for an inline notice in the shared store', async () => {
@@ -318,7 +330,7 @@ const CLUSTER: CreateRallarMiddlewareOptions['keepsVolatileMessageInMemory'] = i
 
 async function createRelayServer(
     keepsVolatileMessageInMemory: CreateRallarMiddlewareOptions['keepsVolatileMessageInMemory'] = undefined,
-    readConnectionCurrentness: (() => Promise<boolean>) | undefined = undefined
+    publication: InstallRtcSignalingWsTopicInput['publication'] = undefined
 ): Promise<RelayServer> {
     const storage = await createPSqlAdmissionTestStorage();
     const recorded = recordPGliteStatements(storage.sql.raw);
@@ -349,9 +361,8 @@ async function createRelayServer(
     });
     installRtcSignalingWsTopic({
         service: runtime.wsQBoxServerService,
-        // The relay reads a socket's currentness only where it has a publication to send a notice through.
-        publication: readConnectionCurrentness ? createRecordingLiveWsPublication().livePublication : undefined,
-        readConnectionCurrentness: readConnectionCurrentness ?? (async () => true),
+        publication,
+        decideDelivery: deliverToOpenSocket,
         nowEpochMs: Date.now,
         timing: undefined
     });
@@ -379,19 +390,19 @@ function toReference(message: ALMessage): { readonly senderId: string; readonly 
 }
 
 /** The signal as a client's WS carrier writes it. */
-function signalingMessage(offerId: string, sdp = 'sdp'): ALMessage {
+function signalingMessage(offerId: string, sdp = 'sdp', toId = 'receiver'): ALMessage {
     const message = newALUnicastMessage(
         {
             createdAtEpochMs: Date.now(),
             senderId: 'sender',
-            route: newALEventRoute(AppTopics.rtcSignaling, 'receiver', 'offer'),
-            toPeerId: 'receiver',
+            route: newALEventRoute(AppTopics.rtcSignaling, toId, 'offer'),
+            toPeerId: toId,
             typeId: AppTopics.rtcSignaling,
             resource: {
                 channel: 'RtcSignal',
                 type: 'Signal',
                 fromId: 'sender',
-                toId: 'receiver',
+                toId: toId,
                 sessionId: 'sender',
                 token: 'fixture-ticket',
                 signalType: 'Offer',
