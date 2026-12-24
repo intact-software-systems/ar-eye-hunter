@@ -3,6 +3,7 @@ import type { AuditStamp, Group } from '@shared/api/group-types.ts';
 import { computeEmptyGroupLifetime, type GroupRetentionObservation } from './compute-empty-group-lifetime.ts';
 import { computeGroupRetentionWrite, toGroupRetentionReceipt } from './compute-group-retention-write.ts';
 import type { GroupRetentionService } from './group-retention-service.ts';
+import { isArchivedGroupRetirementDue } from './is-archived-group-retirement-due.ts';
 
 export function computeGroupRetention(read: GroupRetentionService.Read): GroupRetentionService.Computed {
     if (read.idempotency !== null) {
@@ -22,7 +23,8 @@ export function computeGroupRetention(read: GroupRetentionService.Read): GroupRe
     }
     const lifetime = computeEmptyGroupLifetime(read.authority, policy, read.attemptAtEpochMs);
     if (lifetime !== 'expired') {
-        return lifetime.atEpochMs === group.emptySinceEpochMs && policy.emptyPresenceFingerprint === lifetime.fingerprint
+        return lifetime.atEpochMs === group.emptySinceEpochMs &&
+                policy.emptyPresenceFingerprint === lifetime.fingerprint
             ? noChange(read, group)
             : computeGroupRetentionWrite(read, updateObservation(read, group, lifetime));
     }
@@ -47,7 +49,7 @@ function computeArchivedGroupRetention(
     ) {
         throw new TypeError('Archived temporary room requires a valid archival timestamp');
     }
-    return read.attemptAtEpochMs - group.archived.atEpochMs >= 604800000
+    return isArchivedGroupRetirementDue(group, read.attemptAtEpochMs)
         ? computeGroupRetentionWrite(read, {
             ...group,
             status: 'deleted',

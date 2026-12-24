@@ -12645,6 +12645,41 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the implementing session's runs of 2026-12-23.
 
+### D1311
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided by the orchestrating session under delegation, and open to
+  being overturned by the maintainer.
+- Question: How often is a temporary room's retention command queued?
+- Before: every API process scanned the rooms once a minute and queued a command of its own for each temporary room it
+  read, active or archived. With three processes and at most 100 stored rooms that is up to three commands a room and minute, and
+  an archived room got them for the seven days until its retirement. Nearly all of them changed nothing, and each leaves
+  an inbox row and a result row for a finished-retention window.
+- Decision: two changes to the scan. An archived room is queued only once its seven days are over. And all processes
+  name the same command for a room and scan interval, so the inbox keeps one of them.
+- The shared name is the room and the start of the interval by the clock. The inbox already compares a repeated command
+  without its sender, so the later processes find the command there and add nothing.
+- Unchanged: the command itself, its reads, its writes and its retries. The scan still only reads and queues.
+- A process that stops while it holds the shared command delays the room by the inbox lease, 60 s, which is also the
+  scan interval: after it another process takes the same command. The next interval has a command of its own in any
+  case, so a command that failed for good does not block it.
+- Limits. A room is now looked at once an interval, where three processes looked up to three times in it, so a room that
+  empties is noticed up to one interval later; two commands of a room can lie almost two intervals apart when the process
+  that queued the first one stops. The interval is read from each process's clock: a process whose clock runs ahead uses
+  up the names of the intervals ahead, and once it stops the room waits as long as the clocks differed. The grace time
+  of a room is counted from the recorded time and not from the number of commands.
+- Not part of this: an active room still gets one command an interval while someone is in it or its grace time runs. Its
+  row does not say whether someone is present, so skipping it needs another read.
+- Evidence: three API processes on PostgreSQL with 40 active and 40 archived temporary rooms, one run each way, counted
+  over 6 minutes. Before: 680 commands for the active rooms and 680 for the archived ones, up to three a room and minute.
+  After: 240, one a room and minute, and none. The write-ahead log grew by 14.8 MB before and 5.5 MB after. The test
+  named below counts the same on the test database.
+- Code and tests: `packages/shared-server/rallar-system/group-state/retention/reconcile-group-retention.ts`,
+  `packages/shared-server/rallar-system/group-state/retention/is-archived-group-retirement-due.ts`;
+  `packages/tests/shared-server/rallar-system/group-state/retention/group-retention-shared-command.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's task of 2026-12-24.
+
 ### D1239
 
 - Date: 2026-12-23
