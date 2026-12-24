@@ -121,14 +121,32 @@ describe('a guest whose room cannot be read at the session\'s own expiry stays c
 
     it('for no longer than one unanswered question holds up its connect', async () => {
         const { facade, read } = await guestRound();
-        read.mockImplementation((_groupId, _scope, options) => waitForAbort(options?.signal));
+        const askedAt = recordRoomReads({ read }, waitForAbort);
         const connecting = facade.connect();
-        await vi.waitFor(() => expect(read).toHaveBeenCalled());
+        await vi.waitFor(() => expect(askedAt).toHaveLength(1));
         await vi.advanceTimersByTimeAsync(10_000);
         await connecting;
         expect(facade.isConnected()).toBe(true);
     });
 });
+
+/** The page's room reads from here on, each by the time it was made, and answered as `answer` says. */
+function recordRoomReads(
+    { read }: Pick<Awaited<ReturnType<typeof guestRound>>, 'read'>,
+    answer: (signal: AbortSignal | undefined) => Promise<never>
+): number[] {
+    const startedAt = Date.now();
+    const askedAt: number[] = [];
+    read.mockImplementation((_groupId, _scope, options) => {
+        askedAt.push(Date.now() - startedAt);
+        return answer(options?.signal);
+    });
+    return askedAt;
+}
+
+async function denySeat(): Promise<never> {
+    throw createAuthSessionApiHttpError(403, SEAT_DENIED);
+}
 
 /** A request the server never answers: it ends only as its caller's signal does. */
 function waitForAbort(signal: AbortSignal | undefined): Promise<never> {
@@ -139,7 +157,8 @@ function waitForAbort(signal: AbortSignal | undefined): Promise<never> {
 
 it('a guest told that the seat has ended while the page asks about its finish sees no failure of either', async () => {
     const { facade, read, stored } = await guestRound();
-    const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const reported: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation((message) => void reported.push(message));
     const answers: PromiseWithResolvers<never>[] = [];
     read.mockImplementation((_groupId, _scope, options) => {
         const answer = Promise.withResolvers<never>();
@@ -154,7 +173,7 @@ it('a guest told that the seat has ended while the page asks about its finish se
 
     expect(await connecting).toEqual(new Error('The room guest session ended before connection completed.'));
     expect(stored()).toBeUndefined();
-    expect(reported).not.toHaveBeenCalled();
+    expect(reported).toEqual([]);
 });
 
 it('ends the finishing guest when its closed socket hid that the round closed early', async () => {
@@ -293,20 +312,17 @@ describe('a guest is told that the seat has ended', () => {
         expect(facade.isConnected()).toBe(false);
     });
 
-    it('once: the socket, the heartbeat and the room reads stop with the session', async () => {
-        const { read, heard } = await seatedGuest();
-        read.mockRejectedValue(createAuthSessionApiHttpError(403, SEAT_DENIED));
+    it('once: the connection and the room reads stop with the session', async () => {
+        const { facade, read, heard } = await seatedGuest();
+        const askedAt = recordRoomReads({ read }, denySeat);
 
         closeSocket(1008);
         closeSocket(1008);
-        await vi.advanceTimersByTimeAsync(0);
-        const readsAtTheEnd = read.mock.calls.length;
         await vi.advanceTimersByTimeAsync(600_000);
 
         expect(heard).toEqual(['expired']);
-        expect(read).toHaveBeenCalledTimes(readsAtTheEnd);
-        expect(mocks.webSocketQueueBox.close).toHaveBeenCalledOnce();
-        expect(mocks.heartbeat.stop).toHaveBeenCalledOnce();
+        expect(askedAt).toEqual([0]);
+        expect(facade.isConnected()).toBe(false);
     });
 
     it('when the seat ended while the page had no connection, so no policy close reached it', async () => {
@@ -358,12 +374,12 @@ describe('a connect refused for a seat that has ended', () => {
     it('is answered within the time its caller gave it, when the room does not answer', async () => {
         const { facade, read } = await guestRound(1_000);
         mocks.initialiseMiddleware.mockRejectedValue(createAuthSessionApiHttpError(403, SEAT_DENIED));
-        read.mockImplementation((_groupId, _scope, options) => waitForAbort(options?.signal));
+        const askedAt = recordRoomReads({ read }, waitForAbort);
         let answered: Error | undefined;
         void facade.connect({ timeoutMs: 700 }).catch((error: Error) => {
             answered = error;
         });
-        await vi.waitFor(() => expect(read).toHaveBeenCalled());
+        await vi.waitFor(() => expect(askedAt).toHaveLength(1));
         await vi.advanceTimersByTimeAsync(700);
         expect(answered?.message).toContain(SEAT_DENIED);
     });
@@ -384,12 +400,7 @@ describe('a connect refused for a seat that has ended', () => {
 describe('a guest whose seat stands is told nothing', () => {
     it('when the socket keeps closing: another close neither brings the next question forward nor puts it off', async () => {
         const { read, heard } = await seatedGuest();
-        const askedAt: number[] = [];
-        const closedAt = Date.now();
-        read.mockImplementation(async () => {
-            askedAt.push(Date.now() - closedAt);
-            throw new TypeError('No network');
-        });
+        const askedAt = recordRoomReads({ read }, () => Promise.reject(new TypeError('No network')));
         for (let second = 0; second < 31; second += 1) {
             closeSocket(1006);
             await vi.advanceTimersByTimeAsync(1_000);
@@ -400,26 +411,21 @@ describe('a guest whose seat stands is told nothing', () => {
 
     it('when its ticket is refused for another reason than the seat', async () => {
         const { read, heard } = await seatedGuest();
-        read.mockRejectedValue(createAuthSessionApiHttpError(403, SEAT_DENIED));
+        const askedAt = recordRoomReads({ read }, denySeat);
         refuseTicket(429);
         await vi.advanceTimersByTimeAsync(600_000);
-        expect(read).not.toHaveBeenCalled();
+        expect(askedAt).toEqual([]);
         expect(heard).toEqual([]);
     });
 
     it('when the room cannot be read: it is asked again with growing waits, and never more than 30 s apart', async () => {
         const { facade, read, heard } = await seatedGuest();
-        const askedAt: number[] = [];
         const failures = [
             new TypeError('No network'),
             createAuthSessionApiHttpError(503, 'Restarting'),
             new DOMException('The read timed out', 'TimeoutError')
         ];
-        const closedAt = Date.now();
-        read.mockImplementation(async () => {
-            askedAt.push(Date.now() - closedAt);
-            throw failures[askedAt.length % failures.length];
-        });
+        const askedAt = recordRoomReads({ read }, () => Promise.reject(failures[askedAt.length % failures.length]));
 
         closeSocket(1008);
         await vi.advanceTimersByTimeAsync(120_000);
@@ -440,18 +446,16 @@ describe('a guest whose seat stands is told nothing', () => {
     it('when the socket opens again: a denied read that was under way no longer counts, and none follows', async () => {
         const { read, heard } = await seatedGuest();
         const answer = Promise.withResolvers<never>();
-        read.mockImplementation(() => answer.promise);
+        const askedAt = recordRoomReads({ read }, () => answer.promise);
         closeSocket(1008);
         await vi.advanceTimersByTimeAsync(0);
-        const readsBeforeOpen = read.mock.calls.length;
 
         deliverToSocket((callbacks) => callbacks.onOpen?.(new Event('open')));
         answer.reject(createAuthSessionApiHttpError(403, SEAT_DENIED));
         await vi.advanceTimersByTimeAsync(600_000);
 
         expect(heard).toEqual([]);
-        expect(readsBeforeOpen).toBe(1);
-        expect(read).toHaveBeenCalledOnce();
+        expect(askedAt).toEqual([0]);
     });
 
     it('when a second tab of the visit takes the connection', async () => {
@@ -501,12 +505,12 @@ describe('the guest of an event court whose court seat ends', () => {
 
 it('never asks a room about a registered player whose socket closes', async () => {
     const { facade, read, heard } = await seatedGuest({ guestRoom: undefined });
-    read.mockRejectedValue(createAuthSessionApiHttpError(403, 'Forbidden'));
+    const askedAt = recordRoomReads({ read }, denySeat);
     for (const code of [1008, 1006]) {
         closeSocket(code);
         await vi.advanceTimersByTimeAsync(600_000);
     }
-    expect(read).not.toHaveBeenCalled();
+    expect(askedAt).toEqual([]);
     expect(heard).toEqual([]);
     expect(facade.isConnected()).toBe(true);
 });

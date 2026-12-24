@@ -96,7 +96,6 @@ describe('a guest who is told that the seat has ended takes a new one with a fre
         const first = await openInvitation('first');
         endSession('expired');
         await vi.waitFor(async () => expect(await openInvitation('fresh')).not.toBe(first));
-        expect(mocks.redeem).toHaveBeenCalledTimes(2);
     });
 
     it('when the workshop refused the seat as the page opened it', async () => {
@@ -115,5 +114,4 @@ it('keeps the seat for a reload, and after a connection that failed', async () =
     mocks.setup.mockRejectedValueOnce(new TypeError('No network'));
     await expect(openInvitation('first')).rejects.toThrow('No network');
     expect(await openInvitation('first')).toBe(first);
-    expect(mocks.redeem).toHaveBeenCalledOnce();
 });

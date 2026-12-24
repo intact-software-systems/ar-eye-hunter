@@ -106,18 +106,20 @@ describe('the results of a finished match, when a guest is told that the seat ha
             await act(async () => root.unmount());
             container.remove();
         });
-        const left = vi.fn();
+        let isShown = true;
         await act(async () =>
             root.render(createElement(ArenaMatchOutcome, {
                 outcome: { id: match.matchId, cancelled: false, match },
                 arena: current,
                 pageReload: startQuietPageReloadAtSafePoint(),
-                onReturn: left
+                onReturn: () => {
+                    isShown = false;
+                }
             }))
         );
         expect([...container.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['Close results']);
         await act(async () => requireButton(container, 'Close results').click());
-        expect(left).toHaveBeenCalledOnce();
+        expect(isShown).toBe(false);
     });
 });
 
