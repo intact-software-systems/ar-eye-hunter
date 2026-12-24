@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
-import type { RallarAuthChangeReason, RallarAuthFacade } from '@shared-web/browser/session/rallar-auth-facade.ts';
+import { isGuestSeatEnd } from '@shared-web/browser/session/is-guest-seat-end.ts';
+import type { RallarAuthFacade } from '@shared-web/browser/session/rallar-auth-facade.ts';
+import type { AuthSession } from '@shared/api/api-config.ts';
 
 interface GuestSeatEndedNoticeProps {
     readonly auth: Pick<RallarAuthFacade, 'onChange'>;
@@ -8,16 +10,14 @@ interface GuestSeatEndedNoticeProps {
     readonly roomNoun: string;
 }
 
-const SEAT_END_REASONS: readonly RallarAuthChangeReason[] = ['expired', 'unauthorized'];
-
 /** Tells a guest whose session ended that the seat has ended. The server gives no cause, so the notice claims none. */
 export function GuestSeatEndedNotice({ auth, roomNoun }: GuestSeatEndedNoticeProps) {
     const [ended, setEnded] = useState(false);
     useEffect(() => {
-        let isGuest = false;
-        return auth.onChange(({ session, reason }) => {
-            setEnded(isGuest && session === undefined && SEAT_END_REASONS.includes(reason));
-            isGuest = session?.guestRoom !== undefined;
+        let previous: AuthSession | undefined;
+        return auth.onChange((state) => {
+            setEnded(isGuestSeatEnd(previous, state));
+            previous = state.session;
         });
     }, [auth]);
     return ended ? <GuestSeatEndedDialog roomNoun={roomNoun} onClose={() => setEnded(false)} /> : null;

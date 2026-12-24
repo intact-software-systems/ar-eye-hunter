@@ -20,7 +20,7 @@ interface MatchWinnerOverlayProps {
     readonly arena: ArenaConnection;
     /** The page's reload, which a player's step into the next match may take first (D1116 Q8). */
     readonly pageReload: PageReloadAtSafePoint;
-    readonly onReturnToBracket: () => void;
+    readonly onReturn: () => void;
 }
 interface ArenaMatchOutcomeProps extends Omit<MatchWinnerOverlayProps, 'match'> {
     readonly outcome: ArenaShownOutcome | undefined;
@@ -39,14 +39,14 @@ export function resolveShownArenaOutcome(
     return outcome?.id === returnedFrom ? undefined : outcome;
 }
 
-export function ArenaMatchOutcome({ outcome, arena, pageReload, onReturnToBracket }: ArenaMatchOutcomeProps) {
+export function ArenaMatchOutcome({ outcome, arena, pageReload, onReturn }: ArenaMatchOutcomeProps) {
     if (outcome?.cancelled) {
         return (
             <section className="match-winner" role="dialog" aria-modal="false" aria-label="Tournament match cancelled">
                 <div className="match-winner__panel">
                     <h2>Tournament match cancelled</h2>
                     <p>This attempt has stopped. No further score or result will be accepted.</p>
-                    <button type="button" onClick={onReturnToBracket}>Return to tournament bracket</button>
+                    <button type="button" onClick={onReturn}>Return to tournament bracket</button>
                 </div>
             </section>
         );
@@ -57,7 +57,7 @@ export function ArenaMatchOutcome({ outcome, arena, pageReload, onReturnToBracke
                 match={outcome.match}
                 arena={arena}
                 pageReload={pageReload}
-                onReturnToBracket={onReturnToBracket}
+                onReturn={onReturn}
             />
         )
         : null;
@@ -67,7 +67,7 @@ export function MatchWinnerOverlay({
     match,
     arena,
     pageReload,
-    onReturnToBracket
+    onReturn
 }: MatchWinnerOverlayProps) {
     const winner = match.results?.[0];
     const tied = arena.tournament.mode === 'tournament' && winner !== undefined &&
@@ -106,8 +106,10 @@ export function MatchWinnerOverlay({
                     arena={arena}
                     pageReload={pageReload}
                 />
-                {arena.tournament.mode === 'tournament'
-                    ? <button type="button" onClick={onReturnToBracket}>Return to tournament bracket</button>
+                {!arena.session
+                    ? <button type="button" onClick={onReturn}>Close results</button>
+                    : arena.tournament.mode === 'tournament'
+                    ? <button type="button" onClick={onReturn}>Return to tournament bracket</button>
                     : <CasualArenaActions arena={arena} />}
             </div>
         </section>

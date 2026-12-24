@@ -102,7 +102,7 @@ export default function App({ pageReload }: AppProps) {
                 outcome={outcome}
                 arena={arena}
                 pageReload={pageReload}
-                onReturnToBracket={() => {
+                onReturn={() => {
                     if (outcome) {
                         writeReturnedFrom(outcome.id);
                     }

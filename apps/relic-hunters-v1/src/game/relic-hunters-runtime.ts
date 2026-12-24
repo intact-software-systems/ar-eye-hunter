@@ -29,6 +29,7 @@ import type { RallarRoomDirectory } from '@shared-web/browser/rooms/directory/ra
 import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import type { RallarRoomMove } from '@shared-web/browser/rooms/move/rallar-room-move.ts';
 import type { RallarRecentRooms } from '@shared-web/browser/rooms/recent-rooms/rallar-recent-rooms.ts';
+import { isGuestSeatEnd } from '@shared-web/browser/session/is-guest-seat-end.ts';
 import { isSameAuthSession } from '@shared-web/browser/session/resolve-tab-session-change.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupDirectoryListing } from '@shared/api/group-directory/group-directory-listing.ts';
@@ -182,6 +183,8 @@ export namespace RelicHuntersRuntime {
         joinAsPlayer(): Promise<void>;
         leaveRoom(): Promise<void>;
         leaveExpedition(): Promise<void>;
+        /** Takes the results a guest still read after its seat had ended off the screen. */
+        closeResults(): void;
         takeKeeper(): Promise<RelicCommandResult>;
         joinExpedition(characterId?: RelicCharacterId): Promise<RelicCommandResult>;
         startExpedition(): Promise<RelicCommandResult>;
@@ -323,6 +326,7 @@ export class RelicHuntersRuntime {
             joinAsPlayer: () => this.joinAsPlayer(),
             leaveRoom: () => this.depart(true),
             leaveExpedition: () => this.depart(false),
+            closeResults: () => this.closeResults(),
             takeKeeper: () => this.sendCommand({ kind: 'take-keeper' }),
             joinExpedition: (characterId) => this.sendCommand({ kind: 'join-expedition', characterId }),
             startExpedition: () => this.sendCommand({ kind: 'start-expedition' }),
@@ -371,7 +375,8 @@ export class RelicHuntersRuntime {
             return;
         }
         if (!state.authenticated || !state.session) {
-            this.signedOut();
+            const { session, snapshot } = this.connection;
+            this.signedOut(snapshot?.phase === 'finished' && isGuestSeatEnd(session, state) ? snapshot : undefined);
             return;
         }
         if (isSameAuthSession(this.connection.session, state.session)) {
@@ -429,17 +434,25 @@ export class RelicHuntersRuntime {
                 roomId !== this.connection.roomId);
     }
 
-    private signedOut(): void {
+    /** A guest whose seat has ended still reads the `results`, until the guest closes them or a player signs in. */
+    private signedOut(results?: RelicPublicSnapshot): void {
         this.invalidateConnection();
         this.publish({
             session: undefined,
             connectionState: 'signed-out',
             diagnostics: createInitialRelicRuntimeDiagnostics(undefined),
             ...NO_EXPEDITION,
+            snapshot: results,
             error: undefined
         });
         // An ended connection stopped it; it captures the invitations opened while signed out.
         this.deps.roomEntry.start();
+    }
+
+    private closeResults(): void {
+        if (!this.connection.session) {
+            this.publish(NO_EXPEDITION);
+        }
     }
 
     private invalidateConnection(): void {

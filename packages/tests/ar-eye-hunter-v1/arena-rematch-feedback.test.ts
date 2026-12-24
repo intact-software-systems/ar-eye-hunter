@@ -74,7 +74,7 @@ beforeEach(async () => {
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
-    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturn: () => {} })));
 });
 
 afterEach(async () => {
@@ -123,7 +123,7 @@ it('finishes only when the current membership confirmation is visible, and cance
             }
         }
     };
-    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: confirmed, arena, pageReload, onReturnToBracket: () => {} })));
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: confirmed, arena, pageReload, onReturn: () => {} })));
     expect(button('Cancel ready').disabled).toBe(false);
     await act(async () => {
         await vi.advanceTimersByTimeAsync(10_000);
@@ -141,7 +141,7 @@ it('reloads a signalled page when its player chooses Play again, before confirmi
         directorStatus: { ...freshDirectorStatus(), isDirector: false, role: 'client' },
         handOverDirector: async () => 'kept'
     };
-    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturn: () => {} })));
     facade.signal();
     expect(reload).not.toHaveBeenCalled();
 
@@ -157,7 +157,7 @@ it('hands the room over before a signalled director page reloads at Play again',
     const handOver = Promise.withResolvers<'released'>();
     pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload, tabStorage: createTabStorage() });
     arena = { ...arena, handOverDirector: () => handOver.promise };
-    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturn: () => {} })));
     facade.signal();
 
     await act(async () => button('Play again').click());
@@ -177,7 +177,7 @@ it('confirms the next match on a signalled director page that keeps the room', a
     pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload, tabStorage: createTabStorage() });
     // A director that skipped the hand-over would reload, so only the room it kept holds the page on its build.
     arena = { ...arena, setRematchReady, handOverDirector: async () => 'kept' };
-    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturn: () => {} })));
     facade.signal();
 
     await act(async () => button('Play again').click());
@@ -200,7 +200,7 @@ it('confirms on its build when the hand-over fails, no longer handing over', asy
             throw failure;
         }
     };
-    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturn: () => {} })));
     facade.signal();
 
     await act(async () => button('Play again').click());
@@ -217,7 +217,7 @@ it('stays on its build and confirms when the room has another director it could 
     const setRematchReady = vi.fn(async () => undefined);
     pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload, tabStorage: createTabStorage() });
     arena = { ...arena, setRematchReady, handOverDirector: async () => 'superseded' };
-    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturn: () => {} })));
     facade.signal();
 
     await act(async () => button('Play again').click());
@@ -234,7 +234,7 @@ it('ends the hand-over and sends nothing once its player leaves the result', asy
     const handOverDirector = vi.fn<ArenaConnection['handOverDirector']>(() => handOver.promise);
     pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload, tabStorage: createTabStorage() });
     arena = { ...arena, setRematchReady, handOverDirector };
-    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturn: () => {} })));
     facade.signal();
     await act(async () => button('Play again').click());
     const signal = handOverDirector.mock.calls[0]?.[0];
@@ -252,14 +252,14 @@ it('ignores a late delivery failure after the player explicitly retries', async 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const first = Promise.withResolvers<void>();
     arena = { ...arena, setRematchReady: () => first.promise };
-    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturn: () => {} })));
     await act(async () => button('Play again').click());
     await act(async () => {
         await vi.advanceTimersByTimeAsync(10_000);
     });
     expect(button('Play again').disabled).toBe(false);
     arena = { ...arena, setRematchReady: async () => undefined };
-    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturn: () => {} })));
     await act(async () => button('Play again').click());
     await act(async () => first.reject(new Error('An obsolete send failed')));
     expect(container.querySelector('[role="alert"]')).toBeNull();
@@ -269,7 +269,7 @@ it('ignores a late delivery failure after the player explicitly retries', async 
 it('shows the director refusal inside the results controls and lets the player retry', async () => {
     await act(async () => button('Play again').click());
     arena = { ...arena, error: 'The next match settings changed. Confirm again.' };
-    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturn: () => {} })));
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('settings changed');
     expect(button('Play again').disabled).toBe(false);
 });
@@ -277,7 +277,7 @@ it('shows the director refusal inside the results controls and lets the player r
 it('reports lost participation instead of silently resetting an in-flight confirmation', async () => {
     await act(async () => button('Play again').click());
     arena = { ...arena, roomId: undefined, rooms: [] };
-    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturn: () => {} })));
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('participation changed');
 });
 
@@ -319,7 +319,7 @@ it('reports a tied native score without naming a tournament winner or offering c
             match: tied,
             arena,
             pageReload,
-            onReturnToBracket: () => {
+            onReturn: () => {
                 returned = true;
             }
         }))
@@ -340,5 +340,5 @@ function button(label: string): HTMLButtonElement {
 }
 
 async function renderResult(): Promise<void> {
-    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturn: () => {} })));
 }
