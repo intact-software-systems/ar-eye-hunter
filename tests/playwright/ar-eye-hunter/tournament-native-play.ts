@@ -7,7 +7,10 @@ import { toError } from '../../../packages/shared/resilience/to-error.ts';
 import { toGroupId } from '../room-player-journey.ts';
 import type { TournamentFrameObserver } from './tournament-frame-observer.ts';
 
-/** Observe the public state, then aim and shoot exclusively with real canvas input. */
+/**
+ * Observe the public state, then aim and shoot exclusively with real canvas input. The winner's page needs
+ * `installAnimationFrameGate`.
+ */
 export async function playArenaTournament(
     winner: Page,
     opponent: Page,
@@ -96,10 +99,14 @@ async function scoreWithTouch(page: Page, roomId: string, frames: TournamentFram
     if (!viewport) {
         throw new Error('The gameplay journey needs a viewport for touch aiming.');
     }
+    // The server judges a shot against its own present eyes. A page busy with software drawing aims at eyes that are
+    // seconds old and misses the same one again and again; paused drawing keeps its state and its touch input current.
+    await page.evaluate(() => window.dispatchEvent(new Event('test-pause-animation-frames')));
     await observeArenaScore({
         observe: () => frames.playing(roomId),
         tap: (state, isActive) => tapVisibleTarget({ page, state, viewport, isActive })
     });
+    await page.evaluate(() => window.dispatchEvent(new Event('test-resume-animation-frames')));
 }
 
 export interface ArenaScoreInput {
