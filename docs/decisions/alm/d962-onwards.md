@@ -7674,14 +7674,22 @@ option texts were the drafted options with their costs. The shortened wording sh
   only the handler's own work, never the topic's fan-out. None of the five topics would be
   immediate: four declare `fanout: 'none'` and the CRDT topics have proxy rules. So, as the
   session that made this correction reads it, "none of the five loses anything" still holds and the
-  ruling needs no change. That reading is the session's, not the maintainer's: the maintainer
-  answered the question with the wrong sentence in it and has not yet confirmed the ruling against
-  the corrected one.
+  ruling needs no change. That reading was the session's. The maintainer had answered the question
+  with the wrong sentence in it, so the ruling was put again against the corrected one.
+- Confirmed on 2026-12-24, asked on a card in the live delivery orchestrating session. The question,
+  word for word: "D1251 says: on an immediate topic the server writes the message first, then runs
+  the handler without waiting. When I asked you, I said none of the five server handlers checks the
+  message. That was wrong: three of them check it before their own work (none changes it, and none
+  of the five topics would be sent at once anyway). Does your D1251 ruling still stand?" Options,
+  word for word, in the order shown: "Ruling stands (Recommended)"; "Stands, but restrict it";
+  "Reopen D1251". The maintainer: "Ruling stands (Recommended)". The ruling stands as recorded
+  above, unchanged. This confirmation has no entry of its own, so the status line names none.
 - Code and tests: none beyond that baseline; the immediate path is built in slice 2.
   `plans/active/live-delivery.md`.
 - Source: the maintainer's answer of 2026-12-23 to the live delivery orchestrating session, in that
   session's own conversation. The question was not written down in the repository before this
-  entry, so it is quoted here with every option. The id was given by that session.
+  entry, so it is quoted here with every option. The id was given by that session. The confirmation
+  is the maintainer's answer of 2026-12-24 to a card of the same session.
 
 Record, the question as it was put and the answer, word for word:
 

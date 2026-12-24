@@ -729,8 +729,9 @@ To be decided before code. Each is named here, not decided:
   new counter there changes a public read surface and is named in the step that adds it.
 - **D1251's premise, before step 4.** The question the maintainer answered said of the five
   server-side handlers "None checks or changes the message". Three of them check it. D1251 records
-  the correction and this session's reading that the ruling needs no change. Step 4 builds on that
-  ruling, so the maintainer confirms it against the corrected sentence first.
+  the correction. Answered on 2026-12-24: put again against the corrected sentence, the maintainer
+  answered "Ruling stands (Recommended)"
+  ([D1251](../../docs/decisions/alm/d962-onwards.md#d1251)). Step 4 builds on it as recorded.
 - **How an application asks for an immediate send** (see "Still to be asked"), before step 4.
 - **Whether an immediate room event may be authorized from the room list a process holds in
   memory**, before step 4.
