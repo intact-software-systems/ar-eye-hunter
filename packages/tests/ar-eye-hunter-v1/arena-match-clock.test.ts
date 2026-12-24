@@ -20,6 +20,7 @@ import {
     createInitialArenaState,
     hydrateArenaSnapshot,
     PICKUP_TTL_MS,
+    PLAYER_RESPAWN_MS,
     spawnWeaponPickup,
     toArenaSnapshot,
     upsertPlayerPose
@@ -177,6 +178,24 @@ describe('a page whose device clock is wrong', () => {
                 runFrame({ ...getSceneProps(runtime), ...changed, runtime });
                 expect([mode, runtime.pickups.size]).toEqual([mode, shown]);
             }
+        }
+    });
+
+    it.each(DEVICE_AHEAD_MS)('keeps a player another director\'s page put out for the rest of the rule\'s time, %d ms ahead', async (deviceAheadMs) => {
+        page.deviceAheadMs = deviceAheadMs;
+        const present = upsertPlayerPose(
+            createInitialArenaState(44, page.serverEpochMs),
+            createPlayerPoseFixture(TARGET, 0, page.serverEpochMs),
+            page.serverEpochMs
+        );
+        const deadUntilEpochMs = page.serverEpochMs + PLAYER_RESPAWN_MS;
+        const players = present.players.map((player) => ({ ...player, vitals: { ...player.vitals, health: 0, deadUntilEpochMs } }));
+        await mountDirector({ ...present, players });
+        const runtime = createConnectedScene();
+        for (const [elapsedMs, back] of [[0, false], [PLAYER_RESPAWN_MS - 100, false], [100, true]] as const) {
+            advance(elapsedMs);
+            await drawFrame(runtime);
+            expect(runtime.arenaState.players.find(({ sessionId }) => sessionId === TARGET)!.vitals.health > 0).toBe(back);
         }
     });
 
