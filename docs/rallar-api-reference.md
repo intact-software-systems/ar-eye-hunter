@@ -978,9 +978,15 @@ output waits at most 3 s for a missing one. When the page gives up positions
 of the appointed director's output stream, the relay calls `onOutputGap(gap)`
 of its config with that `RallarMessageOrderGap`. The stream's next output waits
 for that callback to settle, so the callback must not wait on the network.
-Heartbeats and snapshots are not edge-ordered: each is sent best effort over
-one carrier, and over the other when the first fails, a heartbeat WS first and
-a snapshot RTC first.
+Heartbeats and snapshots are not edge-ordered. A snapshot is one best-effort
+message over RTC, or over WS when no lane to a member is open; its result
+carries the message as `receipt`. With some lanes open and one closed, it goes
+over the open lanes alone and the member behind the closed one misses it. A
+snapshot sent over WS can arrive after a newer one sent over RTC.
+`createRallarGameMatch` drops the late one by its sequence; an `onSnapshot` of
+your own compares the envelope's `sentAtEpochMs` or a revision in the payload.
+A heartbeat is sent best effort over WS, and over RTC when WS does not take
+it.
 
 A page on a bundle from before the relay's output type was edge-ordered and a
 page on a later one, in the same room, do not receive each other's outputs: the
