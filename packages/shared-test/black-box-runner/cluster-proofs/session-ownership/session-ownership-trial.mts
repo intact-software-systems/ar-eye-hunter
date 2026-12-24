@@ -235,9 +235,10 @@ export class SessionOwnershipTrial {
     }
 
     /**
-     * Waits for the co-member views a socket is owed: a connect of a room co-member's session stores one for each
-     * session of the room's other principals, naming the connection that session then has. Until they arrived, a
-     * client-state frame the socket takes may be one of them and not a row stored after the scenario's next step.
+     * Waits for the co-member views a socket is owed: a connect of a room co-member's session stores one row, that
+     * principal's view, addressed to the sessions of the room's other principals by the connection each then has.
+     * Until they arrived, a client-state frame the socket takes may be one of them and not a row stored after the
+     * scenario's next step.
      */
     async settleCoMemberViews(socket: SessionOwnershipProofSocket, coMemberConnects: number): Promise<void> {
         const arrived = await waitForOutcome(
