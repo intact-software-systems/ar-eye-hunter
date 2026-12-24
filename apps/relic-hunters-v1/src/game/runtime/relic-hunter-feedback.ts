@@ -1,4 +1,11 @@
-import { toRelicRoundTrackKey, type RelicHunterEvent, type RelicPublicSnapshot } from '@relic-hunters/mod.ts';
+import {
+    RELIC_PROTOCOL_VERSION,
+    toRelicRoundTrackKey,
+    type RelicHunterEvent,
+    type RelicPublicSnapshot
+} from '@relic-hunters/mod.ts';
+
+import type { RelicCommandDraft } from './relic-command-draft.ts';
 
 interface RelicHunterFeedback {
     readonly lastHunterEvent: RelicHunterEvent | undefined;
@@ -7,6 +14,30 @@ interface RelicHunterFeedback {
 
 interface RelicHunterFeedbackState extends RelicHunterFeedback {
     readonly snapshot: RelicPublicSnapshot | undefined;
+}
+
+interface RelicRestRefusal {
+    readonly roomId: string;
+    readonly principalId: string;
+    readonly playerId: string;
+    readonly command: Exclude<RelicCommandDraft, { readonly kind: 'reset-expedition'; }>;
+    readonly text: string;
+}
+
+/** A rule refusal in a REST answer, as the event the server sends for it, which a guest's page never receives. */
+export function toRelicCommandRefusedEvent(
+    { roomId, principalId, playerId, command, text }: RelicRestRefusal
+): RelicHunterEvent {
+    return {
+        protocolVersion: RELIC_PROTOCOL_VERSION,
+        gameId: roomId,
+        principalId,
+        playerId,
+        kind: 'command-refused',
+        completedGameId: 'completedGameId' in command ? command.completedGameId : null,
+        command: command.kind,
+        text
+    };
 }
 
 /** A command refusal belongs to the exact completed game that accepted the user's intent. */

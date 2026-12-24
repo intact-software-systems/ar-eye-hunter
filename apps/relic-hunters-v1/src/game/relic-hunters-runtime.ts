@@ -63,7 +63,11 @@ import {
     type RelicRematchDraft
 } from './runtime/relic-command-draft.ts';
 import { acceptsRelicPlayer, RelicExpeditionParticipation } from './runtime/relic-expedition-participation.ts';
-import { acceptRelicHunterFeedback, expireRelicHunterFeedback } from './runtime/relic-hunter-feedback.ts';
+import {
+    acceptRelicHunterFeedback,
+    expireRelicHunterFeedback,
+    toRelicCommandRefusedEvent
+} from './runtime/relic-hunter-feedback.ts';
 import { RelicRoundDeadlineRepair } from './runtime/relic-round-deadline-repair.ts';
 import { RelicTabReturn, UNFINISHED_EXPEDITION, type RelicDisconnectedPhase } from './runtime/relic-tab-return.ts';
 import { subscribeRelicRoom, type RelicRoomSubscription } from './runtime/subscribe-relic-room.ts';
@@ -1172,10 +1176,11 @@ export class RelicHuntersRuntime {
     }
 
     private async sendCommand(input: RelicCommandDraft): Promise<RelicCommandResult> {
-        const attempt = this.connectedAttempt();
-        if (!attempt?.roomId || !this.admission.accepts(input.kind, this.connection)) {
+        const connected = this.connectedAttempt();
+        if (!connected?.roomId || !this.admission.accepts(input.kind, this.connection)) {
             return 'interrupted';
         }
+        const attempt = { ...connected, roomId: connected.roomId };
         this.publish({
             error: undefined,
             diagnostics: { ...this.connection.diagnostics, commandInFlight: input.kind, lastError: undefined }
@@ -1188,7 +1193,7 @@ export class RelicHuntersRuntime {
                 dependencies: this.deps,
                 participation: this.admission,
                 draft: input,
-                attempt: { ...attempt, roomId: attempt.roomId },
+                attempt,
                 isCurrent: () => this.current(attempt, true)
             });
             if (outcome === undefined || !this.current(attempt, true)) {
@@ -1220,7 +1225,7 @@ export class RelicHuntersRuntime {
     }
 
     private commandFailed(
-        attempt: RelicHuntersRuntime.Attempt,
+        attempt: RelicHuntersRuntime.Attempt & { readonly roomId: string; },
         input: RelicCommandDraft,
         error: Error
     ): RelicCommandResult {
@@ -1228,6 +1233,17 @@ export class RelicHuntersRuntime {
             return 'interrupted';
         }
         const failed = toFailedRelicCommandPhase(input.kind, error, this.connection.snapshot);
+        if (failed.result === 'refused' && input.kind !== 'reset-expedition') {
+            const refusal = toRelicCommandRefusedEvent({
+                roomId: attempt.roomId,
+                principalId: attempt.session.clientId,
+                playerId: this.connection.playerId ?? attempt.session.sessionId,
+                command: input,
+                text: error.message
+            });
+            this.phase(failed.phase, failed.patch, acceptRelicHunterFeedback(this.connection, refusal));
+            return failed.result;
+        }
         this.phase(failed.phase, failed.patch, { error: failed.error ?? this.connection.error });
         return failed.result;
     }
