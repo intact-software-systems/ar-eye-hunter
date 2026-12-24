@@ -392,15 +392,14 @@ Still to be asked, each when its slice has the evidence:
      with none missing on the new socket. With the takeover the old socket closes within
      milliseconds, so that count cannot be measured that way again. The `lost-notices` scenario of the
      session ownership proof stands for it: there the old socket stays open about 14 s because its
-     process is not told, and the session renames its principal six times through that process. Only
-     the rows that process takes from the queue itself can reach the old socket, so the two other
-     processes are paused for the renames and the scenario reads from its log how many rows it sent.
-     With the refusal switched off the old socket took a frame for each of the 12 rows; with it, none.
-     Every rename reached the new socket before the old one closed. With the proof's sessions in one
-     room a rename stores a co-member view too, 18 rows for the six, and the scenario adds three
-     renames by a member of the session's room: their co-member views are stored for the session and
-     name its new connection. With the refusal switched off the old socket took 12 frames of the
-     session's own rows and those 3 views; with it, none of either. Since #1229 the same scenario then
+     process is not told. A member of the session's room renames its principal once through that
+     process, and then the session renames its own three times. A rename stores a co-member view for
+     the sessions of the room's other principal, so the member's is stored for the session, and it
+     names the new connection as the session's own rows do. Only the rows that process takes from the
+     queue itself can reach the old socket, so the two other processes are paused for the renames and
+     the scenario reads from its log how many rows it sent. With the refusal switched off the old
+     socket took 6 frames of the session's own rows and that view; with it, none of either. Every
+     rename reached the new socket before the old one closed. Since #1229 the same scenario then
      has a second sender on that process send until the close (D1254). The renames come first, because
      those batches run until the close and the renames need the socket open.
   2. **Room presence learns the number (step 3, first release).** Group presence accepts an optional
