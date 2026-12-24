@@ -14,7 +14,8 @@ import {
 import {
     readCurrentClientSnapshot,
     registerClientStatePointReadRoute,
-    type ClientStatePointRead, type ClientStatePointRouteDependencies
+    type ClientStatePointRead,
+    type ClientStatePointRouteDependencies
 } from './client-state-point-read-route.ts';
 import { readClientStateRouteScope } from './read-client-state-route-scope.ts';
 import { toClientStateRouteErrorResponse } from './to-client-state-route-error-response.ts';
@@ -76,7 +77,8 @@ export function registerClientStateRoutes(
 
     registerClientStatePointReadRoute(app, {
         read: deps.readClientSnapshot,
-        readGuestRoom: deps.readGuestRoom, nowEpochMs: deps.nowEpochMs,
+        readGuestRoom: deps.readGuestRoom,
+        nowEpochMs: deps.nowEpochMs,
         requireAuthSession: deps.requireApiAuthSession,
         strictReadAuthorization: deps.strictReadAuthorization,
         hydrate: (snapshots) => hydrateClientSnapshots(deps, snapshots),

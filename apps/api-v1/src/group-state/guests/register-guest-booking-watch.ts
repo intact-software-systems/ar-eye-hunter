@@ -21,22 +21,35 @@ const PROOF_TIMEOUT_MS = 5_000;
 /** A booking proof can observe its private preview before admission. This socket accepts exactly one proof frame. */
 export function registerGuestBookingWatch(app: Hono, input: GuestBookingWatchInput): void {
     let connections = 0;
-    app.get('/api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/session/guest/watch', async context => {
-        if (context.req.header('upgrade')?.toLowerCase() !== 'websocket') return context.text('WebSocket required', 426);
-        const room = { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId') };
-        if (!Object.hasOwn(input.applications, room.applicationId) || input.applications[room.applicationId] !== true) {
-            return context.text('Guest booking unavailable', 403);
+    app.get(
+        '/api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/session/guest/watch',
+        async (context) => {
+            if (context.req.header('upgrade')?.toLowerCase() !== 'websocket') {
+                return context.text('WebSocket required', 426);
+            }
+            const room = { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId') };
+            if (
+                !Object.hasOwn(input.applications, room.applicationId) ||
+                input.applications[room.applicationId] !== true
+            ) {
+                return context.text('Guest booking unavailable', 403);
+            }
+            if (connections >= MAX_BOOKING_SOCKETS) {
+                return context.text('Booking watch capacity reached', 503);
+            }
+            connections++;
+            const watch = new GuestBookingSocket(room, input, () => {
+                connections--;
+            });
+            try {
+                return await input.upgrade(context, watch.events());
+            }
+            catch (error) {
+                watch.release();
+                throw error;
+            }
         }
-        if (connections >= MAX_BOOKING_SOCKETS) return context.text('Booking watch capacity reached', 503);
-        connections++;
-        const watch = new GuestBookingSocket(room, input, () => { connections--; });
-        try {
-            return await input.upgrade(context, watch.events());
-        } catch (error) {
-            watch.release();
-            throw error;
-        }
-    });
+    );
 }
 
 class GuestBookingSocket {
@@ -59,8 +72,12 @@ class GuestBookingSocket {
     events(): WSEvents<ConnectionContext.Socket> {
         return {
             onOpen: (_, ws) => {
-                if (this.closed) ws.close(1013, 'Booking watch timed out');
-                else this.socket = ws;
+                if (this.closed) {
+                    ws.close(1013, 'Booking watch timed out');
+                }
+                else {
+                    this.socket = ws;
+                }
             },
             onMessage: async ({ data }) => this.authorize(data),
             onClose: () => this.release(),
@@ -77,7 +94,9 @@ class GuestBookingSocket {
         try {
             const { clientId } = await toBookingGuestCredential(this.room, proof);
             const view = await this.input.directory.read(this.room, clientId, 'guest-booking');
-            if (this.closed) return;
+            if (this.closed) {
+                return;
+            }
             if (!view?.schedule.guestBooking) {
                 this.close(1008, 'Guest booking unavailable');
                 return;
@@ -85,14 +104,19 @@ class GuestBookingSocket {
             clearTimeout(this.deadline);
             this.stop = this.input.observers.subscribe(this.room, () => this.send('changed'));
             this.send('ready');
-        } catch (error) {
+        }
+        catch (error) {
             this.close(error instanceof TypeError ? 1008 : 1011, 'Booking watch unavailable');
         }
     }
 
     private send(frame: 'ready' | 'changed'): void {
-        try { this.socket?.send(frame); }
-        catch { this.close(1011, 'Booking watch unavailable'); }
+        try {
+            this.socket?.send(frame);
+        }
+        catch {
+            this.close(1011, 'Booking watch unavailable');
+        }
     }
 
     private close(code: number, reason: string): void {
@@ -101,7 +125,9 @@ class GuestBookingSocket {
     }
 
     release(): void {
-        if (this.closed) return;
+        if (this.closed) {
+            return;
+        }
         this.closed = true;
         clearTimeout(this.deadline);
         this.stop?.();

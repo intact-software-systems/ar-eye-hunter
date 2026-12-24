@@ -15,12 +15,20 @@ export async function readAdmittedGuestAccess(
     const snapshot = await dependencies.groupStateService.readCurrentSnapshot(roomRef);
     const now = dependencies.nowEpochMs();
     const current = await availableGuestSnapshot(snapshot, now, dependencies.isTemporaryGroupAvailable);
-    const member = current?.members.find(candidate => candidate.principalId === credential.clientId);
-    if (!current || !member?.guestLease ||
-        roomGuestAccessMode(current.group, member, now) === 'expired') {
+    const member = current?.members.find((candidate) => candidate.principalId === credential.clientId);
+    if (
+        !current || !member?.guestLease ||
+        roomGuestAccessMode(current.group, member, now) === 'expired'
+    ) {
         throw new ApiMutationRouteFailure(createApiMutationFailure({
-            code: 'guest-access-ended', status: 403, message: 'Guest access to this room has ended.'
+            code: 'guest-access-ended',
+            status: 403,
+            message: 'Guest access to this room has ended.'
         }));
     }
-    return { ...credential, issuedAtEpochMs: member.guestLease.admittedAtEpochMs, expiresAtEpochMs: member.guestLease.expiresAtEpochMs };
+    return {
+        ...credential,
+        issuedAtEpochMs: member.guestLease.admittedAtEpochMs,
+        expiresAtEpochMs: member.guestLease.expiresAtEpochMs
+    };
 }

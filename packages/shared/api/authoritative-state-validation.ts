@@ -1,6 +1,3 @@
-import { hasOffCourtOrganizer, validatedRoomEventFields } from './room-events/room-event-binding.ts';
-import { assertRoomGuestManager, validatedRoomGuestFields, hasValidRoomGuestLease } from './room-guests/invitation.ts';
-import { decodeRoomLobbyPolicy, ROOM_LOBBY_METADATA_KEY } from './room-lobbies/room-lobby-policy.ts';
 import type { ApiJsonValue } from './api-json-value.ts';
 import { toScopedOverlayId } from './api-type-utils.ts';
 import type { ClientEvent, ClientSnapshot } from './client-types.ts';
@@ -29,6 +26,9 @@ import {
 } from './group-types.ts';
 import { RALLAR_RTC_TOPOLOGY_KINDS, type RallarOverlayTopologySnapshot } from './overlay-topology.ts';
 import { formatRallarValidation } from './rallar-validation.ts';
+import { hasOffCourtOrganizer, validatedRoomEventFields } from './room-events/room-event-binding.ts';
+import { assertRoomGuestManager, hasValidRoomGuestLease, validatedRoomGuestFields } from './room-guests/invitation.ts';
+import { decodeRoomLobbyPolicy, ROOM_LOBBY_METADATA_KEY } from './room-lobbies/room-lobby-policy.ts';
 import type { StateEventPage } from './state-event-types.ts';
 import type { StateScope } from './state-types.ts';
 
@@ -424,7 +424,11 @@ export function validateAuthoritativeGroupSnapshot(
     const causal = causalRevision(snapshot.causalRevision, 'GroupSnapshot.causalRevision');
     positiveInteger(causal.groupRevision, 'GroupSnapshot.causalRevision.groupRevision');
     const group = decodeRecord(snapshot.group, 'GroupSnapshot.group');
-    exact(group, [...GROUP_KEYS, ...validatedRoomGuestFields(group), ...validatedRoomEventFields(group)], 'GroupSnapshot.group');
+    exact(
+        group,
+        [...GROUP_KEYS, ...validatedRoomGuestFields(group), ...validatedRoomEventFields(group)],
+        'GroupSnapshot.group'
+    );
     const ref = groupRef(group, 'GroupSnapshot.group', scope);
     enumValue(group.status, ['active', 'archived', 'deleted'], 'GroupSnapshot.group.status');
     enumValue(group.kind, ['party', 'room', 'team', 'custom'], 'GroupSnapshot.group.kind');
@@ -436,7 +440,9 @@ export function validateAuthoritativeGroupSnapshot(
     nullablePositiveInteger(group.maxSessionsPerMember, 'GroupSnapshot.group.maxSessionsPerMember');
     nonEmptyString(group.ownerPrincipalId, 'GroupSnapshot.group.ownerPrincipalId');
     const metadata = decodeRecord(group.metadata, 'GroupSnapshot.group.metadata');
-    const roomLobby = Object.hasOwn(metadata, ROOM_LOBBY_METADATA_KEY) ? decodeRoomLobbyPolicy(metadata[ROOM_LOBBY_METADATA_KEY]) : null;
+    const roomLobby = Object.hasOwn(metadata, ROOM_LOBBY_METADATA_KEY)
+        ? decodeRoomLobbyPolicy(metadata[ROOM_LOBBY_METADATA_KEY])
+        : null;
     nonNegativeInteger(group.activeMemberCount, 'GroupSnapshot.group.activeMemberCount');
     for (const key of ['snapshotVersion', 'metadataVersion', 'rosterVersion'] as const) {
         positiveInteger(group[key], `GroupSnapshot.group.${key}`);

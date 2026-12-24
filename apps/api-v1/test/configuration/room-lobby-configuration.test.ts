@@ -9,12 +9,20 @@ test('ordinary rooms are the default and lobby settings apply only to named appl
     assert.ok('group' in ordinary);
     assert.deepEqual(ordinary.group.roomLobbyPoliciesByApplication, {});
     const policy = { returnWindowMs: 120000, claimWindowMs: 60000 };
-    const enabled = decodeApiV1Configuration({ ...input, environmentSource: {
-        group: { roomLobbyPoliciesByApplication: { sports: policy } }
-    } });
+    const enabled = decodeApiV1Configuration({
+        ...input,
+        environmentSource: {
+            group: { roomLobbyPoliciesByApplication: { sports: policy } }
+        }
+    });
     assert.ok('group' in enabled);
     assert.deepEqual(enabled.group.roomLobbyPoliciesByApplication, { sports: policy });
-    assert.throws(() => decodeApiV1Configuration({ ...input, environmentSource: {
-        group: { roomLobbyPoliciesByApplication: { sports: { ...policy, returnWindowMs: 0 } } }
-    } }));
+    assert.throws(() =>
+        decodeApiV1Configuration({
+            ...input,
+            environmentSource: {
+                group: { roomLobbyPoliciesByApplication: { sports: { ...policy, returnWindowMs: 0 } } }
+            }
+        })
+    );
 });

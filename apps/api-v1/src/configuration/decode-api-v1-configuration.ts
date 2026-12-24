@@ -49,6 +49,7 @@ import {
     readApiV1ConfigurationSecrets,
     type ApiV1ConfigurationSecrets
 } from './decode-api-v1-configuration-values.ts';
+import { decodeApiV1ReplicaLink } from './decode-api-v1-replica-link.ts';
 import { decodeApiV1RoomWsTopics } from './decode-api-v1-room-ws-topics.ts';
 import { decodeApiV1WsCapacityLimits } from './decode-api-v1-ws-capacity-limits.ts';
 import { validateApiV1ConfigurationInvariants } from './validate-api-v1-configuration-invariants.ts';
@@ -108,7 +109,8 @@ export function decodeApiV1Configuration(
         roomScopedWsTopics: roomWsTopics.roomScopedWsTopics,
         wsCapacityLimits: decodeWsCapacityLimits(decoder),
         blackBox: decodeBlackBox(decoder, structuredValues, secrets),
-        observability: decodeObservability(decoder)
+        observability: decodeObservability(decoder),
+        replicaLink: decodeApiV1ReplicaLink(decoder)
     };
     validateApiV1ConfigurationInvariants(decoder, {
         ...configuration,

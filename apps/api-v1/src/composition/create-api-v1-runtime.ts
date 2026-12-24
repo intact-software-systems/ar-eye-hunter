@@ -115,6 +115,11 @@ import {
 import { createApiV1AppInboxCompletionNotices } from '../db/create-postgres-app-inbox-completion-notice-transport.ts';
 import type { LocalQueuePubSubBus } from '../db/local-queue-pubsub-bridge.ts';
 import {
+    startApiReplicaLinks,
+    type ApiReplicaLinks,
+    type ApiReplicaLinkSettings
+} from '../runtime/replica-link/start-api-replica-links.ts';
+import {
     readAuthorisedWsConnectionEligibility,
     readAuthorisedWsConnectionIdentity
 } from '../runtime/rtc-topology/authorised-ws-connection-registry.ts';
@@ -184,6 +189,8 @@ export interface CreateApiV1RuntimeInput {
     readonly databaseNotification: ApiV1DatabaseNotificationPort | null;
     readonly topologyReplay: ApiV1TopologyReplayConfiguration;
     readonly topologyDelivery: ApiV1TopologyDeliveryConfiguration;
+    /** The link listener, this process's certificate and the address it publishes; absent, it starts no links. */
+    readonly replicaLink?: ApiReplicaLinkSettings & { readonly advertisedAddress: string; };
     readonly adminClientIds: readonly string[];
     readonly rtcTopologyOptions: CreateApiV1TopologyServicesInput['rtcTopologyOptions'];
     readonly rttRefinementGateConfig: CreateApiV1TopologyServicesInput['rttRefinementGateConfig'];
@@ -237,6 +244,7 @@ interface CreateSharedMiddlewareInput {
 interface ApiV1RuntimeTopology {
     readonly rtcTopology: ApiRtcTopologyRuntime;
     readonly topology: ApiV1TopologyServices;
+    readonly replicaLinks: ApiReplicaLinks;
 }
 
 export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime {
@@ -256,7 +264,7 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         publisherId: input.queuePubSubPublisherId
     });
     const mutation = createApiV1MutationRuntime(toMutationRuntimeInput(input, appInboxCompletionNotices));
-    const { rtcTopology, topology } = createRuntimeTopology(input, mutation);
+    const { rtcTopology, topology, replicaLinks } = createRuntimeTopology(input, mutation);
     startMutationInfrastructure({ runtime: input, mutation, startupGeneration });
     const inboundStores = resolveServerWsQBoxALInboundRuntimeStores(input.wsRuntimeName);
     const parts: ApiV1RuntimeParts = {
@@ -265,6 +273,7 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         appInboxCompletionNotices,
         rtcTopology,
         topology,
+        replicaLinks,
         sessionRoutes: createApiV1SessionRouteHandover({
             holderId: input.publisherStreamId,
             socketServer: mutation.webSocketServer,
@@ -290,6 +299,7 @@ interface ApiV1RuntimeParts {
     readonly appInboxCompletionNotices: AppInboxCompletionNoticeChannel | undefined;
     readonly rtcTopology: ApiRtcTopologyRuntime;
     readonly topology: ApiV1TopologyServices;
+    readonly replicaLinks: ApiReplicaLinks;
     /** Built before the middleware, whose notice subscriber asks it; started after, before the first socket opens. */
     readonly sessionRoutes: SessionRouteHandover;
     readonly almReceiptDiagnostics: RallarAlmReceiptDiagnosticsRecorder;
@@ -356,6 +366,7 @@ function startApiV1RuntimeServices(services: StartApiV1RuntimeServicesInput): Ap
         almCapacityCounts: services.almCapacityCounts,
         almParkLosses: services.almParkLosses,
         readAlmDeliveredMarkers: () => inboundStores.admissionStore.readDeliveredMarkerCount(input.nowEpochMs()),
+        readReplicaLinks: () => services.replicaLinks.read(),
         groupCurrentSnapshotCache: mutation.groupCurrentSnapshotCache,
         groupMembershipCache: mutation.groupMembershipCache,
         topologyServices: services.topology,
@@ -546,10 +557,20 @@ function createRuntimeTopology(
         },
         replay: input.topologyReplay,
         delivery: input.topologyDelivery,
+        linkAddress: input.replicaLink?.advertisedAddress,
         streamRetirement: API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT,
         readHydrationIdentity: readAuthorisedWsConnectionIdentity
     });
     input.backgroundTasks.register(rtcTopology.stop);
+    const replicaLinks = startApiReplicaLinks({
+        settings: input.replicaLink,
+        database: input.database,
+        streamId: input.publisherStreamId,
+        registered: rtcTopology.registered,
+        wallClockEpochMs: input.nowEpochMs,
+        log: (line) => console.log(line)
+    });
+    input.backgroundTasks.register(replicaLinks.stop);
     const topology = createApiV1TopologyServices({
         pendingReplanReader: mutation.resourceInboxRepository.entries,
         pendingPresenceSummaryWorkReader: mutation.resourceInboxRepository.entries,
@@ -565,7 +586,7 @@ function createRuntimeTopology(
         nowEpochMs: input.nowEpochMs,
         finishedRetentionMs: input.appInboxFinishedRetentionMs
     });
-    return { rtcTopology, topology };
+    return { rtcTopology, topology, replicaLinks };
 }
 
 function toMutationRuntimeInput(

@@ -32,7 +32,13 @@ export async function requireRoomParticipantSession(
         request,
         readSnapshot: async (room) => {
             const result = await dependencies.readGroupSnapshot(room, { strictMode: true });
-            return result.status === 'found' ? await availableGuestSnapshot(result.snapshot, dependencies.nowEpochMs(), dependencies.isTemporaryGroupAvailable) : undefined;
+            return result.status === 'found'
+                ? await availableGuestSnapshot(
+                    result.snapshot,
+                    dependencies.nowEpochMs(),
+                    dependencies.isTemporaryGroupAvailable
+                )
+                : undefined;
         },
         nowEpochMs: dependencies.nowEpochMs,
         temporaryRoomOnly: guestScope === 'temporary-room',

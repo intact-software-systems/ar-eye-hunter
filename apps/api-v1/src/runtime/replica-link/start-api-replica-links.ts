@@ -1,0 +1,145 @@
+import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
+import { createReplicaLinkCertificateIdentity } from '@shared-server/rallar-system/replica-link/create-replica-link-certificate-identity.ts';
+import { createReplicaLinkPeerVerifier } from '@shared-server/rallar-system/replica-link/create-replica-link-peer-verifier.ts';
+import {
+    REPLICA_LINK_HEARTBEAT_INTERVAL_MS,
+    REPLICA_LINK_HEARTBEAT_TIMEOUT_MS,
+    REPLICA_LINK_RECONNECT_BACKOFF,
+    REPLICA_LINK_STABLE_AFTER_MS
+} from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
+import { ReplicaLinkService } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
+import type { ReplicaLinkTlsMaterial } from '@shared-server/rallar-system/replica-link/replica-link-socket-port.ts';
+import { readRtcTopologyDeliveryStreamLinkPeers } from '@shared-server/rallar-system/topology/replay/postgres/read-rtc-topology-delivery-stream-link-peers.ts';
+import type { AdminOperationsReplicaLinks } from '@shared/api/admin-operations-types.ts';
+import { createDefaultBackgroundTimers, createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
+import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
+
+import { createBunReplicaLinkSocketPort } from '../create-bun-replica-link-socket-port.ts';
+
+/** How often a process reads which other processes hold a valid lease and an address. */
+export const API_REPLICA_LINK_PEER_READ_INTERVAL_MS = 1_000;
+
+export interface ApiReplicaLinkSettings {
+    readonly listenHostname: string;
+    readonly listenPort: number;
+    readonly tls: ReplicaLinkTlsMaterial;
+}
+
+export interface StartApiReplicaLinksInput {
+    /** `undefined` when the deployment configured no links: none is started. */
+    readonly settings: ApiReplicaLinkSettings | undefined;
+    readonly database: PSqlSql;
+    readonly streamId: string;
+    /** Resolves once this process's lease row, with its address, is written; no link starts before. */
+    readonly registered: Promise<void>;
+    readonly wallClockEpochMs: () => number;
+    readonly log: (line: string) => void;
+}
+
+export interface ApiReplicaLinks {
+    read(): AdminOperationsReplicaLinks;
+    stop(): Promise<void>;
+}
+
+const NO_REFUSALS: AdminOperationsReplicaLinks['refusals'] = {
+    busy: 0,
+    silent: 0,
+    'hello-refused': 0,
+    'unknown-peer': 0,
+    'proof-refused': 0,
+    'verifier-refused': 0,
+    'out-of-turn': 0,
+    'frame-too-large': 0
+};
+
+/**
+ * This API process's links to the others (live delivery, slice 3). They carry no traffic yet: the process keeps
+ * one link per other process that holds a valid lease and an address, and says which are up. Without settings it
+ * starts nothing and says so once.
+ */
+export function startApiReplicaLinks(input: StartApiReplicaLinksInput): ApiReplicaLinks {
+    const { settings } = input;
+    if (settings === undefined) {
+        input.log(JSON.stringify({
+            event: 'api-v1.replica-links',
+            mode: 'disabled',
+            message:
+                'No replica link is started: none of the RALLAR_REPLICA_LINK_* settings is given. This process reaches the others through PostgreSQL only.'
+        }));
+        return {
+            read: () => ({ mode: 'disabled', links: [], refusals: NO_REFUSALS, processLocal: true }),
+            stop: () => Promise.resolve()
+        };
+    }
+    const timers = createDefaultElapsedTimers();
+    const readPeers = async () =>
+        await readRtcTopologyDeliveryStreamLinkPeers(input.database, { ownStreamId: input.streamId });
+    const service = new ReplicaLinkService(
+        {
+            streamId: input.streamId,
+            listen: { hostname: settings.listenHostname, port: settings.listenPort },
+            tls: settings.tls,
+            timing: {
+                heartbeatIntervalMs: REPLICA_LINK_HEARTBEAT_INTERVAL_MS,
+                heartbeatTimeoutMs: REPLICA_LINK_HEARTBEAT_TIMEOUT_MS,
+                reconnectBackoff: REPLICA_LINK_RECONNECT_BACKOFF,
+                stableAfterMs: REPLICA_LINK_STABLE_AFTER_MS
+            }
+        },
+        {
+            sockets: createBunReplicaLinkSocketPort(),
+            timers,
+            random: Math.random,
+            identity: createReplicaLinkCertificateIdentity(settings.tls, input.wallClockEpochMs),
+            // Asked once per handshake: the lease is read then, not taken from the last peer read.
+            verifyPeer: createReplicaLinkPeerVerifier(async (streamId) =>
+                (await readPeers()).find((peer) => peer.streamId === streamId)?.address
+            ),
+            onLinkStateChanged: (state) => input.log(JSON.stringify({ event: 'api-v1.replica-link', ...state }))
+        }
+    );
+    let stopRefresh: (() => void) | undefined;
+    let stopped = false;
+    const started = input.registered.then(async () => {
+        if (stopped) {
+            return;
+        }
+        await service.start();
+        input.log(JSON.stringify({
+            event: 'api-v1.replica-links',
+            mode: 'mutual-tls',
+            listenHostname: settings.listenHostname,
+            listenPort: settings.listenPort
+        }));
+        stopRefresh = startRepeating({
+            timers: createDefaultBackgroundTimers(),
+            intervalMs: API_REPLICA_LINK_PEER_READ_INTERVAL_MS,
+            firstRun: 'now',
+            retryBackoff: REPLICA_LINK_RECONNECT_BACKOFF,
+            run: async () => service.setPeers(await readPeers())
+        });
+    });
+    void started.catch((error: unknown) => {
+        input.log(JSON.stringify({ event: 'api-v1.replica-links', mode: 'failed', message: String(error) }));
+    });
+    return {
+        read: () => ({
+            mode: 'mutual-tls',
+            links: service.getLinkStates().map((state) => ({
+                peerStreamId: state.peerStreamId,
+                status: state.status,
+                forMs: Math.round(timers.nowMs() - state.sinceMs),
+                ...(state.status === 'down' ? { reason: state.reason } : {}),
+                ...(state.status === 'up' && state.roundTripMs !== undefined ? { roundTripMs: state.roundTripMs } : {})
+            })),
+            refusals: service.getRefusalCounts(),
+            processLocal: true
+        }),
+        stop: async () => {
+            stopped = true;
+            await started.catch(() => undefined);
+            stopRefresh?.();
+            await service.stop();
+        }
+    };
+}

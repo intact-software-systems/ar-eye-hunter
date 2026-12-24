@@ -28,6 +28,7 @@ import { type RtcTopologyPublicationRepository } from '@shared-server/rallar-sys
 import type { ViewWatchService } from '@shared-server/rallar-system/view-watch/view-watch-service.ts';
 import type { SessionRouteHandover } from '@shared-server/rallar-system/websocket/session-route/session-route-handover.ts';
 import type { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
+import type { AdminOperationsReplicaLinks } from '@shared/api/admin-operations-types.ts';
 import type { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import type { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 
@@ -69,6 +70,7 @@ export interface ApiV1Runtime extends
     /** The parks the WS server's inbound runtime lost in this process, which its admin read reports. */
     readonly almParkLosses: ALInboundParkLosses;
     /** The unexpired delivered markers the WS server's shared inbound store holds, read from the store. */
+    readonly readReplicaLinks: () => AdminOperationsReplicaLinks;
     readonly readAlmDeliveredMarkers: () => Promise<number>;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
     readonly groupMembershipCache: GroupStateMembershipCache;
@@ -91,6 +93,7 @@ export interface RequireApiV1RuntimeInput {
     readonly almCapacityCounts: WsQueueBoxServerCapacityCounts;
     readonly almParkLosses: ALInboundParkLosses;
     readonly readAlmDeliveredMarkers: () => Promise<number>;
+    readonly readReplicaLinks: () => AdminOperationsReplicaLinks;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
     readonly groupMembershipCache: GroupStateMembershipCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
@@ -147,6 +150,7 @@ export function requireApiV1Runtime(input: RequireApiV1RuntimeInput): ApiV1Runti
         almCapacityCounts: input.almCapacityCounts,
         almParkLosses: input.almParkLosses,
         readAlmDeliveredMarkers: input.readAlmDeliveredMarkers,
+        readReplicaLinks: input.readReplicaLinks,
         groupCurrentSnapshotCache: input.groupCurrentSnapshotCache,
         groupMembershipCache: input.groupMembershipCache,
         backgroundTasks: input.backgroundTasks,

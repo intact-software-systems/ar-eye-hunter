@@ -8,12 +8,14 @@ const guestSecret = '2'.repeat(64);
 
 test('rejects malformed guest redemption before admission and keeps secrets out of errors', async () => {
     const { app } = createGroupStateRouteTestRuntime({ installStateAuthentication: false });
-    for (const body of [
-        { invitationSecret, guestSecret: 'weak' },
-        { invitationSecret, guestSecret, actorPrincipalId: 'alice' },
-        { invitationSecret, guestSecret, requestId: 'conflicting-request' },
-        { invitationSecret, guestSecret: invitationSecret }
-    ]) {
+    for (
+        const body of [
+            { invitationSecret, guestSecret: 'weak' },
+            { invitationSecret, guestSecret, actorPrincipalId: 'alice' },
+            { invitationSecret, guestSecret, requestId: 'conflicting-request' },
+            { invitationSecret, guestSecret: invitationSecret }
+        ]
+    ) {
         const response = await app.request(path, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },

@@ -1,5 +1,3 @@
-import type { GuestEventPolicy, TemporaryRoomPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
-import type { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
 import { type IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import type {
     AuthenticatedGroupMutationEnqueue,
@@ -11,6 +9,7 @@ import type {
 } from '@shared-server/rallar-system/group-state/inbox/group-state-inbox-result.ts';
 import type { GroupStateInboxService } from '@shared-server/rallar-system/group-state/inbox/group-state-inbox-service.ts';
 import type { GroupMoveService } from '@shared-server/rallar-system/group-state/move/group-move-service.ts';
+import type { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
 import type { GroupSessionDirectory } from '@shared-server/rallar-system/group-state/schedule/group-session-directory.ts';
 import type {
     CachedGroupStateService
@@ -22,6 +21,7 @@ import type {
 } from '@shared-server/rallar-system/state-sync/state-sync-cache-hydration.ts';
 import type { ChangeGroupSessionRequest } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GuestEventPolicy, TemporaryRoomPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
 import type { GroupStateSnapshotReadOptions, StateSnapshotReadResult } from '@shared/api/state-snapshot-read.ts';
 import type {
     AcceptGroupInviteRequest,
@@ -394,7 +394,12 @@ export interface GroupStateRouteDependencies {
     readonly guestTransferWindowMsByApplication: Readonly<Record<string, number>>;
     readonly guestBookingByApplication: Readonly<Record<string, boolean>>;
     readonly guestEventPolicies: Readonly<Record<string, GuestEventPolicy>>;
-    readonly createGuestEvent: Pick<import('@shared-server/rallar-system/room-events/temporary-event-service.ts').TemporaryEventService['createGuest'], 'submit'>;
+    readonly createGuestEvent: Pick<
+        import('@shared-server/rallar-system/room-events/temporary-event-service.ts').TemporaryEventService[
+            'createGuest'
+        ],
+        'submit'
+    >;
     readonly temporaryRoomPolicies: Readonly<Record<string, TemporaryRoomPolicy>>;
     readonly writeGuestBooking: GroupStateInboxService['writeGuestBookingUntilCompletion'];
     readonly writeTemporaryRoomCreation: GroupStateInboxService['writeTemporaryGroupCreationUntilCompletion'];

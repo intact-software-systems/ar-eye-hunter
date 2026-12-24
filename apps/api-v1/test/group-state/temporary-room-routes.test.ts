@@ -1,8 +1,8 @@
-import { Either } from '@shared/resilience/Either.ts';
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
-import assert from 'node:assert/strict';
-import { test } from 'bun:test';
 import { hashRoomInvitationSecret } from '@shared/api/room-guests/invitation.ts';
+import { Either } from '@shared/resilience/Either.ts';
+import { test } from 'bun:test';
+import assert from 'node:assert/strict';
 import { createGroupStateRouteSnapshotWithMember, createGroupStateRouteTestRuntime } from './group-state-route-test-runtime.ts';
 
 const scopePath = '/api/state/apps/app-1/workspaces/workspace-1';
@@ -15,13 +15,25 @@ test('an invitation preview reveals only the name and seat availability and expi
     const runtime = createGroupStateRouteTestRuntime({
         nowEpochMs: () => now,
         installStateAuthentication: false,
-        groupService: { readCurrentSnapshot: async () => ({ ...snapshot, group: {
-            ...snapshot.group, displayName: 'Court', activeMemberCount: 1, maxMembers: 6, guestInvitation
-        } }) }
+        groupService: {
+            readCurrentSnapshot: async () => ({
+                ...snapshot,
+                group: {
+                    ...snapshot.group,
+                    displayName: 'Court',
+                    activeMemberCount: 1,
+                    maxMembers: 6,
+                    guestInvitation
+                }
+            })
+        }
     });
-    const preview = (secret: string) => runtime.app.request(scopePath + '/groups/court/guests/preview', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invitationSecret: secret })
-    });
+    const preview = (secret: string) =>
+        runtime.app.request(scopePath + '/groups/court/guests/preview', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ invitationSecret: secret })
+        });
     const response = await preview(invitationSecret);
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { displayName: 'Court', capacity: 6, availableSeats: 5 });
@@ -34,7 +46,8 @@ test('an invitation preview reveals only the name and seat availability and expi
 test('an application that has not enabled temporary games refuses anonymous creation', async () => {
     const runtime = createGroupStateRouteTestRuntime({ installStateAuthentication: false });
     const response = await runtime.app.request(scopePath + '/temporary-rooms/requests/create-test', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ invitationVerifier: await hashRoomInvitationSecret(invitationSecret), guestSecret: '01'.repeat(32) })
     });
     assert.equal(response.status, 403);
@@ -42,13 +55,21 @@ test('an application that has not enabled temporary games refuses anonymous crea
 
 test('the anonymous creation route treats an excessive seat count as an invalid client request', async () => {
     const runtime = createGroupStateRouteTestRuntime({
-        installStateAuthentication: false, temporaryRoomPolicies: { 'app-1': {
-            defaultCapacity: 4, maximumCapacity: 5, lifetimeMs: 60_000, emptyReturnWindowMs: 1_000,
-            creationWindowMs: 60_000, creationLimit: 10
-        } }
+        installStateAuthentication: false,
+        temporaryRoomPolicies: {
+            'app-1': {
+                defaultCapacity: 4,
+                maximumCapacity: 5,
+                lifetimeMs: 60_000,
+                emptyReturnWindowMs: 1_000,
+                creationWindowMs: 60_000,
+                creationLimit: 10
+            }
+        }
     });
     const response = await runtime.app.request(scopePath + '/temporary-rooms/requests/capacity-validation-request-1', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ capacity: 6, invitationVerifier: '03'.repeat(32), guestSecret: '01'.repeat(32) })
     });
     assert.equal(response.status, 400);
@@ -57,12 +78,21 @@ test('the anonymous creation route treats an excessive seat count as an invalid 
 test('a valid invitation to a retired event stays unavailable while its room cleanup is pending', async () => {
     const snapshot = createGroupStateRouteSnapshotWithMember('park', 'owner', 'active');
     const guestInvitation = { verifier: await hashRoomInvitationSecret(invitationSecret), expiresAtEpochMs: 500 };
-    const runtime = createGroupStateRouteTestRuntime({ installStateAuthentication: false, nowEpochMs: () => 100,
+    const runtime = createGroupStateRouteTestRuntime({
+        installStateAuthentication: false,
+        nowEpochMs: () => 100,
         isTemporaryGroupAvailable: async () => false,
-        groupService: { readCurrentSnapshot: async () => ({ ...snapshot, group: { ...snapshot.group, guestInvitation,
-            eventRoom: { lobbyGroupId: 'park', organizerPlaying: false, emptyReturnWindowMs: 45_000 } } }) } });
+        groupService: {
+            readCurrentSnapshot: async () => ({
+                ...snapshot,
+                group: { ...snapshot.group, guestInvitation, eventRoom: { lobbyGroupId: 'park', organizerPlaying: false, emptyReturnWindowMs: 45_000 } }
+            })
+        }
+    });
     const response = await runtime.app.request(scopePath + '/groups/park/guests/preview', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invitationSecret })
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ invitationSecret })
     });
     assert.equal(response.status, 404);
 });
@@ -74,17 +104,26 @@ test('an empty private game ends previews, guest reads and replayed redemption a
     const credential = await toRoomGuestCredential(ref, guestSecret);
     const previous = createGroupStateRouteSnapshotWithMember('court', credential.clientId, 'active');
     const guestInvitation = { verifier: await hashRoomInvitationSecret(invitationSecret), expiresAtEpochMs: 500 };
-    const snapshot = { ...previous, group: { ...previous.group, guestInvitation, temporaryPlayerRoom: true as const },
-        members: previous.members.map(member => ({ ...member, guestLease: { admittedAtEpochMs: 0, expiresAtEpochMs: 14_400_000 } })) };
-    const runtime = createGroupStateRouteTestRuntime({ installStateAuthentication: false, nowEpochMs: () => now,
+    const snapshot = {
+        ...previous,
+        group: { ...previous.group, guestInvitation, temporaryPlayerRoom: true as const },
+        members: previous.members.map((member) => ({ ...member, guestLease: { admittedAtEpochMs: 0, expiresAtEpochMs: 14_400_000 } }))
+    };
+    const runtime = createGroupStateRouteTestRuntime({
+        installStateAuthentication: false,
+        nowEpochMs: () => now,
         isTemporaryGroupAvailable: async (_group, at) => at < 200,
         groupService: { readCurrentSnapshot: async () => snapshot },
         readGroupSnapshot: async () => ({ source: 'durable', status: 'found', snapshot }),
-        writeGuestAdmission: async () => Either.ofRight({ status: 'ok', result: { snapshot, event: null } }) });
-    const groupPath = scopePath + '/groups/court';
-    const post = (path: string, body: object) => runtime.app.request(groupPath + path, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+        writeGuestAdmission: async () => Either.ofRight({ status: 'ok', result: { snapshot, event: null } })
     });
+    const groupPath = scopePath + '/groups/court';
+    const post = (path: string, body: object) =>
+        runtime.app.request(groupPath + path, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        });
     const preview = () => post('/guests/preview', { invitationSecret });
     const redeem = () => post('/guests/requests/repeated-valid-redemption', { invitationSecret, guestSecret });
     const read = () => runtime.app.request(groupPath, { headers: { Authorization: 'Bearer ' + credential.accessToken, 'x-client-id': credential.clientId } });
@@ -100,23 +139,52 @@ test('an empty private game ends previews, guest reads and replayed redemption a
 test('guest event creation requires an application opt-in independent of ordinary temporary games', async () => {
     const runtime = createGroupStateRouteTestRuntime({ installStateAuthentication: false });
     const response = await runtime.app.request(scopePath + '/guest-events/requests/create-event-disabled', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ guestSecret: '01'.repeat(32), invitationVerifier: '02'.repeat(32), courtCapacities: [2, 2] })
     });
     assert.equal(response.status, 403);
 });
 
 test('guest event creation enforces the application limits before creating rooms', async () => {
-    const granted = { defaultCapacity: 4, maximumCapacity: 6, lifetimeMs: 60_000, emptyReturnWindowMs: 1_000,
-        creationWindowMs: 60_000, creationLimit: 10, maximumCourts: 2 };
+    const granted = {
+        defaultCapacity: 4,
+        maximumCapacity: 6,
+        lifetimeMs: 60_000,
+        emptyReturnWindowMs: 1_000,
+        creationWindowMs: 60_000,
+        creationLimit: 10,
+        maximumCourts: 2
+    };
     let writes = 0;
-    const runtime = createGroupStateRouteTestRuntime({ installStateAuthentication: false, guestEventPolicies: { 'app-1': granted },
-        createGuestEvent: { submit: async () => { writes++; throw new Error('Unexpected write'); } } });
+    const runtime = createGroupStateRouteTestRuntime({
+        installStateAuthentication: false,
+        guestEventPolicies: { 'app-1': granted },
+        createGuestEvent: {
+            submit: async () => {
+                writes++;
+                throw new Error('Unexpected write');
+            }
+        }
+    });
     const input = { guestSecret: '01'.repeat(32), invitationVerifier: '02'.repeat(32), courtCapacities: [2, 2] };
-    for (const invalid of [{ capacity: 7 }, { courtCapacities: [] }, { courtCapacities: [1, 1, 1] },
-        { courtCapacities: [7] }, { courtCapacities: [0] }, { lifetimeMs: 60_001 }, { lifetimeMs: null }, { invitationVerifier: await hashRoomInvitationSecret(input.guestSecret) }, { guestHosted: true }]) {
+    for (
+        const invalid of [
+            { capacity: 7 },
+            { courtCapacities: [] },
+            { courtCapacities: [1, 1, 1] },
+            { courtCapacities: [7] },
+            { courtCapacities: [0] },
+            { lifetimeMs: 60_001 },
+            { lifetimeMs: null },
+            { invitationVerifier: await hashRoomInvitationSecret(input.guestSecret) },
+            { guestHosted: true }
+        ]
+    ) {
         const response = await runtime.app.request(scopePath + '/guest-events/requests/create-event-limits-0001', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...input, ...invalid })
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...input, ...invalid })
         });
         assert.equal(response.status, 400);
     }

@@ -1,5 +1,5 @@
-import { assertRoomGuestSeat, readRoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
 import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
+import { assertRoomGuestSeat, readRoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { Hono, type Context } from 'hono';
 
@@ -48,15 +48,20 @@ async function readClientStatePoint(
         const guest = await readRoomGuestRequest(context.req);
         let strictMode: boolean;
         if (guest) {
-            if (guest.clientId !== principalId || guest.roomRef.applicationId !== context.req.param('applicationId') ||
-                guest.roomRef.workspaceId !== context.req.param('workspaceId')) {
+            if (
+                guest.clientId !== principalId || guest.roomRef.applicationId !== context.req.param('applicationId') ||
+                guest.roomRef.workspaceId !== context.req.param('workspaceId')
+            ) {
                 throw authorizationDenied('Guest credentials are limited to their own scoped client.');
             }
             const snapshot = await dependencies.readGuestRoom?.(guest.roomRef);
-            if (!snapshot) throw authorizationDenied('Guest room is unavailable.');
+            if (!snapshot) {
+                throw authorizationDenied('Guest room is unavailable.');
+            }
             assertRoomGuestSeat(guest, snapshot, (dependencies.nowEpochMs ?? Date.now)());
             strictMode = true;
-        } else {
+        }
+        else {
             strictMode = await assertSelfWhenStrict(context, dependencies, principalId);
         }
         const result = await dependencies.read({

@@ -55,6 +55,8 @@ export interface CreateApiRtcTopologyRuntimeInput {
     readonly onCompactionFailure: (error: Error) => void;
     readonly replay: ApiV1TopologyReplayConfiguration;
     readonly delivery: ApiV1TopologyDeliveryConfiguration;
+    /** Written into this process's lease row by its registration, and by nothing after it (D1267). */
+    readonly linkAddress?: string;
     readonly streamRetirement: RtcTopologyReplayStreamRetirementPolicy;
     readonly readHydrationIdentity: (
         connection: ConnectionContext
@@ -66,6 +68,8 @@ export interface ApiRtcTopologyRuntime {
     readonly executionRepository: RtcTopologyExecutionRepository;
     readonly topologyDelivery: RtcTopologyDeliveryRuntime;
     readonly readiness: Promise<void>;
+    /** Resolves once this process's delivery stream, its lease row, is registered. */
+    readonly registered: Promise<void>;
     readonly healthFailure: Promise<never>;
     readonly topologyReplay: ApiRtcTopologyReplay;
 
@@ -135,6 +139,7 @@ export function createApiRtcTopologyRuntime(
             append: deliveryRepository
         },
         readiness: Promise.all([delivery.readiness, replay.readiness]).then(() => undefined),
+        registered: delivery.readiness,
         healthFailure: Promise.race([delivery.healthFailure, replay.healthFailure]),
         topologyReplay: {
             attach: ({ wsQueueBoxServerService }) => {
@@ -191,7 +196,8 @@ function startTopologyDelivery(
     return startApiRtcTopologyDelivery({
         streamId: input.publisherStreamId,
         repository: {
-            registerStream: (registration) => repositories.delivery.registerStream(registration),
+            registerStream: (registration) =>
+                repositories.delivery.registerStream({ ...registration, linkAddress: input.linkAddress }),
             renewStreamLease: (renewal) => repositories.delivery.renewStreamLease(renewal),
             compactExpiredEntries: (compaction) => repositories.delivery.compactExpiredEntries(compaction),
             retireExpiredConsumerCursors: (retirement) => repositories.replay.retireExpiredConsumerCursors(retirement),
