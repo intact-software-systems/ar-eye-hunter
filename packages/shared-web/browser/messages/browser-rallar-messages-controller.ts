@@ -124,10 +124,8 @@ export class BrowserRallarMessagesController {
             readInboundDiagnostics: input.readInboundDiagnostics
         }).start();
 
-        this.operations = this.createOperations(
-            inputValidator,
-            input,
-            () => {
+        this.operations = this.createOperations(inputValidator, input, {
+            readUsage: () => {
                 const context = input.requireMiddleware();
                 const serverNowMs = readBrowserServerExpiryEpochMs(context.serverTime);
                 edgeOrderStreams.closeEndedSends(serverNowMs);
@@ -140,8 +138,9 @@ export class BrowserRallarMessagesController {
                     edgeOrder: { ...this.subscriptions.getEdgeOrderUsage(), ...edgeOrderStreams.getUsage() },
                     orderedTrackRate: context.middleware.orderedTrackRate.limits
                 };
-            }
-        );
+            },
+            readLinkEstimateDiagnostics: () => input.requireMiddleware().middleware.linkEstimates.readReport()
+        });
         this.crdtTransport = createRallarCrdtMessageTransport(this.operations);
     }
 
@@ -159,7 +158,7 @@ export class BrowserRallarMessagesController {
             BrowserRallarMessagesController.Input,
             'recoveryOwners' | 'topicSubscriptions' | 'orderingTrackBreaks'
         >,
-        readUsage: RallarMessagesOperations['readUsage']
+        sessionReads: Pick<RallarMessagesOperations, 'readUsage' | 'readLinkEstimateDiagnostics'>
     ): RallarMessagesOperations {
         const rtc: RallarMessagesOperations['rtc'] = {
             send: async <T>(sendInput: RallarRtcSendInput<T>) => await this.sender.sendRtc(sendInput, undefined),
@@ -197,7 +196,7 @@ export class BrowserRallarMessagesController {
                 const subscription = channelOwners.orderingTrackBreaks.subscribe(listener);
                 return () => subscription.unsubscribe();
             },
-            readUsage
+            ...sessionReads
         };
     }
 }

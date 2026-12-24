@@ -189,7 +189,8 @@ export class BrowserRtcWaitRuntime {
         if (opened) {
             return this.toLaneWaitResult('open', input);
         }
-        const status = isClosedRtcLaneHealth(channel.readHealth()) ? 'closed' : 'timeout';
+        const isCurrent = input.context.middleware.webRtcConnectionService.readPeer(input.peerId) === peer;
+        const status = !isCurrent || isClosedRtcLaneHealth(channel.readHealth()) ? 'closed' : 'timeout';
         return this.toLaneWaitResult(status, input);
     }
 

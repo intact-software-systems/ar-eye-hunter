@@ -11,6 +11,7 @@ import type { GroupRef } from '../room-group-state-translation.ts';
  */
 export class EnteredRooms {
     private readonly readSession: () => AuthSession | undefined;
+    private readonly leaveListeners = new Set<() => void>();
     private entries: Readonly<{ session: string; rooms: readonly GroupRef[]; }> | undefined;
 
     constructor(readSession: () => AuthSession | undefined) {
@@ -20,6 +21,16 @@ export class EnteredRooms {
     list(): readonly GroupRef[] {
         const session = this.readSession();
         return session && this.entries?.session === toAuthSessionKey(session) ? this.entries.rooms : [];
+    }
+
+    find(room: GroupRef | undefined): GroupRef | undefined {
+        return room && this.list().find((entered) => isSameGroupRef(entered, room));
+    }
+
+    /** Tells when the page left a room, which need not change a snapshot. */
+    onLeave(listener: () => void): () => void {
+        this.leaveListeners.add(listener);
+        return () => this.leaveListeners.delete(listener);
     }
 
     enter({ applicationId, workspaceId, groupId }: GroupRef): void {
@@ -41,6 +52,7 @@ export class EnteredRooms {
             return false;
         }
         this.entries = { ...this.entries, rooms };
+        this.notifyLeave();
         return true;
     }
 
@@ -48,6 +60,11 @@ export class EnteredRooms {
     leaveAll(): readonly GroupRef[] {
         const left = this.entries?.rooms ?? [];
         this.entries = undefined;
+        this.notifyLeave();
         return left;
+    }
+
+    private notifyLeave(): void {
+        [...this.leaveListeners].forEach((listener) => listener());
     }
 }

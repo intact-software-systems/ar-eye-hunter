@@ -353,7 +353,7 @@ function resetRoomWorkflowCacheMocks(): void {
     });
 }
 
-async function notifyCacheListeners(groups: readonly GroupSnapshot[]): Promise<void> {
+export async function notifyCacheListeners(groups: readonly GroupSnapshot[]): Promise<void> {
     await Promise.all(
         [...roomWorkflowMocks.cacheListeners].map(async (listener) =>
             await listener({

@@ -1,5 +1,6 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
+import { isGroupActive } from '@shared/api/group-client-views.ts';
 
 import { toAuthSessionKey } from '../../auth/to-auth-session-key.ts';
 import type { GroupRef, GroupSnapshot } from '../room-group-state-translation.ts';
@@ -55,11 +56,24 @@ export class RoomAbsences {
         });
     }
 
-    /** The server drops the page's presence while its socket is away; the player is still a member of the room. */
-    isInRoom(snapshot: GroupSnapshot, session: AuthSession, returningRoom: GroupRef | undefined): boolean {
+    /**
+     * The server drops the page's presence while its socket is away; the player is still a member of the room. A room
+     * whose snapshot is gone, as after 60 s without news, is one the page returns to until the server's answer ends that.
+     */
+    isInRoom(
+        snapshot: GroupSnapshot | undefined,
+        session: AuthSession | undefined,
+        returningRoom: GroupRef | undefined
+    ): boolean {
+        if (!session) {
+            return false;
+        }
+        if (!snapshot) {
+            return returningRoom !== undefined && !this.find(returningRoom, session);
+        }
         const isReturning = returningRoom !== undefined && isSameGroupRef(snapshot.group, returningRoom) &&
             !this.find(returningRoom, session) && isActiveMember(snapshot, session);
-        return isReturning || this.isPresent(snapshot, session);
+        return isGroupActive(snapshot) && (isReturning || this.isPresent(snapshot, session));
     }
 
     /** A snapshot from before a refusal still lists the presence that the server no longer accepts. */

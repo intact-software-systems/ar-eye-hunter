@@ -8126,7 +8126,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1299
 
 - Date: 2026-12-24
-- Status: In force
+- Status: In force; amended by D1302
 - Other entries: amends D1207, whose known limit of about one counted hit a second it ends, and gives the cause
   of its other one.
 - Question: without a direct connection (RTC), only about one player hit a second counted in AR Eye Hunter.
@@ -8197,13 +8197,91 @@ Record, the question as it was put and the answer, word for word:
   after this change. The director relay tries plain `rtc` before the WebSocket for the once-a-second snapshot. A lane that is
   closed or connecting answers `queued`, which counts as sent, and the message then expires. Only without any
   connection object does it go on to the WebSocket. Answers to a sync request and the snapshots of a rematch and a
-  hand-over take the same way. The guest still gets positions and announced hits.
+  hand-over take the same way. The guest still gets positions and announced hits. D1302 ends this.
 - Other games, from reading: Relic Hunters, Dropworks and Grumpy Town do not wait for a lane while they take a message.
   The shared send is unchanged: its wait for a lane is what a caller asks for.
 - Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/acceptance/accept-arena-match-intent.ts` and
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-state-acceptance.ts`;
   `packages/tests/ar-eye-hunter-v1/arena-hit-delivery.test.ts`, which sends through the shared realtime send, and
   `arena-incoming-publication.test.ts` beside it.
+- Database writes outside AppInbox: none.
+- Source: the coordinating session's order of 2026-12-24. The scripts that ran the figures are not in the
+  repository.
+
+### D1302
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: amends D1299, whose third known limit it ends.
+- Question: without a direct connection (RTC), a director's reliable snapshot reached nobody. How does it get to
+  the players?
+- Finding: the director relay sent a snapshot over RTC and turned to the WebSocket only when RTC did not take it.
+  RTC takes a message while a connection exists, even if its lane is closed or still connecting. That counted as
+  sent, and the message ran out after 5 s. Only with no connection at all did the snapshot go over the WebSocket.
+- Options: none were put to the maintainer. The repair is the way the relay already sends its outputs.
+- Decision: a snapshot is one `rtc-with-ws-fallback` message to the room, as an output is.
+- As built, `sendRoomEnvelope` sends outputs and snapshots. The relay's own order of carriers is left for the
+  heartbeat alone, which goes over the WebSocket first. No server code, stored row or payload format changes.
+- What changes for a snapshot:
+  - It is still best effort, without a receipt, and lives 5 s. A send over the WebSocket keeps the message id and
+    the deadline of the first try; before, it was a second message with 5 s of its own.
+  - The send result carries it as `receipt`, no longer as `rtc` or `ws`. No product code read those.
+  - Over the WebSocket the server sends it to the room's live sessions, as before. Only when RTC had taken it first
+    does it name the members the director's page knew then: with a full buffer, a lane that is not ready three
+    times in a row, or a page that has no signing key. A member that page did not know yet misses that snapshot.
+  - It is 41 bytes larger, because it states that it is not stored. The limit is 64 KiB on every carrier; an AR
+    Eye Hunter snapshot is 8.8 to 29.7 KB for 2 to 16 players.
+  - It turns to the WebSocket when no lane is open, when RTC refuses it for its rate, a full buffer or a message it
+    cannot carry, and when an open lane is not ready three times in a row. When RTC throws,
+    gives no answer for 5 s, or refuses it because the page's own session or the room's layout has ended, it no
+    longer does. A Rallar Game match does not send without a live session of its own.
+- Order: a snapshot that comes late over the WebSocket does not replace a newer one in a Rallar Game match, which
+  takes only a higher sequence. A test covers it. A relay used without a match hands over both, as it already
+  could; its `onSnapshot` compares `sentAtEpochMs` or a revision.
+- Users: AR Eye Hunter is the only game that sends snapshots over the relay. Grumpy Town uses the relay without a
+  snapshot. Relic Hunters and Dropworks do not use it. The black-box director controller and an application's own
+  relay get the change too.
+- Measured with two pages in Chromium, 25 s of fire at 5 hits a second, no added delay. "Out" and "in" are the
+  once-a-second snapshots the director sent and the guest got. The machine had other work; "idle" is its free
+  processor time:
+
+  | Case        | Build  | Idle | Out | In | Median age | Snapshots over WS | All WS messages of the director |
+  | ----------- | ------ | ---- | --- | -- | ---------- | ----------------- | ------------------------------- |
+  | RTC cut off | before | 24%  | 23  | 0  | -          | 0                 | 738                             |
+  | RTC cut off | after  | 26%  | 23  | 23 | 98 ms      | 23                | 767                             |
+  | RTC cut off | before | 1%   | 20  | 3  | 250 ms     | 5                 | 619                             |
+  | RTC cut off | after  | 7%   | 23  | 23 | 132 ms     | 23                | 752                             |
+  | RTC on      | before | 50%  | 22  | 22 | 14 ms      | 1                 | 9                               |
+  | RTC on      | after  | 50%  | 23  | 23 | 15 ms      | 0                 | 8                               |
+  | RTC on      | before | 20%  | 23  | 23 | 18 ms      | 0                 | 7                               |
+  | RTC on      | after  | 49%  | 23  | 23 | 15 ms      | 0                 | 12                              |
+
+  In the busy run three got through before the change, all within 2 s. The likely cause, not traced, is that the
+  page held no connection at all for that time.
+- WebSocket messages: one more a second for the director, about 15 KB with two players. The server allows a sender
+  20 sends a second in general, and each kind of message 2 sends and 16 KiB a second of its own before that. The
+  snapshots of these runs stay within the latter, and no refusal for rate was seen.
+- Known limit: a snapshot of over 16 KiB, about 20 KB for two full players or 29.7 KB for 16, draws partly on the
+  general allowance. In runs of the server's limiter alone, five of 120 s for each case, the share of snapshots
+  refused was:
+
+  | Other messages a second                      | 15.5 KB, every 1 s | 20.5 KB, every 1 s | 29.7 KB, every 1 s | Either, every 2 s |
+  | -------------------------------------------- | ------------------ | ------------------ | ------------------ | ----------------- |
+  | 9 position frames, 10 announcements: as here | 0%                 | 0%                 | 0%                 | 0%                |
+  | 9 position frames, 16 announcements          | 0%                 | 2%                 | 5%                 | 0%                |
+  | 9 position frames, 25 announcements          | 0%                 | 10%                | 25%                | 0%                |
+
+  Confirmations do not count against the limits. So a snapshot is refused only in a busier match than the one
+  measured, and one every 2 s, or one that stays under 16 KiB, would not be. That is not built: the next snapshot
+  follows a second later, and before the change none arrived. In the last row the limiter also refuses 28% of the
+  other messages, with or without this change.
+- Known limit: with one lane open and another closed, the snapshot goes over the open one alone and the other
+  player misses it, as before. So does a player who joins, whose lane is still connecting, and asks for the arena. A
+  test shows the same outcome on both builds. A repair would hand a message over to the WebSocket for
+  the one recipient whose lane is closed; that is planned as work of its own.
+- Code and tests: `packages/shared-web/browser/director/browser-director-relay-transport.ts` and
+  `browser-director-relay-session.ts` beside it; `packages/tests/shared-web/director/director-snapshot-carriers.test.ts`
+  and `packages/tests/shared-web/rallar-game-order-across-carriers.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the coordinating session's order of 2026-12-24. The scripts that ran the figures are not in the
   repository.
@@ -9924,7 +10002,8 @@ Record, the question as it was put and the answer, word for word:
 - Date: 2026-12-24
 - Status: In force. Not the maintainer's own answer: decided by the session that built it, under the
   coordinating session's task, and open to being overturned by the maintainer.
-- Other entries: D1135 (a guest visit is a login in its tab, kept in memory; stands)
+- Other entries: D1135 (a guest visit is a login in its tab, kept in memory; stands), D1312 (what a view that needs
+  the session says once the seat has ended)
 - Question, in short: when a guest's seat ends before the session's own expiry, the server closes the guest's
   socket with code 1008. The page kept asking for socket tickets, heartbeats and the room, and Dropworks showed
   "Waiting for the host to reconnect…" for good. How is a guest told that the seat has ended?
@@ -9979,6 +10058,42 @@ Record, the question as it was put and the answer, word for word:
   `packages/tests/grumpy-town/open-guest-match-session.test.ts`,
   `packages/tests/shared-react/guest-seat-ended-notice.test.ts`.
 - Source: the coordinating session's task of 2026-12-24.
+
+### D1312
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: D1296 (a guest is told that the seat has ended; its sign-out opened this gap)
+- Question: What does a view that needs the session, such as a room event, say to a guest whose seat has ended?
+- Evidence. `full-stack-room-event.spec.ts` failed in a gate: a guest was removed, `event.start()` followed, and the
+  event kept neither a view nor an error. The guest's own read is refused with 403 and, since D1296, the session ends
+  as well, in either order. When the session ended first no error came; when the refusal came first, the end cleared it
+  85 to 1626 ms later. Memory API, one machine:
+
+  | Browser runs                                           | Before D1296, cd97a34bd | With D1296, d18b04006 |
+  | ------------------------------------------------------ | ----------------------- | --------------------- |
+  | The spec's removal test fails                          | 0 of 48                 | 14 of 48              |
+  | The event ends without view and error                  | 0 of 30                 | 30 of 30              |
+  | The pickup example shows only "Recovering your event…" | 0 of 10                 | 3 of 10               |
+
+  In the other runs the pickup example showed the raw refusal, before D1296 always. None of the four games uses the
+  event object; one run each showed a removed guest the game's own notice.
+- Decision:
+  - `AuthenticatedResource`, the shared base of these views, says "Your seat has ended. Open a new invitation or sign
+    in to continue." as its error when a guest's session ends as `isGuestSeatEnd` tells it. The base and not the event
+    class, since the organizer's roster is a plain resource of the base.
+  - A resource that is started again after its guest session has gone says the same, until it runs with another
+    session. It heard no auth change while it was stopped, so it says so after a guest's own leave too.
+  - A resource that has had no session stays silent and waits for a sign-in, as before.
+  - The pickup example shows "Event unavailable." beside it, no longer "Recovering your event…".
+- Reason: a page must not be left with neither a view nor an error once nothing will bring the view back.
+- Not covered: a registered player whose session expires; an object first created after the seat has ended, which has
+  had no session; `RallarRoomMove`, which keeps its own copy of this session handling and which no guest of the games
+  uses.
+- Code and tests: `packages/shared-web/browser/api/authenticated-resource.ts`,
+  `examples/pickup-event/pickup-event-view.ts`; `packages/tests/shared-web/api/authenticated-resource.test.ts`,
+  `tests/playwright/rallar-black-box/full-stack-room-event.spec.ts`.
+- Source: decided by the orchestrating session of 2026-12-24 under the maintainer's delegation, on this evidence.
 
 ### D1178
 
@@ -12832,6 +12947,170 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answer, relayed by the orchestrating session on 2026-12-23. The scripts that ran the figures
   stood in a scratch tree and are not in the repository. #1320, #1322.
 
+### D1304
+
+- Date: 2026-12-24
+- Status: In force
+- Question: What does a page do with a data channel that it accepted, that opened, and that it cannot send on?
+- Evidence. Chromium 159 can report an accepted channel `open`, let its `readyState` fall back to `connecting` 1 to 6 ms
+  later without an event, and leave it there. Messages of the peer still arrive, but every send throws
+  `InvalidStateError`. The page that created the channel sees it open. Plain pages without Rallar code show it too, 29
+  times in one run. Mostly the channel opens again by itself within a few milliseconds.
+
+  | Forced case: 8 pairs of pages connecting over and over | Without | With           |
+  | ------------------------------------------------------ | ------- | -------------- |
+  | Connections                                            | 16,420  | 15,978         |
+  | A channel fell back and opened again by itself         | 30      | 26             |
+  | A channel fell back and stayed                         | 17      | 11             |
+  | Of those, both pages can send on every lane within 6 s | 0 of 17 | 11 of 11       |
+  | Time to that from the start of the connection          | never   | 1.09 to 1.12 s |
+
+  The forced case runs the real connection service in plain pages. The redial of a closed lane, which the group manager
+  does in the app, is copied in it. In the full app, reconnecting room after room, 4 of 779 rounds stayed stuck without
+  the repair and none of 809 with it. That difference alone could be chance (about 6 in 100); the forced case is not.
+  Not counted there are 14 rounds in which the browser refused an answer (D1310), 9 without the repair and 5 with it, and
+  the rounds a run's end cut off.
+- Cause: the lane took its own `open` event for the truth, so it was "ready" while the browser refused each send.
+- Options: read the browser's state beside the lane's own, and leave the channel; or replace the channel. The first makes
+  the status true, but the page can never send on that lane.
+- Decision: a lane is ready only while its channel can send. Every reader sees it: the ready check and the sends by
+  `QRtcDataChannel.getLaneReadyState`, the lane's health by `getLaneState`, which says `connecting` during a fallback. A channel that reads `connecting` 1 s after the page accepted it is closed.
+  Closing it ends it at the peer too, whose group manager then creates another one on the same connection, if it still wants the
+  peer.
+- Why 1 s: the short fallbacks last a few milliseconds, so a busy page has time to settle. Only channels the page
+  accepted are timed; a channel it created reads `connecting` for as long as its connection takes.
+- Code and tests: `packages/shared/webrtc/qrtc-data-channel.ts`;
+  `packages/tests/shared/webrtc/rtc-accepted-channel-open.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's task of 2026-12-24.
+
+### D1306
+
+- Date: 2026-12-24
+- Status: In force
+- Question: What does a wait for a room do when the connection it waits on ends and another takes its place?
+- Evidence. `full-stack-rtc-refused-local-offer.spec.ts` failed on `main` 20e0f57c7 (run 51541869367): `waitForRoom`
+  ended after about a second of its 30 s with state `idle`, no ready peer and the reason "Room RTC wait ended with
+  timeout.". Times after the test's own refusal, from the run's observation file: connection 2 created at 9 ms; at 18 ms
+  Chromium refused its offer by itself ("Fingerprint provided but no identity available"); at 1004 ms it was released
+  and connection 3 created; at 1006 ms the wait ended; at 1180 ms the peer was established.
+
+  | Browser runs, rooms that became ready | Without, `main` 20e0f57c7 | With, two sessions |
+  | ------------------------------------- | ------------------------- | ------------------ |
+  | Two offers refused                    | 0 of 6                    | 28 of 28           |
+  | One offer refused, 600 ms late        | 0 of 5                    | 34 of 34           |
+
+  The runs with it are of the first two versions of the repair; the wait on a lane is the same in both. With the
+  unchanged test another session met the early end once in 96 runs on 20e0f57c7, where the wait had attached to the first
+  connection just before its release, and never in 104 runs with the repair. So few failures prove little; the forced
+  cases carry the proof.
+- Cause: releasing a connection resets its channels, which ends their waits. The lane wait took every such end for its
+  own timeout, and the room wait took the first lane's end for its answer.
+- Decision: the wait for a room goes on within its own budget when its connection is replaced.
+  - The lane wait of the connection service follows the peer: to the connection that took the ended one's place, or by
+    dialling again under the same admission and attempt budget. One budget covers all of them.
+  - A wait for a minimum of ready peers also goes on when a peer goes away, for the room's other and later peers. When
+    the room shrinks below the minimum, it ends at its budget; before, it ended at once below its minimum.
+- A wait ends early only for a reason that is final. The room wait here is one with `minReadyPeers`:
+
+  | Reason                                            | The room wait        | A wait for one lane                |
+  | ------------------------------------------------- | -------------------- | ---------------------------------- |
+  | This page leaves the room, or the room closes     | ends, no RTC targets | ends once the peer is disconnected |
+  | The room's transport is halted                    | ends, `halted`       | goes on                            |
+  | Rallar disconnects                                | ends                 | ends, `closed`                     |
+  | The caller aborts                                 | ends, `aborted`      | ends, `aborted`                    |
+  | The app or the room manager disconnects the peer  | goes on              | ends, `closed`                     |
+  | The connection ends, and no room wants the peer   | goes on              | ends, `failed`                     |
+  | The connection ends, and the attempts are used up | goes on              | ends, `failed`                     |
+
+- A page that returns after a dropped connection has not left its room: the server drops its presence with the socket, and
+  the wait goes on, by the rule of D1200. The room store answers that for each room the page entered
+  (`RoomStateStore.isInRoom`). The first version of this change ended the wait there; a review found it.
+- A room whose snapshot is gone is not left by that. A snapshot goes 60 s after the page's last news of the room, and also
+  when the room is deleted or the player removed, and the page cannot tell the two apart. It asks the server for each room
+  it entered once it is connected: the answer restores the room or makes the page leave it, and the leaving ends the wait.
+  The first version ended the wait with the snapshot, so a wait of 30 s could end early when an outage of a minute crossed
+  it. `rooms.current()` still names no room without a snapshot, as D1200 says.
+- The wait learns that the page left at once. It learns that the server refused the page's presence, while the page is
+  still to return, with the next change of the room, the layout or a connection; without one it lasts its budget.
+- The reason says "timeout" only when the budget is used up.
+- The other waits on the same path, when the connection is replaced:
+  - `waitForLane`, `waitForOpen` and `waitForRoomLane` with `connect: true` go on, as does a call's wait.
+  - `waitForRoom` without `minReadyPeers` waits by `waitForRoomLane`, so it goes on too, but ends when every
+    lane has opened or ended.
+  - A realtime send that waits for its lane goes on, and sends on the replacement. Its age limit applies as before.
+  - `waitForLane` and `waitForOpen` without `connect` watch the one connection they found. They end as before, and now
+    say `closed`, not `timeout`.
+- Reach today: no game calls `waitForRoom` or `realtime.room().wait()`. AR Eye Hunter asks `waitForRoomLane` for each
+  lane, 650 ms at a time, every 2.5 s: such an end showed a lane as closed until the next round. Relic Hunters' motion
+  sends wait by the same path: one motion sample was not sent, and the next one was. An app that follows the documented
+  `waitForRoom` was told that the room's RTC had timed out while its peer was about to connect.
+- Who tells `closed` from `timeout`: no game rule. A room lane's status names an ended lane `not-ready`, where it was
+  `timeout`. The shared match status then shows the lanes as `warming` with the issue `rtc-warming`, not `timeout` with
+  `rtc-timeout`; only AR Eye Hunter's diagnostics drawer shows it. AR Eye Hunter's own lane status is `closed` for both.
+- The 1 s of RTC2 stays: it spreads the attempts when Chromium goes on refusing, and a wait that lasts its budget
+  outlives it.
+- Code and tests: `packages/shared/webrtc/wait-for-rtc-peer-lane.ts`,
+  `packages/shared/services/web-rtc-connection-service.ts`,
+  `packages/shared-web/browser/rtc/browser-rtc-room-runtime.ts`,
+  `packages/shared-web/browser/rooms/room-state-store.ts`;
+  `packages/tests/shared/webrtc-connection-service.test.ts`,
+  `packages/tests/shared-web/rooms/entry/entered-rooms-restore.test.ts`,
+  `packages/tests/shared-web/rtc/browser-rtc-room-wait-end.test.ts`,
+  `packages/tests/shared-web/rtc/browser-rtc-room-authority.test.ts`,
+  `packages/tests/shared-web/rallar-game-match.test.ts`,
+  `packages/tests/ar-eye-hunter-v1/arena-rtc-lane-readiness.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's task of 2026-12-24.
+
+### D1310
+
+- Date: 2026-12-24
+- Status: In force
+- Question: What does a page do when the browser refuses the answer it is about to give? RTC2 covers a refused offer only.
+- Evidence. Chromium 159 can refuse the answering page's `setLocalDescription` as it can the offering page's ("Fingerprint
+  provided but no identity available"): 10 times in 19,045 connections of plain pages and 15 times in 29,255. The page
+  then keeps the offer without an answer, the other page waits for one, and neither hears of it: both wait out the 30 s
+  establishment timeout. In the full app, with one answer refused by force, 4 of 4 rooms did so.
+
+  | After a refused answer, 15 refusals by the browser itself | Took the offer |
+  | --------------------------------------------------------- | -------------- |
+  | The same connection, five tries over 2 s                  | 0 of 15        |
+  | A fresh connection, the same offer                        | 15 of 15       |
+
+  | With the repair, plain pages running the real connection service | Connections | Refused answers    | Ready within 6 s |
+  | ---------------------------------------------------------------- | ----------- | ------------------ | ---------------- |
+  | Nothing forced                                                   | 45,798      | 27, by the browser | all              |
+  | One refusal forced, an older page offering                       | 1,069       | 1,069              | all              |
+
+  In the full app with one answer refused by force, both pages were ready 37 to 166 ms after the refusal in 25 of 25 runs.
+  Without the repair the same test failed 4 of 4 times, 29 s after the refusal.
+- Options: release the peer as RTC2 does for an offer; or answer the same offer on a fresh native connection. A released
+  answering page has nothing to dial with: the other page makes the offers, holds one that was sent, and would have to be
+  told by a new message.
+- Decision: the answering page replaces its native connection and answers the same offer on the fresh one. The peer, its
+  connection number, its lanes and the establishment timeout stay. The offering page gets the one answer it waits for, so
+  it notices nothing and a page of an older version works as well.
+  - The fresh connection gets the candidates that came before the offer, and those that wait behind it. Until now a
+    signal that waited while its connection was replaced was dropped.
+  - It gets the page's own camera and microphone tracks too.
+  - Only a connection that never had a local description is replaced, because the other page knows nothing of it; an own
+    offer that was withdrawn counts as one. A connection on which this page created a data channel stays too, because the
+    channel would be lost. The answering page creates none by default.
+- Limit: three fresh connections for one offer, one after another without a pause; one of the 27 refusals above came
+  twice in a row. Then, or when a fresh connection does not take the offer, the application hears of it at once
+  (`signaling-failed`, `answer`, on `rallar.rtc.onLifecycle`), as it does for an offer. The two pages still wait for the
+  establishment timeout: to end the offering page's wait sooner needs a message that does not exist.
+- Accepted: when the offer carries media, a listener for remote streams can get the refused connection's stream before
+  the working one, with the same id. Changing camera or microphone during the swap can fail, as it can when a peer is
+  removed.
+- Not known: why Chromium has no identity for that connection.
+- Code and tests: `packages/shared/webrtc/qrtc-peer-connection.ts`;
+  `packages/tests/shared/webrtc/rtc-refused-answer.test.ts`,
+  `tests/playwright/rallar-black-box/full-stack-rtc-refused-local-offer.spec.ts`.
+- Database writes outside AppInbox: none.
+- Source: decided by the orchestrating session under delegation, 2026-12-24.
+
 ### D1300
 
 - Date: 2026-12-24
@@ -12933,3 +13212,98 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared-server/rallar-system/topology/planning/rtc-topology-measured-tree-reach.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's answer of 2026-12-24.
+
+### D1314
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D889 to D892 (the plan's first four rulings)
+- Question: "Adaptive ALM slice 1 has started in a sub-session. Before ALM 1.0, where should the browser's
+  link estimate (receipt latency, loss, backpressure) be reported?"
+- Options:
+  - "Diagnostic read (Recommended)": "A separate browser read marked diagnostic and stated as outside the 1.0
+    public surface. The shape can change freely until a mechanism has passed its benefit gate."
+  - "In readUsage()": "Add it to rallar.messages.readUsage() now, as the plan first said. Simplest for
+    developers, but the unproven shape becomes part of the 1.0 public surface."
+  - "Admin realtime read only": "Operators only. The estimate lives in the browser, so the page would have to
+    send it to the server, which departs from principle 3 (the wire never carries a measurement)."
+  - "Not reported yet": "Slice 1 builds and tests the estimate but exposes it nowhere; only tests and slice
+    2's lane read it. Reporting is decided after 1.0."
+- Decision: "Diagnostic read (Recommended)".
+- Reason: not recorded beyond the option's text.
+- Code and tests: none changed by this entry. Slice 1 of the plan builds the read.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-23 to the orchestrator's question, relayed by it word for word;
+  [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2, ruling 5; #1314.
+
+### D1315
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1314 (the read is diagnostic and outside the 1.0 surface)
+- Question: "Adaptive ALM slice 1: where should the diagnostic link-estimate read sit on the browser object?
+  Today the only diagnostic read is rallar.rtc.diagnostics(); rallar.messages has readUsage() and no
+  diagnostic member."
+- Options:
+  - "Method on messages (Recommended)": "rallar.messages.readLinkEstimateDiagnostics(), beside readUsage(),
+    as rallar.rtc.diagnostics() sits on rallar.rtc. Documented as diagnostic and outside ALM 1.0. Cost: the
+    1.0 messages interface gains one member name, though not a 1.0 shape."
+  - "diagnostics sub-object": "rallar.messages.diagnostics.readLinkEstimates(): a new namespace that later
+    diagnostic reads (QoS level internals) can join. Cost: a new namespace for one read today."
+  - "Off the rallar object": "An exported function that takes the rallar instance. The 1.0 messages interface
+    stays untouched. Cost: harder to find, and it needs a new access path into the connect's internals."
+- Decision: "Method on messages (Recommended)".
+- Reason: not recorded beyond the option's text.
+- Code and tests: none changed by this entry. #1315, slice 1 of the plan, builds the read.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-23 to the orchestrator's question, relayed by it word for word;
+  [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2, ruling 6; #1314.
+
+### D1316
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: D1314, D1315 (the diagnostic read the estimator serves)
+- Question: "Which do you want for the bundle budget: raise to 388 KiB, or lazy loading?" Put with these
+  figures, measured by the slice's session on Node 26 with `check:browser-bundles`: `browser/rallar.ts` is
+  383.2 KiB brotli on `main` (56b9520) and 385.7 KiB on #1315 merged with it, against a budget of under
+  385.0 KiB, so the bundle check fails; the link estimator costs about 2.5 KiB.
+- Options:
+  - "Raise the budget to 388 KiB (recommended)": "The pull request states the reason, and about 2.3 KiB of
+    headroom remains."
+  - "Keep 385 KiB and load the estimator lazily", on the first call to the diagnostic read: "It then misses
+    every observation before that call, and a later adaptive mechanism would need it loaded from connect
+    anyway."
+  - Two options put earlier were withdrawn by the measurement: handing off as is cannot pass the check, and
+    shrinking the code alone would need to recover more than 0.7 KiB, which the session did not expect.
+- Decision: "raise the budget to 388 KiB".
+- Reason: not recorded beyond the option's text.
+- Code and tests: #1315 raises the `browser/rallar.ts` budget in `packages/shared-web/bundle-budgets.json`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-24 to the orchestrator's question, relayed by it word for word;
+  #1315.
+
+### D1309
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided by the orchestrating session under delegation, and open to
+  being overturned by the maintainer.
+- Question: When do the rows end that a retention write leaves for a temporary room?
+- Before: the write's presence-summary entry and its receipt were made without an end, and what the summary expands to
+  took over the entry's expiry. The write's notices already ended one finished-retention window after the attempt.
+- Decision: the entry and the receipt end like the notices, one finished-retention window
+  (`RALLAR_APP_INBOX_FINISHED_RETENTION_MS`) after the attempt. A receipt is only read to replay its own command, and
+  the command's own row ends after the same window.
+- From the attempt, not from the ingress as for other commands: the write's notices already count from it, and a command
+  that waited longer than the window would otherwise write rows that have already ended.
+- Unchanged, and without an end: the permanent identity of a deleted room, which reserves the room's name; the room's
+  event rows; and its topology rows. None of them is a publication or a receipt of the retention write.
+- Rows that are already stored keep the expiry they were written with. A stored topology queue row keeps the later of its
+  own end and that of the work merged into it.
+- Evidence: ten temporary rooms, created and archived on three API processes with PostgreSQL, once before and once after
+  the change. Queue rows without an end: 90 before, none after. Receipts and publication proofs without an end: 40
+  before, none after.
+- Code and tests: `packages/shared-server/rallar-system/group-state/retention/compute-group-retention-write.ts`;
+  `packages/tests/shared-server/rallar-system/group-state/retention/group-retention-row-expiry.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's task of 2026-12-24.

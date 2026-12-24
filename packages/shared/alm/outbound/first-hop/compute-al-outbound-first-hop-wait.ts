@@ -1,12 +1,9 @@
 import type { ALOutboundDurableEffectWrite } from '../admission/al-outbound-admission-store.ts';
 import type { ALOutboundDispatchPhase, ALOutboundSettlementFact } from '../al-outbound-message-runtime.ts';
 import { computeALOutboundAttemptDeadline } from '../attempt-deadline/compute-al-outbound-attempt-deadline.ts';
+import { toALOutboundFirstHopResendIdentity } from '../attempt-identity/al-outbound-attempt-identity.ts';
 import type { ALOutboundDispatchWrites, ComputeALOutboundDispatchInput } from '../compute-al-outbound-dispatch.ts';
-import {
-    toALOutboundAttemptIdentity,
-    toALOutboundEffectId,
-    toALOutboundFirstHopTimeoutEffectId
-} from '../to-al-outbound-effect-id.ts';
+import { toALOutboundAttemptIdentity, toALOutboundFirstHopTimeoutEffectId } from '../to-al-outbound-effect-id.ts';
 
 /** The sender's wait for its own hop to answer for a send; `attemptIdentity` and `phase` name the attempt whose frame it stands on. */
 export interface ALOutboundFirstHopWaitSnapshot {
@@ -110,7 +107,7 @@ export function computeALOutboundFirstHopTimeout(
                     ...wait,
                     attempts,
                     deadlineAtMs,
-                    attemptIdentity: toALOutboundEffectId(['first-hop', wait.msgId, attempts, deadlineAtMs]),
+                    attemptIdentity: toALOutboundFirstHopResendIdentity(wait.msgId, { attempts, deadlineAtMs }),
                     phase: 'immediate'
                 }
             };
