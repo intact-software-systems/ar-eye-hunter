@@ -30,6 +30,9 @@ import type { RelicPreferences } from './use-relic-preferences.ts';
 /** An answered command shows in a snapshot a moment later; until then it is not sent again. */
 const COMMAND_ECHO_MS = 5_000;
 
+/** A plan that failed to reach the server goes again this soon, while the round may still take it (`RELIC_LATE_PLAN_MS`). */
+const FAILED_PLAN_RETRY_MS = 1_500;
+
 export interface RelicTurnSelection {
     readonly roomId: string | undefined;
     setRoomId(roomId: string | undefined): void;
@@ -183,7 +186,7 @@ interface RelicTurnActionsInput {
 
 function useRelicTurnActions({ game, selection, viewModel, enableAmbient }: RelicTurnActionsInput): RelicTurnActions {
     const [lockedAction, setLockedAction] = useState<RelicActionInput | undefined>();
-    const answeredAtMonotonicMs = useRef<number | undefined>(undefined);
+    const nextSendAtMonotonicMs = useRef(0);
     const endedRound = useRef<string | undefined>(undefined);
     const continueReview = useRelicReviewContinuation(game, viewModel.isAdmin);
     useEffect(() => {
@@ -201,7 +204,8 @@ function useRelicTurnActions({ game, selection, viewModel, enableAmbient }: Reli
         // A submission cut off by a disconnection has no answer, and the round clock sends it again.
         const result = await game.submitAction(action, toRelicPlannedRound(game.snapshot));
         if (result !== 'interrupted') {
-            answeredAtMonotonicMs.current = performance.now();
+            nextSendAtMonotonicMs.current = performance.now() +
+                (result === 'failed' ? FAILED_PLAN_RETRY_MS : COMMAND_ECHO_MS);
         }
         return result;
     };
@@ -211,7 +215,7 @@ function useRelicTurnActions({ game, selection, viewModel, enableAmbient }: Reli
         submitAtRoundEnd: async () => {
             const { snapshot } = game;
             const round = snapshot && toRelicRoundKey(snapshot);
-            if (endedRound.current === round || isWithinCommandEcho(answeredAtMonotonicMs.current)) {
+            if (endedRound.current === round || performance.now() < nextSendAtMonotonicMs.current) {
                 return;
             }
             const result = await submit();
@@ -228,8 +232,8 @@ function useRelicTurnActions({ game, selection, viewModel, enableAmbient }: Reli
 }
 
 /** By elapsed time, which a change of the device's clock does not move. */
-function isWithinCommandEcho(answeredAtMonotonicMs: number | undefined): boolean {
-    return answeredAtMonotonicMs !== undefined && performance.now() - answeredAtMonotonicMs < COMMAND_ECHO_MS;
+function isWithinCommandEcho(answeredAtMonotonicMs: number): boolean {
+    return performance.now() - answeredAtMonotonicMs < COMMAND_ECHO_MS;
 }
 
 /** A move goes to the room picked on the map when that is possible; otherwise the first target is selected. */

@@ -81,7 +81,7 @@ describe('The plan a page sends when its round ends', () => {
     it.each([
         ['set back one hour', -3_600_000],
         ['set ahead one hour', 3_600_000]
-    ])('sends a plan again 5 s after it failed, on a device clock %s meanwhile', async (_case, changeMs) => {
+    ])('sends a plan again 1.5 s after it failed, while the round still takes it, on a device clock %s meanwhile', async (_case, changeMs) => {
         const page = await openPlanningPage();
         await page.chooseMove();
         page.failSends();
@@ -89,10 +89,11 @@ describe('The plan a page sends when its round ends', () => {
         expect(page.sentPlans()).toHaveLength(1);
         vi.setSystemTime(Date.now() + changeMs);
 
-        await page.pass(4_750);
+        await page.pass(1_250);
         expect(page.sentPlans()).toHaveLength(1);
         await page.pass(250);
         expect(page.sentPlans()).toHaveLength(2);
+        expect(page.turn().isRoundClosed).toBe(false);
     });
 
     it('sends the plan while the game cannot be read', async () => {
