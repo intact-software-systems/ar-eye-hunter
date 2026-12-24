@@ -1,6 +1,9 @@
 import { fileURLToPath } from 'node:url';
+import { assertDeclaredNodeVersion } from '../assert-declared-node-version.ts';
 
 const repoRoot = fileURLToPath(new URL('../../..', import.meta.url));
+
+assertDeclaredNodeVersion();
 
 export default {
     resolve: {
