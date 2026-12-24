@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { APP_INBOX_RESERVATION_LEASE_MS } from '@shared-server/rallar-system/app-inbox/app-inbox-options.ts';
 import { GroupRetentionService } from '@shared-server/rallar-system/group-state/retention/group-retention-service.ts';
 import { startGroupRetentionReconciliation } from '@shared-server/rallar-system/group-state/retention/reconcile-group-retention.ts';
-import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
+import { RuntimeStateWriteConflictError } from '@shared-server/runtime-state/optimistic-runtime-state-write.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
@@ -22,20 +23,25 @@ const ARCHIVED_ROOM_LIFETIME_MS = 604_800_000;
 
 let fixture: RetentionDatabaseFixture;
 let timers: ManualTimers;
-let stops: (() => Promise<void>)[];
+let stops: (() => Promise<void>)[] = [];
+let scanFailures: Error[] = [];
 
 beforeEach(async () => {
     fixture = await createRetentionDatabaseFixture();
     // The scans of one test minute stay inside one clock minute.
     fixture.nowEpochMs -= fixture.nowEpochMs % MINUTE_MS;
     timers = createManualTimers(fixture.nowEpochMs);
-    stops = [];
     await seedRetentionRoom(fixture);
 });
 
 afterEach(async () => {
-    await Promise.all(stops.map((stop) => stop()));
+    const started = stops;
+    stops = [];
+    await Promise.all(started.map((stop) => stop()));
     await fixture.storage.close();
+    const failures = scanFailures;
+    scanFailures = [];
+    expect(failures).toEqual([]);
 });
 
 describe('retention commands of several server processes', () => {
@@ -79,7 +85,7 @@ describe('retention commands of several server processes', () => {
         });
         expect(reserved.size).toBe(1);
 
-        await ageReservations(ResourceInboxResilience.DEFAULT_RESERVATION_LEASE_MS - 30_000);
+        await ageReservations(APP_INBOX_RESERVATION_LEASE_MS - 30_000);
         await dequeue(survivor);
         expect((await fixture.repository.findGroup(RETENTION_REF))?.emptySinceEpochMs).toBeNull();
 
@@ -91,9 +97,14 @@ describe('retention commands of several server processes', () => {
     it('lets a room\'s next minute run after its last command failed for good', async () => {
         const [process] = await startProcesses(['only']);
         await advance(MINUTE_MS);
-        await fixture.storage.sql`
-            update resource_inbox set ri_status = 'FAILED', ri_attempts = 20
-            where ri_resource like '%GROUP_RETENTION_RECONCILE%'`;
+        const conflicts = vi.spyOn(fixture.repository, 'readPresenceSummaryEntries')
+            .mockRejectedValue(new RuntimeStateWriteConflictError());
+        for (let attempt = 0; attempt < 20; attempt += 1) {
+            await dequeue(process);
+        }
+        expect(await fixture.storage.sql`select ri_status, ri_attempts from resource_inbox where ri_resource like '%GROUP_RETENTION_RECONCILE%'`)
+            .toEqual([{ ri_status: EntityStatus.FAILED, ri_attempts: 20 }]);
+        conflicts.mockRestore();
 
         await advance(MINUTE_MS);
         await dequeue(process);
@@ -119,9 +130,7 @@ async function startProcesses(serviceIds: readonly string[]): Promise<RetentionI
             },
             timers,
             now: () => fixture.nowEpochMs,
-            onFailure: (error) => {
-                throw error;
-            },
+            onFailure: (error) => scanFailures.push(error),
             intervalMs: MINUTE_MS,
             pageSize: 100
         }));
@@ -149,7 +158,7 @@ async function ageReservations(ms: number): Promise<void> {
 }
 
 async function countCommands(): Promise<number> {
-    const rows = await fixture.storage.sql`
-        select ri_row_id from resource_inbox where ri_resource like '%GROUP_RETENTION_RECONCILE%'`;
-    return rows.length;
+    const [{ commands }] = await fixture.storage.sql<readonly { commands: number; }[]>`
+        select count(*)::int as commands from resource_inbox where ri_resource like '%GROUP_RETENTION_RECONCILE%'`;
+    return commands;
 }
