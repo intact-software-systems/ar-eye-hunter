@@ -35,6 +35,7 @@ export function toWsQueueBoxServerCapturedSendInput(
         sentPositions: input.sentPositions,
         recipientSessionIds: input.eligibleSessionIds,
         admittedPeerIds: policy?.admittedAudience,
+        admittedConnections: policy?.admittedConnections,
         inboundScope: message.targets?.mode === 'unicast' ? recipientScope : undefined,
         recipientPrincipalId: policy?.principalTargetId,
         recipientScope: directBroadcast || isALWorldBroadcast(message)
