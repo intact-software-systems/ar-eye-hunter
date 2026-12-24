@@ -172,7 +172,6 @@ export function signatureOf(subject: ReplicaLinkProofSubject, signer: string): s
 export const certificateOf = (streamId: string): string => `certificate of ${streamId}`;
 /** A certificate the test identity refuses as past its last day, whatever signed with it. */
 export const EXPIRED_CERTIFICATE = 'expired certificate';
-export const hostOf = (streamId: string): string => `host of ${streamId}`;
 
 /**
  * An identity without cryptography: a process's certificate names its stream id, and a signature is the text of
@@ -190,7 +189,7 @@ export function createTestIdentity(streamId: string): ReplicaLinkIdentityPort {
             }
             return credential.certificate === certificateOf(signer) &&
                     credential.signature === signatureOf(subject, signer)
-                ? { status: 'proven', certificateNames: [hostOf(signer)] }
+                ? { status: 'proven' }
                 : { status: 'refused', cause: 'bad-signature' };
         }
     };

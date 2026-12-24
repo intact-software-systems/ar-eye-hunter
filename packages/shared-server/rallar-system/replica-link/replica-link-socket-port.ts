@@ -12,8 +12,8 @@ export interface ReplicaLinkTlsMaterial {
 export interface ReplicaLinkTransportIdentity {
     /** The network address the connection came from; known to the end that accepted it. */
     readonly remoteAddress: string | undefined;
-    /** The names in the certificate the peer presented; empty when the runtime does not show them. */
-    readonly certificateNames: readonly string[];
+    /** The certificate the peer presented, in DER as base64; undefined when the runtime does not show it. */
+    readonly certificate: string | undefined;
 }
 
 /** What a verifier decides on: the stream id a peer claims in its hello, with what the transport knows of that peer. */

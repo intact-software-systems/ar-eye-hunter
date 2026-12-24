@@ -99,9 +99,9 @@ export function createInMemoryReplicaLinkSockets(): InMemoryReplicaLinkSockets {
                 }
                 acceptorEvents = listener.onSocket(end(from, dialerEvents), {
                     remoteAddress: from,
-                    certificateNames: []
+                    certificate: undefined
                 });
-                pending.push({ to: from, run: () => onOpen({ remoteAddress: undefined, certificateNames: [to] }) });
+                pending.push({ to: from, run: () => onOpen({ remoteAddress: undefined, certificate: `certificate of ${to}` }) });
             }
         });
         return dialerSocket;

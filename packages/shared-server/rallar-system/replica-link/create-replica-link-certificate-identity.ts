@@ -1,6 +1,6 @@
 import { createPrivateKey, randomBytes, sign, verify, X509Certificate, type KeyObject } from 'node:crypto';
 
-import { readSubjectAlternativeNames } from './read-subject-alternative-names.ts';
+import { isCertificateForAddress, toHost } from './is-certificate-for-address.ts';
 import { REPLICA_LINK_MAX_CERTIFICATE_BYTES, REPLICA_LINK_PROTOCOL_VERSION } from './replica-link-frame.ts';
 import type {
     ReplicaLinkCredential,
@@ -14,7 +14,16 @@ import type { ReplicaLinkTlsMaterial } from './replica-link-socket-port.ts';
 /** Says what a signature is for, so a signature made for a link is of no use anywhere else the key signs. */
 const PROOF_LABEL = 'rallar replica link proof';
 const NONCE_BYTES = 32;
+/** The extended key usages of a certificate that serves the listening and the dialing end of a TLS connection. */
+const BOTH_ENDS_KEY_USAGES = ['1.3.6.1.5.5.7.3.1', '1.3.6.1.5.5.7.3.2'];
 const PEM_CERTIFICATE = /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/gu;
+
+export interface CreateReplicaLinkCertificateIdentityInput {
+    readonly tls: ReplicaLinkTlsMaterial;
+    /** The `wss:` address this process publishes: its peers hold its certificate to the host of it. */
+    readonly advertisedAddress: string;
+    readonly wallClockEpochMs: () => number;
+}
 
 /**
  * The identity of a host that holds a certificate of a link authority (D1264, D1268): it proves the key of its
@@ -26,12 +35,13 @@ const PEM_CERTIFICATE = /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE
  * new authority; a certificate of any of them is taken.
  *
  * Throws, with a message an operator can act on, when this host could not hold a link with what it was given:
- * it proves itself to itself once, so a wrong file stops the start instead of showing as a refusal on a peer.
+ * it proves itself to itself once, and holds its certificate to its own address and to the two uses TLS will ask
+ * of it, so a wrong file stops the start instead of showing as a refusal on a peer.
  */
 export function createReplicaLinkCertificateIdentity(
-    tls: ReplicaLinkTlsMaterial,
-    wallClockEpochMs: () => number
+    input: CreateReplicaLinkCertificateIdentityInput
 ): ReplicaLinkIdentityPort {
+    const { tls, advertisedAddress, wallClockEpochMs } = input;
     const authorities = readAuthorities(tls.certificateAuthority);
     const ownCertificate = readOwnCertificate(tls.certificate);
     const ownKey = readOwnKey(tls.privateKey);
@@ -45,15 +55,26 @@ export function createReplicaLinkCertificateIdentity(
             checkCredential({ authorities, nowEpochMs: wallClockEpochMs(), subject, credential })
     };
     assertProvesItself(identity, ownCertificate, ownKey);
+    assertServesAddress(ownCertificate, advertisedAddress);
     return identity;
 }
 
 function readAuthorities(pem: string): readonly X509Certificate[] {
-    const authorities = (pem.match(PEM_CERTIFICATE) ?? []).map((certificate) => new X509Certificate(certificate));
-    if (authorities.length === 0) {
-        throw new Error('The replica link authority file holds no PEM certificate.');
+    const certificates = pem.match(PEM_CERTIFICATE) ?? [];
+    if (certificates.length === 0) {
+        throw new Error('The replica link authority file, RALLAR_REPLICA_LINK_CA_PATH, holds no PEM certificate.');
     }
-    return authorities;
+    return certificates.map((certificate, index) => {
+        try {
+            return new X509Certificate(certificate);
+        }
+        catch {
+            throw new Error(
+                'The replica link authority file, RALLAR_REPLICA_LINK_CA_PATH, holds a certificate that cannot be ' +
+                    `read: number ${index + 1} of ${certificates.length}.`
+            );
+        }
+    });
 }
 
 function readOwnCertificate(pem: string): X509Certificate {
@@ -95,6 +116,24 @@ function assertProvesItself(identity: ReplicaLinkIdentityPort, certificate: X509
     const check = identity.check(subject, proveOrThrow(identity, subject, key));
     if (check.status === 'refused') {
         throw new Error(OWN_REFUSAL_MESSAGES[check.cause](certificate));
+    }
+}
+
+/** What a peer's TLS and verifier will ask of the certificate itself, whoever holds its key. */
+function assertServesAddress(certificate: X509Certificate, advertisedAddress: string): void {
+    if (!isCertificateForAddress(certificate, advertisedAddress)) {
+        throw new Error(
+            `The replica link certificate names ${certificate.subjectAltName ?? 'no host'}, not ` +
+                `${toHost(advertisedAddress)}, the host of this process's advertised address. A wildcard name does ` +
+                'not count.'
+        );
+    }
+    const usages = certificate.keyUsage;
+    if (usages !== undefined && !BOTH_ENDS_KEY_USAGES.every((usage) => usages.includes(usage))) {
+        throw new Error(
+            'The replica link certificate does not serve both ends of a link: its extended key usage must hold ' +
+                'serverAuth and clientAuth, or be absent.'
+        );
     }
 }
 
@@ -146,7 +185,7 @@ function checkCredential(input: CheckCredentialInput): ReplicaLinkProofCheck {
     if (!isSignedBy(certificate, subject, credential.signature)) {
         return { status: 'refused', cause: 'bad-signature' };
     }
-    return { status: 'proven', certificateNames: readSubjectAlternativeNames(certificate.subjectAltName) };
+    return { status: 'proven' };
 }
 
 function readCertificate(base64Der: string): X509Certificate | undefined {

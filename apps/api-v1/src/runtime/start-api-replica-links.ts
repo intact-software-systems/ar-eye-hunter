@@ -77,9 +77,9 @@ const NO_PROOF_REFUSALS: AdminOperationsReplicaLinks['proofRefusals'] = {
  * one link per other process that holds a valid lease and an address, and says which are up. Without settings it
  * starts nothing and says so once.
  *
- * With settings, a process that cannot hold links does not start: this throws when the certificate, the key and
- * the authority do not make an identity a peer would take, and `advertisedAddress` rejects when the listener
- * cannot listen. The order is listen, then register with the address, then read and dial the peers.
+ * With settings, this throws when the certificate, the key and the authority do not make an identity a peer would
+ * take for the advertised address, and `advertisedAddress` rejects when the listener cannot listen; the process
+ * must then not start. The order is listen, then register with the address, then read and dial the peers.
  */
 export function startApiReplicaLinks(input: StartApiReplicaLinksInput): ApiReplicaLinks {
     const { settings } = input;
@@ -122,7 +122,11 @@ export function startApiReplicaLinks(input: StartApiReplicaLinksInput): ApiRepli
             sockets: createBunReplicaLinkSocketPort(),
             timers,
             random: Math.random,
-            identity: createReplicaLinkCertificateIdentity(settings.tls, input.wallClockEpochMs),
+            identity: createReplicaLinkCertificateIdentity({
+                tls: settings.tls,
+                advertisedAddress: settings.advertisedAddress,
+                wallClockEpochMs: input.wallClockEpochMs
+            }),
             // Asked once per handshake: the lease is read then, not taken from the last peer read.
             verifyPeer: createReplicaLinkPeerVerifier(async (streamId) =>
                 (await readPeers()).find((peer) => peer.streamId === streamId)?.address

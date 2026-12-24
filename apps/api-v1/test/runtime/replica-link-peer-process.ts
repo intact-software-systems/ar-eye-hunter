@@ -44,7 +44,11 @@ const service = new ReplicaLinkService(
         sockets: createBunReplicaLinkSocketPort(),
         timers: createDefaultElapsedTimers(),
         random: Math.random,
-        identity: createReplicaLinkCertificateIdentity(tls, Date.now),
+        identity: createReplicaLinkCertificateIdentity({
+            tls,
+            advertisedAddress: `wss://127.0.0.1:${ownPort}`,
+            wallClockEpochMs: Date.now
+        }),
         verifyPeer: (claim) => Promise.resolve(claim.streamId === peerStreamId),
         onProofRefused: () => {},
         onLinkStateChanged: (state) => console.log(JSON.stringify(state))

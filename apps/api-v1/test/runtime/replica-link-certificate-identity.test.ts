@@ -20,23 +20,23 @@ const DAY_MS = 86_400_000;
 const now = Date.now();
 const SUBJECT = { protocolVersion: 2, dialerStreamId: 'a', acceptorStreamId: 'b', nonce: 'bm9uY2U=' };
 
-const dialer = createReplicaLinkCertificateIdentity(hostA, Date.now);
+/** The identity of a process reached at `host`, by the clock given. */
+const identityAt = (host: string, tls: ReplicaLinkTlsMaterial, wallClockEpochMs: () => number = Date.now) =>
+    createReplicaLinkCertificateIdentity({ tls, advertisedAddress: `wss://${host}:8443`, wallClockEpochMs });
+const dialer = identityAt('a.internal', hostA);
 /** An accepting end made while its own certificate is valid, whose clock a test then moves. */
 const acceptorWithClock = () => {
     const clock = { epochMs: Date.now() };
-    return { clock, identity: createReplicaLinkCertificateIdentity(hostB, () => clock.epochMs) };
+    return { clock, identity: identityAt('10.0.0.2', hostB, () => clock.epochMs) };
 };
-const acceptor = createReplicaLinkCertificateIdentity(hostB, Date.now);
+const acceptor = identityAt('10.0.0.2', hostB);
 /** The largest certificate, in bytes of DER, whose base64 form fits one frame of 1,024 bytes with the frame's own 39. */
 const MAX_CERTIFICATE_BYTES = 738;
 const derBytesOf = (tls: ReplicaLinkTlsMaterial): number => new X509Certificate(tls.certificate).raw.length;
 
 describe('a replica link identity made of a host\'s certificate', () => {
-    test('proves itself to another host of the same authority, which reads the certificate\'s names', () => {
-        expect(acceptor.check(SUBJECT, dialer.prove(SUBJECT))).toEqual({
-            status: 'proven',
-            certificateNames: ['10.0.0.1', 'a.internal']
-        });
+    test('proves itself to another host of the same authority', () => {
+        expect(acceptor.check(SUBJECT, dialer.prove(SUBJECT))).toEqual({ status: 'proven' });
     });
 
     test('the certificate and the proof each fit a frame', () => {
@@ -74,7 +74,7 @@ describe('a replica link identity made of a host\'s certificate', () => {
     });
 
     test('refuses a certificate another authority issued', () => {
-        const rogue = createReplicaLinkCertificateIdentity(otherAuthority.issue(['10.0.0.1']), Date.now);
+        const rogue = identityAt('10.0.0.1', otherAuthority.issue(['10.0.0.1']));
 
         expect(acceptor.check(SUBJECT, rogue.prove(SUBJECT))).toEqual({ status: 'refused', cause: 'wrong-authority' });
     });
@@ -98,7 +98,7 @@ describe('a replica link identity made of a host\'s certificate', () => {
     });
 
     test('refuses another host\'s certificate with a proof signed by its own key', () => {
-        const other = createReplicaLinkCertificateIdentity(hostB, Date.now).prove(SUBJECT);
+        const other = identityAt('10.0.0.2', hostB).prove(SUBJECT);
 
         expect(acceptor.check(SUBJECT, { certificate: other.certificate, signature: dialer.prove(SUBJECT).signature })).toEqual({
             status: 'refused',
@@ -137,17 +137,18 @@ describe('a replica link identity made of a host\'s certificate', () => {
 
     test('refuses a certificate that a host\'s certificate issued, also when that host\'s certificate says it may issue', () => {
         const issuingHost = authority.issue(['10.0.0.7'], { mayIssue: true });
-        const minted = createReplicaLinkCertificateIdentity(
-            { ...authority.issueSignedBy(issuingHost, ['10.0.0.1']), certificateAuthority: issuingHost.certificate },
-            Date.now
-        );
+        const minted = identityAt('10.0.0.1', {
+            ...authority.issueSignedBy(issuingHost, ['10.0.0.1']),
+            certificateAuthority: issuingHost.certificate
+        });
 
         expect(acceptor.check(SUBJECT, minted.prove(SUBJECT))).toEqual({ status: 'refused', cause: 'wrong-authority' });
     });
 });
 
 describe('a process that checks its own replica link identity when it starts', () => {
-    const identityOf = (tls: ReplicaLinkTlsMaterial, clockOffsetMs = 0) => createReplicaLinkCertificateIdentity(tls, () => Date.now() + clockOffsetMs);
+    const identityOf = (tls: ReplicaLinkTlsMaterial, clockOffsetMs = 0) =>
+        identityAt(tls.certificate === hostA.certificate ? '10.0.0.1' : '10.0.0.3', tls, () => Date.now() + clockOffsetMs);
 
     test('the certificate that fits one frame is at most 738 bytes of DER, at a frame bound of 1,024', () => {
         expect(REPLICA_LINK_MAX_FRAME_BYTES).toBe(1_024);
@@ -166,10 +167,7 @@ describe('a process that checks its own replica link identity when it starts', (
         const host = authority.issue(['10.0.0.3'], { key });
 
         expect(derBytesOf(host)).toBeLessThanOrEqual(MAX_CERTIFICATE_BYTES);
-        expect(acceptor.check(SUBJECT, identityOf(host).prove(SUBJECT))).toEqual({
-            status: 'proven',
-            certificateNames: ['10.0.0.3']
-        });
+        expect(acceptor.check(SUBJECT, identityOf(host).prove(SUBJECT))).toEqual({ status: 'proven' });
     });
 
     test('refuses to start with an RSA certificate that an RSA authority signed: it does not fit a frame', () => {
@@ -220,9 +218,18 @@ describe('a process that checks its own replica link identity when it starts', (
         [
             ['a certificate file', { ...hostA, certificate: 'not PEM' }, 'The replica link certificate cannot be read as a PEM certificate.'],
             ['a private key file', { ...hostA, privateKey: 'not PEM' }, 'The replica link private key cannot be read as a PEM private key.'],
-            ['an authority file', { ...hostA, certificateAuthority: 'not PEM' }, 'The replica link authority file holds no PEM certificate.']
+            [
+                'an authority file',
+                { ...hostA, certificateAuthority: 'not PEM' },
+                'The replica link authority file, RALLAR_REPLICA_LINK_CA_PATH, holds no PEM certificate.'
+            ],
+            [
+                'an authority file whose second certificate is damaged',
+                { ...hostA, certificateAuthority: `${authority.certificate}-----BEGIN CERTIFICATE-----\nbm90IG9uZQ==\n-----END CERTIFICATE-----\n` },
+                'The replica link authority file, RALLAR_REPLICA_LINK_CA_PATH, holds a certificate that cannot be read: number 2 of 2.'
+            ]
         ] as const
-    )('refuses to start with %s that is not PEM, and says which', (_name, tls, message) => {
+    )('refuses to start with %s that cannot be read, and says which', (_name, tls, message) => {
         expect(() => identityOf(tls)).toThrow(message);
     });
 });
@@ -241,38 +248,72 @@ describe('a replica link identity while the authority is renewed', () => {
             ['the new authority first', bothReversed]
         ] as const
     )('with both authorities trusted, %s, a host of either starts and takes the proof of a host of the other', (_name, certificateAuthority) => {
-        const onOld = createReplicaLinkCertificateIdentity({ ...oldHost, certificateAuthority }, Date.now);
-        const onNew = createReplicaLinkCertificateIdentity({ ...newHost, certificateAuthority }, Date.now);
+        const onOld = identityAt('10.0.0.1', { ...oldHost, certificateAuthority });
+        const onNew = identityAt('10.0.0.2', { ...newHost, certificateAuthority });
 
-        expect(onNew.check(SUBJECT, onOld.prove(SUBJECT))).toEqual({ status: 'proven', certificateNames: ['10.0.0.1'] });
-        expect(onOld.check(SUBJECT, onNew.prove(SUBJECT))).toEqual({ status: 'proven', certificateNames: ['10.0.0.2'] });
+        expect(onNew.check(SUBJECT, onOld.prove(SUBJECT))).toEqual({ status: 'proven' });
+        expect(onOld.check(SUBJECT, onNew.prove(SUBJECT))).toEqual({ status: 'proven' });
     });
 
     test('a host that trusts the new authority alone refuses a host of the old one', () => {
-        const onOld = createReplicaLinkCertificateIdentity({ ...oldHost, certificateAuthority: both }, Date.now);
-        const onNewAlone = createReplicaLinkCertificateIdentity(newHost, Date.now);
+        const onOld = identityAt('10.0.0.1', { ...oldHost, certificateAuthority: both });
+        const onNewAlone = identityAt('10.0.0.2', newHost);
 
         expect(onNewAlone.check(SUBJECT, onOld.prove(SUBJECT))).toEqual({ status: 'refused', cause: 'wrong-authority' });
     });
 });
 
 describe('the verifier that holds a peer to the host its lease row names', () => {
-    const verify = createReplicaLinkPeerVerifier((streamId) => Promise.resolve(streamId === 'a' ? 'wss://a.internal:8443' : undefined));
-    const claimOf = (streamId: string, certificateNames: readonly string[]) => ({
-        streamId,
-        transport: { remoteAddress: undefined, certificateNames }
+    /** Whether a peer that showed a certificate for `names` is taken for the lease row that holds `address`. */
+    const verify = (address: string | undefined, names: readonly string[]): Promise<boolean> =>
+        createReplicaLinkPeerVerifier(() => Promise.resolve(address))({
+            streamId: 'a',
+            transport: {
+                remoteAddress: undefined,
+                certificate: new X509Certificate(authority.issue(names).certificate).raw.toString('base64')
+            }
+        });
+
+    test.each(
+        [
+            ['one of several names', 'wss://a.internal:8443', ['10.0.0.1', 'a.internal']],
+            ['a DNS name in other letter case', 'wss://localhost:8443', ['LocalHost']],
+            ['an IPv6 address the certificate writes in full', 'wss://[::1]:8443', ['0:0:0:0:0:0:0:1']]
+        ] as const
+    )('accepts %s', async (_name, address, names) => {
+        expect(await verify(address, names)).toBe(true);
     });
 
-    test('accepts a peer whose certificate names the host of its address', async () => {
-        expect(await verify(claimOf('a', ['10.0.0.1', 'a.internal']))).toBe(true);
+    test.each(
+        [
+            ['another host', 'wss://a.internal:8443', ['b.internal']],
+            ['another IPv6 address', 'wss://[::2]:8443', ['::1']],
+            ['a wildcard that covers the host', 'wss://a.internal:8443', ['*.internal']],
+            ['an address that is no URL', 'a.internal', ['a.internal']],
+            ['no address: a stream id without a valid lease', undefined, ['a.internal']]
+        ] as const
+    )('refuses %s', async (_name, address, names) => {
+        expect(await verify(address, names)).toBe(false);
     });
 
-    test('refuses a certificate that names another host, or none', async () => {
-        expect(await verify(claimOf('a', ['b.internal']))).toBe(false);
-        expect(await verify(claimOf('a', []))).toBe(false);
+    test('refuses a host that only the certificate\'s common name gives', async () => {
+        // The test authority names its first host `host-1`, and every certificate after it in order.
+        const named = createTestCertificateAuthority();
+        try {
+            const certificate = new X509Certificate(named.issue(['b.internal']).certificate);
+            expect(certificate.subject).toBe('CN=host-1');
+            const verifier = createReplicaLinkPeerVerifier(() => Promise.resolve('wss://host-1:8443'));
+
+            expect(await verifier({ streamId: 'a', transport: { remoteAddress: undefined, certificate: certificate.raw.toString('base64') } })).toBe(false);
+        }
+        finally {
+            named.remove();
+        }
     });
 
-    test('refuses a stream id that has no address: no valid lease', async () => {
-        expect(await verify(claimOf('c', ['a.internal']))).toBe(false);
+    test('refuses a peer that showed no certificate', async () => {
+        const verifier = createReplicaLinkPeerVerifier(() => Promise.resolve('wss://a.internal:8443'));
+
+        expect(await verifier({ streamId: 'a', transport: { remoteAddress: undefined, certificate: undefined } })).toBe(false);
     });
 });

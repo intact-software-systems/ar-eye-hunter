@@ -69,7 +69,7 @@ export class ReplicaLink {
     /** Counts this end's connections; an event or an answer of an earlier connection is ignored. */
     private connection = 0;
     /** What the transport knew of the peer when the dialed connection opened. */
-    private transport: ReplicaLinkTransportIdentity = { remoteAddress: undefined, certificateNames: [] };
+    private transport: ReplicaLinkTransportIdentity = { remoteAddress: undefined, certificate: undefined };
     /** Runs while the current connection is up. */
     private heartbeat: ReplicaLinkHeartbeat | undefined;
     /** Whether this end has signed the challenge of the current connection; it signs one. */

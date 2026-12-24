@@ -77,9 +77,9 @@ export namespace ReplicaLinkService {
         /** Proves this host to the ends it dials and checks the hosts that dial it. */
         readonly identity: ReplicaLinkIdentityPort;
         /**
-         * Whether the peer that claims this stream id, with the certificate names it showed, may hold a link; asked
+         * Whether the peer that claims this stream id, with the certificate it showed, may hold a link; asked
          * on both ends of every handshake, and only for a stream id this process was told about. On the accepting
-         * end the names are those of the certificate whose key the peer proved. A rejection counts as a refusal.
+         * end the certificate is the one whose key the peer proved. A rejection counts as a refusal.
          */
         readonly verifyPeer: (claim: ReplicaLinkPeerClaim) => Promise<boolean>;
         /**
@@ -323,8 +323,8 @@ export class ReplicaLinkService {
     }
 
     /**
-     * Admits the peer whose certificate and proof answer this connection's challenge and whose claim, with the
-     * certificate's names, the verifier accepts. The connection may have closed, timed out or been stopped while
+     * Admits the peer whose certificate and proof answer this connection's challenge and whose claim, with that
+     * certificate, the verifier accepts. The connection may have closed, timed out or been stopped while
      * the verifier was asked; it is then left.
      */
     private async admit(
@@ -354,7 +354,7 @@ export class ReplicaLinkService {
             this.dependencies.onProofRefused({ peerStreamId: claim.streamId, cause: proof.cause });
             return;
         }
-        const transport = { remoteAddress: identity.remoteAddress, certificateNames: proof.certificateNames };
+        const transport = { remoteAddress: identity.remoteAddress, certificate };
         const accepted = await this.dependencies.verifyPeer({ streamId: claim.streamId, transport }).catch(() => false);
         if (connection.phase !== 'verifying') {
             return;

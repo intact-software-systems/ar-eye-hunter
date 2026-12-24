@@ -1,3 +1,6 @@
+import { X509Certificate } from 'node:crypto';
+
+import { isCertificateForAddress } from './is-certificate-for-address.ts';
 import type { ReplicaLinkPeerClaim } from './replica-link-socket-port.ts';
 
 /**
@@ -9,14 +12,9 @@ export function createReplicaLinkPeerVerifier(
     readPeerAddress: (streamId: string) => Promise<string | undefined>
 ): (claim: ReplicaLinkPeerClaim) => Promise<boolean> {
     return async (claim) => {
-        const host = readHost(await readPeerAddress(claim.streamId));
-        return host !== undefined && claim.transport.certificateNames.includes(host);
+        const { certificate } = claim.transport;
+        const address = await readPeerAddress(claim.streamId);
+        return address !== undefined && certificate !== undefined &&
+            isCertificateForAddress(new X509Certificate(Buffer.from(certificate, 'base64')), address);
     };
-}
-
-function readHost(address: string | undefined): string | undefined {
-    if (address === undefined || !URL.canParse(address)) {
-        return undefined;
-    }
-    return new URL(address).hostname;
 }

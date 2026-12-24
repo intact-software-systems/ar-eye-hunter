@@ -1,6 +1,6 @@
-import { checkServerIdentity } from 'node:tls';
+import { X509Certificate } from 'node:crypto';
 
-import { readSubjectAlternativeNames } from '@shared-server/rallar-system/replica-link/read-subject-alternative-names.ts';
+import { isCertificateForAddress } from '@shared-server/rallar-system/replica-link/is-certificate-for-address.ts';
 import type {
     ReplicaLinkDialInput,
     ReplicaLinkListener,
@@ -33,10 +33,10 @@ interface BunTlsMaterial {
 /**
  * Replica links on the native Bun WebSocket (D1123): `Bun.serve` accepts, the global `WebSocket` dials, and both
  * require a certificate of the link authority from the other end. What each end learns of the other beyond that
- * differs. The dialing end sees the accepting end's certificate, and TLS has already checked that it names the
- * host dialed. The accepting end sees only the address the connection came from: `Bun.serve` does not show a
+ * differs. The dialing end sees the accepting end's certificate, and has TLS end a connection whose certificate
+ * does not name the host dialed. The accepting end sees only the address the connection came from: `Bun.serve` does not show a
  * client's certificate to its handlers, so the dialing end proves which certificate it holds inside the
- * connection (D1268) and the service fills in the names.
+ * connection (D1268) and the service fills it in.
  */
 export function createBunReplicaLinkSocketPort(): ReplicaLinkSocketPort {
     return { listen: listenForReplicaLinks, dial: dialReplicaLink };
@@ -68,7 +68,7 @@ function listenForReplicaLinks(input: ReplicaLinkListenInput): Promise<ReplicaLi
                         },
                         close: (code, reason) => socket.close(code, reason)
                     },
-                    { remoteAddress: socket.data.remoteAddress, certificateNames: [] }
+                    { remoteAddress: socket.data.remoteAddress, certificate: undefined }
                 );
             },
             message: (socket, message) => {
@@ -97,17 +97,19 @@ function dialReplicaLink(input: ReplicaLinkDialInput): ReplicaLinkSocket {
     if (new URL(input.address).protocol !== 'wss:') {
         throw new TypeError('A replica link address must be a wss: URL.');
     }
-    let certificateNames: readonly string[] = [];
+    let certificate: string | undefined;
     const socket = openTlsWebSocket(input.address, {
         tls: {
             ...toBunTls(input.tls),
-            checkServerIdentity: (hostname, certificate) => {
-                certificateNames = readSubjectAlternativeNames(certificate.subjectaltname);
-                return checkServerIdentity(hostname, certificate);
+            checkServerIdentity: (_hostname, presented) => {
+                certificate = presented.raw.toString('base64');
+                return isCertificateForAddress(new X509Certificate(presented.raw), input.address)
+                    ? undefined
+                    : new Error('The certificate does not name the host dialed.');
             }
         }
     });
-    socket.addEventListener('open', () => input.onOpen({ remoteAddress: undefined, certificateNames }));
+    socket.addEventListener('open', () => input.onOpen({ remoteAddress: undefined, certificate }));
     socket.addEventListener('message', (event) => {
         if (typeof event.data === 'string') {
             input.events.onText(event.data);

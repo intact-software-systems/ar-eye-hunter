@@ -66,7 +66,11 @@ async function startAcceptor() {
             sockets: createBunReplicaLinkSocketPort(),
             timers: createDefaultElapsedTimers(),
             random: Math.random,
-            identity: createReplicaLinkCertificateIdentity(hostTls, () => Date.now() + clock.offsetMs),
+            identity: createReplicaLinkCertificateIdentity({
+                tls: hostTls,
+                advertisedAddress: `wss://127.0.0.1:${port}`,
+                wallClockEpochMs: () => Date.now() + clock.offsetMs
+            }),
             verifyPeer: createReplicaLinkPeerVerifier((streamId) => Promise.resolve(streamId === DIALER ? 'wss://127.0.0.1:1' : undefined)),
             onProofRefused: () => {},
             onLinkStateChanged: () => {}
@@ -142,7 +146,8 @@ const subjectOf = (nonce: string, dialerStreamId = DIALER) => ({
     acceptorStreamId: ACCEPTOR,
     nonce
 });
-const identityOf = (tls: ReplicaLinkTlsMaterial) => createReplicaLinkCertificateIdentity(tls, Date.now);
+const identityOf = (tls: ReplicaLinkTlsMaterial, host = '127.0.0.1') =>
+    createReplicaLinkCertificateIdentity({ tls, advertisedAddress: `wss://${host}:1`, wallClockEpochMs: Date.now });
 const honest = (nonce: string): ReplicaLinkCredential => identityOf(hostTls).prove(subjectOf(nonce));
 
 describe('the accepting end of a replica link over the Bun socket port, asked for a link by hand', () => {
@@ -168,7 +173,7 @@ describe('the accepting end of a replica link over the Bun socket port, asked fo
             }],
             ['a proof made as another stream id', 'bad-signature', (nonce: string) => identityOf(hostTls).prove(subjectOf(nonce, OTHER))],
             ['another host\'s certificate with a proof of its own key', 'bad-signature', (nonce: string) => ({
-                certificate: identityOf(otherHostTls).prove(subjectOf(nonce)).certificate,
+                certificate: identityOf(otherHostTls, '10.9.9.9').prove(subjectOf(nonce)).certificate,
                 signature: honest(nonce).signature
             })]
         ] as const
@@ -217,7 +222,7 @@ describe('the accepting end of a replica link over the Bun socket port, asked fo
     test('refuses a host of the fleet whose certificate does not name the host of the claimed stream id\'s lease row', async () => {
         const { port, service } = await startAcceptor();
         const dialed = await dial(port, otherHostTls);
-        await claim(dialed, (nonce) => identityOf(otherHostTls).prove(subjectOf(nonce)));
+        await claim(dialed, (nonce) => identityOf(otherHostTls, '10.9.9.9').prove(subjectOf(nonce)));
 
         expect(await dialed.closed).toBe(REFUSED);
         expect(service.getRefusalCounts()).toEqual({ ...NONE, 'verifier-refused': 1 });

@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
+import type { ReplicaLinkTlsMaterial } from '@shared-server/rallar-system/replica-link/replica-link-socket-port.ts';
 import { PSqlRtcTopologyDeliveryRepository } from '@shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-delivery-repository.ts';
 
 import {
@@ -54,6 +55,9 @@ interface StartOptions {
     readonly configured?: boolean;
     readonly streamId?: string;
     readonly wallClockEpochMs?: () => number;
+    /** The host of the advertised address; the process listens on 127.0.0.1 whatever it says. */
+    readonly advertisedHost?: string;
+    readonly tls?: ReplicaLinkTlsMaterial;
 }
 
 /** The links of one process, with a port nothing else listens on unless a test takes it. */
@@ -70,7 +74,12 @@ function start(options: StartOptions = {}): Started {
     const links = startApiReplicaLinks({
         settings: options.configured === false
             ? undefined
-            : { listenHostname: '127.0.0.1', listenPort: port, advertisedAddress: `wss://127.0.0.1:${port}`, tls },
+            : {
+                listenHostname: '127.0.0.1',
+                listenPort: port,
+                advertisedAddress: `wss://${options.advertisedHost ?? '127.0.0.1'}:${port}`,
+                tls: options.tls ?? tls
+            },
         database,
         streamId: options.streamId ?? OWN,
         wallClockEpochMs: options.wallClockEpochMs ?? Date.now,
@@ -192,6 +201,59 @@ describe('the replica links of an API process, when configured', () => {
         await pause(API_REPLICA_LINK_PEER_READ_INTERVAL_MS + 300);
 
         expect(statements()).toBe(0);
+    });
+});
+
+describe('the certificate an API process is configured with, against the address it advertises', () => {
+    test.each(
+        [
+            [
+                'names another host',
+                '127.0.0.1',
+                ['10.0.0.9', 'other.internal'],
+                undefined,
+                /names IP Address:10\.0\.0\.9, DNS:other\.internal, not 127\.0\.0\.1, the host of this process's advertised address/u
+            ],
+            [
+                'names the host by a wildcard only',
+                'a.internal',
+                ['*.internal'],
+                undefined,
+                /names DNS:\*\.internal, not a\.internal, .* A wildcard name does not count\./u
+            ],
+            ['serves the listening end only', '127.0.0.1', ['127.0.0.1'], ['serverAuth'], /extended key usage/u],
+            ['serves the dialing end only', '127.0.0.1', ['127.0.0.1'], ['clientAuth'], /extended key usage/u]
+        ] as const
+    )('stops the start, before anything listens, when it %s', async (_name, advertisedHost, names, uses, message) => {
+        const port = readFreePort();
+
+        expect(() => start({ port, advertisedHost, tls: authority.issue(names, { uses }) })).toThrow(message);
+        expect(await opens(port)).toBe(false);
+    });
+
+    test.each(
+        [
+            ['names the host in other letter case', 'localhost', ['LocalHost'], undefined],
+            ['does not say what it may be used for', '127.0.0.1', ['127.0.0.1'], []]
+        ] as const
+    )('links two processes when it %s', async (_name, advertisedHost, names, uses) => {
+        const material = authority.issue(names, { uses });
+        const dialing = start({ advertisedHost, tls: material });
+        const accepting = start({ streamId: PEER, advertisedHost, tls: material });
+        await register(OWN, `wss://${advertisedHost}:${dialing.port}`);
+        await register(PEER, `wss://${advertisedHost}:${accepting.port}`);
+        dialing.links.followRegistration(Promise.resolve());
+        accepting.links.followRegistration(Promise.resolve());
+
+        for (const { links } of [dialing, accepting]) {
+            await waitFor('the link to be up', () => Promise.resolve(links.read().links.find((link) => link.status === 'up')));
+        }
+    });
+
+    test('starts when it names the IPv6 address the process advertises, however that address is written', async () => {
+        const { links, port } = start({ advertisedHost: '[2001:db8::1]', tls: authority.issue(['2001:db8:0:0:0:0:0:1']) });
+
+        expect(await links.advertisedAddress).toBe(`wss://[2001:db8::1]:${port}`);
     });
 });
 

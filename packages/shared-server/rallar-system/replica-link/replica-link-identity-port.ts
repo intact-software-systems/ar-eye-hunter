@@ -9,6 +9,7 @@ export interface ReplicaLinkProofSubject {
 
 /** What the dialing end sends for a challenge: its certificate, and its key's signature over the subject. */
 export interface ReplicaLinkCredential {
+    /** The certificate in DER, as base64. */
     readonly certificate: string;
     readonly signature: string;
 }
@@ -21,7 +22,7 @@ export type ReplicaLinkProofRefusal =
     | 'bad-signature';
 
 export type ReplicaLinkProofCheck =
-    | Readonly<{ status: 'proven'; certificateNames: readonly string[]; }>
+    | Readonly<{ status: 'proven'; }>
     | Readonly<{ status: 'refused'; cause: ReplicaLinkProofRefusal; }>;
 
 /**

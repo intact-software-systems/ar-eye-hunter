@@ -13,11 +13,11 @@ import {
     advance,
     B,
     C,
+    certificateOf,
     claim,
     createCluster,
     defer,
     hello,
-    hostOf,
     linkTo,
     startAll,
     startAlone,
@@ -142,8 +142,8 @@ describe('what a replica link\'s verifier is asked', () => {
     it('is the stream id with what the transport knows of the peer, on each end', async () => {
         const { a, b } = await startPair();
 
-        expect(b.claims).toEqual([{ streamId: A, transport: { remoteAddress: addressOf(A), certificateNames: [hostOf(A)] } }]);
-        expect(a.claims).toEqual([{ streamId: B, transport: { remoteAddress: undefined, certificateNames: [addressOf(B)] } }]);
+        expect(b.claims).toEqual([{ streamId: A, transport: { remoteAddress: addressOf(A), certificate: certificateOf(A) } }]);
+        expect(a.claims).toEqual([{ streamId: B, transport: { remoteAddress: undefined, certificate: certificateOf(addressOf(B)) } }]);
     });
 
     it('is nothing for a hello from a process the accepting end was not told about', async () => {

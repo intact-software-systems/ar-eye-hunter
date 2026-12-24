@@ -1,4 +1,5 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
+import { X509Certificate } from 'node:crypto';
 
 import { createReplicaLinkCertificateIdentity } from '@shared-server/rallar-system/replica-link/create-replica-link-certificate-identity.ts';
 import {
@@ -61,7 +62,8 @@ afterEach(async () => {
     }
 });
 
-async function startEnd(streamId: string, tls: ReplicaLinkTlsMaterial = hostTls): Promise<LinkEnd> {
+/** An end that listens on 127.0.0.1 with a certificate for `certificateHost`, which a fault test makes another host. */
+async function startEnd(streamId: string, tls: ReplicaLinkTlsMaterial = hostTls, certificateHost = '127.0.0.1'): Promise<LinkEnd> {
     const port = readFreePort();
     const claims: ReplicaLinkPeerClaim[] = [];
     const waiters = new Set<(state: ReplicaLinkState) => void>();
@@ -71,7 +73,7 @@ async function startEnd(streamId: string, tls: ReplicaLinkTlsMaterial = hostTls)
             sockets: createBunReplicaLinkSocketPort(),
             timers: createDefaultElapsedTimers(),
             random: Math.random,
-            identity: createReplicaLinkCertificateIdentity(tls, Date.now),
+            identity: createReplicaLinkCertificateIdentity({ tls, advertisedAddress: `wss://${certificateHost}:${port}`, wallClockEpochMs: Date.now }),
             verifyPeer: (claim) => {
                 claims.push(claim);
                 return Promise.resolve(true);
@@ -191,15 +193,16 @@ describe('replica links over the native Bun WebSocket with mutual TLS', () => {
         await lower.waitFor(isDownFor('closed-by-peer'), 2_000);
     });
 
-    test('each end\'s verifier is told what the transport knows: the dialer\'s address, the accepting end\'s certificate names', async () => {
+    test('each end\'s verifier is told what the transport knows: the dialer\'s address, each peer\'s certificate', async () => {
         const lower = await startEnd(LOWER);
         const higher = await startEnd(HIGHER);
         lower.service.setPeers([{ streamId: HIGHER, address: addressOf(higher.port) }]);
         higher.service.setPeers([{ streamId: LOWER, address: addressOf(lower.port) }]);
         await Promise.all([lower.waitFor(isUp, 2_000), higher.waitFor(isUp, 2_000)]);
 
-        expect(higher.claims).toEqual([{ streamId: LOWER, transport: { remoteAddress: '127.0.0.1', certificateNames: ['127.0.0.1'] } }]);
-        expect(lower.claims).toEqual([{ streamId: HIGHER, transport: { remoteAddress: undefined, certificateNames: ['127.0.0.1'] } }]);
+        const hostCertificate = new X509Certificate(hostTls.certificate).raw.toString('base64');
+        expect(higher.claims).toEqual([{ streamId: LOWER, transport: { remoteAddress: '127.0.0.1', certificate: hostCertificate } }]);
+        expect(lower.claims).toEqual([{ streamId: HIGHER, transport: { remoteAddress: undefined, certificate: hostCertificate } }]);
     });
 
     test('an end whose peer does not listen keeps its link down as a failed connect', async () => {
@@ -294,7 +297,7 @@ describe('what a replica link refuses before any frame is read', () => {
 
     test('an accepting end whose certificate names another host than the one dialed', async () => {
         const lower = await startEnd(LOWER);
-        const higher = await startEnd(HIGHER, authority.issue(['127.0.0.2', 'another-host.test']));
+        const higher = await startEnd(HIGHER, authority.issue(['127.0.0.2', 'another-host.test']), '127.0.0.2');
         lower.service.setPeers([{ streamId: HIGHER, address: addressOf(higher.port) }]);
         higher.service.setPeers([{ streamId: LOWER, address: addressOf(lower.port) }]);
 

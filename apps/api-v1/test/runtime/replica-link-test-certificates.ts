@@ -1,4 +1,5 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { isIP } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -12,6 +13,8 @@ export interface TestCertificateOptions {
     readonly key?: TestKeyKind;
     /** Marks the certificate as one that may issue others (`CA:TRUE`), which a host's certificate must never be. */
     readonly mayIssue?: boolean;
+    /** What the certificate may be used for, in `openssl` names; both ends of a connection when absent, `[]` for a certificate that does not say. */
+    readonly uses?: readonly ('serverAuth' | 'clientAuth')[];
 }
 
 export interface TestCertificateAuthority {
@@ -62,10 +65,12 @@ export function createTestCertificateAuthority(key: TestKeyKind = 'ec-p256'): Te
     ): ReplicaLinkTlsMaterial => {
         issued += 1;
         const host = `host-${issued}`;
-        const subjectNames = names.map((name) => (/^[\d.]+$/u.test(name) ? `IP:${name}` : `DNS:${name}`)).join(',');
+        const subjectNames = names.map((name) => (isIP(name) === 0 ? `DNS:${name}` : `IP:${name}`)).join(',');
+        const uses = options.uses ?? ['serverAuth', 'clientAuth'];
         writeFileSync(
             path(`${host}.ext`),
-            `subjectAltName=${subjectNames}\nextendedKeyUsage=serverAuth,clientAuth\n` +
+            `subjectAltName=${subjectNames}\n` +
+                (uses.length === 0 ? '' : `extendedKeyUsage=${uses.join(',')}\n`) +
                 (options.mayIssue === true ? 'basicConstraints=critical,CA:TRUE\n' : '')
         );
         runOpenssl([
