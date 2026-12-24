@@ -204,6 +204,7 @@ export function initialiseRtcRxStreamer(
 export interface InitialiseRtcConnectionServiceInput {
     readonly creationEpochMs: () => number;
     readonly readServerExpiryEpochMs: WebRtcConnectionService.Dependencies['readServerExpiryEpochMs'];
+    readonly readServerCreationEpochMs: WebRtcConnectionService.Dependencies['readServerCreationEpochMs'];
     readonly webSocketQueueBox: WsQueueBoxClientService;
     readonly qboxEngine: InboxOutboxEngine;
     readonly clientData: ClientInfo;
@@ -245,6 +246,7 @@ export async function initialiseRtcConnectionService(
         createOfferId: () => crypto.randomUUID(),
         nowEpochMs,
         readServerExpiryEpochMs: input.readServerExpiryEpochMs,
+        readServerCreationEpochMs: input.readServerCreationEpochMs,
         timers: createDefaultTimers(),
         signalingDiagnostics: capture.diagnostics,
         writeRetainedSignalsDueNow: (envelopes) => input.webSocketQueueBox.writeRetainedInboxMessagesDueNow(envelopes),

@@ -134,6 +134,7 @@ async function createHeldSignalFixture(maxPeerConnections?: number): Promise<Hel
         nowEpochMs: () => Date.now(),
         timers: createDefaultTimers(),
         readServerExpiryEpochMs: () => Date.now(),
+        readServerCreationEpochMs: () => Date.now(),
         writeRetainedSignalsDueNow: async (envelopes) => {
             broughtDue.push(envelopes);
             return envelopes;

@@ -39,6 +39,7 @@ const TRANSPORT_DEPENDENCIES: BrowserTransportDependencies = {
     rttCreationNowEpochMs: Date.now,
     nowEpochMs: Date.now,
     readServerExpiryEpochMs: Date.now,
+    readServerCreationEpochMs: Date.now,
     workNowEpochMs: Date.now,
     publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,

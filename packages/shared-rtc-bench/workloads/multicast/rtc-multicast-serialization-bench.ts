@@ -355,6 +355,7 @@ function createConnectionService(peerIds: readonly string[]): RtcMulticastConnec
         nowEpochMs: () => Date.now(),
         timers: createDefaultTimers(),
         readServerExpiryEpochMs: () => Date.now(),
+        readServerCreationEpochMs: () => Date.now(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_RTC_BENCHMARK_PEER_ADMISSION
     });

@@ -24,25 +24,35 @@ const STAYING = 'z-staying-page';
 const DEVICE_START_MS = 1_000_000;
 const SERVER_START_MS = 500_000;
 
+interface ServerTimeReading {
+    readonly earliestEpochMs: number;
+    readonly latestEpochMs: number;
+}
+
 it.each([
-    { name: 'kept running', deviceStepMs: 0 },
-    { name: 'went back', deviceStepMs: -20_000 }
-])('gets an answer from the page that stayed when it reconnects after its device clock $name', async ({ deviceStepMs }) => {
+    { name: 'its device clock kept running', deviceStepMs: 0, awayMs: 5_000, firstUncertaintyMs: 0 },
+    { name: 'its device clock went back', deviceStepMs: -20_000, awayMs: 5_000, firstUncertaintyMs: 0 },
+    { name: 'less time than its first reading of the server time was uncertain by', deviceStepMs: 0, awayMs: 300, firstUncertaintyMs: 900 }
+])('gets an answer from the page that stayed when it reconnects after $name', async ({ deviceStepMs, awayMs, firstUncertaintyMs }) => {
     vi.useFakeTimers({ now: DEVICE_START_MS });
     const nativeRuntime = installNativeRtcRuntime();
     onTestFinished(() => {
         nativeRuntime.dispose();
         vi.useRealTimers();
     });
-    let serverNowMs = SERVER_START_MS;
     const staying = await createStayingPage(nativeRuntime);
-    const firstOffer = await offerFromNewConnect(() => serverNowMs);
+    const firstOffer = await offerFromNewConnect({
+        earliestEpochMs: SERVER_START_MS,
+        latestEpochMs: SERVER_START_MS + firstUncertaintyMs
+    });
     await staying.receive(firstOffer);
     expect(staying.sentSignals.filter((signal) => signal.signalType === 'Answer')).toHaveLength(1);
 
-    serverNowMs += 5_000;
-    vi.setSystemTime(DEVICE_START_MS + 5_000 + deviceStepMs);
-    const returnOffer = await offerFromNewConnect(() => serverNowMs);
+    vi.setSystemTime(DEVICE_START_MS + awayMs + deviceStepMs);
+    const returnOffer = await offerFromNewConnect({
+        earliestEpochMs: SERVER_START_MS + awayMs,
+        latestEpochMs: SERVER_START_MS + awayMs
+    });
     await staying.receive(returnOffer);
 
     expect(staying.sentSignals.filter((signal) => signal.signalType === 'Answer')).toEqual([
@@ -69,7 +79,7 @@ async function createStayingPage(nativeRuntime: NativeRtcRuntime): Promise<Nativ
 }
 
 /** Builds the browser's RTC runtime as each connect of a page does, and answers the first offer it sends. */
-async function offerFromNewConnect(readServerEpochMs: () => number): Promise<Extract<QRtcSignalingMessage, { signalType: 'Offer'; }>> {
+async function offerFromNewConnect(serverTime: ServerTimeReading): Promise<Extract<QRtcSignalingMessage, { signalType: 'Offer'; }>> {
     const socket = new JsonWebSocketClient('ws://rtc-fixture.invalid', createPassThroughTransportFaultPort());
     vi.spyOn(socket, 'connect').mockResolvedValue();
     const queueBox = createDefaultWsQueueBoxClientService({
@@ -81,8 +91,9 @@ async function offerFromNewConnect(readServerEpochMs: () => number): Promise<Ext
         serverPeerId: 'server'
     });
     const { webRtcConnectionService: service } = await initialiseRtcConnectionService({
-        creationEpochMs: readServerEpochMs,
-        readServerExpiryEpochMs: readServerEpochMs,
+        creationEpochMs: () => serverTime.earliestEpochMs,
+        readServerExpiryEpochMs: () => serverTime.latestEpochMs,
+        readServerCreationEpochMs: () => serverTime.earliestEpochMs,
         webSocketQueueBox: queueBox,
         qboxEngine: new InboxOutboxEngine(),
         clientData: { clientId: RETURNING, sessionId: RETURNING, isOnline: true },

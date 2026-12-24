@@ -1139,7 +1139,7 @@ describe('WebRtcConnectionService injected epoch clock', () => {
         );
     });
 
-    it('stamps each new connection to a peer with a rising connection generation, even when the clock steps back', async () => {
+    it('stamps each new connection to a peer with a rising connection generation, even when the server time it reads steps back', async () => {
         let selectedEpochMs = 0;
         await withClockService(createInput(), () => selectedEpochMs, async (service, sentSignals) => {
             for (const epochMs of [5_000, 4_000, 4_000, 6_000.5]) {
@@ -1196,7 +1196,8 @@ async function withClockService(
         timers: { ...createDefaultTimers(), nowMs: nowEpochMs },
         faultPort: createPassThroughTransportFaultPort(),
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
-        readServerExpiryEpochMs: () => Date.now(),
+        readServerExpiryEpochMs: nowEpochMs,
+        readServerCreationEpochMs: nowEpochMs,
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     };

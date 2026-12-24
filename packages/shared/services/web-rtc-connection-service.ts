@@ -111,6 +111,8 @@ export namespace WebRtcConnectionService {
         readonly nowEpochMs: () => number;
         /** The time its data channels judge a send's deadline by (`QRtcDataChannel.Clocks`). */
         readonly readServerExpiryEpochMs: QRtcDataChannel.Clocks['readServerExpiryEpochMs'];
+        /** The earliest the server's time can be, which numbers its connections; absent once that time is lost. */
+        readonly readServerCreationEpochMs: () => number | undefined;
         /** Times the backed-off release of a setup whose offer failed (decision RTC2), on the clock of `nowEpochMs`. */
         readonly timers: Timers;
         /** Brings the transport's retained delivery of each held signal due now; answers the envelopes it brought due. */
@@ -956,7 +958,7 @@ export class WebRtcConnectionService {
 
     private createPeerHandle(peerId: PeerId): WebRtcConnectionService.Peer {
         this.lastConnectionGeneration = computeNextConnectionGeneration(
-            this.dependencies.nowEpochMs(),
+            this.dependencies.readServerCreationEpochMs(),
             this.lastConnectionGeneration
         );
         const connection = new QRtcPeerConnection(
@@ -1258,9 +1260,14 @@ function resolveSetupOutcome(
 }
 
 /**
- * Epoch-based, so a rebuilt runtime's connections also outrank the ones it replaced; the increment
- * keeps successive connections rising when the clock repeats or steps back.
+ * On the server's time, so a rebuilt runtime's connections also outrank the ones it replaced when the device's clock
+ * went back in between. The earliest reading, not the latest: a new connect reads the server after the connections it
+ * replaces were opened, so its earliest time is past the time they were numbered by, however slow the network. The
+ * increment keeps one runtime's connections rising when that time repeats, steps back or is lost.
  */
-function computeNextConnectionGeneration(nowEpochMs: number, lastConnectionGeneration: number): number {
-    return Math.max(Math.floor(nowEpochMs), lastConnectionGeneration + 1);
+function computeNextConnectionGeneration(
+    serverEpochMs: number | undefined,
+    lastConnectionGeneration: number
+): number {
+    return Math.max(Math.floor(serverEpochMs ?? 0), lastConnectionGeneration + 1);
 }

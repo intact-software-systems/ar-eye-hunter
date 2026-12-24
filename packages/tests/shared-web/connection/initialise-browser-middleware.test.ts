@@ -89,6 +89,7 @@ const TRANSPORT_DEPENDENCIES: BrowserTransportDependencies = {
     rttCreationNowEpochMs: Date.now,
     nowEpochMs: Date.now,
     readServerExpiryEpochMs: Date.now,
+    readServerCreationEpochMs: Date.now,
     workNowEpochMs: Date.now,
     publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
@@ -330,6 +331,7 @@ describe('native observation handoff cleanup', () => {
             faultPort: createPassThroughTransportFaultPort(),
             signalingDiagnostics: capture.diagnostics,
             readServerExpiryEpochMs: () => Date.now(),
+            readServerCreationEpochMs: () => Date.now(),
             writeRetainedSignalsDueNow: async () => [],
             peerAdmission: UNGATED_TEST_PEER_ADMISSION
         });
@@ -391,6 +393,7 @@ describe('the inbound stores a connect hands its two carriers', () => {
             createOfferId: () => 'offer',
             faultPort: createPassThroughTransportFaultPort(),
             readServerExpiryEpochMs: () => Date.now(),
+            readServerCreationEpochMs: () => Date.now(),
             writeRetainedSignalsDueNow: async () => [],
             peerAdmission: UNGATED_TEST_PEER_ADMISSION
         });
@@ -403,6 +406,7 @@ describe('the inbound stores a connect hands its two carriers', () => {
         const epochs: number[] = [];
         const carriers: Partial<Record<'ws' | 'rtc', readonly [ALInboundRuntimeStores, ALVolatileInboundRuntimeStores]>> = {};
         const sinks: Partial<Record<'ws' | 'rtc', ALInboundRuntimeDiagnosticsSink | undefined>> = {};
+        const rtcConnectionEpochs: (number | undefined)[] = [];
         const stop = new Error('the stores were handed over');
         vi.spyOn(connectionHttp, 'readApiConfig').mockResolvedValue({
             serverPeerId: 'server',
@@ -418,7 +422,10 @@ describe('the inbound stores a connect hands its two carriers', () => {
             sinks.ws = input.inboundDiagnostics;
             return middleware.middleware.webSocketQueueBox;
         });
-        vi.spyOn(rtcEngine, 'initialiseRtcConnectionService').mockResolvedValue({ webRtcConnectionService: service, rtcCaptureReceipt: capture.receipt });
+        vi.spyOn(rtcEngine, 'initialiseRtcConnectionService').mockImplementation(async (input) => {
+            rtcConnectionEpochs.push(input.readServerCreationEpochMs(), input.readServerExpiryEpochMs());
+            return { webRtcConnectionService: service, rtcCaptureReceipt: capture.receipt };
+        });
         vi.spyOn(rtcEngine, 'initialiseRtcOverlayMulticastManager').mockReturnValue(middleware.middleware.webRtcOverlayMulticastManager);
         vi.spyOn(rtcEngine, 'initialiseRtcRxStreamer').mockImplementation((input) => {
             epochs.push(input.rttCreationNowEpochMs(), input.nowEpochMs());
@@ -430,6 +437,7 @@ describe('the inbound stores a connect hands its two carriers', () => {
         await expect(initialiseMiddleware(SESSION, 'rtc', OPTIONS)).rejects.toBe(stop);
 
         expect(epochs).toEqual([9_999_999, 10_000_006]);
+        expect(rtcConnectionEpochs).toEqual([9_999_999, 10_000_006]);
         expect(carriers.ws).toHaveLength(2);
         expect(carriers.rtc?.[0]).toBe(carriers.ws?.[0]);
         expect(carriers.rtc?.[1]).toBe(carriers.ws?.[1]);
@@ -851,6 +859,7 @@ function createConnectionService(): WebRtcConnectionService {
         nowEpochMs: () => Date.now(),
         timers: createDefaultTimers(),
         readServerExpiryEpochMs: () => Date.now(),
+        readServerCreationEpochMs: () => Date.now(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });

@@ -194,6 +194,7 @@ describe('browser RTC runtime composition', () => {
         await expect(initialiseRtcConnectionService({
             creationEpochMs: Date.now,
             readServerExpiryEpochMs: Date.now,
+            readServerCreationEpochMs: Date.now,
             webSocketQueueBox: queueBox,
             qboxEngine: new InboxOutboxEngine(),
             clientData: { clientId: 'self', sessionId: 'self', isOnline: true },
@@ -776,6 +777,7 @@ async function startRtcRuntimeWithStartupOffer(mode: RtcSignalingDiagnostics.Cap
     const initializing = initialiseRtcConnectionService({
         creationEpochMs: Date.now,
         readServerExpiryEpochMs: Date.now,
+        readServerCreationEpochMs: Date.now,
         webSocketQueueBox: queueBox,
         qboxEngine: new InboxOutboxEngine(),
         clientData: { clientId: 'self', sessionId: 'self', isOnline: true },

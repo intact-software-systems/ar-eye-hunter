@@ -146,6 +146,7 @@ async function createHeldOfferRuntime(pair: HeldOfferPair): Promise<HeldOfferRun
             nowEpochMs: () => Date.now(),
             timers: createDefaultTimers(),
             readServerExpiryEpochMs: () => Date.now(),
+            readServerCreationEpochMs: () => Date.now(),
             writeRetainedSignalsDueNow: (messages) => queueBoxClient.writeRetainedInboxMessagesDueNow(messages),
             peerAdmission: createBrowserRtcPeerAdmission(groupPeerLedger)
         }
