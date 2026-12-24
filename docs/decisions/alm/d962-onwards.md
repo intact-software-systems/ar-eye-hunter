@@ -9347,7 +9347,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/shared-web/browser/rooms/events/rallar-room-event.ts`,
   `packages/shared-react/disconnection/guest-seat-ended-notice.tsx`,
   `apps/dropworks/src/multiplayer/workshop-connection.ts`, `apps/dropworks/src/multiplayer/enter-workshop.ts`,
-  `apps/grumpy-town/src/online/open-guest-match.ts`, `apps/relic-hunters-v1/src/game/relic-hunters-runtime.ts`,
+  `apps/grumpy-town/src/online/open-guest-match.ts`,
+  `apps/relic-hunters-v1/src/game/runtime/to-signed-out-relic-connection.ts`,
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-runtime-state.ts`;
   `packages/tests/shared-web/session/browser-room-guest-expiry.test.ts`,
   `packages/tests/shared-web/session/browser-room-guest-leave.test.ts`,
