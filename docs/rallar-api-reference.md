@@ -3612,9 +3612,11 @@ lane. A `waitForLane`, `waitForOpen` or `waitForRoomLane` ends early when the
 app disconnects the peer, or when the connection ends and no room wants the
 peer any more or its connection attempts are used up. `waitForRoom` with
 `minReadyPeers` goes on for the room's other and later peers, and ends early
-only when this page leaves the room (a page that returns after a dropped
-connection has not left it), the room's transport is halted, Rallar disconnects
-or the caller aborts. Without `connect`, `waitForLane` and `waitForOpen` watch
+only when this page leaves the room, the room's transport is halted, Rallar
+disconnects or the caller aborts. A page has also left a room that is archived or
+deleted, or that the player was removed from. A page that returns after a dropped
+connection has not left its room, however long that takes: the wait then ends with
+the server's answer, or with its own time. Without `connect`, `waitForLane` and `waitForOpen` watch
 the one connection they found and report `closed` when it goes.
 
 `rtc.diagnostics(options?)` resolves `RallarRtcDiagnostics`.

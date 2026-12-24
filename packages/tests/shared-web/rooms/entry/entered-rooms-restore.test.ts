@@ -12,6 +12,7 @@ import {
 import {
     createRoomSnapshot,
     getRoomWorkflowMocks,
+    notifyCacheListeners,
     publishRoomSnapshots,
     resetRoomWorkflowTestRuntime,
     seedRoomSnapshots,
@@ -21,6 +22,7 @@ import {
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
+import { removeMissingRoomSnapshot } from '@shared-web/browser/state-read/reconciliation.ts';
 import { newALRoute, newALUntargetedMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
@@ -32,6 +34,7 @@ import { defaultRepositoryManager } from '@shared/cache/defaultRepositoryManager
 import { toResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import {
     configureGroupStateSnapshotRepository,
+    findGroupStateSnapshotByRef,
     groupStateSnapshotRepositoryToken
 } from '@shared/repository/group-state-snapshots-repository.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -945,6 +948,46 @@ describe('the rooms a page returns to when its socket is replaced', { timeout: 2
         await settle();
         expect(told.at(-1)).toBe('b');
         expect(page.rooms.current()?.group.groupId).toBe('b');
+    });
+
+    describe('a room wait of a page whose snapshot of the room is gone during an outage', () => {
+        const WAIT_MS = 1_500;
+
+        async function waitThroughOutage(): Promise<Readonly<{ readiness: Promise<string | undefined>; waitedMs: () => number; }>> {
+            const page = await openPage(server);
+            await page.rooms.join('a', { scope });
+            const startedAtMs = performance.now();
+            const readiness = page.rtc.waitForRoom({ ...scope, groupId: 'a' }, { minReadyPeers: 1, connect: false, timeoutMs: WAIT_MS })
+                .then((status) => status.rtc.reason);
+            await settle();
+            server.dropSocket();
+            const observed = findGroupStateSnapshotByRef({ ...scope, groupId: 'a' });
+            if (!observed) {
+                throw new Error('The page holds no snapshot of its room.');
+            }
+            await removeMissingRoomSnapshot(observed.group, observed);
+            await notifyCacheListeners([observed]);
+            await settle();
+            return { readiness, waitedMs: () => performance.now() - startedAtMs };
+        }
+
+        it('lasts its own time when the page returns to the room', async () => {
+            const wait = await waitThroughOutage();
+            server.reopenSocket();
+
+            await expect(wait.readiness).resolves.toBe('Room RTC wait ended with timeout.');
+            expect(wait.waitedMs()).toBeGreaterThanOrEqual(WAIT_MS - 10);
+            expect(server.presentRooms()).toEqual(['a']);
+        });
+
+        it('ends once the server answers that the room is gone', async () => {
+            const wait = await waitThroughOutage();
+            server.fail('a', 404);
+            server.reopenSocket();
+
+            await expect(wait.readiness).resolves.toBe('Room has no RTC peer targets.');
+            expect(wait.waitedMs()).toBeLessThan(WAIT_MS);
+        });
     });
 
     describe('while its stored session cannot be read', () => {
