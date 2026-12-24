@@ -1562,6 +1562,18 @@ and it has no status list.
   shots at 2.4 and 6.2 to 6.7 s were dropped, the one at 9.9 s was sent; without
   it, 7.0 s dropped and 10.0 s sent (2026-12-23). The test tries a shot about
   every 3.5 s. The cause was not looked for.
+- Relic Hunters does not come back by itself after a longer server failure. With
+  the page offline for 2 s and then every API answer 503 for 20 s, it shows
+  "This tab was disconnected" with a button to reconnect: 3 of 3 runs with D1296,
+  2 of 2 without (2026-12-24). Dropworks came back 5.8 s after the failure ended,
+  Grumpy Town 18.3 s and AR Eye Hunter 5.1 s, one run each. Which lengths of
+  failure each game survives, and why they differ, is not measured. A hosted
+  restart lasts 9 to 13 s, so 10 s has to work in all four.
+- A guest cannot play Relic Hunters. A guest with a booked seat enters the lobby,
+  where "Join as…" and "Leave room" fail with 401: the Relic server looks access
+  tokens up among account sessions only (`relic-game-routes.ts`), and has done so
+  since guest booking came (#918). The maintainer decided on 2026-12-24 that
+  guests play (D1305), in a pull request of its own.
 - Relic Hunters reads its expedition's snapshot before it re-enters the same
   room, and decides nothing from it there (`changeFromCheckedRoom` in
   `change-relic-room.ts`). It is part of the about one second longer that D1200
