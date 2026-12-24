@@ -104,6 +104,10 @@ function toGroupEventPayload(
             ...(nextOwner ? { toPrincipalId: nextOwner.principalId } : {})
         };
     }
+    // An event court's organizer keeps its member row when it leaves its seat, so only the payload names whose grant went.
+    if (eventType === 'group-updated' && publicationGrantEffects.length === 1) {
+        return { principalId: publicationGrantEffects[0].value.principalId };
+    }
     if (eventType.startsWith('member-') && members.length === 1) {
         return { principalId: members[0].principalId };
     }
