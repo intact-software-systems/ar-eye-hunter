@@ -131,7 +131,8 @@ function openView() {
     });
     view.showAppointment(false);
     const status = () => board.page.status.textContent;
-    return { view, status, waiting: () => [...board.input.pending.keys()] };
+    const roomStatus = () => board.page.roomStatus.textContent;
+    return { view, status, roomStatus, waiting: () => [...board.input.pending.keys()] };
 }
 
 describe('the ink a workshop seat sees waiting', () => {
@@ -170,4 +171,19 @@ describe('the ink a workshop seat sees waiting', () => {
         view.showRound(toRound('drawing'), true);
         expect(status()).toBe('Shape not confirmed. Board full');
     });
+});
+
+it('says that the seat has ended in place of the wait for the host and of the shape being checked', () => {
+    const { view, status, roomStatus } = openView();
+    view.showRound({ ...toRound('drawing'), kept: [WAITING] }, true);
+    view.showWaitingForHost();
+    expect(roomStatus()).toBe('Waiting for the host to reconnect…');
+    expect(view.getHostWaitText()).toBe('Waiting for host');
+
+    view.showSeatEnded();
+
+    expect(roomStatus()).toBe('Your seat in this workshop has ended.');
+    expect(status()).toBe('Go back to solo, or open a new invitation to join again.');
+    expect(view.getHostWaitText()).toBe('Seat ended');
+    expect(view.isWaiting()).toBe(true);
 });

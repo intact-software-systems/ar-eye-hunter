@@ -99,7 +99,9 @@ export function RelicOverlays({ game, turn, preferences, playback }: RelicOverla
             )}
             {game.snapshot?.phase === 'finished' && (
                 <VictoryPanel snapshot={game.snapshot}>
-                    <RelicRematchControls game={game} />
+                    {game.session
+                        ? <RelicRematchControls game={game} />
+                        : <button type="button" className="primary" onClick={game.closeResults}>Close results</button>}
                 </VictoryPanel>
             )}
             {remaining !== null && remaining > 0 && remaining <= 10_000 && turn.planning &&

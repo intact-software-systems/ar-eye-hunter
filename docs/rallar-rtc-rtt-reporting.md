@@ -186,7 +186,10 @@ The topology service has two broad planning modes:
   graph from accepted RTT edges plus deterministic fallback edges, capped by the
   reporting degree. If the sparse candidate graph cannot remain connected under
   the configured limit, the service falls back to the no-RTT topology plan and
-  increments `weightedRoomGraphSparseFallbackCount`.
+  increments `weightedRoomGraphSparseFallbackCount`. If the tree built from the
+  sparse graph does not reach every member, it is built again from the complete
+  room graph. That can happen only when the reporting limit is above the degree
+  limit: often at a degree limit of 2, rarely above it.
 
 A mesh rebuild, and evolving an accepted layout in place (a membership change,
 or the kept tree an RTT refinement weighs against its rebuild), plan over the

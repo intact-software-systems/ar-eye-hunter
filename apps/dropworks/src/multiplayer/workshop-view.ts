@@ -80,6 +80,7 @@ export class WorkshopView implements WorkshopConnection.Events {
     private drawingProblem: ShownProblem | undefined = undefined;
     /** True until the round is shown again after a pause, a version mismatch or the first connection. */
     private waiting = true;
+    private seatEnded = false;
 
     constructor(dependencies: WorkshopView.Dependencies) {
         this.board = dependencies.board;
@@ -89,6 +90,11 @@ export class WorkshopView implements WorkshopConnection.Events {
 
     isWaiting(): boolean {
         return this.waiting;
+    }
+
+    /** What a player who cannot act now reads on the drop button. */
+    getHostWaitText(): string {
+        return this.seatEnded ? 'Seat ended' : 'Waiting for host';
     }
 
     canShowDrawingHint(): boolean {
@@ -205,6 +211,16 @@ export class WorkshopView implements WorkshopConnection.Events {
         }
         board.input.reset();
         board.page.roomStatus.textContent = 'Waiting for the host to reconnect…';
+        board.refresh(false);
+    }
+
+    /** Follows the wait the seat's end began, whose controls stay off. */
+    showSeatEnded(): void {
+        const { board } = this;
+        this.seatEnded = true;
+        this.clearProblem();
+        board.page.roomStatus.textContent = 'Your seat in this workshop has ended.';
+        board.page.status.textContent = 'Go back to solo, or open a new invitation to join again.';
         board.refresh(false);
     }
 
