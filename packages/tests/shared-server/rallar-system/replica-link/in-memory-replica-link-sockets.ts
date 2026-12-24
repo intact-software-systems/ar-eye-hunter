@@ -1,7 +1,9 @@
 import type {
+    ReplicaLinkListenInput,
     ReplicaLinkSocket,
     ReplicaLinkSocketEvents,
-    ReplicaLinkSocketPort
+    ReplicaLinkSocketPort,
+    ReplicaLinkTransportIdentity
 } from '@shared-server/rallar-system/replica-link/replica-link-socket-port.ts';
 
 /** A WebSocket close code no end sent: the transport lost the connection. */
@@ -25,7 +27,14 @@ export interface InMemoryReplicaLinkSockets {
     resume(address: string): void;
     /** The addresses dialed so far, as `from>to`. */
     readonly dials: string[];
+    /** Opens a connection to the listener at `address` as a peer that speaks for itself. */
     dialRaw(address: string): RawReplicaLinkEnd;
+    /** Listens at `address` as a peer that speaks for itself; the answer gains one end per accepted connection. */
+    listenRaw(address: string): RawReplicaLinkEnd[];
+    /** A dial to `address` neither opens nor fails from now on. */
+    blackhole(address: string): void;
+    /** What the process at `address` asked its listener for. */
+    listenInputOf(address: string): ReplicaLinkListenInput | undefined;
 }
 
 interface Delivery {
@@ -34,17 +43,30 @@ interface Delivery {
 }
 
 interface Listener {
-    readonly onSocket: (socket: ReplicaLinkSocket) => ReplicaLinkSocketEvents;
+    readonly onSocket: (socket: ReplicaLinkSocket, identity: ReplicaLinkTransportIdentity) => ReplicaLinkSocketEvents;
 }
+
+/** Addresses of this network; anything else is malformed, and a dial to it throws as a runtime's would. */
+const ADDRESS_PREFIX = 'link://';
 
 /** Connections between test processes in one thread; a frame arrives in a later turn, in the order it was sent. */
 export function createInMemoryReplicaLinkSockets(): InMemoryReplicaLinkSockets {
     const listeners = new Map<string, Listener>();
+    const listenInputs = new Map<string, ReplicaLinkListenInput>();
+    const blackholes = new Set<string>();
     const frozen = new Set<string>();
     const dials: string[] = [];
     let pending: Delivery[] = [];
 
-    const connect = (from: string, to: string, dialerEvents: () => ReplicaLinkSocketEvents, onOpen: () => void): ReplicaLinkSocket => {
+    const connect = (
+        from: string,
+        to: string,
+        dialerEvents: () => ReplicaLinkSocketEvents,
+        onOpen: (identity: ReplicaLinkTransportIdentity) => void
+    ): ReplicaLinkSocket => {
+        if (!to.startsWith(ADDRESS_PREFIX)) {
+            throw new SyntaxError(`Invalid address: ${to}`);
+        }
         let open = true;
         let acceptorEvents: ReplicaLinkSocketEvents | undefined;
         const end = (other: string, otherEvents: () => ReplicaLinkSocketEvents | undefined): ReplicaLinkSocket => ({
@@ -66,14 +88,20 @@ export function createInMemoryReplicaLinkSockets(): InMemoryReplicaLinkSockets {
         pending.push({
             to,
             run: () => {
+                if (blackholes.has(to)) {
+                    return;
+                }
                 const listener = listeners.get(to);
                 if (listener === undefined) {
                     open = false;
                     pending.push({ to: from, run: () => dialerEvents().onClose(ABNORMAL_CLOSE) });
                     return;
                 }
-                acceptorEvents = listener.onSocket(end(from, dialerEvents));
-                pending.push({ to: from, run: onOpen });
+                acceptorEvents = listener.onSocket(end(from, dialerEvents), {
+                    remoteAddress: from,
+                    certificateNames: []
+                });
+                pending.push({ to: from, run: () => onOpen({ remoteAddress: undefined, certificateNames: [to] }) });
             }
         });
         return dialerSocket;
@@ -95,6 +123,7 @@ export function createInMemoryReplicaLinkSockets(): InMemoryReplicaLinkSockets {
         portAt: (address) => ({
             listen: (input) => {
                 listeners.set(address, { onSocket: input.onSocket });
+                listenInputs.set(address, input);
                 return Promise.resolve({
                     stop: () => {
                         listeners.delete(address);
@@ -116,18 +145,52 @@ export function createInMemoryReplicaLinkSockets(): InMemoryReplicaLinkSockets {
         },
         dials,
         dialRaw: (address) => {
-            const texts: string[] = [];
-            let closeCode: number | undefined;
-            const events: ReplicaLinkSocketEvents = {
-                onText: (text) => {
-                    texts.push(text);
-                },
-                onClose: (code) => {
-                    closeCode = code;
+            const raw = createRawEnd();
+            raw.attach(connect(`${ADDRESS_PREFIX}raw`, address, () => raw.events, () => {}));
+            return raw.end;
+        },
+        listenRaw: (address) => {
+            const accepted: RawReplicaLinkEnd[] = [];
+            listeners.set(address, {
+                onSocket: (socket) => {
+                    const raw = createRawEnd();
+                    raw.attach(socket);
+                    accepted.push(raw.end);
+                    return raw.events;
                 }
-            };
-            const socket = connect('raw', address, () => events, () => {});
-            return { socket, texts, closeCode: () => closeCode };
+            });
+            return accepted;
+        },
+        blackhole: (address) => {
+            blackholes.add(address);
+        },
+        listenInputOf: (address) => listenInputs.get(address)
+    };
+}
+
+function createRawEnd(): { end: RawReplicaLinkEnd; events: ReplicaLinkSocketEvents; attach(socket: ReplicaLinkSocket): void; } {
+    const texts: string[] = [];
+    let closeCode: number | undefined;
+    let attached: ReplicaLinkSocket | undefined;
+    return {
+        end: {
+            socket: {
+                send: (text) => attached?.send(text),
+                close: (code, reason) => attached?.close(code, reason)
+            },
+            texts,
+            closeCode: () => closeCode
+        },
+        events: {
+            onText: (text) => {
+                texts.push(text);
+            },
+            onClose: (code) => {
+                closeCode = code;
+            }
+        },
+        attach: (socket) => {
+            attached = socket;
         }
     };
 }

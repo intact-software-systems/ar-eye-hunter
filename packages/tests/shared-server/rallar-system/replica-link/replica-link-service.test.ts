@@ -1,117 +1,24 @@
 import { describe, expect, it } from 'vitest';
 
 import { encodeReplicaLinkFrame, REPLICA_LINK_CLOSE } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
-import { ReplicaLinkService } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
-import type { ReplicaLinkState } from '@shared-server/rallar-system/replica-link/replica-link-state.ts';
-import { createManualTimers, type ManualTimers } from '../../../shared/resilience/manual-timers.ts';
-import { createInMemoryReplicaLinkSockets, type InMemoryReplicaLinkSockets } from './in-memory-replica-link-sockets.ts';
-
-const A = '00000000-0000-4000-8000-00000000000a';
-const B = '00000000-0000-4000-8000-00000000000b';
-const C = '00000000-0000-4000-8000-00000000000c';
-const TIMING = {
-    heartbeatIntervalMs: 250,
-    heartbeatTimeoutMs: 1_000,
-    reconnectBackoff: { baseMs: 100, maxMs: 2_000 }
-} as const;
-const STEP_MS = 50;
-
-interface TestProcess {
-    readonly streamId: string;
-    readonly service: ReplicaLinkService;
-    readonly timers: ManualTimers;
-    readonly changes: ReplicaLinkState[];
-    /** The stream ids this process's verifier refuses. */
-    readonly refused: Set<string>;
-}
-
-interface TestCluster {
-    readonly sockets: InMemoryReplicaLinkSockets;
-    readonly processes: TestProcess[];
-    readonly frozen: Set<TestProcess>;
-}
-
-const addressOf = (streamId: string): string => `link://${streamId}`;
-
-function createCluster(): TestCluster {
-    return { sockets: createInMemoryReplicaLinkSockets(), processes: [], frozen: new Set() };
-}
-
-function addProcess(cluster: TestCluster, streamId: string): TestProcess {
-    const timers = createManualTimers(cluster.processes[0]?.timers.nowMs() ?? 0);
-    const changes: ReplicaLinkState[] = [];
-    const refused = new Set<string>();
-    const service = new ReplicaLinkService(
-        { streamId, listen: { hostname: addressOf(streamId), port: 0 }, tls: undefined, timing: TIMING },
-        {
-            sockets: cluster.sockets.portAt(addressOf(streamId)),
-            timers,
-            random: () => 1,
-            verifyPeer: (peerStreamId) => Promise.resolve(!refused.has(peerStreamId)),
-            onLinkStateChanged: (state) => {
-                changes.push(state);
-            }
-        }
-    );
-    const process = { streamId, service, timers, changes, refused };
-    cluster.processes.push(process);
-    return process;
-}
-
-/** Starts every process and tells each about all the others, in the order given. */
-async function startAll(cluster: TestCluster): Promise<void> {
-    for (const process of cluster.processes) {
-        await process.service.start();
-        process.service.setPeers(peersOf(cluster, process));
-    }
-    await cluster.sockets.settle();
-}
-
-function peersOf(cluster: TestCluster, process: TestProcess): ReplicaLinkService.Peer[] {
-    return cluster.processes
-        .filter((other) => other !== process)
-        .map((other) => ({ streamId: other.streamId, address: addressOf(other.streamId) }));
-}
-
-/** Moves every process that is not frozen `byMs` ahead in small steps, delivering what each step sends. */
-async function advance(cluster: TestCluster, byMs: number): Promise<void> {
-    for (let elapsedMs = 0; elapsedMs < byMs; elapsedMs += STEP_MS) {
-        for (const process of cluster.processes) {
-            if (!cluster.frozen.has(process)) {
-                await process.timers.advance(STEP_MS);
-            }
-        }
-        await cluster.sockets.settle();
-    }
-}
-
-function freeze(cluster: TestCluster, process: TestProcess): void {
-    cluster.frozen.add(process);
-    cluster.sockets.freeze(addressOf(process.streamId));
-}
-
-async function resume(cluster: TestCluster, process: TestProcess): Promise<void> {
-    cluster.frozen.delete(process);
-    cluster.sockets.resume(addressOf(process.streamId));
-    await process.timers.advanceTo(cluster.processes.find((other) => other !== process)!.timers.nowMs());
-    await cluster.sockets.settle();
-}
-
-function linkTo(process: TestProcess, peerStreamId: string): Pick<ReplicaLinkState, 'status'> & { reason?: string; } {
-    const state = process.service.getLinkStates().find((link) => link.peerStreamId === peerStreamId);
-    if (state === undefined) {
-        throw new Error(`${process.streamId} has no link to ${peerStreamId}`);
-    }
-    return state.status === 'up' ? { status: 'up' } : { status: 'down', reason: state.reason };
-}
-
-async function startPair(): Promise<{ cluster: TestCluster; a: TestProcess; b: TestProcess; }> {
-    const cluster = createCluster();
-    const a = addProcess(cluster, A);
-    const b = addProcess(cluster, B);
-    await startAll(cluster);
-    return { cluster, a, b };
-}
+import {
+    A,
+    addProcess,
+    addressOf,
+    advance,
+    B,
+    C,
+    createCluster,
+    freeze,
+    linkTo,
+    peersOf,
+    resume,
+    startAll,
+    startPair,
+    STEP_MS,
+    TIMING,
+    type TestProcess
+} from './replica-link-test-cluster.ts';
 
 describe('one link per pair of API processes', () => {
     it('is opened once, by the end both ends name, whichever end learns of the other first', async () => {
@@ -288,24 +195,6 @@ describe('a replica link whose peer goes silent', () => {
 });
 
 describe('a replica link that lost its connection', () => {
-    it('dials again after the base wait, then doubles the wait up to its bound', async () => {
-        const cluster = createCluster();
-        const a = addProcess(cluster, A);
-        await a.service.start();
-        a.service.setPeers([{ streamId: B, address: addressOf(B) }]);
-        const dialTimes: number[] = [];
-        for (let elapsedMs = 0; elapsedMs <= 9_000; elapsedMs += STEP_MS) {
-            await cluster.sockets.settle();
-            while (dialTimes.length < cluster.sockets.dials.length) {
-                dialTimes.push(elapsedMs);
-            }
-            await a.timers.advance(STEP_MS);
-        }
-
-        expect(linkTo(a, B)).toEqual({ status: 'down', reason: 'connect-failed' });
-        expect(dialTimes).toEqual([0, 100, 300, 700, 1_500, 3_100, 5_100, 7_100]);
-    });
-
     it('reports the peer\'s clean stop, and is up again once the peer listens', async () => {
         const { cluster, a, b } = await startPair();
 
@@ -320,14 +209,14 @@ describe('a replica link that lost its connection', () => {
         expect(linkTo(a, B)).toEqual({ status: 'up' });
     });
 
-    it('starts the wait over after a link that came up', async () => {
+    it('starts the wait over after a link that stayed up for the stable time', async () => {
         const { cluster, a, b } = await startPair();
         await b.service.stop();
         await advance(cluster, 3_000);
         const restarted = addProcess(cluster, B);
         await restarted.service.start();
         restarted.service.setPeers([{ streamId: A, address: addressOf(A) }]);
-        await advance(cluster, TIMING.reconnectBackoff.maxMs);
+        await advance(cluster, TIMING.reconnectBackoff.maxMs + TIMING.stableAfterMs);
         expect(linkTo(a, B)).toEqual({ status: 'up' });
 
         const dialsBefore = cluster.sockets.dials.length;

@@ -1,0 +1,205 @@
+import { describe, expect, it } from 'vitest';
+
+import { REPLICA_LINK_CLOSE } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
+import {
+    A,
+    addProcess,
+    addressOf,
+    advance,
+    B,
+    C,
+    createCluster,
+    hello,
+    linkTo,
+    recordDialTimes,
+    startAlone,
+    startAloneIn,
+    startPair,
+    TIMING
+} from './replica-link-test-cluster.ts';
+
+describe('the wait before a replica link dials again', () => {
+    it.each([
+        [1, [0, 100, 300, 700, 1_500, 3_100, 5_100, 7_100]],
+        [0.5, [0, 100, 250, 550, 1_150, 2_350, 3_850, 5_350, 6_850, 8_350]],
+        [0, [0, 50, 150, 350, 750, 1_550, 2_550, 3_550, 4_550, 5_550, 6_550, 7_550, 8_550]]
+    ])('is between half the backoff and all of it: with a random draw of %d', async (random, expected) => {
+        const cluster = createCluster();
+        const a = addProcess(cluster, A);
+        a.random = random;
+        await a.service.start();
+        a.service.setPeers([{ streamId: B, address: addressOf(B) }]);
+
+        expect(await recordDialTimes(cluster, a, 9_000)).toEqual(expected);
+    });
+
+    it('keeps growing while each link comes up and is lost at once', async () => {
+        const cluster = createCluster();
+        const accepted = cluster.sockets.listenRaw(addressOf(B));
+        const a = addProcess(cluster, A);
+        await a.service.start();
+        a.service.setPeers([{ streamId: B, address: addressOf(B) }]);
+        let answered = 0;
+
+        const dialTimes = await recordDialTimes(cluster, a, 9_000, async () => {
+            for (; answered < accepted.length; answered += 1) {
+                accepted[answered]!.socket.send(hello(B, A));
+                await cluster.sockets.settle();
+                accepted[answered]!.socket.close(1000, '');
+                await cluster.sockets.settle();
+            }
+        });
+
+        expect(a.changes.filter((change) => change.status === 'up')).toHaveLength(dialTimes.length);
+        expect(dialTimes).toEqual([0, 100, 300, 700, 1_500, 3_100, 5_100, 7_100]);
+    });
+
+    it('starts over once a link has stayed up for the stable time', async () => {
+        const cluster = createCluster();
+        const accepted = cluster.sockets.listenRaw(addressOf(B));
+        const { process: a } = await startAloneIn(cluster, A, B);
+        accepted[0]!.socket.send(hello(B, A));
+        await cluster.sockets.settle();
+        accepted[0]!.socket.close(1000, '');
+        await advance(cluster, TIMING.reconnectBackoff.baseMs);
+        accepted[1]!.socket.send(hello(B, A));
+        for (let upMs = 0; upMs < TIMING.stableAfterMs; upMs += TIMING.heartbeatIntervalMs) {
+            await advance(cluster, TIMING.heartbeatIntervalMs);
+            for (const text of accepted[1]!.texts.splice(0)) {
+                accepted[1]!.socket.send(text.replace('"ping"', '"pong"'));
+            }
+        }
+        expect(linkTo(a, B)).toEqual({ status: 'up' });
+
+        accepted[1]!.socket.close(1000, '');
+        const dialsBefore = cluster.sockets.dials.length;
+        await advance(cluster, TIMING.reconnectBackoff.baseMs);
+
+        expect(cluster.sockets.dials).toHaveLength(dialsBefore + 1);
+    });
+});
+
+describe('a replica link service that stops', () => {
+    it('leaves no timer behind and dials no more while it waits to dial again', async () => {
+        const { cluster, process: a } = await startAlone(A, B);
+        expect(linkTo(a, B)).toEqual({ status: 'down', reason: 'connect-failed' });
+
+        await a.service.stop();
+        expect(a.timers.pendingCount()).toBe(0);
+        await advance(cluster, TIMING.reconnectBackoff.maxMs * 2);
+
+        expect(cluster.sockets.dials).toHaveLength(1);
+    });
+
+    it('starts no link for peers it is told about afterwards', async () => {
+        const { cluster, process: a } = await startAlone(A, B);
+        await a.service.stop();
+
+        a.service.setPeers([{ streamId: B, address: addressOf(B) }, { streamId: C, address: addressOf(C) }]);
+        await cluster.sockets.settle();
+
+        expect(a.service.getLinkStates().map((link) => link.peerStreamId)).toEqual([B]);
+        expect(cluster.sockets.dials).toHaveLength(1);
+        expect(a.timers.pendingCount()).toBe(0);
+    });
+});
+
+describe('the peers a replica link service is told about', () => {
+    it('never include itself', async () => {
+        const cluster = createCluster();
+        const a = addProcess(cluster, A);
+        await a.service.start();
+
+        a.service.setPeers([{ streamId: A, address: addressOf(A) }]);
+        await cluster.sockets.settle();
+
+        expect(a.service.getLinkStates()).toEqual([]);
+        expect(cluster.sockets.dials).toEqual([]);
+    });
+
+    it('keep a link down as a failed connect when the address cannot be dialed, and go on trying', async () => {
+        const cluster = createCluster();
+        const a = addProcess(cluster, A);
+        await a.service.start();
+
+        expect(() => a.service.setPeers([{ streamId: B, address: 'not an address' }])).not.toThrow();
+        expect(linkTo(a, B)).toEqual({ status: 'down', reason: 'connect-failed' });
+        await advance(cluster, TIMING.reconnectBackoff.maxMs * 2);
+        expect(linkTo(a, B)).toEqual({ status: 'down', reason: 'connect-failed' });
+
+        await a.service.stop();
+        expect(a.timers.pendingCount()).toBe(0);
+    });
+
+    it('dial the new address when a known peer is named with another one', async () => {
+        const { cluster, process: a } = await startAlone(A, B);
+
+        a.service.setPeers([{ streamId: B, address: addressOf(C) }]);
+        await cluster.sockets.settle();
+
+        expect(cluster.sockets.dials).toEqual([`${addressOf(A)}>${addressOf(B)}`, `${addressOf(A)}>${addressOf(C)}`]);
+        expect(a.service.getLinkStates()).toHaveLength(1);
+    });
+});
+
+describe('what a replica link reports of itself', () => {
+    it('dates each state on the clock of its timers', async () => {
+        const cluster = createCluster();
+        const { process: a } = await startAloneIn(cluster, A, B);
+        const b = addProcess(cluster, B);
+        await b.service.start();
+        b.service.setPeers([{ streamId: A, address: addressOf(A) }]);
+        await advance(cluster, TIMING.reconnectBackoff.baseMs);
+        expect(a.service.getLinkStates()[0]).toMatchObject({ status: 'up', sinceMs: 100 });
+
+        await advance(cluster, 150);
+        await b.service.stop();
+        await cluster.sockets.settle();
+
+        expect(a.service.getLinkStates()[0]).toMatchObject({ status: 'down', reason: 'closed-by-peer', sinceMs: 250 });
+    });
+
+    it('measures the round trip of a heartbeat that took time', async () => {
+        const cluster = createCluster();
+        const accepted = cluster.sockets.listenRaw(addressOf(B));
+        const { process: a } = await startAloneIn(cluster, A, B);
+        accepted[0]!.socket.send(hello(B, A));
+        await advance(cluster, TIMING.heartbeatIntervalMs);
+        const ping = accepted[0]!.texts.find((text) => text.includes('"ping"'));
+
+        await a.timers.advance(50);
+        accepted[0]!.socket.send(ping!.replace('"ping"', '"pong"'));
+        await cluster.sockets.settle();
+
+        expect(a.service.getLinkStates()[0]).toMatchObject({ status: 'up', roundTripMs: 50 });
+    });
+
+    it('closes a link it stops with the stopped code', async () => {
+        const cluster = createCluster();
+        const accepted = cluster.sockets.listenRaw(addressOf(B));
+        const { process: a } = await startAloneIn(cluster, A, B);
+        accepted[0]!.socket.send(hello(B, A));
+        await cluster.sockets.settle();
+
+        await a.service.stop();
+        await cluster.sockets.settle();
+
+        expect(accepted[0]!.closeCode()).toBe(REPLICA_LINK_CLOSE.stopped);
+    });
+});
+
+describe('the reasons a replica link gives its peer for closing', () => {
+    it('reads the peer\'s refusal as refused, and any other close as closed', async () => {
+        const cluster = createCluster();
+        const accepted = cluster.sockets.listenRaw(addressOf(B));
+        const { process: a } = await startAloneIn(cluster, A, B);
+        accepted[0]!.socket.close(REPLICA_LINK_CLOSE.refused, '');
+        await cluster.sockets.settle();
+        expect(linkTo(a, B)).toEqual({ status: 'down', reason: 'refused-by-peer' });
+
+        const { a: first, b, cluster: pair } = await startPair();
+        await b.service.stop();
+        await pair.sockets.settle();
+        expect(linkTo(first, B)).toEqual({ status: 'down', reason: 'closed-by-peer' });
+    });
+});
