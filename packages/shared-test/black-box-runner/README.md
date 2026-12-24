@@ -76,7 +76,7 @@ processes and release the run database.
 - `npm run test:api-v1:black-box:postgres:session-ownership` runs
   [single session ownership](./cluster-proofs/session-ownership/session-ownership-cluster-scenario.mts), which states
   what the live-delivery plan's route view must provide (`plans/active/live-delivery.md`, slice 1) while a sender
-  relays batches of RTC signals to a session. Its `lost-notices` scenario also states that a session's older
+  relays batches of RTC signals to a session; both are live in one room, which each signal names (D1256). Its `lost-notices` scenario also states that a session's older
   socket, open on a process nobody told, takes no client-state frame once the session has its newer connection
   (D1154), and that what a sender connected to that process sends until the close arrives at most once, on the old
   socket (D1254). One run takes about nine minutes: the three process faults (`pause-past-expiry`, `restart`,

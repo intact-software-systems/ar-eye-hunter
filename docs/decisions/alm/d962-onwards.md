@@ -5370,10 +5370,66 @@ The question and its options, word for word as put to the maintainer:
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1229.
 
+### D1256
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: amends D1254 (the relay makes one room read for each signal before it asks the session route;
+  D1254's rule for the route, which reads nothing, stands); D1235 (its stated window for a room message on its way
+  holds for a signal as well); D1252 (no public result name is added).
+- Question: what does the RTC signaling relay check of the room a signal belongs to, and where?
+- Options: A, the delivering process checks the room list it holds in memory; A2, each socket keeps the sessions it
+  shares a room with, refreshed on a timer; B, the signal names its room, and the sender's process checks it with one
+  room read when the signal is sent; C, no change to the relay. The question and its options as put to the maintainer
+  are kept in the session's record and are not repeated here.
+- Decision: the maintainer: "yes, build the room check on every signal, continue". That is option B: a room named on
+  every signal and checked with one read when it is sent.
+- Reason, as the question or the chosen option gives it: one room read for each signal, at a connection's set-up, and
+  no read while no signal is sent.
+- The rule, as worded by the session and not said by the maintainer:
+  - A signal names its room: the `groupRef` of its unicast target. A signal that names no room is refused at ingress
+    as malformed, and its sender is sent nothing. A signal that names a room outside the application and workspace
+    its connection authenticated in is refused by the scope rule every message passes.
+  - The relay delivers a signal only between current members of the room it names. The rule is per room: two
+    sessions that are current members of another room signal by naming that room.
+  - A current member is a session live in the room's presence for a member whose status is active and whose guest
+    access has not ended, in a room that is neither archived, deleted nor expired: the audience a room message
+    reaches. A member that left, was removed or was banned is none; neither is a session outside the room's presence
+    or one whose presence has expired.
+  - The sender's process reads the room's current snapshot once for each hand-over of a signal, before it asks the
+    session route. A read that fails delivers nothing. The read is `readCurrentSnapshot`: one statement that probes
+    the room's version, and a second that reads the room again when its row changed since the cached copy, as after a
+    presence heartbeat.
+  - A signal sets a connection up and is no application data: a spectator's signal passes, and so does a signal in a
+    room that is forming, planned, connecting or reconnecting. The rules a room's application data passes (the
+    pre-activation policy, a halted transport, a spectator's role) are not asked.
+  - A process that receives a signal through a cluster notice writes it by its own session route and reads no room:
+    the room was read where the signal was sent. D1235's window for a message on its way holds for it.
+  - A signal the relay does not deliver is neither written nor published. Its sender is told nothing, as for a signal
+    the session route refuses, and the relay's timing row reads `undelivered`. No counter and no result name is added.
+  - A browser names the first room that allows dialing the peer, and sends no signal for a peer no room of its own
+    allows dialing.
+  - A guest's frames are held to the guest's room by the guest frame policy as well
+    (`apps/api-v1/src/runtime/room-guest-frame-policy.ts`), which also holds the frames written to a guest. Both
+    rules hold for a guest's signal.
+- Stated by the session, not said by the maintainer:
+  - The member rule is `toAuthorizedRoomAudience`, the audience of a room message. The room authorizer itself is not
+    called: it decides for application data.
+  - The check is in the relay and not in the topic's `authorize` hook: the router runs room authorization at ingress
+    and again when it routes, and the ruling is one read for each signal.
+- Code and tests: `packages/shared-server/rallar-system/communication/is-rtc-signal-between-room-members.ts`,
+  `install-rtc-signaling-ws-topic.ts` and `decode-rtc-signaling-route.ts` beside it;
+  `packages/shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts`;
+  `packages/shared/services/group-dial/web-rtc-group-peer-ledger.ts`;
+  `packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-membership.test.ts`,
+  `decode-rtc-signaling-route.test.ts`; `packages/tests/shared/webrtc/ws-rtc-signaling-transport.test.ts`;
+  `packages/tests/shared/webrtc-group-manager.test.ts`.
+- Source: the live delivery orchestrating session, 2026-12-24; `plans/active/live-delivery.md`, slice 1.
+
 ### D1254
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; amended by D1256
 - Other entries: amends D1132 (its second answer: the accepted hold of about two minutes becomes no hold; its first
   answer, that fencing relies on the existing lease, stands and is what the drop below reads) and D1122 (for these
   messages a process no longer fails closed on every uncertainty, and the new connection is served before the old
