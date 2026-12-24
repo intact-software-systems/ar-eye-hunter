@@ -9326,20 +9326,24 @@ option texts were the drafted options with their costs. The shortened wording sh
   - A connect refused with 403 asks the room once, since it leaves no socket to follow.
   - At the session's own expiry the same asking finds how long the seat may finish its round. Until the server
     answers, the guest stays connected: a failed read disconnected the guest before, and nothing asked again.
-    Only a durable read made since the expiry grants the window; an answer from before grants none, so a round
-    that starts after an earlier close is played to its end.
+    Only a durable read begun after the expiry grants the window; the answer to an earlier one grants none, so a
+    round that starts after an earlier close is played to its end.
   - The guest of an event court keeps the session when the court seat ends and only the court's connection stops:
-    the way back to the lobby starts from that session. That holds while the session's own time lasts; after it
-    the session ends as `expired`, whether the close or the clock comes first.
+    the way back to the lobby starts from that session. A session kept this way does not end at its own expiry:
+    the server clock that tells the expiry goes with the connection. A court seat that ends once the session's
+    own time is over ends the session as `expired`, whether the close or the clock comes first.
   - A guest's own `rooms.leave` of the room signs the guest out as `logout`, so no game tells a guest who left
     that the seat has ended. The guest of an event court is not signed out by it.
-  - Each game says that the seat has ended and never that the guest was removed: Dropworks on its board, Relic
-    Hunters and AR Eye Hunter in a dialog they share, Grumpy Town on its end screen as before. Grumpy Town's own
-    room reads, after code 1008 and after a connect that failed, go.
+  - No game says that the guest was removed. Dropworks says on its board, and Relic Hunters and AR Eye Hunter in a
+    dialog they share, that the seat has ended. Grumpy Town's end screen keeps its words: "Guest access has
+    ended. Ask the owner for a fresh invitation." Its own room reads, after code 1008 and after a connect that
+    failed, go, and so does its own ending of access when the recovery of a lost clock is refused: the server
+    closes the socket of an ended seat, and the browser SDK then says so.
   - Relic Hunters and AR Eye Hunter keep the results of a finished round on the screen beside the dialog until
     the guest closes them or a player signs in. An unfinished round goes, and so does everything a registered
     player's sign-out cleared.
-  - Dropworks forgets a seat that has ended, so a fresh invitation to the same workshop takes a new one.
+  - Dropworks forgets a seat that has ended, so a fresh invitation to the same workshop takes a new one, in the
+    same entry when the workshop refuses the stored seat. A connection that fails changes neither.
 - Reason, as the task states it: only claim a removal when the server says so, otherwise a neutral text.
 - Code and tests: `packages/shared-web/browser/session/guest-seat-observer.ts`,
   `packages/shared-web/browser/session/session-auth-lifecycle.ts`,

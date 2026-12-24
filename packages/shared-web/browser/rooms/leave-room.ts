@@ -57,8 +57,8 @@ export interface LeaveRoomForGoodInput extends LeaveRoomInput {
 }
 
 /**
- * How a leave of `room`, or of none, ended: departed, with the snapshot its membership leave answered; or departed after an abort ended the
- * relay's drain, with the abort's reason.
+ * How a leave of `room`, or of none, ended: departed, with the snapshot its membership leave answered; or departed
+ * after an abort ended the relay's drain, with the abort's reason.
  */
 export type RoomLeaveEnd =
     | Readonly<{ kind: 'departed'; room: GroupRef | undefined; snapshot: GroupSnapshot | undefined; }>

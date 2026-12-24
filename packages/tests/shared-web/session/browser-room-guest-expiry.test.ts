@@ -350,9 +350,29 @@ describe('a guest is told that the seat has ended', () => {
     });
 
     it('when the socket closed while the page was still connecting, so that it heard no close', async () => {
+        const connect = mocks.initialiseMiddleware.getMockImplementation();
+        mocks.initialiseMiddleware.mockImplementationOnce(async (...input) => {
+            const connection = await connect?.(...input);
+            closeSocket(1008);
+            return connection;
+        });
         const { read, heard } = await seatedGuest();
         read.mockRejectedValue(createAuthSessionApiHttpError(403, SEAT_DENIED));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(heard).toEqual([]);
+
         refuseTicket(403);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(heard).toEqual(['expired']);
+    });
+
+    it('when the server refuses the seat its room presence and then closes the socket', async () => {
+        const { facade, room, read, heard } = await seatedGuest();
+        read.mockRejectedValue(createAuthSessionApiHttpError(403, SEAT_DENIED));
+        mocks.joinStateGroup.mockRejectedValueOnce(createAuthSessionApiHttpError(403, SEAT_DENIED));
+        await expect(facade.rooms.join(room, { presenceOnly: true })).rejects.toThrow(SEAT_DENIED);
+
+        closeSocket(1008, 'Guest membership ended');
         await vi.advanceTimersByTimeAsync(0);
         expect(heard).toEqual(['expired']);
     });
@@ -481,7 +501,7 @@ describe('the guest of an event court whose court seat ends', () => {
     const eventLobby = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'lounge' };
 
     it('stays signed in while the session\'s own time lasts, and the court connection stops', async () => {
-        const { facade, read, heard } = await seatedGuest({ eventLobby });
+        const { facade, read, heard } = await seatedGuest({ eventLobby, expiresAtEpochMs: 700_000 });
         read.mockRejectedValue(createAuthSessionApiHttpError(403, SEAT_DENIED));
         closeSocket(1008);
         await vi.advanceTimersByTimeAsync(600_000);
@@ -490,7 +510,16 @@ describe('the guest of an event court whose court seat ends', () => {
         expect(facade.isConnected()).toBe(false);
     });
 
-    it.each(['the policy close', 'the timer'])('is told so at the session\'s own expiry, when %s comes first', async (first) => {
+    it('keeps the session past its own expiry when the seat ended earlier: without a connection no clock ends it', async () => {
+        const { facade, read, heard } = await seatedGuest({ eventLobby, expiresAtEpochMs: 5_000 });
+        read.mockRejectedValue(createAuthSessionApiHttpError(403, SEAT_DENIED));
+        closeSocket(1008);
+        await vi.advanceTimersByTimeAsync(600_000);
+        expect(heard).toEqual([]);
+        expect(facade.auth.isLoggedIn()).toBe(true);
+    });
+
+    it.each(['the policy close', 'the timer'])('is told so when it ends at the session\'s own expiry and %s says so first', async (first) => {
         const { facade, read, heard } = await seatedGuest({ eventLobby, expiresAtEpochMs: 5_000 });
         read.mockRejectedValue(createAuthSessionApiHttpError(403, SEAT_DENIED));
         if (first === 'the policy close') {
@@ -513,6 +542,27 @@ it('never asks a room about a registered player whose socket closes', async () =
     expect(askedAt).toEqual([]);
     expect(heard).toEqual([]);
     expect(facade.isConnected()).toBe(true);
+});
+
+it('plays the round that began while a read from before the seat\'s own expiry was still under way', async () => {
+    const seated = await guestRound(1_000);
+    const { facade, read, active, closed, stored, guest } = seated;
+    const early = Promise.withResolvers<Awaited<ReturnType<typeof read>>>();
+    read.mockImplementationOnce(() => early.promise);
+    await facade.connect();
+    closeSocket(1008);
+    await vi.advanceTimersByTimeAsync(0);
+    deliverToSocket((callbacks) => callbacks.onOpen?.(new Event('open')));
+    await vi.advanceTimersByTimeAsync(500);
+    const round = { ...active, causalRevision: { groupRevision: 2, presenceRevision: 1 } };
+    extendRound(seated, 9_000);
+    read.mockResolvedValue({ snapshot: round, source: 'durable', groupRevision: 2, presenceRevision: 1 });
+    early.resolve({ snapshot: closed(1), source: 'durable', groupRevision: 1, presenceRevision: 1 });
+    await vi.advanceTimersByTimeAsync(7_499);
+    expect(stored()).toEqual(guest);
+    expect(facade.isConnected()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(stored()).toBeUndefined();
 });
 
 it('asks the room again at the seat\'s own expiry, so a round that began after a policy close is played to its end', async () => {

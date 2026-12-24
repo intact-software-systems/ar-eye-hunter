@@ -128,7 +128,8 @@ claim after transport loss or reload. `returnToLobby()` reselects the event
 lobby without surrendering its membership. A temporary player uses distinct
 room credentials for those two connections under the same player identity. When the seat in a court
 ends while the court session's own time still lasts, its connection stops and the session stays, so
-`returnToLobby()` still works; once that time is over the session ends as `expired` (D1296).
+`returnToLobby()` still works, also after that time: without a connection the page has no server clock that could end
+the session. A court seat that ends once the time is over ends the session as `expired` (D1296).
 Start a guest visit with `auth.activateGuest({room, access, username})` using
 the admission Rallar returned for that room. After a page reload, restore the same player
 by passing their previously saved room admission to `activateGuest` again; for a court, pass the event's

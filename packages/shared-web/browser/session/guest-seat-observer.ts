@@ -157,6 +157,7 @@ export class GuestSeatObserver {
     /** Only the server's own answer ends the seat; a read that fails says nothing about it. */
     private async askRoom(): Promise<void> {
         const { session, room } = this.input;
+        const startedAfterExpiry = this.expiredAt !== undefined;
         const read = await readGuestRoom({
             session,
             room,
@@ -172,7 +173,9 @@ export class GuestSeatObserver {
             return;
         }
         this.observeRoom([read.right.snapshot]);
-        this.grantFinish(read.right.snapshot);
+        if (startedAfterExpiry) {
+            this.grantFinish(read.right.snapshot);
+        }
     }
 
     private observeRoom(groups: readonly GroupSnapshot[]): void {
@@ -186,9 +189,9 @@ export class GuestSeatObserver {
         }
     }
 
-    /** Only a durable read, made since the expiry, of the newest room the page knows may grant the longer window. */
+    /** Only a durable read of the newest room the page knows, begun after the expiry, may grant the longer window. */
     private grantFinish(durable: GroupSnapshot): void {
-        if (this.expiredAt === undefined || this.cutoff !== undefined) {
+        if (this.cutoff !== undefined) {
             return;
         }
         const granted = this.computeDeadline(durable);
