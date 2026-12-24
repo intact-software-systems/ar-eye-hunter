@@ -36,6 +36,17 @@ describe('publication workload routing evidence', () => {
         expect(decodeSupersededBy(toAdmissionDetail(outcome, reason))).toEqual([supersededBy]);
     });
 
+    it.each([
+        ['rejected', 'not-yet-in-sync: Awaiting the required room snapshot version', true],
+        ['rejected', 'not-yet-in-sync: Awaiting room session authority', false],
+        ['not-handled', 'not-yet-in-sync: Awaiting the required room snapshot version', false],
+        ['rejected', 'Awaiting the required room snapshot version, or not', false]
+    ])('reads a row of outcome %s for "%s" as a wait for the room\'s version: %s', (outcome, reason, awaited) => {
+        const rows = [toRow('agent-1', 'alm.inbound_diagnostics', toAdmissionDetail(outcome, reason))];
+        const { admissionsByMsgId } = decodePublicationWorkloadRoutingEvidence(rows, OFFSETS_MS);
+        expect(admissionsByMsgId.get('older')?.map(({ awaitedRoomVersion }) => awaitedRoomVersion)).toEqual([awaited]);
+    });
+
     it('reads the refusal the product itself words and records', () => {
         const message = createInboundTestRoomMessage('older', 'none', 'volatile');
         const { dropReason } = planALMessageHandling(message, {
@@ -62,8 +73,8 @@ describe('publication workload routing evidence', () => {
             toRow('agent-of-another-room', 'alm.inbound_diagnostics', toAdmissionDetail('committed', 'admitted'))
         ], OFFSETS_MS);
         expect(admissionsByMsgId.get('older')).toEqual([
-            { agentId: 'agent-1', carrier: 'rtc', atEpochMs: 10_400, outcome: 'committed', supersededByMsgId: undefined },
-            { agentId: 'agent-2', carrier: 'ws', atEpochMs: 8_800, outcome: 'not-handled', supersededByMsgId: undefined }
+            { agentId: 'agent-1', carrier: 'rtc', atEpochMs: 10_400, outcome: 'committed', supersededByMsgId: undefined, awaitedRoomVersion: false },
+            { agentId: 'agent-2', carrier: 'ws', atEpochMs: 8_800, outcome: 'not-handled', supersededByMsgId: undefined, awaitedRoomVersion: false }
         ]);
     });
 

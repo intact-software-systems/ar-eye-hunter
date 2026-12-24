@@ -272,3 +272,61 @@ describe('an answer the browser refuses', () => {
         expect(failures).toEqual([]);
     });
 });
+
+const newerOffer: QRtcSignalingMessage = fromPeer({
+    signalType: 'Offer',
+    offerId: 'offer-2',
+    connectionGeneration: REMOTE_GENERATION + 1,
+    payload: { description: { type: 'offer', sdp: 'newer-offer-sdp' }, candidate: null }
+});
+
+describe('an offer of a new remote connection to an established peer', () => {
+    it('keeps the peer, which is open again once the fresh connection is', async () => {
+        const { fixture, runtime, lifecycle } = await createAnsweringPage(0);
+        await fixture.receive(offer);
+        const { connection } = readPeer(fixture);
+        const [established] = runtime.createdConnections;
+        established.setConnected();
+        expect(connection.isOpen()).toBe(true);
+
+        await fixture.receive(newerOffer);
+
+        expect(readPeer(fixture).connection).toBe(connection);
+        expect(established.connectionState).toBe('closed');
+        expect(connection.isOpen()).toBe(false);
+        runtime.createdConnections[1].setConnected();
+        expect(connection.isOpen()).toBe(true);
+        expect(lifecycle).toEqual(['created', 'established']);
+    });
+
+    it('answers on another fresh connection when the browser refuses the first one', async () => {
+        const { fixture, runtime } = await createAnsweringPage(0);
+        await fixture.receive(offer);
+        runtime.createdConnections[0].setConnected();
+        vi.spyOn(SimulatedNativeRtcPeerConnection.prototype, 'setLocalDescription')
+            .mockRejectedValueOnce(new DOMException(REFUSAL, 'OperationError'));
+
+        await fixture.receive(newerOffer);
+
+        expect(runtime.createdConnections).toHaveLength(3);
+        expect(fixture.sentSignals.at(-1)).toMatchObject({ signalType: 'Answer', offerId: 'offer-2' });
+    });
+
+    it.each(['setRemoteDescription', 'setLocalDescription'] as const)(
+        'removes the peer when the fresh connection cannot answer because %s fails',
+        async (step) => {
+            const { fixture, runtime, lifecycle } = await createAnsweringPage(0);
+            await fixture.receive(offer);
+            runtime.createdConnections[0].setConnected();
+            vi.spyOn(SimulatedNativeRtcPeerConnection.prototype, step)
+                .mockRejectedValue(new DOMException(REFUSAL, 'OperationError'));
+
+            await fixture.receive(newerOffer);
+
+            expect(fixture.service.readPeer(PEER)).toBeUndefined();
+            expect(runtime.createdConnections.map((native) => native.connectionState))
+                .toEqual(runtime.createdConnections.map(() => 'closed'));
+            expect(lifecycle).toEqual(['created', 'established', 'deleted']);
+        }
+    );
+});

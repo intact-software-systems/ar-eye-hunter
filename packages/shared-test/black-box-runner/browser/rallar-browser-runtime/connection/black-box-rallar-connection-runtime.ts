@@ -91,6 +91,7 @@ import type { BlackBoxRallarOrderedTrackRate } from './black-box-rallar-ordered-
 import type { BlackBoxRallarPublicationLimits } from './black-box-rallar-publication-limits.ts';
 import { leaveBlackBoxRallarRoom } from './black-box-rallar-room-leave.ts';
 import type { BlackBoxRallarVolatileLimits } from './black-box-rallar-volatile-limits.ts';
+import { toBlackBoxRallarRtcPaths } from './to-black-box-rallar-rtc-paths.ts';
 
 export namespace BlackBoxRallarConnectionRuntime {
     export interface Input {
@@ -203,6 +204,8 @@ export class BlackBoxRallarConnectionRuntime {
                     : undefined,
             readCongestionCounters: async () =>
                 rallar.isConnected() ? rallar.diagnostics.congestion.getCounters() : undefined,
+            readRtcPaths: async () =>
+                rallar.isConnected() ? toBlackBoxRallarRtcPaths(await rallar.rtc.diagnostics()) : undefined,
             crdt,
             director,
             formation,
