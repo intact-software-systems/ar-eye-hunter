@@ -180,6 +180,19 @@ describe('the proof the dialing end of a replica link gives', () => {
         ]);
     });
 
+    it('signs one challenge on a connection, and ends the connection on a second as out of turn', async () => {
+        const cluster = createCluster();
+        const accepted = cluster.sockets.listenRaw(addressOf(B));
+        const { process: a } = await startAloneIn(cluster, A, B);
+        accepted[0]!.socket.send(JSON.stringify({ kind: 'challenge', nonce: 'n' }));
+        accepted[0]!.socket.send(JSON.stringify({ kind: 'challenge', nonce: 'm' }));
+        await cluster.sockets.settle();
+
+        expect(accepted[0]!.texts.map((text) => JSON.parse(text).kind)).toEqual(['hello', 'certificate', 'proof']);
+        expect(accepted[0]!.closeCode()).toBe(REFUSED);
+        expect(linkTo(a, B)).toEqual({ status: 'down', reason: 'protocol-error' });
+    });
+
     it('is up after the accepting end\'s hello, and takes a challenge then as a frame out of turn', async () => {
         const cluster = createCluster();
         const accepted = cluster.sockets.listenRaw(addressOf(B));

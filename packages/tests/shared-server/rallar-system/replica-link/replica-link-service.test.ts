@@ -74,6 +74,69 @@ describe('one link per pair of API processes', () => {
     });
 });
 
+describe('the round trip a replica link reports', () => {
+    /** A dials a raw end that plays B: it admits A, and then answers A's pings only as the test says. */
+    async function startUpWithRawPeer() {
+        const cluster = createCluster();
+        const accepted = cluster.sockets.listenRaw(addressOf(B));
+        const a = addProcess(cluster, A);
+        await a.service.start();
+        a.service.setPeers([{ streamId: B, address: addressOf(B) }]);
+        await cluster.sockets.settle();
+        const raw = accepted[0]!;
+        raw.socket.send(encodeReplicaLinkFrame({ kind: 'hello', protocolVersion: 2, streamId: B, peerStreamId: A }));
+        await cluster.sockets.settle();
+        const roundTripMs = () => {
+            const state = a.service.getLinkStates()[0]!;
+            return state.status === 'up' ? state.roundTripMs : 'down';
+        };
+        const pingsSeen = () => raw.texts.map((text) => JSON.parse(text)).filter((frame) => frame.kind === 'ping');
+        return { cluster, a, raw, roundTripMs, pingsSeen };
+    }
+
+    it.each([
+        ['far in the past', -1e300],
+        ['in the future', 1e300],
+        ['at the time of no ping', 1]
+    ])('is not set by a pong nobody asked for, stamped %s', async (_name, sentAtMs) => {
+        const { cluster, raw, roundTripMs } = await startUpWithRawPeer();
+
+        raw.socket.send(encodeReplicaLinkFrame({ kind: 'pong', sentAtMs }));
+        await cluster.sockets.settle();
+
+        expect(roundTripMs()).toBeUndefined();
+    });
+
+    it('is the time from a ping to its pong, once: the same pong again changes nothing', async () => {
+        const { cluster, a, raw, roundTripMs, pingsSeen } = await startUpWithRawPeer();
+        await a.timers.advance(TIMING.heartbeatIntervalMs);
+        await cluster.sockets.settle();
+        const [ping] = pingsSeen();
+        await a.timers.advance(100);
+
+        raw.socket.send(encodeReplicaLinkFrame({ kind: 'pong', sentAtMs: ping.sentAtMs }));
+        await cluster.sockets.settle();
+        expect(roundTripMs()).toBe(100);
+
+        await a.timers.advance(50);
+        raw.socket.send(encodeReplicaLinkFrame({ kind: 'pong', sentAtMs: ping.sentAtMs }));
+        await cluster.sockets.settle();
+        expect(roundTripMs()).toBe(100);
+    });
+
+    it('is still measured when a pong comes after the next ping left', async () => {
+        const { cluster, a, raw, roundTripMs, pingsSeen } = await startUpWithRawPeer();
+        await a.timers.advance(TIMING.heartbeatIntervalMs * 2);
+        await cluster.sockets.settle();
+        const [first] = pingsSeen();
+
+        raw.socket.send(encodeReplicaLinkFrame({ kind: 'pong', sentAtMs: first.sentAtMs }));
+        await cluster.sockets.settle();
+
+        expect(roundTripMs()).toBe(TIMING.heartbeatIntervalMs);
+    });
+});
+
 describe('the identity a replica link accepts', () => {
     it('stays down on both ends when the accepting end\'s verifier refuses the dialer', async () => {
         const cluster = createCluster();

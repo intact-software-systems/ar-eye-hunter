@@ -259,6 +259,47 @@ describe('a connection that closes while the accepting end\'s verifier is asked'
     });
 });
 
+describe('a peer that changes while the accepting end\'s verifier is asked', () => {
+    async function claimWhileAsked() {
+        const { cluster, process: b } = await startAlone(B, A);
+        const answer = defer<boolean>();
+        b.verify = () => answer.promise;
+        const raw = cluster.sockets.dialRaw(addressOf(B));
+        await cluster.sockets.settle();
+        await claim(cluster, raw, A, B);
+        await cluster.sockets.settle();
+        return { cluster, b, raw, answer };
+    }
+
+    it('is refused when the process is no longer told about it, though the verifier accepts', async () => {
+        const { cluster, b, raw, answer } = await claimWhileAsked();
+
+        b.service.setPeers([]);
+        answer.resolve(true);
+        await cluster.sockets.settle();
+
+        expect(raw.closeCode()).toBe(REPLICA_LINK_CLOSE.refused);
+        expect(raw.texts.map((text) => JSON.parse(text).kind)).toEqual(['challenge']);
+        expect(b.service.getLinkStates()).toEqual([]);
+        expect(b.service.getRefusalCounts()['verifier-refused']).toBe(1);
+        expect(b.timers.pendingCount()).toBe(0);
+    });
+
+    it('is refused when the process was told another address for it, and the link to that address is not up', async () => {
+        const { cluster, b, raw, answer } = await claimWhileAsked();
+
+        b.service.setPeers([{ streamId: A, address: 'link://elsewhere' }]);
+        answer.resolve(true);
+        await cluster.sockets.settle();
+
+        expect(raw.closeCode()).toBe(REPLICA_LINK_CLOSE.refused);
+        expect(raw.texts.map((text) => JSON.parse(text).kind)).toEqual(['challenge']);
+        expect(linkTo(b, A).status).toBe('down');
+        expect(statusesOf(b)).not.toContain('up');
+        expect(b.service.getRefusalCounts()['verifier-refused']).toBe(1);
+    });
+});
+
 describe('the answer a dialing end accepts', () => {
     it.each([
         ['speaks another protocol version', hello(B, A, 3)],
