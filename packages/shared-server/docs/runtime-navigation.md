@@ -131,15 +131,16 @@ the single `createAppInboxRetryFinalizer` transaction owner.
 
 Domain entry owners are located here:
 
-| Domain          | Queue client and registration owner     | Read/compute/validate/write owner                              |
-| --------------- | --------------------------------------- | -------------------------------------------------------------- |
-| Auth            | `rallar-system/auth/inbox/`             | `auth/mutation/` and `auth/persistence/`                       |
-| Client          | `rallar-system/client-state/inbox/`     | `client-state/mutation/`                                       |
-| Group           | `rallar-system/group-state/inbox/`      | `group-state/mutation/`                                        |
-| CRDT            | `rallar-system/crdt/inbox/`             | `crdt/mutation/` and `crdt/persistence/`                       |
-| Admin           | `rallar-system/admin-operations/inbox/` | named use-case and PostgreSQL owners under `admin-operations/` |
-| Topology config | `rallar-system/topology/inbox/`         | `topology/config/mutation/`                                    |
-| RTC-RTT         | `rallar-system/rtc-rtt/inbox/`          | `rtc-rtt/mutation/`                                            |
+| Domain           | Queue client and registration owner        | Read/compute/validate/write owner                              |
+| ---------------- | ------------------------------------------ | -------------------------------------------------------------- |
+| Auth             | `rallar-system/auth/inbox/`                | `auth/mutation/` and `auth/persistence/`                       |
+| Client           | `rallar-system/client-state/inbox/`        | `client-state/mutation/`                                       |
+| Group            | `rallar-system/group-state/inbox/`         | `group-state/mutation/`                                        |
+| CRDT             | `rallar-system/crdt/inbox/`                | `crdt/mutation/` and `crdt/persistence/`                       |
+| Admin            | `rallar-system/admin-operations/inbox/`    | named use-case and PostgreSQL owners under `admin-operations/` |
+| Topology config  | `rallar-system/topology/inbox/`            | `topology/config/mutation/`                                    |
+| RTC-RTT          | `rallar-system/rtc-rtt/inbox/`             | `rtc-rtt/mutation/`                                            |
+| Dead-link report | `rallar-system/topology/dead-link-report/` | `topology/dead-link-report/`                                   |
 
 ## PostgreSQL queue storage
 
@@ -276,7 +277,9 @@ variable and their `TimeoutStopSec` from one number.
 For API-v1 the order is: a graceful `server.stop()` that refuses new connections
 while in-flight requests (including mutations awaiting their AppInbox
 completion) finish; the JSON WebSocket server stops accepting connections, closes
-every socket with 1001 and refuses any connect that commits afterwards; the
+every socket with 1001, stores their closes to run 20 s later
+([Ordered stop](./persistence-and-replay.md#websocket-connection-holders)) and
+refuses any connect that commits afterwards; the
 drain, force-closed once the grace (the deadline less 15 s, never shorter than
 the HTTP idle bound) runs out; queue workers; then background tasks.
 

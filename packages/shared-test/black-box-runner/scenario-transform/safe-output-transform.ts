@@ -1,3 +1,7 @@
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+import { toAppQueueKey } from '@shared/queuebox/AppQueueIdentity.ts';
+import type { Key } from '@shared/queuebox/ResourceEntry.ts';
+
 import {
     isSafeOutputTransformRecord,
     rejectSafeOutputTransform,
@@ -22,9 +26,11 @@ const DIRECT_TRANSFORM_KEYS = [
     'get',
     'includes',
     'if',
+    'appQueueKey',
     'jsonStringify',
     'jsonParse',
     'urlEncode',
+    'utf8ByteLength',
     'number',
     'string',
     'boolean',
@@ -112,10 +118,13 @@ export function evaluateSafeOutputTransform(
             return evaluateIncludesTransform(spec, input, details);
         case 'if':
             return evaluateIfTransform(spec, input, details);
+        case 'appQueueKey':
+            return evaluateAppQueueKeyTransform(spec, input, details);
         case 'jsonStringify':
         case 'jsonParse':
             return evaluateJsonTransform({ spec, input, details });
         case 'urlEncode':
+        case 'utf8ByteLength':
         case 'number':
         case 'string':
         case 'boolean':
@@ -307,6 +316,25 @@ function evaluateIfTransform(
     return evaluateTransformValue(condition ? branches.then : branches.else, input);
 }
 
+/** The key a queue row is stored under: a part that is too long for the queue is stored as its hash. */
+function evaluateAppQueueKeyTransform(
+    spec: Record<string, any>,
+    input: SafeOutputTransformEvaluationInput,
+    details: SafeOutputTransformDetails
+): Key {
+    const key = evaluateTransformValue(spec.appQueueKey ?? transformOperand(spec, input), input);
+    if (
+        !isSafeOutputTransformRecord(key) || typeof key.topicId !== 'string' ||
+        typeof key.resourceId !== 'string' || typeof key.contextId !== 'string'
+    ) {
+        return rejectSafeOutputTransform(
+            'appQueueKey transform requires the strings topicId, resourceId and contextId.',
+            { ...details, input: key }
+        );
+    }
+    return toAppQueueKey({ topicId: key.topicId, resourceId: key.resourceId, contextId: key.contextId });
+}
+
 function evaluateJsonTransform(evaluation: TransformOperatorEvaluation): any {
     const { spec, input, details } = evaluation;
     const operator = details.operator as 'jsonStringify' | 'jsonParse';
@@ -334,10 +362,13 @@ function evaluateJsonTransform(evaluation: TransformOperatorEvaluation): any {
 
 function evaluateScalarTransform(evaluation: TransformOperatorEvaluation): any {
     const { spec, input, details } = evaluation;
-    const operator = details.operator as 'urlEncode' | 'number' | 'string' | 'boolean';
+    const operator = details.operator as 'urlEncode' | 'utf8ByteLength' | 'number' | 'string' | 'boolean';
     const value = evaluateTransformValue(spec[operator] ?? transformOperand(spec, input), input);
     if (operator === 'urlEncode') {
         return encodeURIComponent(stringifySafeOutputTransformValue(value));
+    }
+    if (operator === 'utf8ByteLength') {
+        return computeUtf8ByteLength(stringifySafeOutputTransformValue(value));
     }
     if (operator === 'number') {
         return toTransformNumber(value, details);

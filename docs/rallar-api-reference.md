@@ -548,7 +548,9 @@ liveness lease, is treated as lost: its sessions leave presence in the same way,
 and the server closes its own sockets with `1012`
 (`rtc-topology-delivery-lease-lost`) when it runs again; the page reconnects,
 to whichever server its configured address reaches, and restores its
-presence. With one server, its
+presence. A server that stops in order closes its sessions 20 s later: a page that
+reconnects before that stays present throughout, and a player who does not come
+back leaves the room then. With one server, its
 replacement closes the old sessions once the old lease has lapsed. A connect
 the lost server accepted but never upgraded ends after detection plus the time to
 run one close. Presence declared without a socket ends by the lease its client

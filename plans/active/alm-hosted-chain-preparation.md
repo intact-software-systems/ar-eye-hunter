@@ -384,7 +384,7 @@ pinned to 25 entries at `:205-232`), and to the entry code's profile label, whic
 
 ### 4.3 The hosted fault step: what existed, and the design
 
-Item 1 of the design is built (section 11.1). Items 2 to 4 are not, and come in a pull request of their own after #1289
+Item 1 of the design is built (section 11.1). Items 2 to 4 are not, and come in a pull request of their own, now that #1289 is on `main`
 (11.5, item 3).
 
 Exists (read):
@@ -586,8 +586,7 @@ Not ready, in the order the chain needs them:
 1. The rung's manifests in the catalogue, with their tests: built (11.2). Not run hosted.
 2. Manifest 25 (3.1). The principal step and the topic declaration are built; only a hosted run proves them.
 3. The clock offset (3.2). The local work is done (11.6); the hosted reading is not.
-4. The hosted fault step (4.3). The script is built (11.1). The rest is local work in a pull request of its own, after
-   #1289 (11.5, item 3), then a hosted run.
+4. The hosted fault step (4.3). The script is built (11.1). The rest is local work in a pull request of its own (11.5, item 3); the repair D1326 comes before the four hosted runs with a stopped server.
 5. The recorders: on `main` with #1342 (section 6), not yet run hosted. Those of the API replicas' memory and the store's row counts are
    built (11.5, item 4) and have run hosted, in manifests 01 to 05a (`alm-first-rung-readiness.md`).
 6. A hosted 15-agent delivery pass: none is on record; the rung's first steady-state run over `rtc` is that pass.
@@ -681,7 +680,7 @@ the pinned frame table; no `rtcTopologyEnv`; no principals.
   | 28, one of the three stopped for 30 s in the window | three processes on PostgreSQL | 8,355    | 2,507 ms      | failed |
 
   All 15 agents passed in the first five. Manifest 30's 756 missing are the seeded loss: the same 54 of 600 frames at
-  every subscriber. The failed run is without #1289, which is built for that loss (11.11): 42 of its 45 missing
+  every subscriber. The failed run is without #1289, which repairs most of that loss (11.11; with it 7 of 8 such runs lost nothing and one lost 2 deliveries, D1326): 42 of its 45 missing
   frames lie around the stop. The other three are one frame, 317, at three subscribers, about a minute after the replica
   was back: a relay waited about 0.7 s for a room change that came with a new layout, and the next frame overtook the one
   it held. The maintainer has ruled that such a frame counts as skipped, not lost (D1313, which amends D1181); judged so, the run has 42 lost and still fails. Its record is in
@@ -735,8 +734,7 @@ window.
    and 52 to 54 MB; the same CPU and memory. An earlier pair of runs had a slower slowest delivery with the setting,
    while this session used the machine itself.
 3. Fault 1: not in this pull request. The platform change comes first: ruled as D1225 (a page reports a dead neighbour,
-   and a cleanly stopping server leaves its players in the room) and D1227, built in #1289. Both ids have no entry in
-   `docs/decisions/` until #1289 is on `main`. The hosted parts follow it in a small pull request of their own: a point
+   and a cleanly stopping server leaves its players in the room) and D1227, on `main` with #1289 since 2026-12-24. The hosted parts follow it in a small pull request of their own: a point
    variant whose gates fit the ruling, the hook in `14` timed from the window, the workflow's `always()` restart step, the
    judge's pass, fail or void.
 4. Built, and run hosted in manifests 01 to 05a (`alm-first-rung-readiness.md`): `19-record-api-host-figures.sh`, which `14` starts beside every run and ends with it. It leaves
@@ -974,4 +972,4 @@ sent up to 0.7, 1.0 and 1.1 s after the relay left were missed, two or three per
 killed server's case beside it.
 
 The maintainer was asked with three options: state the loss as a limit, leave the removals to the lease, or let fault 1
-kill the server instead. The answer is D1225, built in #1289 (11.5, item 3).
+kill the server instead. The answer is D1225, on `main` with #1289 (11.5, item 3).

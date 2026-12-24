@@ -13,6 +13,7 @@ import {
 import { GroupConnectTriggerLatchRepository } from '@shared-server/rallar-system/group-state/persistence/group-connect-trigger-latch-repository.ts';
 import type { RallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
 import { installRtcRttSystemTopic } from '@shared-server/rallar-system/rtc-rtt/topic/install-rtc-rtt-system-topic.ts';
+import { installRtcDeadLinkReportTopic } from '@shared-server/rallar-system/topology/dead-link-report/install-rtc-dead-link-report-topic.ts';
 import {
     installTopologyAppOutbox,
     type InstallTopologyAppOutboxOptions
@@ -20,6 +21,7 @@ import {
 import type { RallarServerWsRouterOptions } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import type { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
 import {
+    DEFAULT_STOPPED_SOCKET_CLOSE_DELAY_MS,
     initWsLifecycle,
     scheduleWsLifecycleRetry
 } from '@shared-server/rallar-system/websocket/ws-lifecycle-service.ts';
@@ -96,6 +98,7 @@ function installApiV1SystemTopics(
     installRtcRttSystemTopic(runtime.wsQBoxServerService, {
         enqueueMutation: (enqueue) => runtime.rtcRttInboxService.enqueue(enqueue)
     });
+    installRtcDeadLinkReportTopic(runtime.wsQBoxServerService, runtime.rtcDeadLinkReports);
     installApiV1CrdtTopics(input, runtime, ws);
     for (const topic of input.grantedWsTopics) {
         ws.defineTopic({ ...topic, scope: 'room', participation: 'granted' });
@@ -227,14 +230,17 @@ function installApiV1WebSocketLifecycle(
         now: input.nowEpochMs,
         enqueueClientSessionDisconnect: async (close) => {
             await runtime.appClientInboxService.enqueueAuthorisedWsClientDisconnect(
-                toAuthorisedWsClientDisconnectInput(close)
+                toAuthorisedWsClientDisconnectInput(close),
+                close.dueAtEpochMs
             );
         },
         enqueueGroupSessionCleanup: async (close) => {
             await runtime.groupStateInboxService.enqueueGroupSessionCleanup(
-                toGroupPresenceSessionCleanupInput(close)
+                toGroupPresenceSessionCleanupInput(close),
+                close.dueAtEpochMs
             );
         },
+        stoppedSocketCloseDelayMs: DEFAULT_STOPPED_SOCKET_CLOSE_DELAY_MS,
         hasCloseFacts: hasAuthorisedWsCloseFacts,
         releaseCloseFacts: releaseAuthorisedWsCloseFacts,
         readHoldsLease: async () => {
