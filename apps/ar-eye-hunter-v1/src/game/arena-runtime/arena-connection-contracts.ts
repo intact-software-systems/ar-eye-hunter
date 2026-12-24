@@ -104,7 +104,7 @@ interface PendingDirectorAttempt {
 }
 
 export interface FinishedDirectorAttempt {
-    readonly status: 'succeeded' | 'not-elected' | 'not-ready' | 'failed';
+    readonly status: 'succeeded' | 'not-elected' | 'not-ready' | 'refused' | 'failed';
     readonly source: DirectorAttemptSource;
     readonly startedAtEpochMs: number;
     readonly finishedAtEpochMs: number;

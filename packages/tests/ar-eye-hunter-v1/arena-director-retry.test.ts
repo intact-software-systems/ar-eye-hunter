@@ -134,6 +134,28 @@ const NO_ATTEMPT: DirectorAttemptState = { status: 'idle' };
 /** The attempt the page finished on the election's answer, the test match's `appointIfElected`. */
 const ELECTION_ANSWERED = { source: 'auto', resultStatus: 'not-elected', reason: 'The local peer is not the elected host.' } as const;
 
+/** The server's answer to a page whose room does not show yet the director another page became. */
+const REFUSED = {
+    status: 'refused',
+    election: { candidates: [], nowEpochMs: 1, capabilityTtlMs: 15_000 },
+    reason: 'Cannot appoint a fallback director while another director is active.'
+} as const;
+
+/** The page's room cache takes a newer version of its room. */
+function setCurrentRoom(currentRoom: GroupSnapshot): void {
+    mockRallar.rooms.state.mockReturnValue({ ...mockRallar.rooms.state(), currentRoom });
+}
+
+/** The attempt as the page's Ops panel shows it. */
+async function readAttemptNote(arena: ArenaRuntimeTestHarness): Promise<string | undefined> {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    await renderArenaOperations(arena, root);
+    const note = container.querySelector('.attempt-note')?.textContent;
+    await act(async () => root.unmount());
+    return note;
+}
+
 async function advance(durationMs: number): Promise<void> {
     await act(async () => {
         await vi.advanceTimersByTimeAsync(durationMs);
@@ -203,6 +225,37 @@ describe('an AR Eye room whose director tab closes', () => {
         // As above: attempts at 0, 1, 3, 7 and 15 s, not one each second.
         expect(mockMatch.appointIfElected.mock.calls.length).toBeGreaterThanOrEqual(3);
         expect(mockMatch.appointIfElected.mock.calls.length).toBeLessThanOrEqual(5);
+    });
+
+    it('shows the server\'s refusal in plain text, and attempts again only once the room changed', async () => {
+        mockRallar.director.status.mockImplementation(directorInactive);
+        mockMatch.appointIfElected.mockResolvedValue(REFUSED);
+        const room = setDirectedRoom({ directorPresent: false, role: 'member' });
+        await arena.render();
+        await waitForState(() => arena.current?.directorAttempt.status === 'refused');
+        const refusedAtEpochMs = arena.current!.directorAttempt.startedAtEpochMs!;
+        expect(await readAttemptNote(arena)).toBe('auto refused: Cannot appoint a fallback director while another director is active.');
+
+        await advance(16 * DIRECTOR_POLL_MS);
+        expect(arena.current?.directorAttempt.startedAtEpochMs).toBe(refusedAtEpochMs);
+
+        setCurrentRoom({ ...room, causalRevision: { ...room.causalRevision, presenceRevision: room.causalRevision.presenceRevision + 1 } });
+        await advance(DIRECTOR_POLL_MS);
+        expect(arena.current?.directorAttempt.startedAtEpochMs).toBeGreaterThan(refusedAtEpochMs);
+    });
+
+    it('has the player\'s own click ask again after the server refused the page', async () => {
+        mockRallar.director.status.mockImplementation(directorInactive);
+        mockMatch.appointIfElected.mockResolvedValue(REFUSED);
+        setDirectedRoom({ directorPresent: false, role: 'member' });
+        await arena.render();
+        await waitForState(() => arena.current?.directorAttempt.status === 'refused');
+        await advance(DIRECTOR_POLL_MS);
+
+        mockMatch.appointIfElected.mockResolvedValue({ ...REFUSED, status: 'appointed', reason: undefined });
+        await act(async () => arena.current?.appointSelfAsDirector());
+
+        expect(arena.current?.directorAttempt).toMatchObject({ source: 'manual', status: 'succeeded' });
     });
 
     it('attempts again within its backoff though the device clock was set back meanwhile', async () => {

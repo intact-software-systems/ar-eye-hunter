@@ -52,6 +52,7 @@ export function createArenaMatchRuntime(
     const acceptedPoses = new Map<string, ArenaAcceptedPose>();
     const match = createArenaRallarGameMatch({
         rallar,
+        nowEpochMs: input.nowMs,
         roomId,
         // A director that is recovering its players' arena answers no sync with its own.
         readSnapshot: () => input.stateRecovery.holds() ? undefined : input.arenaSnapshotRef.current,

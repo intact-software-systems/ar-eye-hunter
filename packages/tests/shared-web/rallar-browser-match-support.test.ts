@@ -30,13 +30,13 @@ describe('Rallar browser match support', () => {
         const createGameMatch = vi.fn(() => game);
         const match = createRallarBrowserMatch<Command, Snapshot, Event>({
             rallar: fakeRallarFacade(),
+            nowEpochMs: () => 2_000,
             protocol: 'example.match.v1',
             topicId: 'room.example.match',
             matchId: 'match-1',
             readSnapshot: () => ({ tick: 1 })
         }, {
             createGameMatch,
-            nowEpochMs: () => 2_000,
             resultId: () => 'result-1'
         });
 
@@ -54,6 +54,7 @@ describe('Rallar browser match support', () => {
         const game = fakeGameMatch();
         const match = createRallarBrowserMatch<Command, Snapshot, Event>({
             rallar: fakeRallarFacade(),
+            nowEpochMs: () => 2_000,
             protocol: 'example.match.v1',
             topicId: 'room.example.match',
             matchId: 'match-1'
@@ -70,6 +71,7 @@ describe('Rallar browser match support', () => {
         const onCommand = vi.fn();
         const match = createRallarBrowserMatch<Command, Snapshot, Event>({
             rallar: fakeRallarFacade(),
+            nowEpochMs: () => 2_000,
             protocol: 'example.match.v1',
             topicId: 'room.example.match',
             matchId: 'match-1',
@@ -93,6 +95,7 @@ describe('Rallar browser match support', () => {
         const game = fakeGameMatch();
         const match = createRallarBrowserMatch<Command, Snapshot, Event>({
             rallar: fakeRallarFacade(),
+            nowEpochMs: () => 2_000,
             protocol: 'example.match.v1',
             topicId: 'room.example.match',
             matchId: 'match-1',
@@ -127,6 +130,7 @@ describe('Rallar browser match support', () => {
         const directorStatus = vi.spyOn(rallar.director, 'status');
         const match = createRallarBrowserMatch<Command, Snapshot, Event>({
             rallar,
+            nowEpochMs: () => 2_000,
             protocol: 'example.match.v1',
             topicId: 'room.example.match',
             matchId: 'match-1',
@@ -147,7 +151,6 @@ describe('Rallar browser match support', () => {
             compareStandings: (left, right) => right.metrics.objectives - left.metrics.objectives
         }, {
             createGameMatch: () => game,
-            nowEpochMs: () => 2_000,
             resultId: () => 'result-1'
         });
 
@@ -191,6 +194,7 @@ describe('Rallar browser match support', () => {
         });
         const match = createRallarBrowserMatch<Command, Snapshot, Event>({
             rallar,
+            nowEpochMs: () => 2_000,
             protocol: 'example.match.v1',
             topicId: 'room.example.match',
             matchId: 'match-1'
@@ -214,6 +218,7 @@ describe('Rallar browser match support', () => {
         });
         const match = createRallarBrowserMatch<Command, Snapshot, Event>({
             rallar,
+            nowEpochMs: () => 2_000,
             protocol: 'example.match.v1',
             topicId: 'room.example.match',
             matchId: 'match-1'
@@ -244,6 +249,7 @@ describe('Rallar browser match support', () => {
         });
         const match = createRallarBrowserMatch<Command, Snapshot, Event>({
             rallar,
+            nowEpochMs: () => 2_000,
             protocol: 'example.match.v1',
             topicId: 'room.example.match',
             matchId: 'match-1'
@@ -269,6 +275,7 @@ describe('Rallar browser match support', () => {
         });
         const match = createRallarBrowserMatch<Command, Snapshot, Event>({
             rallar,
+            nowEpochMs: () => 2_000,
             protocol: 'example.match.v1',
             topicId: 'room.example.match',
             matchId: 'match-1'
@@ -285,6 +292,7 @@ describe('Rallar browser match support', () => {
 function fakeGameMatch(): RallarGameMatchHandle<Command, Command, Snapshot, Event, Command> {
     const game = createRallarGameMatch<Command, Command, Snapshot, Event, Command>({
         rallar: fakeRallarFacade(),
+        nowEpochMs: () => 2_000,
         protocol: 'example.match.v1',
         topicId: 'room.example.match'
     });

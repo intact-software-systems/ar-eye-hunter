@@ -32,9 +32,13 @@ are grouped by the owner that makes each runtime decision:
    subscriptions.
 3. `director/rallar-game-host-election-runtime.ts` records explicit capability
    reports and admitted remote reports. `election()` derives the current host
-   from that owned state.
+   from that owned state. Reports are dated and judged by the match's required
+   `nowEpochMs`, the time its pages share, so pages with wrong device clocks
+   elect the same host.
 4. `appointIfElected()` passes that election to the completed appointment
-   runtime, then refreshes status from the appointment result.
+   runtime, then refreshes status from the appointment result. `refused` is the
+   server's final answer for the room as it is, so ask again only once the room
+   changed; `failed` may be tried again.
 5. `stop` marks the status stopped, releases the subscription scope, and stops
    the relay once through the lifecycle owner.
 
@@ -97,7 +101,8 @@ latest values, such as a frame of every player's pose, beside the events that mu
 
 `createRallarGameMatchClock` (`match/rallar-game-match-clock.ts`) gives every page the same time to play
 and draw by, the server's. It runs on without a server reading and never backwards after its first one
-(D1233). Presence, leases and deadlines are not judged by it, but as the next section says.
+(D1233). Pass its reading to `createRallarGameMatch` as `nowEpochMs`. Presence, leases and deadlines are
+not judged by it, but as the next section says.
 
 This clock can stand still, for as long as a new reading puts the server behind it. So the length of a
 frame, a send limit, and any other duration on one page use elapsed time (`performance.now()`).

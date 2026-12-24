@@ -1112,6 +1112,7 @@ function createMatch(
 ) {
     return createRallarGameMatch<Input, Intent, Snapshot, Event>({
         rallar: fake.rallar,
+        nowEpochMs: Date.now,
         protocol: 'test.game.v1',
         topicId: 'game.topic',
         ...overrides

@@ -7706,10 +7706,31 @@ option texts were the drafted options with their costs. The shortened wording sh
     waking. This needs a page that was not reported hidden or frozen, and was not checked on a device that
     slept.
   - A page of an earlier version still dates by its device, so a room that mixes versions behaves as before.
-- Not changed here: how far apart a shot and its hit may be, and how a refused hit is shown; the election
-  of a director, whose reports still carry device time.
+- As built, the election of a director reads the match clock: a page dates its capability report by it and
+  judges the others' by it. `nowEpochMs` is a required input of `createRallarGameMatch` and
+  `electRallarGameHost`, with no device clock behind it. Two members whose devices are 20 s apart elect the
+  same host once they have heard each other, where each elected itself before. No sent field changed.
+- As built, a page that holds no server time reports nothing and elects nobody, before its first reading and
+  in an outage (D1206), so no report is dated by a device. It drops a report it hears then, as it cannot
+  place the sender, and hears the page's next one.
+- Known limit: a page that has not yet heard another page's report still elects itself. Just after a
+  director has left, that is usual: in 2 of 2 browser runs, the devices 20 s apart, both pages asked within
+  0.2 s of each other and the server refused the second, which then showed the text below and asked no more.
+- As built, that refusal is an answer of its own (`refused`), shown in the server's words and not as the
+  request with its JSON. The page then asks by itself no more until its room changes: the server judges
+  the room's members and who is present, and either change gives the room a new revision. The player's own
+  click always asks. A failure that is no refusal is tried again as before, 1 s apart, doubling to 8 s.
+- Measured without the match clock, in unit tests with two directors whose devices are 10 s to either side:
+  a returning player who had 100 points at the start was measured from 80 or from 160, and D1245's 20 s
+  kept a player who left 25 s before the end or dropped one who left 15 s before it. A tab whose device
+  clock was corrected by 20 s over its reload was measured wrongly in the same way. All are right with it.
+- Not changed here: how far apart a shot and its hit may be, and how a refused hit is shown.
 - Code and tests: the two files above, `apps/ar-eye-hunter-v1/src/game/arena-runtime/use-rallar-arena.ts`
-  and `apps/ar-eye-hunter-v1/src/game/scene/arena-scene-step.ts`;
+  and `apps/ar-eye-hunter-v1/src/game/scene/arena-scene-step.ts`,
+  `packages/shared-web/game/director/rallar-game-host-election-runtime.ts` and
+  `rallar-game-director-appointment-runtime.ts` beside it, and
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-automatic-appointment-retry.ts`;
+  `packages/tests/shared-web/rallar-game-host-election-clock.test.ts`,
   `packages/tests/ar-eye-hunter-v1/arena-match-clock.test.ts`, `arena-director-retry.test.ts`,
   `arena-match-start.test.ts` and `app-diagnostics-lifecycle.test.ts` beside it, and
   `tests/playwright/ar-eye-hunter/device-clock.spec.ts`.
