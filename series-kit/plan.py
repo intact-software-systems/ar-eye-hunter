@@ -2,12 +2,12 @@
 # A block is a list of units. A unit is a pair (or three) that must stay together: ours and main, or ours with and without reports, one run after the other on one machine. The build that goes first changes from round to round.
 import sys,os,collections
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); from rows import read,whole
-AFTER={'none':70,'cut':70,'cut-one':70,'silent':75,'silent-long':200,'server-stop':60,'server-stop-close':60,'server-stop-stay':60,'server-stop-close-early':65,'server-stop-close-late':65,'server-kill':60,'two-relays':125,'liar':175,'cost':235,'leave-dark':150,'rebuild':275}
+AFTER={'none':70,'cut':70,'cut-one':70,'silent':75,'silent-long':200,'server-stop':60,'server-stop-close':60,'server-stop-stay':60,'server-stop-close-early':65,'server-stop-close-late':65,'server-kill':60,'two-relays':125,'liar':175,'cost':235,'leave-dark':150,'rebuild':275,'shrink':115}
 LONG=('cut','cut-one','silent','server-kill','two-relays')   # without reports these are watched for 150 s
 over=lambda n: 50 if n<=8 else 60 if n<=15 else 75            # calm, start, settle, 30 s before the event, the end; measured
 WAYS=['away,close,away,kill','kill,away,close,away','away,kill,away,close','close,away,kill,away']; EXTRA=3   # repeats for one kind of run
-O,OFF,M=('ours','on'),('ours','off'),('main','off')
-WHO={'on':[O],'reports':[O,OFF],'main':[O,M],'all':[O,M,OFF]}
+O,OFF,M=('ours','on'),('ours','off'),('main','off'); FROZEN=('frozen','on')   # frozen: see variant.sh
+WHO={'on':[O],'reports':[O,OFF],'main':[O,M],'all':[O,M,OFF],'frozen':[O,FROZEN],'shrink':[O,FROZEN,OFF]}
 def run(b,r,n,kind,event,i,**o):
     s=o.pop('s',None) or over(n)+(max(AFTER[event],150) if r=='off' and event in LONG else AFTER[event])
     return dict(build=b,reports=r,players=n,kind=kind,event=event,run=i,seconds=s,**o)
@@ -20,7 +20,7 @@ def rounds(sets,k=3):
 def leaves(ways,s,first=1): return [(f'leaves-{i}',[run(b,r,15,'tree','leaves',i,s=s,ways=w) for b,r in ([O,M] if i%2 else [M,O])]) for i,w in enumerate(ways,first)]
 def lobbies(): return [(f'lobby-{up}-{i}',[run(b,'on',4,'lobby','lobby',i,s=185,up=up) for b in (('ours','main') if i%2 else ('main','ours'))]) for i in (1,2,3) for up in (1,0)]
 # a new mesh changes its layout once about 20 s after it settled; these runs start their updates 30 s later, so that it is over
-def calm(U): return [(u,[dict(r,rest=30,seconds=r['seconds']+30) for r in R]) for u,R in U]
+def calm(U,s=30): return [(u,[dict(r,rest=s,seconds=r["seconds"]+s) for r in R]) for u,R in U]
 T='tree'; ME='mesh'
 BLOCKS=collections.OrderedDict([
  ('calibrate',('the same on every machine',leaves(['away,close'],125)+[('silent-15-tree-1',[run(b,r,15,T,'silent',1,s=135,after=75) for b,r in (O,M)])])),
@@ -36,6 +36,9 @@ BLOCKS=collections.OrderedDict([
  ('stop-shift',('the relay closes 5 s before or after a clean stop',rounds([('server-stop-close-early',15,T,'main'),('server-stop-close-late',15,T,'main')]))),
  ('calm-15',('mesh of 15, 30 s of calm first: two neighbours lost',calm(rounds([('two-relays',15,ME,'reports')])))),
  ('calm-30',('mesh of 30, 30 s of calm first',calm(rounds([('silent',30,ME,'reports'),('two-relays',30,ME,'reports'),('cut',30,ME,'on'),('server-kill',30,ME,'on')])+rounds([('none',30,ME,'on')],1)))),
+ ('calm-30-short',('mesh of 30, 30 s of calm first: with and without reports',calm(rounds([('silent',30,ME,'reports'),('two-relays',30,ME,"reports")]),50))),
+ ('star-pair',('star of 6: with and without reports',rounds([('silent',6,'star','reports'),('two-relays',6,'star','reports')]))),
+ ('variant',('the variant against the frozen build: a mesh that shrinks to a tree; a tree; a mesh',[(u,[dict(r,expect='mesh') if r['event']=='shrink' else r for r in R]) for u,R in calm(rounds([('shrink',16,'auto','shrink')]))]+rounds([('silent',15,T,'frozen')])+calm(rounds([('silent',15,ME,'on'),('two-relays',15,ME,'on')])))),
  ('liar-30',('30 players, tree: lying page',rounds([('liar',30,T,'on')])+rounds([('none',30,T,'on')],1))),
  ('30-stop',('30 players: clean stop, main against ours',rounds([('server-stop',30,T,'main'),('server-stop-close',30,T,'main')]))),
  ('lobby',('full Relic lobby when servers stop',lobbies())),

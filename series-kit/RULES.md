@@ -25,6 +25,7 @@ Nothing that happens after the event makes a run invalid, except V3, V4 and V5: 
 - V11. The layout does not change in the 15 s before a leave.
 - V12. No report counts when a relay leaves: none was accepted in the last 150 s between two players who are both still in the same stay.
   The harness counts the reports that pages sent, so it may refuse a leave that the server would not have changed.
+- V13. A room that shrinks ends as a tree on every page, and with reports one was accepted before the first player left.
 
 The publisher sends for 15 s (`--warm`) before those 15 s, because the first updates are slower: the pages' code is not
 compiled yet. V3, V4 and V6 count from the start of the 15 s, V1 from the first update.
@@ -121,3 +122,18 @@ build two ordinary leaves and one silent cut with 15 players. `calibration.py` p
 
 Then its own comparisons still hold, and its numbers stay out of joint tables. A different CPU model alone is no reason: what it changes
 shows in the delays. These limits were set before the other machines ran.
+
+## The variant: criteria, written before its runs
+
+The variant is the frozen build with `variant.patch`: a plan whose result is a mesh ignores the reports. Block `variant`.
+
+- `shrink` (16 players, kind `auto`, so a mesh; the link between a relay and its source goes silent and stays so; from 40 s on five
+  others leave, two seconds apart; the room is a tree with 11). The variant is as good as the frozen build when in all three
+  counting runs (a) no layout has the cause `dead-link` before the first leave, (b) no layout of kind `tree` uses the dead link
+  (`usesDeadLink`), (c) the last update missed after the last leave is at most 1 s later than in the slowest frozen run.
+  The runs without reports show what the reports are worth there: whether their tree uses the dead link is chance, so they decide nothing.
+- `silent`, tree of 15: each variant run has one layout with the cause `dead-link`, and its last missed update is at most 1 s later
+  than the slowest frozen run of this block.
+- `silent` and `two-relays`, mesh of 15: reports are accepted, and no layout has the cause `dead-link`.
+
+A criterion that fails is reported as failed, and no limit is moved afterwards.
