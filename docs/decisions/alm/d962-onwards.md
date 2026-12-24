@@ -13072,8 +13072,8 @@ Card G, a dead tab's message, asked on its own after the six:
     store had 113 to 119 s left (2 runs). With the repair the guest presses and the next match starts (2 runs).
   - Cost: in a quiet Relic lobby the room listeners of an account's page are told 6 times a minute instead of 3, and
     the lobby draws about 37 times instead of 34.
-  - Grumpy Town renews every second, so its roster of guests is now rebuilt only when it changed; else the host would
-    lose the focused button each second.
+  - Grumpy Town renews every second, so the roster with which a guest manages a temporary town is now rebuilt only when
+    it changed; else that guest would lose the focused button each second.
 - One function in shared server code answers "the guest's session, else the account's" for the game and for the two
   places in api-v1 that already did so.
 - Rollout: the page first, then the games server, which the deployment updates by itself (D1319). No message and no
