@@ -9392,33 +9392,11 @@ Record, the question as it was put and the answer, word for word:
 
 ### D1262
 
-- Date: 2026-12-24
-- Status: In force
-- Other entries: follows D1257; changes none.
-- Question: live delivery, slice 3. Step 1, the link that carries nothing, is used by tests only
-  until a later step; the plan says "Delete dead code". Where does it live until it carries traffic?
-- Options: three, quoted below word for word, in the order shown.
-- Decision: the maintainer, 2026-12-24, in their own words: "Merge with step 2 together". Worded by
-  the session that asked, not said by the maintainer:
-  - Step 1 is not merged alone. It reaches `main` in the same pull request as the step that makes
-    the API start the links.
-  - A review then found that a link listener the API starts before mutual TLS lets anything that
-    reaches its port hold connections and, with two stream ids, take a peer's place. So the same
-    pull request also carries mutual TLS: the API never starts a link in the clear.
-- Reason, as the question gives it: "The plan says 'Delete dead code'."
-- Code and tests: `packages/shared-server/rallar-system/replica-link/`,
-  `apps/api-v1/src/runtime/create-bun-replica-link-socket-port.ts`.
-- Source: as D1257.
-
-Record, the question as it was put and the answer, word for word:
-
-> Slice 3 step 1 (the link that carries nothing) is built and tested, but nothing in the API starts
-> it yet; it is used by tests only until a later step. The plan says 'Delete dead code'. Where does
-> step 1 live until it carries traffic?
->
-> Options: "Merge with step 2 together" / "Merge now, tests only" / "Compose it now behind a setting"
->
-> Answer: "Merge with step 2 together"
+- Status: no decision. The id was given to a one-off process ruling of 2026-12-24, in which pull
+  request the first step of live delivery slice 3 reaches `main` ("Merge with step 2 together").
+  Such rulings stay in their pull requests ([the rule](../README.md#the-rule)).
+- Source: the pull request of live delivery slice 3, steps 1 to 3, which quotes the question, its
+  three options and the answer word for word.
 
 ### D1263
 
@@ -9465,10 +9443,25 @@ Record, the question as it was put and the answer, word for word:
   Worded by the session that asked, not said by the maintainer:
   - The deploy scripts hold a private certificate authority and issue one certificate per host.
   - No separate certificate service is run, and the hosts do not share one certificate.
+- What the links require of those scripts, as built (stated by the session that built the links,
+  not said by the maintainer):
+  - A host certificate names the host of the address the process advertises, serves on both ends
+    (`serverAuth` and `clientAuth`) and must not be able to issue: `CA:FALSE`.
+  - A host certificate is at most 738 bytes of DER: an EC key, or an RSA key of 2,048 bits signed
+    by an EC authority. D1268 gives the measured sizes.
+  - The authority file may hold more than one certificate. To replace the authority, one rollout
+    gives every host a file with the old and the new authority, in either order, and the next
+    replaces the hosts' certificates; a host that trusts the new authority alone refuses every host
+    of the old one. Tests show both.
+  - The files are read at start. A renewed certificate takes effect at the next restart, and a
+    process does not start with a certificate outside its dates.
 - Reason, as the question gives it: "The hosted scripts issue none between servers today; they have
   Caddy's certificates for public hosts, random secrets, and an environment file per server."
 - Code and tests: `apps/api-v1/test/runtime/replica-link-test-certificates.ts` (an authority of
-  that kind, made with `openssl` for the tests).
+  that kind, made with `openssl` for the tests),
+  `packages/shared-server/rallar-system/replica-link/create-replica-link-certificate-identity.ts`,
+  `apps/api-v1/test/runtime/replica-link-certificate-identity.test.ts`,
+  `apps/api-v1/test/runtime/create-bun-replica-link-socket-port.test.ts`.
 - Source: as D1257.
 
 Record, the question as it was put and the answer, word for word:
@@ -9519,31 +9512,11 @@ Record, the question as it was put and the answer, word for word:
 
 ### D1266
 
-- Date: 2026-12-24
-- Status: In force
-- Other entries: follows D1260 and D1263; changes neither.
-- Question: live delivery, slice 3. May one hosted, paid measurement of a link over a real network
-  be run now?
-- Options: three, quoted below word for word, in the order shown.
-- Decision: the maintainer, 2026-12-24, in their own words: "Not yet, ask again at step 3". Worded
-  by the session that asked, not said by the maintainer:
-  - No hosted measurement of the link is run on this answer.
-  - The question is put again when step 3, mutual TLS, is built.
-- Reason, as the question gives it: "a link over a real network can behave differently (delay, false
-  'down' reports, a path that is cut without a close)".
-- Code and tests: none recorded
-- Source: as D1257.
-
-Record, the question as it was put and the answer, word for word:
-
-> Slice 3: everything so far was measured on one machine. You ruled that separate hosts are coming,
-> and a link over a real network can behave differently (delay, false 'down' reports, a path that is
-> cut without a close). May I run one hosted, paid measurement: two virtual machines in the
-> deployment's network, one link with mutual TLS, about two and a half hours?
->
-> Options: "Not yet, ask again at step 3" / "Yes, run it now" / "No hosted run for this track"
->
-> Answer: "Not yet, ask again at step 3"
+- Status: no decision. The id was given to a one-off process ruling of 2026-12-24, whether one
+  hosted, paid measurement of a link may be run now ("Not yet, ask again at step 3"). Such rulings
+  stay in their pull requests ([the rule](../README.md#the-rule)).
+- Source: the pull request of live delivery slice 3, steps 1 to 3, which quotes the question, its
+  three options and the answer word for word.
 
 ### D1267
 
@@ -9648,6 +9621,20 @@ Record, the question as it was put and the answer, word for word:
     names the host of the address in the claimed stream id's lease row, read at that moment.
   - Each refusal closes the connection and is counted by cause. One deadline, the heartbeat
     timeout, runs from the connection's opening over the whole exchange.
+  - A refused proof is also counted by what was wrong with it (no certificate, wrong authority, not
+    yet valid, expired, bad signature) and logged once on the accepting end, with the stream id
+    claimed and the cause and nothing of the certificate. The dialing end is told only that it was
+    refused.
+  - The dialing end signs one challenge per connection. A second challenge is out of turn and ends
+    the connection.
+  - A hello that claims a stream id the accepting end was not told about gets no challenge and
+    causes no database read; it is refused and counted.
+  - A process checks its own identity once when it starts, with the check a peer makes: the key is
+    the certificate's and can sign, the certificate is of a configured authority and within its
+    dates, and it fits one frame. If not, the process does not start and says which.
+  - The authority file may hold more than one certificate, and a certificate of any of them is
+    taken, by TLS and by the proof. A rollout can so trust the old and the new authority while the
+    hosts' certificates are replaced (D1264).
 - Reason, as the orchestrating session gave it: D1123 already rules "mutual TLS with peer identity"
   and the plan asks for identity against discovery on both ends; the figures show option 2 meets
   that for about 0.2 ms and about 700 bytes per handshake with every fault case refused; option 1
@@ -9655,20 +9642,42 @@ Record, the question as it was put and the answer, word for word:
   option 4 would depart from D1123, which only the maintainer could allow.
 - Stated limits:
   - No TLS channel binding. With the native WebSocket neither end can export keying material, so
-    the proof is not tied to the TLS session. Reasoning of the building session, not tested: the
-    signed bytes name both stream ids and the accepting end's nonce, so a proof made for one
-    accepting process is of no use at another; a relay would need the victim to dial the attacker
-    in the belief that it is the target, which the dialing end's TLS host check refuses.
+    the proof is not tied to the TLS session. The signed bytes name both stream ids and the
+    accepting end's nonce, so a proof made for one accepting process is of no use at another. What
+    remains, as the review of the pull request worded it: whoever holds the certificate and key of
+    the host a dialer's lease row names can relay that dialer's proof to the real accepting end
+    inside the 1 s bound, and such a holder can already claim any stream id of that host. Not
+    tested.
   - Processes on one host share a certificate (D1264). A process can claim the stream id of another
-    process on the same host.
+    process on the same host, and a second connection for a link that is up replaces it, so such a
+    process can take a live link down and up again and again: the review counted 217 state changes
+    in 10 s. Not repeated here.
+  - Host certificates must not be able to issue (`CA:FALSE`). The proof refuses a certificate that
+    a host's certificate issued, also when that certificate says `CA:TRUE`, and a test shows it.
+    The host that holds such a certificate is itself admitted like any other. The deploy scripts
+    are to issue `CA:FALSE`.
   - Bun's `X509Certificate` compares no dates. The code compares them with the process's wall
-    clock, so the hosts' clocks must agree to within the certificates' validity.
-  - The certificate must fit one frame: measured, a 434-byte certificate makes a 619-byte frame, so
-    about 738 bytes of DER is the most that fits. An elliptic-curve certificate with one or two
-    names fits; a 2,048-bit RSA certificate does not, and such a link is refused as
-    `frame-too-large`.
+    clock, inclusive at both ends, so the hosts' clocks must agree to within the certificates'
+    validity.
+  - The certificate must fit one frame. The frame is 1,024 bytes and carries the certificate's DER
+    form as base64 beside 39 bytes of its own, so the certificate is at most 738 bytes of DER.
+    Measured with one IP address as its name: EC P-256 422 bytes, EC P-384 453 bytes, RSA 2,048
+    bits signed by an EC authority 626 bytes (the review measured 619), all of which fit; RSA 2,048
+    bits signed by an RSA authority 819 bytes (the review: 809) and RSA 3,072 bits signed by an EC
+    authority 755 bytes, which do not. A process with a certificate over the bound does not start.
+  - Key types, by test: EC P-256, EC P-384 and RSA sign and are taken. An Ed25519 key cannot sign
+    the proof as it is made (SHA-256 named with the key), and a process with one does not start.
+  - The dialing end cannot bound a frame before it is delivered: Bun's client `WebSocket` has no
+    option for it (Bun 1.4.5). A frame of 64 MiB from the accepting end was delivered whole and the
+    process's resident memory went from 23 MB to 156 to 159 MB (5 runs). The link ends the
+    connection at the first frame over the bound. Only the host whose certificate TLS accepted for
+    the address dialed can send one.
   - A connection that TLS itself refuses never reaches the process and is not counted.
-  - Measured on one machine only (D1266).
+  - Measured on one machine only. No hosted measurement has been run.
+  - Signing and checking, measured again with the built identity because no result file of the
+    first figures was kept (n = 200 each, one machine, load average 12): EC P-256 signs in a
+    median of 0.031 ms (95th percentile 0.070) and is checked in 0.184 ms (0.432); RSA 2,048 bits
+    signs in 0.612 ms (0.824) and is checked in 0.115 ms (0.195); EC P-384 0.415 and 0.504 ms.
 - Code and tests: `packages/shared-server/rallar-system/replica-link/replica-link-frame.ts`,
   `packages/shared-server/rallar-system/replica-link/replica-link-identity-port.ts`,
   `packages/shared-server/rallar-system/replica-link/create-replica-link-certificate-identity.ts`,
@@ -9676,7 +9685,8 @@ Record, the question as it was put and the answer, word for word:
   `packages/shared-server/rallar-system/replica-link/replica-link-service.ts`;
   `packages/tests/shared-server/rallar-system/replica-link/replica-link-proof.test.ts`,
   `apps/api-v1/test/runtime/replica-link-certificate-identity.test.ts`,
-  `apps/api-v1/test/runtime/replica-link-identity-faults.test.ts`.
+  `apps/api-v1/test/runtime/replica-link-identity-faults.test.ts`,
+  `apps/api-v1/test/runtime/start-api-replica-links.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-24 to the building session, on the
   maintainer's standing instruction of 2026-12-24: "choose recommended option for me if it is based
@@ -9705,9 +9715,10 @@ Record, the question as it was put and the answer, word for word:
     step, in a local run of three processes carrying real signals from ingress over the link,
     compared with today's statements per signal, latency and order.
   - Slice 2's steps and slice 3's traffic steps become one sequence.
-- Reason: the maintainer's sentence of 2026-12-24, word for word: "The point of the live
-  lightweight plan is to not go through an inbox". With it, the orchestrating session's read-only
-  breakdown of the local statement log: none of the about 12 (across processes) or 8 (one process)
+- Reason, as the orchestrating session gave it. The choice is the session's, made on the standing
+  instruction; the maintainer did not make it. One sentence in it is the maintainer's own, said on
+  2026-12-24 and quoted word for word: "The point of the live lightweight plan is to not go through
+  an inbox". The rest is the orchestrating session's: its read-only breakdown of the local statement log: none of the about 12 (across processes) or 8 (one process)
   `resource_inbox` reads per signal concerns the signal; each belongs to a pass of the shared queue
   engine that the signal starts by entering the volatile inbox; a link removes the notice and at
   most one pass. The figures and code references are in the plan, "Measured locally, 2026-12-24".

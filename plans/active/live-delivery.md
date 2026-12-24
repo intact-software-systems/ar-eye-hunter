@@ -11,7 +11,9 @@ whose session connected again on another process is now disconnected, a socket c
 `replacement-not-open`, and an older connect that used to open can be refused with `409`. The unicast rule (#1229,
 D1254) changes which process writes a live unicast to a session that connected again, and makes no database read for
 it. Neither part changes a request or message format, a schema or a default; the admin realtime read gains one
-counter. Slice 1 is not declared done yet ("Two pull requests" says what is owed), and nothing else of the design runs.
+counter. Slice 1 is not declared done yet ("Two pull requests" says what is owed). Of slice 3, the links between API
+processes are built, off unless configured, and carry no traffic ("Slice 3: send between API processes"). Nothing else
+of the design runs.
 The binding decisions cover [delivery](../../docs/decisions/alm/d962-onwards.md#d1121),
 [ownership](../../docs/decisions/alm/d962-onwards.md#d1122),
 [replica transport](../../docs/decisions/alm/d962-onwards.md#d1123),
@@ -367,12 +369,14 @@ every option:
 | The link to another process is down: what happens to a message for a recipient there? | "Drop and count (Recommended)"               | [D1259](../../docs/decisions/alm/d962-onwards.md#d1259) |
 | Which deployment are the links built for?                                             | "Separate hosts are coming"                  | [D1260](../../docs/decisions/alm/d962-onwards.md#d1260) |
 | Do old and new API processes run side by side during a rollout?                       | "Yes, one after another"                     | [D1261](../../docs/decisions/alm/d962-onwards.md#d1261) |
+| How long may a frozen process go unnoticed on a link?                                 | "1,000 ms for now, then measure"             | [D1263](../../docs/decisions/alm/d962-onwards.md#d1263) |
+| Who issues and renews the link certificates?                                          | "Private CA in the deploy scripts"           | [D1264](../../docs/decisions/alm/d962-onwards.md#d1264) |
+| How does the rollout run that switches from database notices to links?                | "Stop all, start all, as today"              | [D1265](../../docs/decisions/alm/d962-onwards.md#d1265) |
 
-| Where does step 1 live until it carries traffic? | "Merge with step 2 together" | [D1262](../../docs/decisions/alm/d962-onwards.md#d1262) |
-| How long may a frozen process go unnoticed on a link? | "1,000 ms for now, then measure" | [D1263](../../docs/decisions/alm/d962-onwards.md#d1263) |
-| Who issues and renews the link certificates? | "Private CA in the deploy scripts" | [D1264](../../docs/decisions/alm/d962-onwards.md#d1264) |
-| How does the rollout run that switches from database notices to links? | "Stop all, start all, as today" | [D1265](../../docs/decisions/alm/d962-onwards.md#d1265) |
-| May a hosted, paid measurement of a link over a real network be run now? | "Not yet, ask again at step 3" | [D1266](../../docs/decisions/alm/d962-onwards.md#d1266) |
+Two more answers of 2026-12-24 are one-off process rulings, which the decision record leaves in
+their pull request (slice 3, steps 1 to 3), quoted there with every option: where step 1 is merged,
+"Merge with step 2 together", and whether a hosted, paid measurement of a link is run now, "Not
+yet, ask again at step 3".
 
 D1257 answers the order of slices 2 and 3: slice 3's link is built first. D1250 answers whether the
 lease may carry an address; the incarnation needs no column, the row's key is one.
@@ -918,8 +922,8 @@ the lease fence on the receive side, the cutover) are not built on top of the qu
 merged with slice 2's steps into one sequence, "Traffic: one sequence for slices 2 and 3" below
 ([D1269](../../docs/decisions/alm/d962-onwards.md#d1269)).
 
-Steps 1 to 3 reach `main` in one pull request. Step 1 is not merged alone (D1262, "Merge with step
-2 together"), and a listener the API starts before mutual TLS would let anything that reaches its
+Steps 1 to 3 reach `main` in one pull request. Step 1 is not merged alone (the maintainer's "Merge
+with step 2 together", quoted in that pull request), and a listener the API starts before mutual TLS would let anything that reaches its
 port hold connections and, knowing two stream ids, take a peer's place, so step 3 comes with them:
 the API never starts a link in the clear.
 
@@ -932,11 +936,14 @@ The links carry no traffic.
   [the environment reference](../../docs/environment-variables.md)): the listener's host and port,
   the advertised address, and the paths of the certificate, its key and the authority. With none,
   the process starts no links and logs one line saying so; with some but not all, it does not
-  start. There is no setting for a link in the clear. The registration insert writes the
-  advertised address into the lease row (D1267) and nothing updates it. Once registered, the
-  process listens, reads once a second the other streams that hold a valid lease and an address,
-  and keeps one link to each. `GET /api/admin/operations/realtime` shows the links and the refused
-  connections under `replicaLinks`.
+  start. There is no setting for a link in the clear. A configured process that cannot hold links
+  does not start either: it checks its own identity once (below), and its listener must listen.
+  The order is listen, then register, then peers. The registration insert waits for the listener
+  and then writes the advertised address into the lease row (D1267); nothing updates it, and no
+  row names an address nobody listens on. Once registered, the process reads once a second the
+  other streams that hold a valid lease and an address, and keeps one link to each.
+  `GET /api/admin/operations/realtime` shows the links and the refused connections under
+  `replicaLinks`.
 - **Handshake, protocol version 2 ([D1268](../../docs/decisions/alm/d962-onwards.md#d1268)).** The
   end whose stream id sorts first dials. Its hello names both ends and the protocol version. The
   accepting end answers a known peer with a nonce. The dialing end sends its certificate and a
@@ -944,7 +951,9 @@ The links carry no traffic.
   The accepting end checks them, asks its verifier, then answers with its own hello; the dialing
   end asks its verifier and the link is up. The whole exchange shares one bound, the heartbeat
   timeout. A frame out of turn, a frame over 1 KiB and a frame that is not of the protocol end the
-  connection. An unknown frame kind is such a frame, so a step that adds a kind raises the protocol
+  connection; a second challenge on one connection is out of turn, so the dialing end signs one
+  proof per connection. A hello that claims a stream id the accepting end was not told about is
+  refused without a challenge and without a database read. An unknown frame kind is such a frame, so a step that adds a kind raises the protocol
   version, and two processes of different versions do not link.
 - **What each end knows of the other.** Both ends require a certificate of the link authority. The
   dialing end has TLS check that the accepting end's certificate names the host it dialed.
@@ -952,13 +961,35 @@ The links carry no traffic.
   accepting end learns the dialing end's certificate from the signed hello. On both ends the
   verifier reads the peer's lease row at that moment: no valid lease is refused, and so is a
   certificate that does not name the host of the row's address.
-- **Limits of that identity (D1268).** The proof is not bound to the TLS session, because the
-  native WebSocket exports no keying material on either end. Processes on one host share a
-  certificate (D1264), so one can claim the stream id of another on the same host. The code
-  compares the certificate's dates with the process's clock, because Bun's `X509Certificate`
-  compares none. A certificate must fit one 1 KiB frame: about 738 bytes of DER, which an
-  elliptic-curve certificate with one or two names meets (434 bytes measured) and a 2,048-bit RSA
-  certificate does not.
+- **Checked at start.** A process proves its identity to itself once, with the check a peer makes,
+  and does not start otherwise: the key is the certificate's and can sign, the certificate is of a
+  configured authority, within its dates, and fits one frame. The message names which.
+- **Limits of that identity (D1268).**
+  - The proof is not bound to the TLS session, because the native WebSocket exports no keying
+    material on either end. What remains, as the review worded it: whoever holds the certificate
+    and key of the host a dialer's lease row names can relay that dialer's proof to the real
+    accepting end inside the 1 s bound, and such a holder can already claim any stream id of that
+    host.
+  - Processes on one host share a certificate (D1264), so one can claim the stream id of another
+    on the same host, and by opening connections for a link that is up it can take that link down
+    and up again and again: the review counted 217 state changes in 10 s.
+  - Host certificates must be `CA:FALSE`. A certificate that a host's certificate issued is
+    refused, also when that certificate says `CA:TRUE` (a test shows it); the host holding it is
+    admitted like any other.
+  - The code compares the certificate's dates with the process's clock, inclusive at both ends,
+    because Bun's `X509Certificate` compares none.
+  - What must fit one 1,024-byte frame is the certificate in DER, as base64: at most 738 bytes of
+    DER. Measured with one IP address as the name: EC P-256 422 bytes and EC P-384 453; RSA 2,048
+    bits signed by an EC authority 626 (the review: 619), which fits; signed by an RSA authority
+    819 (the review: 809), and RSA 3,072 bits 755, which do not.
+  - Key types, by test: EC P-256, EC P-384 and RSA 2,048 bits are taken. An Ed25519 key cannot sign
+    the proof, and a process with one does not start.
+  - The dialing end cannot bound a frame before delivery: Bun's client `WebSocket` has no option
+    for it. A 64 MiB frame from the accepting end was delivered whole, with resident memory from 23
+    MB to 156 to 159 MB (5 runs); the link ends the connection at that first frame.
+- **Renewing the authority.** The authority file may hold several certificates, and a certificate
+  of any of them is taken. One rollout gives every host the old and the new authority; a host that
+  trusts the new one alone refuses every host of the old (tests show both, in both orders).
 - **A stopped process stays a peer until its lease expires.** A process that is killed leaves its
   lease row valid for up to the lease's 120 s. The others see its link down at once, keep dialing
   it with the backoff (at most 2 s between tries) and list it as down until the row expires. A
@@ -967,8 +998,10 @@ The links carry no traffic.
 - **A second connection for a link that is up replaces it.** The dialing end opens a new
   connection when it lost the old one, and the accepting end may not have noticed. The link is
   reported down as superseded and up again.
-- **Refusals** are counted by cause where the service sees them. A connection TLS refuses never
-  reaches the service.
+- **Refusals** are counted by cause where the service sees them. A refused proof is also counted
+  by what was wrong with it (`proofRefusals`: no certificate, wrong authority, not yet valid,
+  expired, bad signature) and logged once on the accepting end, so the operator of a host with an
+  expired certificate reads why on its peers. A connection TLS refuses never reaches the service.
 
 Measured with two real processes on loopback, before the handshake was reworked and before TLS,
 while other work held the machine at a load of 6 to 8:
@@ -1045,9 +1078,18 @@ orchestrating session chose this order on the maintainer's standing instruction
 - Step 1's measurement replaces two of the old table's criteria, which stay its targets: at 200/s
   under 4 CPU hogs, A→B p99 within twice A→A (measured before: 1,076 ms against 72 ms), and none
   out of order in the 1,000 burst (486 before).
-- Where offers and answers for a recipient on another process go is not placed by this table. The
-  old step 5 moved every RTC signal to the links; slice 2 keeps offers and answers on today's path.
-  That is to be decided before step 4.
+- **Open, not decided here:** where offers and answers for a recipient on another process go. The
+  facts, as the review of slice 3's first pull request found them in this document:
+  - The old step 5 of slice 3 moved every RTC signal to the links.
+  - Step 1 of this table names ICE candidates only.
+  - The hop table in slice 2 says of an offer behind a notice to another process: "offers keep
+    this path through slice 2", deleted by "Slice 3".
+  - Slice 2 says "Preserve offer and answer behavior until loss and renegotiation evidence supports
+    changing it", and the roadmap says "Preserve the existing one-time admission retry for offers
+    and answers until recovery is proven."
+  - So after step 1, candidates would cross processes over the links and offers and answers by
+    the stored notice: two paths between the same two processes, with no order between them.
+    It is to be decided before step 1 is built.
 - The questions slice 2 lists under "To be decided before code" stand, each before the step it
   names.
 
@@ -1062,9 +1104,9 @@ orchestrating session chose this order on the maintainer's standing instruction
    the maintainer's standing instruction; the maintainer has not ruled on it and can overrule it.
 3. The heartbeat timeout is 1,000 ms for now (D1263). False "down" reports over a real network, and
    in an API process under its own load, are not counted yet.
-4. The measurement over a real network: "Not yet, ask again at step 3" (D1266). Step 3 is now in
-   this slice's first pull request, so the question is due again. No hosted run is authorized by
-   this document.
+4. The measurement over a real network: "Not yet, ask again at step 3" (a process ruling, quoted
+   in this slice's first pull request). Step 3 is now in that pull request, so the question is due
+   again. No hosted run is authorized by this document.
 5. Whether "the API starts no links without the six settings" is a temporary switch in the cutover
    rule's sense ("No migration, compatibility shim, temporary switch or parallel live
    implementation"). As built, the settings select no behaviour between two delivery paths: no
@@ -1072,8 +1114,9 @@ orchestrating session chose this order on the maintainer's standing instruction
    recipient on another process, so the settings must be required then, or the absence must stay a
    single-process deployment's case; that is to be decided before that step. The hosted deployment
    gets its certificates only when the deploy scripts change (D1264).
-6. The deploy scripts must issue elliptic-curve certificates with few names, or the certificate
-   does not fit its frame (D1268).
+6. The deploy scripts must issue host certificates that are `CA:FALSE`, serve on both ends, and
+   are at most 738 bytes of DER: an EC key, or an RSA key of 2,048 bits signed by an EC authority
+   (D1264, D1268). A process with another certificate does not start.
 
 ## Roadmap and qualification
 
