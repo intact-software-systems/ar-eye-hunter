@@ -21,6 +21,13 @@ const STAR = createLayout(ROOM, 7, [
     ['bob-session', 'carol-session']
 ]);
 const PAIR = createLayout(ROOM, 7, [['alice-session', 'bob-session']]);
+/** The layout after `MESH` that no longer has the link between Alice and Bob. */
+const WITHOUT_ALICE_TO_BOB = createLayout(ROOM, 8, [
+    ['alice-session', 'alice-second-session'],
+    ['alice-session', 'carol-session'],
+    ['bob-session', 'alice-second-session'],
+    ['bob-session', 'carol-session']
+]);
 
 /** Every two players are neighbours. */
 const MESH = createLayout(ROOM, 7, [
@@ -316,6 +323,16 @@ describe('a dead link that both ends report', () => {
         await room.report({ reporterSessionId: 'bob-session', reportedSessionId: 'alice-session' });
 
         expect(room.readResults().at(-1)).toMatchObject({ status: 'accepted' });
+    });
+
+    it('is not refused for the reports that a third player makes about one end, or gets from the other', async () => {
+        const room = await createDeadLinkRoomHarness([MESH, WITHOUT_ALICE_TO_BOB]);
+        await room.report({ reporterSessionId: 'carol-session', reportedSessionId: 'alice-session' });
+        await room.report({ reporterSessionId: 'bob-session', reportedSessionId: 'carol-session' });
+
+        await room.report({});
+
+        expect(room.readResults().map((result) => result.status)).toEqual(['accepted', 'accepted', 'accepted']);
     });
 
     it('takes the second report again when the first one has ended', async () => {
