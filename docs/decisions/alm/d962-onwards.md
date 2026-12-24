@@ -9319,26 +9319,42 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Options: not recorded.
 - Decision:
   - The browser SDK follows the seat for the whole connection, no longer only from the session's own expiry.
-    While the socket is closed it asks the room: at once after code 1008, otherwise after 2 s, then with waits
-    that grow to 30 s. An open socket ends the asking.
+    While the socket is closed it asks the room: at once after code 1008 or a ticket refused with 403, otherwise
+    after 2 s, then with waits that grow to 30 s. An open socket ends the asking.
   - 401, 403 or 404 ends the guest session with the existing reason `expired`, which stops the tickets, the
     heartbeat and the room reads. Any other failure ends nothing and is tried again.
   - A connect refused with 403 asks the room once, since it leaves no socket to follow.
-  - The asking grants no finishing window. That is still read once, at the session's own expiry, so a round
+  - At the session's own expiry the same asking finds how long the seat may finish its round. Until the server
+    answers, the guest stays connected: a failed read disconnected the guest before, and nothing asked again.
+    Only a durable read made since the expiry grants the window; an answer from before grants none, so a round
     that starts after an earlier close is played to its end.
-  - The guest of an event court stays signed in when the court seat ends and only the court's connection stops:
-    the way back to the lobby starts from that session.
+  - The guest of an event court keeps the session when the court seat ends and only the court's connection stops:
+    the way back to the lobby starts from that session. That holds while the session's own time lasts; after it
+    the session ends as `expired`, whether the close or the clock comes first.
+  - A guest's own `rooms.leave` of the room signs the guest out as `logout`, so no game tells a guest who left
+    that the seat has ended. The guest of an event court is not signed out by it.
   - Each game says that the seat has ended and never that the guest was removed: Dropworks on its board, Relic
     Hunters and AR Eye Hunter in a dialog they share, Grumpy Town on its end screen as before. Grumpy Town's own
-    room read after code 1008 goes.
+    room reads, after code 1008 and after a connect that failed, go.
+  - Relic Hunters and AR Eye Hunter keep the results of a finished round on the screen beside the dialog until
+    the guest closes them or a player signs in. An unfinished round goes, and so does everything a registered
+    player's sign-out cleared.
+  - Dropworks forgets a seat that has ended, so a fresh invitation to the same workshop takes a new one.
 - Reason, as the task states it: only claim a removal when the server says so, otherwise a neutral text.
 - Code and tests: `packages/shared-web/browser/session/guest-seat-observer.ts`,
   `packages/shared-web/browser/session/session-auth-lifecycle.ts`,
+  `packages/shared-web/browser/session/is-guest-seat-end.ts`,
   `packages/shared-web/browser/rooms/events/rallar-room-event.ts`,
   `packages/shared-react/disconnection/guest-seat-ended-notice.tsx`,
-  `apps/dropworks/src/multiplayer/workshop-connection.ts`, `apps/grumpy-town/src/online/open-guest-match.ts`;
+  `apps/dropworks/src/multiplayer/workshop-connection.ts`, `apps/dropworks/src/multiplayer/enter-workshop.ts`,
+  `apps/grumpy-town/src/online/open-guest-match.ts`, `apps/relic-hunters-v1/src/game/relic-hunters-runtime.ts`,
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-runtime-state.ts`;
   `packages/tests/shared-web/session/browser-room-guest-expiry.test.ts`,
+  `packages/tests/shared-web/session/browser-room-guest-leave.test.ts`,
   `packages/tests/dropworks/multiplayer/workshop-connection.test.ts`,
+  `packages/tests/dropworks/multiplayer/enter-workshop.test.ts`,
+  `packages/tests/relic-hunters/use-relic-hunters-auth-lifecycle.test.ts`,
+  `packages/tests/ar-eye-hunter-v1/arena-guest-seat-ended-results.test.ts`,
   `packages/tests/grumpy-town/open-guest-match-session.test.ts`,
   `packages/tests/shared-react/guest-seat-ended-notice.test.ts`.
 - Source: the coordinating session's task of 2026-12-24.
