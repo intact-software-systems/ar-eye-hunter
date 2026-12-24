@@ -122,6 +122,12 @@ export interface BlackBoxRallarRuntime {
     refreshRoom(options: BlackBoxRallarRoomRefreshOptions): Promise<void>;
     /** `rooms.leave`: the page leaves the room its connection names through its own `rallar.rooms.leave`. */
     leaveRoom(): Promise<BlackBoxRallarRoomLeaveDiagnostics>;
+    /**
+     * The rejoin's `resume`, for a caller outside the page whose recipe is still running: the page tries at once, also
+     * after it gave up. It resolves once asked, not once back; `rallar.browser.rejoin.*` states what follows. It
+     * rejects when the page holds no connect that states `rallar.rejoin: 'after-suspension'`.
+     */
+    resumeConnection(): Promise<void>;
     waitForRoom(
         options: BlackBoxRallarRoomWaitOptions
     ): Promise<RallarRoomTransportStatus>;

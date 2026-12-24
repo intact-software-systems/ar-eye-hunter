@@ -153,7 +153,10 @@ export class BlackBoxRallarDeliveryLedger {
             traceId: handle.traceId,
             corrId: handle.corrId
         };
-        this.#input.diagnostics.emitDiagnostic(config, 'rallar.browser.messages.send_completed', diagnostics);
+        this.#input.diagnostics.emitDiagnostic(config, 'rallar.browser.messages.send_completed', {
+            ...diagnostics,
+            expiresAtMs: outcome.lifecycle.expiresAtMs
+        });
         return diagnostics;
     }
 

@@ -1533,3 +1533,37 @@ schema-and-capabilities.md describes the field and the event's key order.
 Verification:
 npx vitest run packages/tests/shared-test/rallar-bb-test-alm-commands.test.ts packages/tests/shared-test/rallar-browser-runtime/messaging.test.ts packages/tests/shared-test/alm-conformance-ordered-track-rate-gap-request.test.ts
 ```
+
+```text
+Title: a page states a message's own deadline and may rejoin after its server clock ended
+Date: 2026-12-24
+Owner: ALM severe-environment profile
+
+Change type:
+- Compatible optional addition (a field on two page events, a page-validated connect field and its diagnostics)
+
+Affected schemas:
+- None: the recipe schema and the control validator treat rtc.connect.rallar as a free record, and no result value
+  changes
+
+Old shape:
+No page event carried a message's deadline. A page that only received stayed away once its server clock ended its
+connection.
+
+New shape:
+A typed received message event's data states expiresAtMs after seq and before traceId and corrId, and
+rallar.browser.messages.send_completed states it last. rtc.connect.rallar.rejoin may be 'after-suspension' or 'none'.
+
+Migration:
+None: a connect that names no rejoin, or none, runs and reports as before. An agent built before this change ignores
+the field.
+
+Golden corpus updates:
+None.
+
+Prompt/documentation updates:
+schema-and-capabilities.md describes the field, the rallar.browser.rejoin diagnostics and the event's key order.
+
+Verification:
+npx vitest run packages/tests/shared-test/rallar-browser-runtime/rejoin-after-suspension.test.ts packages/tests/shared-test/rallar-browser-runtime/messaging.test.ts packages/tests/shared-test/rallar-browser-runtime/delivery.test.ts
+```
