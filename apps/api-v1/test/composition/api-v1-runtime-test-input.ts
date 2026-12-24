@@ -1,5 +1,5 @@
-import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
+import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 import assert from 'node:assert/strict';
 import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../../../../packages/tests/shared-server/rallar-system/app-inbox/test-support/test-app-inbox-finished-retention.ts';
@@ -24,7 +24,11 @@ export class TestNotificationPort implements ApiV1DatabaseNotificationPort {
             await listener.onMessage(JSON.stringify(message));
         }
     }
-    async listen(channel: string, onMessage: (payload: string) => void | Promise<void>, onSubscribed?: () => void): Promise<void> {
+    async listen(
+        channel: string,
+        onMessage: (payload: string) => void | Promise<void>,
+        onSubscribed?: () => void
+    ): Promise<void> {
         const listeners = this.listeners.get(channel) ?? [];
         listeners.push({ onMessage, onSubscribed });
         this.listeners.set(channel, listeners);
@@ -33,7 +37,10 @@ export class TestNotificationPort implements ApiV1DatabaseNotificationPort {
     resubscribe(channel: string): void {
         const listeners = this.listeners.get(channel);
         assert.ok(listeners);
-        assert.ok(listeners.some((listener) => listener.onSubscribed !== undefined), `Missing subscription readiness for ${channel}`);
+        assert.ok(
+            listeners.some((listener) => listener.onSubscribed !== undefined),
+            `Missing subscription readiness for ${channel}`
+        );
         listeners.forEach((listener) => listener.onSubscribed?.());
     }
 }
@@ -78,7 +85,11 @@ export function createApiV1RuntimeTestInput(
         crdtPolicies: [{ documentType: '*', rollout: 'disabled' }],
         grantedTopics: new WsGrantedTopicSet(),
         wsCapacityLimits: WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
-        resilience: { inbox: createApiV1TestQueueResilience(), outbox: createApiV1TestQueueResilience(), appOutbox: createApiV1TestQueueResilience() }
+        resilience: {
+            inbox: createApiV1TestQueueResilience(),
+            outbox: createApiV1TestQueueResilience(),
+            appOutbox: createApiV1TestQueueResilience()
+        }
     };
 }
 export const TEST_TOPOLOGY_DELIVERY: CreateApiV1RuntimeInput['topologyDelivery'] = {

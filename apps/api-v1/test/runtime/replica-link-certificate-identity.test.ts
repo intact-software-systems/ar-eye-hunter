@@ -147,13 +147,11 @@ describe('a replica link identity made of a host\'s certificate', () => {
 });
 
 describe('a process that checks its own replica link identity when it starts', () => {
-    const identityOf = (tls: ReplicaLinkTlsMaterial, clockOffsetMs = 0) =>
-        createReplicaLinkCertificateIdentity(tls, () => Date.now() + clockOffsetMs);
+    const identityOf = (tls: ReplicaLinkTlsMaterial, clockOffsetMs = 0) => createReplicaLinkCertificateIdentity(tls, () => Date.now() + clockOffsetMs);
 
     test('the certificate that fits one frame is at most 738 bytes of DER, at a frame bound of 1,024', () => {
         expect(REPLICA_LINK_MAX_FRAME_BYTES).toBe(1_024);
-        const frameOf = (bytes: number) =>
-            JSON.stringify({ kind: 'certificate', certificate: Buffer.alloc(bytes).toString('base64') });
+        const frameOf = (bytes: number) => JSON.stringify({ kind: 'certificate', certificate: Buffer.alloc(bytes).toString('base64') });
         expect(frameOf(MAX_CERTIFICATE_BYTES).length).toBeLessThanOrEqual(REPLICA_LINK_MAX_FRAME_BYTES);
         expect(frameOf(MAX_CERTIFICATE_BYTES + 1).length).toBeGreaterThan(REPLICA_LINK_MAX_FRAME_BYTES);
     });

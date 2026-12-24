@@ -43,9 +43,9 @@ import { API_V1_SESSION_ROUTE_CHANNEL } from '../../src/db/create-postgres-sessi
 import { releaseAuthorisedWsCloseFacts, rememberAuthorisedWsConnection } from '../../src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
 import { createRuntimeStateExpiryLifecycle } from '../../src/services/runtime-state-expiry-startup.ts';
 import { validDecodeApiV1ConfigurationInput } from '../configuration/api-v1-configuration-test-fixture.ts';
-import { createApiV1RuntimeTestInput, TEST_TOPOLOGY_DELIVERY, TestNotificationPort } from './api-v1-runtime-test-input.ts';
 import { createApiV1TestPGliteDatabaseLifecycle } from '../db/api-v1-test-pglite-database.ts';
 import { waitFor } from '../db/pglite-traced-rallar-test-runtime.ts';
+import { createApiV1RuntimeTestInput, TEST_TOPOLOGY_DELIVERY, TestNotificationPort } from './api-v1-runtime-test-input.ts';
 
 const SCOPE = { applicationId: 'composition-app', workspaceId: 'default' };
 
@@ -80,7 +80,11 @@ test('runtime rejects retirement within a reservation even with a two-minute hol
         throw new Error('Unexpected startup effect');
     };
     const database: PSqlSql = Object.assign(unreachable, { begin: unreachable });
-    const input = createApiV1RuntimeTestInput(database, { beginStartupGeneration: unreachable, register: unreachable, stop: async () => {} }, new TestNotificationPort());
+    const input = createApiV1RuntimeTestInput(
+        database,
+        { beginStartupGeneration: unreachable, register: unreachable, stop: async () => {} },
+        new TestNotificationPort()
+    );
     const longLease = { ...input, topologyDelivery: { ...TEST_TOPOLOGY_DELIVERY, leaseDurationMs: 120_000 } };
     const longReservation = new ResourceInboxResilience({ ...input.resilience.inbox, reservationLeaseMs: 120_000 });
 
