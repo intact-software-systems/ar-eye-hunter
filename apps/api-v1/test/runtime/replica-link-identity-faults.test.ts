@@ -45,8 +45,10 @@ afterEach(async () => {
     }
 });
 
-async function startAcceptor(wallClockEpochMs: () => number = Date.now) {
+/** The accepting end starts by its own clock; a test may then move that clock by `clock.offsetMs`. */
+async function startAcceptor() {
     const port = readFreePort();
+    const clock = { offsetMs: 0 };
     const service = new ReplicaLinkService(
         {
             streamId: ACCEPTOR,
@@ -63,7 +65,7 @@ async function startAcceptor(wallClockEpochMs: () => number = Date.now) {
             sockets: createBunReplicaLinkSocketPort(),
             timers: createDefaultElapsedTimers(),
             random: Math.random,
-            identity: createReplicaLinkCertificateIdentity(hostTls, wallClockEpochMs),
+            identity: createReplicaLinkCertificateIdentity(hostTls, () => Date.now() + clock.offsetMs),
             verifyPeer: createReplicaLinkPeerVerifier((streamId) => Promise.resolve(streamId === DIALER ? 'wss://127.0.0.1:1' : undefined)),
             onLinkStateChanged: () => {}
         }
@@ -71,7 +73,7 @@ async function startAcceptor(wallClockEpochMs: () => number = Date.now) {
     await service.start();
     stops.push(() => service.stop());
     service.setPeers([{ streamId: DIALER, address: 'wss://127.0.0.1:1' }]);
-    return { port, service };
+    return { port, service, clock };
 }
 
 /** A frame the accepting end sent, as a test reads it: its kind, a challenge's nonce, a hello's fields. */
@@ -183,7 +185,8 @@ describe('the accepting end of a replica link over the Bun socket port, asked fo
             ['before its first day', -DAY_MS]
         ] as const
     )('refuses a certificate %s, by the accepting end\'s clock', async (_name, clockOffsetMs) => {
-        const { port, service } = await startAcceptor(() => Date.now() + clockOffsetMs);
+        const { port, service, clock } = await startAcceptor();
+        clock.offsetMs = clockOffsetMs;
         const dialed = await dial(port);
         await claim(dialed, honest);
 

@@ -7,10 +7,9 @@ import { decodeJsonWireText, type JsonWireObject, type JsonWireValue } from '../
 export const REPLICA_LINK_PROTOCOL_VERSION = 2;
 
 /**
- * The largest frame an end reads. The largest frame of this protocol is the certificate, about 600 bytes for an
- * EC P-256 certificate with a few names; it travels apart from its proof so that each fits. 1 KiB keeps anything
- * that reaches the port from making a process parse megabytes. The step that puts messages on a link raises it to
- * what those need.
+ * The largest frame an end reads. The largest frame of this protocol is the certificate; it travels apart from its
+ * proof so that each fits. 1 KiB keeps anything that reaches the port from making a process parse megabytes. The
+ * step that puts messages on a link raises it to what those need.
  */
 export const REPLICA_LINK_MAX_FRAME_BYTES = 1_024;
 
@@ -66,6 +65,17 @@ export type ReplicaLinkFrame =
 export function encodeReplicaLinkFrame(frame: ReplicaLinkFrame): string {
     return JSON.stringify(frame);
 }
+
+/**
+ * The largest certificate, in bytes of its DER form, whose frame is within the bound: the frame carries it as
+ * base64, four characters for every three bytes, beside the frame's own 39 characters. At a bound of 1,024 that
+ * is 738 bytes. Measured with one IP address as the name: an EC P-256 certificate is about 420 bytes, an RSA
+ * certificate of 2,048 bits signed by an EC authority about 620; signed by an RSA authority it is about 810, and
+ * with an RSA key of 3,072 bits about 755, and neither fits.
+ */
+export const REPLICA_LINK_MAX_CERTIFICATE_BYTES = 3 * Math.floor(
+    (REPLICA_LINK_MAX_FRAME_BYTES - encodeReplicaLinkFrame({ kind: 'certificate', certificate: '' }).length) / 4
+);
 
 /** `undefined` for text that is not a frame of this protocol. */
 export function decodeReplicaLinkFrame(text: string): ReplicaLinkFrame | undefined {
