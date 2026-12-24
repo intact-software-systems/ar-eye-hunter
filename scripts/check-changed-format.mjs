@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 
 import { readChangedFormat } from './changed-format/read-changed-format.mjs';
 import { runDprintOnFiles } from './changed-format/run-dprint.mjs';
+import { readRepositoryRoot } from './repository-changes/read-git-changes.mjs';
 
 runChangedFormatCheck(process.argv.slice(2));
 
@@ -13,9 +14,10 @@ function runChangedFormatCheck(args) {
             args,
             options: { base: { type: 'string', default: 'origin/main' }, fix: { type: 'boolean', default: false } }
         });
-        const changedFormat = readChangedFormat(process.cwd(), values.base);
+        const repoRoot = readRepositoryRoot(process.cwd());
+        const changedFormat = readChangedFormat(repoRoot, values.base);
         if (values.fix) {
-            writeFormattedFiles(process.cwd(), changedFormat.mustFix);
+            writeFormattedFiles(repoRoot, changedFormat.mustFix);
             return;
         }
         printChangedFormat(changedFormat, `npm run check:changed-format -- ${[...args, '--fix'].join(' ')}`);

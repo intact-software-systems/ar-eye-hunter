@@ -291,6 +291,17 @@ describe('npm run check:changed-format', () => {
         expect(runCheck(root).status).toBe(0);
     });
 
+    it('checks the whole repository when run from a subdirectory', () => {
+        const root = createTopic({ 'README.md': '# Fixture\n' });
+        writeFixtureFiles(root, { 'src/new.ts': unformatted });
+        commitAll(root, 'topic');
+
+        const result = runCheck(path.join(root, 'src'));
+
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain('src/new.ts');
+    });
+
     it('fails when the base cannot be resolved', () => {
         const root = createTopic({ 'README.md': '# Fixture\n' });
 

@@ -2,8 +2,9 @@
 
 import { readFormattableChanges } from './changed-format/read-formattable-changes.mjs';
 import { runDprintOnFiles } from './changed-format/run-dprint.mjs';
+import { readRepositoryRoot } from './repository-changes/read-git-changes.mjs';
 
-const repoRoot = process.cwd();
+const repoRoot = readRepositoryRoot(process.cwd());
 const files = readFormattableChanges(repoRoot, 'HEAD').map((change) => change.path);
 
 if (files.length === 0) {
