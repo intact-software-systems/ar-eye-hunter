@@ -34,22 +34,19 @@ export interface ResolveCountingDeadLinkReportsInput {
     readonly atEpochMs: number;
 }
 
-export interface ResolveDeadLinkEndSessionIdsInput extends ResolveCountingDeadLinkReportsInput {
-    readonly layoutUpdatedAtEpochMs: number;
-}
-
 export interface ResolveDeadLinkReportsInForceInput extends ResolveCountingDeadLinkReportsInput {
     readonly replanning: GroupTopologyReplanningRead;
 }
 
+export interface ResolveDeadLinkEndSessionIdsInput extends ResolveDeadLinkReportsInForceInput {
+    readonly layoutUpdatedAtEpochMs: number;
+}
+
 /** The reports that a plan at `atEpochMs` follows: none while the room's layout moves only on command, or stands still in its stage. */
 export function resolveDeadLinkReportsInForce(
-    { replanning, ...input }: ResolveDeadLinkReportsInForceInput
+    input: ResolveDeadLinkReportsInForceInput
 ): readonly RtcDeadLinkReport[] {
-    if (holdsLayoutAgainstAutomaticWork(input.group.group.lifecycleState, replanning)) {
-        return [];
-    }
-    return resolveCountingDeadLinkReports(input)
+    return resolveFollowedDeadLinkReports(input)
         .map(({ reporterSessionId, reporterPrincipalId, reportedSessionId, acceptedAtEpochMs }) => ({
             reporterSessionId,
             reporterPrincipalId,
@@ -58,18 +55,26 @@ export function resolveDeadLinkReportsInForce(
         }));
 }
 
+function resolveFollowedDeadLinkReports(
+    { replanning, ...input }: ResolveDeadLinkReportsInForceInput
+): readonly TimedRtcDeadLinkReport[] {
+    return holdsLayoutAgainstAutomaticWork(input.group.group.lifecycleState, replanning)
+        ? []
+        : resolveCountingDeadLinkReports(input);
+}
+
 /**
- * The players in the room about whom a report no longer counts that the stored layout may have been planned with. A plan
- * follows a report only before its end and stamps the layout with the same clock, so a layout from after the end was
+ * The players in the room about whom no plan follows a report any more that the stored layout may have been planned with. A plan
+ * follows a report only before its end and stamps the layout with the time it judged by, so one from after the end was
  * planned without it, whatever the clock of the server that accepted it. One from before the end may never have followed
  * the report. Then the player keeps its links, or is given those of a player that joins.
  */
 export function resolveDeadLinkEndSessionIds(
     { layoutUpdatedAtEpochMs, ...input }: ResolveDeadLinkEndSessionIdsInput
 ): readonly string[] {
-    const counting = new Set(resolveCountingDeadLinkReports(input));
+    const followed = new Set(resolveFollowedDeadLinkReports(input));
     const ended = input.reports.flatMap((report): readonly EndedRtcDeadLinkReport[] => [
-        ...(counting.has(report) ? [] : [report]),
+        ...(followed.has(report) ? [] : [report]),
         ...(report.replaced === null ? [] : [report.replaced])
     ]);
     const endedSessionIds = new Set(

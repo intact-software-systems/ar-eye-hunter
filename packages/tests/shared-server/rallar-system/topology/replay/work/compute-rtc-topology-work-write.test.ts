@@ -219,6 +219,41 @@ describe('RTC topology complete write computation', () => {
         expect(readInputFingerprintWrite({ ...input, storedInputFingerprint: toStoredInputFingerprint('a') })).toBeNull();
     });
 
+    it('leaves the row of the plan inputs when a newer layout is stored and the plan is only published', () => {
+        const fixture = createCompleteWorkInput();
+        const newer = {
+            ...createCandidateSnapshot(fixture.read.authority.group),
+            sourceGroupStateCausalRevision: { groupRevision: 1, presenceRevision: 1 },
+            degreeLimit: 4
+        };
+        const input: ComputeRtcTopologyWorkInput = {
+            ...fixture,
+            publicationExpireAtTimestamp: 10_000,
+            facts: { ...fixture.facts, workEnvelope: { ...fixture.facts.workEnvelope, data: { ...fixture.facts.workEnvelope.data, publish: true } } },
+            read: {
+                ...fixture.read,
+                mutation: {
+                    publicationClaim: null,
+                    snapshot: {
+                        value: newer,
+                        entry: {
+                            ...toStoredRtcTopologySnapshotRow(newer),
+                            expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP,
+                            updatedTimestamp: '2026-01-02T03:04:05.000Z',
+                            revision: 1
+                        }
+                    }
+                },
+                storedInputFingerprint: toStoredInputFingerprint('b')
+            }
+        };
+
+        expect(computeRtcTopologyWork(input).right?.write).toMatchObject({
+            kind: 'transaction',
+            transaction: { mutation: { outcome: 'publish-superseded' }, fingerprint: null }
+        });
+    });
+
     it.each(['matching', 'absent'] as const)('preserves newer stored presence when queued authority is older and fingerprint is %s', (fingerprint) => {
         const fixture = createCompleteWorkInput();
         const group = fixture.read.authority.group;

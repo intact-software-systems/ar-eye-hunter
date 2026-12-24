@@ -42,8 +42,8 @@ The trial also showed what must not be copied from it:
 
 A page reports the player at the other end of a dead link, for one room, through its own AppInbox command into its own
 row. RTT measurements keep their own row and their own count, so one end's report no longer replaces the other's, and
-no measurement is refused because of a report. When both ends report a cut link, the
-second report is mostly refused ("A report counts for 150 seconds").
+no measurement is refused because of a report. When both ends report a cut link, the second report is mostly refused and
+the room gets one new layout; when it is not refused, there are one or two ("A report counts for 150 seconds").
 
 This is a new kind of row. The maintainer approved it on 2026-12-23 (D1227): "Yes, own rows (Recommended)". The
 conditions are in slices 3 and 7.
@@ -382,7 +382,7 @@ and that ended later than the stored layout was made may have shaped that layout
 mesh, it is taken out of the old layout before the new one is made from it, so it joins again. If the layout was made
 without the report, the player has more links and nothing changes, or it had one link anyway and is given those of a player
 that joins. The time of the acceptance is not asked, so it does not matter whether the clock of the server that accepted
-the report was ahead. Only the server that plans judges the end, and it stamps its layout with the same clock. Mean of
+the report was ahead. Only the server that plans judges the end, and it stamps its layout with the time it judged by. Mean of
 25 rooms after ten ended reports, planning step only, without RTT measurements:
 
 | Mesh, at most 5 links | Links at first | No links back | Links come back | Ten players left and joined |
@@ -584,8 +584,16 @@ Settled while building it:
   the report was rejected: a player who joined on a server whose clock is ahead would lose a true report without a word.
 - **Clocks:** the server's clock sets and judges the end of a report. The database's clock only deletes the row. A
   plan judges the reports at its server's clock or at the time of the stored layout, whichever is later. So a report that
-  ended for one layout has ended for the next one too, also on a server whose clock is behind. A server whose clock is
-  ahead ends a report too early, for all servers, by no more than its clock is ahead.
+  ended for one layout has ended for the next one too, also on a server whose clock is behind. A new layout is therefore
+  never given an earlier time than the one it replaces. A server whose clock is ahead ends a report too early, for all
+  servers, by no more than its clock is ahead.
+- **A clock that was far ahead does not hold the room back.** Servers whose clocks follow one time source differ by less
+  than 10 s. A layout whose time is further ahead than that is judged, and replaced, by the clock of the server that plans. So
+  after such a layout a report changes the room at once, and it ends at most 10 s too early. The plan for a player who joins or leaves waits for a layout to be
+  1 s old, and not at all when the layout's time is more than 1 s ahead. On `main` it waits until the clocks get there:
+  an hour, if the clock was an hour ahead. Two things are as on `main`. A new plan for changed RTTs alone waits until the
+  clocks get there or something else changes the layout. And a work that the server with the wrong clock queued for
+  later keeps its time.
 - **Two small effects of a clock that is behind remain.** When the end of a report changed no layout, such a server can
   count the report again until its own clock passes the end. A layout that it stores in that time keeps the report until
   the room is planned again. And a formation view that it answers can call a layout out of date for that long.
@@ -595,10 +603,11 @@ Settled while building it:
   `repair` at the start and an `attach` at the end, unless the whole room is rebuilt.
 - **A frozen room:** where only a command moves the layout, or in a frozen stage, a report changes nothing. A layout that
   was planned with a report before the room was frozen keeps it, and the room's status says that the layout is out of
-  date (`layoutStale`). The next command gives the links back, unless it comes more than ten minutes after the report's
-  end: then the row is gone, and a player of a mesh keeps its one link until its place in the room changes.
+  date (`layoutStale`). In a mesh the first command that plans the room gives the links back, also while the report
+  still runs. If it comes more than ten minutes after the report's end, the row is gone, and the player keeps its one link
+  until its place in the room changes.
 - **Old and new processes:** a process without this code plans a room with reports as if there were none, because no row it
-  reads has changed its shape. It leaves the report rows alone. It cannot read the two works of a report: each fails for
+  plans with has changed its shape. It leaves the report rows alone. It cannot read the two works of a report: each fails for
   good at its first try and holds up no other work.
 - **The hosted rollout stops every API process before it starts the first new one** (`08-rollout-controller.sh`), so the
   two do not run at once. One gap: the checkout changes before the stop, so a process that crashes in between restarts
@@ -607,12 +616,25 @@ Settled while building it:
   has to be deleted. This was run on PostgreSQL with the code of `main` itself, after this code had planned the room, in
   a star and in a mesh: with a report in force, with a report that ended while no process ran, and with both works still
   queued. A player then joined. The code of `main` planned the room in all six cases, wrote its row, and the works failed
-  at their first try. Two things stay different:
+  at their first try. Three things stay different:
   - The reported player gets the dead link back as soon as the repair chooses it, and stays without its other links
     in a mesh until its place in the room changes. The room is then as on `main` after such a link has died.
   - When this code runs again, it plans with a report that is still in force. When the report has ended meanwhile, it does
     not find out that the older layout has a player with one link because of it: that layout is newer than the end. That
     player gets its links at its next change of place.
+  - The code of `main` cannot read the publication of a layout whose plan says `dead-link` or `dead-link-end`, and it is
+    kept for 24 hours. As long as the room has one, the admin list of its topology plans fails.
+- **No player loses a layout by that rollback.** The publications of a process are read again only by the other processes
+  that ran beside it. A process that starts later begins behind the last one, so none of `main`'s reads those that it
+  cannot read. A player who connects is sent the stored layout, and `main` can read that. Run with two real API processes of
+  this code and then two of `main` on one PostgreSQL, the room's newest layout made for a report: once stopped cleanly and
+  four times killed right after that layout was stored, before it was sent. All three players had it 0.3 to 0.4 s
+  after they came back, on both processes, and the layout with a fourth player 0.6 to 0.7 s after that one joined.
+  After two kills of `main` itself it was 0.3 to 0.5 and 0.6 to 0.7 s.
+- **Only a process of `main` that runs beside one of this code would stop** at the first publication it cannot read. It
+  tries again every second, logs one warning a minute, and its players miss that process's later layouts until they
+  reconnect or another process plans the room. The rollout above stops all processes first, so this is left to the gap it
+  names.
 - **Session ids** in a report have at most 128 characters, as other identifiers do.
 
 ## Slices

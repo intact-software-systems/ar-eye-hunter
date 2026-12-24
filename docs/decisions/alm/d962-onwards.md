@@ -9021,8 +9021,9 @@ option texts were the drafted options with their costs. The shortened wording sh
   implementing session, not said by the maintainer: the two stored shapes that will carry the
   field, the WS outbox producer proof and the captured outbound policy, each decode an optional
   `admittedConnections` field, a record from a session id of the admitted audience to that
-  session's connection: `generationId`, and `generationVersion`, the client session's connect
-  counter and not group presence's connect time. The proof's digest binds the field when it is
+  session's connection: `generationId`, and `generationVersion`, the client session's number
+  (an inbox row number: larger is newer, and one session's numbers are not consecutive) and not
+  group presence's connect time. The proof's digest binds the field when it is
   present and is unchanged when it is absent. A process of this release carries a field it reads
   from the proof into the captured policy it stores: each entry unchanged for a session its dequeue
   re-check keeps, and no field when it keeps none of the named sessions. No part of it acts on the
@@ -11399,6 +11400,72 @@ Card G, a dead tab's message, asked on its own after the six:
   by the orchestrator.
 - Publication: the maintainer allowed the push and the draft pull request in the implementing session on
   2026-12-23. That was a permission to publish, not a ruling on this question.
+
+### D1154
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1136 (part (a), which this entry details), D1140 (the field and its two releases).
+- Question, the first of two, as the question card put it: "The next step of the stale-socket fix
+  makes stored messages name the connection they were written for, so an old socket is refused.
+  Which messages should do that first? Measured with three real API processes on PostgreSQL: a
+  session reconnects on another process and its client never closes the old socket. In 5 runs with
+  healthy processes, the old socket received 1,225 frames created after the reconnect: 458
+  client-state (37%), 512 room (42%) and 255 room chat (21%). The new socket received all of them
+  too, so this is duplication, not loss. The shares follow the test's traffic mix, not production.
+  No option covers room chat, which carries no proof to put the name in."
+- Options, word for word, in the order shown:
+  - "Client rows now, room next (Recommended)": "Start with client-state and personal CRDT rows: no
+    extra read. Room rows follow as the next step by storing the connection's number in group
+    presence, also with no extra read (from the code), but with its own two-release rollout. That
+    next step would miss rows written before presence knows the new connection: 15 of 512 in a test
+    with a 300 ms delay."
+  - "Client rows only": "Same start, and room rows stay as they are, stated on the limits page. The
+    old socket keeps getting room traffic until it closes."
+  - "Both now, with an extra read": "Room writes also read the client sessions each time. No second
+    rollout, but it nearly doubles the presence read: p95 3.68 to 6.89 ms for a room of 50 on a
+    local database. A whole room write was not timed."
+- Question, the second, as the question card put it: "A stored message may name a new connection
+  that this process has not finished opening, while the session's old socket is still open on the
+  same process. What should happen to that message? This is rare: 0 times in 40 same-process
+  reconnects on real servers. The outcomes below were run in an in-process test with in-memory
+  stores, not PostgreSQL."
+- Options, word for word, in the order shown:
+  - "Hold it (Recommended)": "The new connection gets it when it opens; the old socket gets nothing.
+    If it never opens, nobody gets it. It blocks no other message, and memory is capped at 64
+    messages per session (about 0.6 MB). Needs a small addition: today's hold does not start while
+    any socket of the session is open. A later message that names no connection can overtake it."
+  - "Finish it undelivered": "No new code. Nobody gets the message, even when the new connection
+    opens a moment later, and no error is shown."
+  - "Send it to the old socket": "The old socket gets it and the new connection never does. This
+    keeps a small part of the fault the fix is meant to remove."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: on the first, "Client
+  rows now, room next (Recommended)"; on the second, "Hold it (Recommended)". Not picked: "Client
+  rows only", "Both now, with an extra read"; "Finish it undelivered", "Send it to the old socket".
+- Worded by the implementing session, not said by the maintainer: a client-state or personal CRDT
+  row, and an answer to an application document's CRDT command, names the connection of each audience
+  session whose client row says `ws` and holds a connection id equal to its generation id. An HTTP
+  connect states its own transport, so `ws` alone does not prove a socket. The live send refuses a
+  session's open socket when its connection id differs from the named one and its number is smaller.
+  Both are compared because an HTTP connect can store the open socket's own id under a larger number.
+  A retry or a repair skips the refused socket too, so its NACK does not fetch the row. A socket
+  without a number is never refused, and neither is a session the row does not name. A refused row
+  waits while the process still expects a connection of that session, with a cluster publisher or
+  without one. If the one that opens is also older than the named one, the row keeps its place and
+  waits on. Without a publisher, a row is lost if the named connection opens between the row's
+  dispatch and its hold; api-v1 runs without one only when its pub/sub is disabled.
+- Reason, as the chosen options give it: the options' own text above.
+- Code and tests: `packages/shared-server/rallar-system/websocket/outbox/to-client-session-admitted-connections.ts`,
+  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-recipient-selection.ts`,
+  `packages/shared/websocket/expected-connection-holds.ts`,
+  `packages/shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts`,
+  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts` (repairs);
+  `packages/tests/shared-server/rallar-system/queue-pubsub/admitted-connection-send.test.ts`,
+  `packages/tests/shared-server/rallar-system/client-state/client-mutation-admitted-connections.test.ts`,
+  `packages/tests/shared-server/rallar-system/crdt/mutation/crdt-command-and-outbox-invariants.test.ts`,
+  `apps/api-v1/test/crdt/inbox/crdt-document-authority.test.ts`.
+- Source: the maintainer, 2026-12-22, by two question cards of the coordinating session, relayed by
+  it.
 
 ### D1235
 

@@ -26,6 +26,7 @@ import {
     requireFrozenTopology,
     validateComputedGroupTopology
 } from './compute-group-topology-from-authority.ts';
+import { isCredibleLayoutTime } from './dead-link/is-credible-layout-time.ts';
 import {
     resolveDeadLinkEndSessionIds,
     resolveDeadLinkReportsInForce,
@@ -162,10 +163,12 @@ export class GroupTopologyPlanningService {
         ]);
         const replanning = toGroupTopologyReplanningRead(lifecyclePolicy);
         const nowEpochMs = this.dependencies.topologyService.readNowEpochMs();
-        const layoutUpdatedAtEpochMs = input.layoutUpdatedAtEpochMs ?? nowEpochMs;
+        const storedAtEpochMs = input.layoutUpdatedAtEpochMs ?? nowEpochMs;
+        const layoutUpdatedAtEpochMs = isCredibleLayoutTime(storedAtEpochMs, nowEpochMs) ? storedAtEpochMs : nowEpochMs;
         const reportsRead = {
             reports: deadLinkReports,
             group,
+            replanning,
             atEpochMs: Math.max(nowEpochMs, layoutUpdatedAtEpochMs)
         };
         return {
@@ -177,7 +180,7 @@ export class GroupTopologyPlanningService {
                 rttReportingDegreeLimit: this.dependencies.serverDefaults?.rttReportingDegreeLimit
             }),
             rttMeasurements,
-            deadLinkReports: resolveDeadLinkReportsInForce({ ...reportsRead, replanning }),
+            deadLinkReports: resolveDeadLinkReportsInForce(reportsRead),
             deadLinkEndSessionIds: input.layoutUpdatedAtEpochMs === undefined
                 ? []
                 : resolveDeadLinkEndSessionIds({ ...reportsRead, layoutUpdatedAtEpochMs }),

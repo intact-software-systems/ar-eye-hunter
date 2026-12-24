@@ -233,7 +233,8 @@ test('RTC subscriber distinguishes expired, ineligible, absent, failed and sent 
                         sentCount: success ? 1 : 0,
                         failedCount: success ? 0 : 1,
                         failures: success ? [] : [{ peerId: id, connectionId: id, reason: 'socket failure' }],
-                        belowPositionPeerIds: []
+                        belowPositionPeerIds: [],
+                        supersededPeerIds: []
                     };
                 }
             }, delivery)
