@@ -304,12 +304,14 @@ decides whether it holds the session's connection and writes
 route view knows whether a session is here, not which replica holds it elsewhere. Validate the authenticated
 peer, capability, scope, sender, intended generation and frame bounds at receipt. No forwarding
 loops. For explicit multicast and room broadcast resolve an authorized audience in memory,
-group by destination replica and submit one envelope per replica where it fits. Bound the work
+and submit one envelope per link where it fits: no replica knows which other replica holds a
+session, so the envelope goes to every other replica (D1258). Bound the work
 and reject an oversized group envelope without fragmentation. Isolate slow recipients and
 report partial outcomes independently. Use scoped room identity throughout.
 
 **PostgreSQL alternative.** Reuse the existing [notification adapter](../../apps/api-v1/src/db/api-v1-database-lifecycle.ts).
-Route logically to the owner even if other listeners see the notice. Require immediately
+Every listener sees the notice; the replica that holds the session's connection delivers it and
+the others drop it (D1254, D1258). Require immediately
 available, bounded publication capacity before submitting. Prove that driver pool acquisition
 cannot hide a pending queue. No waiting for a slot, retry or automatic carrier change. Local
 acceptance and later publication failure are different observations. If the adapter cannot
@@ -366,6 +368,12 @@ every option:
 | Which deployment are the links built for?                                             | "Separate hosts are coming"                  | [D1260](../../docs/decisions/alm/d962-onwards.md#d1260) |
 | Do old and new API processes run side by side during a rollout?                       | "Yes, one after another"                     | [D1261](../../docs/decisions/alm/d962-onwards.md#d1261) |
 
+| Where does step 1 live until it carries traffic? | "Merge with step 2 together" | [D1262](../../docs/decisions/alm/d962-onwards.md#d1262) |
+| How long may a frozen process go unnoticed on a link? | "1,000 ms for now, then measure" | [D1263](../../docs/decisions/alm/d962-onwards.md#d1263) |
+| Who issues and renews the link certificates? | "Private CA in the deploy scripts" | [D1264](../../docs/decisions/alm/d962-onwards.md#d1264) |
+| How does the rollout run that switches from database notices to links? | "Stop all, start all, as today" | [D1265](../../docs/decisions/alm/d962-onwards.md#d1265) |
+| May a hosted, paid measurement of a link over a real network be run now? | "Not yet, ask again at step 3" | [D1266](../../docs/decisions/alm/d962-onwards.md#d1266) |
+
 D1257 answers the order of slices 2 and 3: slice 3's link is built first. D1250 answers whether the
 lease may carry an address; the incarnation needs no column, the row's key is one.
 
@@ -377,7 +385,7 @@ Still to be asked, each when its slice has the evidence:
    immediate send returns the `RallarMessageHandle` every send returns, read through states that
    exist. Still to be asked: how an application asks for an immediate send (a new channel purpose,
    an option on `live`, or nothing public yet).
-2. Slice 3: the five questions listed under "Slice 3: send between API processes", "Still open".
+2. Slice 3: the questions listed under "Slice 3: send between API processes", "Still open".
 
 ## Where this meets other work
 
@@ -440,7 +448,7 @@ Still to be asked, each when its slice has the evidence:
   publication and deletes its cases. The memory and the later-handler case stay for as long as the
   lane can hand the relay a copy it already wrote.
 - **Decision numbers.** D1118 is #1207's, D1119 #1204's and D1120 #1195's. This plan holds D1121
-  to D1124, D1132, D1136, D1140, D1149, D1154, D1250 to D1252, D1254, D1255 and D1257 to D1261. D1253 is reserved for the record of the
+  to D1124, D1132, D1136, D1140, D1149, D1154, D1250 to D1252, D1254, D1255 and D1257 to D1266. D1253 is reserved for the record of the
   maintainer's "Promise no order" ruling on inbound arrival order, which the ALM 1.0 track writes
   (unmerged when this was written).
   D1142 is #1236's.
@@ -767,7 +775,7 @@ for these experiments.
 ## Slice 3: send between API processes
 
 Built before slice 2's product code ([D1257](../../docs/decisions/alm/d962-onwards.md#d1257)). The
-rulings are D1123, D1250 and D1257 to D1261, listed under "Ruled on review, and still to be asked".
+rulings are D1123, D1250 and D1257 to D1266, listed under "Ruled on review, and still to be asked".
 
 ### What the code does today
 
@@ -808,6 +816,9 @@ here takes 1 to 4 ms, there 54 to 77 ms.
   1,059 ms at p99.
 - Order across processes was not kept under load: 486 of 1,000 messages in the burst and 353 of
   2,000 under the hogs arrived before the message sent just before them. On one process none did.
+- A fourth quiet run, with the server's timing logs switched off, is not in the table because its
+  setting differs; it gave the same picture (A→B p50 6.34 ms at 20/s and 3.05 ms at 200/s; A→A 3.65
+  and 2.14 ms; n as above).
 - Per cross-process signal the sender's process ran one `pg_notify` and about 12 reads of
   `resource_inbox`; a local signal ran about 8 reads. No insert or update per signal. A link removes
   the notice, not the reads.
@@ -826,10 +837,12 @@ A prototype outside the product code, two Bun processes on loopback, frames of 1
 n is 200, 400 and 2,000 for the three rates, and 50 for the opens.
 
 - A killed peer was seen in 1.8 to 3.3 ms on every transport, with one frame lost.
-- A frozen peer gave no sign. At 200 frames a second, every one of 1,000 sends to a peer stopped
-  for 5 s was reported as written, and all arrived up to 5 s late. The kernel took about 4 MB
-  before Bun reported a queued frame, which is about 14 s at that rate. Only a heartbeat finds a
-  frozen peer.
+- A frozen peer gave no sign on a WebSocket or a TCP connection. At 200 frames a second, every one
+  of 1,000 sends to a peer stopped for 5 s was reported as written, and all arrived up to 5 s late.
+  The kernel took about 4 MB before Bun reported a queued frame, which is about 14 s at that rate.
+  Only a heartbeat finds a frozen peer there. The request transports differ: fetch and HTTP/2 saw
+  the stopped peer after about 1 s, when requests timed out, and lost frames (fetch delivered 514
+  of the 1,000, HTTP/2 201).
 
 ### The write outside AppInbox
 
@@ -861,25 +874,59 @@ AppInbox, so the pull request that adds the column carries the disclosure and D1
   listening.
 - A rollout that restarts one process after another (D1261) does not exist in the scripts yet. Its
   overlap would be the start time of a process, 3 to 4 s, times the processes restarted, plus
-  whatever the script waits between them.
+  whatever the script waits between them. The rollout that switches from database notices to links
+  runs as the script does today, all stopped and then all started (D1265), so old and new processes
+  never meet in it. After it both sides of a rollout speak links, and a link refuses only a peer
+  that states another protocol version.
+- The link certificates come from a private authority in the deploy scripts, one certificate per
+  host (D1264). The tests make such an authority with `openssl`: a certificate names the addresses
+  its host is reached by and serves on both ends of a link. No deploy script is changed by this
+  slice's first pull request; that change goes to the maintainer first. Until a deployment has
+  certificates, its API processes start no links.
 
 ### Steps
 
-| # | Behaviour                                                                                              | Deleted                                                                                               | Done when                                                                                                                                         |
-| - | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 | A link that carries nothing: listener, dialer, one link per pair, hello, heartbeat, redial, clean stop | nothing                                                                                               | A killed peer is down within 50 ms, a frozen peer within the heartbeat timeout, and the link is up again after the thaw. Built; figures below.    |
-| 2 | The address on the lease row at registration (D1250), read with the peer read; the lease as verifier   | nothing                                                                                               | A new process is linked within 2 s of its registration; the direct-write check passes; the disclosure is in the pull request.                     |
-| 3 | Mutual TLS; a peer without a certificate, and one whose stream id holds no valid lease, are refused    | nothing                                                                                               | Both refusals are counted, and a plain connection is refused.                                                                                     |
-| 4 | A bounded send with a result; drop and count when the link is down or its buffer is full (D1259)       | nothing                                                                                               | A frozen peer never holds more than the bound, and a send never waits.                                                                            |
-| 5 | The RTC signal for a recipient elsewhere goes over every link (D1258), not awaited                     | the awaited publication in the relay and its cases in `rtc-signaling-relay-copy-handed-again.test.ts` | At 200/s under 4 CPU hogs, A→B p99 within twice A→A (measured before: 1,076 ms against 72 ms); none out of order in the 1,000 burst (486 before). |
-| 6 | Other unicasts over the links, large ones without a stored copy                                        | the stored-key path for unicasts on links                                                             | No `pg_notify` and no receiver read per unicast in the statement log.                                                                             |
-| 7 | The lease fence and D1254 on the link's receive side; failed links in the cluster proofs               | nothing                                                                                               | The session-ownership scenarios pass on both transports.                                                                                          |
-| 8 | Cutover: defaults, documents, and what is no longer reachable                                          | as the cutover rule says                                                                              | The objectives are met on the agreed measurement.                                                                                                 |
+| # | Behaviour                                                                                                                                                           | Deleted                                                                                               | Done when                                                                                                                                         |
+| - | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 | A link that carries nothing: listener, dialer, one link per pair, hello, heartbeat, redial, clean stop                                                              | nothing                                                                                               | A killed peer is down within 50 ms, a frozen peer within the heartbeat timeout, and the link is up again after the thaw.                          |
+| 2 | The API starts the links: configuration, the address on the lease row at registration (D1250), peers read with the peer read, link state in the admin realtime read | nothing                                                                                               | A new process is linked within 2 s of its registration; the direct-write check passes; the disclosure is in the pull request.                     |
+| 3 | Mutual TLS; no certificate, a certificate of another authority, a certificate that does not name the host dialed, and a stream id with no valid lease are refused   | nothing                                                                                               | Each refusal is shown by a test, and those the service sees are counted; nothing is dialed or accepted in the clear.                              |
+| 4 | A bounded send with a result; drop and count when the link is down or its buffer is full (D1259)                                                                    | nothing                                                                                               | A frozen peer never holds more than the bound, and a send never waits.                                                                            |
+| 5 | The RTC signal for a recipient elsewhere goes over every link (D1258), not awaited                                                                                  | the awaited publication in the relay and its cases in `rtc-signaling-relay-copy-handed-again.test.ts` | At 200/s under 4 CPU hogs, A→B p99 within twice A→A (measured before: 1,076 ms against 72 ms); none out of order in the 1,000 burst (486 before). |
+| 6 | Other unicasts over the links, large ones without a stored copy                                                                                                     | the stored-key path for unicasts on links                                                             | No `pg_notify` and no receiver read per unicast in the statement log.                                                                             |
+| 7 | The lease fence and D1254 on the link's receive side; failed links in the cluster proofs                                                                            | nothing                                                                                               | The session-ownership scenarios pass on both transports.                                                                                          |
+| 8 | Cutover: defaults, documents, and what is no longer reachable                                                                                                       | as the cutover rule says                                                                              | The objectives are met on the agreed measurement.                                                                                                 |
 
-Step 1 is [the replica link](../../packages/shared-server/rallar-system/replica-link/replica-link-service.ts)
-with [its socket port for Bun](../../apps/api-v1/src/runtime/create-bun-replica-link-socket-port.ts).
-It touches no database and carries no traffic, and the API runtime does not start it yet. Measured
-with two real processes on loopback, while other work held the machine at a load of 6 to 8:
+Steps 1 to 3 reach `main` in one pull request. Step 1 is not merged alone (D1262, "Merge with step
+2 together"), and a listener the API starts before mutual TLS would let anything that reaches its
+port hold connections and, knowing two stream ids, take a peer's place, so step 3 comes with them:
+the API never starts a link in the clear.
+
+Built so far: [the replica link](../../packages/shared-server/rallar-system/replica-link/replica-link-service.ts)
+with [its socket port for Bun](../../apps/api-v1/src/runtime/create-bun-replica-link-socket-port.ts),
+over mutual TLS only. It touches no database and carries no traffic, and the API runtime does not
+start it yet.
+
+- **Handshake.** The end whose stream id sorts first dials. Its hello names both ends and the
+  protocol version. The accepting end asks its verifier, then answers with its own hello; the
+  dialing end asks its verifier and the link is up. The connect, the hello and the verifier's
+  answer share one bound, the heartbeat timeout. A frame out of turn, a frame over 1 KiB and a
+  frame that is not of the protocol end the connection. An unknown frame kind is such a frame, so
+  a step that adds a kind raises the protocol version, and two processes of different versions do
+  not link.
+- **What each end knows of the other.** Both ends require a certificate of the link authority. The
+  dialing end also has TLS check that the accepting end's certificate names the host it dialed.
+  The accepting end learns only the address the connection came from: `Bun.serve` does not show a
+  client's certificate to its handlers (observed on Bun 1.4.5). So a host that holds a valid
+  certificate can dial as another host's process if it knows two stream ids; see "Still open".
+- **A second connection for a link that is up replaces it.** The dialing end opens a new
+  connection when it lost the old one, and the accepting end may not have noticed. The link is
+  reported down as superseded and up again.
+- **Refusals** are counted by cause where the service sees them. A connection TLS refuses never
+  reaches the service.
+
+Measured with two real processes on loopback, before the handshake was reworked and before TLS,
+while other work held the machine at a load of 6 to 8:
 
 | Event                                    | This end dials (ms)       | This end accepts (ms)     | n per end |
 | ---------------------------------------- | ------------------------- | ------------------------- | --------- |
@@ -888,18 +935,42 @@ with two real processes on loopback, while other work held the machine at a load
 | Peer thawed, until the link is up        | 1.3 to 5.3, median 1.9    | 53 to 98, median 84       | 10        |
 | Peer listens again, until the link is up | 42 to 86, median 63       | 1.2 to 3.2, median 1.8    | 20        |
 
-The heartbeat's round trip was 0.04 to 1.6 ms (n = 20).
+The heartbeat's round trip was 0.04 to 1.6 ms (n = 20). The process test keeps the bounds over
+mutual TLS: a killed peer is reported as closed by the peer within 50 ms, a frozen one at the
+heartbeat timeout.
+
+False "down" reports, counted as D1263 asks, locally: two healthy processes per timeout, their link
+idle but for its pings, 10 minutes per cell, the three timeouts side by side. The hogs are busy
+loops at the same priority as the link processes, on 4 cores; other work loaded the machine as well
+(load average 4.6 to 9.1).
+
+| CPU hogs | 500 ms | 1,000 ms | 2,000 ms | Longest event-loop delay in a link process | Longest heartbeat round trip |
+| -------- | ------ | -------- | -------- | ------------------------------------------ | ---------------------------- |
+| 0        | 0      | 0        | 0        | 32 ms                                      | 11 ms                        |
+| 4        | 0      | 0        | 0        | 32 ms                                      | 20 ms                        |
+| 8        | 0      | 0        | 0        | 36 ms                                      | 28 ms                        |
+
+No link went down for silence in any cell (18 link ends, 10 minutes each). The link processes do
+nothing else, so this bounds the scheduler's part and not an API process's own long turns; those
+and a real network are not measured.
 
 ### Still open
 
-1. The heartbeat timeout. It is the time a frozen peer goes unnoticed. Built with 1,000 ms and a
-   ping every 250 ms; the longest stall measured in a healthy local API process was 238 ms.
-2. Where step 1 is composed before step 5 gives it traffic.
-3. Who issues and rotates the certificates of the links.
-4. The measurement over a real network that D1260 asks for. No hosted run is authorized by this
-   document.
-5. What carries a message between an old and a new process while a rollout restarts them one after
-   another.
+1. The address on the lease row (D1250) is asked again in the form the direct-write register
+   requires: D1250's answer was free text, which the register cannot record as an approval. The
+   column is not built until it is answered. Peers cannot come from configuration meanwhile: a
+   process's stream id is new at every start, and only its lease row names it.
+2. What binds the dialing process to its stream id on the accepting end, where Bun shows no client
+   certificate: the address the connection came from compared with the host the lease row names, a
+   proof inside the hello signed with the host's certificate key, or neither (any host of the fleet
+   is trusted to name its own stream id).
+3. The heartbeat timeout is 1,000 ms for now (D1263). False "down" reports over a real network, and
+   in an API process under its own load, are not counted yet.
+4. The measurement over a real network: "Not yet, ask again at step 3" (D1266). Step 3 is now in
+   this slice's first pull request, so the question is due again. No hosted run is authorized by
+   this document.
+5. Whether "the API starts no links without certificates" is a temporary switch in the cutover
+   rule's sense. The hosted deployment gets its certificates only when the deploy scripts change.
 
 ## Roadmap and qualification
 

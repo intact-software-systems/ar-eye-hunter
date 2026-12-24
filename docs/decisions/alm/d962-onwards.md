@@ -8863,8 +8863,7 @@ Record, the question as it was put and the answer, word for word:
     (`packages/shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-replay-rows.ts:95`).
   - The register's entry for the repository file lists `insert:rtc_topology_delivery_stream` under
     class `downstream-work` (`docs/app-inbox-direct-write-registry.md`).
-- Code and tests: none. The column's migration and the wider insert come with slice 3.
-  `plans/active/live-delivery.md`.
+- Code and tests: none recorded
 - Source: the maintainer's answer of 2026-12-23 to the live delivery orchestrating session, in that
   session's own conversation. The question was not written down in the repository before this
   entry, so it is quoted here with every option. The id was given by that session.
@@ -9039,7 +9038,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1261
 
 - Date: 2026-12-24
-- Status: In force
+- Status: In force; amended by D1265
 - Other entries: none changed.
 - Question: live delivery, slice 3. During a rollout, do old and new API processes ever run side by
   side?
@@ -9049,8 +9048,6 @@ Record, the question as it was put and the answer, word for word:
   - A rollout may restart the API processes one after another, so a process with links and a process
     without them can run at the same time.
   - A link says its protocol version in its hello and refuses a peer that speaks another.
-  - The ruling does not say what carries a message between an old and a new process during that
-    time.
 - Reason, as the question gives it: "a new server (direct links) and an old one (database notices)
   cannot reach each other's recipients unless something bridges them."
 - What the repository shows, read on 2026-12-24: the controlled rollout as it is written stops every
@@ -9071,6 +9068,161 @@ Record, the question as it was put and the answer, word for word:
 > Options: "Yes, one after another" / "No, all stop then start" / "Not decided yet"
 >
 > Answer: "Yes, one after another"
+
+### D1262
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: follows D1257; changes none.
+- Question: live delivery, slice 3. Step 1, the link that carries nothing, is used by tests only
+  until a later step; the plan says "Delete dead code". Where does it live until it carries traffic?
+- Options: three, quoted below word for word, in the order shown.
+- Decision: the maintainer, 2026-12-24, in their own words: "Merge with step 2 together". Worded by
+  the session that asked, not said by the maintainer:
+  - Step 1 is not merged alone. It reaches `main` in the same pull request as the step that makes
+    the API start the links.
+  - A review then found that a link listener the API starts before mutual TLS lets anything that
+    reaches its port hold connections and, with two stream ids, take a peer's place. So the same
+    pull request also carries mutual TLS: the API never starts a link in the clear.
+- Reason, as the question gives it: "The plan says 'Delete dead code'."
+- Code and tests: `packages/shared-server/rallar-system/replica-link/`,
+  `apps/api-v1/src/runtime/create-bun-replica-link-socket-port.ts`.
+- Source: as D1257.
+
+Record, the question as it was put and the answer, word for word:
+
+> Slice 3 step 1 (the link that carries nothing) is built and tested, but nothing in the API starts
+> it yet; it is used by tests only until a later step. The plan says 'Delete dead code'. Where does
+> step 1 live until it carries traffic?
+>
+> Options: "Merge with step 2 together" / "Merge now, tests only" / "Compose it now behind a setting"
+>
+> Answer: "Merge with step 2 together"
+
+### D1263
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: follows D1123 ("Independent transport heartbeats (recommended)"); changes none.
+- Question: live delivery, slice 3. How long may a frozen API process go unnoticed on a link? That
+  is the heartbeat timeout.
+- Options: three, quoted below word for word, in the order shown.
+- Decision: the maintainer, 2026-12-24, in their own words: "1,000 ms for now, then measure". Worded
+  by the session that asked, not said by the maintainer:
+  - The timeout is 1,000 ms, with a ping every 250 ms.
+  - The value is not final. The chosen option's text said: "Before the value is final, count false
+    'down' reports at 500, 1,000 and 2,000 ms: locally under load at once, and over a real network
+    when you allow that run."
+- Reason, as the question gives it: "A shorter timeout notices sooner but risks calling a busy,
+  healthy server 'down'."
+- What was measured when asked, on loopback under load: with 1,000 ms a frozen peer was seen in 772
+  to 998 ms (20 runs).
+- Code and tests: `packages/shared-server/rallar-system/replica-link/replica-link-default-timing.ts`.
+- Source: as D1257.
+
+Record, the question as it was put and the answer, word for word:
+
+> Slice 3: how long may a frozen server go unnoticed on a link? That is the heartbeat timeout.
+> Messages sent to a frozen server in that time are lost or arrive late. A shorter timeout notices
+> sooner but risks calling a busy, healthy server 'down'. Measured on loopback under load: with
+> 1,000 ms a freeze was seen in 772 to 998 ms (20 runs). False alarms were not counted yet, and
+> nothing was measured over a real network.
+>
+> Options: "1,000 ms for now, then measure" / "500 ms" / "2,000 ms"
+>
+> Answer: "1,000 ms for now, then measure"
+
+### D1264
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: follows D1123 ("Mutual TLS (recommended)") and D1260; changes neither.
+- Question: live delivery, slice 3. Who issues and renews the certificates of the links between API
+  processes?
+- Options: three, quoted below word for word, in the order shown.
+- Decision: the maintainer, 2026-12-24, in their own words: "Private CA in the deploy scripts".
+  Worded by the session that asked, not said by the maintainer:
+  - The deploy scripts hold a private certificate authority and issue one certificate per host.
+  - No separate certificate service is run, and the hosts do not share one certificate.
+- Reason, as the question gives it: "The hosted scripts issue none between servers today; they have
+  Caddy's certificates for public hosts, random secrets, and an environment file per server."
+- Code and tests: `apps/api-v1/test/runtime/replica-link-test-certificates.ts` (an authority of
+  that kind, made with `openssl` for the tests).
+- Source: as D1257.
+
+Record, the question as it was put and the answer, word for word:
+
+> Slice 3: the links between servers need mutual TLS (D1123), so each server needs a certificate the
+> others trust. The hosted scripts issue none between servers today; they have Caddy's certificates
+> for public hosts, random secrets, and an environment file per server. Who issues and renews the
+> link certificates?
+>
+> Options: "Private CA in the deploy scripts" / "A small CA service" / "One shared certificate"
+>
+> Answer: "Private CA in the deploy scripts"
+
+### D1265
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: amends D1261 for one rollout, the one that switches the API processes from database
+  notices to links: in it no old and new process run side by side. D1261 stands for every other
+  rollout.
+- Question: live delivery, slice 3. How should the rollout run that switches the API processes from
+  database notices to links?
+- Options: three, quoted below word for word, in the order shown.
+- Decision: the maintainer, 2026-12-24, in their own words: "Stop all, start all, as today". Worded
+  by the session that asked, not said by the maintainer:
+  - The switching rollout stops every API process, then starts them all, as the deploy scripts do.
+  - Nothing bridges database notices and links, and no process speaks both.
+- Reason, as the question gives it: "today's deploy scripts stop all servers, migrate, then start
+  all".
+- What was measured when asked, from the logs of two rollouts with three API processes: nothing
+  served for about 9 s in one, and for about 98 s in the other, where a process ignored the stop
+  signal.
+- Code and tests: none recorded
+- Source: as D1257.
+
+Record, the question as it was put and the answer, word for word:
+
+> Slice 3: the rollout that switches the servers from database notices to direct links. On the
+> earlier card you answered that servers restart one after another, but today's deploy scripts stop
+> all servers, migrate, then start all (logged: nothing serving for about 9 s in one rollout, about
+> 98 s in another where a server ignored the stop signal). How should that one switching rollout
+> run?
+>
+> Options: "Stop all, start all, as today" / "One after another, accept drops" / "One after another,
+> both paths"
+>
+> Answer: "Stop all, start all, as today"
+
+### D1266
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: follows D1260 and D1263; changes neither.
+- Question: live delivery, slice 3. May one hosted, paid measurement of a link over a real network
+  be run now?
+- Options: three, quoted below word for word, in the order shown.
+- Decision: the maintainer, 2026-12-24, in their own words: "Not yet, ask again at step 3". Worded
+  by the session that asked, not said by the maintainer:
+  - No hosted measurement of the link is run on this answer.
+  - The question is put again when step 3, mutual TLS, is built.
+- Reason, as the question gives it: "a link over a real network can behave differently (delay, false
+  'down' reports, a path that is cut without a close)".
+- Code and tests: none recorded
+- Source: as D1257.
+
+Record, the question as it was put and the answer, word for word:
+
+> Slice 3: everything so far was measured on one machine. You ruled that separate hosts are coming,
+> and a link over a real network can behave differently (delay, false 'down' reports, a path that is
+> cut without a close). May I run one hosted, paid measurement: two virtual machines in the
+> deployment's network, one link with mutual TLS, about two and a half hours?
+>
+> Options: "Not yet, ask again at step 3" / "Yes, run it now" / "No hosted run for this track"
+>
+> Answer: "Not yet, ask again at step 3"
 
 ### D1133
 
