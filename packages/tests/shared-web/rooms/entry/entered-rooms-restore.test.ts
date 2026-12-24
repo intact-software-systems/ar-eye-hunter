@@ -27,6 +27,7 @@ import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import { requireRecord } from '@shared/api/exact-object-decoding.ts';
 import type { GroupPresenceSession, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { GroupMove } from '@shared/api/mutation/group-move.ts';
+import type { StateScope } from '@shared/api/state-types.ts';
 import { defaultRepositoryManager } from '@shared/cache/defaultRepositoryManager.ts';
 import { toResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import {
@@ -537,6 +538,21 @@ describe('the rooms a page returns to when its socket is replaced', { timeout: 2
             await settle();
 
             expect(named).toEqual(['a', 'b']);
+        });
+
+        it.each([
+            { name: 'workspace', noticed: { ...scope, workspaceId: 'workspace-2' } },
+            { name: 'application', noticed: { ...scope, applicationId: 'app-2' } }
+        ])('neither reads nor leaves its room on a notice of the same room id in another $name', async ({ noticed }) => {
+            const page = await openPage(server);
+            await page.rooms.join('a', { scope });
+            await settle();
+            server.loseSilently('a', 'removed');
+
+            expect(await countReads(server, async () => await server.announceAccess('a', noticed))).toBe(0);
+
+            expect(page.rooms.current()?.group.groupId).toBe('a');
+            expect(await countReads(server, async () => await server.announceAccess('a'))).toBe(1);
         });
 
         it('stays in a room it entered again before the news of its removal arrived', async () => {
@@ -1086,12 +1102,19 @@ class RoomServer {
     }
 
     /** Tells the player, over the socket, to read their access to the room again. */
-    async announceAccess(groupId: string): Promise<void> {
+    async announceAccess(groupId: string, noticed: StateScope = scope): Promise<void> {
         const principalId = runtime.session.clientId;
-        await this.deliver(AppTopics.viewInvalidated, { version: 1, resource: 'room-access', scope, groupId, principalId, changeId: crypto.randomUUID() }, {
+        await this.deliver(AppTopics.viewInvalidated, {
+            version: 1,
+            resource: 'room-access',
+            scope: { ...noticed },
+            groupId,
+            principalId,
+            changeId: crypto.randomUUID()
+        }, {
             mode: 'broadcast',
             scope: 'principal',
-            principalRef: { ...scope, principalId }
+            principalRef: { ...noticed, principalId }
         });
     }
 
