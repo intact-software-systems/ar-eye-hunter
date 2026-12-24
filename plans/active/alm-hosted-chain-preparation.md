@@ -742,7 +742,7 @@ window.
    answer time; the count over 2.2 million rows, 3 GB, took 0.13 s after a vacuum, 1.5 s before one, and 3 s from a cold
    disk. The database server cuts a count off after 2 s of waiting for a lock or 4 s in all (#1333, open, gives the first count 15 s and the last 8 s). With a table locked and
    systemd silent the run waited 2 s for the recorder at its end, where it waited 20 s before (up to 40 s), and no query stayed
-   in the server; 9 s is the worst, with neither answering at all. Only a hosted run shows systemd's answers on the api
+   in the server; 9 s is the worst, with neither answering at all (with #1333 about 13 s, or 17 s for a run that ends during the first count). Only a hosted run shows systemd's answers on the api
    host, the count's time on the real store, and how soon a lost connection is noticed.
 5. Built, nothing hosted: manifest 25's principal step and topic declaration (3.1). What remains is the maintainer's
    approval of an api rollout and of the run.
