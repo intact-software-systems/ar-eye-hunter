@@ -64,11 +64,10 @@ interface RoundState {
     readonly interrupted: boolean;
 }
 
-export type RoundView =
-    & RoundState
-    & (
-        | {
-            [Game in keyof PublicPositions]: { readonly game: Game; readonly match?: Match<PublicPositions[Game]>; };
-        }[keyof PublicPositions]
-        | { readonly game: 'battleship'; readonly match?: Match<View | Omit<View, 'fleet'>>; }
-    );
+export type VisibleMatch =
+    | {
+        [Game in keyof PublicPositions]: { readonly game: Game; readonly match?: Match<PublicPositions[Game]>; };
+    }[keyof PublicPositions]
+    | { readonly game: 'battleship'; readonly match?: Match<View | Omit<View, 'fleet'>>; };
+
+export type RoundView = RoundState & VisibleMatch;

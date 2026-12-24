@@ -18,7 +18,7 @@ import type { SavedSetup } from './library/library-preferences.ts';
 import './table.css';
 
 const Diagnostics = import.meta.env.VITE_TABLE_DIAGNOSTICS === 'true'
-    ? lazy(async () => ({ default: (await import('./diagnostics/drawer.tsx')).Diagnostics }))
+    ? lazy(async () => ({ default: (await import('./diagnostics/diagnostics.tsx')).Diagnostics }))
     : undefined;
 const Lobby = lazy(async () => ({ default: (await import('./game-night/lobby.tsx')).Lobby }));
 const enabled = import.meta.env.VITE_GAME_NIGHT === 'true';

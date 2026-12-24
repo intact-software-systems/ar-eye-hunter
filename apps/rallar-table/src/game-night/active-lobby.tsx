@@ -11,13 +11,13 @@ import { Court } from './court.tsx';
 import type { GameNightEntry } from './event.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import { HostingOffer, OrganizerControls } from './organizer-controls.tsx';
-import { toParticipantCode } from './participant-code.ts';
 import type { NightGame } from './round.ts';
 import {
     Seating,
     type EventActions
 } from './seating.tsx';
 import { Scoreboard, TvView } from './standings/scoreboard.tsx';
+import { toParticipantCode } from './to-participant-code.ts';
 import { SendPlace } from './transfer/send-place.tsx';
 import { UnavailableLobby } from './unavailable-lobby.tsx';
 import type { RoundSelection } from './use-round.ts';

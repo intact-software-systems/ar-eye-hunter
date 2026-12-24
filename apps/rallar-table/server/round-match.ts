@@ -9,7 +9,8 @@ import {
     timedGame,
     timeExpired,
     type NightGame,
-    type PublicPositions
+    type PublicPositions,
+    type VisibleMatch
 } from '../src/game-night/round.ts';
 import { hex } from '../src/hex/hex.ts';
 import * as Hex from '../src/hex/is-position.ts';
@@ -124,7 +125,7 @@ export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>): Ro
     }
 }
 
-export function toVisibleMatch(game: NightGame, play: RoundMatch | undefined, seat: Seat | null) {
+export function toVisibleMatch(game: NightGame, play: RoundMatch | undefined, seat: Seat | null): VisibleMatch {
     if (!play) {
         return { game };
     }

@@ -14,7 +14,7 @@ import type { CourtAlertMessage } from '@shared/api/room-events/court-alert-mess
 import { fnv1a64 } from '@shared/queuebox/AppQueueIdentity.ts';
 
 import { gameNightNavigation } from '../game-night-navigation.ts';
-import { watchAlerts } from './watch-table-alerts.ts';
+import { watchAlerts } from './watch-alerts.ts';
 
 interface OpenedAlerts {
     readonly messages: readonly CourtAlertMessage[];

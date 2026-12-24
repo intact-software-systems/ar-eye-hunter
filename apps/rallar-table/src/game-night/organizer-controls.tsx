@@ -6,8 +6,8 @@ import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { toGameNightLink } from '../read-invitation.ts';
 import { GameNightShare } from '../table-invitation.tsx';
 import { followMembers, type GameNightVisit } from './event.ts';
-import { toParticipantCode } from './participant-code.ts';
 import type { EventActions } from './seating.tsx';
+import { toParticipantCode } from './to-participant-code.ts';
 
 interface HostingProps extends EventActions {
     readonly view: RoomEvent.View;

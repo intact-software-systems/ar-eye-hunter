@@ -111,14 +111,20 @@ function useFriendDiagnostics({ table, classic, offline, attempt, state, seriesK
     return diagnostics;
 }
 
-interface FriendCommands {
+interface TableCommandDependencies {
     readonly socket: React.RefObject<WebSocket | null>;
     readonly pending: boolean;
     readonly state: GroupUpdate | undefined;
     setPending(pending: boolean): void;
 }
 
-function createTableCommands({ socket, pending, state, setPending }: FriendCommands) {
+interface TableCommands {
+    send<A>(kind: 'turn' | 'resign' | 'rematch', action?: A): void;
+    submit(command: object): void;
+    leave(): void;
+}
+
+function createTableCommands({ socket, pending, state, setPending }: TableCommandDependencies): TableCommands {
     function send<A>(kind: 'turn' | 'resign' | 'rematch', action?: A) {
         if (!state?.match) {
             return;

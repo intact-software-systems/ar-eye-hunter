@@ -7,7 +7,7 @@ import {
     type ReactNode
 } from 'react';
 
-import { isStandalone } from './standalone.ts';
+import { isStandalone } from './is-standalone.ts';
 import './install-table.css';
 
 interface InstallPrompt extends Event {

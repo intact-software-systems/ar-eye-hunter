@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 
-import { isStandalone } from '../install/standalone.ts';
+import { isStandalone } from '../install/is-standalone.ts';
 import { friendReport } from './friend.ts';
 import { nightReport } from './night.ts';
 import './drawer.css';
