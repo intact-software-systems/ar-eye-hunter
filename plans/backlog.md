@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-24 the 163 marked points were 75 with a recorded run, 6 with a run not recorded and 82 read only. A point
+behind it. On 2026-12-24 the 164 marked points were 76 with a recorded run, 6 with a run not recorded and 82 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -1649,3 +1649,12 @@ fault that was only read before building its repair.
   with `index.html`. Keep the older builds' files there too, or load the parts with the page.
   `scripts/keep-older-page-files` reads the older files from a live site and is not tied to Cloudflare.
   [run not recorded]
+- After 1.0: a deleted room's state rows stay. When its owner deletes a room, the room is marked as deleted and its
+  rows stay: group, members, policy, presence summary, and three topology rows (snapshot, accepted snapshot, input
+  fingerprint). A temporary room that ends by itself is retired 7 days after it was archived; that removes the group's
+  rows and keeps the reserved name as intended, and the three topology rows stay, because the retirement does not list
+  them. Measured with 15 rooms without connected players (one API, PostgreSQL): the topology rows are written within
+  2 s of the creation and none after the delete. Idea: the retirement also deletes the three topology rows, and an
+  owner's delete goes through the same retirement. To prove first: rooms with connected players, where topology work
+  that finishes late could write a row again after the delete.
+  [run: local runs of 2026-12-24, by the session of #1342]
