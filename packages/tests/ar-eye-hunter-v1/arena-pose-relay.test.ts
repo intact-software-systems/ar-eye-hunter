@@ -1,0 +1,137 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import {
+    arenaRoomRef,
+    ArenaRuntimeTestHarness,
+    arenaSnapshot,
+    mockMatch,
+    mockPoseChannel,
+    mockRallar,
+    session,
+    waitForState
+} from './arena-runtime-test-harness.ts';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
+
+const DIRECTOR = 'director-session';
+const GUEST = 'peer-1';
+const LINK_REFUSED = { status: 'not-ready', transport: 'realtime' };
+
+describe('an arena position without a direct link to the director', () => {
+    const arena = new ArenaRuntimeTestHarness();
+    beforeEach(() => arena.reset());
+    afterEach(() => arena.dispose());
+
+    it('goes to the director alone through the other players\' links', async () => {
+        await renderConnected(DIRECTOR);
+        mockMatch.sendInput.mockResolvedValue(LINK_REFUSED);
+
+        await sendPose(7);
+
+        expect(mockRallar.messages.room).toHaveBeenLastCalledWith(expect.objectContaining({ access: 'members', roomRef: arenaRoomRef }));
+        expect(mockPoseChannel.sendRtc.mock.calls).toEqual([[
+            expect.objectContaining({ kind: 'player-pose-intent', pose: expect.objectContaining({ sessionId: session.sessionId, seq: 7 }) }),
+            { recipientPeerIds: [DIRECTOR], ttlMs: 1_000, reliability: 'best-effort', ack: 'none' }
+        ]]);
+    });
+
+    it('is not sent a second time when the direct link took it', async () => {
+        await renderConnected(DIRECTOR);
+
+        await sendPose(7);
+
+        expect(mockMatch.sendInput).toHaveBeenCalledTimes(1);
+        expect(mockPoseChannel.sendRtc).not.toHaveBeenCalled();
+    });
+
+    it('is the newest one when the direct link refuses an older one late, and at most one goes each 100 ms', async () => {
+        await renderConnected(DIRECTOR);
+        const refusals: (() => void)[] = [];
+        mockMatch.sendInput.mockImplementation(async () => await new Promise((resolve) => refusals.push(() => resolve(LINK_REFUSED))));
+        await sendPose(1);
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        await sendPose(2);
+        expect(refusals).toHaveLength(2);
+
+        await act(async () => refusals.forEach((refuse) => refuse()));
+
+        expect(mockPoseChannel.sendRtc.mock.calls.map(([intent]) => intent.pose.seq)).toEqual([2]);
+    });
+
+    it('enters the director\'s arena, and an older or repeated one changes nothing', async () => {
+        await renderConnected(session.sessionId);
+        await receiveSnapshot();
+
+        await receiveRelayedPose(5, 1);
+        expect(guestInArena()).toMatchObject({ seq: 5, position: [1, 0, 0] });
+
+        mockMatch.publishLive.mockClear();
+        await receiveRelayedPose(4, 9);
+        await receiveRelayedPose(5, 9);
+        expect(guestInArena()).toMatchObject({ seq: 5, position: [1, 0, 0] });
+        expect(mockMatch.publishLive).not.toHaveBeenCalled();
+    });
+
+    it('is ignored by a page that does not direct the room', async () => {
+        await renderConnected(DIRECTOR);
+        await receiveSnapshot();
+
+        await receiveRelayedPose(5, 1);
+
+        expect(arena.current?.arenaSnapshot).toBeDefined();
+        expect(guestInArena()).toBeUndefined();
+    });
+
+    async function renderConnected(directorPeerId: string): Promise<void> {
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        mockMatch.status.mockReturnValue({ ...mockMatch.status(), directorPeerId, directorIsFresh: true });
+    }
+
+    async function sendPose(seq: number): Promise<void> {
+        await act(async () => arena.current?.sendPose({ position: [1, 2, 3], rotation: [0, 0, 0], score: 0, seq, sentAtEpochMs: Date.now() }));
+    }
+
+    async function receiveSnapshot(): Promise<void> {
+        const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)![0];
+        await act(async () => {
+            await config.onSnapshot!({
+                protocol: 'ar-eye-hunter.v1',
+                kind: 'snapshot',
+                roomRef: arenaRoomRef,
+                senderId: DIRECTOR,
+                senderGenerationId: 'generation-1',
+                seq: 1,
+                directorEpoch: 1,
+                sentAtEpochMs: Date.now(),
+                payload: arenaSnapshot(1)
+            });
+        });
+    }
+
+    async function receiveRelayedPose(seq: number, x: number): Promise<void> {
+        const listener = mockPoseChannel.onRtc.mock.calls.at(-1)![0];
+        const pose = {
+            sessionId: GUEST,
+            username: 'guest',
+            color: '#ffffff',
+            position: [x, 0, 0],
+            rotation: [0, 0, 0],
+            score: 0,
+            seq,
+            sentAtEpochMs: Date.now()
+        };
+        await act(async () => {
+            await listener(
+                { protocol: 'ar-eye-hunter.v1', kind: 'player-pose-intent', pose },
+                { senderId: GUEST, raw: { targets: { mode: 'multicast', groupRef: arenaRoomRef } } }
+            );
+        });
+    }
+
+    function guestInArena() {
+        return arena.current?.arenaSnapshot?.players.find((player) => player.sessionId === GUEST);
+    }
+});

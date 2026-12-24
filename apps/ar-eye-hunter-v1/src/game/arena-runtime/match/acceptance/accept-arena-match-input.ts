@@ -24,9 +24,11 @@ export interface ArenaMatchInputOwner {
     readonly acceptedPoses: Map<string, ArenaAcceptedPose>;
 }
 
+export type ArenaMatchInputEnvelope = Pick<RallarGameEnvelope<GameRealtimeMessage>, 'senderId' | 'roomRef' | 'payload'>;
+
 export async function acceptArenaMatchInput(
     owner: ArenaMatchInputOwner,
-    envelope: RallarGameEnvelope<GameRealtimeMessage>
+    envelope: ArenaMatchInputEnvelope
 ): Promise<void> {
     const { input, acceptedPoses } = owner;
     if (
@@ -64,4 +66,27 @@ export async function acceptArenaMatchInput(
         acceptedPoses.set(pose.sessionId, { pose, acceptedAtMonotonicMs: nowMonotonicMs });
     }
     await input.arenaMatchRef.current?.publishLive(toArenaDirectorPoseFrame(acceptedPoses, nowMonotonicMs));
+}
+
+/**
+ * A position that came through other players' links. It may repeat one that also arrived directly, or arrive after a
+ * newer one, and then it is dropped.
+ */
+export async function acceptArenaRelayedPose(
+    owner: ArenaMatchInputOwner,
+    envelope: ArenaMatchInputEnvelope
+): Promise<void> {
+    const status = owner.input.arenaMatchRef.current?.status();
+    if (!status?.directorIsFresh || status.directorPeerId !== rallar.session()?.sessionId) {
+        return;
+    }
+    const recorded = owner.acceptedPoses.get(envelope.senderId);
+    if (
+        !isArenaPoseIntentFromSender(envelope.payload, envelope.senderId) ||
+        recorded?.pose.seq === envelope.payload.pose.seq ||
+        !isReplacingAcceptedPose(recorded, envelope.payload.pose, owner.input.nowMonotonicMs())
+    ) {
+        return;
+    }
+    await acceptArenaMatchInput(owner, envelope);
 }

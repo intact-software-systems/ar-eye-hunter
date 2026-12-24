@@ -32,7 +32,7 @@ import {
 } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 import { TRUE_DEVICE_CLOCK } from './page-clock-fixture.ts';
 
-export { mockAi, mockMatch, mockRallar };
+export { mockAi, mockMatch, mockPoseChannel, mockRallar };
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean; }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -96,6 +96,13 @@ const mockMatch = vi.hoisted(() => ({
     sendPresence: vi.fn(),
     requestSync: vi.fn<ArenaRallarGameMatchHandle['requestSync']>(() => Promise.resolve({ status: 'sent' }))
 }));
+/** The room channel of relayed positions. It offers RTC alone: a send that could reach the WebSocket fails its test. */
+const mockPoseChannel = vi.hoisted(() => {
+    const refuse = () => {
+        throw new Error('A relayed position must not be able to use the WebSocket.');
+    };
+    return { send: refuse, sendWs: refuse, onWs: refuse, subscribe: refuse, sendRtc: vi.fn(), onRtc: vi.fn() };
+});
 const mockRallar = vi.hoisted(() => ({
     session: vi.fn(),
     auth: {
@@ -109,7 +116,10 @@ const mockRallar = vi.hoisted(() => ({
     compareDeadline: vi.fn<RallarFacade['compareDeadline']>(),
     deadlineAfter: vi.fn<RallarFacade['deadlineAfter']>(),
     people: { onChange: () => () => undefined },
-    messages: { ws: { onMessage: () => () => undefined } },
+    messages: {
+        ws: { onMessage: () => () => undefined },
+        room: vi.fn<RallarFacade['messages']['room']>()
+    },
     rooms: {
         state: vi.fn(),
         onChange: vi.fn(),
@@ -424,6 +434,9 @@ function resetArenaRoomsFixture(): void {
 
 function resetArenaRealtimeFixture(): void {
     mockRallar.realtime.onJson.mockReturnValue(vi.fn());
+    mockPoseChannel.sendRtc.mockReset();
+    mockPoseChannel.onRtc.mockReset().mockReturnValue(() => {});
+    mockRallar.messages.room.mockReset().mockReturnValue(mockPoseChannel);
     mockRallar.realtime.room.mockReturnValue({
         send: vi.fn(() =>
             Promise.resolve({
@@ -491,7 +504,7 @@ function resetArenaMatchFixture(): void {
     mockMatch.publishLive.mockClear();
     mockMatch.publishSnapshot.mockClear();
     mockMatch.sendIntent.mockClear();
-    mockMatch.sendInput.mockClear();
+    mockMatch.sendInput.mockReset().mockResolvedValue({ status: 'sent' });
     mockMatch.sendPresence.mockClear();
     mockMatch.requestSync.mockClear();
 }
