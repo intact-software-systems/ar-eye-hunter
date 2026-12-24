@@ -175,6 +175,28 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         expect(socket.sent.map((frame) => JSON.parse(decodePersistedALMessage(frame).payload.resource))).toEqual([payload]);
     });
 
+    // Slice 2 step 2 makes a candidate's send on a closed socket end `failed`, `no-route`, in the calling turn, and
+    // deletes this test.
+    it('baseline of the outbox path: a candidate sent after its socket closed is accepted, never written, and its outbox rows are gone when its 30 s end', async () => {
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const service = createSignalingQueueBox();
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
+        const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks);
+        socket.disconnect(1006, 'network-lost');
+
+        // The send returns as it does on an open socket: its caller is not told.
+        await transport.send(createCandidateSignal('candidate-1'));
+
+        await vi.advanceTimersByTimeAsync(29_999);
+        expect(await readOutboxTopicIds(service)).toEqual(['AL_OUTBOUND', 'AL_OUTBOUND_IDENTITY', 'AL_OUTBOUND_MESSAGE']);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await readOutboxTopicIds(service)).toEqual([]);
+        expect(TestWebSocket.instances.flatMap((instance) => instance.sent)).toEqual([]);
+    });
+
     it('preserves the original submission error without exposing it to diagnostics', async () => {
         const service = createSignalingQueueBox();
         const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
