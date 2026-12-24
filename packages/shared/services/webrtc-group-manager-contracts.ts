@@ -44,11 +44,9 @@ export interface WebRtcRttReportingPeerOptions {
 /** Which groups want each desired peer, and each group's in-flight setup bound (product decision 18). */
 export interface WebRtcPeerOwnership {
     readonly groupsByPeerId: ReadonlyMap<PeerId, readonly GroupId[]>;
-    /**
-     * For each peer a room allows dialing, the first such room: the room a signal to that peer names. A peer with no
-     * entry may not be dialed.
-     */
-    readonly dialRoomByPeerId: ReadonlyMap<PeerId, GroupRef>;
+    readonly dialAllowedPeerIds: ReadonlySet<PeerId>;
+    /** The first room in the connection's application and workspace that allows dialing each peer. */
+    readonly signalRoomByPeerId: ReadonlyMap<PeerId, GroupRef>;
     /** Desired peers no room wants except through an active room's published planned layout. */
     readonly earlyDialPeerIds: ReadonlySet<PeerId>;
     /** The same ownership by the scoped group key, which the bound is keyed on. */

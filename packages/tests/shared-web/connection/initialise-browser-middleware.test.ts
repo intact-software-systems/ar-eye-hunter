@@ -48,6 +48,7 @@ import { toALOutboundEffectId } from '@shared/alm/outbound/to-al-outbound-effect
 import { AL_VOLATILE_SESSION_LIMITS } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
@@ -951,28 +952,39 @@ function createConnectionService(): WebRtcConnectionService {
 }
 
 describe('the room a connect\'s RTC signals name', () => {
-    it('is the room that holds the peer, on the signal the page sends that peer', async () => {
+    it.each([
+        { connection: 'the default scope', scope: undefined },
+        { connection: 'the scope it is given', scope: { applicationId: 'app-1', workspaceId: 'workspace-1' } }
+    ])('is a room of $connection that holds the peer, and a peer only a room of another scope holds is sent none', async ({ scope }) => {
         const nativeRuntime = installNativeRtcRuntime();
         onTestFinished(() => nativeRuntime.dispose());
-        const { connected } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
+        const { connected } = await connectWithCarrierDoubles({ ...OPTIONS, scope }, NO_DECLARATIONS);
         const { webSocketQueueBox, webRtcGroupManager } = connected.middleware;
         const sent = vi.spyOn(webSocketQueueBox, 'enqueueOutboxIfAbsent');
-        const group = createAcceptedGroupSnapshotFixture([SESSION.sessionId, 'room-peer']);
-        const { applicationId, workspaceId, groupId } = group.group;
-        groupStateSnapshotsRepository.setGroupStateSnapshot(group);
-        overlaysRepository.setAcceptedOverlayById(toScopedOverlayId(group.group), createAcceptedOverlayFixture(group, 1, ['room-peer']));
-        await webRtcGroupManager.acceptGroupUpdate(group);
+        const ownRoom = { ...(scope ?? defaultStateScope()), groupId: 'own-room' };
+        await enterRoom(webRtcGroupManager, { ...ownRoom, workspaceId: 'other', groupId: 'other-room' }, ['room-peer', 'other-peer']);
+        await enterRoom(webRtcGroupManager, ownRoom, ['room-peer']);
 
         await webSocketQueueBox.acceptIncomingMessage(toHeldOfferEnvelope('room-peer'));
+        const otherOffer = toHeldOfferEnvelope('other-peer');
+        await webSocketQueueBox.acceptIncomingMessage({ ...otherOffer, id: { ...otherOffer.id, msgId: 'other-offer' } });
 
-        await vi.waitFor(() =>
-            expect(sent.mock.calls.map(([message]) => message.targets)).toContainEqual({
-                mode: 'unicast',
-                toPeerId: 'room-peer',
-                groupRef: { applicationId, workspaceId, groupId }
-            }), { timeout: 2_000 });
+        const readSentTargets = () => sent.mock.calls.map(([message]) => message.targets);
+        await vi.waitFor(() => {
+            expect(readSentTargets()).toContainEqual({ mode: 'unicast', toPeerId: 'room-peer', groupRef: ownRoom });
+        }, { timeout: 2_000 });
+        expect(readSentTargets()).not.toContainEqual(expect.objectContaining({ toPeerId: 'other-peer' }));
     });
 });
+
+/** Puts the page in the room with the peers, under an accepted layout that connects it to each of them. */
+async function enterRoom(manager: WebRtcGroupManager, room: GroupRef, peerIds: readonly string[]): Promise<void> {
+    const accepted = createAcceptedGroupSnapshotFixture([SESSION.sessionId, ...peerIds]);
+    const snapshot = { ...accepted, group: { ...accepted.group, ...room } };
+    groupStateSnapshotsRepository.setGroupStateSnapshot(snapshot);
+    overlaysRepository.setAcceptedOverlayById(toScopedOverlayId(room), createAcceptedOverlayFixture(snapshot, 1, peerIds));
+    await manager.acceptGroupUpdate(snapshot);
+}
 
 describe('the publication stage limits a connect hands its middleware (D477)', () => {
     it('gives the middleware the limits the session reads when the connect begins', () => {

@@ -11,6 +11,7 @@ import {
 import {
     newALEventRoute,
     newALUnicastMessage,
+    readALTargetGroupRef,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
@@ -271,7 +272,8 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         let wakes = 0;
         const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
             creationEpochMs: Date.now,
-            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' }),
+            // The first room that wants the peer can change before the retry.
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: `room-after-${attempts.length}` }),
             wakeOutbox: () => {
                 wakes += 1;
             }
@@ -282,6 +284,7 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         // The retry is the same offer, not a new negotiation: the peer cannot produce another one.
         expect(attempts).toHaveLength(2);
         expect(attempts[1].id.msgId).toBe(attempts[0].id.msgId);
+        expect(attempts.map((message) => readALTargetGroupRef(message)?.groupId)).toEqual(['room-after-0', 'room-after-0']);
         expect(JSON.parse(attempts[1].payload.resource)).toEqual(JSON.parse(attempts[0].payload.resource));
         expect(JSON.parse(attempts[1].payload.resource)).toMatchObject({ signalType: 'Offer', offerId: 'offer-1' });
         expect(wakes).toBe(1);

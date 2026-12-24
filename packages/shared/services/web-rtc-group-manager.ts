@@ -172,7 +172,7 @@ export class WebRtcGroupManager {
     state(): WebRtcGroupManagerState {
         const peerOwners = this.ledger.peerOwners();
         const desiredPeerIds = Array.from(peerOwners.keys());
-        const groupPresentDesiredPeerIds = this.ledger.readPeerOwnership().dialRoomByPeerId;
+        const groupPresentDesiredPeerIds = this.ledger.readPeerOwnership().dialAllowedPeerIds;
         const connectablePeerIds = desiredPeerIds.filter((peerId) => groupPresentDesiredPeerIds.has(peerId));
         const peerIdsWithNoReconnectableLanes = this.rtcQBox
             .peerIdsWithNoReconnectableLanes();
@@ -303,7 +303,7 @@ export class WebRtcGroupManager {
         this.ledger.retainedPeers.disconnectExpiredRetainedPeers(new Set(this.rtcQBox.knownPeerIds()), this.rtcQBox);
         disconnectAbsentPeerDials({
             desiredPeerIds,
-            dialAllowedPeerIds: ownership.dialRoomByPeerId,
+            dialAllowedPeerIds: ownership.dialAllowedPeerIds,
             rtcQBox: this.rtcQBox
         });
         this.diagnostics.lastDesiredPeerCount = desiredPeerIds.size;
