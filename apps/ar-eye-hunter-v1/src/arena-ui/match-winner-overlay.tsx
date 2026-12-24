@@ -107,7 +107,7 @@ export function MatchWinnerOverlay({
                     pageReload={pageReload}
                 />
                 {!arena.session
-                    ? <button type="button" onClick={onReturn}>Close results</button>
+                    ? <button type="button" onClick={arena.closeResults}>Close results</button>
                     : arena.tournament.mode === 'tournament'
                     ? <button type="button" onClick={onReturn}>Return to tournament bracket</button>
                     : <CasualArenaActions arena={arena} />}

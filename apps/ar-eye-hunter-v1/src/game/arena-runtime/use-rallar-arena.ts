@@ -436,6 +436,7 @@ function toArenaConnectionView(input: ArenaConnectionViewInput): ArenaConnection
         remotePlayerHits: state.remotePlayerHits,
         pickupAcceptances: state.pickupAcceptances,
         ...connectionActions.sessionActions,
+        closeResults: state.clearRoomScopedArenaState,
         ...connectionActions.diagnosticActions,
         handOverDirector,
         reconnect,

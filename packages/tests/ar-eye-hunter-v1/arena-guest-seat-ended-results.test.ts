@@ -19,19 +19,30 @@ import type { RallarAuthChangeReason } from '@shared-web/browser/session/rallar-
 import { createRallarGameEnvelope } from '@shared-web/game/mod.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 
-import { ArenaMatchOutcome } from '../../../apps/ar-eye-hunter-v1/src/arena-ui/match-winner-overlay.tsx';
+import App from '../../../apps/ar-eye-hunter-v1/src/app.tsx';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 import { startQuietPageReloadAtSafePoint } from '../shared-web/page-reload/page-reload-fixtures.ts';
 
+vi.mock('../../../apps/ar-eye-hunter-v1/src/game/babylon-arena.tsx', () => ({ BabylonArena: () => null }));
+
 const GUEST: AuthSession = { ...session, guestRoom: arenaRoomRef };
 
-/** The page of a player whose arena shows the match, which its director sent it. */
-async function openArena(arena: ArenaRuntimeTestHarness, player: AuthSession, status: ArenaMatchState['status']): Promise<void> {
+async function seatPlayer(player: AuthSession): Promise<void> {
     mockRallar.session.mockReturnValue(player);
     mockRallar.auth.restore.mockReturnValue(player);
     mockRallar.start.mockResolvedValue({ ...await mockRallar.start(), session: player });
+}
+
+/** The page of a player whose arena shows the match, which its director sent it. */
+async function openArena(arena: ArenaRuntimeTestHarness, player: AuthSession, status: ArenaMatchState['status']): Promise<void> {
+    await seatPlayer(player);
     await arena.render();
     await waitForState(() => arena.current?.connectionState === 'connected');
+    await deliverMatch(player, status);
+    expect(arena.current?.arenaSnapshot?.match?.status).toBe(status);
+}
+
+async function deliverMatch(player: AuthSession, status: ArenaMatchState['status']): Promise<void> {
     const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
     const now = Date.now();
     const match: ArenaMatchState = {
@@ -61,7 +72,6 @@ async function openArena(arena: ArenaRuntimeTestHarness, player: AuthSession, st
             payload: { ...arenaSnapshot(5), match }
         }))
     );
-    expect(arena.current?.arenaSnapshot?.match?.status).toBe(status);
 }
 
 /** As the platform does it: the session is gone first, then the page's rooms, and then the app is told why. */
@@ -92,34 +102,34 @@ describe('the results of a finished match, when a guest is told that the seat ha
         expect(arena.current?.arenaSnapshot).toBeUndefined();
     });
 
-    it('offer the guest a way off them, and no step into another match', async () => {
-        await openArena(arena, GUEST, 'complete');
-        await endSession('expired');
-        const current = arena.current;
-        const match = current?.arenaSnapshot?.match;
-        if (!current || !match) {
-            throw new Error('The arena shows no match.');
-        }
+    it('close, and show again with the next match on offer when the guest returns to the same arena', async () => {
+        vi.stubGlobal('matchMedia', () => ({ matches: false }));
         const container = document.body.appendChild(document.createElement('div'));
         const root = createRoot(container);
         onTestFinished(async () => {
             await act(async () => root.unmount());
             container.remove();
+            vi.unstubAllGlobals();
         });
-        let isShown = true;
-        await act(async () =>
-            root.render(createElement(ArenaMatchOutcome, {
-                outcome: { id: match.matchId, cancelled: false, match },
-                arena: current,
-                pageReload: startQuietPageReloadAtSafePoint(),
-                onReturn: () => {
-                    isShown = false;
-                }
-            }))
-        );
-        expect([...container.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['Close results']);
+        const readButtons = () => [...container.querySelectorAll('[aria-label="Match results"] button')].map((button) => button.textContent);
+        await seatPlayer(GUEST);
+        await act(async () => root.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() })));
+        await waitForState(() => vi.mocked(createArenaRallarGameMatch).mock.calls.length > 0);
+        await deliverMatch(GUEST, 'complete');
+        expect(readButtons()).toContain('Play again');
+        await endSession('expired');
+        expect(readButtons()).toEqual(['Close results']);
+
         await act(async () => requireButton(container, 'Close results').click());
-        expect(isShown).toBe(false);
+        expect(readButtons()).toEqual([]);
+
+        const returned = { ...GUEST, sessionId: 'returned-session' };
+        await seatPlayer(returned);
+        vi.mocked(createArenaRallarGameMatch).mockClear();
+        await emitAuthState({ authenticated: true, reason: 'login', session: returned });
+        await waitForState(() => vi.mocked(createArenaRallarGameMatch).mock.calls.length > 0);
+        await deliverMatch(returned, 'complete');
+        expect(readButtons()).toContain('Play again');
     });
 });
 
