@@ -47,7 +47,8 @@ export interface RallarAuthFacade {
      * Runs this tab as the room guest, as the tab's own login does. A stored account session stays stored, but its
      * unsent local messages are deleted unless another open tab still runs as it (D1135).
      *
-     * When the server ends the seat, the session ends with the reason `expired`, whatever ended the seat.
+     * When the seat ends, the session ends with the reason `expired`, whatever ended the seat, or `unauthorized` when
+     * another request was refused first. The guest of an event court is not told while the session's own time lasts.
      */
     activateGuest(input: RallarGuestSessionInput): Promise<void>;
     login(

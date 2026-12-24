@@ -187,7 +187,7 @@ The logout API also ends the session's WebSocket on the server (D1141, [`docs/de
 
 `auth.isLoggedIn()` returns whether a stored session exists.
 
-`auth.onChange(listener, options?)` subscribes to `RallarAuthState` changes; the reason is `current`, `login`, `logout`, `expired`, `unauthorized`, or `replaced`. A room guest whose seat has ended reads `expired`, whatever ended the seat, and a guest who left the room with `rooms.leave` reads `logout` (D1296).
+`auth.onChange(listener, options?)` subscribes to `RallarAuthState` changes; the reason is `current`, `login`, `logout`, `expired`, `unauthorized`, or `replaced`. A room guest whose seat has ended reads `expired`, whatever ended the seat, or `unauthorized` when another request was refused first; the guest of an event court reads neither while the session's own time lasts. A guest who left the room with `rooms.leave` reads `logout` (D1296).
 
 ```ts
 await rallar.auth.registerAndLogin({
