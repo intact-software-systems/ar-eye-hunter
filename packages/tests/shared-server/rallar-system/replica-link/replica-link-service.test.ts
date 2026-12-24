@@ -255,6 +255,31 @@ describe('a replica link whose peer goes silent', () => {
         expect(a.changes).toHaveLength(1);
         expect(b.changes).toHaveLength(1);
     });
+
+    it('holds no more to let go of after a minute up than after a second', async () => {
+        const cancelsAtStop = async (upForMs: number): Promise<number> => {
+            const cluster = createCluster();
+            const a = addProcess(cluster, A);
+            addProcess(cluster, B);
+            const { schedule } = a.timers;
+            let cancels = 0;
+            a.timers.schedule = (run, delayMs) => {
+                const cancel = schedule(run, delayMs);
+                return () => {
+                    cancels += 1;
+                    cancel();
+                };
+            };
+            await startAll(cluster);
+            await advance(cluster, upForMs);
+            expect(linkTo(a, B)).toEqual({ status: 'up' });
+            cancels = 0;
+            await a.service.stop();
+            return cancels;
+        };
+
+        expect(await cancelsAtStop(60_000)).toBeLessThanOrEqual(await cancelsAtStop(1_000));
+    });
 });
 
 describe('a replica link that lost its connection', () => {
