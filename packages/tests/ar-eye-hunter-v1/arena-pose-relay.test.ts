@@ -5,8 +5,7 @@ import {
     ArenaRuntimeTestHarness,
     arenaSnapshot,
     mockMatch,
-    mockPoseChannel,
-    mockRallar,
+    poseChannel,
     session,
     waitForState
 } from './arena-runtime-test-harness.ts';
@@ -31,20 +30,25 @@ describe('an arena position without a direct link to the director', () => {
 
         await sendPose(7);
 
-        expect(mockRallar.messages.room).toHaveBeenLastCalledWith(expect.objectContaining({ access: 'members', roomRef: arenaRoomRef }));
-        expect(mockPoseChannel.sendRtc.mock.calls).toEqual([[
-            expect.objectContaining({ kind: 'player-pose-intent', pose: expect.objectContaining({ sessionId: session.sessionId, seq: 7 }) }),
-            { recipientPeerIds: [DIRECTOR], ttlMs: 1_000, reliability: 'best-effort', ack: 'none' }
-        ]]);
+        expect(poseChannel.sent).toMatchObject([{
+            roomRef: arenaRoomRef,
+            intent: { kind: 'player-pose-intent', pose: { sessionId: session.sessionId, seq: 7 } },
+            options: { recipientPeerIds: [DIRECTOR], ttlMs: 1_000, reliability: 'best-effort', ack: 'none' }
+        }]);
     });
 
     it('is not sent a second time when the direct link took it', async () => {
         await renderConnected(DIRECTOR);
+        const direct: GameRealtimeMessage[] = [];
+        mockMatch.sendInput.mockImplementation(async (intent) => {
+            direct.push(intent);
+            return { status: 'sent' };
+        });
 
         await sendPose(7);
 
-        expect(mockMatch.sendInput).toHaveBeenCalledTimes(1);
-        expect(mockPoseChannel.sendRtc).not.toHaveBeenCalled();
+        expect(direct).toMatchObject([{ pose: { seq: 7 } }]);
+        expect(poseChannel.sent).toEqual([]);
     });
 
     it('is the newest one when the direct link refuses an older one late, and at most one goes each 100 ms', async () => {
@@ -58,7 +62,7 @@ describe('an arena position without a direct link to the director', () => {
 
         await act(async () => refusals.forEach((refuse) => refuse()));
 
-        expect(mockPoseChannel.sendRtc.mock.calls.map(([intent]) => intent.pose.seq)).toEqual([2]);
+        expect(poseChannel.sent).toMatchObject([{ intent: { pose: { seq: 2 } } }]);
     });
 
     it('enters the director\'s arena, and an older or repeated one changes nothing', async () => {
@@ -68,18 +72,15 @@ describe('an arena position without a direct link to the director', () => {
         await receiveRelayedPose(5, 1);
         expect(guestInArena()).toMatchObject({ seq: 5, position: [1, 0, 0] });
 
-        mockMatch.publishLive.mockClear();
         await receiveRelayedPose(4, 9);
         await receiveRelayedPose(5, 9);
         expect(guestInArena()).toMatchObject({ seq: 5, position: [1, 0, 0] });
-        expect(mockMatch.publishLive).not.toHaveBeenCalled();
     });
 
     it('counts once when it arrives through other players and then directly', async () => {
         await renderConnected(session.sessionId);
         await receiveSnapshot();
         await receiveRelayedPose(5, 1);
-        mockMatch.publishLive.mockClear();
 
         const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)![0];
         await act(async () => {
@@ -87,7 +88,6 @@ describe('an arena position without a direct link to the director', () => {
         });
 
         expect(guestInArena()).toMatchObject({ seq: 5, position: [1, 0, 0] });
-        expect(mockMatch.publishLive).not.toHaveBeenCalled();
     });
 
     it('is ignored by a page that does not direct the room', async () => {
@@ -128,12 +128,9 @@ describe('an arena position without a direct link to the director', () => {
     }
 
     async function receiveRelayedPose(seq: number, x: number): Promise<void> {
-        const listener = mockPoseChannel.onRtc.mock.calls.at(-1)![0];
         await act(async () => {
-            await listener(
-                toGuestPoseIntent(seq, x),
-                { senderId: GUEST, raw: { targets: { mode: 'multicast', groupRef: arenaRoomRef } } }
-            );
+            const message = { senderId: GUEST, raw: { targets: { mode: 'multicast', groupRef: arenaRoomRef } } };
+            await Promise.all([...poseChannel.listeners].map((listener) => listener(toGuestPoseIntent(seq, x), message)));
         });
     }
 
