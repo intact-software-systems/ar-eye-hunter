@@ -6,7 +6,6 @@ import { computeAppOutboxInsert, writeAppOutboxInserts } from '@shared-server/ra
 import type { PersistedAuthSession } from '@shared-server/rallar-system/auth/persistence/persisted-auth-session.ts';
 import { toAuthorisedWsClientConnection } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
 import { computeViewInvalidationPublication } from '@shared-server/rallar-system/websocket/outbox/compute-view-invalidation-publication.ts';
-import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import { decodeSessionRouteNotice, type SessionRouteNotice } from '@shared-server/rallar-system/websocket/session-route/session-route-notice.ts';
 import { computeRuntimeStateGuardedBatchWrite } from '@shared-server/runtime-state/guarded-batch/compute-runtime-state-guarded-batch-write.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
@@ -31,9 +30,7 @@ import {
 import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 import { spyOn, test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../../../../packages/tests/shared-server/rallar-system/app-inbox/test-support/test-app-inbox-finished-retention.ts';
 import { putAuthorisedWsTestTicket } from '../../../../packages/tests/shared-server/rallar-system/client-state/authorised-ws-test-ticket.ts';
-import { TEST_DISCONNECTED_SESSION_RETENTION_MS } from '../../../../packages/tests/shared-server/rallar-system/client-state/test-disconnected-session-retention.ts';
 import { attachTestWebSocket } from '../../../../packages/tests/shared/websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../../../../packages/tests/shared/websocket/test-web-socket.ts';
 import { createApiV1BackgroundTaskLifecycle } from '../../src/composition/api-v1-background-task-lifecycle.ts';
@@ -41,14 +38,12 @@ import type { ApiV1Runtime } from '../../src/composition/api-v1-runtime.ts';
 import { createApiV1PartyServices } from '../../src/composition/create-api-v1-party-services.ts';
 import { createApiV1Runtime, type CreateApiV1RuntimeInput } from '../../src/composition/create-api-v1-runtime.ts';
 import { decodeApiV1Configuration } from '../../src/configuration/decode-api-v1-configuration.ts';
-import type { ApiV1DatabaseNotificationPort } from '../../src/db/api-v1-database-lifecycle.ts';
 import { API_V1_LIVE_WS_NOTICE_CHANNEL } from '../../src/db/api-v1-live-ws-notice-transport.ts';
 import { API_V1_SESSION_ROUTE_CHANNEL } from '../../src/db/create-postgres-session-route-notice-transport.ts';
-import { createLocalQueuePubSubBus } from '../../src/db/local-queue-pubsub-bridge.ts';
 import { releaseAuthorisedWsCloseFacts, rememberAuthorisedWsConnection } from '../../src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
 import { createRuntimeStateExpiryLifecycle } from '../../src/services/runtime-state-expiry-startup.ts';
-import { createApiV1TestQueueResilience } from '../api-v1-test-queue-resilience.ts';
 import { validDecodeApiV1ConfigurationInput } from '../configuration/api-v1-configuration-test-fixture.ts';
+import { createApiV1RuntimeTestInput, TEST_TOPOLOGY_DELIVERY, TestNotificationPort } from './api-v1-runtime-test-input.ts';
 import { createApiV1TestPGliteDatabaseLifecycle } from '../db/api-v1-test-pglite-database.ts';
 import { waitFor } from '../db/pglite-traced-rallar-test-runtime.ts';
 
@@ -68,7 +63,7 @@ test('runtime rejects missing room bindings and invalid lease margins before SQL
             unreachable();
         }
     };
-    const input = createInput(database, backgroundTasks, new NotificationPort());
+    const input = createApiV1RuntimeTestInput(database, backgroundTasks, new TestNotificationPort());
     const missing = { ...input };
     Reflect.deleteProperty(missing, 'roomOwnedAppDataBindings');
     assert.throws(() => createApiV1Runtime(missing), /room-owned|Room-owned/);
@@ -85,7 +80,7 @@ test('runtime rejects retirement within a reservation even with a two-minute hol
         throw new Error('Unexpected startup effect');
     };
     const database: PSqlSql = Object.assign(unreachable, { begin: unreachable });
-    const input = createInput(database, { beginStartupGeneration: unreachable, register: unreachable, stop: async () => {} }, new NotificationPort());
+    const input = createApiV1RuntimeTestInput(database, { beginStartupGeneration: unreachable, register: unreachable, stop: async () => {} }, new TestNotificationPort());
     const longLease = { ...input, topologyDelivery: { ...TEST_TOPOLOGY_DELIVERY, leaseDurationMs: 120_000 } };
     const longReservation = new ResourceInboxResilience({ ...input.resilience.inbox, reservationLeaseMs: 120_000 });
 
@@ -448,7 +443,7 @@ interface ApiRuntimeFixture {
     readonly runtime: ApiV1Runtime;
     readonly input: CreateApiV1RuntimeInput;
     readonly parties: ReturnType<typeof createApiV1PartyServices>;
-    readonly notifications: NotificationPort;
+    readonly notifications: TestNotificationPort;
     readonly releases: (() => void)[];
     readonly sql: PSqlSql;
     readonly stop: () => Promise<void>;
@@ -457,8 +452,8 @@ interface ApiRuntimeFixture {
 async function createFixture(wsCapacityLimits = WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS): Promise<ApiRuntimeFixture> {
     const database = await createApiV1TestPGliteDatabaseLifecycle();
     const backgroundTasks = createApiV1BackgroundTaskLifecycle({ runtimeStateExpiry: createRuntimeStateExpiryLifecycle() });
-    const notifications = new NotificationPort();
-    const input = { ...createInput(database.database, backgroundTasks, notifications), wsCapacityLimits };
+    const notifications = new TestNotificationPort();
+    const input = { ...createApiV1RuntimeTestInput(database.database, backgroundTasks, notifications), wsCapacityLimits };
     const runtime = createApiV1Runtime(input);
     const releases: (() => void)[] = [];
     const parties = createApiV1PartyServices({
@@ -571,88 +566,3 @@ async function writeCorruptPublication(sql: PSqlSql, serviceId: string): Promise
     });
     return corrupt;
 }
-
-namespace NotificationPort {
-    export interface Listener {
-        readonly onMessage: (payload: string) => void | Promise<void>;
-        readonly onSubscribed: (() => void) | undefined;
-    }
-}
-
-/** Exercises production transport callbacks without substituting runtime construction. */
-class NotificationPort implements ApiV1DatabaseNotificationPort {
-    private readonly listeners = new Map<string, NotificationPort.Listener[]>();
-    async notify(channel: string, message: object): Promise<void> {
-        for (const listener of this.listeners.get(channel) ?? []) {
-            await listener.onMessage(JSON.stringify(message));
-        }
-    }
-    async listen(channel: string, onMessage: (payload: string) => void | Promise<void>, onSubscribed?: () => void): Promise<void> {
-        const listeners = this.listeners.get(channel) ?? [];
-        listeners.push({ onMessage, onSubscribed });
-        this.listeners.set(channel, listeners);
-        onSubscribed?.();
-    }
-    resubscribe(channel: string): void {
-        const listeners = this.listeners.get(channel);
-        assert.ok(listeners);
-        assert.ok(listeners.some((listener) => listener.onSubscribed !== undefined), `Missing subscription readiness for ${channel}`);
-        listeners.forEach((listener) => listener.onSubscribed?.());
-    }
-}
-
-function createInput(
-    database: PSqlSql,
-    backgroundTasks: CreateApiV1RuntimeInput['backgroundTasks'],
-    notification: ApiV1DatabaseNotificationPort
-): CreateApiV1RuntimeInput {
-    const identity = crypto.randomUUID();
-    return {
-        database,
-        backgroundTasks,
-        serviceId: `api-${identity}`,
-        publisherStreamId: crypto.randomUUID(),
-        queuePubSubPublisherId: `publisher-${identity}`,
-        queuePubSubChannel: 'runtime-test-ws',
-        queuePubSubLocalBus: createLocalQueuePubSubBus(),
-        wsRuntimeName: `ws-${identity}`,
-        authCredentialSecret: 'a'.repeat(32),
-        maxConcurrentPasswordDerivations: 1,
-        nowEpochMs: Date.now,
-        timing: () => {},
-        appInboxOptions: { nowEpochMs: Date.now },
-        appInboxNewLaneConcurrency: 1,
-        appInboxNewLaneHeldRows: 4,
-        appInboxFinishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS,
-        disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS,
-        roomOwnedAppDataBindings: [],
-        groupCapacity: { defaultMaxMembers: 10 },
-        groupCurrentSnapshotCacheMaxEntries: 512,
-        groupFormationRecomputeDebounceMs: 250,
-        groupFormationRecomputeMaxWaitMs: 1000,
-        databasePubSubMode: 'postgres',
-        databaseNotification: notification,
-        topologyReplay: { mode: 'disabled', queueWorkers: 'disabled' },
-        topologyDelivery: TEST_TOPOLOGY_DELIVERY,
-        adminClientIds: ['admin'],
-        rtcTopologyOptions: { rttReplanMinimumLayoutAgeMs: 15000 },
-        rttRefinementGateConfig: { minIntervalMs: 0, vivaldiDeltaThresholdMs: 0 },
-        crdtPolicies: [{ documentType: '*', rollout: 'disabled' }],
-        grantedTopics: new WsGrantedTopicSet(),
-        wsCapacityLimits: WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
-        resilience: { inbox: createApiV1TestQueueResilience(), outbox: createApiV1TestQueueResilience(), appOutbox: createApiV1TestQueueResilience() }
-    };
-}
-const TEST_TOPOLOGY_DELIVERY: CreateApiV1RuntimeInput['topologyDelivery'] = {
-    publicationRetentionMs: 86_400_000,
-    heartbeatIntervalMs: 10_000,
-    leaseDurationMs: 120_000,
-    antiEntropyIntervalMs: 1_000,
-    pageSize: 100,
-    maxPagesPerTurn: 10,
-    maxEntriesPerTurn: 1_000,
-    compactionIntervalMs: 60_000,
-    compactionPageSize: 1_000,
-    reconnectBatchWindowMs: 25,
-    consumerRetentionMs: 86_400_000
-};
