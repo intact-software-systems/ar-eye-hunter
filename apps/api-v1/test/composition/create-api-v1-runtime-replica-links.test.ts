@@ -40,11 +40,17 @@ async function createDatabase(): Promise<PGliteSql> {
 }
 
 /** The real runtime of one API process with its links configured, as a process on `host` would compose it. */
-function compose(database: PGliteSql, host: string, port = readFreePort()): ComposedProcess {
+function compose(
+    database: PGliteSql,
+    host: string,
+    { port = readFreePort(), streamId }: { readonly port?: number; readonly streamId?: string; } = {}
+): ComposedProcess {
     const backgroundTasks = createApiV1BackgroundTaskLifecycle({ runtimeStateExpiry: createRuntimeStateExpiryLifecycle() });
     const address = `wss://${host}:${port}`;
+    const defaults = createApiV1RuntimeTestInput(database, backgroundTasks, new TestNotificationPort());
     const input = {
-        ...createApiV1RuntimeTestInput(database, backgroundTasks, new TestNotificationPort()),
+        ...defaults,
+        publisherStreamId: streamId ?? defaults.publisherStreamId,
         replicaLink: { listenHostname: host, listenPort: port, advertisedAddress: address, tls: authority.issue([host]) }
     };
     const runtime = createApiV1Runtime(input);
@@ -76,8 +82,10 @@ describe('three API processes composed with replica links, on three hosts and on
         expect(await readLinkAddresses(database)).toEqual(
             Object.fromEntries(fleet.map((process) => [process.streamId, process.address]))
         );
-        await waitFor('every process to list its two links up', () =>
-            Promise.resolve(fleet.every((process) => linksOf(process).filter((link) => link.status === 'up').length === 2) ? true : undefined));
+        await waitFor(
+            'every process to list its two links up',
+            () => Promise.resolve(fleet.every((process) => linksOf(process).filter((link) => link.status === 'up').length === 2) ? true : undefined)
+        );
         for (const process of fleet) {
             expect(process.runtime.readReplicaLinks().mode).toBe('mutual-tls');
             expect(linksOf(process).map((link) => link.peerStreamId).sort()).toEqual(
@@ -88,8 +96,10 @@ describe('three API processes composed with replica links, on three hosts and on
         const [first, second, third] = fleet;
         await third!.stop();
         const downOf = (process: ComposedProcess) => linksOf(process).find((link) => link.peerStreamId === third!.streamId && link.status === 'down');
-        const downs = await waitFor('the two others to list the stopped process down', () =>
-            Promise.resolve(downOf(first!) !== undefined && downOf(second!) !== undefined ? [downOf(first!)!, downOf(second!)!] : undefined));
+        const downs = await waitFor(
+            'the two others to list the stopped process down',
+            () => Promise.resolve(downOf(first!) !== undefined && downOf(second!) !== undefined ? [downOf(first!)!, downOf(second!)!] : undefined)
+        );
         expect(downs.every((down) => down.reason === 'closed-by-peer' || down.reason === 'connect-failed')).toBe(true);
     });
 });
@@ -101,9 +111,27 @@ describe('an API process composed with replica links whose listener cannot liste
         const taken = Bun.listen({ hostname: '127.0.0.1', port, socket: { data: () => undefined } });
         stops.push(() => taken.stop(true));
 
-        const process = compose(database, '127.0.0.1', port);
+        const process = compose(database, '127.0.0.1', { port });
 
         await expect(process.runtime.readiness).rejects.toThrow(`The replica link listener could not listen on 127.0.0.1:${port}: `);
         expect(await readLinkAddresses(database)).toEqual({});
+    });
+});
+
+describe('an API process composed with replica links whose registration fails', () => {
+    test('reads no peer and dials none: a process with no lease row of its own holds no link', async () => {
+        const database = await createDatabase();
+        const [first, other] = [compose(database, '127.0.0.1'), compose(database, '127.0.0.3')];
+        await Promise.all([first.runtime.readiness, other.runtime.readiness]);
+        await waitFor('the two registered processes to link up', () => Promise.resolve(linksOf(first).some((link) => link.status === 'up') ? true : undefined));
+
+        // A second process that claims the first one's stream id: its registration insert meets the row and throws.
+        const unregistered = compose(database, '127.0.0.2', { streamId: first.streamId });
+        await expect(unregistered.runtime.readiness).rejects.toThrow();
+        // Longer than a peer read and a dial take: unregistered, it must have asked for neither.
+        await Bun.sleep(500);
+
+        expect(linksOf(unregistered)).toEqual([]);
+        expect(linksOf(other).map((link) => link.peerStreamId)).toEqual([first.streamId]);
     });
 });
