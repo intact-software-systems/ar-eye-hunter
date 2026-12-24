@@ -13213,6 +13213,72 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's answer of 2026-12-24.
 
+### D1308
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided by the orchestrating session under delegation, and open to
+  being overturned by the maintainer.
+- Other entries: D1209 lets a page send its hunter's plan only when the round is certainly over; that stands. The
+  "Resolve Timed-Out Round" button it describes now appears 5 s after the shown end
+- Question: How does the plan that a page sends at the end of a Relic Hunters round still count?
+- Fault: a page sends the plan its hunter chose but did not submit once the server's time is certainly past the shown
+  end. A tournament's server ended the round at that same end, so the plan was refused and the hunter did nothing.
+  Counted on `main` 0c00cf4e8 in Chromium with four players and nothing forced: 38 of 40 chosen plans were lost in two
+  full matches, and 11 of 12 in a third, shorter run.
+- Options, each measured in Chromium on the in-memory server, with four players who choose a move and do not submit it:
+
+  | Option                                  | Added round trip | Plans that counted | Sent plan decided, against the shown end |
+  | --------------------------------------- | ---------------- | ------------------ | ---------------------------------------- |
+  | A: the server waits after the shown end | none             | 18 of 18           | 0.6 s to 1.7 s after                     |
+  | A                                       | 0.3 s            | 18 of 18           | 0.6 s to 1.8 s after                     |
+  | B: the page sends 2 s before the end    | none             | 18 of 18           | 0.8 s to 1.8 s before                    |
+  | B                                       | 0.3 s            | 18 of 18           | 0.7 s to 1.8 s before                    |
+
+  Both together were not measured: B alone loses nothing here that A keeps, and brings B's cost with it.
+- Decision: A. A round ends without the plans it lacks only 5 s after its shown end. B takes the last seconds of
+  choosing from every hunter in every round: a round ends as soon as every plan is in, so a later change is refused.
+  - The countdown does not change, and a round still ends at once when every active hunter's plan is in. Only a round
+    with a hunter who sends nothing lasts 5 s longer.
+  - The rule is one function, `computeRelicRoundClose`. The server's round clock, the "Resolve Timed-Out Round" command
+    and that button follow it, in tournaments and in lobby games. Any hunter could press the button before, and skip a
+    plan that was on its way.
+  - Nobody learns another hunter's plan by waiting: until the round ends, the page is told only who has planned.
+  - The page says "Time is up — submitting your plan…" from the send until the server has answered. While the round
+    still waits, a send that failed goes again after 1.5 s; after that every 5 s, as before.
+- The repair counted in the same way, on PostgreSQL:
+
+  | Added round trip | Plans that counted | Sent plan decided after the shown end |
+  | ---------------- | ------------------ | ------------------------------------- |
+  | none             | 35 of 35           | 0.5 s to 1.7 s                        |
+  | 0.3 s            | 24 of 24           | 0.6 s to 1.5 s                        |
+  | 0.4 s            | 23 of 24           | 0.6 s to 1.6 s, one 4.6 s             |
+
+  The first row is two full matches. These runs had the earlier 5 s retry; one match on the finished code at 0.3 s kept 14 of 14. The plan missing at 0.4 s was never sent: its
+  page had received nothing for the last two minutes of the run; why is not traced. Pages refuse a clock answer that took over 0.5 s, so
+  they hardly stay connected at that delay; longer ones could not be measured.
+- Under load: with six busy processes on the 4-core test machine and 0.3 s added, 96 of 103 chosen plans counted. Three
+  runs without #1317 and #1332 lost 4 of 54, three runs with them lost 3 of 49, so those changes are not the cause.
+  - All 7 lost plans were chosen on a page whose connection was replaced between 3.5 s before and 1.5 s after the shown
+    end; 2 more such plans counted. Of the 94 other plans none was lost. 4 of the 7 were never sent, 3 were sent about
+    5 s after the end.
+  - The replaced connections had mostly lasted 30 s or 31 s, the age at which a page gives up its last clock answer. By
+    reading, that is the limit of D1199: an answer that takes over 0.5 s is refused. The refusals were not recorded.
+  - One run on the same code with neither load nor added delay replaced no connection and kept 18 of 18.
+- Limits: in a tournament, a plan that arrives more than 5 s after the shown end is lost, as from a page without a
+  connection. A send over the socket that gets no answer counts as failed only after up to 30 s, so it is not tried
+  again in time. In a lobby game a late plan counts until a hunter presses the button.
+- Rollout: the games server has to be rolled out. A round deadline saved before the rollout is due at the shown end and
+  still ends its round. A page loaded before it offers the button 5 s too early, and the server refuses the press.
+- AR Eye Hunter's tournaments do not have this fault, by reading: their controls are sent while the match runs, and no
+  chosen action waits for its end. Relic Hunters has no computer players.
+- Database writes outside AppInbox: none.
+- Code: `packages/relic-hunters/src/compute-relic-round-close.ts`, `packages/relic-hunters/src/rules.ts`,
+  `packages/relic-hunters/server/relic-tournament-deadline.ts`,
+  `apps/relic-hunters-v1/src/game/runtime/read-relic-round-clock.ts`, `apps/relic-hunters-v1/src/game/use-relic-turn.ts`.
+- Tests: `relic-tournament-clock.test.ts`, `relic-game.test.ts`, `relic-server-clock-controls.test.ts`,
+  `relic-round-end-plan.test.ts`, `relic-round-server-clock.test.ts`.
+- Source: the orchestrating session's answer of 2026-12-24, and #1335.
+
 ### D1314
 
 - Date: 2026-12-23

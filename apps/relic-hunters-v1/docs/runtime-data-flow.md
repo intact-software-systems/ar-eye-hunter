@@ -145,14 +145,18 @@ advisory planning aid and does not drive authoritative setup.
 Stale or disconnected expedition players remain in the game state after start.
 They are still counted as active until they escape, are defeated, or the room is
 reset. To avoid permanent turn blocking, the shared rules accept a
-`force-resolve-round` command after `roundStartedAtEpochMs + roundTimeLimitMs`.
+`force-resolve-round` command from the time `computeRelicRoundClose` returns: the
+round's shown end plus `RELIC_LATE_PLAN_MS`. A page sends the plan a hunter chose but
+did not submit only once the shown end is certainly past, and the round still takes
+it during that wait. In a tournament the server ends the round itself at that same
+time. A round ends earlier only when every active hunter's plan is in (D1308).
 Any active hunter can send it. The server resolves the round with the plans that
 were already submitted and skips missing plans for active hunters who did not
 lock one. The resolved snapshot enters `phase: review`; it does not advance to
 the next planning round until a `continue-review` command is accepted.
 
-The SPA exposes this command only during planning, only after the timer reaches
-zero, and only when at least one active hunter is still waiting. This does not
+The SPA exposes this command only during planning, only once that wait is
+certainly over, and only when at least one active hunter is still waiting. This does not
 remove stale players from the expedition; it lets the current round advance.
 Reset remains the roster-rebuild path.
 
