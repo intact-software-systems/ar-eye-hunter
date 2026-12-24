@@ -1,7 +1,17 @@
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { defineConfig } from 'vitest/config';
 
 process.chdir(__dirname);
+
+// Below the major in `.nvmrc` there is no native `Temporal`: the test setup installs the polyfill, and
+// every test that calls `vi.useFakeTimers()` fails with "Cannot redefine property: Now" (TOOL1).
+const requiredNodeMajor = Number(readFileSync(path.join(__dirname, '.nvmrc'), 'utf8'));
+if (Number(process.versions.node.split('.')[0]) < requiredNodeMajor) {
+    throw new Error(
+        `This repository needs Node >=${requiredNodeMajor} (.nvmrc), running v${process.versions.node}`
+    );
+}
 
 const SUITE_TESTS = [
     'packages/tests/**/*.test.ts',

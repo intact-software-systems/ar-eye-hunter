@@ -1,4 +1,5 @@
 import { load } from 'js-yaml';
+import { spawnSync } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -9,7 +10,7 @@ interface RootPackage {
 
 interface AutomationStep {
     readonly uses?: string;
-    readonly with?: Readonly<Record<string, unknown>>;
+    readonly with?: Readonly<Record<string, string | number | boolean>>;
 }
 
 interface AutomationStepOwner {
@@ -23,6 +24,19 @@ interface AutomationDocument {
 
 const repoRoot = path.resolve(__dirname, '../../..');
 const githubAutomationRoot = '.github';
+const thisTestFile = 'packages/tests/repo/node-version-declaration.test.ts';
+
+// Starts Vitest on this file's own listing under a Node that reports the given version of itself.
+function listTestsAsNode(reportedVersion: string): { readonly status: number | null; readonly output: string; } {
+    const reportVersion = `data:text/javascript,Object.defineProperty(process.versions,'node',{value:'${reportedVersion}'})`;
+    const listing = spawnSync(
+        process.execPath,
+        ['--import', reportVersion, 'node_modules/vitest/vitest.mjs', 'list', thisTestFile],
+        { cwd: repoRoot, encoding: 'utf8' }
+    );
+
+    return { status: listing.status, output: `${listing.stdout}${listing.stderr}` };
+}
 
 async function readDeclaredNodeMajor(): Promise<string> {
     return (await readFile(path.join(repoRoot, '.nvmrc'), 'utf8')).trim();
@@ -70,4 +84,22 @@ describe('Node version declaration', () => {
         expect(installs.length).toBeGreaterThan(0);
         expect(installs.filter((install) => !install.endsWith(` installs Node ${declaredMajor}`))).toEqual([]);
     });
+
+    it('stops Vitest before any test with the required and the running version, below the declared major', async () => {
+        const declaredMajor = Number(await readDeclaredNodeMajor());
+        const listing = listTestsAsNode(`${declaredMajor - 1}.9.0`);
+
+        expect(listing.output).toContain(
+            `This repository needs Node >=${declaredMajor} (.nvmrc), running v${declaredMajor - 1}.9.0`
+        );
+        expect(listing.output).not.toContain('Node version declaration >');
+        expect(listing.status).not.toBe(0);
+    }, 60_000);
+
+    it('lets Vitest start on a later major than the declared one', async () => {
+        const listing = listTestsAsNode(`${Number(await readDeclaredNodeMajor()) + 2}.0.0`);
+
+        expect(listing.output).toContain('Node version declaration >');
+        expect(listing.status).toBe(0);
+    }, 60_000);
 });

@@ -105,7 +105,8 @@ This monorepo runs **two runtimes** and you must know which one owns the file yo
   Needs Node 26 or later: `.nvmrc` names the major, the root `package.json` `engines` field and every
   workflow step that sets up Node repeat it, and `packages/tests/repo/node-version-declaration.test.ts` fails
   when they disagree. Below 26 there is no native `Temporal` and tests that call `vi.useFakeTimers()`
-  fail with `Cannot redefine property: Now`; check `node -v` before reading such a failure as a bug.
+  fail with `Cannot redefine property: Now`, so `vitest.config.ts` stops every Vitest run there with
+  `This repository needs Node >=26 (.nvmrc), running v<version>` (TOOL1). npm only warns at install.
 - **Bun** — `apps/api-v1`, `apps/rallar-black-box-control-server`, `apps/relic-hunter-server-v1`,
   `apps/ar-eye-hunter-server-v1`, and the `packages/shared-test/black-box-runner` `.mts` entry
   points. Tested with `bun test`; typechecked with `bunx tsc -p tsconfig.json --noEmit`.
