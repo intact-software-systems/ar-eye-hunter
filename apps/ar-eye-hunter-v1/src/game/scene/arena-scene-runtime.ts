@@ -34,6 +34,7 @@ import {
     type InputDeviceKind,
     type MobileControlSettings
 } from '../mobile-input.ts';
+import { ArenaMatchTotals } from './arena-match-totals.ts';
 import { ArenaModelView } from './arena-model-view.ts';
 import { ArenaRecentTotalsRecorder } from './arena-recent-totals-recorder.ts';
 import type {
@@ -73,6 +74,7 @@ export namespace ArenaSceneRuntime {
         readonly mobileSettings: MobileControlSettings;
         readonly audioSettings: ArenaAudioSettings;
         readonly clock: ArenaSceneClock;
+        readonly tabStorage: ArenaMatchTotals.Input['tabStorage'];
     }
 }
 
@@ -86,6 +88,7 @@ export class ArenaSceneRuntime {
     readonly camera: FreeCamera;
     readonly simulation: ArenaSceneState;
     readonly recentTotals = new ArenaRecentTotalsRecorder();
+    readonly matchTotals: ArenaMatchTotals;
     readonly avatars = new Map<string, RemoteAvatar>();
     readonly targets = new Map<string, TargetAvatar>();
     readonly pickups = new Map<string, PickupAvatar>();
@@ -110,10 +113,10 @@ export class ArenaSceneRuntime {
     private presentedTerminal: ArenaTournamentSnapshot | undefined;
     private idlePlayer: LocalPlayerState | undefined;
     localPlayer: LocalPlayerState;
-    lastFrameEpochMs: number;
+    lastFrameMonotonicMs: number;
     lastSnapshotRevision = -1;
     recoil = 0;
-    hitStopUntilEpochMs = 0;
+    hitStopUntilMonotonicMs = 0;
     transientEffects: TransientEffect[] = [];
     createdEffectCount = 0;
     pointerDownCount = 0;
@@ -137,19 +140,21 @@ export class ArenaSceneRuntime {
         this.canvas = input.canvas;
         this.props = input.props;
         this.clock = input.clock;
+        this.matchTotals = new ArenaMatchTotals({ tabStorage: input.tabStorage, recentTotals: this.recentTotals });
         this.mobileSettings = input.mobileSettings;
         this.audioSettings = input.audioSettings;
         const graphics = createArenaGraphics(input.engine);
         this.engine = input.engine;
         this.scene = graphics.scene;
         this.camera = graphics.camera;
-        this.lastFrameEpochMs = input.clock.nowEpochMs();
+        this.lastFrameMonotonicMs = input.clock.nowMonotonicMs();
+        const startedAtEpochMs = input.clock.nowEpochMs();
         const snapshot = input.props.current.getArenaSnapshot();
         const initial = snapshot
             ? hydrateArenaSnapshot(snapshot)
-            : createInitialArenaState(undefined, this.lastFrameEpochMs);
+            : createInitialArenaState(undefined, startedAtEpochMs);
         this.simulation = new ArenaSceneState(initial, input.clock);
-        this.localPlayer = createInitialPlayerState(this.lastFrameEpochMs);
+        this.localPlayer = createInitialPlayerState(startedAtEpochMs);
         this.audio = new ProceduralArenaAudio(input.audioSettings);
         this.linkTone = input.props.current.linkState.tone;
         this.audioLayerState = initialMusicState(this.linkTone, input.audioSettings);
@@ -159,7 +164,7 @@ export class ArenaSceneRuntime {
                 start: (frame) => this.engine.runRenderLoop(frame),
                 stop: (frame) => this.engine.stopRenderLoop(frame),
                 resetTiming: () => {
-                    this.lastFrameEpochMs = this.clock.nowEpochMs();
+                    this.lastFrameMonotonicMs = this.clock.nowMonotonicMs();
                 }
             },
             nowMs: this.clock.nowMonotonicMs,
@@ -169,9 +174,9 @@ export class ArenaSceneRuntime {
         syncLocalPlayerFromSnapshot(
             this,
             input.props.current.localSessionId,
-            toArenaSnapshot(initial, input.props.current.roomId, this.lastFrameEpochMs)
+            toArenaSnapshot(initial, input.props.current.roomId, startedAtEpochMs)
         );
-        syncTargetAvatars(this, this.lastFrameEpochMs);
+        syncTargetAvatars(this, startedAtEpochMs);
         this.modelView = new ArenaModelView({
             scene: this.scene,
             layout: initial.layout,
@@ -333,7 +338,7 @@ export class ArenaSceneRuntime {
         this.touchState = createInitialTouchControlState();
         this.touchStick = calculateVirtualStick({ x: 0, y: 0 }, { x: 0, y: 0 }, 72);
         this.localPoseRef.current = undefined;
-        this.lastFrameEpochMs = this.clock.nowEpochMs();
+        this.lastFrameMonotonicMs = this.clock.nowMonotonicMs();
         if (this.idlePlayer) {
             this.localPlayer = { ...this.localPlayer, yaw: this.idlePlayer.yaw, pitch: this.idlePlayer.pitch };
         }

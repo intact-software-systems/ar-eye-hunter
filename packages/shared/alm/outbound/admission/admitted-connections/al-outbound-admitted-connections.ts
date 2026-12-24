@@ -8,8 +8,8 @@ import {
 export interface ALOutboundAdmittedConnection {
     readonly generationId: string;
     /**
-     * The client session's connect counter, `ClientSession.generationVersion`: a safe integer of at least 1, where
-     * larger is newer. Never `GroupPresenceSession.generationVersion`, which is a connect timestamp.
+     * `ClientSession.generationVersion`, an AppInbox row number: a safe integer of at least 1, where larger is newer
+     * and the numbers of one session are not consecutive. Never `GroupPresenceSession.generationVersion`, which is a connect timestamp.
      */
     readonly generationVersion: number;
 }

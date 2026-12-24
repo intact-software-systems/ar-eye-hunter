@@ -123,6 +123,11 @@ interface OutboundTestRuntimeInput<TPrepared> {
     readonly settlements?: ALDeliverySettlementSink;
     readonly nowMs?: () => number;
     readonly workNowMs?: () => number;
+    /**
+     * Where the runtime's end is registered. A concurrent case passes its own context's: the global one, the default,
+     * registers with whichever case runs at that moment, whose end then disposes this runtime.
+     */
+    readonly onTestFinished?: typeof onTestFinished;
     /** Whether another process drains the durable pair too, as on the WS server; absent, this runtime alone does. */
     readonly sharesDurableWork?: boolean;
     readonly planOutgoingMessage: ALOutboundMessageRuntime.Dependencies<TPrepared>['planOutgoingMessage'];
@@ -289,7 +294,7 @@ export function createOutboundTestRuntimeFor<TPrepared>(
             sendPreparedMessage: options.sendPreparedMessage
         })
     );
-    onTestFinished(() => runtime.dispose());
+    (options.onTestFinished ?? onTestFinished)(() => runtime.dispose());
     return runtime;
 }
 
@@ -371,12 +376,13 @@ export async function peekOutboundWorkReadyAt(
 /** Runs the owner's batches until it advertises nothing due now, as the engine's wakes would. */
 export async function drainOutboundWorkDueNow<TPrepared>(
     runtime: object,
-    stores: ALOutboundRuntimeStores<TPrepared>
+    stores: ALOutboundRuntimeStores<TPrepared>,
+    nowMs = Date.now
 ): Promise<void> {
     for (let batch = 0; batch < 20; batch += 1) {
         await runOutboundWorkTask(runtime);
         const readyAtMs = await peekOutboundWorkReadyAt(stores.workQueue, stores.admissionStore.namespace);
-        if (readyAtMs === undefined || readyAtMs > Date.now()) {
+        if (readyAtMs === undefined || readyAtMs > nowMs()) {
             return;
         }
     }
@@ -466,11 +472,16 @@ export interface SharedHeadCarrierStores {
  * Each carrier pair in its own namespace, as the browser composition keys them, minting on the session's one head; the
  * WS pair reads the RTC pair's sent positions.
  */
-export function createSharedHeadCarrierStores(sessionId: string, backend: ALAdmissionWorkBackend): SharedHeadCarrierStores {
+export function createSharedHeadCarrierStores(
+    sessionId: string,
+    backend: ALAdmissionWorkBackend,
+    nowMs = Date.now
+): SharedHeadCarrierStores {
     const headNamespace = `browser:session-${sessionId}-ordering`;
     const rtcNamespace = `browser:rtc-overlay:${sessionId}`;
     const createCarrierStores = (namespace: string, recordingCarrierNamespace: string | undefined) =>
         createDefaultInMemoryALOutboundRuntimeStores({
+            nowMs,
             outboundBackend: backend,
             namespace,
             canonicalScope: `browser-session:${sessionId}`,
@@ -539,7 +550,8 @@ export function createWsClientSender(input: WsClientSenderInput): ALOutboundMess
  */
 export function createWsClientMintingPlanner(
     sessionId: string,
-    handedOver: ReadonlySet<string> = new Set()
+    handedOver: ReadonlySet<string> = new Set(),
+    nowMs = Date.now
 ): ALOutboundPlanner<ALOutboundTransportMessage> {
     const qosProvider = toALCarrierQosInputProvider(AL_WS_CLIENT_CAPABILITIES, undefined);
     return (msg, authority) =>
@@ -548,7 +560,7 @@ export function createWsClientMintingPlanner(
                 sessionId,
                 serverPeerId: 'server',
                 socketOpen: true,
-                nowMs: Date.now(),
+                nowMs: nowMs(),
                 backpressured: false,
                 qosProvider
             }),

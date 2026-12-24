@@ -15,6 +15,7 @@ import type { ALInboundOrderingCounters } from '@shared/alm/inbound/admission/al
 import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 import type { ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALOutboundCongestionEpisodes } from '@shared/alm/outbound/congestion/al-outbound-congestion-episodes.ts';
+import type { ALOutboundLinkEstimates } from '@shared/alm/outbound/link-estimate/al-outbound-link-estimates.ts';
 import type { ALOutboundPublicationStageReport } from '@shared/alm/outbound/publication/al-outbound-publication-stage.ts';
 import type { ALVolatileSessionReport } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 
@@ -80,4 +81,18 @@ export interface RallarMessagesOperations {
     onOrderingTrackBreak(listener: (skip: ALInboundOrderingSkip) => void): RallarUnsubscribe;
     /** The connected session's `RallarMessagesUsage`. */
     readUsage(): RallarMessagesUsage;
+    /**
+     * Diagnostic, outside the ALM 1.0 public surface: its shape may change without notice until an adaptive
+     * mechanism has passed its benefit gate (D1314). The connected session's link estimates: what this tab measured
+     * from the sends it dispatched on the current connect. Receipt latency is kept per receipt mode, keyed over WS
+     * by the connection and over RTC by the peer; over WS the server's first answer is timed too; loss and
+     * backpressure are kept per carrier. No sample is an absent estimate (`undefined` for a WS mode, the WS first
+     * answer and a share, no entry over RTC), never a figure, and a latency or a share with no sample for 60 s is
+     * absent again while the counts stay. A resend ends a message's sampling, so a latency above the receipt timeout
+     * in force is never sampled: read an estimate's `lastSampleAgeMs` with the retransmitted share. That share is
+     * over messages, at most one sample each: a 1 when a receipt wait first resends the message, or a 0 when its
+     * receipt completes with no resend before it. No policy reads the estimates, nothing of them is in
+     * `readUsage()`, and the page sends none to the server.
+     */
+    readLinkEstimateDiagnostics(): ALOutboundLinkEstimates.Figures;
 }

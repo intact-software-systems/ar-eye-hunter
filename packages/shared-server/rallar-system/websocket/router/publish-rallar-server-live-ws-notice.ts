@@ -9,7 +9,6 @@ import type {
     WsDeliveryDiagnosticsSink,
     WsServerLiveSendResult
 } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
-import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 import {
     encodeLiveWsNotice,
     type LiveWsAudience,
@@ -36,6 +35,14 @@ interface ToLiveWsPublicationInput {
     readonly expiresAtMs: number;
     readonly inbound: LiveWsInboundReference | undefined;
     readonly inboundScope: StateScope | null | undefined;
+}
+
+/** What the session route answered for a unicast's addressees when it was asked. */
+interface UnicastDeliveries {
+    /** The sessions whose newest connection this process holds, under a valid lease. */
+    readonly heldHere: readonly string[];
+    /** Whether an addressee has no such connection here, so the notice is owed to the other processes. */
+    readonly isElsewhere: boolean;
 }
 
 /** A notice ready to publish: every part encoded before anything is written or published. */
@@ -104,22 +111,85 @@ export async function publishRallarServerLiveWsNotice(
     }
 }
 
-/**
- * A unicast the server application, a handler or a proxy rule publishes has no stored row, so where the publication
- * can read connection currentness it is written here first, and no process is told when it reached its session's
- * current connection here. Every other publication, a client's unicast with its inbound reference among them,
- * publishes its notice and then writes to the recipients here.
- */
+/** A unicast asks the session route for its addressee; every other audience is published and then written here. */
 async function publishLocalFirstOrLiveWsNotice(encoded: EncodedLiveWsPublication): Promise<RallarServerWsPublication> {
-    const { input, publication, notice } = encoded;
-    const readConnectionCurrentness = publication.readConnectionCurrentness;
-    if (notice.audience.mode === 'peer' && input.inbound === undefined && readConnectionCurrentness !== undefined) {
-        return await publishLocalFirstLiveWsNotice(encoded, readConnectionCurrentness);
+    const { audience } = encoded.notice;
+    if (audience.mode === 'peer') {
+        return await publishUnicastLiveWsNotice(encoded, audience.recipientSessionIds);
     }
     const published = await publishLiveWsNotice(encoded);
     return published.result.status === 'cluster-published'
-        ? writeLocalCopyAfterPublication(encoded, published)
+        ? writeLocalCopyAfterPublication(
+            encoded,
+            published,
+            audience.mode === 'broad' ? undefined : audience.recipientSessionIds
+        )
         : published;
+}
+
+/**
+ * The session route decides for a unicast's addressee where it is written, and no read is made (D1254). An addressee
+ * this process refuses, its own lease not being valid, gets neither a write nor a notice.
+ *
+ * A client's unicast, which has its inbound reference, publishes its notice and then writes to the addressee's
+ * connection here, if this process holds it once the notice is out: the route is asked again then, because it may have
+ * changed while the notice was published. A unicast the server application, a handler or a proxy rule publishes has no
+ * stored row: it is written to that connection first, and published only when the addressee has no connection here or
+ * the write reached nobody. A write that finds the message past its deadline publishes nothing.
+ */
+async function publishUnicastLiveWsNotice(
+    encoded: EncodedLiveWsPublication,
+    recipientSessionIds: readonly string[]
+): Promise<RallarServerWsPublication> {
+    const { input, notice } = encoded;
+    const { heldHere, isElsewhere } = resolveUnicastDeliveries(encoded, recipientSessionIds);
+    if (heldHere.length === 0 && !isElsewhere) {
+        return {
+            result: { fanout: input.fanout, status: 'no-recipients', message: input.message, entries: [] },
+            noticeTransportFailed: false
+        };
+    }
+    if (input.inbound !== undefined) {
+        const published = await publishLiveWsNotice(encoded);
+        return published.result.status === 'cluster-published'
+            ? writeLocalCopyAfterPublication(
+                encoded,
+                published,
+                resolveUnicastDeliveries(encoded, recipientSessionIds).heldHere
+            )
+            : published;
+    }
+    const local = heldHere.length === 0 ? undefined : writeLocalLiveWsNotice(input, notice, heldHere);
+    const written = local?.right;
+    if (
+        written?.status === 'expired' ||
+        (written?.status === 'sent-live' && written.recipients.length > 0 && !isElsewhere)
+    ) {
+        return {
+            result: toRallarServerWsLivePublishResult(input.message, input.fanout, written),
+            noticeTransportFailed: false
+        };
+    }
+    const published = await publishLiveWsNotice(encoded);
+    const localFailure = local === undefined ? undefined : toLocalWriteFailureText(local);
+    return localFailure === undefined
+        ? published
+        : toLocalFailurePublication(published, `Local WS send failed before publication: ${localFailure}`);
+}
+
+/** Asks the session route for every addressee: the sessions to write here, and whether any is held elsewhere. */
+function resolveUnicastDeliveries(
+    encoded: EncodedLiveWsPublication,
+    recipientSessionIds: readonly string[]
+): UnicastDeliveries {
+    const { input, publication } = encoded;
+    const deliveries = recipientSessionIds.map((sessionId) =>
+        [sessionId, publication.decideDelivery(input.service.socket.connections.get(sessionId))] as const
+    );
+    return {
+        heldHere: deliveries.filter(([, delivery]) => delivery === 'write').map(([sessionId]) => sessionId),
+        isElsewhere: deliveries.some(([, delivery]) => delivery === 'not-here')
+    };
 }
 
 /** A room audience that names only its sender's own session reaches nobody else, as one that names none does. */
@@ -143,68 +213,14 @@ function recordDeliveryDiagnostics(
 /** Writes a published notice to the recipients here; a local failure is a diagnostic on the published result. */
 function writeLocalCopyAfterPublication(
     encoded: EncodedLiveWsPublication,
-    published: RallarServerWsPublication
+    published: RallarServerWsPublication,
+    recipientSessionIds: readonly string[] | undefined
 ): RallarServerWsPublication {
-    const localFailure = toLocalWriteFailureText(writeLocalLiveWsNotice(encoded.input, encoded.notice));
-    return localFailure === undefined
-        ? published
-        : toLocalFailurePublication(published, `Local WS send failed after publication: ${localFailure}`);
-}
-
-/**
- * Writes the unicast here, then publishes its notice unless the write reached its session's current connection: the
- * socket written may be a stale one whose session has reconnected to another process. A write that finds the message
- * past its deadline publishes nothing.
- */
-async function publishLocalFirstLiveWsNotice(
-    encoded: EncodedLiveWsPublication,
-    readConnectionCurrentness: (connection: ConnectionContext) => Promise<boolean>
-): Promise<RallarServerWsPublication> {
-    const { input, notice } = encoded;
-    const local = writeLocalLiveWsNotice(input, notice);
-    const written = local.right;
-    if (
-        written?.status === 'expired' ||
-        (written?.status === 'sent-live' &&
-            await readWrittenConnectionsCurrentness(input, written, readConnectionCurrentness))
-    ) {
-        return {
-            result: toRallarServerWsLivePublishResult(input.message, input.fanout, written),
-            noticeTransportFailed: false
-        };
-    }
-    const published = await publishLiveWsNotice(encoded);
+    const local = writeLocalLiveWsNotice(encoded.input, encoded.notice, recipientSessionIds);
     const localFailure = toLocalWriteFailureText(local);
     return localFailure === undefined
         ? published
-        : toLocalFailurePublication(published, `Local WS send failed before publication: ${localFailure}`);
-}
-
-/**
- * A currentness read that throws counts as not current, so the notice is published rather than lost. The connection is
- * looked up by session id after the write: a peer audience names one session, and its socket here is the one written.
- */
-async function readWrittenConnectionsCurrentness(
-    input: PublishRallarServerWsMessageInput,
-    written: WsServerLiveSendResult,
-    readConnectionCurrentness: (connection: ConnectionContext) => Promise<boolean>
-): Promise<boolean> {
-    try {
-        for (const recipient of written.recipients) {
-            const connection = input.service.socket.connections.get(recipient.connectionId);
-            if (connection === undefined || !await readConnectionCurrentness(connection)) {
-                return false;
-            }
-        }
-        return written.recipients.length > 0;
-    }
-    catch (error) {
-        console.error(
-            `Rallar server WS connection currentness read failed for ${input.message.route.topicId} ` +
-                `(${input.message.id.msgId}); its notice is published: ${toError(error).message}`
-        );
-        return false;
-    }
+        : toLocalFailurePublication(published, `Local WS send failed after publication: ${localFailure}`);
 }
 
 /** Publishes every encoded part to every process; it writes nothing to a socket here. */
@@ -270,17 +286,21 @@ function toLiveWsPublicationInput(input: ToLiveWsPublicationInput): Either<strin
     return Either.ofRight({ ...common, audience: input.audience, scope: scope.right! });
 }
 
-/** Writes to the notice's recipients connected and authorized here, with the authority a receiving process uses. */
+/**
+ * Writes to the recipients connected and authorized here, with the authority a receiving process uses.
+ * `recipientSessionIds` is undefined for a broad audience, which the service resolves.
+ */
 function writeLocalLiveWsNotice(
     input: PublishRallarServerWsMessageInput,
-    notice: LiveWsPublicationInput
+    notice: LiveWsPublicationInput,
+    recipientSessionIds: readonly string[] | undefined
 ): Either<string, WsServerLiveSendResult> {
     try {
         return Either.ofRight(input.service.sendToTargetsWithResult({
             message: input.message,
             sentPositions: null,
             expiresAtMs: notice.expiresAtMs,
-            recipientSessionIds: notice.audience.mode === 'broad' ? undefined : notice.audience.recipientSessionIds,
+            recipientSessionIds,
             inboundScope: notice.scope,
             recipientScope: notice.scope,
             recipientPrincipalId: notice.audience.mode === 'principal'

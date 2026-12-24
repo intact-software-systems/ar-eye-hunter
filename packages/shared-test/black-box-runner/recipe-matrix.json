@@ -2814,6 +2814,29 @@
       "description": "No-browser API-v1 late-joiner overlay read-through: after formation, a member who joins without a presence transition reads the current server overlay from GET topology immediately, with the served version equal to the pre-join publication (no new publication awaited)."
     },
     {
+      "id": "api-v1-group-topology-star-limit",
+      "recipe": "tests/api-v1/api-v1-group-topology-star-limit.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-group-topology-star-limit",
+      "requires": {
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "No-browser API-v1 star room past its degree limit: a room set to a star of two links is planned as a star for three players, and gets a tree with all four players when the fourth joins; GET topology names the reason in kindFallback."
+    },
+    {
       "id": "api-v1-group-state-reconnect-resync",
       "recipe": "tests/api-v1/api-v1-group-state-reconnect-resync.json",
       "category": "api-v1-black-box",
@@ -3096,7 +3119,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 business status: group-archived and group-deleted are returned by no recipe in the corpus. An archived group refuses new joins while its own members can still read, and is terminal at the route -- assertCanUpdateGroup denies the owner and a plain member alike, so the lifecycle refusal is raised ahead of the role check and the group can be neither revived nor deleted. Deletion is reachable only from active, each transition stamps its own audit entry and clears the other, and a deleted group refuses the read path and the mutation path with the message and the envelope that separate them."
+      "description": "No-browser API-v1 business status: group-archived and group-deleted are returned by no recipe in the corpus. An archived group refuses new joins while its own members can still read, and is terminal at the route -- assertCanUpdateGroup denies the owner and a plain member alike, so the lifecycle refusal is raised ahead of the role check and the group can be neither revived nor deleted. Deletion is reachable only from active, each transition stamps its own audit entry and clears the other, and a deleted group refuses the read path and the mutation path with the message and the envelope that separate them. Every active member connected by WebSocket is told to read their access again when the group is archived and when it is deleted."
     },
     {
       "id": "api-v1-group-limits",

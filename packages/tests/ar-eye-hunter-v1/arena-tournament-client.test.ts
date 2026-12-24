@@ -92,6 +92,16 @@ it('keeps the newer authorized frame when an older reconnect GET finishes and ig
     expect(test.reads).toBe(2);
 });
 
+it('reads the match again once the page is back in its room, where the server sent it no frame meanwhile', async () => {
+    const test = new TournamentBrowser();
+    await test.owner.start();
+    test.snapshot = { ...test.snapshot, status: 'finished', attemptRevision: test.snapshot.attemptRevision + 1 };
+
+    test.browser.returnTo(test.snapshot.binding.roomRef);
+
+    await vi.waitFor(() => expect(test.owner.getState().view?.tournament?.status).toBe('finished'));
+});
+
 it('retains the final revision received before the initial authorized GET without accepting a delayed older frame', async () => {
     const test = new TournamentBrowser();
     const held = Promise.withResolvers<Response>();

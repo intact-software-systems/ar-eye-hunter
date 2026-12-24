@@ -122,6 +122,14 @@ export class RtcTopologyDeliveryStreamService {
         }
     }
 
+    /**
+     * False from the deadline on, which can come before the timer that fences at it, and once no renewal keeps the
+     * lease: never true while a surviving process may take the lease for lapsed.
+     */
+    hasValidLease(): boolean {
+        return !this.#stopped && this.#timers.nowMs() < this.#leaseDeadlineMs;
+    }
+
     async #registerAndSchedule(): Promise<void> {
         const sentAtMs = this.#timers.nowMs();
         const registration = await this.#repository.registerStream({

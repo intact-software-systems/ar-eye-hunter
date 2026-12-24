@@ -521,6 +521,10 @@ label {
     white-space: nowrap;
 }
 
+.presence-toast.error-panel span {
+    white-space: normal;
+}
+
 .panel {
     border-radius: 8px;
     padding: 12px;

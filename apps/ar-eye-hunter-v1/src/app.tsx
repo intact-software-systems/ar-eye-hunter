@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 
+import { GuestSeatEndedNotice } from '@shared-react/disconnection/guest-seat-ended-notice.tsx';
 import { TabDisconnectionNotice } from '@shared-react/disconnection/tab-disconnection-notice.tsx';
 import { usePageReloadAtSafePoint } from '@shared-react/page-reload/use-page-reload-at-safe-point.ts';
 import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
 
+import { toArenaMatchStartRefusal } from './arena-ui/arena-match-start.ts';
 import { ArenaOperations } from './arena-ui/arena-operations.tsx';
 import {
     ArenaHud,
@@ -16,6 +19,7 @@ import { ArenaMatchOutcome, resolveShownArenaOutcome } from './arena-ui/match-wi
 import { PresenceToastStack } from './arena-ui/squad-link-chip.tsx';
 import { toArenaDiagnosticsAttributes } from './arena-ui/to-arena-labels.ts';
 import { useReturnedArenaOutcome } from './arena-ui/use-returned-arena-outcome.ts';
+import type { ArenaPageClock } from './game/arena-page-clock.ts';
 import { arenaRoomEntry } from './game/arena-runtime/arena-room-entry.ts';
 import { isArenaReloadSafePoint } from './game/arena-runtime/is-arena-reload-safe-point.ts';
 import { resolveArenaDisconnection } from './game/arena-runtime/resolve-arena-disconnection.ts';
@@ -23,11 +27,12 @@ import { useRallarArena } from './game/arena-runtime/use-rallar-arena.ts';
 
 interface AppProps {
     readonly pageReload: PageReloadAtSafePoint;
+    readonly clock: ArenaPageClock;
 }
 
-export default function App({ pageReload }: AppProps) {
-    const arena = useRallarArena();
-    const presentation = useArenaPresentation(arena, Date.now);
+export default function App({ pageReload, clock }: AppProps) {
+    const arena = useRallarArena(clock);
+    const presentation = useArenaPresentation(arena, clock.nowMatchEpochMs);
     const [returnedFrom, writeReturnedFrom] = useReturnedArenaOutcome(pageReload.wasOpenedBySignal());
     const outcome = resolveShownArenaOutcome(presentation.winnerMatch, arena, returnedFrom);
     usePageReloadAtSafePoint(pageReload, isArenaReloadSafePoint({ arena, showsOutcome: outcome !== undefined }));
@@ -41,7 +46,14 @@ export default function App({ pageReload }: AppProps) {
     return (
         <main className="app-root" data-operations={operationsOpen ? 'open' : 'closed'} {...diagnosticsAttributes}>
             {showScene
-                ? <ArenaScene arena={arena} presentation={presentation} diagnosticsAttributes={diagnosticsAttributes} />
+                ? (
+                    <ArenaScene
+                        arena={arena}
+                        presentation={presentation}
+                        clock={clock}
+                        diagnosticsAttributes={diagnosticsAttributes}
+                    />
+                )
                 : (
                     <div className="arena-blocker">
                         <div className="arena-blocker__panel">Close Ops to preview the arena.</div>
@@ -54,7 +66,12 @@ export default function App({ pageReload }: AppProps) {
                 onToggleDiagnostics={() => setDiagnosticsOpen((open) => !open)}
                 onOpenDiagnostics={() => setDiagnosticsOpen(true)}
             />
-            <PresenceToastStack notices={arena.presenceNotices} onDismiss={arena.dismissPresenceNotice} />
+            <PresenceToastStack
+                notices={arena.presenceNotices}
+                startRefusal={operationsOpen ? undefined : toArenaMatchStartRefusal(arena)}
+                onDismiss={arena.dismissPresenceNotice}
+                onDismissStartRefusal={arena.dismissMatchStartRefusal}
+            />
             <button
                 type="button"
                 className="operations-toggle"
@@ -81,10 +98,11 @@ export default function App({ pageReload }: AppProps) {
                         matchRemainingMs={presentation.matchRemainingMs}
                     />
                 )}
+            <GuestSeatEndedNotice auth={rallar.auth} roomNoun="arena" />
             <ArenaPeers arena={arena} />
             {diagnosticsOpen && (
                 <DiagnosticsDrawer
-                    nowMs={Date.now}
+                    clock={clock}
                     arena={arena}
                     onClose={() => setDiagnosticsOpen(false)}
                 />
@@ -93,7 +111,7 @@ export default function App({ pageReload }: AppProps) {
                 outcome={outcome}
                 arena={arena}
                 pageReload={pageReload}
-                onReturnToBracket={() => {
+                onReturn={() => {
                     if (outcome) {
                         writeReturnedFrom(outcome.id);
                     }

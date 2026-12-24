@@ -1,4 +1,4 @@
-import { expect, type Page, type Response, type WebSocket } from '@playwright/test';
+import { expect, type Page, type Request, type WebSocket } from '@playwright/test';
 import {
     decodeArenaTournamentSnapshot,
     type ArenaTournamentSnapshot
@@ -25,7 +25,8 @@ export class TournamentFrameObserver {
                 this.latest = null;
             }
         });
-        page.on('response', (response) => this.readAnchor(response));
+        // A read the page gives up after its headers has a response but no body, and never finishes.
+        page.on('requestfinished', (request) => this.readAnchor(request));
         page.on('websocket', (socket) => {
             if (!new URL(socket.url()).pathname.startsWith('/api/ws/')) {
                 return;
@@ -52,12 +53,13 @@ export class TournamentFrameObserver {
         return arena;
     }
 
-    private async readAnchor(response: Response): Promise<void> {
-        const path = new URL(response.url()).pathname;
-        if (
-            response.request().method() !== 'GET' || !/^\/api\/ar-eye\/rooms\/[^/]+\/tournament$/.test(path) ||
-            !response.ok()
-        ) {
+    private async readAnchor(request: Request): Promise<void> {
+        const path = new URL(request.url()).pathname;
+        if (request.method() !== 'GET' || !/^\/api\/ar-eye\/rooms\/[^/]+\/tournament$/.test(path)) {
+            return;
+        }
+        const response = await request.response();
+        if (!response?.ok()) {
             return;
         }
         const value = await response.json();

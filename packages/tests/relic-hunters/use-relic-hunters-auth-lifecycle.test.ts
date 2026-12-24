@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { createRallarDataFacade, type RallarDataFacade } from '@shared-web/browser/rallar-data.ts';
+import type { RallarRoomPresenceRestoreEvent } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -47,10 +48,12 @@ import { DEFAULT_STATE_APPLICATION_ID, DEFAULT_STATE_WORKSPACE_ID } from '@share
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 
 import { fetchRelicSnapshot, initializeRelicGame, resetRelicGame, sendRelicCommand } from '../../../apps/relic-hunters-v1/src/game/api.ts';
+import { RelicOverlays } from '../../../apps/relic-hunters-v1/src/game/hud/relic-overlays.tsx';
 import { RelicReviewPanel } from '../../../apps/relic-hunters-v1/src/game/hud/relic-plan.tsx';
 import { browserRelicRuntimeDeps } from '../../../apps/relic-hunters-v1/src/game/relic-hunters-browser.ts';
 import type { RelicHuntersRuntime } from '../../../apps/relic-hunters-v1/src/game/relic-hunters-runtime.ts';
 import { useRelicHunters } from '../../../apps/relic-hunters-v1/src/game/use-relic-hunters.ts';
+import { useRelicPlayback } from '../../../apps/relic-hunters-v1/src/game/use-relic-playback.ts';
 import type { RelicPreferences } from '../../../apps/relic-hunters-v1/src/game/use-relic-preferences.ts';
 import { useRelicTurn } from '../../../apps/relic-hunters-v1/src/game/use-relic-turn.ts';
 import { ViewPushBrowser } from '../shared-web/api/view-push-browser.ts';
@@ -88,7 +91,8 @@ const mockRallar = vi.hoisted(() => ({
         state: vi.fn(),
         refresh: vi.fn(),
         directory: vi.fn(),
-        onChange: vi.fn()
+        onChange: vi.fn(),
+        onPresenceRestore: vi.fn()
     },
     messages: {
         ws: {
@@ -172,6 +176,7 @@ describe('useRelicHunters auth lifecycle', () => {
         mockRallar.messages.rtc.onMessage.mockReturnValue(vi.fn());
         mockRallar.messages.room.mockImplementation(() => idleRoomChannel());
         mockRallar.messages.onOrderingTrackBreak.mockReturnValue(vi.fn());
+        mockRallar.rooms.onPresenceRestore.mockReturnValue(vi.fn());
         mockRallar.rtc.onStatus.mockReturnValue(vi.fn());
         mockRallar.channels.room.mockReturnValue({
             onMessage: vi.fn(() => vi.fn()),
@@ -626,6 +631,28 @@ describe('useRelicHunters auth lifecycle', () => {
         expect(current?.snapshot?.updatedAtEpochMs).toBe(21);
     });
 
+    it('shows the round that ended while the page was not yet back in its room', async () => {
+        const restoreListeners: ((event: RallarRoomPresenceRestoreEvent) => void)[] = [];
+        mockRallar.rooms.onPresenceRestore.mockImplementation((listener: (event: RallarRoomPresenceRestoreEvent) => void) => {
+            restoreListeners.push(listener);
+            return vi.fn();
+        });
+        vi.mocked(fetchRelicSnapshot).mockResolvedValue(relicSnapshot(20));
+        await renderHook();
+        await waitForState(() => current?.diagnostics.snapshotReady === true && restoreListeners.length > 0);
+        vi.mocked(fetchRelicSnapshot).mockResolvedValue(relicSnapshot(21));
+
+        await act(async () => {
+            restoreListeners.at(-1)?.({
+                roomRef: { applicationId: 'rallar-server', workspaceId: 'default', groupId: 'relic-room-1' },
+                status: 'restored',
+                error: undefined
+            });
+        });
+
+        await waitForState(() => current?.snapshot?.updatedAtEpochMs === 21);
+    });
+
     it('drops a round transition of another incarnation of the game the page holds', async () => {
         const channels = captureRoomChannels();
         vi.mocked(fetchRelicSnapshot).mockResolvedValue(relicSnapshot(1));
@@ -735,6 +762,87 @@ describe('useRelicHunters auth lifecycle', () => {
             await deliverTransition(channels, 'relic-room-2', nextRoomStarted);
         });
         expect(current?.roundTransition).toEqual(nextRoomStarted);
+    });
+
+    describe('the results of a finished expedition, when a guest is told that the seat has ended', () => {
+        const guest: AuthSession = {
+            ...session,
+            guestRoom: { applicationId: DEFAULT_STATE_APPLICATION_ID, workspaceId: DEFAULT_STATE_WORKSPACE_ID, groupId: 'relic-room-1' }
+        };
+
+        /** The page of a player whose expedition has come to the phase. */
+        async function openExpedition(player: AuthSession, phase: RelicPublicSnapshot['phase']): Promise<void> {
+            mockRallar.auth.restore.mockReturnValue(player);
+            mockRallar.session.mockReturnValue(player);
+            mockRallar.start.mockImplementation(async () => {
+                const room = relicRoomFixture('relic-room-1');
+                mockRallar.rooms.state.mockReturnValue(room.state);
+                return { session: player, connected: true, roomState: room.state };
+            });
+            vi.mocked(fetchRelicSnapshot).mockResolvedValue({ ...relicSnapshot(20), phase });
+            await renderPage();
+            await waitForState(() => current?.snapshot?.phase === phase);
+        }
+
+        /** The expedition's hook with the overlays that show its results. */
+        async function renderPage(): Promise<void> {
+            const preferences: RelicPreferences = {
+                lang: 'en',
+                ambientEnabled: false,
+                helpVisible: false,
+                toggleLanguage: vi.fn(),
+                toggleAmbient: vi.fn(),
+                enableAmbient: vi.fn(),
+                setHelpVisible: vi.fn()
+            };
+            function Page() {
+                const game = useRelicHunters();
+                current = game;
+                const playback = useRelicPlayback(game, preferences.lang);
+                const turn = useRelicTurn(game, preferences, playback.events);
+                return createElement(RelicOverlays, { game, turn, preferences, playback });
+            }
+            root = createRoot(container);
+            await act(async () => root?.render(createElement(Page)));
+        }
+
+        const readButtons = () => [...container.querySelectorAll('button')];
+
+        it('stay on the screen until the guest closes them', async () => {
+            await openExpedition(guest, 'finished');
+            await emitAuthState({ authenticated: false, reason: 'expired' });
+
+            expect(current?.connectionState).toBe('signed-out');
+            expect(current?.roomId).toBeUndefined();
+            expect(container.textContent).toContain('Final score');
+            expect(readButtons().map((button) => button.textContent)).toEqual(['Close results']);
+
+            await act(async () => readButtons()[0].click());
+            expect(container.textContent).not.toContain('Final score');
+            expect(current?.snapshot).toBeUndefined();
+        });
+
+        it('go when another player signs in', async () => {
+            await openExpedition(guest, 'finished');
+            await emitAuthState({ authenticated: false, reason: 'expired' });
+            expect(current?.snapshot?.phase).toBe('finished');
+            mockRallar.start.mockReturnValue(new Promise(() => {}));
+            await emitAuthState({ authenticated: true, reason: 'login', session: { ...session, sessionId: 'next-session' } });
+            expect(current?.snapshot).toBeUndefined();
+        });
+
+        it.each(
+            [
+                ['a guest whose expedition had not finished', guest, 'planning', 'expired'],
+                ['a guest who left it', guest, 'finished', 'logout'],
+                ['a registered player who signed out', session, 'finished', 'logout'],
+                ['a registered player whose session expired', session, 'finished', 'expired']
+            ] as const
+        )('do not stay for %s', async (_player, player, phase, reason) => {
+            await openExpedition(player, phase);
+            await emitAuthState({ authenticated: false, reason });
+            expect(current?.snapshot).toBeUndefined();
+        });
     });
 
     it('forgets the hunter event when the page signs out', async () => {

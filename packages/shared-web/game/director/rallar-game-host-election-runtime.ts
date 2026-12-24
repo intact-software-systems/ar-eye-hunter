@@ -57,12 +57,13 @@ export class RallarGameHostElectionRuntime<TInput, TIntent, TSnapshot, TEvent, T
             : resolveDefaultRallarGamePeerIds(roomState, this.input.readLocalPeerId());
         const appointmentEligibility = this.input.appointment.eligibility();
         const capabilities = [...this.capabilitiesByPeerId.values()];
+        const nowEpochMs = this.input.config.nowEpochMs();
         if (!appointmentEligibility.allowed && appointmentEligibility.localPeerId) {
             const previous = this.capabilitiesByPeerId.get(appointmentEligibility.localPeerId);
             capabilities.push({
                 ...previous,
                 peerId: appointmentEligibility.localPeerId,
-                reportedAtEpochMs: Date.now(),
+                reportedAtEpochMs: nowEpochMs,
                 canHost: false
             });
         }
@@ -75,6 +76,7 @@ export class RallarGameHostElectionRuntime<TInput, TIntent, TSnapshot, TEvent, T
                 )
             ),
             capabilities,
+            nowEpochMs,
             capabilityTtlMs: this.capabilityTtlMs,
             scoreHost: this.input.config.scoreHost ?? scoreRallarGameHostCapability
         });
@@ -105,7 +107,7 @@ export class RallarGameHostElectionRuntime<TInput, TIntent, TSnapshot, TEvent, T
 
         const configuredCapability = this.input.config.readCapability?.() ?? {};
         const appointmentEligibility = this.input.appointment.eligibility();
-        const reportedAtEpochMs = Date.now();
+        const reportedAtEpochMs = this.input.config.nowEpochMs();
         const report: RallarGameHostCapability = {
             ...configuredCapability,
             ...capability,

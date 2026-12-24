@@ -1,5 +1,6 @@
 import type { ALMessage } from '../al-contracts/al-contract.ts';
 import { validateJsonMessageSize, type JsonMessageRejection } from '../api/json-message-validation.ts';
+import { toError } from '../resilience/to-error.ts';
 import type {
     TransportFaultPort,
     WebSocketSubmissionReadinessFaultPort
@@ -11,6 +12,8 @@ export interface WebSocketClientCallbacks {
     onOpen?: (ev: Event) => void;
     onError?: (ev: Event) => void;
     onClose?: (ev: CloseEvent) => void;
+    /** A connect got no URL, and so no ticket either, and opened no socket. */
+    onUrlFailed?: (error: Error) => void;
 }
 
 export interface OnWebSocketMessageCallback {
@@ -34,6 +37,7 @@ export class JsonWebSocketClient {
     private connectPromise?: Promise<void> = undefined;
     private readonly urlProvider: WebSocketUrlProvider;
     private resolvedRequestId: string | undefined;
+    private closeGeneration = 0;
     private readonly faultPort: TransportFaultPort;
 
     private readonly webSocketClientCallbacks = new Map<string, WebSocketClientCallbacks>();
@@ -112,7 +116,19 @@ export class JsonWebSocketClient {
     }
 
     private async openSocket(options: WebSocketConnectOptions): Promise<void> {
-        const nextUrl = await this.urlProvider(options);
+        const closeGeneration = this.closeGeneration;
+        let nextUrl: string;
+        try {
+            nextUrl = await this.urlProvider(options);
+        }
+        catch (error) {
+            this.notifyLifecycle((callback) => callback.onUrlFailed?.(toError(error)));
+            throw error;
+        }
+        // A socket opened for a closed client would take its session's place from the connection that followed it.
+        if (this.closeGeneration !== closeGeneration) {
+            throw new Error('WebSocket client was closed while connecting.');
+        }
         this.resolvedRequestId = options.requestId;
         if (options.signal?.aborted) {
             throw new Error('WebSocket connect aborted.');
@@ -254,12 +270,13 @@ export class JsonWebSocketClient {
 
     /** A delayed frame settles quietly if the socket closed while it was waiting. */
     private writeToSocketIfOpen(data: string): void {
-        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        if (this.ws?.readyState === WebSocket.OPEN) {
             this.ws.send(data);
         }
     }
 
     close(code?: number, reason?: string): void {
+        this.closeGeneration++;
         this.ws?.close(code, reason);
         this.ws = undefined;
         this.connectPromise = undefined;

@@ -17,11 +17,13 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import { ModelQualitySelect } from '../../../../packages/game-assets/model-quality-select.tsx';
 import type { ModelQuality } from '../../../../packages/game-assets/model-quality.ts';
 
+import type { ArenaPageClock } from '../game/arena-page-clock.ts';
 import type { ArenaConnection } from '../game/arena-runtime/arena-connection-contracts.ts';
 import { BabylonArena } from '../game/babylon-arena.tsx';
 import { colorForId } from '../game/color.ts';
+import { toArenaMatchLabel } from './arena-match-start.ts';
 import { SquadLinkChip } from './squad-link-chip.tsx';
-import { toDirectorLabel, toMatchLabel } from './to-arena-labels.ts';
+import { toDirectorLabel } from './to-arena-labels.ts';
 
 interface ArenaPresentationClock {
     readonly matchId: string | undefined;
@@ -47,6 +49,7 @@ export interface ArenaPresentationProps {
     readonly presentation: ArenaPresentation;
 }
 interface ArenaSceneProps extends ArenaPresentationProps {
+    readonly clock: ArenaPageClock;
     readonly diagnosticsAttributes: Readonly<Record<string, string>>;
 }
 interface ArenaHudProps extends ArenaPresentationProps {
@@ -85,7 +88,7 @@ export function useArenaPresentation(arena: ArenaConnection, nowMs: () => number
     };
 }
 
-export function ArenaScene({ arena, presentation, diagnosticsAttributes }: ArenaSceneProps) {
+export function ArenaScene({ arena, presentation, clock, diagnosticsAttributes }: ArenaSceneProps) {
     return (
         <BabylonArena
             modelQuality={presentation.quality}
@@ -117,6 +120,7 @@ export function ArenaScene({ arena, presentation, diagnosticsAttributes }: Arena
                         arena.directorStatus.appointment.heartbeatTtlMs
                     : 0
             }}
+            clock={clock}
             compareDeadline={rallar.compareDeadline}
             linkState={arena.linkState}
             presenceNotices={arena.presenceNotices}
@@ -244,7 +248,7 @@ function toHudRows(
     if (arena.spectating) {
         return [['Arena', 'Watching'], ['Wave', wave ? `${wave.number} ${wave.phase}` : 'waiting'], [
             'Match',
-            toMatchLabel(arena.arenaSnapshot?.match, matchRemainingMs, arena.tournament.mode === 'tournament')
+            toArenaMatchLabel(arena, matchRemainingMs)
         ], ['Threats', String(hostileEyeCount)]];
     }
     return [
@@ -252,7 +256,7 @@ function toHudRows(
         ['Score', String(localCombat.score)],
         ['Health', localVitals.health <= 0 ? 'respawn' : `${Math.ceil(localVitals.health)}/${localVitals.maxHealth}`],
         ['Wave', wave ? `${wave.number} ${wave.phase}` : 'arming'],
-        ['Match', toMatchLabel(arena.arenaSnapshot?.match, matchRemainingMs, arena.tournament.mode === 'tournament')],
+        ['Match', toArenaMatchLabel(arena, matchRemainingMs)],
         ['Threats', incomingAttack ? 'incoming' : String(hostileEyeCount)],
         ['Weapon', getWeaponStats(localLoadout.weaponKind).label],
         ['Combo', `x${localCombat.combo}`],

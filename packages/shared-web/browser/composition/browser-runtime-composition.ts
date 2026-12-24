@@ -167,7 +167,7 @@ export function createBrowserStateComposition(
 ): BrowserStateComposition {
     const stateCache = createRallarStateCacheReadPort();
     const roomLayoutSlots = createRoomLayoutSlots();
-    const readSession = (): AuthSession | undefined => input.tabSession.read();
+    const readSession = (): AuthSession | undefined => input.tabSession.readUnlessBlocked();
     const roomStateStore = new RoomStateStore({
         runtime: input.stateRuntime,
         readSession,

@@ -45,7 +45,15 @@ const authorizeRead = createApiCrdtDocumentReadAuthorizer({
             },
             activeSessions: [OWNER, NAMESAKE]
                 .filter((session) => session.clientId === ref.principalId)
-                .map((session) => ({ sessionId: session.sessionId, status: 'active', expiresAtEpochMs: NOW + 1_000 }))
+                .map((session) => ({
+                    sessionId: session.sessionId,
+                    generationId: 'generation-1',
+                    generationVersion: 1,
+                    transport: 'ws',
+                    connectionId: 'generation-1',
+                    status: 'active',
+                    expiresAtEpochMs: NOW + 1_000
+                }))
         }),
     nowEpochMs: () => NOW
 });

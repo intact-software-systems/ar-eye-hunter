@@ -66,9 +66,10 @@ interface ArenaSceneStepInput extends BabylonArenaProps {
 export function runFrame(input: ArenaSceneStepInput): void {
     const { runtime } = input;
     const now = runtime.clock.nowEpochMs();
-    const rawDtMs = now - runtime.lastFrameEpochMs;
-    const dtMs = runtime.hitStopUntilEpochMs > now ? Math.min(rawDtMs, 8) : rawDtMs;
-    runtime.lastFrameEpochMs = now;
+    const frameMonotonicMs = runtime.clock.nowMonotonicMs();
+    const rawDtMs = frameMonotonicMs - runtime.lastFrameMonotonicMs;
+    const dtMs = runtime.hitStopUntilMonotonicMs > frameMonotonicMs ? Math.min(rawDtMs, 8) : rawDtMs;
+    runtime.lastFrameMonotonicMs = frameMonotonicMs;
     reconcileSceneObservations(input);
     if (input.tournament) {
         renderTournamentFrame(input, now);
@@ -84,7 +85,7 @@ export function runFrame(input: ArenaSceneStepInput): void {
         runtime.camera.setTarget(Vector3.Zero());
         return;
     }
-    runtime.recentTotals.record(runtime.localPlayer, now);
+    recordLocalTotals(input, now);
     advancePlayerPrediction(input, dtMs, now);
     syncScenePresentation(input, now);
     maybeFireHeldShot(input, now);
@@ -199,7 +200,7 @@ function syncScenePresentation(input: ArenaSceneStepInput, now: number): void {
             if (!existing || existing.pose.seq <= player.seq) {
                 players.set(player.sessionId, {
                     pose: { ...player, score: player.score ?? 0, sentAtEpochMs: player.updatedAtEpochMs },
-                    lastSeenEpochMs: now
+                    lastSeenMonotonicMs: runtime.clock.nowMonotonicMs()
                 });
             }
         }
@@ -259,8 +260,10 @@ export function fireLocalShot(input: ArenaLocalShotInput): void {
         nowEpochMs: now
     });
     presentLocalShot(runtime, { shot, resolution, touchAssisted: input.touchAssisted ?? false });
+    // Before a pause no later frame would record the points at their own time.
+    recordLocalTotals(input, shot.sentAtEpochMs);
     sendPredictedPlayerHit(input, shot);
-    input.onLocalCombatChange(resolution.combat);
+    input.onLocalCombatChange(runtime.localPlayer.combat);
     if (!input.networkEnabled) {
         return;
     }
@@ -313,7 +316,6 @@ function createLocalShot(input: ArenaLocalShotInput, now: number): ArenaLocalSho
 }
 function presentLocalShot(runtime: ArenaSceneRuntime, presentation: ArenaShotPresentation): void {
     const { shot, resolution, touchAssisted } = presentation;
-    const now = shot.sentAtEpochMs;
     const weapon = getWeaponStats(shot.weaponKind);
     const origin = shot.origin;
     const direction = shot.direction;
@@ -323,10 +325,10 @@ function presentLocalShot(runtime: ArenaSceneRuntime, presentation: ArenaShotPre
         ...runtime.localPlayer,
         combat: resolution.combat
     };
-    // Before a pause no later frame would record the points at their own time.
-    runtime.recentTotals.record(runtime.localPlayer, now);
     runtime.recoil = Math.min(1, runtime.recoil + (resolution.accepted.hit ? 0.38 : 0.22));
-    runtime.hitStopUntilEpochMs = resolution.accepted.hit ? now + 38 : runtime.hitStopUntilEpochMs;
+    runtime.hitStopUntilMonotonicMs = resolution.accepted.hit
+        ? runtime.clock.nowMonotonicMs() + 38
+        : runtime.hitStopUntilMonotonicMs;
     triggerHaptic(runtime, resolution.accepted.hit ? 24 : 9);
     runtime.audio.play({ kind: 'shot', weaponKind: weapon.kind });
     if (resolution.accepted.hit) {
@@ -376,8 +378,7 @@ function sendPredictedPlayerHit(input: ArenaLocalShotInput, shot: ArenaLocalShot
     createImpact({ runtime: input.runtime, point: vector3(playerHit.impact), color: ARENA_SCENE_THEME.cyan, combo: 1 });
 }
 
-function publishLocalPose(input: ArenaSceneStepInput, nowEpochMs: number): void {
-    const now = nowEpochMs;
+function publishLocalPose(input: ArenaSceneStepInput, now: number): void {
     const player = input.runtime.localPlayer;
     const { poseSeqRef, localPoseRef } = input.runtime;
     const position = player.position;
@@ -387,25 +388,16 @@ function publishLocalPose(input: ArenaSceneStepInput, nowEpochMs: number): void 
         0
     ];
     const current: LocalPoseHistory = {
-        observedAtEpochMs: now,
+        observedAtMonotonicMs: input.runtime.clock.nowMonotonicMs(),
         position,
         rotation
     };
     const previous = localPoseRef.current;
     const velocity = previous
-        ? estimateRallarMotionVelocity(previous, current)
+        ? estimateLocalVelocity(previous, current, 'position')
         : player.velocity;
     const angularVelocity = previous
-        ? estimateRallarMotionVelocity(
-            {
-                observedAtEpochMs: previous.observedAtEpochMs,
-                position: previous.rotation
-            },
-            {
-                observedAtEpochMs: current.observedAtEpochMs,
-                position: current.rotation
-            }
-        )
+        ? estimateLocalVelocity(previous, current, 'rotation')
         : undefined;
 
     localPoseRef.current = current;
@@ -425,6 +417,40 @@ function publishLocalPose(input: ArenaSceneStepInput, nowEpochMs: number): void 
     }, isAwaitingLocalTotals(input) ? input.runtime.recentTotals.toRecentTotals(now) : undefined);
 }
 
+/** Only the time between the two poses counts, so it is the frames' time. */
+function estimateLocalVelocity(
+    previous: LocalPoseHistory,
+    current: LocalPoseHistory,
+    moved: 'position' | 'rotation'
+): Vec3Tuple | undefined {
+    const [from, to] = [previous, current].map((pose) => ({
+        observedAtEpochMs: pose.observedAtMonotonicMs,
+        position: pose[moved]
+    }));
+    return estimateRallarMotionVelocity(from, to);
+}
+
+function recordLocalTotals(input: ArenaSceneStepInput, now: number): void {
+    const { runtime, roomId, localSessionId: sessionId } = input;
+    if (!roomId || !sessionId) {
+        runtime.recentTotals.record(runtime.localPlayer, now);
+        return;
+    }
+    const place = { roomId, sessionId };
+    const { score } = runtime.localPlayer.combat;
+    runtime.localPlayer = runtime.matchTotals.count(runtime.localPlayer, place, now);
+    if (runtime.localPlayer.combat.score !== score) {
+        input.onLocalCombatChange(runtime.localPlayer.combat);
+    }
+    const match = input.getArenaSnapshot()?.match;
+    if (match?.status === 'active') {
+        runtime.matchTotals.store(match.matchId, place);
+    }
+    else if (match) {
+        runtime.matchTotals.forget(match.matchId);
+    }
+}
+
 function isAwaitingLocalTotals(input: ArenaSceneStepInput): boolean {
     const match = input.getArenaSnapshot()?.match;
     const baseline = match?.baseline[input.localSessionId ?? 'local'];
@@ -434,7 +460,7 @@ function isAwaitingLocalTotals(input: ArenaSceneStepInput): boolean {
 function syncCamera(runtime: ArenaSceneRuntime, nowEpochMs: number): void {
     const player = runtime.localPlayer;
     const speed = Math.hypot(player.velocity[0], player.velocity[2]);
-    const bob = player.grounded ? Math.sin(nowEpochMs / 82) * Math.min(0.045, speed * 0.004) : 0;
+    const bob = player.grounded ? Math.sin(runtime.clock.nowMonotonicMs() / 82) * Math.min(0.045, speed * 0.004) : 0;
     const slideDrop = player.slideUntilEpochMs && player.slideUntilEpochMs > nowEpochMs ? -0.28 : 0;
     runtime.camera.position = vector3([
         player.position[0],

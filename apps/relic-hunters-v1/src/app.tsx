@@ -2,9 +2,11 @@
 
 import { useEffect } from 'react';
 
+import { GuestSeatEndedNotice } from '@shared-react/disconnection/guest-seat-ended-notice.tsx';
 import { TabDisconnectionNotice } from '@shared-react/disconnection/tab-disconnection-notice.tsx';
 import { usePageReloadAtSafePoint } from '@shared-react/page-reload/use-page-reload-at-safe-point.ts';
 import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
 
 import { GameHudLayout } from './game/hud/GameHudLayout.tsx';
 import { RelicFloatingHud, RelicOverlays } from './game/hud/relic-overlays.tsx';
@@ -64,6 +66,7 @@ export default function App({ pageReload }: AppProps) {
                 <>
                     <RelicOverlays game={game} turn={turn} preferences={preferences} playback={playback} />
                     <RelicDisconnectionNotice game={game} />
+                    <GuestSeatEndedNotice auth={rallar.auth} roomNoun="expedition" />
                 </>
             }
         />
@@ -123,7 +126,7 @@ function RelicGameScene({ game, turn, playback }: RelicGameSceneProps) {
             snapshot={game.snapshot}
             localPlayerId={game.participation === 'player' ? game.playerId : undefined}
             selectedRoomId={turn.selection.roomId}
-            primedAction={turn.selection.primedAction}
+            primedAction={turn.primedAction}
             focusRoomId={playback.focusRoomId}
             rtcReady={game.diagnostics.rtcReady}
             connected={connected}

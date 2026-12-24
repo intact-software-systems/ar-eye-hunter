@@ -223,4 +223,71 @@ describe('JsonWebSocketClient', () => {
         expect(client.ws).toBeUndefined();
         expect(socket.readyState).toBe(TestWebSocket.CLOSED);
     });
+
+    it('tells its listeners why a connect got no URL, and opens no socket', async () => {
+        vi.stubGlobal('WebSocket', TestWebSocket);
+        const refusal = new Error('The ticket is refused');
+        const client = new JsonWebSocketClient(() => Promise.reject(refusal), createPassThroughTransportFaultPort());
+        const heard: string[] = [];
+        client.onWebsocketCallbacksDo('lifecycle', {
+            onOpen: () => void heard.push('open'),
+            onError: () => void heard.push('error'),
+            onClose: () => void heard.push('close'),
+            onUrlFailed: (error) => void heard.push(error.message)
+        });
+
+        await expect(client.connect()).rejects.toBe(refusal);
+
+        expect(heard).toEqual(['The ticket is refused']);
+        expect(TestWebSocket.instances).toHaveLength(0);
+    });
+
+    it('opens no socket for a ticket that arrives after the client was closed', async () => {
+        vi.stubGlobal('WebSocket', TestWebSocket);
+        const ticket = Promise.withResolvers<string>();
+        const client = new JsonWebSocketClient(() => ticket.promise, createPassThroughTransportFaultPort());
+
+        const connecting = expect(client.connect({ requestId: 'closed' }))
+            .rejects.toThrow('WebSocket client was closed while connecting.');
+        client.close(1000, 'connection-ended');
+        ticket.resolve('ws://test?ticket=late');
+        await ticket.promise;
+        await Promise.resolve();
+
+        expect(TestWebSocket.instances).toHaveLength(0);
+        await connecting;
+        expect(client.ws).toBeUndefined();
+    });
+
+    it.each(['granted', 'refused'])('keeps the connection made after a close when the closed one is %s its ticket late', async (outcome) => {
+        vi.stubGlobal('WebSocket', TestWebSocket);
+        const lateTicket = Promise.withResolvers<string>();
+        const client = new JsonWebSocketClient(
+            ({ requestId }) => requestId === 'closed' ? lateTicket.promise : 'ws://test?ticket=current',
+            createPassThroughTransportFaultPort()
+        );
+
+        const closed = client.connect({ requestId: 'closed' });
+        const closedOutcome = expect(closed).rejects.toThrow();
+        client.close(1000, 'connection-ended');
+        const current = client.connect({ requestId: 'current' });
+        await Promise.resolve();
+        TestWebSocket.instances[0].open();
+        await current;
+        if (outcome === 'granted') {
+            lateTicket.resolve('ws://test?ticket=late');
+        }
+        else {
+            lateTicket.reject(new Error('ticket refused'));
+        }
+
+        await lateTicket.promise.catch(() => undefined);
+        await Promise.resolve();
+
+        expect(TestWebSocket.instances.map((socket) => socket.url)).toEqual(['ws://test?ticket=current']);
+        await closedOutcome;
+        expect(client.ws).toBe(TestWebSocket.instances[0]);
+        expect(client.url).toBe('ws://test?ticket=current');
+        expect(client.isUrlResolvedFor('current')).toBe(true);
+    });
 });

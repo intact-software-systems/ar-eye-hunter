@@ -190,7 +190,8 @@ describe('arena game realtime acceptance and egress', () => {
                 : fixture.message;
             const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
 
-            await act(async () => config?.onIntent?.(intentEnvelope(kind === 'start' ? session.sessionId : 'peer-1', message)));
+            // The director's own start is delivered on its page alone, and its delivery ends once the start is settled.
+            await act(async () => void config?.onIntent?.(intentEnvelope(kind === 'start' ? session.sessionId : 'peer-1', message)));
             expect(mockMatch.publishEvent.mock.calls.map(([event]) => event.kind)).toEqual(['director-hand-over-offer']);
             expect(mockMatch.publishSnapshot).not.toHaveBeenCalled();
             expect(arena.current?.arenaSnapshot?.revision).toBe(fixture.snapshot.revision);
@@ -208,6 +209,28 @@ describe('arena game realtime acceptance and egress', () => {
             }
         }
     );
+
+    it('refuses another page\'s match start at once, while it asks its players for the room\'s arena', async () => {
+        mockRallar.director.status.mockReturnValue(freshDirectorStatus());
+        mockMatch.status.mockReturnValue(localDirectorMatchStatus());
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        await receiveDirectorSnapshot(arenaSnapshot(1));
+        const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
+
+        await act(async () =>
+            config?.onIntent?.(intentEnvelope('peer-1', {
+                protocol: 'ar-eye-hunter.v1',
+                kind: 'match-start-intent',
+                intent: { matchId: 'foreign-start', directorSessionId: 'peer-1', durationMs: 60_000, sentAtEpochMs: Date.now() }
+            }))
+        );
+        expect(arena.current?.publishArenaSnapshot(arenaSnapshot(2), arena.current?.arenaSnapshot)).toBe(false);
+        await answerDirectorOfferWithoutArena();
+        await waitForState(() => mockMatch.publishSnapshot.mock.calls.length > 0);
+
+        expect(arena.current?.arenaSnapshot?.match).toBeUndefined();
+    });
 
     // `resolvePlayerHitIntent` refuses a hit 1.5 s after it was sent, so a hit that waited out a long hold is refused
     // as any stale hit is, and its player fires again.
@@ -898,6 +921,7 @@ describe('arena game realtime acceptance and egress', () => {
         const input: ArenaMatchRuntimeInput = {
             acceptRematchIntent: async () => {},
             nowMs: Date.now,
+            nowMonotonicMs: Date.now,
             ...createSettledArenaOfferState(),
             arenaMatchRef: { current: undefined },
             ...createLiveArenaSnapshotFixture(undefined),
@@ -913,6 +937,8 @@ describe('arena game realtime acceptance and egress', () => {
             acceptMotionMessage: () => {},
             acceptPickup: () => {},
             acceptPlayerHit: () => {},
+            runBestEffortNetworkTask: (task) => void task(),
+            countPlayerHitRefusal: () => {},
             setActiveEvent: () => {},
             setRemoteEvents: () => {}
         };
@@ -969,6 +995,7 @@ describe('arena game realtime acceptance and egress', () => {
         const input: ArenaMatchRuntimeInput = {
             acceptRematchIntent: async () => {},
             nowMs: () => fixture.nowEpochMs,
+            nowMonotonicMs: () => fixture.nowEpochMs,
             ...createArenaOfferState(),
             arenaMatchRef: { current: undefined },
             ...createLiveArenaSnapshotFixture(fixture.snapshot),
@@ -980,6 +1007,8 @@ describe('arena game realtime acceptance and egress', () => {
             acceptMotionMessage: () => {},
             acceptPickup: () => {},
             acceptPlayerHit: () => {},
+            runBestEffortNetworkTask: (task) => void task(),
+            countPlayerHitRefusal: () => {},
             setActiveEvent: () => {},
             setRemoteEvents: () => {}
         };
@@ -1017,6 +1046,7 @@ describe('arena game realtime acceptance and egress', () => {
         const input: ArenaMatchRuntimeInput = {
             acceptRematchIntent: async () => {},
             nowMs: () => fixture.nowEpochMs,
+            nowMonotonicMs: () => fixture.nowEpochMs,
             ...createArenaOfferState(),
             arenaMatchRef: { current: undefined },
             ...live,
@@ -1028,6 +1058,8 @@ describe('arena game realtime acceptance and egress', () => {
             acceptMotionMessage: () => {},
             acceptPickup: () => {},
             acceptPlayerHit: () => {},
+            runBestEffortNetworkTask: (task) => void task(),
+            countPlayerHitRefusal: () => {},
             setActiveEvent: (update) => pendingActiveEvents.push(update),
             setRemoteEvents: (update) => pendingEvents.push(update)
         };

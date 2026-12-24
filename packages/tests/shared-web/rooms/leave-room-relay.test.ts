@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
-import { leaveRoom, RELAY_DRAIN_PROMOTION_CAP_MS, type LeaveRoomInput } from '@shared-web/browser/rooms/leave-room.ts';
+import { leaveRoom, RELAY_DRAIN_PROMOTION_CAP_MS, type LeaveRoomForGoodInput } from '@shared-web/browser/rooms/leave-room.ts';
 import type { StateCacheChangeListener } from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
@@ -38,7 +38,7 @@ type LeaveStep = 'drain' | 'disconnect' | 'leave';
 
 interface LeaveRoomHarness {
     readonly steps: LeaveStep[];
-    readonly input: LeaveRoomInput;
+    readonly input: LeaveRoomForGoodInput;
     /** Whether the leave cleared the store's current room. */
     readonly clearedCurrent: boolean;
     /** The room snapshot the store holds now names `identity` accepted, and its change listeners hear it. */
@@ -274,6 +274,7 @@ function createLeaveRoomHarness(input: LeaveRoomHarnessInput): LeaveRoomHarness 
                 findGroupSnapshot: () => snapshot,
                 departureRoom: () => ROOM_REF,
                 departRoom: () => false,
+                withdrawPresence: () => {},
                 clearCurrentRoomIfMatches: () => {
                     clearedCurrent = true;
                 },
@@ -289,6 +290,7 @@ function createLeaveRoomHarness(input: LeaveRoomHarnessInput): LeaveRoomHarness 
             resolveOperationScope: (scope) => scope,
             resolveDefaultRoomRef: () => ROOM_REF,
             runAuthAwareOperation: async (operation) => await operation(),
+            runRoomLeave: async (leave) => await leave(),
             acceptSnapshots: async () => undefined
         },
         promote: async (identity) => {

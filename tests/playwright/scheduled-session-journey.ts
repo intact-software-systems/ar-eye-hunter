@@ -1,4 +1,4 @@
-import { expect, type Browser, type Page } from '@playwright/test';
+import { expect, type Browser, type Page, type Request } from '@playwright/test';
 import { assertIdleViewReads } from './assert-idle-view-reads.ts';
 import { localStartInput } from './local-start-input.ts';
 import {
@@ -84,11 +84,17 @@ async function observeUnreservedPreviewChange(host: Page, guest: Page, game: 'ar
     await expect(savedPreview).toHaveCount(0);
 }
 
+interface ScheduledPlayOptions {
+    readonly liveStandby?: boolean;
+    /** Holds back each of the host's session calls by this much from its start click on. */
+    readonly sessionCallDelayMs?: number;
+}
+
 export async function scheduledSessionPlayJourney(
     host: Page,
     guest: Page,
     game: 'arena' | 'relic',
-    liveStandby = false
+    { liveStandby = false, sessionCallDelayMs = 0 }: ScheduledPlayOptions = {}
 ): Promise<void> {
     const guestErrors: string[] = [];
     guest.on('pageerror', (error) => guestErrors.push(error.stack ?? error.message));
@@ -122,6 +128,9 @@ export async function scheduledSessionPlayJourney(
         session.startsAtEpochMs
     );
     await expect(startButton).toBeEnabled();
+    if (sessionCallDelayMs > 0) {
+        await delaySessionCalls(host, session.groupId, sessionCallDelayMs);
+    }
     if (liveStandby) {
         const [sessionStart] = await Promise.all([
             host.waitForResponse((response) =>
@@ -129,9 +138,11 @@ export async function scheduledSessionPlayJourney(
                 new URL(response.url()).pathname.includes('/groups/' + session.groupId + '/session/requests/') &&
                 response.request().postDataJSON()?.action === 'start-session'
             ),
-            startAndVerifyRoomPlay(host, guest, game)
+            startAndVerifyRoomPlay(host, guest, game),
+            ...(sessionCallDelayMs > 0 ? [expectStartingUntilMatchRuns(host)] : [])
         ]);
         expect(sessionStart.ok()).toBe(true);
+        expect(await readStandbyOpen(host, sessionStart.request())).toBe(false);
     }
     else {
         await startAndVerifyRoomPlay(host, guest, game);
@@ -139,6 +150,30 @@ export async function scheduledSessionPlayJourney(
     if (game === 'arena') {
         await fireFirstShot(guest, guestErrors);
     }
+}
+
+/** What the server says of the session after the host's start, read as the host that sent it. */
+async function readStandbyOpen(host: Page, sessionStart: Request): Promise<boolean> {
+    const { authorization, 'x-client-id': clientId } = await sessionStart.allHeaders();
+    const sessionUrl = sessionStart.url().replace(/\/requests\/[^/]+$/, '');
+    const response = await host.request.get(sessionUrl, { headers: { authorization, 'x-client-id': clientId } });
+    expect(response.ok()).toBe(true);
+    return (await response.json()).standbyOpen;
+}
+
+async function delaySessionCalls(host: Page, groupId: string, delayMs: number): Promise<void> {
+    await host.route((url) => url.pathname.includes(`/groups/${groupId}/session`), async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        await route.continue();
+    });
+}
+
+/** The start buttons stay off from the click until the match's clock runs. */
+async function expectStartingUntilMatchRuns(host: Page): Promise<void> {
+    const label = host.locator('.match-panel strong');
+    await expect(label).toHaveText('Starting…');
+    await expect(host.getByRole('button', { name: '1m', exact: true })).toBeDisabled();
+    await expect(label).toHaveText(/^[01]:\d{2}$/, { timeout: 20_000 });
 }
 
 /** The shot counter reaches the page only while the scene draws and restarts with a new scene, so a failure names which. */
@@ -317,4 +352,32 @@ export async function guestSessionBookingJourney(
     expect(accountOnlyReads).toEqual([]);
     expect(requests).toHaveLength(2);
     expect(requests[1]).toBe(requests[0]);
+    await endGuestSeat(page, session.groupId, game);
+    await expectSeatEndNotice(guest, game);
+}
+
+async function endGuestSeat(host: Page, groupId: string, game: 'arena' | 'relic'): Promise<void> {
+    if (game === 'arena') {
+        await openArenaOperations(host);
+    }
+    await host.getByRole('region', { name: 'Scheduled sessions', exact: true })
+        .getByRole('button', { name: 'Enter lobby', exact: true }).click();
+    await expect(host.getByText(`Entered ${groupId}.`, { exact: true })).toBeVisible({ timeout: 30_000 });
+    const moderation = host.getByRole('region', { name: 'Room moderation', exact: true });
+    await moderation.getByRole('button', { name: /^Remove / }).click();
+    await moderation.getByRole('button', { name: 'Confirm remove', exact: true }).click();
+    await expect(moderation.getByRole('status')).toContainText('was removed');
+}
+
+/** The notice shows once the page has cleared what the session stored, which takes a slow machine seconds. */
+async function expectSeatEndNotice(guest: Page, game: 'arena' | 'relic'): Promise<void> {
+    const notice = guest.getByRole('alertdialog', { name: 'Your seat has ended', exact: true });
+    await expect(notice).toContainText(
+        `Your seat in this ${game === 'arena' ? 'arena' : 'expedition'} has ended. ` +
+            'Open a new invitation or sign in to play again.',
+        { timeout: 30_000 }
+    );
+    await notice.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(notice).toHaveCount(0);
+    await expect(guest.getByLabel('Username', { exact: true })).toBeVisible();
 }

@@ -4,12 +4,14 @@ import { act, createElement, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { expect, vi } from 'vitest';
 
+import type { RallarBrowserAiFacade } from '@shared-web/browser/rallar-ai.ts';
 import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
 import type {
     RallarAuthState,
     RallarDirectorStatus,
     RallarFacade
 } from '@shared-web/browser/rallar.ts';
+import type { RallarLeaveRoomOptions } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import type { RallarGameEnvelope, RallarGameMatchStatus, RallarGamePeerReadiness } from '@shared-web/game/mod.ts';
 
 import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
@@ -21,14 +23,16 @@ import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 import { createInitialArenaState, toArenaSnapshot } from '@ar-eye-hunter/simulation.ts';
 import { ArenaOperations } from '../../../apps/ar-eye-hunter-v1/src/arena-ui/arena-operations.tsx';
 import type { GameRealtimeMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
+import type { ArenaPageClock } from '../../../apps/ar-eye-hunter-v1/src/game/arena-page-clock.ts';
 import { arenaRecentRooms, arenaRoomEntry } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts';
 import { useRallarArena, type ArenaConnection } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/use-rallar-arena.ts';
 import {
     createArenaRallarGameMatch,
     type ArenaRallarGameMatchHandle
 } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
+import { TRUE_DEVICE_CLOCK } from './page-clock-fixture.ts';
 
-export { mockMatch, mockRallar };
+export { mockAi, mockMatch, mockRallar };
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean; }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -109,14 +113,16 @@ const mockRallar = vi.hoisted(() => ({
     rooms: {
         state: vi.fn(),
         onChange: vi.fn(),
+        onPresenceRestore: () => () => undefined,
         refresh: vi.fn(),
-        leave: vi.fn(() => Promise.resolve()),
+        leave: vi.fn((_options: RallarLeaveRoomOptions) => Promise.resolve()),
         directory: vi.fn(),
         quickJoin: vi.fn<RallarFacade['rooms']['quickJoin']>(),
         create: vi.fn(),
         createAndSwitch: vi.fn(),
         rotateJoinCode: vi.fn(),
         join: vi.fn(),
+        watchAccess: vi.fn<RallarFacade['rooms']['watchAccess']>(),
         readDirector: vi.fn<RallarFacade['rooms']['readDirector']>(),
         changeDirector: vi.fn<RallarFacade['rooms']['changeDirector']>()
     },
@@ -170,13 +176,13 @@ vi.mock('@shared-web/browser/auth/websocket-ticket-http-api.ts', () => ({
     readWebSocketTicketBackoffState: vi.fn(() => ({ status: 'idle' }))
 }));
 
-vi.mock('@shared-web/browser/rallar-ai.ts', () => ({
-    createRallarBrowserAi: () => ({
-        generateJson: vi.fn(async () => {
-            throw new Error('Avatar AI is unavailable in this runtime fixture');
-        })
-    })
+/** Refuses the page's avatar and its director's events unless a test answers. */
+const mockAi = vi.hoisted(() => ({
+    generateJson: vi.fn<RallarBrowserAiFacade['generateJson']>(),
+    broadcastJson: vi.fn<RallarBrowserAiFacade['broadcastJson']>()
 }));
+
+vi.mock('@shared-web/browser/rallar-ai.ts', () => ({ createRallarBrowserAi: () => mockAi }));
 
 vi.mock(
     '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts',
@@ -198,6 +204,8 @@ export namespace ArenaRuntimeTestHarness {
 
 export class ArenaRuntimeTestHarness {
     current: ArenaConnection | undefined;
+    /** The page's clocks, taken at `render`. */
+    clock: ArenaPageClock = TRUE_DEVICE_CLOCK;
     /** Runs when React has committed an arena snapshot and has not yet run that commit's effects. */
     onSnapshotCommit: ((snapshot: ArenaSnapshot | undefined) => void) | undefined;
     private mounted: ArenaRuntimeTestHarness.Mounted | undefined;
@@ -206,6 +214,7 @@ export class ArenaRuntimeTestHarness {
         arenaRoomEntry.stop();
         arenaRoomEntry.cancel();
         this.current = undefined;
+        this.clock = TRUE_DEVICE_CLOCK;
         this.onSnapshotCommit = undefined;
         vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL) => {
             if (String(input).endsWith('/tournament')) {
@@ -233,7 +242,7 @@ export class ArenaRuntimeTestHarness {
         this.mounted = { root, container };
         const owner = this;
         function Harness() {
-            const connection = useRallarArena();
+            const connection = useRallarArena(owner.clock);
             owner.current = connection;
             useLayoutEffect(() => owner.onSnapshotCommit?.(connection.arenaSnapshot), [connection.arenaSnapshot]);
             return null;
@@ -466,6 +475,8 @@ function resetArenaDiagnosticsFixture(): void {
 }
 
 function resetArenaMatchFixture(): void {
+    mockAi.generateJson.mockReset().mockRejectedValue(new Error('AI is unavailable in this runtime fixture'));
+    mockAi.broadcastJson.mockReset().mockResolvedValue({ transport: 'realtime' });
     mockMatch.stop.mockClear();
     mockMatch.status.mockReset().mockImplementation(emptyArenaMatchStatus);
     mockMatch.diagnostics.mockClear();

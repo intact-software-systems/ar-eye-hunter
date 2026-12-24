@@ -662,7 +662,7 @@ describe('arena match lifecycle delivery', () => {
             isWebSocketDown: () => false
         });
 
-        await relay.sendOutputEnvelope({
+        await relay.sendRoomEnvelope({
             channel: new BrowserDirectorOutputChannels({ messages: facade.messages })
                 .open<typeof started>({ topicId: GAME_DIRECTOR_TOPIC_ID, typeId: `${GAME_DIRECTOR_TOPIC_ID}.event.v1` }),
             current: { ...freshDirectorStatus(), roomRef: arenaRoomRef },
@@ -844,7 +844,7 @@ describe('arena director pose frames', () => {
         expect(arena.current?.remoteShots).toEqual([]);
     });
 
-    it('keeps lastSeenEpochMs when the motion lane repeats a held seq', async () => {
+    it('keeps lastSeenMonotonicMs when the motion lane repeats a held seq', async () => {
         const nowEpochMs = Date.now();
         await arena.render();
         await waitForState(() => arena.current?.connectionState === 'connected');
@@ -853,12 +853,12 @@ describe('arena director pose frames', () => {
         const receive = () => config?.onPresence?.({ ...directorEnvelope(presence, nowEpochMs), senderId: 'peer-b' });
 
         await act(async () => receive());
-        const firstSeenEpochMs = arena.current?.remotePlayers.get('peer-b')?.lastSeenEpochMs;
+        const firstSeenMonotonicMs = arena.current?.remotePlayers.get('peer-b')?.lastSeenMonotonicMs;
         await new Promise((resolve) => setTimeout(resolve, 5));
         await act(async () => receive());
 
-        expect(firstSeenEpochMs).toBeDefined();
-        expect(arena.current?.remotePlayers.get('peer-b')?.lastSeenEpochMs).toBe(firstSeenEpochMs);
+        expect(firstSeenMonotonicMs).toBeDefined();
+        expect(arena.current?.remotePlayers.get('peer-b')?.lastSeenMonotonicMs).toBe(firstSeenMonotonicMs);
     });
 });
 

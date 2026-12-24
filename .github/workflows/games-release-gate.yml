@@ -131,7 +131,9 @@ jobs:
           mkdir -p tmp/perf/ar-eye-browser
           (
             while true; do
-              date -u +%s%3N
+              # Not date +%s%3N: Ubuntu 26.04's date prints the milliseconds without their leading zeros.
+              epoch_us="${EPOCHREALTIME//[!0-9]/}"
+              echo "${epoch_us%???}"
               ps -eo pid,ppid,pcpu,rss,comm
               head -1 /proc/stat
               sleep 1
@@ -183,7 +185,8 @@ jobs:
         run: |
           npx playwright test --config apps/relic-hunters-v1/playwright.full-stack.config.ts \
             tests/playwright/relic-hunters/full-stack-continuity.spec.ts \
-            tests/playwright/relic-hunters/full-stack-device-clock.spec.ts --trace=retain-on-failure
+            tests/playwright/relic-hunters/full-stack-device-clock.spec.ts \
+            tests/playwright/relic-hunters/full-stack-untouched-plan.spec.ts --trace=retain-on-failure
 
       - name: Run Relic propagation and checkpoint replay browser tests
         if: ${{ matrix.lane == 'relic-continuity' }}

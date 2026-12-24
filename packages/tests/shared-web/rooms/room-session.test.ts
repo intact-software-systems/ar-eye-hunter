@@ -302,6 +302,7 @@ function createEmptyTopology(groupRef: GroupRef): GroupTopologyManagementView {
             requestOptions: null,
             effective: { topologyKind: 'auto', degreeLimit: 5, treeMinSize: 3, meshMinSize: 8, meshParamK: 2 }
         },
+        kindFallback: null,
         pending: null
     };
 }

@@ -1,6 +1,7 @@
 import { Temporal } from '@js-temporal/polyfill';
 
 import type { ResourceInboxStatusAndAttempts } from '@shared-server/queuebox/postgres/resource-inbox-row-codec.ts';
+import { APP_INBOX_RESERVATION_LEASE_MS } from '@shared-server/rallar-system/app-inbox/app-inbox-options.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import type { QueueBoxWrittenIfAbsent } from '@shared/queuebox/queue-box-types.ts';
 import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
@@ -198,7 +199,7 @@ export function createAppInboxTestResilience(firstRetryDelayMs?: number): Resour
             jitterRatio: 0,
             staleDueThresholdMs: 30_000
         },
-        reservationLeaseMs: ResourceInboxResilience.DEFAULT_RESERVATION_LEASE_MS
+        reservationLeaseMs: APP_INBOX_RESERVATION_LEASE_MS
     });
 }
 

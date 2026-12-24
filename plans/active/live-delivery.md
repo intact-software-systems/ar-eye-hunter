@@ -5,14 +5,21 @@ its local transport accepted it, and move on. A game may instead want to keep it
 until the next tick. Both use the same delivery code once a value is released. Neither should
 wait for a worker, a session lookup or a reconnect.
 
-This is a design for implementation. It changes no running service, API, schema or default.
+This is a design for implementation. Of it, slice 1 is built, in two parts. The session handover between API
+processes changes how every API-v1 cluster on PostgreSQL ends a session's old socket. A client can see that: a tab
+whose session connected again on another process is now disconnected, a socket can be closed with the new `1012`
+`replacement-not-open`, and an older connect that used to open can be refused with `409`. The unicast rule (#1229,
+D1254) changes which process writes a live unicast to a session that connected again, and makes no database read for
+it. Neither part changes a request or message format, a schema or a default; the admin realtime read gains one
+counter. Slice 1 is not declared done yet ("Two pull requests" says what is owed), and nothing else of the design runs.
 The binding decisions cover [delivery](../../docs/decisions/alm/d962-onwards.md#d1121),
 [ownership](../../docs/decisions/alm/d962-onwards.md#d1122),
 [replica transport](../../docs/decisions/alm/d962-onwards.md#d1123),
-[qualification](../../docs/decisions/alm/d962-onwards.md#d1124) and
-[slice 1's lease reliance and reconnect bound](../../docs/decisions/alm/d962-onwards.md#d1132).
+[qualification](../../docs/decisions/alm/d962-onwards.md#d1124),
+[slice 1's lease reliance and reconnect bound](../../docs/decisions/alm/d962-onwards.md#d1132) and
+[what a signal does while a handover is unanswered](../../docs/decisions/alm/d962-onwards.md#d1254).
 [#1219](https://github.com/intact-software-systems/ar-eye-hunter/pull/1219) is the record of slice
-1's rulings and baseline. The implementation goes in its own pull request. [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194)
+1's rulings and baseline. The implementation goes in two pull requests (slice 1, "Two pull requests"). [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194)
 holds the investigation. The diagnostic work landed on `main` in
 [#1208](https://github.com/intact-software-systems/ar-eye-hunter/pull/1208) on 2026-12-19.
 Reproduce measurements with those instruments present on both sides of a comparison, so
@@ -22,23 +29,38 @@ both revisions must include `d879dbef0d`.
 criteria in [the readiness plan](alm-v1-production-readiness.md). Until a slice here lands, an RTC
 signal that expires in the server's queue under load stays a stated limit of 1.0. Each slice that
 ships adds its own rows to the carrier matrix, its cells to the conformance lane and its entries
-to the limits page and the developer guide.
+to the limits page and the developer guide. For slice 1: the takeover adds its limits and the two-tab paragraph of
+the API reference. It adds no matrix row, no lane cell and no guide entry: the carrier matrix and the lane cover
+capabilities whose send ends differently on each carrier, and the guide covers what an application calls. The
+takeover adds no send mode and no call; it closes the old socket a signal used to reach. #1229 changes a delivery, so
+the three were checked again for it on 2026-12-24, with the same result. No matrix row: the rule decides which API
+process writes a WS unicast, and no send ends differently on a carrier for it. No lane cell: a cell states what a
+send's application sees on a carrier, and the rule changes that only for a session that connected again on another
+API process, which the session ownership cluster proof exercises and no cell of the matrix names. No guide entry: no
+call, option or result changes. What it costs is on the limits page (Carriers) and in the WS server README's limit 17.
 
 ## Why change this path
 
 [The current volatile lane](../../docs/decisions/alm/d1-d476.md#d219) already admits small,
-best-effort RTC signals in memory. A worker still claims and processes them. The
+best-effort RTC signals in memory. A worker still claims and processes them. Before slice 1 the
 [relay](../../packages/shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts)
-writes to a local socket and then checks its generation through an uncached snapshot. A missed
-local recipient goes through PostgreSQL publication. A successful socket write can reach an
-obsolete connection. [D860](../../docs/decisions/alm/d852-d961.md#d860) explains why a cache
-with only a TTL cannot replace that check.
+wrote to a local socket and then checked its generation through an uncached snapshot, so a
+successful socket write could reach an obsolete connection.
+[D860](../../docs/decisions/alm/d852-d961.md#d860) explains why a cache with only a TTL could not
+replace that check. Since #1229 the relay asks the session route first and reads nothing
+([D1254](../../docs/decisions/alm/d962-onwards.md#d1254)). The worker stays, and a recipient with
+no connection on the relay's process still goes through PostgreSQL publication.
 
 ```text
-Today
+Before slice 1
 Browser outbox → WS ingress → volatile inbox → worker → relay
   local  → socket write → durable currentness read → publish if stale
   remote → PostgreSQL NOTIFY → receiving replica → socket
+
+Since slice 1 (#1229)
+Browser outbox → WS ingress → volatile inbox → worker → relay
+  local  → route decision in memory → socket write
+  remote → PostgreSQL NOTIFY → receiving replica → route decision in memory → socket
 
 Target
 Event ─────────────────┐
@@ -122,13 +144,15 @@ where applicable. Scope bounded in-memory markers by authenticated sender and me
 within the correct tenant and recipient domain. Reject conflicting reuse. Suppress duplicates
 within the retained window. Do not promise exactly-once delivery across restarts. In the browser
 the retained window is the per-tab at-most-once record that
-the ordered delivery plan adds in #1195 (`AtMostOnceRuns`, used by
-`BrowserMessageHandOvers`): reuse it once it is on `main`, and add no second record.
+the ordered delivery plan added in #1195 (`AtMostOnceRuns`, used by
+`BrowserMessageHandOvers`), on `main` since `e8f724671`: reuse it, and add no second record.
 
 Invoke the registered callback directly after validation. Reserve capacity before invoking,
 handle synchronous throws and observe asynchronous rejection without awaiting completion.
 Release capacity once on return, throw or settlement. At the limit drop new work. A synchronous
-handler can still block its thread. Applications must keep that work short.
+handler can still block its thread. Applications must keep that work short. On the server, a
+topic's handler on a topic that allows immediate delivery runs after the write and is not awaited
+([D1251](../../docs/decisions/alm/d962-onwards.md#d1251)).
 
 ### Boundaries and pressure
 
@@ -188,20 +212,43 @@ receipt and fan-out. Keep a cheap final local generation and eligibility check a
    route uncertain. The predecessor stops accepting and delivering for the old generation before
    acknowledging that specific handover. A late close or stale acknowledgement cannot retire a
    newer connection. The new owner activates only after that acknowledgement or safe expiry.
+   Built: the connect claims the session from every other process that holds a record of it, not only
+   from the direct predecessor; the predecessor closes that socket and then answers; an unanswered
+   claim is repeated with a growing delay, also after the new connection closed, until the old
+   connection's record is gone or the lease lapses. A process past its own lease deadline registers no
+   new connect and answers no claim. It writes no live unicast to a connection it holds and publishes
+   none for it; for a session whose socket it does not hold, it still publishes, as any process does.
+   The details stand in
+   [WebSocket connection holders](../../packages/shared-server/docs/persistence-and-replay.md#handover-between-api-processes).
+   Built in #1229 as ruled ([D1254](../../docs/decisions/alm/d962-onwards.md#d1254)): the four places
+   that write a live unicast ask the route and read nothing. They are the RTC signal relay, the
+   server's own unicast, the local copy of a client's unicast, and the subscriber of a published
+   unicast. A stored unicast sent from the outbox, the router's NACK, a view resync and topology
+   replay do not ask it. A process writes to the session's newest connection it holds, also while it
+   still awaits another holder's answer, and drops only a unicast for a connection it holds while its
+   own lease is not valid. Where it holds no such connection the sender's process publishes, and a
+   process that receives the publication writes only to a connection it holds. So for a signal the
+   new connection does not wait for the acknowledgement or the expiry.
 3. **Partition.** Safe expiry requires evidence that the old owner cannot still serve. Require a
    local fail-closed deadline checked even on resume from a stalled process, and authoritative
    expiry with the existing safety margin before takeover. If these cannot be established, keep
    the successor inactive. A missed heartbeat, elapsed local guess or disconnected link is
    insufficient. The reconnect delay this rule can cause is ruled: slice 1 measured on `main`,
    with the old owner reachable, paused and gone, how soon the old owner is proven stopped (see
-   "Baseline, recorded"). The browser's wait is modelled from that, and the bound is today's
-   lease, about 2 minutes ([D1132](../../docs/decisions/alm/d962-onwards.md#d1132)).
+   "Baseline, recorded"). The browser's wait is modelled from that, and the bound was ruled as
+   today's lease, about 2 minutes ([D1132](../../docs/decisions/alm/d962-onwards.md#d1132)).
+   [D1254](../../docs/decisions/alm/d962-onwards.md#d1254) amends it: a signal is not held back for that
+   time. Fencing still relies on the existing lease, and a process whose own lease is not valid
+   writes nothing to a connection it holds.
 4. **Delivery.** Stamp the intended generation and scope before routing. A stale route can only
    drop. The destination verifies active ownership, authorization and deadline again. Never
    broadcast on a cache miss or redirect a frame to a replacement session.
 5. **Recovery.** Invalidate affected views on a detected gap, loss of freshness or reconnect.
    Reconcile at startup, after interruption and periodically. Reconcile without holding the
    live call open. Discard delayed updates and never replay dropped events.
+   Built for connection ownership: every 15 s each process closes a socket whose session the
+   database names a newer WebSocket connection of, whether or not a claim was ever heard. Startup
+   needs none, since a new process holds no socket. The times are in the linked section above.
 
 A missed invalidation can be invisible until reconciliation. Prove a bounded validity mechanism
 and a revocation barrier before relying on cached permission. Disable affected access at all
@@ -284,6 +331,18 @@ Ruled on 2026-12-21 from slice 1's measurements, quoted in
 | May fencing rely on the existing topology delivery stream lease?                | "Yes, rely on it (Recommended)".            |
 | How long may fencing hold back live messages when the old server froze or died? | "Today's lease, about 2 min (Recommended)". |
 
+Ruled on 2026-12-23 from an unmerged experiment, quoted in
+[D1254](../../docs/decisions/alm/d962-onwards.md#d1254) with its figures: a signal for a player who
+reconnected on another API process, while the new process does not know whether the old one stopped,
+goes to the newest connection, "yes, deliver to the newest connection, continue". A process drops it
+only when its own lease is not valid. This amends the second answer above: the hold of about 2 min
+becomes no hold. The first answer stands.
+
+Ruled on 2026-12-22 from prototypes, quoted in
+[D1149](../../docs/decisions/alm/d962-onwards.md#d1149): the view's claim and release notices between
+API processes go by PostgreSQL NOTIFY, "NOTIFY only (Recommended)". Lost and reordered notices are
+tested before the view is called done.
+
 Still to be asked, each when its slice has the evidence:
 
 1. Slices 1 to 3: their order. Slice 1's baseline found the cross-replica publication to be the
@@ -292,14 +351,19 @@ Still to be asked, each when its slice has the evidence:
    processes; #1219 has one run of it per group, which separates nothing. Slice 1's proof scenarios
    do not wait for this question.
 2. Slice 2: the public result names, after the fit check against the existing send results.
+   Answered in part on 2026-12-23, under delegation
+   ([D1252](../../docs/decisions/alm/d962-onwards.md#d1252)): no new public result name; an
+   immediate send returns the `RallarMessageHandle` every send returns, read through states that
+   exist. Still to be asked: how an application asks for an immediate send (a new channel purpose,
+   an option on `live`, or nothing public yet).
 3. Slice 3: whether the replica lease may carry an internal address and incarnation. If that adds
    or widens a database write, it is put as the mutation doctrine requires, before any code.
 
 ## Where this meets other work
 
-- **#1195, ordered delivery in the browser.** It rewrites the browser send path
-  (`packages/shared-web/browser/messages/browser-rallar-message-dispatch.ts`) and adds the
-  at-most-once record. Slice 2 touches the same files and starts after #1195 is on `main`.
+- **#1195, ordered delivery in the browser.** It rewrote the browser send path
+  (`packages/shared-web/browser/messages/browser-rallar-message-dispatch.ts`) and added the
+  at-most-once record. It is on `main` (`e8f724671`), so slice 2, which touches the same files, may start.
   Slice 1 is server-side and does not wait for it.
 - **The sender's slow resend** (branch `claude/alm-sender-resend`). The ALM work loop runs its
   claims one at a time (`packages/shared/alm/work/al-work-loop.ts`), which is the same shape as the
@@ -313,13 +377,40 @@ Still to be asked, each when its slice has the evidence:
   fence. The send-time connection check, D1136's part (a), is two pull requests (the maintainer,
   2026-12-22: "Split 1225", then "Readers first, two steps (Recommended)", D1140). First the
   readers: the WS outbox producer proof and the captured outbound policy accept an optional
-  `admittedConnections` field that nothing writes. Then, with #1224's connection
-  number (D1137) in place and the readers released, the writer and the refusal. The refusal planned from the
-  runs in #1225 is "only when the socket's connection is older than the one the row names":
-  plain equality lost rows in three of the four cases run there. Not ruled yet: which producers
-  write the field first (room producers hold group presence's connect time, not the number), and
-  what holds a row whose connection has not opened. Until the refusal lands, a frame written
-  between a frozen process's resume and its fence is not refused.
+  `admittedConnections` field that nothing writes (#1230). Then the writer, in three steps (the
+  maintainer, 2026-12-22, D1154: "Client rows now, room next (Recommended)" and "Hold it
+  (Recommended)"):
+  1. **Client rows (step 2).** Merged as #1291. Client-state and personal CRDT rows name each WebSocket session's
+     connection from the client rows their producers already read. The live send refuses a socket
+     whose id differs from the named one and whose number is smaller; a refused row waits for a
+     connection of that session still opening here. It merged after #1230 and after
+     slice 1's takeover, which closes a session's older socket on another process: without that, a
+     second tab there would stay open and miss these rows without being told.
+     Done when the send, producer and hold tests are green and the old socket takes no client-state
+     frame created after the reconnect. Measured on 2026-12-23 on three processes, 10 reconnects,
+     before the takeover was on this branch (its code as of `0a8f64327`): 1,036 before and 0 after,
+     with none missing on the new socket. With the takeover the old socket closes within
+     milliseconds, so that count cannot be measured that way again. The `lost-notices` scenario of the
+     session ownership proof stands for it: there the old socket stays open about 14 s because its
+     process is not told, and the session renames its principal six times through that process. Only
+     the rows that process takes from the queue itself can reach the old socket, so the two other
+     processes are paused for the renames and the scenario reads from its log how many rows it sent.
+     With the refusal switched off the old socket took a frame for each of the 12 rows; with it, none.
+     Every rename reached the new socket before the old one closed. Since #1229 the same scenario then
+     has a second sender on that process send until the close (D1254). The renames come first, because
+     those batches run until the close and the renames need the socket open.
+  2. **Room presence learns the number (step 3, first release).** Group presence accepts an optional
+     connection number on its session rows, and nothing writes it. It is not presence's own
+     `generationVersion`, which is a connect time. Done when old and new rows both decode.
+  3. **Room rows (step 3, second release).** Presence writes store the number, and room rows, room
+     CRDT rows among them, name connections from presence without an extra read; the repair request
+     `al-outbound-repair-admission.ts` builds for a room message then carries them too. A row written
+     before presence knows the new connection names none or the older one, so it is not refused (15
+     of 512 in a test with a 300 ms delay). Done when the same measurement counts only those.
+
+  Room chat and live notices carry no producer proof, and view-invalidation rows (friends, parties,
+  sessions) name no connection, so no step covers them. Until step 3 lands, room rows also still reach
+  a session's old socket while it stays open.
 - **#1236, a relay that fails after its local send (D1142).** A copy the lane hands again after a
   failed currentness read or a failed publication is no longer written to the same connection
   twice: the relay remembers the connection it wrote. Its tests are
@@ -329,15 +420,19 @@ Still to be asked, each when its slice has the evidence:
   publication and deletes its cases. The memory and the later-handler case stay for as long as the
   lane can hand the relay a copy it already wrote.
 - **Decision numbers.** D1118 is #1207's, D1119 #1204's and D1120 #1195's. This plan holds D1121
-  to D1124, D1132, D1136 and D1140. D1142 is #1236's.
+  to D1124, D1132, D1136, D1140, D1149, D1154, D1251, D1252 and D1254. D1253 is reserved for the record of the
+  maintainer's "Promise no order" ruling on inbound arrival order, which the ALM 1.0 track writes
+  (unmerged when this was written).
+  D1142 is #1236's.
 
 ## First two implementation slices
 
 ### 1. Prove single ownership without a per-message read
 
-**Baseline first, no product change.** Today the relay writes to the local socket and then awaits
-the currentness read, and awaits the publication for a recipient elsewhere
-(`install-rtc-signaling-ws-topic.ts`, `relayRtcSignalingMessage`). Record, on three API processes
+**Baseline first, no product change.** When the baseline was taken the relay wrote to the local
+socket and then awaited the currentness read, which #1229 deletes, and awaited the publication for
+a recipient elsewhere, which it still does (`install-rtc-signaling-ws-topic.ts`,
+`relayRtcSignalingMessage`). Record, on three API processes
 with PostgreSQL, how long the worker is held per signal and how queue age follows from it. Then
 measure the same schedule with the worker's concurrency bounded above one, as an experiment that
 is not merged. The result does not reopen the decisions. It says how much of the queue age is the
@@ -364,7 +459,7 @@ another machine.
   per process in the first 2 s against a service rate of about 13 per second.
 - Reconnect delay, measured on `main` with today's lease: 65 to 71 ms with the old process healthy;
   its lease is seen lapsed 111.0 s after renewals are withheld, 113.5 to 121.0 s after a kill and
-  120.9 s after a freeze. Ruled in D1132.
+  120.9 s after a freeze. Ruled in D1132; a signal does not wait for it (D1254).
 
 **What the view waits for.** Two findings of the design are separate work, and the
 ownership view is built on both rather than repeating either:
@@ -383,9 +478,70 @@ Ruled on 2026-12-22, the maintainer's words: "1219 option B2". Option B2, as it 
 lands as the record it is (this plan, D1132 and the baseline), and the three-process proof
 scenarios start on a separate branch as the first commit of the implementation pull request, "so
 they exist and fail for the right reason when the view arrives". The question and all four options
-are in #1219's description. The view itself is not built before the order of connections that
-#1224 adds and the close-before-queue-work sequence that #1225 adds are on `main`; with #1224
-merged, both are.
+are in #1219's description. The view waited for the order of connections that #1224 adds and the
+close-before-queue-work sequence that #1225 adds. Both are on `main`, and the view is built on them.
+
+**Two pull requests.** The first, the takeover, holds the ownership view, the takeover between
+processes, its recovery without a notice, a lapsed lease read at each decision, and the proof
+scenarios. The second, #1229, holds what changes a delivery:
+
+- The relay's read of the session's current connection after its local send
+  (`install-rtc-signaling-ws-topic.ts`) becomes a question to the view, and the read is deleted.
+- So does the second read of that kind: a unicast the server itself publishes is written locally
+  first, and the session's row is read uncached to tell whether that socket was current
+  (`publishLocalFirstOrLiveWsNotice` in `publish-rallar-server-live-ws-notice.ts`, wired in
+  `create-api-v1-ws-live-publication.ts`).
+- The ruled rule at each place that writes such a message ([D1254](../../docs/decisions/alm/d962-onwards.md#d1254)):
+  a process writes to the session's newest connection it holds, also while another holder's answer
+  is awaited, and drops and counts a signal only for a connection it holds while its own lease is
+  not valid.
+
+Two more things were listed under #1229, and its diff holds neither:
+
+- The 75-agent comparison with the baseline. Owed. It needs PostgreSQL 17, three API processes,
+  75 agents in Chromium, and the protocol and the run and summary scripts that #1219's description
+  holds and the repository does not. The slice is not done until its result is recorded here.
+- An owner for "no unauthorized receipt" after a membership or a grant is revoked. This is an open
+  question with the maintainer, asked in the live delivery session. Slice 1 is not declared done by
+  merging #1229 while that row is open.
+
+Which of the two meets each condition of "Done when" below:
+
+| Condition                                                    | Met by                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Baseline recorded                                            | #1219.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| No overlapping active owners                                 | The takeover, for the view: it answers "here" on at most one process. #1229, for delivery: the four places that write a live unicast ask the view. A process that has not heard of a reconnect still writes its old socket, for 15 s at most: a sender on that process reaches the old socket alone, and a sender on a third process reaches both sockets, as on `main` before the rule (the limit D1254 states; `lost-notices` holds the bound, `rtc-signaling-cluster-delivery.test.ts` the third process). |
+| No send to an obsolete socket after fencing                  | #1225, on `main`. The evidence here is pause-past-expiry alone, which waits out the lease, is run by hand and is in no lane.                                                                                                                                                                                                                                                                                                                                                                                  |
+| No unauthorized receipt                                      | After a logout: #1234, on `main` (D1141). The takeover adds nothing to it. Both revocation scenarios pass, but "relay after logout" is not exercised: the server has closed every socket first. After a membership or a grant is revoked: no owner; an open question with the maintainer.                                                                                                                                                                                                                     |
+| No database lookup during resolution                         | #1229. The view answers from memory and both reads are deleted. `rtc-signaling-cluster-delivery.test.ts` ("follows a session that reconnects…") fails with any decision but the view's; the full-stack signaling spec expects no query from a local send, and the black-box pool harness lost its mode for the deleted read (both run by hand on a hosted fleet, not run here).                                                                                                                               |
+| Eventual recovery after reconciliation                       | The takeover (the four recovery scenarios).                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Drops counted while uncertain                                | #1229. A unicast is dropped only where the process holds the session's connection and its own lease is not valid (D1254), counted as `wsUnicastRefusedLeaseLapsedCount` in the admin realtime read. No cluster run reaches it (the fence closes the sockets first); unit tests hold it at the view and at each place.                                                                                                                                                                                         |
+| Reconnect delay measured in the three cases, its bound ruled | #1219 and D1132. D1254 amends the bound: a signal is not held back for it.                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| #1224 and #1225 on `main`                                    | Both are.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Medium-scale PostgreSQL gate and topology replay, unweakened | Each of the two, on its own final revision.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+
+Slice 1 is not done by merging both. It is done when both are merged, the 75-agent comparison is
+recorded and the open row of "No unauthorized receipt" is answered.
+
+**What dropping while uncertain would cost.** Measured on 2026-12-23 at `86e8a0785`, on three API
+processes on one busy 4-core machine, the session's old connection on B and its new one on C:
+
+| B at the reconnect | The new connection opens             | 5 of 5 relayed signals on it, from its opening | C certain that B stopped                     |
+| ------------------ | ------------------------------------ | ---------------------------------------------- | -------------------------------------------- |
+| Healthy            | median 260 ms, at most 471 ms (n 20) | 75 to 131 ms (n 10)                            | median 7.5 ms after the claim, at most 23 ms |
+| Frozen             | at most 1.36 s (three runs of 20)    | 26 to 110 ms (n 10)                            | 113.6 to 119.1 s after the freeze            |
+| Killed             | at most 1.36 s (three runs of 20)    | 50 to 81 ms (n 10)                             | 113.6 to 118.4 s after the kill              |
+
+The signals were counted in a separate, quieter run; none reached the old connection. So a
+reconnected browser waits for no proof that its old server stopped, neither on `main` nor with the
+takeover. The step that drops while uncertain would make it wait: about 8 ms after a healthy server,
+nearly two minutes of dropped signals after one that froze or died. D1132's question did not say so.
+The maintainer weighed it on 2026-12-23 ([D1254](../../docs/decisions/alm/d962-onwards.md#d1254)): that
+step is not built. A process delivers to the newest connection it holds and drops only when its own
+lease is not valid. D1254 holds the figures of the three rules that were compared, and the one cost:
+a sender on a process that has not heard of the reconnect reaches only the old connection until
+that process notices, measured 3 to 8 s and bounded at about 15 s by the comparison with the
+database.
 
 Start with the [stale-socket regression](../../packages/tests/shared-server/rallar-system/communication/rtc-signaling-cluster-delivery.test.ts),
 the [authorized socket registry](../../apps/api-v1/src/runtime/rtc-topology/authorised-ws-connection-registry.ts)
@@ -400,7 +556,7 @@ processes sharing isolated PostgreSQL. Force simultaneous reconnects, stale sock
 close, lost or reordered notices, partition, process pause past expiry, restart and revocation.
 Prove no overlapping active owners, no send to an obsolete socket after fencing, no unauthorized
 receipt, no database lookup during resolution and eventual recovery after reconciliation.
-Count drops while uncertain. Stop if safe expiry or authority freshness cannot be established.
+Count drops; a signal is dropped only where the process's own lease is not valid (D1254). Stop if safe expiry or authority freshness cannot be established.
 
 Done when the baseline is recorded, the properties above hold in tests that fail without the
 view, the reconnect delay is measured in the three cases and its bound is ruled, #1224 and
@@ -408,8 +564,8 @@ view, the reconnect delay is measured in the three cases and its bound is ruled,
 
 ### 2. Prove immediate WebSocket unicast with ICE on one replica
 
-Starts after #1195 is on `main`. First the fit check of result names and handle, and the
-question it leads to.
+#1195 is on `main`, so this slice may start. The fit check of result names and handle is done
+(D1252); the question it leads to is in "Still to be asked".
 
 Trace one candidate from the [browser signaling adapter](../../packages/shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts)
 through [WS ingress](../../packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts)
@@ -433,6 +589,158 @@ does not replace the production signaling path on a cluster. The replacement hap
 Done when the paired 75-agent local run on one replica shows zero expired unclaimed immediate
 messages and zero database operations on the path, and the public API snapshot, the browser
 bundle check and the new lane cell are in the same change.
+
+#### What slice 1 left, and the steps of slice 2
+
+Read and run on #1229's code on 2026-12-24. #1229 removed the per-signal database read: for a
+recipient connected here the relay decides in memory and writes the socket without awaiting
+(`packages/shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts`). It did
+not remove the queue or the worker. A client's application unicast still publishes its notice
+before it writes the addressee's connection here (`publishUnicastLiveWsNotice` in
+`packages/shared-server/rallar-system/websocket/router/publish-rallar-server-live-ws-notice.ts`).
+Such an event costs the queue box 23 SQL statements on the shared store and one notice. That count
+leaves out what API-v1 adds: its three room authorization probes and the notice's `NOTIFY`.
+
+What still queues or awaits, with what the baselines record. Each baseline names, in its file, the
+step that deletes it:
+
+| Hop               | What queues or awaits                                                              | Recorded today                                                                                                   | Deleted by |
+| ----------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------- |
+| Browser sender    | `QRtcPeerConnection`'s one outbound chain                                          | A candidate waits out an offer's 250 ms admission retry pause                                                    | Step 2     |
+| Browser sender    | The signaling adapter's `send`, through the outbox admission                       | 3 outbox rows; the socket is written after the send has returned, before any timer                               | Step 2     |
+| Server ingress    | Socket admission, the inbound store, the receipt of the admission                  | Part of the next row                                                                                             | Step 1     |
+| Server worker     | One serial work loop, then the relay or the router                                 | A candidate is written after its ingress has returned, before any timer, and waits behind an unanswered notice   | Step 1     |
+| Server worker     | The same loop, for an offer behind a notice to another process                     | Written once the notice is published within the offer's 30 s, never after; offers keep this path through slice 2 | Slice 3    |
+| Server, app event | The shared store, three room authorizations, the topic's handlers, then the notice | 23 SQL statements and one notice; waits behind a handler, dropped by the work queue at the end of its 30 s       | Steps 4, 5 |
+| Recipient browser | Inbound admission and work loop, then the peer's signaling chain                   | Handed on after the socket's message turn, before any timer; a later message waits behind a running handler      | Steps 3, 4 |
+
+No baseline records a number of microtask turns. The count differs from one message to the next on
+the same path (on the server it alternates between about 22 and about 50 after the ingress has
+returned; at the recipient between 110 and 144 from the socket's message), and it changes with
+where the count starts. The baselines assert the two things that hold: the call returns before the
+write, and the write happens before any timer runs. After slice 2 the claim is a different one and
+is asserted as such: the frame is in the socket when the call returns, with no `await` between.
+
+The statement baseline tells its statements apart by the start of their SQL
+(`toStatementKind` in
+`packages/tests/shared-server/rallar-system/middleware/rtc-signaling-relay-lane.test.ts`), so
+unrelated work on the store's statements can break it. Step 5 deletes it once the comparison is
+recorded.
+
+A message still being handled within 15 s of its end is handed over a second time (the stated
+at-least-once limit, `docs/rallar-alm-limits.md`, "Delivery and repeats"). The browser baselines
+and the relay's notice baseline show it. The server's application event baseline does not: its
+handler runs once.
+
+Facts the build must respect:
+
+- With the socket closed, a send does not read `failed` today. A candidate's send is accepted,
+  nothing is written, its rows wait and are gone when its 30 s end
+  (`packages/tests/shared/webrtc/ws-rtc-signaling-transport.test.ts`). `no-route` is answered in
+  three places, none of which a closed socket reaches: a fresh dispatch that is not durable, does
+  not complete its receipt at admission and whose plan holds no prepared message; a repair with no
+  prepared recipient attempt; and a plan that carries `no-route` as its own drop reason
+  (`packages/shared/alm/outbound/compute-al-outbound-dispatch.ts`). An immediate send has no
+  fallback, so it must read the socket in the calling turn, as `sendLive` does
+  (`packages/shared/services/ws-queue-box-client-service.ts`), and end `failed` with `no-route`
+  there.
+- A room message is authorized by a read three times: at socket admission, again at dispatch and in
+  the router (`authorizeRallarServerWsIngress` in
+  `packages/shared-server/rallar-system/websocket/router/decode-rallar-server-ws-ingress.ts`). In
+  API-v1 each is a version probe of the current room snapshot, one statement at least
+  (`packages/shared-server/rallar-system/group-state/snapshot/group-state-current-snapshot-cache.ts`).
+  A message that names no room returns without it. The room list a process holds in memory answers
+  without a read and is what room fan-out resolves its receivers from, but it can lack a session
+  that joined and can name one that left until a lease ends (D1235, D1243). Whether an immediate
+  room event may be authorized from it is a question for the maintainer, not yet asked.
+- A candidate that overtakes its offer is kept when its peer is admitted: it creates the
+  connection, waits in it and is applied to the offer. From a peer the creation policy holds, the
+  hand-over answers `retry` for any signal and leaves it to its queue. An immediate hand-over has
+  no queue, so the recipient step must keep such a candidate itself or it is lost
+  (`packages/tests/shared/services/web-rtc-connection-service-held-signals.test.ts`).
+- Messages that wait behind a running claim are not handed on in arrival order. Observed on
+  2026-12-24 in the browser, on its memory store: eight events received 10 ms apart behind a held
+  handler were handed on close to the order of their message ids, which are random. Not observed
+  on PostgreSQL. No baseline asserts arrival order among queued messages.
+
+Steps, each its own pull request, a test red first:
+
+1. Server: an eligible ICE candidate whose recipient is connected here is written in the ingress
+   turn, with no stored admission and no work row. The checks socket admission makes today stay,
+   before the write: the origin (an open, authenticated connection whose peer is the sender), the
+   scope, the protocol authorization, the application's own authorization and the installed
+   authorizer (`readSocketAdmission` and `readScopedSocketOrigin` in
+   `packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts`). Two of
+   them are awaited today; the step's first red test shows which of them settle without a read for
+   a candidate, and the plan's rule ("without an asynchronous authority read") decides the rest.
+   The per-session rate and byte budget of "Boundaries and pressure" applies at this ingress. The
+   frame and send admissions that exist (`packages/shared/services/ws-queue-box-server/capacity/`)
+   are read first; whether they are that budget is not established. `not-here` is dropped and
+   counted.
+2. Browser sender: an ICE candidate goes straight to the socket, past the outbox and the outbound
+   chain. A closed socket reads `failed`, `no-route`, in the calling turn. Offers and answers keep
+   today's path.
+3. Recipient browser: an immediate frame is validated and handed to its callback in the socket's
+   turn. Duplicates are suppressed by the at-most-once record that exists. A candidate whose peer
+   is held is kept until the peer is admitted or the candidate ends.
+4. The application event, once its questions below are answered: on an immediate topic the
+   router writes first and runs the handler without awaiting it (D1251).
+5. The composed proof and the measurement. This step owns what "Done when" and Scope ask for in
+   the same change: the new lane cell, the public API snapshot, the browser bundle check, the
+   carrier matrix row, and the entries of the limits page and the developer guide. Steps 2 to 4 run
+   the snapshot and the bundle check whenever they touch `packages/shared-web`. The fault list
+   above (unknown ownership, expiry, invalid scope, duplicate IDs, unauthorized topics, oversize
+   envelopes, slow consumers, full buffers, thrown or rejected callbacks, a rejected send with zero
+   later attempts) is owned by the step whose hop meets the fault: ownership, scope, topics, size
+   and expiry at ingress by step 1; the sender's refusals and the rejected send by step 2;
+   duplicates, expiry at receipt, slow consumers and callbacks by step 3; the handler's throws and
+   rejections by step 4. Step 5 checks that none is left unowned.
+
+To be decided before code. Each is named here, not decided:
+
+- **Where step 1 runs before slice 3.** This slice says a recipient on another replica "is dropped
+  and counted until slice 3", that "nothing falls back to the old path for it", and that slice 2
+  "does not replace the production signaling path on a cluster". Cutover says "No migration,
+  compatibility shim, temporary switch or parallel live implementation". Read together they leave
+  no way stated for step 1's code to be on `main` and not run on a cluster. Three readings, for the
+  maintainer: (a) the immediate path is composed only where the relay has no publication. API-v1
+  has none only when it does not run on PostgreSQL
+  (`apps/api-v1/src/composition/create-api-v1-ws-live-publication.ts`); one process on PostgreSQL
+  has one. So (a) means the in-memory API only, and this slice's "Done when" (one replica on
+  PostgreSQL, 75 agents) could not exercise it. (b) Step 1's code and proofs merge, the measurement
+  composes the path on one replica, and API-v1's production composition takes it in slice 3. The
+  reviewer of the baselines reads the plan's words as pointing here. Its cost is merged code that
+  API-v1 does not compose, which sits against "Delete dead code". This is the reviewer's reading,
+  not a decision. (c) The path applies wherever the recipient is connected here and `not-here`
+  keeps today's path until slice 3, which the sentence "nothing falls back to the old path" rules
+  out as written.
+- **How a frame is known to be immediate.** By its topic and signal type, read from the envelope
+  that exists, or by a new envelope field. A new field is a message-format change and a question
+  for the maintainer.
+- **Where "dropped and counted" is read.** Slice 1 added its counter to the admin realtime read. A
+  new counter there changes a public read surface and is named in the step that adds it.
+- **D1251's premise, before step 4.** The question the maintainer answered said of the five
+  server-side handlers "None checks or changes the message". Three of them check it. D1251 records
+  the correction and this session's reading that the ruling needs no change. Step 4 builds on that
+  ruling, so the maintainer confirms it against the corrected sentence first.
+- **How an application asks for an immediate send** (see "Still to be asked"), before step 4.
+- **Whether an immediate room event may be authorized from the room list a process holds in
+  memory**, before step 4.
+- **`dropped` for uncertain authority.** D1252's table maps `dropped` with no route and with no
+  capacity to the handle's states. It does not map `dropped` for uncertain authority. Since D1254 a
+  unicast is dropped for that reason only on the server, where the process's own lease is not
+  valid, so no sender's handle reads it in slice 2; the table is completed before one can.
+
+No step of slice 2 as listed adds, moves or widens a database write: steps 1 to 4 each remove
+writes from a path (the stored admission, the work row, the outbox rows) and add none. A step that
+finds it needs one stops and puts the question as the mutation doctrine requires.
+
+What slice 2 can be measured by here, without PostgreSQL 17 or the 75-agent rig: whether the frame
+is in the socket when the call returns, the statements of the application event (23 today), the
+outbox rows (3 today), the wait behind a blocked worker and behind the offer's pause, and repeated
+hand-overs. The queue age of the paired 75-agent runs is measured on three processes, where the
+publication is most of the worker's time, so slice 2 alone is not read against it. Queue age and
+time to connected on one replica need the rig.
 
 For every slice use strict red/green tests for fixes, observed baselines for new behavior,
 independent review and focused package tests and type checks before broad gates. Run the
@@ -502,5 +810,5 @@ proven. Delete dead code, configuration, tests and documentation. Keep independe
 contracts and both operator-selectable replica transports. No migration, compatibility shim,
 temporary switch or parallel live implementation. Verify peer compatibility before activation.
 Use coordinated deployment and restore the previous revision as a unit if necessary. The
-reconnect delay under a frozen or dead owner is ruled (D1132); cutover does not reopen it. Delete this plan in the PR completing its
+reconnect delay under a frozen or dead owner is ruled (D1132, amended by D1254); cutover does not reopen it. Delete this plan in the PR completing its
 outcomes, retaining the decisions in the permanent record.

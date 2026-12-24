@@ -1,12 +1,10 @@
 import { StandbyActions } from './live-standby/standby-actions.tsx';
 import { SessionAttendancePanel } from './live-standby/session-attendance-panel.tsx';
 import { StandbyInvitation } from './live-standby/standby-invitation.tsx';
-import { lazy, Suspense } from 'react';
+import { ScheduledSeatAlertControls } from './scheduled-seat-alert-controls.tsx';
 import type { EventPushSubscription } from '@shared/api/room-events/room-event-alerts.ts';
 import { openedSeatOffer } from '@shared-web/browser/rooms/sessions/seat-alert-notification.ts';
 import type { GroupSessionPreview } from '@shared/api/group-sessions/group-session-schedule.ts';
-
-const SeatAlerts = lazy(async () => ({ default: (await import('./scheduled-seat-alert-controls.tsx')).ScheduledSeatAlertControls }));
 
 export interface ScheduledBookingActionsProps {
     readonly session: GroupSessionPreview;
@@ -35,9 +33,8 @@ export function ScheduledBookingActions({ session, busy, guest, decide, setAlert
             <button type="button" disabled={busy || !session.canReserve} onClick={() => decide('reserve')}>{guest ? 'Reserve as a guest' : 'Reserve a seat'}</button>
             {canWait && <button type="button" disabled={busy} onClick={() => decide('wait')}>Join waitlist</button>}
         </>}
-        {(participation === 'waiting' || participation === 'offered' || participation === 'standby-waiting' || participation === 'standby-offered') && <Suspense fallback={null}>
-            <SeatAlerts key={session.schedule.revision} disabled={busy} decide={setAlerts} />
-        </Suspense>}
+        {(participation === 'waiting' || participation === 'offered' || participation === 'standby-waiting' || participation === 'standby-offered') &&
+            <ScheduledSeatAlertControls key={session.schedule.revision} disabled={busy} decide={setAlerts} />}
         {participation === 'waiting' && !live && <p>You are on the waitlist.</p>}
         {participation === 'offered' && session.offer && <>
             <p>Your seat is held until {new Date(session.offer.expiresAtEpochMs).toLocaleString()}.</p>

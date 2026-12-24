@@ -59,8 +59,9 @@ export async function acceptArenaMatchInput(
         input.setArenaSnapshot(next);
     }
 
-    if (isReplacingAcceptedPose(acceptedPoses.get(pose.sessionId), pose, nowEpochMs)) {
-        acceptedPoses.set(pose.sessionId, { pose, acceptedAtEpochMs: nowEpochMs });
+    const nowMonotonicMs = input.nowMonotonicMs();
+    if (isReplacingAcceptedPose(acceptedPoses.get(pose.sessionId), pose, nowMonotonicMs)) {
+        acceptedPoses.set(pose.sessionId, { pose, acceptedAtMonotonicMs: nowMonotonicMs });
     }
-    await input.arenaMatchRef.current?.publishLive(toArenaDirectorPoseFrame(acceptedPoses, nowEpochMs));
+    await input.arenaMatchRef.current?.publishLive(toArenaDirectorPoseFrame(acceptedPoses, nowMonotonicMs));
 }

@@ -32,9 +32,15 @@ are grouped by the owner that makes each runtime decision:
    subscriptions.
 3. `director/rallar-game-host-election-runtime.ts` records explicit capability
    reports and admitted remote reports. `election()` derives the current host
-   from that owned state.
+   from that owned state. Reports are dated and judged by the match's required
+   `nowEpochMs`, the time its pages share, so pages with wrong device clocks
+   elect the same host.
 4. `appointIfElected()` passes that election to the completed appointment
-   runtime, then refreshes status from the appointment result.
+   runtime, then refreshes status from the appointment result. `refused` says
+   that the server judged the room's members and the presence leases that had not
+   ended, and said no. Ask again once the room changed, and also slowly while it
+   did not: a lease can end with no new revision of the room. `failed` may be
+   tried again soon.
 5. `stop` marks the status stopped, releases the subscription scope, and stops
    the relay once through the lifecycle owner.
 
@@ -92,6 +98,16 @@ latest values, such as a frame of every player's pose, beside the events that mu
 - A receiving page hands a value to `onLive` only when it targets the match's room, its carrier's
   sender is the envelope's, and it passes the fresh-director, epoch and sequence checks events and
   snapshots pass. The newest value wins: one no newer than a value already handed over is dropped.
+
+## Match time
+
+`createRallarGameMatchClock` (`match/rallar-game-match-clock.ts`) gives every page the same time to play
+and draw by, the server's. It runs on without a server reading and never backwards after its first one
+(D1233). Pass its reading to `createRallarGameMatch` as `nowEpochMs`. Presence, leases and deadlines are
+not judged by it, but as the next section says.
+
+This clock can stand still, for as long as a new reading puts the server behind it. So the length of a
+frame, a send limit, and any other duration on one page use elapsed time (`performance.now()`).
 
 ## Spectator authorization
 

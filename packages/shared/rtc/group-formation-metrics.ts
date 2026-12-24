@@ -72,6 +72,12 @@ export interface RallarGroupFormationMetrics {
      * to nobody else.
      */
     readonly wsRoomPublicationNoRecipientCount: number;
+    /**
+     * Unicasts for a session whose connection this process held and did not write to it, because the process's own
+     * lease was not valid when one was to be written (D1254). Where this process was to publish the unicast too, it
+     * published none. Zero in normal use: a process past its lease closes its sockets before it reads another frame.
+     */
+    readonly wsUnicastRefusedLeaseLapsedCount: number;
     /** Outbound work the server's own owner rejected as non-retryable, across every batch. */
     readonly wsOutboundRejectedWorkCount: number;
     readonly rttAcceptedWriteCount: number;

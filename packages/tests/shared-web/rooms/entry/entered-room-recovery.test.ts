@@ -53,6 +53,7 @@ function fixture(groupPresence?: RallarGroupPresencePolicy) {
         depart: (left) => {
             entered = entered.filter((candidate) => candidate !== left);
         },
+        refuse: () => {},
         departEveryRoom: () => {
             entered = [];
         },
@@ -790,4 +791,153 @@ it('spaces out the attempts for a room that keeps failing while the page keeps o
     test.observe(snapshot);
     await test.owner.changeRoom([], async () => {});
     expect(calls.filter((call) => call.startsWith('PUT'))).toHaveLength(2);
+});
+
+async function flushReads(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+}
+
+async function settleReads(test: ReturnType<typeof fixture>): Promise<void> {
+    await flushReads();
+    await test.owner.changeRoom([], async () => {});
+}
+
+async function passSeconds(test: ReturnType<typeof fixture>, seconds: number): Promise<void> {
+    for (let second = 0; second < seconds; second++) {
+        await test.timers.advance(1_000);
+        await settleReads(test);
+    }
+}
+
+it.each([
+    { name: 'an answer it cannot read', answer: () => new Response('{}'), reads: 4 },
+    { name: 'a request the server calls invalid', answer: () => new Response('invalid', { status: 400 }), reads: 4 },
+    { name: 'a rejected session', answer: () => new Response('signed out', { status: 401 }), reads: 1 }
+])('checks a room $reads times in all after $name, keeps the room and tells nothing', async ({ answer, reads }) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const test = fixture();
+    const calls = serveRooms(answer);
+    test.owner.onSocket('open');
+    test.owner.observeAccessNotice(room);
+    await settleReads(test);
+    await passSeconds(test, 60);
+    expect(calls).toEqual(Array.from({ length: reads }, () => 'GET selected'));
+    expect(test.entered).toEqual([room]);
+    expect(test.restores).toEqual([]);
+});
+
+it('checks a room as often after an answer it cannot read when the server failed first', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const test = fixture({ leaseMs: 8_000, renewalIntervalMs: 1_000, requestTimeoutMs: 2_000, retryMs: 500 });
+    const failures = [503, 503, 503];
+    const calls = serveRooms(() => {
+        const status = failures.pop();
+        return status === undefined ? new Response('{}') : new Response('unavailable', { status });
+    });
+    test.owner.onSocket('open');
+    test.owner.observeAccessNotice(room);
+    await settleReads(test);
+    await passSeconds(test, 120);
+    expect(calls).toHaveLength(3 + 4);
+});
+
+it.each([
+    { failed: 'access check', start: (test: ReturnType<typeof fixture>) => test.owner.observeAccessNotice(room) },
+    { failed: 'presence restore', start: (test: ReturnType<typeof fixture>) => test.owner.onSocket('close') }
+])('says that the $failed failed', async ({ failed, start }) => {
+    const warnings: string[] = [];
+    vi.spyOn(console, 'warn').mockImplementation((message) => void warnings.push(message));
+    const test = fixture({ leaseMs: 8_000, renewalIntervalMs: 1_000, requestTimeoutMs: 2_000, retryMs: 500 });
+    serveRooms(() => new Response('unavailable', { status: 503 }));
+    test.owner.onSocket('open');
+    start(test);
+    test.owner.onSocket('open');
+    await flushReads();
+    expect(warnings).toEqual([`Room ${failed} failed`]);
+});
+
+it('does not ask a failing server sooner for a burst of notices', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const test = fixture({ leaseMs: 8_000, renewalIntervalMs: 1_000, requestTimeoutMs: 2_000, retryMs: 500 });
+    const calls = serveRooms(() => new Response('unavailable', { status: 503 }));
+    test.owner.onSocket('open');
+    for (const reads of [1, 2, 2, 3, 3, 3, 3, 4]) {
+        test.owner.observeAccessNotice(room);
+        await settleReads(test);
+        test.owner.observeAccessNotice(room);
+        await settleReads(test);
+        expect(calls).toHaveLength(reads);
+        await test.timers.advance(1_000);
+    }
+});
+
+it('returns to a room it observes itself absent from while a check there runs', async () => {
+    const test = fixture();
+    const read = Promise.withResolvers<Response>();
+    const answers = [read.promise];
+    const calls = serveRooms(() => answers.pop());
+    test.owner.onSocket('open');
+    test.owner.observeAccessNotice(room);
+    await vi.waitFor(() => expect(calls).toEqual(['GET selected']));
+    test.observe(snapshot);
+    read.resolve(pointRead(snapshot));
+    await settleReads(test);
+    await settleReads(test);
+    expect(calls).toEqual(['GET selected', 'GET selected', 'PUT selected']);
+    expect(test.restores.map((event) => event.status)).toEqual(['restored']);
+});
+
+it('returns to such a room, too, while a check there waits for its retry', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const test = fixture({ leaseMs: 8_000, renewalIntervalMs: 1_000, requestTimeoutMs: 2_000, retryMs: 500 });
+    const answers = [new Response('unavailable', { status: 503 })];
+    const calls = serveRooms(() => answers.pop());
+    test.owner.onSocket('open');
+    test.owner.observeAccessNotice(room);
+    await settleReads(test);
+    test.observe(snapshot);
+    await passSeconds(test, 1);
+    expect(calls).toEqual(['GET selected', 'GET selected', 'PUT selected']);
+    expect(test.restores.map((event) => event.status)).toEqual(['restored']);
+});
+
+it('still returns to a room whose failed return met a notice on the way', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const test = fixture({ leaseMs: 8_000, renewalIntervalMs: 1_000, requestTimeoutMs: 2_000, retryMs: 500 });
+    const read = Promise.withResolvers<Response>();
+    const answers = [read.promise];
+    const calls = serveRooms(() => answers.pop());
+    test.owner.onSocket('close');
+    test.owner.onSocket('open');
+    await vi.waitFor(() => expect(calls).toEqual(['GET selected']));
+    test.owner.observeAccessNotice(room);
+    read.resolve(new Response('unavailable', { status: 503 }));
+    await settleReads(test);
+    await passSeconds(test, 1);
+    expect(test.restores.map((event) => event.status)).toEqual(['retrying', 'restored']);
+});
+
+it.each([
+    { name: 'leaves the room', change: (test: ReturnType<typeof fixture>) => test.select(undefined), entered: [], late: [], reads: 1 },
+    { name: 'enters the room again', change: (test: ReturnType<typeof fixture>) => test.select({ ...room }), entered: [room], late: [], reads: 1 },
+    { name: 'leaves the room as it is', change: () => {}, entered: [], late: ['ended'], reads: 2 }
+])('waits to tell of a refused check until a change ends that $name', async ({ change, entered, late, reads }) => {
+    const test = fixture();
+    const read = Promise.withResolvers<Response>();
+    const answers = [new Response('gone', { status: 403 }), read.promise];
+    const calls = serveRooms(() => answers.pop());
+    test.owner.onSocket('open');
+    test.owner.observeAccessNotice(room);
+    await vi.waitFor(() => expect(calls).toEqual(['GET selected']));
+    await test.owner.changeRoom([], async () => {
+        read.resolve(new Response('gone', { status: 403 }));
+        await flushReads();
+        expect(test.restores).toEqual([]);
+        expect(test.entered).toEqual([room]);
+        change(test);
+    });
+    await flushReads();
+    expect(test.restores.map((event) => event.status)).toEqual(late);
+    expect(test.entered).toEqual(entered);
+    expect(calls).toHaveLength(reads);
 });

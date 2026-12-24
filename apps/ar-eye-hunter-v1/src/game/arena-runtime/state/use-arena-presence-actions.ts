@@ -14,7 +14,7 @@ import type { ArenaConnection } from '../arena-connection-contracts.ts';
 import { isCurrentArenaSpectator } from '../arena-participation.ts';
 
 interface ArenaPresenceActionsInput {
-    readonly nowMs: () => number;
+    readonly nowMonotonicMs: () => number;
     readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
     readonly isNetworkEnabled: () => boolean;
     readonly localAvatarProfileRef: RefObject<AvatarProfile | undefined>;
@@ -36,7 +36,7 @@ export function useArenaPresenceActions(
             pose: Omit<PlayerPose, 'sessionId' | 'username' | 'color'>,
             recentTotals?: readonly ArenaRecentTotals[]
         ) => sendArenaPose(input, pose, recentTotals),
-        [input.isNetworkEnabled, input.runBestEffortNetworkTask, input.nowMs]
+        [input.isNetworkEnabled, input.runBestEffortNetworkTask, input.nowMonotonicMs]
     );
     return { sendPose };
 }
@@ -53,11 +53,11 @@ function sendArenaPose(
     }
     const generation = input.networkGenerationRef.current;
 
-    const now = input.nowMs();
-    if (!shouldSendRallarMotionSample(now, input.poseSendBudget.current, 50)) {
+    const nowMonotonicMs = input.nowMonotonicMs();
+    if (!shouldSendRallarMotionSample(nowMonotonicMs, input.poseSendBudget.current, 50)) {
         return;
     }
-    input.poseSendBudget.current = now + 50;
+    input.poseSendBudget.current = nowMonotonicMs + 50;
 
     const fullPose: PlayerPose = {
         ...pose,

@@ -1,4 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+    beforeEach,
+    describe,
+    expect,
+    it,
+    onTestFinished,
+    vi
+} from 'vitest';
 
 import { BrowserFacadeRuntimeState } from '@shared-web/browser/composition/browser-facade-runtime-state.ts';
 import { BrowserTransportRuntime } from '@shared-web/browser/connection/browser-transport-runtime.ts';
@@ -113,27 +120,77 @@ describe('room state store current-room projection', () => {
         expect(store.selectedRoom()).toBeUndefined();
     });
 
-    it('still shows the selected room once its connection ended, while the cached room lists the page', () => {
-        const runtime = new BrowserFacadeRuntimeState(
-            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD, readSession })
-        );
-        const earlier = createRoomSnapshot({ groupId: 'earlier', displayName: 'Earlier' });
-        const selected = createRoomSnapshot({ groupId: 'selected', displayName: 'Selected' });
-        stateMocks.groups.push(earlier, selected);
-        stateMocks.repositoriesConfigured = true;
-        const store = new RoomStateStore({
-            runtime,
-            readSession: () => stateMocks.session,
-            stateCache: createRallarStateCacheReadPort()
-        });
-        store.setCurrentRoom(selected);
+    it('keeps showing the selected room while the page returns to it, and never an earlier one in its place', () => {
+        const { store, runtime, selected } = selectReturningRoom();
 
         runtime.clearCurrentRoom();
-
         expect(store.state().currentRoom).toBe(selected);
-        stateMocks.groups[1] = createRoomSnapshot({ groupId: 'selected', displayName: 'Selected', sessionIds: [] });
-        // On its way back to the selected room, the page does not show the earlier one in its place.
-        expect(store.state().currentRoom).toBeUndefined();
+        expect(store.isInRoom(selected.group)).toBe(true);
+
+        const absent = { ...selected, activeSessions: [], onlineMemberCount: 0 };
+        stateMocks.groups[1] = absent;
+        expect(store.state().currentRoom).toBe(absent);
+        expect(store.isInRoom(selected.group)).toBe(true);
+    });
+
+    it.each<Readonly<{ ending: string; end: (returning: ReturningRoom) => void; }>>([
+        {
+            ending: 'the server no longer lists the player as a member',
+            end: () => {
+                stateMocks.groups[1] = createRoomSnapshot({ groupId: 'selected', displayName: 'Selected', sessionIds: [] });
+            }
+        },
+        {
+            ending: 'the room is archived',
+            end: ({ selected }) => {
+                const { status: _active, archived: _archived, deleted: _deleted, ...group } = selected.group;
+                const archived = { ...group, status: 'archived' as const, archived: group.created, deleted: null };
+                stateMocks.groups[1] = { ...selected, activeSessions: [], group: archived };
+            }
+        },
+        { ending: 'the server refuses the return', end: ({ store, selected }) => void store.departRoom(selected.group) },
+        { ending: 'the player leaves', end: ({ store, selected }) => store.clearCurrentRoomIfMatches(selected.group, true) },
+        { ending: 'the player signs out', end: ({ signOut }) => signOut() }
+    ])('shows no room at once when $ending during the return', ({ end }) => {
+        const returning = selectReturningRoom();
+        returning.runtime.clearCurrentRoom();
+        stateMocks.groups[1] = { ...returning.selected, activeSessions: [], onlineMemberCount: 0 };
+        // Out of the returning room, a page that is still in the earlier one shows that one.
+        stateMocks.groups[0] = createRoomSnapshot({ groupId: 'earlier', displayName: 'Earlier', sessionIds: [] });
+
+        end(returning);
+
+        expect(returning.store.state().currentRoomRef).toBeUndefined();
+        expect(returning.store.isInRoom(returning.selected.group)).toBe(false);
+    });
+
+    it('names no room without a snapshot, and is still in it until the page leaves', () => {
+        const { store, runtime, selected } = selectReturningRoom();
+        const left: boolean[] = [];
+        onTestFinished(store.onRoomLeft(() => {
+            left.push(store.isInRoom(selected.group));
+        }));
+        runtime.clearCurrentRoom();
+        stateMocks.groups.length = 0;
+
+        expect(store.state().currentRoomRef).toBeUndefined();
+        expect(store.isInRoom(selected.group)).toBe(true);
+        store.departRoom(selected.group);
+        expect(left).toEqual([false]);
+    });
+
+    it('is not in a room without a snapshot once the server refused the return', () => {
+        const { store, selected } = selectReturningRoom();
+        stateMocks.groups.length = 0;
+        store.refuseReturn(selected.group);
+        expect(store.isInRoom(selected.group)).toBe(false);
+    });
+
+    it('is not in an archived room that still lists its presence', () => {
+        const { store, selected } = selectReturningRoom();
+        const { status: _active, archived: _archived, deleted: _deleted, ...group } = selected.group;
+        stateMocks.groups[1] = { ...selected, group: { ...group, status: 'archived', archived: group.created, deleted: null } };
+        expect(store.isInRoom(selected.group)).toBe(false);
     });
 
     it('projects active members and orders display names before username fallbacks', async () => {
@@ -295,6 +352,50 @@ describe('room state store current-room projection', () => {
         expect(store.resolveCurrentRoomRef()).toEqual(sessionRoom.group);
     });
 });
+
+interface ReturningRoom {
+    readonly runtime: BrowserFacadeRuntimeState;
+    readonly store: RoomStateStore;
+    readonly selected: GroupSnapshot;
+    readonly signOut: () => void;
+}
+
+/** The page is in two rooms and selected the second; the cached rooms are `earlier`, then `selected`. */
+function selectReturningRoom(): ReturningRoom {
+    const runtime = new BrowserFacadeRuntimeState(
+        new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD, readSession })
+    );
+    const earlier = createRoomSnapshot({ groupId: 'earlier', displayName: 'Earlier' });
+    const listed = createRoomSnapshot({ groupId: 'selected', displayName: 'Selected' });
+    const selected: GroupSnapshot = {
+        ...listed,
+        members: [createActiveGroupMemberFixture({
+            applicationId: 'app-1',
+            workspaceId: 'workspace-1',
+            groupId: 'selected',
+            principalId: stateMocks.session.clientId,
+            role: 'owner',
+            actorPrincipalId: 'creator'
+        })]
+    };
+    stateMocks.groups.push(earlier, selected);
+    stateMocks.repositoriesConfigured = true;
+    let session: typeof stateMocks.session | undefined = stateMocks.session;
+    const store = new RoomStateStore({
+        runtime,
+        readSession: () => session,
+        stateCache: createRallarStateCacheReadPort()
+    });
+    store.setCurrentRoom(selected);
+    return {
+        runtime,
+        store,
+        selected,
+        signOut: () => {
+            session = undefined;
+        }
+    };
+}
 
 function requireConfiguredRepositories(): void {
     if (!stateMocks.repositoriesConfigured) {

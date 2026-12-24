@@ -8,11 +8,11 @@ interface CheckpointProposal {
     readonly checkpoint: TownCheckpoint;
     readonly senderId: string;
     readonly state: TownMatchCheckpoints.State;
-    readonly catchingUp: boolean;
 }
 
 export function validateCheckpointProposal(proposal: CheckpointProposal): Either<string, boolean> {
-    const { checkpoint, senderId, state, catchingUp } = proposal;
+    const { checkpoint, senderId, state } = proposal;
+    const { catchingUp } = state;
     if (senderId !== state.authority.sessionId || checkpoint.epoch !== state.authority.epoch) {
         return Either.ofLeft('Only the current appointed director may propose a checkpoint.');
     }
@@ -38,7 +38,11 @@ export function validateCheckpointProposal(proposal: CheckpointProposal): Either
         return Either.ofLeft('Checkpoint sequence must advance within the appointment.');
     }
     const confirmed = state.recoveryCheckpoint ?? state.committed;
-    if (catchingUp && confirmed && isEndingBySuccessor(confirmed, checkpoint)) {
+    if (
+        confirmed && checkpoint.epoch > confirmed.epoch &&
+        ((state.returning && checkpoint.state.phase === 'lobby') ||
+            (catchingUp && isEndingOfConfirmedRound(confirmed.state, checkpoint.state)))
+    ) {
         return Either.ofRight(true);
     }
     const transition = validateCheckpointTransition(confirmed?.state, checkpoint.state);
@@ -63,10 +67,9 @@ export function sameRoster(left: readonly TownMatchIdentity[], right: readonly T
  * round at an earlier moment, and that ending counts for the returning host. Players who stayed keep what they confirmed.
  * A host never runs further ahead than the checkpoint lead.
  */
-function isEndingBySuccessor(confirmed: TownCheckpoint, ending: TownCheckpoint): boolean {
-    return ending.state.phase === 'interrupted' && ending.state.matchId === confirmed.state.matchId &&
-        ending.epoch > confirmed.epoch &&
-        toRoundTime(confirmed.state) - toRoundTime(ending.state) <= TOWN_MATCH_CHECKPOINT_LEAD_TICKS;
+function isEndingOfConfirmedRound(confirmed: TownMatchState, ending: TownMatchState): boolean {
+    return ending.phase === 'interrupted' && ending.matchId === confirmed.matchId &&
+        toRoundTime(confirmed) - toRoundTime(ending) <= TOWN_MATCH_CHECKPOINT_LEAD_TICKS;
 }
 
 function toRoundTime(state: TownMatchState): number {
