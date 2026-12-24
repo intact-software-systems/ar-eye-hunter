@@ -4,12 +4,12 @@ import { toError } from '@shared/resilience/to-error.ts';
 
 import { ActiveLobby } from './active-lobby.tsx';
 import {
-    gameNightFailure,
     hostGameNight,
     openGameNight,
     stopGameNight,
     type GameNightEntry
 } from './event.ts';
+import { gameNightFailure } from './game-night-failure.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import { nightGames } from './round.ts';
 import { Welcome } from './welcome.tsx';

@@ -1,8 +1,40 @@
-export {};
+import { openCourtAlertClick } from '@shared-web/browser/rooms/events/court-alert-click.ts';
+import { courtReadyNotification } from '@shared-web/browser/rooms/events/court-alert-notification.ts';
+
+import { scope } from '../table-participants.ts';
+
 declare const self: ServiceWorkerGlobalScope;
 
 // Let updates wait for open games to finish before the new worker takes over.
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+
+self.addEventListener('message', (event) => {
+    if (event.data === 'table:check-alert-support') {
+        event.ports[0]?.postMessage('table:can-open-alert');
+    }
+});
+
+self.addEventListener('push', (event) => {
+    const notification = courtReadyNotification(event.data?.json());
+    const { lobby } = notification.options.data;
+    if (lobby.applicationId === scope.applicationId && lobby.workspaceId === scope.workspaceId) {
+        event.waitUntil(self.registration.showNotification('Your table is ready', {
+            ...notification.options,
+            body: 'Open Game Night to check your seat.'
+        }));
+    }
+});
+
+self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    event.waitUntil(openCourtAlertClick({
+        scope: self.registration.scope,
+        storage: self.caches,
+        message: event.notification.data,
+        windows: () => self.clients.matchAll({ type: 'window', includeUncontrolled: true }),
+        openWindow: (url) => self.clients.openWindow(url)
+    }));
+});
 
 self.addEventListener('fetch', (event) => {
     const { request } = event;

@@ -75,6 +75,20 @@ Serve `/table-worker.js` as JavaScript. The worker handles failed home page
 navigations with **Retry**. You need a connection to launch the app. Close all
 Table windows after play to let a waiting worker update take effect.
 
+## Table-ready alerts
+
+In the lobby choose **Notify me when my table is ready** on each device where
+you want alerts. Allow notifications, wait for confirmation, then choose **Play next**.
+An alert lets you check a seat offer. Tap **Take seat** to accept before time runs out.
+If the offer has expired you can queue again. **Turn off alerts** withdraws consent
+for this evening on this device. You can always use the lobby without notifications.
+
+For deployment, follow the [Rallar Web Push setup](../../examples/pickup-event/README.md).
+Supply the same VAPID credentials to each API replica through secret storage and
+keep them stable across restarts. The browser uses the public capability endpoint.
+Delivery needs internet access even on home Wi-Fi. The browser tests use temporary
+keys and a simulated push service. Use the [phone checklist](field-test.md) for delivery.
+
 ## Game Night pilot
 
 Use the [home Wi-Fi field test](field-test.md) to check a full evening on phones.

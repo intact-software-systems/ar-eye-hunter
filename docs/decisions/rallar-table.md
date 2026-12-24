@@ -34,6 +34,7 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 | [RT27](#rt27) | Pack large Go snapshots without losing repetition history   | In force                  |
 | [RT28](#rt28) | Offer additional difficulty choices per game                | In force                  |
 | [RT29](#rt29) | Install at a stable address and rediscover guest visits     | In force                  |
+| [RT30](#rt30) | Treat table alerts as requests to check a private offer     | In force                  |
 
 ### RT1
 
@@ -492,3 +493,20 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 - Code and tests: `apps/rallar-table/src/install/`, `apps/rallar-table/src/game-night/game-night-visits.ts`,
   `apps/rallar-table/browser/install/install.spec.ts`, `apps/rallar-table/browser/game-night/cold-start.spec.ts`
 - Source: [Connected Game Night](https://github.com/intact-software-systems/ar-eye-hunter/blob/9eec9904af514dc9152c8954443a1b210aa2f397/plans/active/rallar-table-connected-game-night.md)
+
+### RT30
+
+- Date: 2026-12-24
+- Status: In force
+- Question: What may a notification tap do for a guest?
+- Options: Claim a seat on tap or reopen a verified private offer for explicit acceptance.
+- Decision: Enroll after a tap and show confirmation only for the corresponding Rallar event action.
+  Withdraw consent per device and event. Use the SDK to decode the push, retain the click and compare
+  the offer revision and deadline. Confirm access to the lobby before showing the offer. Leave the
+  decision to take a seat with the player. Offer a choice when another game is open.
+- Reason: A device subscription can serve several events. It cannot establish consent for one evening.
+  A guest may have moved or an offer may have expired before delivery. A Home Screen launch can
+  discard the URL and a notification can arrive during a match.
+- Code and tests: `apps/rallar-table/src/install/table-worker.ts`, `apps/rallar-table/src/game-night/alerts/`,
+  `apps/rallar-table/src/game-night/seating.tsx`, `apps/rallar-table/browser/game-night/alerts/`
+- Source: [Connected Game Night, table-ready alerts](https://github.com/intact-software-systems/ar-eye-hunter/blob/9eec9904af514dc9152c8954443a1b210aa2f397/plans/active/rallar-table-connected-game-night.md#2-get-a-table-ready-alert-and-return-safely)

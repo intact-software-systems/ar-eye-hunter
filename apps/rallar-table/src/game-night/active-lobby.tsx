@@ -4,6 +4,8 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
+import { toGameNightReference, useTableAlert } from './alerts/table-alerts-opened.tsx';
+import { TableAlerts } from './alerts/table-alerts.tsx';
 import type { GameNightEntry } from './event.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import {
@@ -39,6 +41,7 @@ function useCourts(event: RallarRoomEvent) {
     const [pending, setPending] = useState<PendingAction>();
     useEffect(() => event.onChange(setState), [event]);
     const { view, busy, retryPending } = state;
+    const { dismiss } = useTableAlert(event);
     const offer = view?.offer;
     const open = view && !view.closed;
     const room = rallar.session()?.guestRoom;
@@ -51,11 +54,18 @@ function useCourts(event: RallarRoomEvent) {
         void event.returnToLobby().catch(() => report('Could not return to the lobby. Reload to recover your place.'));
     }, [event, returning, busy, retryPending, failure]);
 
-    async function act(description: string, command: RallarRoomEvent.Action) {
+    function begin(description: string, action: PendingAction['action']) {
         report('');
         reportHosting('');
-        setPending({ description, action: command.action });
+        setPending({ description, action });
+    }
+
+    async function act(description: string, command: RallarRoomEvent.Action) {
+        begin(description, command.action);
         await event.act(command);
+        if (command.action === 'decline-offer' || command.action === 'propose') {
+            void dismiss();
+        }
         if (changesHosting(command.action) && event.getState().error) {
             reportHosting('Could not confirm the hosting change. Check who is hosting before trying again.');
             await event.refresh();
@@ -67,11 +77,10 @@ function useCourts(event: RallarRoomEvent) {
         if (!offer) {
             return;
         }
-        report('');
-        reportHosting('');
-        setPending({ description: 'taking your seat', action: 'claim' });
+        begin('taking your seat', 'claim');
         try {
             await event.enterCourt();
+            void dismiss();
             select({ groupId: offer.groupId, occurrence: offer.occurrence, watch: false });
         }
         catch {
@@ -80,7 +89,7 @@ function useCourts(event: RallarRoomEvent) {
         }
     }
 
-    return { state, actions, pending, failure: failure || hostingFailure, selection, select, takeSeat };
+    return { state, actions, pending, failure: failure || hostingFailure, selection, select, takeSeat, begin };
 }
 
 function visibleRound(view: RoomEvent.View | null, selection?: RoundSelection) {
@@ -108,11 +117,18 @@ export function ActiveLobby({ event, visit, game }: Extract<GameNightEntry, { ki
     return (
         <>
             <h1>Game Night lobby</h1>
+            <p>{toGameNightReference(view.lobby.groupId)}</p>
             <p>
                 Welcome, <bdi>{visit.displayName}</bdi> <bdi>{toParticipantCode(view.principalId)}</bdi>.{' '}
                 {view.isOrganizer ? 'You are hosting.' : 'You joined as a guest.'}
             </p>
             {!view.isOrganizer && <HostingOffer view={view} {...actions} />}
+            <TableAlerts
+                key={view.principalId}
+                event={event}
+                disabled={actions.disabled}
+                onConsentChange={(action) => courts.begin('alerts', action)}
+            />
             <Seating
                 game={game}
                 view={view}

@@ -9,7 +9,7 @@ import { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-ev
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 
-import { requestTable, TableRequestClosed } from '../party/request-table.ts';
+import { requestTable } from '../party/request-table.ts';
 import { readGameNightInvitation, type GameNightInvitation } from '../read-invitation.ts';
 import { scope } from '../table-participants.ts';
 import {
@@ -19,6 +19,7 @@ import {
     startAdmission,
     type GameNightAdmission
 } from './game-night-admission.ts';
+import { gameNightFailure } from './game-night-failure.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import { forgetGameNightVisit, writeGameNightVisit } from './game-night-visits.ts';
 import {
@@ -81,6 +82,9 @@ export async function openGameNight(link: string, signal: AbortSignal): Promise<
 
     const lobby = { ...scope, groupId };
     const saved = await readAdmission(lobby);
+    if (!invitation && gameNightNavigation.alert && saved?.pendingRequestId) {
+        return { kind: 'unavailable', message: 'Return to the library and resume Game Night to finish joining.' };
+    }
     if (saved && (!invitation || saved.visit.invitationSecret === invitation.invitationSecret)) {
         return connectGameNight(saved, signal, invitation);
     }
@@ -236,26 +240,4 @@ export function stopGameNight() {
     if (rallar.session()?.guestRoom) {
         void rallar.disconnect();
     }
-}
-
-export function gameNightFailure(error: Error): Extract<GameNightEntry, { kind: 'unavailable' | 'reconnect'; }> {
-    if (error instanceof TableRequestClosed && error.code === 4004) {
-        return { kind: 'unavailable', message: 'Game Night is closed or unavailable.' };
-    }
-    if (error instanceof ApiHttpError) {
-        if (error.status === 403 && error.path.includes('/guest-events/')) {
-            return { kind: 'unavailable', message: 'Game Night hosting is disabled on this server.' };
-        }
-        const refusal = error.mutationFailure?.denial?.code ?? error.mutationFailure?.code ?? error.policyError?.code;
-        if (refusal === 'group-full') {
-            return { kind: 'unavailable', message: 'This Game Night is full.' };
-        }
-        if ([401, 403, 404, 410].includes(error.status)) {
-            return {
-                kind: 'unavailable',
-                message: 'This Game Night is closed or the invitation is invalid or expired.'
-            };
-        }
-    }
-    return { kind: 'reconnect', message: 'Could not connect to Game Night. Check your connection and try again.' };
 }

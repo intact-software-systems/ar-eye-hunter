@@ -24,6 +24,34 @@ and tap **Retry**. Verify the same place is available. Restore the original
 network settings, close the evening and check that a fresh launch no longer
 offers it after the device observes closure.
 
+## Receive a table alert with the app closed
+
+Use a trusted HTTPS origin with Web Push enabled and internet access for delivery.
+Keep the host's roster open on another device. Use one Checkers table, two seated
+players and a fifth player in a normal browser without alerts. Run this sequence
+once on each installed phone with the other phone out of the queue.
+
+1. On the test phone choose **Notify me when my table is ready**, grant permission
+   and wait for confirmation. Choose **Play next**. Check the host sees the waiting
+   player. Close the installed app, lock the screen and release the occupied table.
+2. Tap the system notification immediately. Check that the lock screen showed no
+   names or invitation details. Confirm the guest sees the offer and time remaining.
+   Choose **Take seat**. The host should see the same guest once. Fill the other seat
+   with the browser player. Verify both can play.
+3. Release the table, fill it again and queue the phone followed by the browser
+   player. Close the app and release again. Have the browser player take the other
+   seat. Wait for the host to see the phone's offer expire. Have another guest take
+   its place. Open the old notification. Check the expiry explanation, choose
+   **Play next** and verify the seated pair can still play.
+4. Hand hosting over. Disconnect the phone briefly while waiting, then reconnect
+   and repeat the timely return with the new host. Turn off alerts on this phone
+   and verify queueing and taking a seat from the lobby still work.
+
+Record delivered, missed, timely and expired returns separately. Count a tap only
+when a real system notification arrived. If the host confirms a live offer but the
+notification never arrives, record the miss and use the lobby. An opened URL or
+simulated worker event cannot prove delivery.
+
 ## Run one Checkers evening
 
 1. A chooses **Host Game Night**, **Checkers** and **Two tables** and creates the

@@ -1,12 +1,14 @@
 import {
     lazy,
     Suspense,
+    useCallback,
     useLayoutEffect,
     useState
 } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import type { catalogue } from './catalogue.ts';
+import { TableAlertsOpened } from './game-night/alerts/table-alerts-opened.tsx';
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import { useGameNightVisits } from './game-night/game-night-visits.ts';
 import { InstallTable, TableInstallation } from './install/install-table.tsx';
@@ -19,6 +21,10 @@ const Lobby = lazy(async () => ({ default: (await import('./game-night/lobby.tsx
 const enabled = import.meta.env.VITE_GAME_NIGHT === 'true';
 const FriendLobby = lazy(async () => ({ default: (await import('./friend-lobby.tsx')).FriendLobby }));
 const ScanInvitation = lazy(async () => ({ default: (await import('./scan-invitation.tsx')).ScanInvitation }));
+const launch = gameNightNavigation.takeAlert() ?? gameNightNavigation.alert;
+if (enabled && launch && !gameNightNavigation.active) {
+    gameNightNavigation.openAlert(launch);
+}
 const incoming = gameNightNavigation.takeInvitation();
 
 type Selection = { readonly mode: 'night'; readonly link: string; } | { readonly mode: 'scan'; } | {
@@ -37,11 +43,17 @@ function invitationScreen(link: string): Selection {
 }
 
 function RallarTable() {
+    const visits = useGameNightVisits(enabled);
     const [current, setCurrent] = useState<Selection | undefined>(
         incoming ? invitationScreen(incoming) : (gameNightNavigation.active ? { mode: 'night', link: '' } : undefined)
     );
+    const open = useCallback(() => setCurrent({ mode: 'night', link: '' }), []);
     useLayoutEffect(() => {
         function openInvitation() {
+            if (!enabled) {
+                // The alerts listener is inactive, but still scrub incoming fragments.
+                gameNightNavigation.takeAlert();
+            }
             const invitation = gameNightNavigation.takeInvitation();
             if (invitation && !current) {
                 setCurrent(invitationScreen(invitation));
@@ -58,20 +70,23 @@ function RallarTable() {
             <header>
                 <span className="logo" aria-hidden="true" />Rallar Table
             </header>
-            <Suspense fallback={<p role="status">Loading table…</p>}>
-                <Screen current={current} setCurrent={setCurrent} leave={leave} />
-            </Suspense>
+            <TableAlertsOpened enabled={enabled} visits={visits} launch={launch} library={!current} open={open}>
+                <Suspense fallback={<p role="status">Loading table…</p>}>
+                    <Screen visits={visits} current={current} setCurrent={setCurrent} leave={leave} />
+                </Suspense>
+            </TableAlertsOpened>
         </>
     );
 }
 
 interface ScreenProps {
     readonly current: Selection | undefined;
+    readonly visits: readonly string[];
     setCurrent(selection: Selection): void;
     leave(): void;
 }
 
-function Screen({ current, setCurrent, leave }: ScreenProps) {
+function Screen({ current, setCurrent, leave, visits }: ScreenProps) {
     if (current?.mode === 'night') {
         return enabled ? <Lobby link={current.link} /> : (
             <main className="page lobby">
@@ -97,11 +112,10 @@ function Screen({ current, setCurrent, leave }: ScreenProps) {
             />
         );
     }
-    return <Library setCurrent={setCurrent} />;
+    return <Library setCurrent={setCurrent} visits={visits} />;
 }
 
-function Library({ setCurrent }: Pick<ScreenProps, 'setCurrent'>) {
-    const visits = useGameNightVisits(enabled);
+function Library({ setCurrent, visits }: Pick<ScreenProps, 'setCurrent' | 'visits'>) {
     function resume(groupId: string) {
         gameNightNavigation.activate(groupId);
         setCurrent({ mode: 'night', link: '' });

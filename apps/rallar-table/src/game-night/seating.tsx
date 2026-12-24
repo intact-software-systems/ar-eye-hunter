@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
+import { courtAlertStatus } from '@shared-web/browser/rooms/events/court-alert-notification.ts';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
+import type { CourtAlertMessage } from '@shared/api/room-events/court-alert-message.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 
+import { useTableAlert } from './alerts/table-alerts-opened.tsx';
+import { gameNightNavigation } from './game-night-navigation.ts';
 import { nightGames, type NightGame } from './round.ts';
 
 export interface EventActions {
@@ -22,6 +26,67 @@ interface SeatingProps extends EventActions {
 }
 
 export function Seating(props: SeatingProps) {
+    const { event, view } = props;
+    const { alert, dismiss } = useTableAlert(event);
+    const [confirmed, confirm] = useState<CourtAlertMessage>();
+    const [retry, setRetry] = useState(0);
+    useEffect(() => {
+        if (!alert) {
+            return;
+        }
+        let current = true;
+        void event.refresh().then(() => {
+            if (current) {
+                confirm(alert);
+            }
+        });
+        return () => {
+            current = false;
+        };
+    }, [event, alert, retry]);
+    if (!alert) {
+        return <SeatControls {...props} />;
+    }
+    if (confirmed !== alert) {
+        return <p role="status">Checking table alert…</p>;
+    }
+    const status = courtAlertStatus(alert, view, rallar.deadlineAfter(0));
+    const failed = event.getState().error;
+    if (failed || view.revision < alert.offerRevision || status === 'unknown') {
+        const checkAgain = () => {
+            if (status === 'unknown') {
+                // A suspended server clock requires a fresh connection.
+                gameNightNavigation.openAlert(alert);
+                location.reload();
+                return;
+            }
+            confirm(undefined);
+            setRetry(retry + 1);
+        };
+        return (
+            <div className="night-actions">
+                <span role="status">
+                    {status === 'unknown' ? 'Waiting for server time' : 'Could not verify this table alert.'}
+                </span>
+                <button onClick={checkAgain}>Retry table alert</button>
+                {!failed && <button onClick={dismiss}>Dismiss</button>}
+            </div>
+        );
+    }
+    return (
+        <>
+            <div className="night-actions">
+                <span role="status">
+                    {status === 'expired' ? 'This table alert has expired.' : 'Table alert opened.'}
+                </span>
+                <button onClick={dismiss}>Dismiss</button>
+            </div>
+            <SeatControls {...props} />
+        </>
+    );
+}
+
+function SeatControls(props: SeatingProps) {
     const { view, disabled, act, takeSeat, playing } = props;
     if (view.offer) {
         if (view.offer.deadline === null) {
@@ -94,7 +159,13 @@ function SeatOffer({ view, game, offer, deadline, event, takeSeat, act, disabled
                     : Math.max(0, Math.ceil((deadline - now) / 1000)) + 's remaining'}
             </span>
             <div className="night-actions">
-                <button className="primary" disabled={disabled} onClick={takeSeat}>Take seat</button>
+                <button
+                    className="primary"
+                    disabled={disabled || now === undefined || now >= deadline}
+                    onClick={takeSeat}
+                >
+                    Take seat
+                </button>
                 <button
                     disabled={disabled}
                     onClick={() =>

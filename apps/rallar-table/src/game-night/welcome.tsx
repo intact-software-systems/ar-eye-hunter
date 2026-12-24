@@ -6,9 +6,9 @@ import { toError } from '@shared/resilience/to-error.ts';
 import { InstallTable } from '../install/install-table.tsx';
 import {
     enterGameNight,
-    gameNightFailure,
     hostGameNight
 } from './event.ts';
+import { gameNightFailure } from './game-night-failure.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import type { WelcomeProps } from './lobby.tsx';
 import {
