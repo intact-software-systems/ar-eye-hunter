@@ -826,6 +826,36 @@ it.each([
     expect(test.restores).toEqual([]);
 });
 
+it('checks a room as often after an answer it cannot read when the server failed first', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const test = fixture({ leaseMs: 8_000, renewalIntervalMs: 1_000, requestTimeoutMs: 2_000, retryMs: 500 });
+    const failures = [503, 503, 503];
+    const calls = serveRooms(() => {
+        const status = failures.pop();
+        return status === undefined ? new Response('{}') : new Response('unavailable', { status });
+    });
+    test.owner.onSocket('open');
+    test.owner.observeAccessNotice(room);
+    await settleReads(test);
+    await passSeconds(test, 120);
+    expect(calls).toHaveLength(3 + 4);
+});
+
+it.each([
+    { failed: 'access check', start: (test: ReturnType<typeof fixture>) => test.owner.observeAccessNotice(room) },
+    { failed: 'presence restore', start: (test: ReturnType<typeof fixture>) => test.owner.onSocket('close') }
+])('says that the $failed failed', async ({ failed, start }) => {
+    const warnings: unknown[] = [];
+    vi.spyOn(console, 'warn').mockImplementation((message) => void warnings.push(message));
+    const test = fixture({ leaseMs: 8_000, renewalIntervalMs: 1_000, requestTimeoutMs: 2_000, retryMs: 500 });
+    serveRooms(() => new Response('unavailable', { status: 503 }));
+    test.owner.onSocket('open');
+    start(test);
+    test.owner.onSocket('open');
+    await flushReads();
+    expect(warnings).toEqual([`Room ${failed} failed`]);
+});
+
 it('does not ask a failing server sooner for a burst of notices', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const test = fixture({ leaseMs: 8_000, renewalIntervalMs: 1_000, requestTimeoutMs: 2_000, retryMs: 500 });

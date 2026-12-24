@@ -25,7 +25,6 @@ import {
     isActiveMember,
     isConfirmedPresence,
     isRoomRefusal,
-    isSessionRejection,
     readRestoreSnapshot,
     RestoredPresenceExpiredError,
     sendPresenceReconnect,
@@ -33,6 +32,7 @@ import {
     type PresenceReconnect,
     type PresenceRestore
 } from './presence-reconnect.ts';
+import { RoomCheckRetries } from './room-check-retries.ts';
 
 export namespace EnteredRoomRestore {
     /** The page's socket as a restore sees it: not ready while closed or while a room change runs. */
@@ -60,15 +60,13 @@ export namespace EnteredRoomRestore {
 /** Why the room is read: to bring the page back into it, or only to learn whether the player still has it. */
 type RoomReadPurpose = 'return' | 'check';
 
-/** A check reads again this often after an answer the page cannot use; the next notice reads again anyway. */
-const UNUSABLE_CHECK_RETRIES = 3;
-
 /** Restores this page's presence in one entered room, over one socket, and checks that the player still has the room. */
 export class EnteredRoomRestore {
     private readonly input: EnteredRoomRestore.Input;
     private readonly room: GroupRef;
     private readonly epoch: number;
     private readonly retries = new FailureBackoff({ baseMs: 1_000, maxMs: 30_000 });
+    private readonly checkRetries = new RoomCheckRetries();
     /** What the next read is for. */
     private asked: RoomReadPurpose | undefined;
     private pending?: { owner: string; purpose: RoomReadPurpose; settled: Promise<void>; };
@@ -162,6 +160,7 @@ export class EnteredRoomRestore {
 
     private settleRead(outcome: 'restored' | 'kept' | 'ended'): void {
         this.retries.recordSuccess();
+        this.checkRetries.recordSuccess();
         if (outcome === 'ended') {
             this.input.depart(this.room);
         }
@@ -175,10 +174,11 @@ export class EnteredRoomRestore {
         if (!this.isCurrent()) {
             return;
         }
-        console.warn('Room presence restore failed', error);
         const nowMs = this.input.timers.nowMs();
         const retryAtMs = this.retries.recordFailure(nowMs);
-        const isRetried = isRetryableApiViewFailure(error) || (purpose === 'check' && this.isCheckRetried(error));
+        const isRetried = purpose === 'check'
+            ? this.checkRetries.recordFailure(error)
+            : isRetryableApiViewFailure(error);
         if (isRetried) {
             this.ask(purpose);
             this.cancelRetry = this.input.timers.schedule(() => {
@@ -186,17 +186,15 @@ export class EnteredRoomRestore {
                 this.resume();
             }, retryAtMs - nowMs);
         }
-        else if (isRoomRefusal(error)) {
+        if (purpose === 'check') {
+            console.warn('Room access check failed', error);
+            return;
+        }
+        console.warn('Room presence restore failed', error);
+        if (isRoomRefusal(error)) {
             this.input.refuse(this.room);
         }
-        if (purpose === 'return') {
-            this.input.publish({ roomRef: { ...this.room }, status: isRetried ? 'retrying' : 'failed', error });
-        }
-    }
-
-    /** Nothing else asks again for a check that failed, unlike for a return. */
-    private isCheckRetried(error: Error): boolean {
-        return !isSessionRejection(error) && this.retries.getConsecutiveFailures() <= UNUSABLE_CHECK_RETRIES;
+        this.input.publish({ roomRef: { ...this.room }, status: isRetried ? 'retrying' : 'failed', error });
     }
 
     /**
