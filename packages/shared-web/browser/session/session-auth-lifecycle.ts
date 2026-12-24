@@ -29,11 +29,13 @@ import type {
     RallarAuthState
 } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import {
     clearSession,
     readSession,
     writeSession
 } from '@shared/api/auth.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { Command } from '@shared/cache/Command.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
@@ -52,6 +54,10 @@ export interface RallarAuthSessionEndOptions {
     readonly session?: AuthSession;
 }
 
+interface RoomLeft {
+    readonly room: GroupRef | undefined;
+}
+
 export interface RallarSessionAuthLifecycle {
     connect(options?: RallarScopedOperationOptions): Promise<ApiMiddleware>;
     connectWithRtcCapture(options?: RallarScopedOperationOptions): Promise<BrowserTransportRuntime.Connection>;
@@ -68,6 +74,8 @@ export interface RallarSessionAuthLifecycle {
     ): Promise<void>;
     endUnauthorizedSession(error: Error, session: AuthSession | undefined): Promise<void>;
     runAuthAwareOperation<T>(operation: () => T | Promise<T>): Promise<T>;
+    /** Runs the page's own leave of a room. The guest who left its own room is signed out, before the leave settles. */
+    runRoomLeave<T extends RoomLeft>(leave: () => Promise<T>): Promise<T>;
     waitForAuthEnd(): Promise<void>;
     onAuthChange(
         listener: RallarAuthChangeListener,
@@ -98,6 +106,7 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
     private readonly timers: Timers;
     private loginGeneration = 0;
     private guestSeat?: GuestSeatObserver;
+    private roomLeave?: Promise<void>;
 
     public constructor(input: BrowserSessionAuthLifecycle.Input) {
         this.input = input;
@@ -171,11 +180,12 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
             },
             onAuthInvalid: async (error) => await this.endUnauthorizedSession(error, session)
         }).catch(async (error) => {
-            await this.endRefusedGuestSeat(error, session, operationOptions.signal);
+            await this.endRefusedGuestSeat(error, session, operationOptions);
             throw error;
         });
         const now = this.readServerExpiryEpochMs();
         if (session.guestRoom && now !== undefined && session.expiresAtEpochMs <= now) {
+            await this.followGuestSeat(session)?.askFinish(now);
             await this.expireAuthSessionIfCurrent(session);
             if (this.input.connectionRuntime.readMiddleware() !== connected.middleware) {
                 throw new Error('The room guest session ended before connection completed.');
@@ -321,6 +331,27 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
         }
     }
 
+    public runRoomLeave<T extends RoomLeft>(leave: () => Promise<T>): Promise<T> {
+        const session = this.readSession();
+        const left = leave().then(async (end) => {
+            await this.signOutLeftGuest(session, end.room);
+            return end;
+        });
+        const roomLeave = captureError(async () => void await left).then(() => {
+            this.roomLeave = this.roomLeave === roomLeave ? undefined : this.roomLeave;
+        });
+        this.roomLeave = roomLeave;
+        return left;
+    }
+
+    /** The way back to an event's lobby starts from the court's session, so leaving the court keeps it. */
+    private async signOutLeftGuest(session: AuthSession | undefined, room: GroupRef | undefined): Promise<void> {
+        if (!session?.guestRoom || session.eventLobby || !room || !isSameGroupRef(room, session.guestRoom)) {
+            return;
+        }
+        await reportGuestEndFailure(() => this.endAuthSession('logout', { revoke: false, session }));
+    }
+
     public async waitForAuthEnd(): Promise<void> {
         const authEnd = this.input.authRuntime.readAuthEndPromise();
         if (authEnd) {
@@ -356,15 +387,16 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
     /** Without a calibrated connection clock the server judges the session on its next request. */
     private scheduleAuthExpiry(session: AuthSession | undefined): void {
         this.input.authRuntime.clearAuthExpiryTimer();
-        this.followGuestSeat(session);
+        const seat = this.followGuestSeat(session);
         const serverNowEpochMs = this.readServerExpiryEpochMs();
-        if (!session || serverNowEpochMs === undefined) {
+        // The seat of an expired guest has no deadline until the room answers, and then says so.
+        if (!session || serverNowEpochMs === undefined || seat?.deadline === Infinity) {
             return;
         }
         this.input.authRuntime.setAuthExpiryTimer(
             scheduleAtDeadline(
                 this.timers,
-                this.timers.nowMs() + (this.guestSeat?.deadline ?? session.expiresAtEpochMs) - serverNowEpochMs,
+                this.timers.nowMs() + (seat?.deadline ?? session.expiresAtEpochMs) - serverNowEpochMs,
                 () =>
                     void this.expireAuthSessionIfCurrent(session).catch((error) =>
                         console.error('Failed to expire the Rallar auth session', error)
@@ -384,9 +416,11 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
             this.scheduleAuthExpiry(currentSession);
             return;
         }
-        if (currentSession?.guestRoom && serverNowEpochMs !== undefined) {
-            const seat = this.followGuestSeat(currentSession);
-            if (!seat || !await this.readSeatFinished(seat, serverNowEpochMs)) {
+        const seat = this.followGuestSeat(currentSession);
+        if (seat && serverNowEpochMs !== undefined) {
+            void seat.askFinish(serverNowEpochMs);
+            if (seat.deadline > serverNowEpochMs) {
+                this.scheduleAuthExpiry(currentSession);
                 return;
             }
         }
@@ -409,68 +443,54 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
                 room: session.guestRoom,
                 connection,
                 changed: () => this.scheduleAuthExpiry(this.readSession()),
-                ended: () =>
-                    void this.endGuestSeat(session).catch((error) =>
-                        console.error('Failed to end the Rallar guest session', error)
-                    )
+                ended: () => void this.endFollowedGuestSeat(session)
             });
         }
         return this.guestSeat;
     }
 
-    /** Whether the seat is over at the session's own expiry, once the room has said how long a round may still run. */
-    private async readSeatFinished(seat: GuestSeatObserver, nowEpochMs: number): Promise<boolean> {
-        const isCurrent = () => {
-            const session = this.readSession();
-            return session !== undefined && this.guestSeat === seat &&
-                seat.follows(session, this.input.transportRuntime.readConnection());
-        };
-        try {
-            await seat.verifyFinish(nowEpochMs);
-        }
-        catch (error) {
-            // A transport failure cannot revoke the credential. Reconnect must verify again.
-            if (isCurrent()) {
-                await this.disconnect();
-            }
-            throw error;
-        }
-        if (!isCurrent()) {
-            return false;
-        }
-        const now = this.readServerExpiryEpochMs();
-        if (now === undefined || seat.deadline > now) {
-            this.scheduleAuthExpiry(this.readSession());
-            return false;
-        }
-        return true;
-    }
-
-    /** A refused connect has no socket to follow, so the room is asked once whether the seat is why. */
+    /**
+     * A refused connect has no socket to follow, so the room is asked once whether the seat is why. The caller hears of
+     * the refusal, whatever becomes of this.
+     */
     private async endRefusedGuestSeat(
         error: Error,
         session: AuthSession,
-        signal = new AbortController().signal
+        options: RallarOperationOptions
     ): Promise<void> {
         if (!session.guestRoom || !hasApiErrorStatus(error, 403)) {
             return;
         }
-        const read = await readGuestRoom({ session, room: session.guestRoom, floor: undefined, signal })
+        const read = await readGuestRoom({ session, room: session.guestRoom, floor: undefined, options })
             .catch(() => undefined);
         if (read?.left !== undefined) {
             await this.endGuestSeat(session);
         }
     }
 
-    /** The guest of an event court stays signed in, since the way back to the lobby starts from that session. */
+    /** The server ends the seat of a guest who leaves it, often before it confirms the leave, whose word comes first. */
+    private async endFollowedGuestSeat(session: AuthSession): Promise<void> {
+        if (this.roomLeave) {
+            await this.roomLeave;
+        }
+        await this.endGuestSeat(session);
+    }
+
+    /**
+     * The guest of an event court stays signed in while the session's own time lasts, since the way back to the lobby
+     * starts from that session.
+     */
     private async endGuestSeat(session: AuthSession): Promise<void> {
         const current = this.readSession();
         if (!current || toAuthSessionKey(current) !== toAuthSessionKey(session)) {
             return;
         }
-        await (session.eventLobby
-            ? this.disconnect()
-            : this.endAuthSession('expired', { revoke: false, session }));
+        const now = this.readServerExpiryEpochMs() ?? -Infinity;
+        await reportGuestEndFailure(() =>
+            session.eventLobby && session.expiresAtEpochMs > now
+                ? this.disconnect()
+                : this.endAuthSession('expired', { revoke: false, session })
+        );
     }
 
     private readServerExpiryEpochMs(): number | undefined {
@@ -648,6 +668,14 @@ function captureSyncError(operation: () => void): Error | undefined {
         return error instanceof Error
             ? error
             : new Error('Rallar session operation failed.');
+    }
+}
+
+/** The leave or refusal that ended a guest's session has its own caller, which a failed end must not reach. */
+async function reportGuestEndFailure(end: () => Promise<void>): Promise<void> {
+    const failure = await captureError(end);
+    if (failure) {
+        console.error('Failed to end the Rallar guest session', failure);
     }
 }
 

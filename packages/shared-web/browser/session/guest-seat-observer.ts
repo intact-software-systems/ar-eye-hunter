@@ -2,21 +2,23 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { roomGuestAccessMode, roomGuestCredentialExpiresAt } from '@shared/api/room-guests/access.ts';
+import { Command } from '@shared/cache/Command.ts';
 import { toExponentialBackoffMs } from '@shared/resilience/ComputeAsyncTask.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { sleepWithAbortReason } from '@shared/resilience/timing/sleep-with-abort-reason.ts';
 
-import { ApiHttpError } from '../api/http-error.ts';
+import { ApiHttpError, hasApiErrorStatus } from '../api/http-error.ts';
 import { toAuthSessionKey } from '../auth/to-auth-session-key.ts';
 import type { BrowserTransportRuntime } from '../connection/browser-transport-runtime.ts';
+import type { RallarOperationOptions } from '../rallar-operation-options.ts';
 import { browserStateCacheLifecycle } from '../state-cache/browser-state-cache-lifecycle.ts';
 import { readStateGroupSnapshot, type StateGroupSnapshotRead } from '../state-read/point-read.ts';
 
 const SOCKET_CALLBACK_ID = 'rallar:guest:access';
 const WS_POLICY_CLOSE_CODE = 1008;
 const ENDED_ACCESS_STATUSES: readonly number[] = [401, 403, 404];
-const SEAT_CHECK_RETRY_MS = 2_000;
-const SEAT_CHECK_MAX_RETRY_MS = 30_000;
+const SEAT_READ_RETRY_MS = 2_000;
+const SEAT_READ_MAX_RETRY_MS = 30_000;
 const SEAT_READ_TIMEOUT_MS = 10_000;
 
 export interface ReadGuestRoomInput {
@@ -24,7 +26,7 @@ export interface ReadGuestRoomInput {
     readonly room: GroupRef;
     /** The newest revision the page has seen; an older answer decides nothing. */
     readonly floor: GroupSnapshot['causalRevision'] | undefined;
-    readonly signal: AbortSignal;
+    readonly options: Pick<RallarOperationOptions, 'signal' | 'timeoutMs'>;
 }
 
 export namespace GuestSeatObserver {
@@ -32,7 +34,7 @@ export namespace GuestSeatObserver {
         readonly session: AuthSession;
         readonly room: GroupRef;
         readonly connection: BrowserTransportRuntime.Connection;
-        /** The room observed during the finishing window shortened it. */
+        /** The deadline moved: the room granted a finishing window, or shortened it. */
         readonly changed: () => void;
         /** The server says that the seat has ended, whatever is left of the session's own time. */
         readonly ended: () => void;
@@ -40,17 +42,18 @@ export namespace GuestSeatObserver {
 }
 
 /**
- * Follows one guest's seat for the life of a connection. While the guest's socket is closed it asks the room whether
- * the seat still stands. At the session's own expiry a durable read may grant a finishing window, which later room
- * observations can only shorten.
+ * Follows one guest's seat for the life of a connection. It asks the room whether the seat stands while the guest's
+ * socket is closed, and at the session's own expiry how long the seat may finish its round. Both are one question, which
+ * is asked with a growing wait until the server answers it. Later room observations can only shorten a finishing window.
  */
 export class GuestSeatObserver {
     private latest: GroupSnapshot | undefined;
-    private revision = -1;
     private cutoff: number | undefined;
-    private expiredAt = 0;
-    private finish: Promise<void> | undefined;
-    private seatCheck: AbortController | undefined;
+    private expiredAt: number | undefined;
+    private socketIsClosed = false;
+    private isAsking = false;
+    private asked: Promise<void> = Promise.resolve();
+    private wait = new AbortController();
     private readonly input: GuestSeatObserver.Input;
     private readonly abort = new AbortController();
     private readonly signal: AbortSignal;
@@ -62,18 +65,27 @@ export class GuestSeatObserver {
         const unsubscribe = browserStateCacheLifecycle.onChange(({ groups }) => this.observeRoom(groups));
         socket.onWebsocketCallbacksDo(SOCKET_CALLBACK_ID, {
             // The server opens a guest's socket only for a seat that stands.
-            onOpen: () => this.seatCheck?.abort(),
-            onClose: (event) => this.startSeatCheck(event.code)
+            onOpen: () => {
+                this.socketIsClosed = false;
+                this.wait.abort();
+            },
+            onClose: ({ code }) => this.followClosedSocket(code === WS_POLICY_CLOSE_CODE),
+            onUrlFailed: (error) => {
+                if (hasApiErrorStatus(error, 403)) {
+                    this.followClosedSocket(true);
+                }
+            }
         });
         this.signal.addEventListener('abort', () => {
             unsubscribe();
             socket.removeWebsocketCallbackById(SOCKET_CALLBACK_ID);
+            this.wait.abort();
         }, { once: true });
     }
 
-    /** The session's own expiry stands until the durable read at that expiry has answered. */
+    /** The session's own expiry; from then on the room's word, and until it has answered none. */
     get deadline(): number {
-        return this.cutoff ?? this.input.session.expiresAtEpochMs;
+        return this.expiredAt === undefined ? this.input.session.expiresAtEpochMs : this.cutoff ?? Infinity;
     }
 
     /** Whether this is still the seat of the session on the connection. */
@@ -86,91 +98,118 @@ export class GuestSeatObserver {
         this.abort.abort();
     }
 
-    /** Asks once, at the session's own expiry, how long the seat may finish its round. */
-    verifyFinish(nowEpochMs: number): Promise<void> {
-        if (this.finish === undefined) {
+    /**
+     * Asks, at the session's own expiry, how long the seat may finish its round. Settles with the first read, whatever
+     * became of it.
+     */
+    askFinish(nowEpochMs: number): Promise<void> {
+        if (this.expiredAt === undefined) {
             this.expiredAt = nowEpochMs;
-            this.finish = this.readFinish();
+            this.askNow();
         }
-        return this.finish;
+        return this.asked;
+    }
+
+    /** Where the server itself refused the seat it is asked at once; any other close first leaves the socket to reopen. */
+    private followClosedSocket(isRefused: boolean): void {
+        this.socketIsClosed = true;
+        if (isRefused) {
+            this.askNow();
+        }
+        else {
+            void this.askUntilAnswered(1);
+        }
+    }
+
+    private askNow(): void {
+        this.wait.abort();
+        void this.askUntilAnswered(0);
+    }
+
+    private hasQuestion(): boolean {
+        const awaitsFinish = this.expiredAt !== undefined && this.cutoff === undefined;
+        return !this.signal.aborted && (this.socketIsClosed || awaitsFinish);
+    }
+
+    private async askUntilAnswered(firstAttempt: number): Promise<void> {
+        if (this.isAsking) {
+            return;
+        }
+        this.isAsking = true;
+        for (let attempt = firstAttempt; this.hasQuestion(); attempt += 1) {
+            if (attempt > 0) {
+                await this.waitForRetry(attempt);
+            }
+            if (this.hasQuestion()) {
+                this.asked = this.askRoom();
+                await this.asked;
+            }
+        }
+        this.isAsking = false;
+    }
+
+    private async waitForRetry(attempt: number): Promise<void> {
+        this.wait = new AbortController();
+        const waitMs = toExponentialBackoffMs(attempt, SEAT_READ_MAX_RETRY_MS, SEAT_READ_RETRY_MS);
+        await sleepWithAbortReason(waitMs, this.wait.signal, () => undefined).catch(() => {});
+    }
+
+    /** Only the server's own answer ends the seat; a read that fails says nothing about it. */
+    private async askRoom(): Promise<void> {
+        const { session, room } = this.input;
+        const read = await readGuestRoom({
+            session,
+            room,
+            floor: this.latest?.causalRevision,
+            options: { signal: this.signal, timeoutMs: SEAT_READ_TIMEOUT_MS }
+        }).catch(() => undefined);
+        if (read === undefined || !this.hasQuestion()) {
+            return;
+        }
+        if (read.right === undefined) {
+            this.stop();
+            this.input.ended();
+            return;
+        }
+        this.observeRoom([read.right.snapshot]);
+        this.grantFinish(read.right.snapshot);
     }
 
     private observeRoom(groups: readonly GroupSnapshot[]): void {
         const snapshot = groups.find((candidate) => isSameGroupRef(candidate.group, this.input.room));
-        if (!snapshot || snapshot.causalRevision.groupRevision <= this.revision) {
+        if (!snapshot || snapshot.causalRevision.groupRevision <= (this.latest?.causalRevision.groupRevision ?? -1)) {
             return;
         }
         this.latest = snapshot;
-        this.revision = snapshot.causalRevision.groupRevision;
-        const observed = this.computeDeadline(snapshot);
-        if (this.cutoff !== undefined && observed < this.cutoff) {
-            this.cutoff = observed;
-            this.input.changed();
+        if (this.cutoff !== undefined) {
+            this.moveCutoff(Math.min(this.cutoff, this.computeDeadline(snapshot)));
         }
     }
 
-    private async readFinish(): Promise<void> {
-        for (;;) {
-            const read = (await this.readRoom(this.signal)).right;
-            if (read === undefined) {
-                this.cutoff = 0;
-                return;
-            }
-            const durable = this.computeDeadline(read.snapshot);
-            if (!this.latest || this.revision <= read.groupRevision) {
-                this.cutoff = durable;
-                this.revision = read.groupRevision;
-                return;
-            }
-            const observed = this.computeDeadline(this.latest);
-            if (observed <= durable) {
-                this.cutoff = observed;
-                return;
-            }
-            // Only a new durable read at the observed revision may grant the longer window.
-        }
-    }
-
-    /** A policy close is asked about at once. Any other close leaves the socket its first chance to open again. */
-    private startSeatCheck(closeCode: number): void {
-        const isPolicyClose = closeCode === WS_POLICY_CLOSE_CODE;
-        if (!isPolicyClose && this.seatCheck?.signal.aborted === false) {
+    /** Only a durable read, made since the expiry, of the newest room the page knows may grant the longer window. */
+    private grantFinish(durable: GroupSnapshot): void {
+        if (this.expiredAt === undefined || this.cutoff !== undefined) {
             return;
         }
-        this.seatCheck?.abort();
-        this.seatCheck = new AbortController();
-        void this.checkSeat(AbortSignal.any([this.signal, this.seatCheck.signal]), isPolicyClose ? 0 : 1);
-    }
-
-    /** Only the server's own answer ends the seat; a read that fails says nothing about it and is tried again. */
-    private async checkSeat(signal: AbortSignal, firstAttempt: number): Promise<void> {
-        for (let attempt = firstAttempt; !signal.aborted; attempt += 1) {
-            const waitMs = attempt === 0
-                ? 0
-                : toExponentialBackoffMs(attempt, SEAT_CHECK_MAX_RETRY_MS, SEAT_CHECK_RETRY_MS);
-            await sleepWithAbortReason(waitMs, signal, () => undefined).catch(() => {});
-            const read = signal.aborted ? undefined : await this.readRoom(signal).catch(() => undefined);
-            if (read === undefined || signal.aborted) {
-                continue;
-            }
-            if (read.right === undefined) {
-                this.stop();
-                this.input.ended();
-                return;
-            }
-            this.observeRoom([read.right.snapshot]);
+        const granted = this.computeDeadline(durable);
+        const observed = this.computeDeadline(this.latest ?? durable);
+        const isNewest = durable.causalRevision.groupRevision === this.latest?.causalRevision.groupRevision;
+        if (isNewest || observed <= granted) {
+            this.moveCutoff(isNewest ? granted : observed);
         }
     }
 
-    private readRoom(signal: AbortSignal): Promise<Either<'seat-ended', StateGroupSnapshotRead>> {
-        const { session, room } = this.input;
-        return readGuestRoom({ session, room, floor: this.latest?.causalRevision, signal });
+    private moveCutoff(cutoff: number): void {
+        if (cutoff !== this.cutoff) {
+            this.cutoff = cutoff;
+            this.input.changed();
+        }
     }
 
     /** How long this room snapshot lets the guest stay: its credential cutoff, bounded by the room's own expiry. */
     private computeDeadline(snapshot: GroupSnapshot): number {
         const member = snapshot.members.find((row) => row.principalId === this.input.session.clientId);
-        return member && roomGuestAccessMode(snapshot.group, member, this.expiredAt) !== 'expired'
+        return member && roomGuestAccessMode(snapshot.group, member, this.expiredAt ?? 0) !== 'expired'
             ? Math.min(
                 roomGuestCredentialExpiresAt(snapshot.group, member),
                 snapshot.group.expiresAtEpochMs ?? Infinity
@@ -184,14 +223,17 @@ export class GuestSeatObserver {
  * so `seat-ended` names no cause. A read the server did not answer rejects.
  */
 export async function readGuestRoom(input: ReadGuestRoomInput): Promise<Either<'seat-ended', StateGroupSnapshotRead>> {
-    const { session, room, floor, signal } = input;
+    const { session, room, floor, options } = input;
     let read: StateGroupSnapshotRead;
     try {
-        read = await readStateGroupSnapshot(room.groupId, room, {
-            authSession: session,
-            signal: AbortSignal.any([signal, AbortSignal.timeout(SEAT_READ_TIMEOUT_MS)]),
-            minCausalRevision: floor
-        });
+        read = await new Command(
+            (signal) =>
+                readStateGroupSnapshot(room.groupId, room, { authSession: session, signal, minCausalRevision: floor }),
+            {
+                signal: options.signal,
+                timeoutMs: options.timeoutMs ?? SEAT_READ_TIMEOUT_MS
+            }
+        ).run();
     }
     catch (error) {
         if (error instanceof ApiHttpError && ENDED_ACCESS_STATUSES.includes(error.status)) {

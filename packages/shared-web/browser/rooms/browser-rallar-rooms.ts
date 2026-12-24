@@ -62,7 +62,7 @@ import {
     quickJoinRoom,
     type RoomPresenceDependencies
 } from './join-room.ts';
-import { leaveRoom, leaveRoomToEnd } from './leave-room.ts';
+import { leaveRoom, leaveRoomToEnd, type LeaveRoomForGoodInput } from './leave-room.ts';
 import type {
     RallarCreateRoomInput,
     RallarJoinRoomInput,
@@ -142,6 +142,7 @@ export interface CreateBrowserRallarRoomsInput {
     readonly resolveDefaultRoom: () => string | GroupRef | undefined;
     readonly resolveDefaultRoomRef: () => GroupRef | undefined;
     readonly runAuthAwareOperation: <T>(operation: () => Promise<T>) => Promise<T>;
+    readonly runRoomLeave: LeaveRoomForGoodInput['runRoomLeave'];
     readonly acceptSnapshots: (input: RallarStateSnapshotAcceptanceInput) => Promise<void>;
     readonly roomLayoutSlots: RallarRoomLayoutSlotsPort;
 }
