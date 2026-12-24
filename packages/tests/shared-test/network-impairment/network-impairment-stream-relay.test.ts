@@ -273,48 +273,69 @@ describe('network impairment stream relay', () => {
         expect(counts.total.lost.units + counts.total.queueDropped.units).toBe(0);
     });
 
-    it('passes on a small write at once when the one before it has not been acknowledged yet', async () => {
-        // A socket that waits for the acknowledgement of one small write before it sends the next (Nagle's
-        // algorithm) meets a receiver that delays that acknowledgement: 40 ms on Linux, 200 ms elsewhere. Chromium
-        // and the API both switch the wait off, so a relay that keeps it adds a delay no real path of theirs has.
-        const halfBytes = 20;
-        const rounds = 15;
-        const relayed = await openRelayedUpstream(UNIMPAIRED);
-        relayed.upstream.server.on('connection', (socket) => {
-            socket.setNoDelay(true);
-            let pendingBytes = 0;
-            socket.on('data', (chunk: Buffer) => {
-                pendingBytes += chunk.length;
-                for (; pendingBytes >= 2 * halfBytes; pendingBytes -= 2 * halfBytes) {
-                    socket.write('!');
-                }
+    it.each(['client', 'upstream'] as const)(
+        'passes on a small write of the %s at once when the one before it has not been acknowledged yet',
+        async (writer) => {
+            // A socket that waits for the acknowledgement of one small write before it sends the next (Nagle's
+            // algorithm) meets a receiver that delays that acknowledgement: 40 ms on Linux, 200 ms elsewhere. Chromium
+            // and the API both switch the wait off, so a relay that keeps it adds a delay no real path of theirs has.
+            const halfBytes = 20;
+            const rounds = 15;
+            const relayed = await openRelayedUpstream(UNIMPAIRED);
+            /** Two halves a millisecond apart, of which the second waits for the first where the wait is on. */
+            const writeTwoHalves = async (socket: Socket): Promise<void> => {
+                socket.write(Buffer.alloc(halfBytes));
+                await waitForMs(1);
+                socket.write(Buffer.alloc(halfBytes));
+            };
+            relayed.upstream.server.on('connection', (socket) => {
+                socket.setNoDelay(true);
+                let pendingBytes = 0;
+                socket.on('data', (chunk: Buffer) => {
+                    pendingBytes += chunk.length;
+                    if (writer === 'upstream' && chunk.includes('?')) {
+                        void writeTwoHalves(socket);
+                    }
+                    else if (writer === 'client' && pendingBytes % (2 * halfBytes) === 0) {
+                        socket.write('!');
+                    }
+                });
             });
-        });
-        const throughRelay = await connectClient(relayed);
-        const direct = await connectClientTo(relayed.upstream, relayed.upstream.port);
-        /** Two halves a millisecond apart, answered once both have arrived. */
-        const measureTwoWritesMs = async (client: Client): Promise<number> => {
-            const answeredBytes = countBytes(client.observation) + 1;
-            const startedAtMs = performance.now();
-            client.socket.write(Buffer.alloc(halfBytes));
-            await waitForMs(1);
-            client.socket.write(Buffer.alloc(halfBytes));
-            await waitForBytes(client.observation, answeredBytes);
-            return performance.now() - startedAtMs;
-        };
+            const throughRelay = await connectClient(relayed);
+            const direct = await connectClientTo(relayed.upstream, relayed.upstream.port);
+            /** From the first write until the client holds the answer to everything the two halves carried. */
+            const measureExchangeMs = async (client: Client): Promise<number> => {
+                const answeredBytes = countBytes(client.observation) + (writer === 'upstream' ? 2 * halfBytes : 1);
+                const startedAtMs = performance.now();
+                if (writer === 'upstream') {
+                    client.socket.write('?');
+                }
+                else {
+                    await writeTwoHalves(client.socket);
+                }
+                await waitForBytes(client.observation, answeredBytes);
+                const exchangeMs = performance.now() - startedAtMs;
+                if (writer === 'upstream') {
+                    // Linux delays acknowledgements only on a socket that sends soon after it receives.
+                    client.socket.write('.');
+                }
+                return exchangeMs;
+            };
 
-        const addedByRelayMs: number[] = [];
-        for (let round = 0; round < rounds; round += 1) {
-            const directMs = await measureTwoWritesMs(direct);
-            addedByRelayMs.push(await measureTwoWritesMs(throughRelay) - directMs);
-            // Past the delayed acknowledgement, so every round starts with nothing unacknowledged.
-            await waitForMs(60);
+            const addedByRelayMs: number[] = [];
+            for (let round = 0; round < rounds; round += 1) {
+                const directMs = await measureExchangeMs(direct);
+                addedByRelayMs.push(await measureExchangeMs(throughRelay) - directMs);
+                // Past the delayed acknowledgement, so every round starts with nothing unacknowledged.
+                await waitForMs(60);
+            }
+
+            // Each pair runs back to back, so a slow machine slows both: the median of what the relay adds is near
+            // zero without the wait and 40 ms or more with it.
+            expect(addedByRelayMs.toSorted((left, right) => left - right)[(rounds - 1) / 2]).toBeLessThan(20);
         }
+    );
 
-        // Each pair runs back to back, so a slow machine slows both: the median of what the relay adds is near
-        // zero without the wait and 40 ms or more with it.
-        expect(addedByRelayMs.toSorted((left, right) => left - right)[(rounds - 1) / 2]).toBeLessThan(20);
-    });
     it('delays a round trip by the latency each way, and no longer once the impairment is replaced', async () => {
         const latencyMs = 150;
         const relayed = await openRelayedUpstream({ ...UNIMPAIRED, latencyMs });

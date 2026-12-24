@@ -294,6 +294,9 @@ describe('network impairment datagram relay', () => {
         expect(pair.bob.received).toEqual([{ text: 'hello', fromPort: named.standInPort }]);
         expect(named.ownerLabel).toBe('first-seen-1');
         expect([...pair.relay.getCounts().byLinkName.keys()]).toEqual(['first-seen-1>bob#1', 'bob>first-seen-1#1']);
+        // The counts forget their links when the impairment is replaced; that a port was never named is not forgotten.
+        pair.relay.setImpairment(UNIMPAIRED);
+        expect(pair.relay.getFirstSeenOwnerLabels()).toEqual(['first-seen-1']);
     });
 
     it('delays a round trip by the latency each way, and no longer once the impairment is replaced', async () => {
@@ -355,6 +358,23 @@ describe('network impairment datagram relay', () => {
         expect(toNumbers(pair.bob.received)).toEqual([0, 1, 2]);
         expect(pair.relay.getCounts().stallDropped).toEqual({ units: 0, bytes: 0 });
         expect(pair.relay.getCounts().total.released.units).toBe(3);
+    });
+
+    it('drops the packets that wait for an owner when a stall begins, and offers none of them once named', async () => {
+        const pair = await openRelayedPair(UNIMPAIRED);
+        const stranger = await openPeer();
+
+        await sendNumberedPackets(stranger, pair.bobStandInPort, 3);
+        await vi.waitFor(() => expect(pair.relay.getOwnerAwaitingPacketCount()).toBe(3), WAIT);
+        pair.relay.stall();
+        const awaitingOnceStalled = pair.relay.getOwnerAwaitingPacketCount();
+        const { stallDropped } = pair.relay.getCounts();
+        pair.relay.setImpairment(UNIMPAIRED);
+        await pair.relay.openStandIn({ realHost: LOOPBACK_ADDRESS, realPort: stranger.port, ownerLabel: 'carol' });
+
+        expect(awaitingOnceStalled).toBe(0);
+        expect(stallDropped).toEqual({ units: 3, bytes: 3 });
+        expect(pair.relay.getCounts().total.offered.units).toBe(0);
     });
 
     it('lets jitter reorder a burst without losing or changing a packet', async () => {

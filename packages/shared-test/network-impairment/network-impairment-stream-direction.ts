@@ -44,6 +44,10 @@ type HeldStreamUnit = Buffer | 'end' | 'close';
  *
  * While stalled the direction writes nothing: it holds what it reads up to its bound and then stops reading, so
  * the sender meets the backpressure of a path that carries nothing.
+ *
+ * A segment is out of the link's hands once it is written: when the destination reads slower than the link gives,
+ * the segments written to its socket and not yet taken by its kernel, at most the bound and one read, are still
+ * delivered during a stall and take no time from a new impairment. They count as held all the same.
  */
 export class NetworkImpairmentStreamDirection {
     readonly #input: NetworkImpairmentStreamDirection.CreateInput;

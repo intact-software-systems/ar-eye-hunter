@@ -259,6 +259,20 @@ describe('relayed peer endpoints', () => {
         expect(endpoints.getStandInFailures()).toEqual([{ kind: 'relay-closed' }]);
     });
 
+    it('answers a candidate asked for after it closed at once, without a stand-in and without a wait', async () => {
+        const { relay, timers, endpoints } = openRelayedEndpoints(WAIT_THAT_DOES_NOT_PASS_MS);
+        endpoints.close();
+        await relay.close();
+
+        const answer = await Promise.race([
+            endpoints.toStandInCandidate(toMdnsHostCandidate(50_001)),
+            waitForNextTurn('still waiting')
+        ]);
+
+        expect(answer).toBeUndefined();
+        expect(timers.getArmedTimerCount()).toBe(0);
+    });
+
     it('answers each request of a page as the page reads it', async () => {
         const { endpoints } = openRelayedEndpoints(WAIT_THAT_DOES_NOT_PASS_MS);
 

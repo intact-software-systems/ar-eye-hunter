@@ -125,16 +125,17 @@ regime file, while its pages are still open. A lane without the variable writes 
 ledger reads only `alm-lane-result/`, so it never reads this file, and no other file's name ends in
 `-network-relays.json`.
 
-| Field                | Meaning                                                                                                                                                                            |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `carrier`, `scope`   | The cell's carrier and the lane scope.                                                                                                                                             |
-| `family`             | The lane family.                                                                                                                                                                   |
-| `parameters`         | `relayListenPort` (the advertised API port), `apiListenPort`, and the `stream` and `datagram` impairments the family opened its relays with.                                       |
-| `stream`             | The TCP relay: `applied`, `total` over every connection since `applied` was set, and `byLinkName` for the connections still open, `<n>:client>upstream` and `<n>:upstream>client`. |
-| `datagram`           | The UDP relay: `applied`, `total`, `byLinkName` for each direction of each connection between two pages, `<source role>><destination role>#<n>`, and `stallDropped`.               |
-| `standInOwnerLabels` | The owner of each UDP port a page's candidate named and a stand-in was opened for, in opening order: the role of the page that gathered it.                                        |
-| `standInFailures`    | One text per port that got no stand-in.                                                                                                                                            |
-| `issues`             | Why the traffic does not show the carrier's path going through the relays; empty when it does.                                                                                     |
+| Field                  | Meaning                                                                                                                                                                            |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `carrier`, `scope`     | The cell's carrier and the lane scope.                                                                                                                                             |
+| `family`               | The lane family.                                                                                                                                                                   |
+| `parameters`           | `relayListenPort` (the advertised API port), `apiListenPort`, and the `stream` and `datagram` impairments the family opened its relays with.                                       |
+| `stream`               | The TCP relay: `applied`, `total` over every connection since `applied` was set, and `byLinkName` for the connections still open, `<n>:client>upstream` and `<n>:upstream>client`. |
+| `datagram`             | The UDP relay: `applied`, `total`, `byLinkName` for each direction of each connection between two pages, `<source role>><destination role>#<n>`, and `stallDropped`.               |
+| `standInOwnerLabels`   | The owner of each UDP port a page's candidate named and a stand-in was opened for, in opening order: the role of the page that gathered it.                                        |
+| `firstSeenOwnerLabels` | Every `first-seen-<n>` the UDP relay gave a port no page registered, since the relays opened.                                                                                      |
+| `standInFailures`      | One text per port that got no stand-in.                                                                                                                                            |
+| `issues`               | Why the traffic does not show the carrier's path going through the relays; empty when it does.                                                                                     |
 
 Each count is `offered`, `released`, `lost` and `queueDropped`, each as `units` and `bytes`: a unit is one
 TCP segment of at most 1,460 bytes on the stream relay and one packet on the datagram relay. `applied` is
@@ -160,14 +161,16 @@ A Chromium sends a peer connection's first packet before its page can have regis
 from. The relay holds the packets of such a port, offered to no link, until the registration names it, so
 its links carry the role like any other. A port no page registers within five seconds is named by whichever
 waited for it: `first-seen-<n>` by the relay, when the port sent a packet, or `unregistered-<n>` by the
-candidate rewrite, when another page was told of it. Either name in `standInOwnerLabels` or in a datagram
-link fails the family.
+candidate rewrite, when another page was told of it. Either name fails the family. `firstSeenOwnerLabels` keeps the relay's, which the
+link counts would forget when an impairment is set.
 
-`stallDropped` counts the packets the datagram relay dropped while stalled, which no link lost. A stalled
-relay passes nothing: the datagram relay drops every packet, and the stream relay holds bytes up to its
-bound and stops reading both senders, until its impairment is set again. Setting a relay's impairment
-offers what it still holds to the new impairment's links as if it arrived then, so no unit keeps a time the
-replaced impairment gave it.
+`stallDropped` counts the packets the datagram relay dropped while stalled, which no link lost. While
+stalled, the datagram relay drops every packet, and the stream relay writes nothing more: it holds bytes up
+to its bound and stops reading both senders, until its impairment is set again. A stall does not start the
+counts again. Setting a relay's impairment does, and offers what it holds and has not written yet to the new
+impairment's links as if it arrived then, so no unit keeps a time the replaced impairment gave it. Bytes the
+stream relay already wrote to a socket whose reader is slow, at most its bound and one read, still reach that
+reader during a stall and under a new impairment.
 
 What the relays impair besides the carrier's messages, by standing where they stand: the stream relay
 carries every HTTP request of a page together with its WebSocket, so a `stream` impairment delays logins and
@@ -180,7 +183,7 @@ candidate is removed before a page's browser sees it.
 A family fails on a non-empty `issues`, unless its body had already failed, in which case the file is
 still written. For every carrier the stream relay must have released at least one byte. For `rtc` and
 `rtc-with-ws-fallback` the datagram relay must also have released at least one packet, no port may be
-without a stand-in, and no stand-in owner or datagram link may name `unregistered-<n>` or `first-seen-<n>`:
+without a stand-in, and no port may have been named `unregistered-<n>` or `first-seen-<n>`:
 those name a port no page registered, which is a page that ran without the relay's script and sends to its
 peer directly. The lane prints one line per family:
 

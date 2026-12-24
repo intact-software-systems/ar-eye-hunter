@@ -48,6 +48,8 @@ const ROUND_TRIP_COUNT = 5;
 const LOOPBACK_ADDRESS = '127.0.0.1';
 /** Opening two pages and connecting them, or one page and its socket, on a machine that takes its time. */
 const OPENING_BUDGET_MS = 30_000;
+/** A state that comes within milliseconds, on a machine that takes its time. */
+const POLLING = { timeout: 20_000 };
 
 const openPairs: RelayedPeerPair[] = [];
 const openEchoSockets: RelayedEchoSocket[] = [];
@@ -73,12 +75,15 @@ async function measureRoundTripsMs(measureRoundTripMs: () => Promise<number>): P
     return roundTripsMs;
 }
 
-/** The owner of the port whose stand-in a peer connection settled on as its remote candidate. */
+/**
+ * The owner of the port whose stand-in a peer connection has selected as its remote candidate; none while no pair is
+ * selected, or while the browser knows the candidate only by the packet it came from and states no address for it.
+ */
 async function readSelectedRemoteOwnerLabel(pair: RelayedPeerPair, peer: 'alice' | 'bob'): Promise<string | undefined> {
-    await expect.poll(() => readSelectedCandidatePair(pair[peer])).toBeDefined();
     const selected = await readSelectedCandidatePair(pair[peer]);
-    expect(selected?.remoteAddress).toBe(LOOPBACK_ADDRESS);
-    return pair.endpoints.getStandIns().find((standIn) => standIn.standInPort === selected?.remotePort)?.ownerLabel;
+    return pair.endpoints.getStandIns().find((standIn) =>
+        selected?.remoteAddress === LOOPBACK_ADDRESS && standIn.standInPort === selected.remotePort
+    )?.ownerLabel;
 }
 
 /**
@@ -109,17 +114,15 @@ test.afterEach(async () => {
 
 test.describe('WebRTC between two pages through the datagram relay', () => {
     test('names both directions by the pages, though the answerer\'s first packet precedes its registration', async ({ browser }) => {
-        test.setTimeout(OPENING_BUDGET_MS + 15_000);
+        test.setTimeout(OPENING_BUDGET_MS + 2 * POLLING.timeout + 15_000);
         const pair = await openPair(browser);
 
-        const aliceRemoteOwner = await readSelectedRemoteOwnerLabel(pair, 'alice');
-        const bobRemoteOwner = await readSelectedRemoteOwnerLabel(pair, 'bob');
+        await expect.poll(() => readSelectedRemoteOwnerLabel(pair, 'alice'), POLLING).toBe('bob');
+        await expect.poll(() => readSelectedRemoteOwnerLabel(pair, 'bob'), POLLING).toBe('alice');
         await measurePeerRoundTripMs(pair.alice);
         const linkNames = [...pair.relay.getCounts().byLinkName.keys()];
 
         expect(pair.endpoints.getStandInFailures()).toEqual([]);
-        expect(aliceRemoteOwner).toBe('bob');
-        expect(bobRemoteOwner).toBe('alice');
         // A port the relay named itself, because its packet came before its page's registration, would read
         // `first-seen-<n>` here.
         expect(linkNames.toSorted()).toEqual(['alice>bob#1', 'bob>alice#1']);
@@ -221,8 +224,9 @@ test.describe('WebRTC between two pages through the datagram relay', () => {
         pair.relay.setImpairment({ ...UNIMPAIRED, bytesPerSecond, queueLimitMs: 200 });
         const cappedSend = sendPeerBulk(pair.alice, totalBytes);
         // At some moment the page still held bytes of its own while the relay held packets behind the cap.
-        await expect.poll(async () =>
-            await readPeerBufferedAmount(pair.alice) > 0 && pair.relay.getHeldPacketCount() > 0
+        await expect.poll(
+            async () => await readPeerBufferedAmount(pair.alice) > 0 && pair.relay.getHeldPacketCount() > 0,
+            POLLING
         ).toBe(true);
         const capped = await cappedSend;
         pair.relay.setImpairment(UNIMPAIRED);
@@ -268,9 +272,11 @@ test.describe('a page\'s WebSocket through the stream relay', () => {
 
         const releasedBeforeStall = echoSocket.relay.getCounts().total.released.bytes;
         echoSocket.relay.stall();
-        const fill = await fillEchoSocket(echoSocket.socket, { chunkBytes, settledMs: 500, maxBytes });
+        const fill = await fillEchoSocket(echoSocket.socket, { chunkBytes, settledPolls: 50, maxBytes });
         const filled = await fill.evaluate(({ sentBytes, bufferedAmount }) => ({ sentBytes, bufferedAmount }));
-        const heldWhileStalled = echoSocket.relay.getHeldBytes();
+        // The relay reads what the socket buffers hold in its own time; it stops at its bound.
+        await expect.poll(() => echoSocket.relay.getHeldBytes(), POLLING)
+            .toBeGreaterThanOrEqual(NETWORK_IMPAIRMENT_STREAM_MAX_HELD_BYTES);
         const releasedWhileStalled = echoSocket.relay.getCounts().total.released.bytes;
         const cappedAtMs = performance.now();
         echoSocket.relay.setImpairment({ ...UNIMPAIRED, bytesPerSecond });
@@ -278,9 +284,8 @@ test.describe('a page\'s WebSocket through the stream relay', () => {
         const echoedAfterMs = performance.now() - cappedAtMs;
 
         expect(filled.sentBytes).toBeLessThan(maxBytes);
-        // The page still held bytes after half a second in which nothing below it took any.
+        // Fifty polls in a row found bytes the page could not hand on.
         expect(filled.bufferedAmount).toBeGreaterThan(0);
-        expect(heldWhileStalled).toBeGreaterThanOrEqual(NETWORK_IMPAIRMENT_STREAM_MAX_HELD_BYTES);
         expect(releasedWhileStalled).toBe(releasedBeforeStall);
         // Every byte was still ahead of the relay when the cap began, and the last cannot reach the server sooner.
         expect(echoedAfterMs).toBeGreaterThanOrEqual(((filled.sentBytes - 1460) * 1000) / bytesPerSecond);

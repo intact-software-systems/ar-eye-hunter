@@ -39,10 +39,14 @@ export namespace AlmLaneNetworkRelays {
         readonly reason: string;
     }
 
-    /** A relay made to do something else while the run goes on. Its counts started again at zero then. */
+    /** A relay made to do something else while the run goes on. */
     export interface Change {
         readonly changedAtEpochMs: number;
-        /** What the relays had carried up to the change. */
+        /**
+         * What each relay had carried up to the change since its own impairment was last set. Only setting a relay's
+         * impairment starts its counts again: a stall does not, nor does a change to the other relay, so the traffic
+         * of a stall and of the restore after it overlap.
+         */
         readonly trafficBefore: AlmLaneNetworkRelayTraffic;
     }
 }
@@ -164,7 +168,8 @@ export class AlmLaneNetworkRelays {
 
     /**
      * Makes one relay pass nothing until its impairment is next set: the stream relay holds bytes and pushes back
-     * on both senders, the datagram relay drops every packet. Answers the time of the change and the traffic up to it.
+     * on both senders, the datagram relay drops every packet. The counts go on from where they were. Answers the
+     * time of the change and the traffic up to it.
      */
     stall(relay: NetworkImpairmentLinkKind): AlmLaneNetworkRelays.Change {
         const change = this.#readChange();
@@ -192,6 +197,7 @@ export class AlmLaneNetworkRelays {
                 stallDropped: datagramCounts.stallDropped
             },
             standInOwnerLabels: this.#peerEndpoints.getStandIns().map(({ ownerLabel }) => ownerLabel),
+            firstSeenOwnerLabels: this.#datagramRelay.getFirstSeenOwnerLabels(),
             standInFailures: this.#peerEndpoints.getStandInFailures().map(toStandInFailureText)
         };
     }

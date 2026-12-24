@@ -137,7 +137,7 @@ export class NetworkImpairmentDatagramRelay {
     readonly #awaitedOwnerByRealPort = new Map<number, AwaitedOwner>();
     readonly #connectionByPortPair = new Map<string, RelayedConnection>();
     readonly #connectionCountByOwnerPair = new Map<string, number>();
-    #firstSeenEndpointCount = 0;
+    readonly #firstSeenOwnerLabels: string[] = [];
     #stalled = false;
     #stallDropped = NO_UNITS;
     #closed = false;
@@ -227,6 +227,11 @@ export class NetworkImpairmentDatagramRelay {
         return { ...this.#links.getCounts(), stallDropped: this.#stallDropped };
     }
 
+    /** Every `first-seen-<n>` the relay gave a port nobody named, for as long as the relay lives. */
+    getFirstSeenOwnerLabels(): readonly string[] {
+        return [...this.#firstSeenOwnerLabels];
+    }
+
     /** The packets decided for a later time and not yet passed on. */
     getHeldPacketCount(): number {
         return this.#heldPackets.getUnitCount();
@@ -311,12 +316,9 @@ export class NetworkImpairmentDatagramRelay {
 
     /** Nobody named the port within the wait. */
     #nameFirstSeenEndpoint(sender: RemoteInfo): void {
-        this.#firstSeenEndpointCount += 1;
-        const standIn = this.#bindStandIn({
-            realHost: sender.address,
-            realPort: sender.port,
-            ownerLabel: `first-seen-${this.#firstSeenEndpointCount}`
-        });
+        const ownerLabel = `first-seen-${this.#firstSeenOwnerLabels.length + 1}`;
+        this.#firstSeenOwnerLabels.push(ownerLabel);
+        const standIn = this.#bindStandIn({ realHost: sender.address, realPort: sender.port, ownerLabel });
         this.#offerAwaitingPackets(standIn);
     }
 

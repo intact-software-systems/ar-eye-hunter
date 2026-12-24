@@ -41,14 +41,17 @@ export interface AlmLaneNetworkRelayTraffic {
      * registered.
      */
     readonly standInOwnerLabels: readonly string[];
+    /**
+     * Every `first-seen-<n>` the datagram relay gave a port that sent packets and that no page registered in time,
+     * since the relays opened.
+     */
+    readonly firstSeenOwnerLabels: readonly string[];
     /** Why a port got no stand-in, one text per port; its peer connection cannot connect. */
     readonly standInFailures: readonly string[];
 }
 
 /** An owner the endpoints gave a port no page registered before another page was told of it. */
 const UNREGISTERED_OWNER_LABEL = /^unregistered-\d+$/u;
-/** An owner the datagram relay gave a port no page registered before its packets had waited their time. */
-const FIRST_SEEN_OWNER_LABEL = /^first-seen-\d+$/u;
 
 /**
  * Every reason the traffic does not show the carrier's path going through the relays; none when it does. The API's
@@ -67,12 +70,10 @@ export function validateAlmLaneNetworkRelayTraffic(
     if (carrier === 'ws') {
         return streamIssues;
     }
-    const ownerLabels = [
-        ...traffic.standInOwnerLabels,
-        ...Object.keys(traffic.datagram.byLinkName).flatMap(toLinkOwnerLabels)
+    const unregistered = [
+        ...traffic.standInOwnerLabels.filter((ownerLabel) => UNREGISTERED_OWNER_LABEL.test(ownerLabel)),
+        ...traffic.firstSeenOwnerLabels
     ];
-    const unregistered = [...new Set(ownerLabels)]
-        .filter((ownerLabel) => UNREGISTERED_OWNER_LABEL.test(ownerLabel) || FIRST_SEEN_OWNER_LABEL.test(ownerLabel));
     return [
         ...streamIssues,
         ...(traffic.datagram.total.released.units > 0
@@ -83,9 +84,4 @@ export function validateAlmLaneNetworkRelayTraffic(
             `no page registered the UDP ports of ${unregistered.join(', ')}: a page ran without the relay's script`
         ])
     ];
-}
-
-/** The two owners in `<source owner>><destination owner>#<n>`, with or without the `:back` of a link between two ports of one owner. */
-function toLinkOwnerLabels(linkName: string): readonly string[] {
-    return linkName.replace(/#\d+(:back)?$/u, '').split('>');
 }

@@ -133,8 +133,8 @@ export class NetworkImpairmentStreamRelay {
     /**
      * Replaces the impairment of every direction, of the connections open now and of later ones, and ends a stall.
      * Each link starts again at its sequence's beginning and the counts start again at zero. The bytes a direction
-     * still holds are offered again, in order and as if they arrived now, to the new impairment's link, which
-     * counts them: none keeps the time the replaced impairment gave it, so a relay made unimpaired writes its
+     * holds and has not written yet are offered again, in order and as if they arrived now, to the new
+     * impairment's link, which counts them: none keeps the time the replaced impairment gave it, so a relay made unimpaired writes its
      * whole backlog at once. A refused impairment changes nothing; left names every issue.
      */
     setImpairment(impairment: NetworkImpairment): Either<readonly string[], NetworkImpairment> {
@@ -151,9 +151,10 @@ export class NetworkImpairmentStreamRelay {
     }
 
     /**
-     * Passes nothing on in either direction of any connection, open now or accepted later, until the impairment is
+     * Writes nothing more in either direction of any connection, open now or accepted later, until the impairment is
      * next set: each direction holds what it reads up to its bound and then stops reading its source, so both
-     * senders meet real backpressure. The bytes held go on, in order, when the stall ends. A stalled direction
+     * senders meet real backpressure. What was already written to a socket whose reader is slow still reaches that
+     * reader, as `NetworkImpairmentStreamDirection` states. The bytes held go on, in order, when the stall ends. A stalled direction
      * offers nothing to its link, so the counts stand still.
      */
     stall(): void {

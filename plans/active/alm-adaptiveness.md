@@ -435,7 +435,7 @@ twice, delivered age, time to recover after the impairment ends.
   `RALLAR_BLACK_BOX_ALM_RELAYED_API_PORT` and may state one impairment per relay for the whole run
   in `RALLAR_BLACK_BOX_ALM_NETWORK_IMPAIRMENT`; without the first the lane is unchanged. In test code
   a relay's impairment can be replaced or stalled during a run, which answers the time of the change
-  and the traffic up to it. No lane cell does so yet: the profile's "time to recover" is built on it.
+  and the traffic since that relay's impairment was last set. No lane cell does so yet: the profile's "time to recover" is built on it.
 - **How a seed reproduces an impairment.** Each link, one direction of one connection, follows a
   sequence derived from the seed and the link's name. A UDP link is named by its two pages' roles and
   the order of their connections (`sender>receiver#1`), never by a port. Every TCP connection follows

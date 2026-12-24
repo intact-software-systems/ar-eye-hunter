@@ -62,6 +62,7 @@ export class RelayedPeerEndpoints {
     readonly #standIns: RelayedPeerEndpoints.StandIn[] = [];
     readonly #standInFailures: NetworkImpairmentDatagramRelay.StandInFailure[] = [];
     #unregisteredEndpointCount = 0;
+    #closed = false;
 
     constructor(input: RelayedPeerEndpoints.CreateInput) {
         this.#input = input;
@@ -128,9 +129,10 @@ export class RelayedPeerEndpoints {
 
     /**
      * Ends every wait for a registration, leaving no timer: the candidates that waited are answered without a
-     * stand-in. Close it with its relay, after which no port gets one.
+     * stand-in, and so is every port asked for later. Close it with its relay, after which no port gets one.
      */
     close(): void {
+        this.#closed = true;
         for (const endRegistrationWait of [...this.#endRegistrationWaitByRealPort.values()]) {
             endRegistrationWait('closed');
         }
@@ -148,6 +150,9 @@ export class RelayedPeerEndpoints {
         const held = this.#standInPortByRealPort.get(endpoint.realPort);
         if (held !== undefined) {
             return held;
+        }
+        if (this.#closed) {
+            return Promise.resolve(undefined);
         }
         const standInPort = this.#waitForRegistration(endpoint)
             .then((owned) => owned === 'closed' ? undefined : this.#openStandIn(owned));

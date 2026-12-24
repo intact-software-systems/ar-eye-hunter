@@ -34,6 +34,7 @@ function toTraffic(traffic: Partial<AlmLaneNetworkRelayTraffic>): AlmLaneNetwork
             stallDropped: NOTHING
         },
         standInOwnerLabels: ['sender', 'receiver'],
+        firstSeenOwnerLabels: [],
         standInFailures: [],
         ...traffic
     };
@@ -59,6 +60,7 @@ describe('the traffic of the ALM lane relays', () => {
         const traffic = toTraffic({
             datagram: { applied: UNIMPAIRED, total: NO_COUNTS, byLinkName: {}, stallDropped: NOTHING },
             standInOwnerLabels: ['unregistered-1'],
+            firstSeenOwnerLabels: ['first-seen-1'],
             standInFailures: ['its stand-in did not bind: EADDRINUSE']
         });
 
@@ -71,15 +73,11 @@ describe('the traffic of the ALM lane relays', () => {
             datagram: {
                 applied: UNIMPAIRED,
                 total: { ...NO_COUNTS, offered: { units: 5, bytes: 500 }, lost: { units: 5, bytes: 500 } },
-                byLinkName: {
-                    'first-seen-2>receiver#1': NO_COUNTS,
-                    'receiver>first-seen-2#1': NO_COUNTS,
-                    'first-seen-1>first-seen-1#1:back': NO_COUNTS,
-                    'sender>unregistered-2#3': NO_COUNTS
-                },
+                byLinkName: {},
                 stallDropped: NOTHING
             },
-            standInOwnerLabels: ['sender', 'unregistered-1', 'unregistered-2', 'first-seen-3'],
+            standInOwnerLabels: ['sender', 'unregistered-1', 'unregistered-2', 'first-seen-1'],
+            firstSeenOwnerLabels: ['first-seen-1', 'first-seen-2'],
             standInFailures: ['10.0.0.300 is not an IPv4 address', 'the relay had closed']
         });
 
@@ -88,7 +86,7 @@ describe('the traffic of the ALM lane relays', () => {
             NO_DATAGRAM_PACKETS,
             'a UDP port got no stand-in: 10.0.0.300 is not an IPv4 address',
             'a UDP port got no stand-in: the relay had closed',
-            'no page registered the UDP ports of unregistered-1, unregistered-2, first-seen-3, first-seen-2, first-seen-1: ' +
+            'no page registered the UDP ports of unregistered-1, unregistered-2, first-seen-1, first-seen-2: ' +
             'a page ran without the relay\'s script'
         ]);
     });
