@@ -459,7 +459,6 @@ describe('two room channels of one room whose receivers store one and not the ot
             if (track === 128) {
                 await (await carriers.sendStored('ws', 'busy-2')).wait({ until: AL_DELIVERY_ADMITTED_STATES });
             }
-            await vi.advanceTimersByTimeAsync(1_000);
             await (await carriers.send('ws', `idle-${track}`, { orderingKey: `idle-${track}` })).wait({
                 until: AL_DELIVERY_ADMITTED_STATES
             });

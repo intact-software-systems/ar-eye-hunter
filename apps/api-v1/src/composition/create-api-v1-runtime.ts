@@ -706,15 +706,17 @@ function createMiddlewareInboxServiceFactories(
 /** The final WS boundary rechecks producer provenance and the current recipient authority. */
 function createWsDeliveryAuthority(
     input: CreateSharedMiddlewareInput
-): Pick<
-    CreateRallarMiddlewareOptions,
-    | 'readAuthenticatedConnectionScope'
-    | 'readWsOutboxProducerProvenance'
-    | 'findGroupSnapshotByRef'
-    | 'findClientSnapshotByRef'
-    | 'grantedTopics'
-    | 'capturedRecipientEligibilityFilters'
-> {
+):
+    & Pick<
+        CreateRallarMiddlewareOptions,
+        | 'readAuthenticatedConnectionScope'
+        | 'readWsOutboxProducerProvenance'
+        | 'findGroupSnapshotByRef'
+        | 'findClientSnapshotByRef'
+        | 'grantedTopics'
+        | 'capturedRecipientEligibilityFilters'
+    >
+    & Required<Pick<CreateRallarMiddlewareOptions, 'readCurrentGroupSnapshot'>> {
     const { mutation } = input;
     const principalSessionReader: PrincipalSessionReader = {
         readClientSnapshot: async (principalRef) =>
@@ -730,6 +732,7 @@ function createWsDeliveryAuthority(
         readAuthenticatedConnectionScope: readAuthorisedWsConnectionEligibility,
         readWsOutboxProducerProvenance: (message, entry) => wsOutboxProvenance.readProducerProvenance(message, entry),
         findGroupSnapshotByRef: (ref) => mutation.groupSnapshotCache.findByRef(ref),
+        readCurrentGroupSnapshot: (ref) => mutation.groupStateService.readCurrentSnapshot(ref),
         findClientSnapshotByRef: (ref) => findCurrentClientSnapshot(mutation.clientSnapshotCache, ref),
         grantedTopics: input.grantedTopics,
         capturedRecipientEligibilityFilters: createCapturedRecipientEligibilityFilters(input)
