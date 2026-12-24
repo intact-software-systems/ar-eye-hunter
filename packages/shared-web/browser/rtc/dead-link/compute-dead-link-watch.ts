@@ -56,15 +56,19 @@ export function toReportKey(link: LayoutLink): string {
     return JSON.stringify([toLinkKey(link), link.ownStay]);
 }
 
+export interface ComputeWatchedLinksInput {
+    readonly watchedLinks: ReadonlyMap<string, WatchedLink>;
+    readonly deadBeforeLoss: ReadonlyMap<string, WatchedLink>;
+    readonly layoutLinks: readonly LayoutLink[];
+    readonly nowMs: number;
+}
+
 /**
  * A link that the layout stops naming is forgotten, so its time starts again when it is named again. Only a link that
- * was dead before a connection loss (`deadBeforeLoss`) keeps its time, with the closed-lane limit to open.
+ * was dead before a connection loss keeps its time, with the closed-lane limit to open.
  */
 export function computeWatchedLinks(
-    watchedLinks: ReadonlyMap<string, WatchedLink>,
-    deadBeforeLoss: ReadonlyMap<string, WatchedLink>,
-    layoutLinks: readonly LayoutLink[],
-    nowMs: number
+    { watchedLinks, deadBeforeLoss, layoutLinks, nowMs }: ComputeWatchedLinksInput
 ): ReadonlyMap<string, WatchedLink> {
     return new Map(layoutLinks.map((link) => {
         const key = toLinkKey(link);

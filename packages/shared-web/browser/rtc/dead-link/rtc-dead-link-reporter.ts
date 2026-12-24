@@ -98,12 +98,12 @@ export class RtcDeadLinkReporter {
     /** Compares the layouts with the open lanes, and reports the links that are due. */
     observeLinks(): void {
         const nowMs = this.#input.nowMonotonicMs();
-        this.#watchedLinks = computeWatchedLinks(
-            this.#watchedLinks,
-            this.#getLinksDeadBeforeLoss(nowMs),
-            getLayoutLinks(this.#input),
+        this.#watchedLinks = computeWatchedLinks({
+            watchedLinks: this.#watchedLinks,
+            deadBeforeLoss: this.#getLinksDeadBeforeLoss(nowMs),
+            layoutLinks: getLayoutLinks(this.#input),
             nowMs
-        );
+        });
         if (!this.#connected) {
             return;
         }

@@ -55,8 +55,7 @@ const PLACEMENT: SessionOwnershipTrial.Placement = { recipientOn: 'B', senderOn:
 async function readRouteRecoveryViolations(
     trial: SessionOwnershipTrial,
     { recipient, predecessor }: SessionOwnershipTrial.Parties,
-    handoverAtEpochMs: number,
-    boundMs = ROUTE_RECOVERY_BOUND_MS
+    { handoverAtEpochMs, boundMs }: Readonly<{ handoverAtEpochMs: number; boundMs: number; }>
 ): Promise<readonly string[]> {
     const closedAtEpochMs = predecessor.closes[0]?.closedAtEpochMs ?? Date.now();
     await pauseFor(closedAtEpochMs + boundMs + CLAIM_SILENCE_MS - Date.now());
@@ -90,12 +89,10 @@ async function provePlannedRestart(trial: SessionOwnershipTrial): Promise<readon
     await trial.faults.stopInOrder('B');
     const recovered = await trial.sendUntilWhole(parties, { survivors: [successor], retired: [parties.predecessor] });
     return [
-        ...await readRouteRecoveryViolations(
-            trial,
-            parties,
+        ...await readRouteRecoveryViolations(trial, parties, {
             handoverAtEpochMs,
-            STOPPED_PROCESS_ROUTE_RECOVERY_BOUND_MS
-        ),
+            boundMs: STOPPED_PROCESS_ROUTE_RECOVERY_BOUND_MS
+        }),
         ...computeSessionOwnershipViolations({
             handoverAtEpochMs,
             boundMs: SESSION_RETIREMENT_BOUND_MS,
@@ -141,7 +138,10 @@ async function proveLostNotices(trial: SessionOwnershipTrial): Promise<readonly 
     const recovered = await trial.sendUntilWhole(parties, { survivors: [successor], retired: [parties.predecessor] });
     return [
         ...staleViolations,
-        ...await readRouteRecoveryViolations(trial, parties, handoverAtEpochMs),
+        ...await readRouteRecoveryViolations(trial, parties, {
+            handoverAtEpochMs,
+            boundMs: ROUTE_RECOVERY_BOUND_MS
+        }),
         ...computeSessionOwnershipViolations({
             handoverAtEpochMs,
             boundMs: UNTOLD_RETIREMENT_BOUND_MS,
