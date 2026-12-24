@@ -1,6 +1,6 @@
 # Measurement
 
-Import the owning module directly. This folder has no local barrel; it holds the six measurement primitives that
+Import the owning module directly. This folder has no local barrel; it holds the seven measurement primitives that
 runtime code, the harness and the reports share, so that no feature carries its own copy (D642, D650).
 
 | Owner                                                                    | What it answers                                                                                                                              |
@@ -11,6 +11,7 @@ runtime code, the harness and the reports share, so that no feature carries its 
 | [computeBoundedHistogramQuantile](compute-bounded-histogram-quantile.ts) | The bucket that holds the nearest-rank sample of a bounded histogram, narrowed by its smallest and largest sample.                           |
 | [computeBoundedHistogramMerged](compute-bounded-histogram-merged.ts)     | Two bounded histograms on the same bounds as one: the histogram of both sample lists.                                                        |
 | [computeSameRegimeComparison](compute-same-regime-comparison.ts)         | Whether two sides of runs measured under the same regime differ in a figure by more than a declared band, or cannot be compared at all.      |
+| [SmoothedEstimate](smoothed-estimate.ts)                                 | A smoothed mean of a run of non-negative samples and their smoothed mean deviation from it, one sample at a time.                            |
 
 ## Nearest rank
 
@@ -88,6 +89,20 @@ not every run reports) and `non-finite-figures`. Otherwise every figure reads `n
 the absolute allowance and the relative allowance of the baseline value, so a difference exactly at the band's edge is
 noise. The caller declares the band and the number of runs before it runs; a result outside the band is investigated,
 not answered by widening it (D652, D664).
+
+## Smoothed estimate
+
+A `SmoothedEstimate` holds `mean`, `variation` and `sampleCount`, and keeps no sample. No sample yet is no estimate:
+`computeSmoothedEstimateAfter(estimate, sample, gains)` takes `undefined` for it, as `computeNearestRank` and
+`computeNumberExtrema` answer `undefined` for no values, so an estimate that exists always states a mean that a sample
+gave it. The update is the one RFC 6298 gives for a round-trip time. The first sample `R` gives the mean `R` and the
+variation `R / 2`. A later one moves the variation first, by its distance from the mean before it,
+`variation = (1 - gains.variation) * variation + gains.variation * |mean - R|`, and then the mean,
+`mean = (1 - gains.mean) * mean + gains.mean * R`. The caller declares the gains, each above 0 and at most 1, which
+the primitive does not check; `RFC_6298_SMOOTHED_ESTIMATE_GAINS` is 1/8 for the mean and 1/4 for the variation. The
+result is an `Either`: a sample that is not a finite number of at least 0 is refused as a value, never clamped and
+never thrown, and the caller counts the refusal. It reads no clock, so the age of an estimate is its caller's to keep.
+A share is the mean of samples that are each 0 or 1.
 
 ## Not here
 

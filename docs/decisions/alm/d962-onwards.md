@@ -8125,7 +8125,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1299
 
 - Date: 2026-12-24
-- Status: In force
+- Status: In force; amended by D1302
 - Other entries: amends D1207, whose known limit of about one counted hit a second it ends, and gives the cause
   of its other one.
 - Question: without a direct connection (RTC), only about one player hit a second counted in AR Eye Hunter.
@@ -8196,13 +8196,91 @@ Record, the question as it was put and the answer, word for word:
   after this change. The director relay tries plain `rtc` before the WebSocket for the once-a-second snapshot. A lane that is
   closed or connecting answers `queued`, which counts as sent, and the message then expires. Only without any
   connection object does it go on to the WebSocket. Answers to a sync request and the snapshots of a rematch and a
-  hand-over take the same way. The guest still gets positions and announced hits.
+  hand-over take the same way. The guest still gets positions and announced hits. D1302 ends this.
 - Other games, from reading: Relic Hunters, Dropworks and Grumpy Town do not wait for a lane while they take a message.
   The shared send is unchanged: its wait for a lane is what a caller asks for.
 - Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/acceptance/accept-arena-match-intent.ts` and
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-state-acceptance.ts`;
   `packages/tests/ar-eye-hunter-v1/arena-hit-delivery.test.ts`, which sends through the shared realtime send, and
   `arena-incoming-publication.test.ts` beside it.
+- Database writes outside AppInbox: none.
+- Source: the coordinating session's order of 2026-12-24. The scripts that ran the figures are not in the
+  repository.
+
+### D1302
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: amends D1299, whose third known limit it ends.
+- Question: without a direct connection (RTC), a director's reliable snapshot reached nobody. How does it get to
+  the players?
+- Finding: the director relay sent a snapshot over RTC and turned to the WebSocket only when RTC did not take it.
+  RTC takes a message while a connection exists, even if its lane is closed or still connecting. That counted as
+  sent, and the message ran out after 5 s. Only with no connection at all did the snapshot go over the WebSocket.
+- Options: none were put to the maintainer. The repair is the way the relay already sends its outputs.
+- Decision: a snapshot is one `rtc-with-ws-fallback` message to the room, as an output is.
+- As built, `sendRoomEnvelope` sends outputs and snapshots. The relay's own order of carriers is left for the
+  heartbeat alone, which goes over the WebSocket first. No server code, stored row or payload format changes.
+- What changes for a snapshot:
+  - It is still best effort, without a receipt, and lives 5 s. A send over the WebSocket keeps the message id and
+    the deadline of the first try; before, it was a second message with 5 s of its own.
+  - The send result carries it as `receipt`, no longer as `rtc` or `ws`. No product code read those.
+  - Over the WebSocket the server sends it to the room's live sessions, as before. Only when RTC had taken it first
+    does it name the members the director's page knew then: with a full buffer, a lane that is not ready three
+    times in a row, or a page that has no signing key. A member that page did not know yet misses that snapshot.
+  - It is 41 bytes larger, because it states that it is not stored. The limit is 64 KiB on every carrier; an AR
+    Eye Hunter snapshot is 8.8 to 29.7 KB for 2 to 16 players.
+  - It turns to the WebSocket when no lane is open, when RTC refuses it for its rate, a full buffer or a message it
+    cannot carry, and when an open lane is not ready three times in a row. When RTC throws,
+    gives no answer for 5 s, or refuses it because the page's own session or the room's layout has ended, it no
+    longer does. A Rallar Game match does not send without a live session of its own.
+- Order: a snapshot that comes late over the WebSocket does not replace a newer one in a Rallar Game match, which
+  takes only a higher sequence. A test covers it. A relay used without a match hands over both, as it already
+  could; its `onSnapshot` compares `sentAtEpochMs` or a revision.
+- Users: AR Eye Hunter is the only game that sends snapshots over the relay. Grumpy Town uses the relay without a
+  snapshot. Relic Hunters and Dropworks do not use it. The black-box director controller and an application's own
+  relay get the change too.
+- Measured with two pages in Chromium, 25 s of fire at 5 hits a second, no added delay. "Out" and "in" are the
+  once-a-second snapshots the director sent and the guest got. The machine had other work; "idle" is its free
+  processor time:
+
+  | Case        | Build  | Idle | Out | In | Median age | Snapshots over WS | All WS messages of the director |
+  | ----------- | ------ | ---- | --- | -- | ---------- | ----------------- | ------------------------------- |
+  | RTC cut off | before | 24%  | 23  | 0  | -          | 0                 | 738                             |
+  | RTC cut off | after  | 26%  | 23  | 23 | 98 ms      | 23                | 767                             |
+  | RTC cut off | before | 1%   | 20  | 3  | 250 ms     | 5                 | 619                             |
+  | RTC cut off | after  | 7%   | 23  | 23 | 132 ms     | 23                | 752                             |
+  | RTC on      | before | 50%  | 22  | 22 | 14 ms      | 1                 | 9                               |
+  | RTC on      | after  | 50%  | 23  | 23 | 15 ms      | 0                 | 8                               |
+  | RTC on      | before | 20%  | 23  | 23 | 18 ms      | 0                 | 7                               |
+  | RTC on      | after  | 49%  | 23  | 23 | 15 ms      | 0                 | 12                              |
+
+  In the busy run three got through before the change, all within 2 s. The likely cause, not traced, is that the
+  page held no connection at all for that time.
+- WebSocket messages: one more a second for the director, about 15 KB with two players. The server allows a sender
+  20 sends a second in general, and each kind of message 2 sends and 16 KiB a second of its own before that. The
+  snapshots of these runs stay within the latter, and no refusal for rate was seen.
+- Known limit: a snapshot of over 16 KiB, about 20 KB for two full players or 29.7 KB for 16, draws partly on the
+  general allowance. In runs of the server's limiter alone, five of 120 s for each case, the share of snapshots
+  refused was:
+
+  | Other messages a second                      | 15.5 KB, every 1 s | 20.5 KB, every 1 s | 29.7 KB, every 1 s | Either, every 2 s |
+  | -------------------------------------------- | ------------------ | ------------------ | ------------------ | ----------------- |
+  | 9 position frames, 10 announcements: as here | 0%                 | 0%                 | 0%                 | 0%                |
+  | 9 position frames, 16 announcements          | 0%                 | 2%                 | 5%                 | 0%                |
+  | 9 position frames, 25 announcements          | 0%                 | 10%                | 25%                | 0%                |
+
+  Confirmations do not count against the limits. So a snapshot is refused only in a busier match than the one
+  measured, and one every 2 s, or one that stays under 16 KiB, would not be. That is not built: the next snapshot
+  follows a second later, and before the change none arrived. In the last row the limiter also refuses 28% of the
+  other messages, with or without this change.
+- Known limit: with one lane open and another closed, the snapshot goes over the open one alone and the other
+  player misses it, as before. So does a player who joins, whose lane is still connecting, and asks for the arena. A
+  test shows the same outcome on both builds. A repair would hand a message over to the WebSocket for
+  the one recipient whose lane is closed; that is planned as work of its own.
+- Code and tests: `packages/shared-web/browser/director/browser-director-relay-transport.ts` and
+  `browser-director-relay-session.ts` beside it; `packages/tests/shared-web/director/director-snapshot-carriers.test.ts`
+  and `packages/tests/shared-web/rallar-game-order-across-carriers.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the coordinating session's order of 2026-12-24. The scripts that ran the figures are not in the
   repository.
@@ -12812,3 +12890,73 @@ Card G, a dead tab's message, asked on its own after the six:
 - Tests: `relic-tournament-clock.test.ts`, `relic-game.test.ts`, `relic-server-clock-controls.test.ts`,
   `relic-round-end-plan.test.ts`, `relic-round-server-clock.test.ts`.
 - Source: the orchestrating session's answer of 2026-12-24, and #1335.
+
+### D1314
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D889 to D892 (the plan's first four rulings)
+- Question: "Adaptive ALM slice 1 has started in a sub-session. Before ALM 1.0, where should the browser's
+  link estimate (receipt latency, loss, backpressure) be reported?"
+- Options:
+  - "Diagnostic read (Recommended)": "A separate browser read marked diagnostic and stated as outside the 1.0
+    public surface. The shape can change freely until a mechanism has passed its benefit gate."
+  - "In readUsage()": "Add it to rallar.messages.readUsage() now, as the plan first said. Simplest for
+    developers, but the unproven shape becomes part of the 1.0 public surface."
+  - "Admin realtime read only": "Operators only. The estimate lives in the browser, so the page would have to
+    send it to the server, which departs from principle 3 (the wire never carries a measurement)."
+  - "Not reported yet": "Slice 1 builds and tests the estimate but exposes it nowhere; only tests and slice
+    2's lane read it. Reporting is decided after 1.0."
+- Decision: "Diagnostic read (Recommended)".
+- Reason: not recorded beyond the option's text.
+- Code and tests: none changed by this entry. Slice 1 of the plan builds the read.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-23 to the orchestrator's question, relayed by it word for word;
+  [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2, ruling 5; #1314.
+
+### D1315
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1314 (the read is diagnostic and outside the 1.0 surface)
+- Question: "Adaptive ALM slice 1: where should the diagnostic link-estimate read sit on the browser object?
+  Today the only diagnostic read is rallar.rtc.diagnostics(); rallar.messages has readUsage() and no
+  diagnostic member."
+- Options:
+  - "Method on messages (Recommended)": "rallar.messages.readLinkEstimateDiagnostics(), beside readUsage(),
+    as rallar.rtc.diagnostics() sits on rallar.rtc. Documented as diagnostic and outside ALM 1.0. Cost: the
+    1.0 messages interface gains one member name, though not a 1.0 shape."
+  - "diagnostics sub-object": "rallar.messages.diagnostics.readLinkEstimates(): a new namespace that later
+    diagnostic reads (QoS level internals) can join. Cost: a new namespace for one read today."
+  - "Off the rallar object": "An exported function that takes the rallar instance. The 1.0 messages interface
+    stays untouched. Cost: harder to find, and it needs a new access path into the connect's internals."
+- Decision: "Method on messages (Recommended)".
+- Reason: not recorded beyond the option's text.
+- Code and tests: none changed by this entry. #1315, slice 1 of the plan, builds the read.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-23 to the orchestrator's question, relayed by it word for word;
+  [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2, ruling 6; #1314.
+
+### D1316
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: D1314, D1315 (the diagnostic read the estimator serves)
+- Question: "Which do you want for the bundle budget: raise to 388 KiB, or lazy loading?" Put with these
+  figures, measured by the slice's session on Node 26 with `check:browser-bundles`: `browser/rallar.ts` is
+  383.2 KiB brotli on `main` (56b9520) and 385.7 KiB on #1315 merged with it, against a budget of under
+  385.0 KiB, so the bundle check fails; the link estimator costs about 2.5 KiB.
+- Options:
+  - "Raise the budget to 388 KiB (recommended)": "The pull request states the reason, and about 2.3 KiB of
+    headroom remains."
+  - "Keep 385 KiB and load the estimator lazily", on the first call to the diagnostic read: "It then misses
+    every observation before that call, and a later adaptive mechanism would need it loaded from connect
+    anyway."
+  - Two options put earlier were withdrawn by the measurement: handing off as is cannot pass the check, and
+    shrinking the code alone would need to recover more than 0.7 KiB, which the session did not expect.
+- Decision: "raise the budget to 388 KiB".
+- Reason: not recorded beyond the option's text.
+- Code and tests: #1315 raises the `browser/rallar.ts` budget in `packages/shared-web/bundle-budgets.json`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-24 to the orchestrator's question, relayed by it word for word;
+  #1315.

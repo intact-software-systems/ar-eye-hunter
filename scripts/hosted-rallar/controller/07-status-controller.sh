@@ -215,6 +215,48 @@ COMMIT;" 2>/dev/null)" || {
 	printf '%s' "${database}"
 }
 
+# The queue table and its results by type, state, creation month, expiry year and whether the expiry has passed: how many
+# rows wait for their end, are due for removal, or have no end yet. The inspect does not depend on it, so a count that
+# fails is recorded with its reason. Topics stay out: they are not reviewed for a public log.
+inspect_queue_rows() {
+	local answer rows reason
+	answer="$(
+		PGOPTIONS='-c statement_timeout=20s -c lock_timeout=2s -c max_parallel_workers_per_gather=0' \
+			runuser -u postgres -- psql --no-psqlrc --quiet -At -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate -d rallar_api_v1 -c "
+BEGIN TRANSACTION READ ONLY;
+SELECT jsonb_build_object(
+  'resourceInbox', (SELECT coalesce(jsonb_agg(g ORDER BY g.rows DESC), '[]'::jsonb) FROM (
+    SELECT coalesce(substring(type_id from '^([A-Z_]+)(:|\$)'), 'OTHER') AS type, status, to_char(created, 'YYYY-MM') AS \"createdMonth\",
+      extract(year FROM expires)::int AS \"expiryYear\", expired, sum(rows)::bigint AS rows FROM (
+      SELECT ri_type_id AS type_id, ri_status AS status, date_trunc('month', created_ts) AS created, date_trunc('year', expire_ts) AS expires,
+        expire_ts <= (now() AT TIME ZONE 'UTC') AS expired,
+        count(*) AS rows FROM resource_inbox GROUP BY 1, 2, 3, 4, 5) raw GROUP BY 1, 2, 3, 4, 5) g),
+  'resourceInboxResults', (SELECT coalesce(jsonb_agg(g ORDER BY g.rows DESC), '[]'::jsonb) FROM (
+    SELECT coalesce(substring(type_id from '^([A-Z_]+)(:|\$)'), 'OTHER') AS type, status, to_char(created, 'YYYY-MM') AS \"createdMonth\",
+      extract(year FROM expires)::int AS \"expiryYear\", expired, sum(rows)::bigint AS rows FROM (
+      SELECT ris_type_id AS type_id, ris_status AS status, date_trunc('month', created_ts) AS created, date_trunc('year', expire_ts) AS expires,
+        expire_ts <= (now() AT TIME ZONE 'UTC') AS expired,
+        count(*) AS rows FROM resource_inbox_results GROUP BY 1, 2, 3, 4, 5) raw GROUP BY 1, 2, 3, 4, 5) g)
+);
+COMMIT;" 2>&1
+	)" || true
+	rows="$(jq -cR 'fromjson? | objects | {resourceInbox, resourceInboxResults} |
+		select(all(.[]; type == "array")) |
+		map_values(map({type, status, createdMonth, expiryYear, expired, rows})) |
+		select(all(.[][]; (.type | test("^[A-Z_]{1,40}$")) and (.status | test("^[A-Z_]{1,20}$")) and
+			(.createdMonth | test("^[0-9]{4}-[0-9]{2}$")) and (.expiryYear | type == "number") and (.expired | type == "boolean") and (.rows | type == "number")))' \
+		<<<"${answer}" 2>/dev/null)" || rows=''
+	if [[ -z "${rows}" ]]; then
+		case "${answer}" in
+		*"  57014"*) reason='cut off after 20 s in the database server' ;;
+		*"  55P03"*) reason='cut off after 2 s of waiting for a lock' ;;
+		*) if [[ "${answer}" =~ ERROR:\ \ ([0-9A-Z]{5}) ]]; then reason="database error ${BASH_REMATCH[1]}"; else reason='no usable answer'; fi ;;
+		esac
+		rows="{\"notRecorded\":\"the queue rows could not be counted: ${reason}\"}"
+	fi
+	printf '%s' "${rows}"
+}
+
 inspect_services() {
 	local control_state postgres_state caddy_state headless_state
 	local control_process headless_process services processes
@@ -316,7 +358,7 @@ inspect_health() {
 }
 
 inspect_hosted_controller() {
-	local configuration operator_settings operator_settings_sha256 source_state readiness database services activity health
+	local configuration operator_settings operator_settings_sha256 source_state readiness database queue_rows services activity health
 	configuration="$(inspect_configuration)" || return 1
 	operator_settings="$(inspect_operator_settings)" || return 1
 	operator_settings_sha256="$(printf '%s' "${operator_settings}" | jq -cS 'with_entries(.value = .value.value)' | sha256sum)" || {
@@ -334,24 +376,25 @@ inspect_hosted_controller() {
 			select(.deployedCommit | test("^[0-9a-f]{40}$")) |
 			select(all(.apiHealthStatus, .controlHealthStatus, .publicHealthStatus; . == "passed" or . == "failed"))' \
 			"${RALLAR_DEPLOYMENT_READINESS_PATH}" 2>/dev/null)" || {
-			inspect_fail "readiness"
-			return 1
-		}
+				inspect_fail "readiness"
+				return 1
+			}
 	else
 		readiness='{"deployedCommit":null,"note":"deployment-readiness is a control-host marker"}'
 	fi
 	database="$(inspect_database)" || return 1
+	queue_rows="$(inspect_queue_rows)"
 	services="$(inspect_services)" || return 1
 	activity="$(inspect_activity)" || return 1
 	health="$(inspect_health "${operator_settings}")" || return 1
 	jq -cn --argjson source "${source_state}" \
 		--argjson configuration "${configuration}" --argjson operatorSettings "${operator_settings}" \
 		--arg operatorSettingsSha256 "${operator_settings_sha256}" \
-		--argjson readiness "${readiness}" --argjson database "${database}" \
+		--argjson readiness "${readiness}" --argjson database "${database}" --argjson queueRows "${queue_rows}" \
 		--argjson services "${services}" --argjson activity "${activity}" --argjson health "${health}" \
 		--argjson failureFence "$([[ -e "${RALLAR_API_STORE_FAILURE_FILE}" || -L "${RALLAR_API_STORE_FAILURE_FILE}" ]] && echo true || echo false)" \
 		'$source + {configuration: $configuration, operatorSettings: $operatorSettings, operatorSettingsSha256: $operatorSettingsSha256, readiness: $readiness,
-		database: $database, failureFence: $failureFence, health: $health} + $services + $activity'
+		database: $database, queueRows: $queueRows, failureFence: $failureFence, health: $health} + $services + $activity'
 }
 
 if [[ "${1:-}" == "--inspect" ]]; then

@@ -613,12 +613,14 @@ Message ownership is concentrated under [`messages/`](./messages/):
     [BrowserDirectorOutputChannels](./director/browser-director-output-channels.ts), one per page, declares each
     relay's output channel with no room and `orderGapWaitMs` 3 000 ms, and fans each gap out to every live relay on
     the page; a relay passes on to its config's `onOutputGap` a gap of its own topic, output type and room whose
-    sender is its appointed director. [`sendOutputEnvelope`](./director/browser-director-relay-transport.ts) sends
+    sender is its appointed director. [`sendRoomEnvelope`](./director/browser-director-relay-transport.ts) sends
     each output as one room message over `rtc-with-ws-fallback`, receipted (`at-least-once`,
     `all-logical-recipients`, 30 s) or
     not (`best-effort`, `ack: 'none'`, 5 s), so both kinds share one stream. Rallar Game's match
     ([`rallar-game-director-relay-runtime.ts`](../game/director/rallar-game-director-relay-runtime.ts)) asks the
-    director for a sync on a gap that is not `ended-at-sender`. Heartbeats and snapshots are not edge-ordered.
+    director for a sync on a gap that is not `ended-at-sender`. Heartbeats and snapshots are not edge-ordered. A snapshot is
+    one unreceipted `rtc-with-ws-fallback` room message through the same method; a heartbeat goes over WS, and over
+    RTC when WS does not take it.
 - [`rallar-message-contracts.ts`](./messages/rallar-message-contracts.ts),
   [`rallar-message-selectors.ts`](./messages/rallar-message-selectors.ts), and
   [`to-rallar-message.ts`](./messages/to-rallar-message.ts) keep the public

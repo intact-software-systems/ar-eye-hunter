@@ -22,6 +22,7 @@ import type {
 } from './al-outbound-message-runtime.ts';
 import { computeALOutboundAttemptDeadline } from './attempt-deadline/compute-al-outbound-attempt-deadline.ts';
 import { readALOutboundSendAttemptHeld } from './attempt-deadline/read-al-outbound-send-attempt-held.ts';
+import { toALOutboundAckTimeoutRepairHintEffectId } from './attempt-identity/al-outbound-attempt-identity.ts';
 import type { ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import { toALOutboundAdmissionVerdict } from './compute-al-outbound-dispatch.ts';
 import type { ALOutboundControlAdmission, ALOutboundPendingControl } from './control/al-outbound-control-admission.ts';
@@ -54,7 +55,7 @@ import {
 import { isALOutboundRelayForwardRow } from './relay-forward/is-al-outbound-relay-forward-row.ts';
 import { toALOutboundLateChildPeerIds } from './relay-forward/to-al-outbound-late-child-peer-ids.ts';
 import type { ALOutboundNotYetInSyncRetryPolicy } from './repair-budget/compute-al-outbound-not-yet-in-sync-retry.ts';
-import { toALOutboundAckTimeoutEffectId, toALOutboundEffectId } from './to-al-outbound-effect-id.ts';
+import { toALOutboundAckTimeoutEffectId } from './to-al-outbound-effect-id.ts';
 import { isALOutboundReceiptComplete } from './transition-al-outbound-pending-ack.ts';
 
 export namespace ALOutboundRepairAdmission {
@@ -505,13 +506,7 @@ function toAckTimeoutRepairHint<TPrepared>(
     failedPeerIds: readonly string[]
 ): ALOutboundDurableEffectWrite<TPrepared> {
     return {
-        effectId: toALOutboundEffectId([
-            'repair-hint',
-            msg.id.msgId,
-            'ack-timeout',
-            pending.attempts,
-            pending.deadlineAtMs
-        ]),
+        effectId: toALOutboundAckTimeoutRepairHintEffectId(msg.id.msgId, pending),
         expireAtTimestamp: resolveALMessageExpireAtMs(msg),
         payload: {
             kind: 'repair-hint',
