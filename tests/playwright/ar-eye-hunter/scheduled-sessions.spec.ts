@@ -29,7 +29,7 @@ roomBrowserTest(
 );
 
 roomBrowserTest(
-    'a guest recovers a booking after a lost response and enters while a forwarded link starts a separate visit',
+    'a guest recovers a booking after a lost response and enters while a forwarded link starts a separate visit, until told that the seat has ended',
     async ({ page, guest, browser }) => {
         roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the actual API and built SPA.');
         roomBrowserTest.setTimeout(180_000);
