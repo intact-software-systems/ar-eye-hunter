@@ -4371,11 +4371,11 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 - Form on the server: the change that archives a room, by its owner, by the close of its event or by the server itself after
   ten minutes with nobody present, writes the `room-access` notice for every active member in its own AppInbox
   transaction, as the change that deletes a room does.
-- Form in the browser: on that notice the page reads the room it names again, if it entered that room. It reads every room
-  it entered again only when notices may have been lost, which the server says with `view.resync`. A room that is gone,
-  not active, or no longer lists the player as an active member is left, and `rooms.onPresenceRestore` reports `ended`.
-  The check writes nothing, so leaving, switching or joining again does not wait for it. `rooms.watchAccess` reports a room that is not active as `denied`, `unavailable`, though members may still read
-  an archived room.
+- Form in the browser: on that notice the page reads the room it names again, if it entered that room. It reads every
+  room it entered again only when notices may have been lost, which the server says with `view.resync`. A room that is
+  gone, not active, or no longer lists the player as an active member is left, and `rooms.onPresenceRestore` reports
+  `ended`. The check writes nothing, so leaving, switching or joining again does not wait for it. `rooms.watchAccess`
+  reports a room that is not active as `denied`, `unavailable`, though members may still read an archived room.
 - Decided by the coordinating session under delegation, not by the maintainer:
   - The page does not sweep its room snapshots when they lapse. The trial had tried it.
   - A page that also watches a room's access reads that room a second time on a notice. That stays.
@@ -4384,7 +4384,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 - Cost in rows: the question says one row per active member. Counted on PostgreSQL it is seven, whether or not the member
   is connected. The AppInbox transaction writes two: the notice in `resource_inbox` and its proof in
   `runtime_state_store`. The ordinary delivery of a WebSocket message adds two more rows in `resource_inbox` and three in
-  `runtime_state_store`. All seven expire after 24 hours, the retention of a finished AppInbox entry, and the expiry jobs
+  `runtime_state_store`. All seven expire after 24 hours by default, the retention of a finished AppInbox entry, and the expiry jobs
   of the two tables delete them.
 - Cost in time: each join reads the room once more, because the server also sends the notice for the player's own join.
   Measured with the trial, all rows included, 32 players joining at once on PostgreSQL, five runs each, medians without
