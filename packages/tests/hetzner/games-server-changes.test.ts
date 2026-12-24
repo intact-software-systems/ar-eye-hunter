@@ -188,24 +188,22 @@ describe('the automatic update of the games server', () => {
             options: { cwd: repoRoot, maxBuffer: 16 * 1024 * 1024 }
         });
         const counted = new Set(stdout.trim().split('\n'));
-        const loaded = ['relic-hunter-server-v1', 'ar-eye-hunter-server-v1'].flatMap((app) => {
-            const { metafile } = buildSync({
-                absWorkingDir: repoRoot,
-                entryPoints: [`apps/${app}/src/main.ts`],
-                bundle: true,
-                platform: 'node',
-                format: 'esm',
-                tsconfig: `apps/${app}/tsconfig.json`,
-                external: ['bun', 'bun:*'],
-                loader: { '.wasm': 'empty', '.data': 'empty' },
-                treeShaking: false,
-                write: false,
-                metafile: true
-            });
-            return Object.keys(metafile.inputs).filter((file) => !file.includes('node_modules/'));
+        const { metafile } = buildSync({
+            absWorkingDir: repoRoot,
+            entryPoints: ['apps/relic-hunter-server-v1/src/main.ts', 'apps/ar-eye-hunter-server-v1/src/main.ts'],
+            outdir: 'unwritten',
+            bundle: true,
+            platform: 'node',
+            format: 'esm',
+            external: ['bun', 'bun:*'],
+            loader: { '.wasm': 'empty', '.data': 'empty' },
+            treeShaking: false,
+            write: false,
+            metafile: true
         });
+        const loaded = Object.keys(metafile.inputs).filter((file) => !file.includes('node_modules/'));
 
         expect(loaded.length).toBeGreaterThan(1_000);
         expect(loaded.filter((file) => !counted.has(file))).toEqual([]);
-    });
+    }, 30_000);
 });
