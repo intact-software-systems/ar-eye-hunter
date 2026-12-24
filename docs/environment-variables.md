@@ -289,7 +289,7 @@ RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH=/etc/rallar/link.key
 RALLAR_REPLICA_LINK_CA_PATH=/etc/rallar/link-ca.crt
 ```
 
-An authority and that host's certificate (456 bytes of DER) with OpenSSL 3.0. The authority's key, `link-ca.key`,
+An authority and that host's certificate (about 456 bytes of DER) with OpenSSL 3.0. The authority's key, `link-ca.key`,
 stays off the API hosts:
 
 ```sh
