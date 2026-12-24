@@ -60,6 +60,7 @@ Every cell — one carrier per cell, pass or fail — writes these files into th
 | `test-results/alm-observation/<carrier>-<scope>.json`                  | The `ALMObservationRegime` described below.                  |
 | `test-results/alm-observation/<carrier>-<scope>-snapshot.json`         | The cell's complete control run snapshot.                    |
 | `test-results/alm-observation/<carrier>-<scope>-page-diagnostics.json` | The lane's raw `pageerror`/console capture (Task 7b, below). |
+| `test-results/alm-observation/<carrier>-<scope>-network-relays.json`   | What the lane's relays carried; only behind relays (below).  |
 
 A three-agent cell (the `three-agent family over <carrier>` test, which runs only the scenarios that
 declare `recipient-b`, D45) writes the same three files as `<carrier>-<scope>-three-agent*.json`, and
@@ -113,6 +114,51 @@ The first follows each family's plan line. The second counts from that line to t
 family that runs it, so it is there before the relayed gap cells run and a failure of theirs cannot have made it late.
 In 92 `rtc` runs of 2026-12-20 to 2026-12-23 `relayed-gap-renewal` failed in none of 50 that reached it within about
 540 s and in 30 of 42 that took longer. Those times were read to that cell's first server line, a little after its start.
+
+## The relay traffic file
+
+A lane run that sets `RALLAR_BLACK_BOX_ALM_RELAYED_API_PORT` puts two relays below its pages (D1318,
+`docs/environment-variables.md`): a TCP relay between the pages and the API, and a UDP relay between
+the pages' peer connections. Each family test opens its own pair before its first page and closes it
+after its last, and writes `<carrier>-<scope>[-<family>][-retry<n>]-network-relays.json` beside its
+regime file, while its pages are still open. A lane without the variable writes no such file. The
+ledger reads only `alm-lane-result/`, so it never reads this file, and no other file's name ends in
+`-network-relays.json`.
+
+| Field                  | Meaning                                                                                                                                                                |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `carrier`, `scope`     | The cell's carrier and the lane scope.                                                                                                                                 |
+| `family`               | The lane family.                                                                                                                                                       |
+| `parameters`           | `relayListenPort` (the advertised API port), `apiListenPort`, and the `stream` and `datagram` impairments applied for the whole family.                                |
+| `stream`               | The TCP relay's counts: `total` over every connection of the family, and `byLinkName` for the connections still open, `<n>:client>upstream` and `<n>:upstream>client`. |
+| `datagram`             | The UDP relay's counts: `total`, and `byLinkName` for each direction between two ports, `<source endpoint>><destination endpoint>`.                                    |
+| `standInEndpointNames` | The name of each UDP port a page's candidate named and a stand-in was opened for, in opening order.                                                                    |
+| `standInFailures`      | One text per port that got no stand-in.                                                                                                                                |
+| `issues`               | Why the traffic does not show the carrier's path going through the relays; empty when it does.                                                                         |
+
+Each count is `offered`, `released`, `lost` and `queueDropped`, each as `units` and `bytes`: a unit is one
+TCP segment of at most 1,460 bytes on the stream relay and one packet on the datagram relay. A port is
+named `<role>/pc<n>/c<m>`: the role of the browser context that gathered it, its n-th peer connection and
+that connection's m-th UDP host candidate; a same-context successor page shares its sender's context and
+so its `sender` label. The names are for reading, not for comparing two runs: the datagram relay names a
+port `first-seen-<n>`, and keeps that name in its links, when a packet from the port reached it before the
+page's registration of the port did. Every relayed run on the in-memory API had such links, for one side of
+most connections; `standInEndpointNames` still lists that port under the name its page gave it.
+
+A family fails on a non-empty `issues`, unless its body had already failed, in which case the file is
+still written. For every carrier the stream relay must have released at least one byte. For `rtc` and
+`rtc-with-ws-fallback` the datagram relay must also have released at least one packet, no port may be
+without a stand-in, and no stand-in may be named `unregistered-<n>`: that names a port no page
+registered, which is a page that ran without the relay's script and sends to its peer directly. The
+lane prints one line per family:
+
+```text
+ALM lane relays ws-smoke family=two-agent: stream released 4334725 bytes, datagram released 609 packets (lost 0, queue-dropped 0) over 6 stand-ins
+```
+
+What the file does not show: which candidate pair a peer connection selected. Each page is told only
+stand-in addresses for its peers, so a released packet count in both directions between two named ports
+is what says their connection ran through the relay.
 
 ## The lane result files
 

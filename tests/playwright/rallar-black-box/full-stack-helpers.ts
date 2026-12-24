@@ -35,6 +35,11 @@ import {
     readFullStackControlBaseUrl,
     toFullStackControlWebSocketUrl
 } from '../../../apps/rallar-black-box/playwright-full-stack-control-server.ts';
+import {
+    initRelayedPeerConnections,
+    type RelayedPeerConnectionsInput
+} from '../../../packages/shared-test/network-impairment/relayed-peer-connections/init-relayed-peer-connections.ts';
+import type { RelayedPeerEndpoints } from '../../../packages/shared-test/network-impairment/relayed-peer-connections/relayed-peer-endpoints.ts';
 import type { RallarBlackBoxDistributedGroupRef } from '../../../packages/shared-test/rallar-bb-test/distributed-run.ts';
 import type {
     RallarBlackBoxTestCommand,
@@ -217,6 +222,11 @@ export interface EnqueueControlCommandInput {
 
 export interface OpenBrowserControlAgentInput extends BrowserControlAgentInput {
     readonly browser: Browser;
+    /**
+     * Sends the peer connections of every page of the agent's new context through a datagram relay, under this label;
+     * absent, they connect directly.
+     */
+    readonly relayedPeerConnections?: Pick<RelayedPeerConnectionsInput, 'pageLabel' | 'endpoints'>;
 }
 
 export interface RecipeRunAgent {
@@ -242,6 +252,11 @@ export interface CreateTwoAgentRunInput {
     readonly request: APIRequestContext;
     readonly testInfo: FullStackTestIdentity;
     readonly runId: string;
+    /**
+     * The stand-ins of a datagram relay that every context of the run sends its peer connections through, each under
+     * its role's name; absent, they connect directly.
+     */
+    readonly relayedPeerEndpoints?: RelayedPeerEndpoints;
 }
 
 interface RunnerPanelTarget {
@@ -260,6 +275,7 @@ interface ParticipantBaseInput {
     readonly runId: string;
     readonly config: FullStackConfig;
     readonly groupId: string;
+    readonly relayedPeerEndpoints: RelayedPeerEndpoints | undefined;
 }
 
 interface OpenTwoAgentParticipantInput extends ParticipantBaseInput {
@@ -683,6 +699,9 @@ export async function exportControlRunArtifacts(
 export async function openBrowserControlAgent(input: OpenBrowserControlAgentInput): Promise<OpenedBrowserControlAgent> {
     const context = await input.browser.newContext();
     try {
+        if (input.relayedPeerConnections !== undefined) {
+            await initRelayedPeerConnections({ target: context, ...input.relayedPeerConnections });
+        }
         return await openBrowserControlAgentInContext(context, input);
     }
     catch (error) {
@@ -1018,6 +1037,14 @@ export function toParticipantUser(config: FullStackConfig, role: AlmConformanceR
     }
 }
 
+/** A role's context is labelled with the role, so its ports keep their names from run to run. */
+export function toRelayedPeerConnections(
+    role: AlmConformanceRole,
+    endpoints: RelayedPeerEndpoints | undefined
+): OpenBrowserControlAgentInput['relayedPeerConnections'] {
+    return endpoints === undefined ? undefined : { pageLabel: role, endpoints };
+}
+
 function toParticipantInput(
     base: ParticipantBaseInput,
     role: 'sender' | 'receiver'
@@ -1029,7 +1056,8 @@ function toParticipantInput(
         config: base.config,
         user: toParticipantUser(base.config, role),
         role,
-        groupId: base.groupId
+        groupId: base.groupId,
+        relayedPeerEndpoints: base.relayedPeerEndpoints
     };
 }
 
@@ -1153,7 +1181,14 @@ async function openTwoAgentParticipants(
     config: FullStackConfig,
     groupId: string
 ): Promise<TwoAgentParticipants> {
-    const base = { browser: input.browser, testInfo: input.testInfo, runId: input.runId, config, groupId };
+    const base = {
+        browser: input.browser,
+        testInfo: input.testInfo,
+        runId: input.runId,
+        config,
+        groupId,
+        relayedPeerEndpoints: input.relayedPeerEndpoints
+    };
     const opened: TwoAgentRunParticipant[] = [];
     try {
         const sender = await openTwoAgentParticipant(toParticipantInput(base, 'sender'));
@@ -1182,7 +1217,8 @@ async function openTwoAgentParticipant(
         runId: input.runId,
         agentId,
         groupId: input.groupId,
-        diagnosticsRole: input.role
+        diagnosticsRole: input.role,
+        relayedPeerConnections: toRelayedPeerConnections(input.role, input.relayedPeerEndpoints)
     });
     if (opened.diagnostics === undefined) {
         await opened.context.close();

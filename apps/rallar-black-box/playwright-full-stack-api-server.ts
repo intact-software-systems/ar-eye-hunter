@@ -13,6 +13,8 @@ import { ALM_CONFORMANCE_GRANTED_TOPIC_ID } from '../../packages/shared-test/ral
 import { PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID } from '../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/validate-publication-workload-topic.ts';
 import { ALM_CONFORMANCE_ROOM_SCOPED_TOPIC_ID } from '../../packages/shared-test/rallar-bb-test/conformance/alm/scenarios/topic-policy/room-scoped-send-without-room.ts';
 
+import { toFullStackApiListenBaseUrl } from './playwright-full-stack-api-listen-address.ts';
+
 /**
  * How long the timed full-stack API may take to stop gracefully once Playwright stops it. It runs after the tests, so
  * it counts against the job, not any test's timeout.
@@ -32,6 +34,8 @@ export interface FullStackApiV1WebServer {
 export interface DefaultFullStackApiV1WebServerInput {
     readonly mode?: FullStackApiServerMode;
     readonly apiBaseUrl?: string;
+    /** As `FullStackApiV1WebServerInput.apiListenPort`. */
+    readonly apiListenPort?: number;
     readonly spaBaseUrl?: string;
     readonly reuseExistingServer?: boolean;
     readonly requireFreshPostgres?: boolean;
@@ -43,7 +47,13 @@ export interface DefaultFullStackApiV1WebServerInput {
 
 export interface FullStackApiV1WebServerInput {
     readonly mode: FullStackApiServerMode;
+    /** The address the API advertises in `/api/config` and the pages are given. */
     readonly apiBaseUrl: string;
+    /**
+     * The port the API process listens on when it is not the advertised address's: a relay then stands on the
+     * advertised port and passes connections on to this one (D1318). Absent, the API listens on the port it advertises.
+     */
+    readonly apiListenPort?: number;
     readonly spaBaseUrl: string;
     readonly reuseExistingServer: boolean;
     readonly requireFreshPostgres: boolean;
@@ -76,10 +86,14 @@ export interface FullStackConfiguredServiceEvidenceInput {
     readonly expectedApiBaseUrl: string;
 }
 
-interface MemoryApiCommandInput {
+interface ApiCommandInput {
     readonly apiBaseUrl: string;
+    readonly apiListenPort: number;
     readonly spaBaseUrl: string;
     readonly apiInvocation: string;
+}
+
+interface MemoryApiCommandInput extends ApiCommandInput {
     readonly iceRequests: number;
 }
 
@@ -132,6 +146,7 @@ export function createDefaultFullStackApiV1WebServer(
     return createFullStackApiV1WebServer({
         mode: input.mode ?? readFullStackApiServerMode(environment),
         apiBaseUrl: input.apiBaseUrl ?? readFullStackApiBaseUrl(environment),
+        apiListenPort: input.apiListenPort,
         spaBaseUrl: input.spaBaseUrl ?? readFullStackSpaBaseUrl(environment),
         reuseExistingServer: input.reuseExistingServer ?? true,
         requireFreshPostgres: input.requireFreshPostgres ?? false,
@@ -150,6 +165,7 @@ export function createFullStackApiV1WebServer(
         throw new Error('Fresh Postgres API isolation requires mode postgres.');
     }
     const apiBaseUrl = normalizeBaseUrl(input.apiBaseUrl);
+    const apiListenPort = input.apiListenPort ?? portFromBaseUrl(apiBaseUrl);
     const spaBaseUrl = normalizeBaseUrl(input.spaBaseUrl);
 
     const apiInvocation = toFullStackApiInvocation(input);
@@ -161,9 +177,10 @@ export function createFullStackApiV1WebServer(
         : 20;
     return {
         command: mode === 'memory'
-            ? createMemoryApiCommand({ apiBaseUrl, spaBaseUrl, apiInvocation, iceRequests })
-            : createPostgresApiCommand(apiBaseUrl, spaBaseUrl, apiInvocation),
-        url: `${apiBaseUrl}/api/config`,
+            ? createMemoryApiCommand({ apiBaseUrl, apiListenPort, spaBaseUrl, apiInvocation, iceRequests })
+            : createPostgresApiCommand({ apiBaseUrl, apiListenPort, spaBaseUrl, apiInvocation }),
+        // Playwright probes before any relay opens, so readiness is read where the API itself listens.
+        url: `${toFullStackApiListenBaseUrl(apiBaseUrl, apiListenPort)}/api/config`,
         reuseExistingServer:
             mode === 'memory' || input.requireFreshPostgres === true || input.timingCaptureDirectory !== undefined
                 ? false
@@ -328,20 +345,17 @@ function createFullStackSpaCorsOrigins(spaBaseUrl: string): string {
     return origins.join(',');
 }
 
-function createMemoryApiCommand({ apiBaseUrl, spaBaseUrl, apiInvocation, iceRequests }: MemoryApiCommandInput): string {
-    return `cd ../.. && CORS_ORIGINS=${toShellValue(createFullStackSpaCorsOrigins(spaBaseUrl))} PORT=${
-        portFromBaseUrl(apiBaseUrl)
-    } ${
+function createMemoryApiCommand(command: MemoryApiCommandInput): string {
+    const { apiBaseUrl, apiListenPort, spaBaseUrl, apiInvocation, iceRequests } = command;
+    return `cd ../.. && CORS_ORIGINS=${toShellValue(createFullStackSpaCorsOrigins(spaBaseUrl))} PORT=${apiListenPort} ${
         createFullStackApiUrlEnvBlock(apiBaseUrl)
     } ${toFullStackApiProfileEnvBlock()} RALLAR_ICE_RATE_LIMIT_REQUESTS=${iceRequests} ${apiInvocation} run apps/api-v1/src/main.ts`;
 }
 
-function createPostgresApiCommand(apiBaseUrl: string, spaBaseUrl: string, apiInvocation: string): string {
+function createPostgresApiCommand({ apiBaseUrl, apiListenPort, spaBaseUrl, apiInvocation }: ApiCommandInput): string {
     return `cd ../.. && ${REQUIRE_LAUNCHING_DATABASE_URL} && ${toFullStackApiProfileEnvBlock()} RALLAR_SQL_BACKEND=postgres RALLAR_PGLITE_SCHEMA_INIT=disabled RALLAR_DB_PUBSUB=postgres CORS_ORIGINS=${
         toShellValue(createFullStackSpaCorsOrigins(spaBaseUrl))
-    } PORT=${portFromBaseUrl(apiBaseUrl)} ${
-        createFullStackApiUrlEnvBlock(apiBaseUrl)
-    } ${apiInvocation} run apps/api-v1/src/main.ts`;
+    } PORT=${apiListenPort} ${createFullStackApiUrlEnvBlock(apiBaseUrl)} ${apiInvocation} run apps/api-v1/src/main.ts`;
 }
 
 function toFullStackApiInvocation(input: FullStackApiV1WebServerInput): string {

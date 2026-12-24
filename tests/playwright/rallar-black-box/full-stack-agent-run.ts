@@ -4,6 +4,7 @@ import type {
     TestInfo
 } from '@playwright/test';
 
+import type { RelayedPeerEndpoints } from '../../../packages/shared-test/network-impairment/relayed-peer-connections/relayed-peer-endpoints.ts';
 import type { AlmConformanceRole } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/alm-conformance-roles.ts';
 import type {
     AlmConformanceContinuation
@@ -22,6 +23,7 @@ import {
     startRecipeRun,
     startRecipientRecipeRun,
     toParticipantUser,
+    toRelayedPeerConnections,
     uniqueAgentId,
     waitForControlRunAgent,
     type RecipeRun,
@@ -51,6 +53,8 @@ export interface CreateAgentRunInput {
     readonly runId: string;
     /** Every role of the family; the sender's and the receiver's agents are the two-agent run's own. */
     readonly roles: readonly AlmConformanceRole[];
+    /** As `CreateTwoAgentRunInput.relayedPeerEndpoints`, for the context of every role. */
+    readonly relayedPeerEndpoints?: RelayedPeerEndpoints;
 }
 
 export async function createAgentRun(input: CreateAgentRunInput): Promise<AgentRun> {
@@ -253,7 +257,8 @@ async function openRoleAgent(
         runId: input.runId,
         agentId,
         groupId: run.group.groupId,
-        diagnosticsRole: role
+        diagnosticsRole: role,
+        relayedPeerConnections: toRelayedPeerConnections(role, input.relayedPeerEndpoints)
     });
     if (opened.diagnostics === undefined) {
         await opened.context.close();
