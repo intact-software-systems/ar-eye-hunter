@@ -11946,11 +11946,13 @@ Card G, a dead tab's message, asked on its own after the six:
 - Pages of an older version, during a deployment:
   - The page that stays may be old or new. It only compares numbers of one other page, so it needs no change.
   - A page that changes version between two connects can still be refused, when its device's clock is ahead of the server
-    by about the time between the two connects or more (behind the server, for a page that goes back to an older
-    version). It is refused until the page that stayed drops the old direct connection. A reload usually closes an
-    established one at once; one that was still being set up, or that a crashed page held, ends by its timeout.
+    by more than the time since the old version opened its last connection to that page (behind the server, for a page
+    that goes back to an older version). It is refused until the page that stayed drops the old direct connection. A
+    reload usually closes an established one at once; one that was still being set up, or that a crashed page held, ends
+    by its timeout.
 - Limit: a server whose own clock goes back, or two API servers whose clocks differ by more than the time between two
-  connects of a page, can still give a lower number.
+  connects of a page, can still give a lower number. So can two pages of one session that connect within about 500 ms
+  of each other, the longest a reading of the server's time may take.
 - Code and tests: `initialiseRtcConnectionService` in `packages/shared-web/browser/rtc/initialise-browser-rtc-runtime.ts`,
   `firstConnectionGeneration` in `packages/shared/services/web-rtc-connection-service.ts`;
   `packages/tests/shared-web/rtc/rtc-reconnect-after-clock-step.test.ts`,

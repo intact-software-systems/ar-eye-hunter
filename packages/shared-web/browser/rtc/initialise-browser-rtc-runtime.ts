@@ -234,7 +234,7 @@ export async function initialiseRtcConnectionService(
         () => input.qboxEngine.wake()
     );
     // The server's time, not the device's: a page's next connect must number above this one after the device's clock went
-    // back. The earliest that time can be: the next connect reads it later, so its earliest is above this one's.
+    // back. The earliest that time can be, so that a slow answer to this connect's reading cannot put it above the next.
     const firstConnectionGeneration = Math.floor(input.creationEpochMs());
     const nowEpochMs = Date.now;
     const capture = createBrowserRtcCapture({

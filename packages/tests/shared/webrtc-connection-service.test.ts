@@ -27,9 +27,9 @@ import {
 import { UNGATED_TEST_PEER_ADMISSION } from './ungated-test-peer-admission.ts';
 import { DeterministicRtcOfferIds } from './webrtc/deterministic-rtc-offer-ids.ts';
 
-let runtime: NativeRtcRuntime;
 const FIRST_CONNECTION_GENERATION = 500;
 
+let runtime: NativeRtcRuntime;
 const fixtures: NativeRtcConnectionFixture[] = [];
 beforeEach(() => {
     runtime = installNativeRtcRuntime();
