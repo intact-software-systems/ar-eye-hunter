@@ -331,8 +331,10 @@ describe('the RTC signaling relay', () => {
         const fixture = await createRtcSignalingServer('sender');
         await connectRtcSignalingReceiver(fixture);
         const timing: RallarTimingEvent[] = [];
-        const query = { queryCount: 1, queryPreSendMs: 2, queryResponseMs: 3, queryCompletionMs: 1 };
+        const query = { queryPreSendMs: 2, queryResponseMs: 3, queryCompletionMs: 1 };
         let scoped = false;
+        // The room read issues two queries, the notice's publication one.
+        let queryCount = 0;
         let now = Date.now();
         const send = fixture.service.sendToTargetsWithResult.bind(fixture.service);
         vi.spyOn(fixture.service, 'sendToTargetsWithResult').mockImplementation((input) => {
@@ -348,6 +350,7 @@ describe('the RTC signaling relay', () => {
                 transport: {
                     publish: async () => {
                         now += 11;
+                        queryCount++;
                         if (outcome === 'publish failure') {
                             throw new Error(outcome);
                         }
@@ -358,7 +361,10 @@ describe('the RTC signaling relay', () => {
                 publisherId: 'publisher-a'
             },
             decideDelivery: () => delivery,
-            readRoom: readRtcSignalingRoom,
+            readRoom: async () => {
+                queryCount += 2;
+                return await readRtcSignalingRoom();
+            },
             nowEpochMs: () => now,
             queryTiming: {
                 run: async (action) => {
@@ -370,7 +376,7 @@ describe('the RTC signaling relay', () => {
                         scoped = false;
                     }
                 },
-                getDetails: () => scoped && outcome !== 'send failure' ? query : undefined
+                getDetails: () => scoped && outcome !== 'send failure' ? { queryCount, ...query } : undefined
             },
             timing: (event) => timing.push(event)
         });
@@ -385,7 +391,7 @@ describe('the RTC signaling relay', () => {
             recipientCount: count,
             sentCount: count,
             ...phases,
-            ...(outcome === 'send failure' ? {} : query)
+            ...(outcome === 'send failure' ? {} : { queryCount: delivery === 'not-here' ? 3 : 2, roomReadQueryCount: 2, ...query })
         });
         if (outcome === 'publish failure') {
             expect(timing[0].error?.message).toBe(outcome);

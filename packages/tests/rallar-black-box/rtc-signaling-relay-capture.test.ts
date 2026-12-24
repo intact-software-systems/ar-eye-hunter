@@ -73,7 +73,11 @@ it('preserves queue age, expiry and destination socket evidence without ICE or S
 
 it('discards malformed or partial query timings', () => {
     const sample = { ...relay.details, socketSendMs: 0, queryCount: 1, queryPreSendMs: 1, queryResponseMs: 2, queryCompletionMs: 0 };
-    for (const invalid of [{ queryCount: 0 }, { queryCount: 1.5 }, { queryPreSendMs: -1 }, { queryResponseMs: 'private' }, { queryCompletionMs: undefined }]) {
+    for (
+        const invalid of [{ queryCount: 0 }, { queryCount: 1.5 }, { queryPreSendMs: -1 }, { queryResponseMs: 'private' }, { queryCompletionMs: undefined }, {
+            roomReadQueryCount: 0
+        }, { roomReadQueryCount: 2 }]
+    ) {
         expect(toSafeApiTimingRecord(JSON.stringify({ ...relay, details: { ...sample, ...invalid } }))).toBeUndefined();
     }
 });

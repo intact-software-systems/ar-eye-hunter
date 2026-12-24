@@ -26,6 +26,8 @@ export interface RtcDispatchPhases {
 export interface RtcRelayPhases extends Partial<RtcSignalingQueryDetails> {
     readonly socketSendMs?: number;
     readonly publicationMs?: number;
+    /** Those of `queryCount` that the relay's room read issued. */
+    readonly roomReadQueryCount?: number;
 }
 
 export interface VolatileDrain extends ApiJsonObject {
@@ -348,20 +350,30 @@ function decodeRelayTiming(
     };
 }
 
-function decodeRelayQueries(details: ApiJsonObject): Partial<RtcSignalingQueryDetails> | undefined {
-    const { queryCount, queryPreSendMs, queryResponseMs, queryCompletionMs } = details;
+function decodeRelayQueries(
+    details: ApiJsonObject
+): Pick<RtcRelayPhases, keyof RtcSignalingQueryDetails | 'roomReadQueryCount'> | undefined {
+    const { queryCount, queryPreSendMs, queryResponseMs, queryCompletionMs, roomReadQueryCount } = details;
     if (
         queryCount === undefined && queryPreSendMs === undefined && queryResponseMs === undefined &&
-        queryCompletionMs === undefined
+        queryCompletionMs === undefined && roomReadQueryCount === undefined
     ) {
         return {};
     }
     if (
         !isNonnegativeInteger(queryCount) || queryCount === 0 ||
         !isNonnegativeNumber(queryPreSendMs) || !isNonnegativeNumber(queryResponseMs) ||
-        !isNonnegativeNumber(queryCompletionMs)
+        !isNonnegativeNumber(queryCompletionMs) ||
+        (roomReadQueryCount !== undefined &&
+            (!isNonnegativeInteger(roomReadQueryCount) || roomReadQueryCount === 0 || roomReadQueryCount > queryCount))
     ) {
         return undefined;
     }
-    return { queryCount, queryPreSendMs, queryResponseMs, queryCompletionMs };
+    return {
+        queryCount,
+        queryPreSendMs,
+        queryResponseMs,
+        queryCompletionMs,
+        ...(roomReadQueryCount === undefined ? {} : { roomReadQueryCount })
+    };
 }

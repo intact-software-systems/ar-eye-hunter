@@ -83,6 +83,8 @@ interface RtcSignalingRelayAttempt {
     sent: Pick<WsServerLiveSendResult, 'sentCount' | 'recipientCount'>;
     operation: RtcSignalingRelayOperation;
     publicationStartedAtMs: number | undefined;
+    /** The queries the room read issued; undefined when none was observed. */
+    roomReadQueryCount: number | undefined;
 }
 
 type RtcSignalingRelayOperation = typeof RTC_SIGNALING_STAGES.relay[number];
@@ -135,7 +137,8 @@ async function relayRtcSignalingMessage(relay: RelayRtcSignalingMessageInput): P
         dispatchedAtMs: relay.nowEpochMs(),
         sent: { recipientCount: 0, sentCount: 0 },
         operation: 'undelivered',
-        publicationStartedAtMs: undefined
+        publicationStartedAtMs: undefined,
+        roomReadQueryCount: undefined
     };
     let status: RallarTimingStatus = 'ok';
     let publicationError: Error | undefined;
@@ -183,7 +186,9 @@ async function relayRtcSignalingAttempt(attempt: RtcSignalingRelayAttempt, scope
         attempt.operation = 'expired-before-dispatch';
         return;
     }
-    if (!await readRtcSignalBetweenRoomMembers(relay)) {
+    const betweenRoomMembers = await readRtcSignalBetweenRoomMembers(relay);
+    attempt.roomReadQueryCount = readRelayQueryDetails(relay.queryTiming)?.queryCount;
+    if (!betweenRoomMembers) {
         return;
     }
     const socket = relay.context.server.connections.get(relay.recipientSessionId);
@@ -283,7 +288,7 @@ function recordRtcSignalingRelayTiming(
     status: RallarTimingStatus,
     publicationError: Error | undefined
 ): void {
-    const { relay, sent, operation, dispatchedAtMs, publicationStartedAtMs } = attempt;
+    const { relay, sent, operation, dispatchedAtMs, publicationStartedAtMs, roomReadQueryCount } = attempt;
     const end = relay.nowEpochMs();
     const socketEnd = publicationStartedAtMs ?? end;
     recordRallarTiming({
@@ -295,6 +300,7 @@ function recordRtcSignalingRelayTiming(
             traceId: relay.message.id.traceId,
             details: {
                 ...readRelayQueryDetails(relay.queryTiming),
+                ...(roomReadQueryCount === undefined ? {} : { roomReadQueryCount }),
                 msgId: relay.message.id.msgId,
                 senderId: relay.message.id.senderId,
                 recipientCount: sent.recipientCount,

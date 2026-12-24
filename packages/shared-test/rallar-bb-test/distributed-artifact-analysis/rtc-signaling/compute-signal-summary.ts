@@ -2,6 +2,18 @@ import { computeDurationSummary, type DurationSummary } from '../mixed-rtc/timin
 import type { RtcRelayPhases } from './decode-rtc-timing.ts';
 import type { TracedMessage } from './join-rtc-api-timing.ts';
 
+/** The local sends of a signal type, by the queries each issued. */
+export interface LocalSendSummary {
+    readonly attempts: number;
+    /**
+     * How many local sends had a room read of each query count (D1256): one, or two when the room's row changed since
+     * the kept snapshot. `0` counts those with no observed query.
+     */
+    readonly byRoomReadQueryCount: Readonly<Record<string, number>>;
+    /** Local sends that issued a query beside the room read: the session route is decided without one (D1254). */
+    readonly withQueriesBesideRoomRead: number;
+}
+
 export interface SignalSummary {
     readonly messages: number;
     readonly outcomes: Readonly<Record<string, number>>;
@@ -9,11 +21,7 @@ export interface SignalSummary {
     readonly relayDurationMs: DurationSummary;
     readonly socketSendMs: DurationSummary;
     readonly publicationMs: DurationSummary;
-    /** Every local send, and those among them that issued a query: the session route is decided without one (D1254). */
-    readonly localSends: {
-        readonly attempts: number;
-        readonly withQueries: number;
-    };
+    readonly localSends: LocalSendSummary;
     /** Query durations are totals per relay attempt. Missing query evidence has no implied count. */
     readonly queryCount: number | null;
     readonly queryPreSendMs: DurationSummary;
@@ -28,8 +36,7 @@ export function computeSignalSummary(messages: readonly TracedMessage[]): Signal
     const relays: number[] = [];
     const phases: RtcRelayPhases[] = [];
     let queryCount = 0;
-    let localSends = 0;
-    let localSendsWithQueries = 0;
+    const localSends: RtcRelayPhases[] = [];
     for (const message of messages) {
         outcomes.set(message.outcome, (outcomes.get(message.outcome) ?? 0) + 1);
         for (const event of message.server) {
@@ -46,10 +53,7 @@ export function computeSignalSummary(messages: readonly TracedMessage[]): Signal
             phases.push(event);
             queryCount += event.queryCount ?? 0;
             if (event.stage === 'local-send') {
-                localSends++;
-                if (event.queryCount !== undefined) {
-                    localSendsWithQueries++;
-                }
+                localSends.push(event);
             }
         }
     }
@@ -61,16 +65,28 @@ export function computeSignalSummary(messages: readonly TracedMessage[]): Signal
         socketSendMs: computePhaseSummary(phases, 'socketSendMs'),
         publicationMs: computePhaseSummary(phases, 'publicationMs'),
         queryCount: queryCount || null,
-        localSends: { attempts: localSends, withQueries: localSendsWithQueries },
+        localSends: computeLocalSendSummary(localSends),
         queryPreSendMs: computePhaseSummary(phases, 'queryPreSendMs'),
         queryResponseMs: computePhaseSummary(phases, 'queryResponseMs'),
         queryCompletionMs: computePhaseSummary(phases, 'queryCompletionMs')
     };
 }
 
+function computeLocalSendSummary(localSends: readonly RtcRelayPhases[]): LocalSendSummary {
+    const byRoomReadQueryCount: Record<string, number> = {};
+    let withQueriesBesideRoomRead = 0;
+    for (const { queryCount = 0, roomReadQueryCount = 0 } of localSends) {
+        byRoomReadQueryCount[roomReadQueryCount] = (byRoomReadQueryCount[roomReadQueryCount] ?? 0) + 1;
+        if (queryCount > roomReadQueryCount) {
+            withQueriesBesideRoomRead++;
+        }
+    }
+    return { attempts: localSends.length, byRoomReadQueryCount, withQueriesBesideRoomRead };
+}
+
 function computePhaseSummary(
     attempts: readonly RtcRelayPhases[],
-    phase: Exclude<keyof RtcRelayPhases, 'queryCount'>
+    phase: Exclude<keyof RtcRelayPhases, 'queryCount' | 'roomReadQueryCount'>
 ): DurationSummary {
     const measured: number[] = [];
     for (const attempt of attempts) {
