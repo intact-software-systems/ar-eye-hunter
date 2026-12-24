@@ -12529,7 +12529,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1199
 
 - Date: 2026-12-23
-- Status: In force, on the condition the maintainer set in the ruling below: the repeated runs must confirm it
+- Status: In force
 - Other entries: reopens the choice taken under the overnight instruction of 2026-12-02 for G2 (#1028), "bounds
   unchanged", which `plans/active/alm-v1-production-readiness.md` lists as to be confirmed. Adds to D1186 and D1166.
   Leaves D1168 unchanged.
@@ -12554,6 +12554,17 @@ Card G, a dead tab's message, asked on its own after the six:
   three runs each. Every row goes in the same direction as before with no overlap between the two builds, and a player at
   0.85 s gets in and stays connected where one at 0.9 s is refused. A row that does not hold goes back to the maintainer.
   The table stands in #1268.
+- Outcome, 2026-12-24: six of the seven rows held. Entry at 0.85 s did not: AR Eye refused a slow guest in 1 of 3
+  runs, 17 of 18 in over all games. The same case alone was refused in 3 of 60 entries. So it went back.
+- Second question to the maintainer, 2026-12-24, with all rows and `main` beside them: "Should #1268 go in with the
+  0.88-second limit, although AR Eye refuses some players at 0.85 seconds?"
+- Options, word for word, in the order shown:
+  - "Yes, with the limit (my recommendation). Right at the limit, a player is refused now and then. On `main`, nobody
+    gets in at that delay."
+  - "Yes, without the limit. Players at 0.9 seconds get in too, but AR Eye then lost the connection in 5 of 6 runs,
+    and Grumpy Town paused the game for the healthy player in 3 of 6."
+  - "Wait for a repair. The attempt refused 1 of 60 instead of 3, which can be chance. It would need more runs."
+- Ruling, the maintainer, 2026-12-24: "Yes, with the limit".
 - As built:
   - A reading's uncertainty is its round trip, the drift since (2 ms a second) and any time the device slept unmeasured.
     The page uses what its two tightest readings both allow. Its clock ends when that is wider than 1 s. After a 40 ms
@@ -12648,8 +12659,8 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared-web/connection/silent-socket.test.ts`,
   `packages/tests/shared-web/messages/browser-message-wide-clock-deadline.test.ts`,
   `packages/tests/shared-react/disconnection/use-long-reconnect.test.ts`.
-- Source: the coordinating session, 2026-12-22 and 2026-12-23; the maintainer, 2026-12-24, by a question card of the
-  coordinating session, relayed by it; #1268.
+- Source: the coordinating session, 2026-12-22 and 2026-12-23; the maintainer, 2026-12-24, by two question cards of
+  the coordinating session, relayed by it; #1268.
 
 ### D1154
 

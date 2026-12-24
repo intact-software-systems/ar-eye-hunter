@@ -202,8 +202,8 @@ the room. Unreceipted messages were lost in 2 of 2 unordered runs.
 round trip over 500 ms is refused, the last good one expires after 30 s, and the page then closes its own connection. #1268 puts one
 limit of 1 s on the total uncertainty in place of both bounds (not the 2 s first planned, because Dropworks' control
 messages live 1 s), and ends a connection whose open socket gives no good
-answer for 50 s. A new connection's first reading may be at most 875 ms wide, because a page at about 900 ms lost its connection repeatedly (5 of 6 runs in AR Eye). On a chosen poor network `main` kept 0 of 12 players connected for three minutes, #1268 12 of 12. The 500 ms bound was kept under the overnight instruction of 2026-12-02 and is
-"to be confirmed" below, so the maintainer confirms before #1268 merges.
+answer for 50 s. A new connection's first reading may be at most 875 ms wide, because a page at about 900 ms lost its connection repeatedly (5 of 6 runs in AR Eye). On a chosen poor network `main` kept 0 of 12 players connected for three minutes, #1268 12 of 12. The 500 ms bound was kept under the overnight instruction of 2026-12-02. The
+maintainer decided the new one on 2026-12-24: "Yes, with the limit".
 
 **What #1233's local runs found for the first rung (section 11 of `plans/active/alm-hosted-chain-preparation.md`; read here, not run).**
 
@@ -7074,7 +7074,7 @@ every option, the one taken, and what it costs if it is wrong.
   only; widen the 500 ms round-trip bound. Taken: the first. Cost if wrong: a page on a slow device
   sends a few more clock requests before it ends its connection, and if the round trip was not the
   failure the cell stays intermittent and the ledger says so.
-  Reopened by D1199 (#1268): the bounds change after all, to one limit of 1 s on the total uncertainty; to be confirmed.
+  Reopened by D1199 (#1268): the bounds change after all, to one limit of 1 s on the total uncertainty; ruled 2026-12-24.
 - **`checkpoint-recovery`'s reload red (G2, #1028).** Fix the two product causes here, or record
   them? Options: record the cause in the ledger and design both fixes in a slice of their own
   (Recommended); fix the receipt budget's held check here and record the RTC part; fix both here.
