@@ -34,6 +34,8 @@ interface ArenaWorldActionsInput
         Pick<ArenaMatchDelivery, 'publishMatchLifecycleOutput'>,
         Pick<ArenaMatchStartState, 'beginMatchStart' | 'refuseMatchStart'> {
     readonly nowMs: () => number;
+    /** Dates a start, whose age must show that the page slept (`readArenaMatchStartRefusal`). */
+    readonly nowDeviceEpochMs: () => number;
     readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
     readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
     readonly directorStatusRef: RefObject<RallarDirectorStatus>;
@@ -71,7 +73,7 @@ export function useArenaWorldActions(
         [
             input.beginMatchStart,
             input.refuseMatchStart,
-            input.nowMs
+            input.nowDeviceEpochMs
         ]
     );
     const publishArenaSnapshot = useCallback(
@@ -136,12 +138,12 @@ async function startArenaMatchFromIntent(
     if (!session || !roomId || !match || isCurrentArenaSpectator()) {
         return;
     }
-    const nowEpochMs = input.nowMs();
+    const sentAtEpochMs = input.nowDeviceEpochMs();
     const intent: MatchStartIntent = {
-        matchId: `match:${roomId}:${nowEpochMs}:${durationMs}`,
+        matchId: `match:${roomId}:${sentAtEpochMs}:${durationMs}`,
         directorSessionId: session.sessionId,
         durationMs,
-        sentAtEpochMs: nowEpochMs
+        sentAtEpochMs
     };
     if (!input.beginMatchStart(intent.matchId)) {
         return;

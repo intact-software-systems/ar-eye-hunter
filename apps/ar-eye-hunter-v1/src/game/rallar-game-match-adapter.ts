@@ -62,6 +62,8 @@ export type ArenaRallarGameMatchHandle = RallarGameMatchHandle<
 
 export interface ArenaRallarGameMatchConfig {
     readonly rallar: RallarGameRallarFacade;
+    /** The match clock: the election of a director reads the time every page of the arena shares. */
+    readonly nowEpochMs: () => number;
     readonly roomId?: string;
     readonly readSnapshot: () => ArenaSnapshot | undefined;
     readonly onPresence?: RallarGameEnvelopeListener<GameRealtimeMessage>;
@@ -85,6 +87,7 @@ export function createArenaRallarGameMatch(
         ArenaDirectorPoseFrame
     >({
         rallar: config.rallar,
+        nowEpochMs: config.nowEpochMs,
         protocol: GAME_PROTOCOL,
         topicId: GAME_DIRECTOR_TOPIC_ID,
         roomId: config.roomId,

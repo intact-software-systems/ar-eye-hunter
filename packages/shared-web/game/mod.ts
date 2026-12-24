@@ -7,6 +7,7 @@ export * from './envelopes.ts';
 export * from './match.ts';
 export * from './match/diagnostics.ts';
 export * from './match/match-support.ts';
+export * from './match/rallar-game-match-clock.ts';
 export * from './match/rallar-game-match-contracts.ts';
 export * from './match/rallar-game-match-egress-contracts.ts';
 export * from './match/rallar-game-match-status.ts';

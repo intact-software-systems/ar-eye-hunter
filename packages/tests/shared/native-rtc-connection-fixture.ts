@@ -332,6 +332,12 @@ export class SimulatedNativeRtcPeerConnection extends EventTarget implements RTC
         this.onconnectionstatechange?.call(this, new Event('connectionstatechange'));
     }
 
+    /** The native connection ends on its own, as when the other end goes away. */
+    async closeRemotely(): Promise<void> {
+        this.connectionState = 'closed';
+        await this.onconnectionstatechange?.call(this, new Event('connectionstatechange'));
+    }
+
     /** What the remote side closing its peer leaves behind: a connection that still reports connected. */
     endSctpAssociation(): void {
         if (!this.sctp) {

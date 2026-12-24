@@ -117,9 +117,11 @@ export interface TransientEffect {
 }
 
 export interface ArenaSceneClock {
+    /** The match's time: cooldowns, deaths, pickups and every date another page reads. It can stand still. */
     readonly nowEpochMs: () => number;
+    /** The frames' time: movement and what is only drawn, which a match clock standing still must not stop. */
     readonly nowMonotonicMs: () => number;
-    /** Judges a server deadline, such as the director's heartbeat; the frame clock is the device's own. */
+    /** Judges a server deadline, such as the director's heartbeat. */
     readonly compareDeadline: RallarFacade['compareDeadline'];
 }
 
@@ -137,7 +139,7 @@ export interface MutableInputState {
 }
 
 export interface LocalPoseHistory {
-    readonly observedAtEpochMs: number;
+    readonly observedAtMonotonicMs: number;
     readonly position: Vec3Tuple;
     readonly rotation: Vec3Tuple;
 }

@@ -35,6 +35,7 @@ export namespace BrowserRallarRtcController {
             room: string | GroupRef,
             listener: () => void | Promise<void>
         ): RallarUnsubscribe;
+        isInRoom(room: string | GroupRef): boolean;
         resolveRoomRef(room: string | GroupRef | undefined): GroupRef | undefined;
         toRoomId(room: string | GroupRef | undefined): string | undefined;
         resolveRtcWaitTimeoutMs(timeoutMs?: number): number | undefined;
@@ -80,6 +81,7 @@ function createBrowserRtcRuntimes(
         subscribeRtcStatus: (laneId, listener) => lifecycle.onStatus(listener, { laneId, emitCurrent: false }),
         resolveRoomTransportTarget: input.resolveRoomTransportTarget,
         subscribeRoomTransportTarget: input.subscribeRoomTransportTarget,
+        isInRoom: input.isInRoom,
         resolveRoomRef: input.resolveRoomRef,
         toRoomId: input.toRoomId,
         resolveWaitTimeoutMs: input.resolveRtcWaitTimeoutMs,
@@ -126,7 +128,9 @@ function createBrowserRtcOperations(
         diagnostics: async (options) => await runtimes.diagnostics.read(options),
         refreshIceConfig: input.refreshIceConfig,
         restartIce: async (peerId) => await runtimes.recovery.restartIce(peerId),
-        disconnectPeer: peerId => { input.readMiddleware()?.middleware.webRtcConnectionService.disconnectPeer(peerId); },
+        disconnectPeer: (peerId) => {
+            input.readMiddleware()?.middleware.webRtcConnectionService.disconnectPeer(peerId);
+        },
         reconnectPeer: async (peerId, options) => await runtimes.recovery.reconnectPeer(peerId, options)
     };
 }
