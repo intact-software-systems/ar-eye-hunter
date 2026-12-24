@@ -13,6 +13,7 @@ import type { HeldTopologyReshapeReason } from '@shared/api/topology-plan/topolo
 import { compareRtcTopologyIdentifiers } from '../persistence/rtc-topology-identifiers.ts';
 import { rtcTopologySemanticEqual } from '../persistence/rtc-topology-semantic-equal.ts';
 import type { RallarRtcTopologyUpdateResult } from '../runtime/rallar-rtc-topology-service.ts';
+import { isCredibleLayoutTime } from './is-credible-layout-time.ts';
 import type { RtcTopologyPlanDerivation } from './plan-record/rtc-topology-plan-derivation.ts';
 
 export function planRallarRtcTopologySnapshot(
@@ -50,9 +51,8 @@ export function planRallarRtcTopologySnapshot(
         version: changed ? (input.previous?.version ?? 0) + 1 : input.previous.version,
         createdByClientId: readGroupCreatedByPrincipalId(input.group),
         createdAtEpochMs: input.previous?.createdAtEpochMs ?? readGroupCreatedAtEpochMs(input.group),
-        // Never before the replaced layout's time: a dead-link report that ended for one plan stays ended for the next.
         updatedAtEpochMs: changed
-            ? Math.max(input.nowEpochMs, input.previous?.updatedAtEpochMs ?? 0)
+            ? computeLayoutTime(input.previous?.updatedAtEpochMs ?? 0, input.nowEpochMs)
             : input.previous.updatedAtEpochMs
     };
     const snapshot = input.previous && rtcTopologySemanticEqual(candidate, input.previous)
@@ -65,6 +65,11 @@ export function planRallarRtcTopologySnapshot(
         derivation: input.derivation,
         heldReshapeReasons: input.heldReshapeReasons
     };
+}
+
+/** Not before the replaced layout's time, so a dead-link report that ended for one plan stays ended for the next. */
+function computeLayoutTime(replacedAtEpochMs: number, nowEpochMs: number): number {
+    return isCredibleLayoutTime(replacedAtEpochMs, nowEpochMs) ? Math.max(nowEpochMs, replacedAtEpochMs) : nowEpochMs;
 }
 
 function isSameNextHopMap(

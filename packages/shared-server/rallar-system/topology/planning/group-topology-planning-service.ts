@@ -41,6 +41,7 @@ import type {
     ReconcileGroupTopologyResult,
     ReconfigureGroupTopologyInput
 } from './group-topology-planning-contracts.ts';
+import { isCredibleLayoutTime } from './is-credible-layout-time.ts';
 import { materializeRtcOverlayTopologyMessages } from './materialize-rtc-overlay-topology-messages.ts';
 import { toTopologyReshapeBounds } from './reshape-gate/to-topology-reshape-bounds.ts';
 import {
@@ -162,7 +163,8 @@ export class GroupTopologyPlanningService {
         ]);
         const replanning = toGroupTopologyReplanningRead(lifecyclePolicy);
         const nowEpochMs = this.dependencies.topologyService.readNowEpochMs();
-        const layoutUpdatedAtEpochMs = input.layoutUpdatedAtEpochMs ?? nowEpochMs;
+        const storedAtEpochMs = input.layoutUpdatedAtEpochMs ?? nowEpochMs;
+        const layoutUpdatedAtEpochMs = isCredibleLayoutTime(storedAtEpochMs, nowEpochMs) ? storedAtEpochMs : nowEpochMs;
         const reportsRead = {
             reports: deadLinkReports,
             group,
