@@ -21,6 +21,7 @@ import {
 } from '@relic-hunters/mod.ts';
 
 import { requireRelicCommandApplied } from '../../../packages/tests/relic-hunters/require-relic-command-applied.ts';
+import { RelicCommandRefusedError } from '../src/game/api.ts';
 import type { RelicHuntersRuntime } from '../src/game/relic-hunters-runtime.ts';
 import { useRelicHunters } from '../src/game/use-relic-hunters.ts';
 import type { RelicPreferences } from '../src/game/use-relic-preferences.ts';
@@ -53,13 +54,13 @@ describe('The plan a page sends when its round ends', () => {
         const chosen = await page.chooseMove();
         await page.pass(59_750);
         expect(page.turn().timeRemainingMs).toBeLessThan(0);
-        expect(page.turn().isRoundOver).toBe(false);
         expect(page.sentPlans()).toEqual([]);
 
         await page.pass(250);
-        expect(page.turn().isRoundOver).toBe(true);
+        expect(page.turn().isRoundClosed).toBe(false);
         expect(page.sentPlans()).toEqual([{ round: 1, action: chosen }]);
         await page.pass(10_000);
+        expect(page.turn().isRoundClosed).toBe(true);
         expect(page.sentPlans()).toEqual([{ round: 1, action: chosen }]);
     });
 
@@ -70,7 +71,7 @@ describe('The plan a page sends when its round ends', () => {
         page.loseServerTime();
         await page.pass(60_000);
         expect(page.turn().timeRemainingMs).toBeNull();
-        expect(page.turn().isRoundOver).toBe(false);
+        expect(page.turn().isRoundClosed).toBe(false);
         expect(page.sentPlans()).toEqual([]);
 
         page.learnServerTime();
@@ -81,7 +82,7 @@ describe('The plan a page sends when its round ends', () => {
     it.each([
         ['set back one hour', -3_600_000],
         ['set ahead one hour', 3_600_000]
-    ])('sends a plan again 5 s after it failed, on a device clock %s meanwhile', async (_case, changeMs) => {
+    ])('sends a plan again 1.5 s after it failed, while the round still takes it, on a device clock %s meanwhile', async (_case, changeMs) => {
         const page = await openPlanningPage();
         await page.chooseMove();
         page.failSends();
@@ -89,10 +90,43 @@ describe('The plan a page sends when its round ends', () => {
         expect(page.sentPlans()).toHaveLength(1);
         vi.setSystemTime(Date.now() + changeMs);
 
-        await page.pass(4_750);
+        await page.pass(1_250);
         expect(page.sentPlans()).toHaveLength(1);
         await page.pass(250);
         expect(page.sentPlans()).toHaveLength(2);
+        expect(page.turn().isRoundClosed).toBe(false);
+    });
+
+    it.each([
+        ['accepted', undefined],
+        ['refused', new RelicCommandRefusedError('rule-refused', 'Not possible here')]
+    ])('says that it sends the plan until the server has answered: %s', async (_result, refusal) => {
+        const page = await openPlanningPage();
+        await page.chooseMove();
+        const answer = page.holdSends();
+        await page.pass(59_750);
+        expect(page.turn().isSendingAtRoundEnd).toBe(false);
+
+        await page.pass(1_250);
+        expect(page.sentPlans()).toHaveLength(1);
+        expect(page.turn().isSendingAtRoundEnd).toBe(true);
+
+        await act(async () => refusal ? answer.reject(refusal) : answer.resolve());
+        expect(page.turn().isSendingAtRoundEnd).toBe(false);
+        await page.pass(10_000);
+        expect(page.turn().isSendingAtRoundEnd).toBe(false);
+    });
+
+    it('sends a failing plan again every 5 s once the round no longer waits for it', async () => {
+        const page = await openPlanningPage();
+        await page.chooseMove();
+        page.failSends();
+        await page.pass(65_250);
+        const sentInTheWait = page.sentPlans().length;
+        expect(page.turn().isSendingAtRoundEnd).toBe(true);
+
+        await page.pass(30_000);
+        expect(page.sentPlans().length - sentInTheWait).toBe(6);
     });
 
     it('sends the plan while the game cannot be read', async () => {
@@ -168,6 +202,16 @@ async function openPlanningPage() {
                 backend.commands.push({ transport: 'rest', roomId: gameId, command });
                 throw new Error('network');
             };
+        },
+        holdSends: () => {
+            const answer = Promise.withResolvers<void>();
+            const send = backend.sendRestCommand.bind(backend);
+            backend.sendRestCommand = async (request) => {
+                const snapshot = await send(request);
+                await answer.promise;
+                return snapshot;
+            };
+            return answer;
         },
         failReads: () => {
             backend.fetchSnapshot = async () => {
