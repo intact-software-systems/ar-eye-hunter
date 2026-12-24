@@ -356,8 +356,8 @@ Still to be asked, each when its slice has the evidence:
      process is not told, and the session renames its principal six times through that process. Only
      the rows that process takes from the queue itself can reach the old socket, and the scenario reads
      their number from its log. With the refusal switched off the old socket took a frame for each of
-     the 10 rows the process sent; with it, none of 2, 8 and 10 in three runs. Every rename reached
-     the new socket each time.
+     the 10 rows the process sent; with it, none of the 2 to 14 it sent in each of 12 runs. Every rename
+     reached the new socket each time.
   2. **Room presence learns the number (step 3, first release).** Group presence accepts an optional
      connection number on its session rows, and nothing writes it. It is not presence's own
      `generationVersion`, which is a connect time. Done when old and new rows both decode.
