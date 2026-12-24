@@ -28,10 +28,6 @@ interface ArenaMatchLifecycleInput extends ArenaMatchRuntimeInput {
     readonly networkGenerationRef: RefObject<number>;
     readonly roomId: string | undefined;
     readonly spectating: boolean;
-    readonly runBestEffortNetworkTask: <T>(
-        task: () => Promise<T> | undefined,
-        generation?: number
-    ) => void;
     readonly setDirectorStatus: Dispatch<SetStateAction<RallarDirectorStatus>>;
     readonly setError: Dispatch<SetStateAction<string | undefined>>;
     readonly setGameDiagnostics: Dispatch<SetStateAction<RallarGameDiagnostics | undefined>>;

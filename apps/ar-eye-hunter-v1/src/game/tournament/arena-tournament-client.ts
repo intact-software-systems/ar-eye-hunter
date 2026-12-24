@@ -24,7 +24,7 @@ import { Command } from '@shared/cache/Command.ts';
 import { wrapRallarMotionAngle } from '@shared/rallar-motion/math.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
 import { ARENA_ROOM_SCOPE } from '../arena-runtime/arena-room-entry.ts';
 
 import { ArenaTournamentFrames } from './arena-tournament-frames.ts';
@@ -55,7 +55,7 @@ export class ArenaTournamentClient extends AuthenticatedResource<ArenaTournament
     private readonly controlsDependencies: AuthenticatedResource.Dependencies;
     private readonly frames: ArenaTournamentFrames;
     private sequence = 0;
-    private lastSentAtEpochMs = 0;
+    private lastSentAtMs = 0;
     private pendingShot: ArenaTournamentClient.PendingShot | null = null;
     private controlsSubscriptions: SubscriptionScope | null = null;
     private cancelPendingShot: (() => void) | null = null;
@@ -68,7 +68,7 @@ export class ArenaTournamentClient extends AuthenticatedResource<ArenaTournament
                 onChange: (listener, options) => rallar.auth.onChange(listener, options)
             },
             activity: new BrowserActivity(),
-            timers: createDefaultTimers(),
+            timers: createDefaultElapsedTimers(),
             createId: () => crypto.randomUUID()
         };
         return new ArenaTournamentClient(dependencies, roomId);
@@ -178,11 +178,11 @@ export class ArenaTournamentClient extends AuthenticatedResource<ArenaTournament
         }
         const view = this.getState();
         const now = this.controlsDependencies.timers.nowMs();
-        if (view.busy || now - this.lastSentAtEpochMs < 50) {
+        if (view.busy || now - this.lastSentAtMs < 50) {
             this.progressPendingShot();
             return;
         }
-        this.lastSentAtEpochMs = now;
+        this.lastSentAtMs = now;
         if (view.retryPending) {
             this.clearPendingShot();
             void this.retry();
@@ -227,7 +227,7 @@ export class ArenaTournamentClient extends AuthenticatedResource<ArenaTournament
         if (view.busy) {
             return;
         }
-        const delayMs = Math.max(0, 50 - (this.controlsDependencies.timers.nowMs() - this.lastSentAtEpochMs));
+        const delayMs = Math.max(0, 50 - (this.controlsDependencies.timers.nowMs() - this.lastSentAtMs));
         this.cancelPendingShot = this.controlsDependencies.timers.schedule(() => this.writePendingShot(), delayMs);
     }
 

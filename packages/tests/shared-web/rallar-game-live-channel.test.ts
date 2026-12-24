@@ -111,6 +111,7 @@ function createLivePage(input: LivePageInput): LivePage {
     const received: LiveEnvelope[] = [];
     const match = createRallarGameMatch<never, never, never, never, never, Frame>({
         rallar: createLiveFacade(input, port),
+        nowEpochMs: Date.now,
         protocol: PROTOCOL,
         topicId: TOPIC_ID,
         roomRef: ROOM_REF,
