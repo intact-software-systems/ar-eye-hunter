@@ -125,7 +125,7 @@ relayed pairs over the internet, and real players on the stopped replica.
 | Wall time                                  | about 11 min a run, about 3 h in all (estimate, from the plan)                                                                                                                        |
 | Runner time                                | about 50 job-minutes a run, 700 to 800 in all; not billed, the repository is public (estimate)                                                                                        |
 | Players during the 12 runs without fault 1 | 15 more sessions in a room of their own (read)                                                                                                                                        |
-| Players during the 4 fault runs            | each stops one of three API processes for 30 s; every player connected to it reconnects, and until #1289 is live can lose updates (ran, with the run's own pages)                     |
+| Players during the 4 fault runs            | each stops one of three API processes for 30 s; every player connected to it reconnects, and until D1326 is live can in rare cases miss an update (ran, with the run's own pages)     |
 | API restart                                | none asked for with `rollout_control_plane` `false`, but a different `server_timing` can still cause one (read)                                                                       |
 | Left behind for good, a run                | 15 users with about 7 state rows each, and one room with about 7 (ran)                                                                                                                |
 | Left behind for a day, a run               | about 3,000 inbox and outbox rows (ran)                                                                                                                                               |
@@ -137,9 +137,18 @@ or count the current month only.
 
 ## 6. Before the go-ahead
 
-- #1289, D1326 and fault 1's hosted parts on `main` and live. `GET /api/time` states the build that runs; read it before the first
-  fault run. Each run's `api-host-figures.json` states it for each replica.
-- The maintainer's word on the runs.
+In this order:
+
+1. Fault 1's hosted parts (#1360) on `main`. #1289 is merged (dfc9c2184).
+2. D1326 on `main` and live, and the local fault runs of section 4 repeated with it. Only the four runs that stop a replica
+   wait for it; the other 12 do not.
+3. The maintainer's go-ahead for the runs.
+
+`GET /api/time` states the build that runs; read it before the first fault run. Each run's `api-host-figures.json` states it
+for each replica.
+
+Also:
+
 - The next `inspect` proves D1309 on the live store: it counts by month of creation, and December 2026 held 18 queue rows
   with expiry year 9999 on 2026-12-24 (run 51579299615, hosted), before D1309 was live. That number must not grow.
 
