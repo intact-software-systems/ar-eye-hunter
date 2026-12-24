@@ -4334,7 +4334,10 @@ state scope used by clients and groups:
   reads the latest diagnostic graph for one scoped group.
 - `GET /api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/topology`
   reads the effective topology view, including the current overlay snapshot
-  when one exists.
+  when one exists. `kindFallback` is `{ "reason": "star-exceeds-degree-limit", "plannedKind" }`
+  when the configuration asks for a star and the room has too many sessions for
+  one, and null otherwise. It explains the stored configuration, not the options
+  of a single reconfigure.
 - `GET /api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/topology/config`
   reads durable group topology config.
   `PUT|DELETE .../topology/config/requests/:requestId` writes or deletes it.

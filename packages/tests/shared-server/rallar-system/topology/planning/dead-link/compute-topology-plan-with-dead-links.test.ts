@@ -315,6 +315,23 @@ describe('the kind and the leader of a room with a reported player', () => {
         }
     });
 
+    it('is the fallback of a star that is too big for the whole room, though its relays alone would fit one', () => {
+        const group = createDeadLinkFixtureRoom(7);
+        const formed = formRoom(group, STAR);
+        const relay = findRelay(formed);
+        const [reporter] = readNextHops(formed, relay) as [string];
+
+        const planned = computeDeadLinkFixturePlan({
+            group,
+            previous: formed,
+            config: STAR,
+            reports: [createDeadLinkFixtureReport(reporter, relay)]
+        });
+
+        expect([formed.topology, planned.snapshot.topology]).toEqual(['tree', 'tree']);
+        expect(readLayoutFaults(planned.snapshot, group)).toEqual([]);
+    });
+
     it('is chosen for the whole room when the reshape gate holds the kind: seven players do not fit the star of six', () => {
         const star = formRoom(createDeadLinkFixtureRoom(6), STAR);
         const planned = computeDeadLinkFixturePlan({

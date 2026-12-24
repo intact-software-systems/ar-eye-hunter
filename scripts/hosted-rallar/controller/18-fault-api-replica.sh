@@ -159,13 +159,6 @@ if ! { mkdir -p "$(dirname -- "${record_file}")" && : >"${record_file}"; } 2>/de
 	refuse_arguments "Cannot write the record: ${record_file}"
 fi
 
-# Not date +%s%3N: the date of Ubuntu 26.04 prints the milliseconds without their leading zeros. EPOCHREALTIME always
-# has six digits after the separator, which is the locale's.
-epoch_ms_now() {
-	local epoch_us="${EPOCHREALTIME//[!0-9]/}"
-	echo "${epoch_us%???}"
-}
-
 stop_requested_at=""
 stopped_at=""
 started_at=""

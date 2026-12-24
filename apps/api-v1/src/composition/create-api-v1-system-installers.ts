@@ -40,7 +40,6 @@ import {
 } from '../crdt/create-api-crdt-document-read-authorizer.ts';
 import { toAuthorisedWsClientDisconnectInput, toGroupPresenceSessionCleanupInput } from '../routes/ws-routes.ts';
 import {
-    createCurrentAuthorisedWsConnectionReader,
     hasAuthorisedWsCloseFacts,
     releaseAuthorisedWsCloseFacts
 } from '../runtime/rtc-topology/authorised-ws-connection-registry.ts';
@@ -91,7 +90,7 @@ function installApiV1SystemTopics(
     installRtcSignalingWsTopic({
         service: runtime.wsQBoxServerService,
         publication: input.livePublication,
-        readConnectionCurrentness: createCurrentAuthorisedWsConnectionReader(runtime.clientStateService),
+        decideDelivery: runtime.sessionRoutes.decideDelivery,
         queryTiming: input.rtcQueryTiming,
         nowEpochMs: input.nowEpochMs,
         timing: input.timing

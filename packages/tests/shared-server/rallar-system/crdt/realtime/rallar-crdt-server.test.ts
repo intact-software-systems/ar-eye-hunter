@@ -512,12 +512,12 @@ describe('installRallarCrdtWsTopics', () => {
     });
 
     it.each([{ size: 'below the notice limit', title: 'Inspect north entrance' }, { size: 'of 8,000 bytes or more', title: 'x'.repeat(9_000) }])(
-        'writes a durable catch-up response $size to its requester\'s current connection here and publishes no notice on a server with a live publication',
+        'writes a durable catch-up response $size to its requester\'s connection here and publishes no notice on a server with a live publication',
         async ({ title }) => {
-            const { responses, notices, currentnessReads } = await requestDurableCatchUp(title);
+            const { responses, notices, routeDecisions } = await requestDurableCatchUp(title);
 
             expect(responses.map((entry) => entry.connectionId)).toEqual([REQUESTER_SESSION_ID]);
-            expect(currentnessReads).toEqual([REQUESTER_SESSION_ID]);
+            expect(routeDecisions).toEqual([REQUESTER_SESSION_ID]);
             expect(notices).toEqual([]);
         }
     );
@@ -704,18 +704,18 @@ const REQUESTER_SESSION_ID = 'conn-1';
 
 /**
  * One stored update whose title is `title`, then the requester's durable catch-up request for it on a live publication
- * that reads the requester's socket here as its current connection.
+ * whose session route holds the requester's connection here.
  */
 async function requestDurableCatchUp(title: string) {
     const recording = createRecordingLiveWsPublication();
-    const currentnessReads: string[] = [];
+    const routeDecisions: (string | undefined)[] = [];
     const { router, socket } = createRouter({
         authorizeRoomMessage: () => true,
         livePublication: {
             ...recording.livePublication,
-            readConnectionCurrentness: async (connection) => {
-                currentnessReads.push(connection.id);
-                return true;
+            decideDelivery: (connection) => {
+                routeDecisions.push(connection?.id);
+                return 'write';
             }
         }
     });
@@ -754,7 +754,7 @@ async function requestDurableCatchUp(title: string) {
     return {
         responses: socket.sent.filter((entry) => entry.data.payload.typeId === RALLAR_CRDT_CATCH_UP_RESPONSE_TYPE_ID),
         notices: recording.notices,
-        currentnessReads
+        routeDecisions
     };
 }
 

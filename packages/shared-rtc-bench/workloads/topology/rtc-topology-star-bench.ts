@@ -57,6 +57,7 @@ export function runRtcTopologyStar(sessions: number): RtcTopologyStarResult {
     const service = new RallarRtcTopologyService({
         rttReplanMinimumLayoutAgeMs: 15_000,
         now: () => 1_700_000_000_000,
+        degreeLimit: sessions - 1,
         treeMinSize: sessions + 1,
         meshMinSize: sessions + 2
     });

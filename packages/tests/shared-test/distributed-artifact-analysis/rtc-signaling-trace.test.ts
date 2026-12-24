@@ -257,22 +257,22 @@ it('measures attempted relay phases independently, including zero and failures, 
     const local = { ...relay.details, recipientCount: 1, sentCount: 1 };
     const report = await readTrace([submitted], [
         { ...failed, operation: 'undelivered', details: { ...relay.details, socketSendMs: 2 } },
-        { ...failed, operation: 'local-send', durationMs: 7, details: { ...local, socketSendMs: 1, currentnessMs: 6 } },
+        { ...relay, operation: 'local-send', durationMs: 7, details: { ...local, socketSendMs: 1 } },
         { ...failed, durationMs: 9, details: { ...relay.details, socketSendMs: 0, publicationMs: 9 } },
-        { ...relay, durationMs: 10, details: { ...local, socketSendMs: 0, currentnessMs: 2, publicationMs: 8, sdp: 'private-sdp' } }
+        { ...relay, durationMs: 10, details: { ...relay.details, socketSendMs: 0, publicationMs: 8, sdp: 'private-sdp' } }
     ]);
     expect(report.negotiations[0].offer.messages[0].server).toMatchObject([
         { stage: 'undelivered', status: 'error', socketSendMs: 2 },
-        { stage: 'local-send', status: 'error', socketSendMs: 1, currentnessMs: 6 },
+        { stage: 'local-send', status: 'ok', socketSendMs: 1 },
         { stage: 'cluster-notice', status: 'error', socketSendMs: 0, publicationMs: 9 },
-        { stage: 'cluster-notice', status: 'ok', socketSendMs: 0, currentnessMs: 2, publicationMs: 8 }
+        { stage: 'cluster-notice', status: 'ok', socketSendMs: 0, publicationMs: 8 }
     ]);
+    expect(report.negotiations[0].offer.messages[0].server.some((row: object) => 'currentnessMs' in row)).toBe(false);
     expect(report.summary.Offer).toMatchObject({
         messages: 1,
-        outcomes: { 'relay-error': 1 },
+        outcomes: { 'socket-sent': 1 },
         relayDurationMs: { measured: 4, median: 8, p95: 10, max: 10 },
         socketSendMs: { measured: 4, median: 0.5, p95: 2, max: 2 },
-        currentnessMs: { measured: 2, median: 4, p95: 6, max: 6 },
         publicationMs: { measured: 2, median: 8.5, p95: 9, max: 9 }
     });
     expect(report.summary.IceCandidate.publicationMs).toEqual({ measured: 0, median: null, p95: null, max: null });
@@ -375,20 +375,40 @@ it('tracks observed outstanding envelopes per replica in event time and flags de
     ]);
 });
 
-it('isolates completed local generation reads from retries with publication or missing query evidence', async () => {
+it('counts the local sends, and those among them that issued a query: a local send reads no route from the database', async () => {
     const queries = { queryCount: 4, queryPreSendMs: 1, queryResponseMs: 2, queryCompletionMs: 0 };
-    const details = { ...relay.details, recipientCount: 1, sentCount: 1, currentnessMs: 3 };
-    const local = { ...relay, operation: 'local-send', durationMs: 3, details: { ...details, ...queries } };
+    const details = { ...relay.details, recipientCount: 1, sentCount: 1 };
+    const local = { ...relay, operation: 'local-send', durationMs: 3, details };
     const report = await readTrace([diagnostic('a', { ...outbound, disposition: 'submission' })], [
         local,
-        { ...local, details: { ...local.details, queryCount: 1 } },
-        { ...local, details },
-        { ...local, details: { ...relay.details, recipientCount: 1, sentCount: 1, ...queries } },
+        local,
+        { ...local, details: { ...details, ...queries } },
+        // No hand-over is a failed local send.
         { ...local, status: 'error' },
-        { ...local, operation: 'cluster-notice', details: { ...local.details, publicationMs: 0 } }
+        { ...relay, details: { ...relay.details, ...queries, publicationMs: 0 } }
     ]);
-    expect(report.summary.Offer.localGenerationReads).toEqual({ attempts: 4, byQueryCount: { 1: 1, 4: 1 } });
-    expect(report.summary.Answer.localGenerationReads).toEqual({ attempts: 0, byQueryCount: {} });
+    expect(report.negotiations[0].offer.messages[0].server.map((row: { stage: string; }) => row.stage)).toEqual([
+        'local-send',
+        'local-send',
+        'local-send',
+        'cluster-notice'
+    ]);
+    expect(report.summary.Offer.localSends).toEqual({ attempts: 3, withQueries: 1 });
+    expect(report.summary.Answer.localSends).toEqual({ attempts: 0, withQueries: 0 });
+});
+
+it('reports a relay whose publication failed, with no local send that reached a socket, as a relay error', async () => {
+    const failed = { ...relay, status: 'error', details: { ...relay.details, publicationMs: 1 } };
+    const local = { ...relay, operation: 'local-send', details: { ...relay.details, recipientCount: 1, sentCount: 1 } };
+    const submission = diagnostic('a', { ...outbound, disposition: 'submission' });
+
+    const errored = await readTrace([submission], [failed]);
+    expect(errored.negotiations[0].offer.messages[0]).toMatchObject({ outcome: 'relay-error' });
+    expect(errored.summary.Offer.outcomes).toEqual({ 'relay-error': 1 });
+
+    // A local send that reached the socket is the message's outcome, whatever a later relay row says.
+    const sent = await readTrace([submission], [local, failed]);
+    expect(sent.summary.Offer.outcomes).toEqual({ 'socket-sent': 1 });
 });
 
 function nativeIdentity(value: string) {

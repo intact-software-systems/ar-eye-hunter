@@ -699,6 +699,7 @@ function createRouteTopologyQuery(
                     snapshot: null,
                     acceptedSnapshot: null,
                     config: createTopologyConfigView(),
+                    kindFallback: null,
                     pending: null
                 })),
         readConfig: options.topologyQuery?.readConfig ??
@@ -1036,6 +1037,7 @@ function topologyQueryWith(
                 snapshot: planned,
                 acceptedSnapshot,
                 config: createTopologyConfigView(),
+                kindFallback: null,
                 pending: null
             })
     };
@@ -1050,6 +1052,7 @@ function topologyQueryWithPlanned(version: number, pending: PendingTopologyRepla
                 snapshot: plannedLayout(groupRef, version),
                 acceptedSnapshot: null,
                 config: createTopologyConfigView(),
+                kindFallback: null,
                 pending
             })
     };
