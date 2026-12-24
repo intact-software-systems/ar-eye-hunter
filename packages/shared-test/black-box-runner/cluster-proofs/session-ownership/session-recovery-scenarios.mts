@@ -97,7 +97,11 @@ async function proveLostNotices(trial: SessionOwnershipTrial): Promise<readonly 
     trial.faults.loseNotices();
     const successor = await trial.openSocket(parties.recipient, 'C');
     const handoverAtEpochMs = trial.setHandover();
-    await sendWhileUnheard(trial, local, successor, handoverAtEpochMs + UNTOLD_RETIREMENT_BOUND_MS);
+    await sendWhileUnheard(trial, {
+        local,
+        successor,
+        deadlineEpochMs: handoverAtEpochMs + UNTOLD_RETIREMENT_BOUND_MS
+    });
     setUntoldCloseReadings(trial, parties.predecessor, handoverAtEpochMs);
     const recipients = { survivors: [successor], retired: [parties.predecessor] };
     const recovered = await trial.sendUntilWhole(parties, recipients);
@@ -116,16 +120,19 @@ async function proveLostNotices(trial: SessionOwnershipTrial): Promise<readonly 
     ];
 }
 
+interface SendWhileUnheardInput {
+    /** The recipient with the sender connected to the process that has not heard. */
+    readonly local: SessionOwnershipTrial.Parties;
+    readonly successor: SessionOwnershipProofSocket;
+    readonly deadlineEpochMs: number;
+}
+
 /**
  * Batches from the sender on B, one after another, until B closed the session's old socket or the bound passed.
  * Where each signal arrived is a reading; the first batch finding the socket already closed exercises nothing.
  */
-async function sendWhileUnheard(
-    trial: SessionOwnershipTrial,
-    local: SessionOwnershipTrial.Parties,
-    successor: SessionOwnershipProofSocket,
-    deadlineEpochMs: number
-): Promise<void> {
+async function sendWhileUnheard(trial: SessionOwnershipTrial, input: SendWhileUnheardInput): Promise<void> {
+    const { local, successor, deadlineEpochMs } = input;
     const { predecessor } = local;
     const totals = { unheardSignalsSent: 0, unheardSignalsOnPredecessor: 0, unheardSignalsOnSuccessor: 0 };
     while (!predecessor.closedByServer && Date.now() < deadlineEpochMs) {
