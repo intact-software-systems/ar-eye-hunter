@@ -202,7 +202,7 @@ the room. Unreceipted messages were lost in 2 of 2 unordered runs.
 round trip over 500 ms is refused, the last good one expires after 30 s, and the page then closes its own connection. #1268 puts one
 limit of 1 s on the total uncertainty in place of both bounds (not the 2 s first planned, because Dropworks' control
 messages live 1 s), and ends a connection whose open socket gives no good
-answer for 50 s. A page whose round trip is always about 1 s or more then cannot connect, and one at about 900 ms can lose its connection repeatedly. The 500 ms bound was kept under the overnight instruction of 2026-12-02 and is
+answer for 50 s. A page whose round trip is always about 1 s or more then cannot connect, and one at about 900 ms can lose its connection repeatedly (5 of 6 runs in AR Eye). On a chosen poor network `main` kept 0 of 12 players connected for three minutes, #1268 12 of 12. The 500 ms bound was kept under the overnight instruction of 2026-12-02 and is
 "to be confirmed" below, so the maintainer confirms before #1268 merges.
 
 **What #1233's local runs found for the first rung (section 11 of `plans/active/alm-hosted-chain-preparation.md`; read here, not run).**

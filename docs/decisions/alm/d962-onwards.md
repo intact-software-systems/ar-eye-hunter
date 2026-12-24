@@ -11306,40 +11306,46 @@ Card G, a dead tab's message, asked on its own after the six:
   message's lifetime drops it. In Dropworks, whose control messages live 1 s (D1168), a player at a round trip of 1000 or
   1500 ms stayed connected under 2 s, dropped every such message, and the game never started. Under 1 s that player is
   refused at the start with an error. One run each.
-- What 1 s gives a slow host, at a constant round trip from the start, three runs per cell of 60 to 90 s: at 600 ms all
-  nine runs of Dropworks, Grumpy Town and AR Eye Hunter kept their connection and played. At 900 ms six of nine lost it at
-  least once (AR Eye Hunter three, Grumpy Town two, Dropworks one, before its guest joined), because a reading of 900 ms leaves
-  about 100 ms for drift and for a busy page; AR Eye Hunter drew about 4 frames a second. Such a host comes back
-  and can lose it again about 11 s after the first loss. `main` refuses a round trip over 500 ms at the start.
-  In Grumpy Town's host-loss test with only the clock answers delayed on all three pages, both cases passed in twelve of
-  twelve runs with windows of about 535 to 820 ms and in one of ten near 1000 ms, where the pages closed their own
-  connections and the round paused or broke off. Without delay it passed in three of four here and two of four on `main`.
-- Why an open socket has its own limit: the clock alone would hold for about 8 minutes. In Dropworks, a host that turned
-  to a 2500 ms round trip lost every 1 s message, hosting moved away after 81 s, and its page said "You host" until the
-  run ended at 161 s. `main` cut that host off after 21 s. One run each.
-  With the limit of 50 s that host is cut off after 63 s, no longer says "You host" 0.2 s later, and the guest's page says
-  so by 72 s; at 1500 ms the same happens after 60 s and by 70 s. One run each.
+- How the figures below were gathered: browser runs on this project's own machines, three per case unless stated, `main`
+  `be993c781` against #1268 at `55e586f63`. The outages were run twice more on `main` `9b3a4f02e` against `0b1b662d7`, with
+  the same outcomes. AR Eye Hunter was drawn small, at 13 to 47 frames a second, because these machines draw it at 4 to 15
+  at full size, and that alone makes `main` end healthy connections: 9 to 11 in three minutes on a normal network, none here.
+- Steady delay from the start, 18 runs a figure over Dropworks, Grumpy Town and AR Eye Hunter, slow as guest and as host:
+  `main` refuses 0.6 s 18 of 18. Here all get in from 0.7 to 0.9 s. At 0.7 s all stay connected; at 0.8 and 0.85 s one AR
+  Eye player each lost the connection. At 0.9 s AR Eye lost it in 5 of 6, Grumpy Town paused for the healthy player in 3
+  of 6, and Dropworks played in 6 of 6: a reading of 0.9 s leaves about 100 ms for drift and for a busy page.
+- Poor network (100 to 400 ms each way, stalls of 1 to 5 s about every 15 s, 5 % loss; chosen, not measured on a phone),
+  Dropworks and AR Eye, three minutes: `main` kept 0 of 12 connected, here 12 of 12. A milder profile cut nobody off on
+  either.
+- Outage of the player's own network in AR Eye: after 25 s back 0.6 to 4.2 s after the network (`main` 8.0 to 8.6 s); after
+  50 s back by itself in 0.5 to 3.2 s (`main` gives up after 33 s and needs a click); after 5 minutes both need a click. A
+  line that dies without closing shows the reconnecting text about 3 s later than `main`, at 20.7 s.
+- Why an open socket has its own limit: the clock alone would hold for about 8 minutes. A Dropworks host that turns to a
+  2.5 s round trip is cut off after 65 to 66 s and the guest hosts after about 73 s; at 1.5 s after about 61 and 70 s.
+  `main` takes 24 to 27 s and 34 to 37 s. Without this limit, in a trial build, the guest never took over in about 460 s at
+  1.5 s, and at 2.5 s both pages said "You host" for more than six minutes, three of three each. A slow AR Eye guest would
+  have stayed in its match without it, three of three.
 - Relic Hunters and D1209: a page in an outage now keeps the server's time, so its round goes on counting down and its plan
-  is tried again at the end of the round, where D1209 describes a page that loses the time with its connection. Measured with
-  a 45 s outage, two cases, three runs per case here: the plan arrived 2 to 5 s after the network or at the end of the
-  round, in its own round, and both players went on to round 2, in all six. On `main` `96a937395`, two runs per case, that
-  held in two of four; in the other two the hunter did not come back and the round never ended. The page here says "Returning to your expedition"
-  after 7.5 s. "Submit Plan" stays enabled meanwhile: a plan sent by hand lapses after 30 s and goes out again at the end of
-  the round. On `main` the hunter's page also ended its own connection six times outside the outage.
-- A page at 900 ms also disturbs the healthy ones in its room, whose own connections stay open. On `e707aac9f`, three runs
-  each as host and as guest: Grumpy Town paused for the healthy player in all six and lost its round in two; in AR Eye
-  Hunter the slow player dropped out of the match for 10 to 20 s or longer in all six; Dropworks' healthy player saw
-  nothing, though one slow guest never got in. On `main` such a page is refused at the start.
-- Tried and not built: a limit of 800 ms on the first reading of a connection only, about ten lines in
-  `browser-server-clock.ts`. Two runs per case: all 12 at 600 ms played without a pause or a lost connection, and all 12 at
-  900 ms were refused while the healthy page stayed undisturbed. A page already connected keeps the 1 s limit. Between 600
-  and 900 ms nothing was run with it. Whether it is wanted is a question for the maintainer.
-- Costs: a page whose round trip is always about 1 s or more cannot connect, and from about 900 ms it may connect and lose
-  the connection again and again. A page that turns slow after a good reading
-  stays connected for up to about 71 s, where it was cut off after 17 to 31 s, and may lose messages that live 1 s
-  meanwhile. One good answer within the limit keeps it connected, even if most are bad. A device clock set back by the
-  limit on the uncertainty or more and then corrected ends the connection once. A server outage of 2 to 4 minutes ends a
-  match that still runs over RTC, where it ended after about 30 s before.
+  is tried again at the end of the round, where D1209 describes a page that loses the time with its connection. After a 45 s
+  outage the hunter returned in 1.7 to 3.0 s and the plan counted in its own round in 10 of 10; on `main` 0 of 10 returned
+  by themselves. The page says "Returning to your expedition" after about 7.5 s. A plan pressed during a long outage lapses
+  after 30 s and goes out at the end of the round; the page does not say that it was not sent.
+- Tried and not built: a limit on the first reading of a new connection only, about ten lines in `browser-server-clock.ts`.
+  At 800 ms: 0.6 and 0.7 s play in 36 of 36, 0.8 and 0.9 s are refused in 36 of 36. At 875 ms: 0.85 s gets in in 17 of 18
+  and all 17 stay connected, with one pause of about 3 s for a healthy Grumpy Town player; 0.9 s is refused in 18 of 18; the poor network
+  gets in 12 of 12. Simulated, 3,000 uneven connections each, usual round trip 700 and 800 ms: 800 ms refuses 1.5 and 9 %,
+  875 ms 0.3 and 3 %, `main` 71 and 90 %. Whether it is wanted is a question for the maintainer.
+- Costs:
+  - A page whose round trip is always about 1 s or more cannot connect, and from about 0.9 s it may connect and lose the
+    connection again and again.
+  - A page that turns slow after a good reading stays connected for 61 to 67 s, by calculation up to about 71 s after its
+    last good answer, where `main` cuts it off after 24 to 28 s, and may lose messages that live 1 s meanwhile. The healthy
+    player in Dropworks therefore waits about 70 s, not 35 s, until hosting moves.
+  - A device clock that jumps forward by 1.5 s or more ends the connection once, in 24 of 24 runs, and a new one opens within
+    0.3 to 1.2 s; `main` keeps it. Such a jump cannot be told from a device that slept. A jump of 0.5 s does nothing.
+  - A server away for 2 minutes ends the AR Eye match on both. `main` gives up after 32 to 42 s and does not return; here both
+    pages return 6 to 8 s after the server, without the match. After 4 minutes both need a click.
+- Not shown: real phones and real mobile networks. Relic Hunters was not run at a steady delay.
 - Code and tests: `packages/shared-web/browser/connection/server-clock/`,
   `packages/shared-web/browser/session/is-lost-connection-end.ts`,
   `packages/shared-web/browser/session/session-connection-lifecycle.ts`,
