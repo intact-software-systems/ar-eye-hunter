@@ -631,7 +631,9 @@ runtime therefore starts at the earliest the server's time can be when the page
 connects, not at the device's clock, which can go back between two connects
 ([D1298](decisions/alm/d962-onwards.md#d1298)). The two sides' generations are
 never compared with each other: a receiver compares only generations that
-runtimes of the same remote session assigned.
+runtimes of the same remote session assigned. A signal's unicast target also
+names, as `groupRef`, the first room in the connection's application and
+workspace that allows dialing the peer; it names none when no such room does.
 
 A connection keeps one mark, the highest remote generation whose Offer or
 Answer it has applied, for the lifetime of the instance, and refuses every
