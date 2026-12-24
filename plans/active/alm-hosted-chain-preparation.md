@@ -606,7 +606,7 @@ and a run in which no session dropped is void.
 Nothing below ran on a host. No workflow was dispatched.
 
 **What merging this pull request starts by itself.** It changes the hosted runner and the controller scripts, so the push
-to `main` selects `hetzner-supported-distributed-manifests.yml` (reason `deployment-runner`). That is the repository's
+to `main` selects `hetzner-supported-distributed-manifests.yml` (risk family `deployment-runner`). That is the repository's
 routine after such a merge: it rolls the API out, which stops and starts every replica and declares manifest 25's topic,
 and then runs the hosted manifests 01, 02, 03, 04 and 05a, two agents each. It is not part of the proof chain, proves
 nothing of the rung, and is not the go-ahead: manifest 25 and the rung still wait for the maintainer, and the two guidance
