@@ -346,6 +346,14 @@ Ruled on 2026-12-22 from prototypes, quoted in
 API processes go by PostgreSQL NOTIFY, "NOTIFY only (Recommended)". Lost and reordered notices are
 tested before the view is called done.
 
+Ruled on 2026-12-24 from browser runs, quoted in
+[D1255](../../docs/decisions/alm/d962-onwards.md#d1255) with its figures: a session whose second
+tab's API process is killed between the stored connect and the open socket is left with no connected
+tab until an application connects one again, "yes, state it as a limit, continue". It is a stated
+limit on [the limits page](../../docs/rallar-alm-limits.md), no longer "not ruled". Letting the
+older tab reconnect by itself is not ruled out; it needs evidence first that the older tab's process
+can tell a dead newer connection from a live one.
+
 Ruled on 2026-12-23 and 2026-12-24 for slice 3, each quoted in its entry with the question and
 every option:
 
@@ -432,7 +440,7 @@ Still to be asked, each when its slice has the evidence:
   publication and deletes its cases. The memory and the later-handler case stay for as long as the
   lane can hand the relay a copy it already wrote.
 - **Decision numbers.** D1118 is #1207's, D1119 #1204's and D1120 #1195's. This plan holds D1121
-  to D1124, D1132, D1136, D1140, D1149, D1154, D1250 to D1252, D1254 and D1257 to D1261. D1253 is reserved for the record of the
+  to D1124, D1132, D1136, D1140, D1149, D1154, D1250 to D1252, D1254, D1255 and D1257 to D1261. D1253 is reserved for the record of the
   maintainer's "Promise no order" ruling on inbound arrival order, which the ALM 1.0 track writes
   (unmerged when this was written).
   D1142 is #1236's.
@@ -727,8 +735,9 @@ To be decided before code. Each is named here, not decided:
   new counter there changes a public read surface and is named in the step that adds it.
 - **D1251's premise, before step 4.** The question the maintainer answered said of the five
   server-side handlers "None checks or changes the message". Three of them check it. D1251 records
-  the correction and this session's reading that the ruling needs no change. Step 4 builds on that
-  ruling, so the maintainer confirms it against the corrected sentence first.
+  the correction. Answered on 2026-12-24: put again against the corrected sentence, the maintainer
+  answered "Ruling stands (Recommended)"
+  ([D1251](../../docs/decisions/alm/d962-onwards.md#d1251)). Step 4 builds on it as recorded.
 - **How an application asks for an immediate send** (see "Still to be asked"), before step 4.
 - **Whether an immediate room event may be authorized from the room list a process holds in
   memory**, before step 4.
