@@ -1,5 +1,5 @@
 import type { ClientSession, ClientSnapshot } from './client-types.ts';
-import type { GroupSnapshot, GroupStateCausalRevision } from './group-types.ts';
+import type { Group, GroupSnapshot, GroupStateCausalRevision } from './group-types.ts';
 
 export type AnyGroupPresence = GroupSnapshot;
 
@@ -122,7 +122,7 @@ export function readClientStateRevision(snapshot: ClientSnapshot): number {
     return snapshot.stateRevision;
 }
 
-export function isGroupActive(snapshot: AnyGroupPresence): boolean {
+export function isGroupActive(snapshot: { readonly group: Pick<Group, 'status'>; }): boolean {
     return snapshot.group.status === 'active';
 }
 

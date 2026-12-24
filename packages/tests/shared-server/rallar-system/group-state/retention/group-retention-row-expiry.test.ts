@@ -34,7 +34,8 @@ describe('the end of the rows a retention write leaves', () => {
         await seedRetentionRoom(fixture);
         const steps = [
             { requestId: 'observe-empty', waitMs: 0, publications: 1 },
-            { requestId: 'archive-empty', waitMs: 1_000, publications: 1 },
+            // The state event, and the notice to the room's one active member (D1202).
+            { requestId: 'archive-empty', waitMs: 1_000, publications: 2 },
             { requestId: 'delete-archived', waitMs: ARCHIVED_ROOM_LIFETIME_MS, publications: 1 }
         ];
         for (const { requestId, waitMs, publications } of steps) {

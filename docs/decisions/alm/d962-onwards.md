@@ -4283,7 +4283,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 - Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
   overturned by the maintainer.
 - Other entries: D1177 (the page restores every room it entered), whose room store this uses. D1202
-  covers a page that stays connected and learns late that it lost its room; this entry does not.
+  covers a page that stays connected and loses its room; this entry does not.
 - Question, as the working session put it to the coordinating session: after a reconnect
   `rooms.onChange` reported no current room, and the same room again 1.6 to 3.4 s after the reconnect.
   AR Eye Hunter clears its match on that: the guest's match started over in 17 of 25 runs.
@@ -4342,6 +4342,73 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   `ar-eye-hunter-v1/arena-tournament-client.test.ts`.
 - Source: the coordinating session's message of 2026-12-23 04:04 UTC. The browser figures are in the
   pull request.
+
+### D1202
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: D1200 covers a page that lost its connection and returns to its room. This entry covers a page that
+  stays connected.
+- Fault: a page that stayed connected found out late that its room was archived. Relic Hunters and AR Eye Hunter found
+  out only after about 57 seconds, when the page's snapshot of the room lapsed. The server told the members of a deleted
+  room, and a player who was removed, but not the members of an archived one. A page read only the rooms it watched
+  again, not every room it had entered.
+- Question: "When a room is archived or an event is closed, open pages find out late: in Relic Hunters and AR Eye only
+  after about 57 seconds. With a notice from the server it takes less than 1 second. The notice adds one row per active
+  member to the message queue, inside the normal, approved write path (AppInbox). Joining gets slightly slower: 918 to 965
+  ms (median) when 32 players join at once. The heavier load test passed. Should I have this built for 1.0?"
+- Options, in the order shown:
+  1. "Yes, all of it (Recommended)": "The server sends a notice when a room is archived or an event closes. Rallar listens
+     for it in every room you have entered, and treats an archived room as lost. All apps get it without extra work. A
+     working trial version already exists."
+  2. "Only in the games": "The server sends the notice, but each game has to listen for it itself. Other Rallar apps still
+     find out late."
+  3. "Leave it as it is": "Nothing is built. The limits page says that a page can take about a minute to notice that its
+     room is closed."
+- Decision, the maintainer, 2026-12-24: "Yes, all of it (Recommended)".
+- Reason, as the question or the chosen option gives it: open pages find out in "less than 1 second" instead of "about 57
+  seconds", and "All apps get it without extra work."
+- Form on the server: the change that archives a room, by its owner, by the close of its event or by the server itself after
+  ten minutes with nobody present, writes the `room-access` notice for every active member in its own AppInbox
+  transaction, as the change that deletes a room does.
+- Form in the browser: on that notice the page reads the room it names again, if it entered that room. It reads every
+  room it entered again only when notices may have been lost, which the server says with `view.resync`. A room that is
+  gone, not active, or no longer lists the player as an active member is left, and `rooms.onPresenceRestore` reports
+  `ended`. When the server answered with the room's snapshot, the page puts it in its cache, unless the cache holds a
+  later one, so an archived room leaves the room list at once and not at the next full read of the rooms. The page still
+  takes the state of the rooms it is in, also when the ended room is in another workspace. A refused read brings no
+  snapshot and leaves the list as it is. The check writes nothing on the server, so leaving, switching or joining again does not wait
+  for it. `rooms.watchAccess` reports a room that is not active as `denied`, `unavailable`, though members may still read
+  an archived room.
+- Decided by the coordinating session under delegation, not by the maintainer:
+  - The page does not sweep its room snapshots when they lapse. The trial had tried it.
+  - A page that also watches a room's access reads that room a second time on a notice. That stays.
+  - The pages read at once, with no random delay between them.
+  - Every write is inside the AppInbox transaction.
+- Cost in rows: the question says one row per active member. Counted on PostgreSQL it is seven, whether or not the member
+  is connected. The AppInbox transaction writes two: the notice in `resource_inbox` and its proof in
+  `runtime_state_store`. The ordinary delivery of a WebSocket message adds two more rows in `resource_inbox` and three in
+  `runtime_state_store`. All seven expire after 24 hours by default, the retention of a finished AppInbox entry, and the expiry jobs
+  of the two tables delete them.
+- Cost in time: each join reads the room once more, because the server also sends the notice for the player's own join.
+  Measured with the trial, all rows included, 32 players joining at once on PostgreSQL, five runs each, medians without
+  and with the change: ready after 918 and 965 ms, the slowest after 1,283 and 1,354 ms. The extra read takes 10 to
+  18 ms, at most 119 ms. The medium-scale black-box gate passed.
+- Archive by the server itself: nobody is present then, but a member's page can still be connected. A second tab of the
+  same account, which watched the room without entering it, was told 0.3 seconds after the archive. Without the notice it
+  was not told in the 70 seconds watched, one run each. No page of the four games watches a room it has not entered.
+- Database writes outside AppInbox: none.
+- Code and tests: `schedule/compute-group-observation-publication.ts` and `retention/compute-group-retention-write.ts` in
+  `packages/shared-server/rallar-system/group-state`;
+  `rooms/entry/entered-room-recovery.ts`, `rooms/entry/entered-room-restore.ts` and `state-read/watch-room-access.ts` in
+  `packages/shared-web/browser`; `rallar-system/group-state/mutation/room-access-notices.test.ts`,
+  `rallar-system/group-state/retention/group-retention-view-publication.test.ts` and
+  `rallar-system/room-events/event-room-access-effects.test.ts` in `packages/tests/shared-server`;
+  `entry/entered-rooms-restore.test.ts`, `entry/entered-room-recovery.test.ts`,
+  `entry/ended-room-state-scope.test.ts` and `room-access-archived.test.ts` in
+  `packages/tests/shared-web/rooms`;
+  `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-business-status.json`.
+- Source: the maintainer's answer, relayed by the coordinating session on 2026-12-24. The figures are in the pull request.
 
 ### D1102
 
@@ -11803,7 +11870,7 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-23
 - Status: In force
-- Other entries: None
+- Other entries: D1319 shapes the automatic update
 - Question: how is the games server (`relic.rallar.intactss.com`, `ar-eye.rallar.intactss.com`) updated? The game pages
   go live by themselves after a merge and the server only by hand over SSH, so the two drift apart: on 2026-12-23 the
   page of #1264 was live and nobody could submit a Relic plan until the server was updated.
@@ -11841,6 +11908,44 @@ Card G, a dead tab's message, asked on its own after the six:
   `.github/actions/run-hetzner-controller-rollout/action.yml`,
   `packages/tests/hetzner/games-rollout-workflow.test.ts`.
 - Source: the maintainer's words and the answer to a question card, both of 2026-12-23, relayed by the coordinating session. The id was given by it.
+
+### D1319
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: D1247, whose second answer this builds
+- Question: when does the automatic update of the games server run, and when not?
+- Options: none were put as a card. The maintainer had chosen "Yes, after the page (Recommended)" (D1247). The
+  coordinating session asked that it stop when the page deployment failed, skip when no game server change is in the
+  range, and leave the manual run for going back. The rest was weighed by the implementing session.
+- Decision, by the implementing session within that answer:
+  - `deploy.yml` calls `deploy-hetzner-games.yml` with its own commit after every page of the deployment is live.
+  - The range starts at the build each game server states in `/api/time`, not at the last merge.
+  - "Changed" is a list of folders, not the exact files the servers load.
+  - It never replaces a newer build that a server states. When neither server answers, it rolls its own commit out. The
+    repository variable `GAMES_SERVER_AUTOMATIC_UPDATE` = `off` stops it.
+- Reason:
+  - A waiting or failed deployment never runs its own update, so a range from the last merge would lose its change.
+  - Replayed over the 68 successful deployments of 2026-12-17 to 2026-12-24, the folder list gives 47 updates and the
+    exact files 44. The list needs no installed dependencies, and a test fails when a server loads a file outside it.
+  - Without the variable, the next deployment would undo a manual run that went back.
+- What it costs: both game servers stop for 10 to 12 seconds per update (the two manual runs on the real server). The
+  busiest day of that replay, 2026-12-23, has 18 updates. The card of D1247 said 2 to 5 seconds and several short
+  pauses. A deployment that updates the servers also holds the deployment queue about 2 minutes longer.
+- Second question, 2026-12-24, as the coordinating session relayed it: "Should the games server still update itself
+  after every page deployment?", with these figures: 10 and 12 seconds of interruption in the two real updates (the
+  earlier card said 2 to 5 seconds), 47 updates in the 68 successful deployments since 17 December, 18 of them on 23
+  December; rooms and matches are kept, the round's clock keeps running.
+- Its options: "Keep it, after every page deployment (recommended)"; "Once a night instead", at most one interruption
+  a day, pages up to a day newer than the server, not built or tested.
+- Its decision: the maintainer first asked "You mean on every main build?". The coordinating session explained: only
+  after a green main build whose pages are all published, and only when code the servers run has changed; never for
+  pull requests. The maintainer, 2026-12-24: "Keep it, after every such build".
+- Database writes outside AppInbox: none.
+- Code and tests: `.github/workflows/deploy.yml`, `.github/workflows/deploy-hetzner-games.yml`,
+  `packages/tests/hetzner/games-server-changes.test.ts`, `packages/tests/hetzner/deploy-release-gate.test.ts`.
+- Source: the coordinating session's messages of 2026-12-24, after the second manual run (51609793856). The id was given
+  by it.
 
 ### D1172
 
@@ -12605,6 +12710,41 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: none; the runs are not kept.
 - Database writes outside AppInbox: none.
 - Source: the implementing session's runs of 2026-12-23.
+
+### D1311
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided by the orchestrating session under delegation, and open to
+  being overturned by the maintainer.
+- Question: How often is a temporary room's retention command queued?
+- Before: every API process scanned the rooms once a minute and queued a command of its own for each temporary room it
+  read, active or archived. With three processes and at most 100 stored rooms that is up to three commands a room and minute, and
+  an archived room got them for the seven days until its retirement. Nearly all of them changed nothing, and each leaves
+  an inbox row and a result row for a finished-retention window.
+- Decision: two changes to the scan. An archived room is queued only once its seven days are over. And all processes
+  name the same command for a room and scan interval, so the inbox keeps one of them.
+- The shared name is the room and the start of the interval by the clock. The inbox already compares a repeated command
+  without its sender, so the later processes find the command there and add nothing.
+- Unchanged: the command itself, its reads, its writes and its retries. The scan still only reads and queues.
+- A process that stops while it holds the shared command delays the room by the inbox lease, 60 s, which is also the
+  scan interval: after it another process takes the same command. The next interval has a command of its own in any
+  case, so a command that failed for good does not block it.
+- Limits. A room is now looked at once an interval, where three processes looked up to three times in it, so a room that
+  empties is noticed up to one interval later; two commands of a room can lie almost two intervals apart when the process
+  that queued the first one stops. The interval is read from each process's clock: a process whose clock runs ahead uses
+  up the names of the intervals ahead, and once it stops the room waits as long as the clocks differed. The grace time
+  of a room is counted from the recorded time and not from the number of commands.
+- Not part of this: an active room still gets one command an interval while someone is in it or its grace time runs. Its
+  row does not say whether someone is present, so skipping it needs another read.
+- Evidence: three API processes on PostgreSQL with 40 active and 40 archived temporary rooms, one run each way, counted
+  over 6 minutes. Before: 680 commands for the active rooms and 680 for the archived ones, up to three a room and minute.
+  After: 240, one a room and minute, and none. The write-ahead log grew by 14.8 MB before and 5.5 MB after. The test
+  named below counts the same on the test database.
+- Code and tests: `packages/shared-server/rallar-system/group-state/retention/reconcile-group-retention.ts`,
+  `packages/shared-server/rallar-system/group-state/retention/is-archived-group-retirement-due.ts`;
+  `packages/tests/shared-server/rallar-system/group-state/retention/group-retention-shared-command.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's task of 2026-12-24.
 
 ### D1239
 
