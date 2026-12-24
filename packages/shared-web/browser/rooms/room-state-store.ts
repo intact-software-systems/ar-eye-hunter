@@ -191,7 +191,7 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         const session = this.input.readSession();
         const snapshot = this.findGroupSnapshot(room);
         return session !== undefined && snapshot !== undefined &&
-            this.absences.isInRoom(snapshot, session, this.isEntered(snapshot.group) ? snapshot.group : undefined);
+            this.absences.isInRoom(snapshot, session, this.entered.find(snapshot.group));
     }
 
     readGroupSnapshots(): GroupSnapshot[] {
@@ -247,8 +247,10 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         }
         const current = this.input.runtime.currentRoomRef();
         // A connection that ended has no current room; the selection stands while the page is to return to it.
-        const stands = current ? isSameGroupRef(current, this.selection.room) : this.isEntered(this.selection.room);
-        return stands ? this.selection.room : undefined;
+        if (!current) {
+            return this.entered.find(this.selection.room);
+        }
+        return isSameGroupRef(current, this.selection.room) ? this.selection.room : undefined;
     }
 
     departureRoom(): GroupRef | undefined {
@@ -258,15 +260,11 @@ export class RoomStateStore implements RallarRoomStateStorePort {
     /** The selected room while the page is still to be in it; one that ended or removed the page is not returned to. */
     private returningRoom(): GroupRef | undefined {
         const selected = this.selectedRoom();
-        return selected && this.isEntered(selected) ? selected : undefined;
+        return selected && this.entered.find(selected);
     }
 
     enteredRooms(): readonly GroupRef[] {
         return this.entered.list();
-    }
-
-    private isEntered(room: GroupRef): boolean {
-        return this.entered.list().some((entered) => isSameGroupRef(entered, room));
     }
 
     enterRoom(room: GroupRef): void {

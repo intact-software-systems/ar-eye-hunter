@@ -22,6 +22,10 @@ export class EnteredRooms {
         return session && this.entries?.session === toAuthSessionKey(session) ? this.entries.rooms : [];
     }
 
+    find(room: GroupRef): GroupRef | undefined {
+        return this.list().find((entered) => isSameGroupRef(entered, room));
+    }
+
     enter({ applicationId, workspaceId, groupId }: GroupRef): void {
         const session = this.readSession();
         if (!session) {
