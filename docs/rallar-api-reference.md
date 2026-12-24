@@ -552,9 +552,10 @@ failing (`retrying`) the room stays named. It is no longer named as soon as the 
 player left or was removed, that the room is archived or deleted, that the server refused the return
 (a 403 or 404: `ended` for the room itself, `failed` for the presence write), or that the session
 signed out. `rooms.current()` is then empty, or, unless the refused room is still to be returned to,
-another room this page is present in. After `failed` the room is named again once a later return
-succeeds or the player enters it again. A return that `failed` for another reason, such as a reply the
-page could not read, leaves the room named.
+another room this page is present in. A page that stays connected learns of a removal, an archive or a
+deletion from a notice of the server, on which it reads the room again. After `failed` the room is
+named again once a later return succeeds or the player enters it again. A return that `failed` for
+another reason, such as a reply the page could not read, leaves the room named.
 
 After a leave that failed, the room is no longer named once a snapshot shows this page's presence gone,
 whatever ended it, until the page is back in the room.
@@ -573,7 +574,12 @@ write. It is tried again when the socket is next replaced and, with
 a `groupPresence` policy, after the same backoff on this one; join the room to try
 sooner.
 `ended`: the room no longer lists this member, or is gone, and the page does not
-return to it. `error` is set for `retrying` and `failed`. Each room costs about
+return to it. A page that stays connected hears `ended` too: when the server says that the
+player's access to a room changed, the page reads that room again, and reports only this
+outcome. While that read fails, the room stays named: a failure that may pass is tried again
+with the same backoff, an answer the page cannot use at most three times more, and a rejected
+session (401) not at all. The notice of the player's own join costs one such read.
+`error` is set for `retrying` and `failed`. Each room to return to costs about
 four to nine requests, so at the default 300 state requests a minute a page in
 about 50 rooms meets `429` and finishes through the retries.
 

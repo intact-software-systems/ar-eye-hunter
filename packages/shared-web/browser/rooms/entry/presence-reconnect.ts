@@ -48,12 +48,12 @@ interface RestoreSnapshot {
 /** The previous immutable request has resolved, but a new lease is needed before arrival. */
 export class RestoredPresenceExpiredError extends TypeError {}
 
-/** Undefined when the server no longer shows the room to this member. */
+/** Undefined when the room is gone, or no longer lists the player as an active member. */
 export async function readRestoreSnapshot(
     restore: PresenceRestore,
     assertCurrent: () => void
 ): Promise<RestoreSnapshot | undefined> {
-    return await new Command<RestoreSnapshot>(async (signal) => {
+    const read = await new Command<RestoreSnapshot>(async (signal) => {
         assertCurrent();
         const connectionGenerationId = await requireOwnWsConnectionGenerationId(restore.context, signal);
         assertCurrent();
@@ -69,11 +69,18 @@ export async function readRestoreSnapshot(
     })
         .run()
         .catch(toRefusedRoom);
+    assertCurrent();
+    return read && isActiveMember(read.snapshot, restore.fence.session) ? read : undefined;
 }
 
 /** The server refused the request for this member, or has no such room; asking again on this socket changes nothing. */
 export function isRoomRefusal(error: Error): boolean {
     return error instanceof ApiHttpError && (error.status === 403 || error.status === 404);
+}
+
+/** The server does not accept the session, which asking again with it does not change. */
+export function isSessionRejection(error: Error): boolean {
+    return error instanceof ApiHttpError && error.status === 401;
 }
 
 /** A refused read means the server no longer shows the room to this member. A refused write does not. */

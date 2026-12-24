@@ -25,6 +25,7 @@ import {
     isActiveMember,
     isConfirmedPresence,
     isRoomRefusal,
+    isSessionRejection,
     readRestoreSnapshot,
     RestoredPresenceExpiredError,
     sendPresenceReconnect,
@@ -56,14 +57,21 @@ export namespace EnteredRoomRestore {
     }
 }
 
-/** Restores this page's presence in one entered room, over one socket. */
+/** Why the room is read: to bring the page back into it, or only to learn whether the player still has it. */
+type RoomReadPurpose = 'return' | 'check';
+
+/** A check reads again this often after an answer the page cannot use; the next notice reads again anyway. */
+const UNUSABLE_CHECK_RETRIES = 3;
+
+/** Restores this page's presence in one entered room, over one socket, and checks that the player still has the room. */
 export class EnteredRoomRestore {
     private readonly input: EnteredRoomRestore.Input;
     private readonly room: GroupRef;
     private readonly epoch: number;
     private readonly retries = new FailureBackoff({ baseMs: 1_000, maxMs: 30_000 });
-    private requested = false;
-    private pending?: { owner: string; settled: Promise<void>; };
+    /** What the next read is for. */
+    private asked: RoomReadPurpose | undefined;
+    private pending?: { owner: string; purpose: RoomReadPurpose; settled: Promise<void>; };
     private cancelRetry?: () => void;
     // A lost PUT receipt is not evidence that presence was never committed.
     private unconfirmed?: PresenceReconnect;
@@ -75,45 +83,55 @@ export class EnteredRoomRestore {
     }
 
     /**
-     * The page keeps observing its presence missing: a running restore answers that, and one that failed waits out its
-     * backoff before the next.
+     * The page keeps observing its presence missing: a running return answers that, and one that failed waits out its
+     * backoff before the next. A check does not, so the return follows it or takes over its retry.
      */
     observeAbsent(): void {
-        if (!this.pending && this.retries.getRetryAtMs(this.input.timers.nowMs()) === undefined) {
+        const waitsForBackoff = !this.cancelRetry &&
+            this.retries.getRetryAtMs(this.input.timers.nowMs()) !== undefined;
+        if (this.pending?.purpose !== 'return' && !waitsForBackoff) {
             this.request();
         }
     }
 
     /** Asks for a restore, which starts once the socket is ready. */
     request(): void {
-        this.requested = true;
+        this.ask('return');
+        this.resume();
+    }
+
+    /** Asks for a read that writes nothing. The listeners hear of it only when the player no longer has the room. */
+    checkAccess(): void {
+        this.ask('check');
         this.resume();
     }
 
     resume(): void {
         const socket = this.input.socket();
+        const purpose = this.asked;
         if (
-            !this.requested || !socket.ready || socket.epoch !== this.epoch || this.pending || this.cancelRetry ||
+            !purpose || !socket.ready || socket.epoch !== this.epoch || this.pending || this.cancelRetry ||
             !this.input.isEntered()
         ) {
             return;
         }
-        this.requested = false;
+        this.asked = undefined;
         const owner = toAuthSessionKey(this.input.requireSession());
-        const settled: Promise<void> = this.restore().then(
-            (outcome) => this.settleRestore(outcome),
-            (error) => this.restoreFailed(toError(error))
+        const read = purpose === 'return' ? this.restore() : this.check();
+        const settled: Promise<void> = read.then(
+            (outcome) => this.settleRead(outcome),
+            (error) => this.readFailed(purpose, toError(error))
         ).finally(() => {
             this.pending = undefined;
             this.resume();
         });
-        this.pending = { owner, settled };
+        this.pending = { owner, purpose, settled };
     }
 
     cancel(): void {
         this.cancelRetry?.();
         this.cancelRetry = undefined;
-        this.requested = false;
+        this.asked = undefined;
         this.unconfirmed = undefined;
     }
 
@@ -135,54 +153,68 @@ export class EnteredRoomRestore {
         }
     }
 
-    private settleRestore(outcome: 'restored' | 'ended'): void {
+    /** A return answers a check too, so a check never takes the place of one. */
+    private ask(purpose: RoomReadPurpose): void {
+        if (this.asked !== 'return') {
+            this.asked = purpose;
+        }
+    }
+
+    private settleRead(outcome: 'restored' | 'kept' | 'ended'): void {
         this.retries.recordSuccess();
         if (outcome === 'ended') {
             this.input.depart(this.room);
         }
-        this.publish(outcome, undefined);
+        if (outcome !== 'kept') {
+            this.input.publish({ roomRef: { ...this.room }, status: outcome, error: undefined });
+        }
     }
 
-    /** A transient failure keeps the room requested for a backoff retry on the same socket. */
-    private restoreFailed(error: Error): void {
+    /** A failure that may pass keeps the room asked for, for a backoff retry on the same socket. */
+    private readFailed(purpose: RoomReadPurpose, error: Error): void {
         if (!this.isCurrent()) {
             return;
         }
         console.warn('Room presence restore failed', error);
         const nowMs = this.input.timers.nowMs();
         const retryAtMs = this.retries.recordFailure(nowMs);
-        if (!isRetryableApiViewFailure(error)) {
-            if (isRoomRefusal(error)) {
-                this.input.refuse(this.room);
-            }
-            this.publish('failed', error);
-            return;
+        const isRetried = isRetryableApiViewFailure(error) || (purpose === 'check' && this.isCheckRetried(error));
+        if (isRetried) {
+            this.ask(purpose);
+            this.cancelRetry = this.input.timers.schedule(() => {
+                this.cancelRetry = undefined;
+                this.resume();
+            }, retryAtMs - nowMs);
         }
-        this.requested = true;
-        this.cancelRetry = this.input.timers.schedule(() => {
-            this.cancelRetry = undefined;
-            this.resume();
-        }, retryAtMs - nowMs);
-        this.publish('retrying', error);
+        else if (isRoomRefusal(error)) {
+            this.input.refuse(this.room);
+        }
+        if (purpose === 'return') {
+            this.input.publish({ roomRef: { ...this.room }, status: isRetried ? 'retrying' : 'failed', error });
+        }
     }
 
-    private publish(status: RallarRoomPresenceRestoreEvent['status'], error: Error | undefined): void {
-        this.input.publish({ roomRef: { ...this.room }, status, error });
+    /** Nothing else asks again for a check that failed, unlike for a return. */
+    private isCheckRetried(error: Error): boolean {
+        return !isSessionRejection(error) && this.retries.getConsecutiveFailures() <= UNUSABLE_CHECK_RETRIES;
+    }
+
+    /** Leaves the page's presence and its snapshot as they are: the page may be absent here because it asked to be. */
+    private async check(): Promise<'kept' | 'ended'> {
+        const restore = await this.beginRead();
+        const read = await readRestoreSnapshot(restore, () => this.assertCurrent(restore));
+        return read ? 'kept' : 'ended';
     }
 
     private async restore(): Promise<'restored' | 'ended'> {
-        const { room, epoch } = this;
-        const fence = captureRoomSession(this.input.requireSession, undefined);
-        const context = await this.input.connect();
-        const restore: PresenceRestore = { room, scope: toStateScope(room), epoch, fence, context };
-        this.assertCurrent(restore);
+        const restore = await this.beginRead();
+        const { fence } = restore;
         this.discardObsoletePresence();
         if (this.unconfirmed) {
             return await this.confirmPresence(this.unconfirmed);
         }
         const read = await readRestoreSnapshot(restore, () => this.assertCurrent(restore));
-        this.assertCurrent(restore);
-        if (!read || !isActiveMember(read.snapshot, fence.session)) {
+        if (!read) {
             return 'ended';
         }
         const { connectionGenerationId, snapshot } = read;
@@ -198,6 +230,15 @@ export class EnteredRoomRestore {
             return 'restored';
         }
         return await this.reconnect(restore, connectionGenerationId);
+    }
+
+    private async beginRead(): Promise<PresenceRestore> {
+        const { room, epoch } = this;
+        const fence = captureRoomSession(this.input.requireSession, undefined);
+        const context = await this.input.connect();
+        const restore: PresenceRestore = { room, scope: toStateScope(room), epoch, fence, context };
+        this.assertCurrent(restore);
+        return restore;
     }
 
     private async reconnect(
