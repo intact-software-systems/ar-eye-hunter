@@ -448,7 +448,7 @@ Still to be asked, each when its slice has the evidence:
   publication and deletes its cases. The memory and the later-handler case stay for as long as the
   lane can hand the relay a copy it already wrote.
 - **Decision numbers.** D1118 is #1207's, D1119 #1204's and D1120 #1195's. This plan holds D1121
-  to D1124, D1132, D1136, D1140, D1149, D1154, D1250 to D1252, D1254, D1255 and D1257 to D1267. D1253 is reserved for the record of the
+  to D1124, D1132, D1136, D1140, D1149, D1154, D1250 to D1252, D1254, D1255 and D1257 to D1268. D1253 is reserved for the record of the
   maintainer's "Promise no order" ruling on inbound arrival order, which the ALM 1.0 track writes
   (unmerged when this was written).
   D1142 is #1236's.
@@ -775,7 +775,7 @@ for these experiments.
 ## Slice 3: send between API processes
 
 Built before slice 2's product code ([D1257](../../docs/decisions/alm/d962-onwards.md#d1257)). The
-rulings are D1123, D1250 and D1257 to D1267, listed under "Ruled on review, and still to be asked".
+rulings are D1123, D1250 and D1257 to D1268, listed under "Ruled on review, and still to be asked".
 
 ### What the code does today
 
@@ -902,23 +902,47 @@ Steps 1 to 3 reach `main` in one pull request. Step 1 is not merged alone (D1262
 port hold connections and, knowing two stream ids, take a peer's place, so step 3 comes with them:
 the API never starts a link in the clear.
 
-Built so far: [the replica link](../../packages/shared-server/rallar-system/replica-link/replica-link-service.ts)
+Built so far, steps 1 to 3: [the replica link](../../packages/shared-server/rallar-system/replica-link/replica-link-service.ts)
 with [its socket port for Bun](../../apps/api-v1/src/runtime/create-bun-replica-link-socket-port.ts),
-over mutual TLS only. It touches no database and carries no traffic, and the API runtime does not
-start it yet.
+over mutual TLS only, and [its start in the API](../../apps/api-v1/src/runtime/replica-link/start-api-replica-links.ts).
+The links carry no traffic.
 
-- **Handshake.** The end whose stream id sorts first dials. Its hello names both ends and the
-  protocol version. The accepting end asks its verifier, then answers with its own hello; the
-  dialing end asks its verifier and the link is up. The connect, the hello and the verifier's
-  answer share one bound, the heartbeat timeout. A frame out of turn, a frame over 1 KiB and a
-  frame that is not of the protocol end the connection. An unknown frame kind is such a frame, so
-  a step that adds a kind raises the protocol version, and two processes of different versions do
-  not link.
+- **In the API.** Six settings turn the links on (`RALLAR_REPLICA_LINK_*` in
+  [the environment reference](../../docs/environment-variables.md)): the listener's host and port,
+  the advertised address, and the paths of the certificate, its key and the authority. With none,
+  the process starts no links and logs one line saying so; with some but not all, it does not
+  start. There is no setting for a link in the clear. The registration insert writes the
+  advertised address into the lease row (D1267) and nothing updates it. Once registered, the
+  process listens, reads once a second the other streams that hold a valid lease and an address,
+  and keeps one link to each. `GET /api/admin/operations/realtime` shows the links and the refused
+  connections under `replicaLinks`.
+- **Handshake, protocol version 2 ([D1268](../../docs/decisions/alm/d962-onwards.md#d1268)).** The
+  end whose stream id sorts first dials. Its hello names both ends and the protocol version. The
+  accepting end answers a known peer with a nonce. The dialing end sends its certificate and a
+  signature, by the certificate's key, over the protocol version, both stream ids and the nonce.
+  The accepting end checks them, asks its verifier, then answers with its own hello; the dialing
+  end asks its verifier and the link is up. The whole exchange shares one bound, the heartbeat
+  timeout. A frame out of turn, a frame over 1 KiB and a frame that is not of the protocol end the
+  connection. An unknown frame kind is such a frame, so a step that adds a kind raises the protocol
+  version, and two processes of different versions do not link.
 - **What each end knows of the other.** Both ends require a certificate of the link authority. The
-  dialing end also has TLS check that the accepting end's certificate names the host it dialed.
-  The accepting end learns only the address the connection came from: `Bun.serve` does not show a
-  client's certificate to its handlers (observed on Bun 1.4.5). So a host that holds a valid
-  certificate can dial as another host's process if it knows two stream ids; see "Still open".
+  dialing end has TLS check that the accepting end's certificate names the host it dialed.
+  `Bun.serve` does not show a client's certificate to its handlers (observed on Bun 1.4.5), so the
+  accepting end learns the dialing end's certificate from the signed hello. On both ends the
+  verifier reads the peer's lease row at that moment: no valid lease is refused, and so is a
+  certificate that does not name the host of the row's address.
+- **Limits of that identity (D1268).** The proof is not bound to the TLS session, because the
+  native WebSocket exports no keying material on either end. Processes on one host share a
+  certificate (D1264), so one can claim the stream id of another on the same host. The code
+  compares the certificate's dates with the process's clock, because Bun's `X509Certificate`
+  compares none. A certificate must fit one 1 KiB frame: about 738 bytes of DER, which an
+  elliptic-curve certificate with one or two names meets (434 bytes measured) and a 2,048-bit RSA
+  certificate does not.
+- **A stopped process stays a peer until its lease expires.** A process that is killed leaves its
+  lease row valid for up to the lease's 120 s. The others see its link down at once, keep dialing
+  it with the backoff (at most 2 s between tries) and list it as down until the row expires. A
+  process that restarts has a new stream id and is linked as a new peer; the old row is one more
+  down entry until then.
 - **A second connection for a link that is up replaces it.** The dialing end opens a new
   connection when it lost the old one, and the accepting end may not have noticed. The link is
   reported down as superseded and up again.
@@ -938,6 +962,30 @@ while other work held the machine at a load of 6 to 8:
 The heartbeat's round trip was 0.04 to 1.6 ms (n = 20). The process test keeps the bounds over
 mutual TLS: a killed peer is reported as closed by the peer within 50 ms, a frozen one at the
 heartbeat timeout.
+
+Three managed API processes on PostgreSQL with links configured, one machine, 2026-12-24
+(`npm run test:api-v1:black-box:postgres:replica-link`), read through the admin realtime read every
+25 ms:
+
+| Event                                                                           | Measured                     | n  | Bound in the test |
+| ------------------------------------------------------------------------------- | ---------------------------- | -- | ----------------- |
+| Newest process registered, until every process lists two links up               | 149 to 980 ms, median 337 ms | 12 | 2,000 ms          |
+| The same, before a process refused as unknown made the accepting end read again | 505 to 1,435 ms              | 12 | 2,000 ms          |
+| One process killed, until the two others list its link down                     | 3 to 16 ms                   | 3  | 2,000 ms          |
+| One process killed, until it leaves the two others' lists                       | 120.0 to 120.3 s             | 3  | 130 s             |
+
+- The n of the first row is the first start, ten restarts of one process in order, and one start
+  after a kill. Other work held the machine at a load of about 10.
+- A process that starts dials the peers that sort after it at once. Each refuses it as unknown,
+  since it has not read the new row yet, and then reads the peers at once; the second dial, 50 to
+  100 ms later, succeeds. Before that read, the core showed with adverse jitter a link up only
+  2,400 ms after the dial began, the peer read being 1 s old.
+- A process that must be dialed is found at the others' next read, up to 1 s later. That is what
+  remains of the 980 ms.
+- The killed process stays listed, down, for the rest of its lease: 120 s by default, nothing
+  shortens it here.
+- The session-ownership short set passes 9 of 9 with the links configured
+  (`RALLAR_BB_REPLICA_LINKS=1`).
 
 False "down" reports, counted as D1263 asks, locally: two healthy processes per timeout, their link
 idle but for its pings, 10 minutes per cell, the three timeouts side by side. The hogs are busy
@@ -960,17 +1008,23 @@ and a real network are not measured.
    [D1267](../../docs/decisions/alm/d962-onwards.md#d1267) in the form the direct-write register
    asks for). They cannot come from configuration: a process's stream id is new at every start, and
    only its lease row names it.
-2. What binds the dialing process to its stream id on the accepting end, where Bun shows no client
-   certificate: the address the connection came from compared with the host the lease row names, a
-   proof inside the hello signed with the host's certificate key, or neither (any host of the fleet
-   is trusted to name its own stream id).
+2. What binds the dialing process to its stream id on the accepting end is the signed hello
+   ([D1268](../../docs/decisions/alm/d962-onwards.md#d1268)). The orchestrating session chose it on
+   the maintainer's standing instruction; the maintainer has not ruled on it and can overrule it.
 3. The heartbeat timeout is 1,000 ms for now (D1263). False "down" reports over a real network, and
    in an API process under its own load, are not counted yet.
 4. The measurement over a real network: "Not yet, ask again at step 3" (D1266). Step 3 is now in
    this slice's first pull request, so the question is due again. No hosted run is authorized by
    this document.
-5. Whether "the API starts no links without certificates" is a temporary switch in the cutover
-   rule's sense. The hosted deployment gets its certificates only when the deploy scripts change.
+5. Whether "the API starts no links without the six settings" is a temporary switch in the cutover
+   rule's sense ("No migration, compatibility shim, temporary switch or parallel live
+   implementation"). As built, the settings select no behaviour between two delivery paths: no
+   traffic goes over a link in steps 1 to 3. From step 5 a process without links could not reach a
+   recipient on another process, so the settings must be required then, or the absence must stay a
+   single-process deployment's case; that is to be decided before step 5. The hosted deployment
+   gets its certificates only when the deploy scripts change (D1264).
+6. The deploy scripts must issue elliptic-curve certificates with few names, or the certificate
+   does not fit its frame (D1268).
 
 ## Roadmap and qualification
 

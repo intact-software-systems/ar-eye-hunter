@@ -9531,6 +9531,80 @@ Record, the question as it was put and the answer, word for word:
 >
 > Answer: "Yes, one column on the lease row (Recommended)"
 
+### D1268
+
+- Date: 2026-12-24
+- Status: In force. Chosen by the orchestrating session on the maintainer's standing instruction; not
+  ruled by the maintainer on a card. The maintainer can overrule it.
+- Other entries: carries out D1123 ("mutual TLS with peer identity") and follows D1264 (one
+  certificate per host from a private authority); changes neither.
+- Question: Live delivery, slice 3 (`plans/active/live-delivery.md`): on the end of a replica link
+  that accepts the connection, how does an API process learn which certificate the dialing process
+  holds? Bun's `Bun.serve` refuses a client without a certificate of the authority, but shows the
+  process nothing of the certificate it accepted.
+- Options: four, as the building session reported them with its figures (Bun 1.4.5, one machine):
+  1. Accept on `Bun.listen` or `node:tls`, which do show the client certificate, with the `ws`
+     package for the WebSocket. A native server WebSocket cannot be completed on such a socket. This
+     gives up the native Bun server WebSocket that D1123 names; `ws` (8.23.0) worked once in a
+     prototype, was not load-tested, and is a declared dependency of no package here.
+  2. A signed hello: the accepting end sends a nonce; the dialing end signs it with its
+     certificate's key and sends the certificate. In the prototype every fault case was refused
+     (another authority, expired, one byte changed, another stream id claimed, a replayed proof,
+     another host's certificate with the process's own key). Signing took a median of 0.046 ms and
+     checking 0.154 ms (n = 200); the certificate is 434 bytes in DER, about 700 bytes more per
+     handshake.
+  3. Compare the connection's remote address with the host in the peer's lease row. All API
+     processes run on 127.0.0.1 today, so it tells nothing apart; it breaks under address
+     translation and cannot be shown faithfully on loopback.
+  4. Trust any holder of a certificate of the authority on the accepting end, and check identity on
+     the dialing end only. The plan asks for identity against discovery on both ends, and D1123
+     for peer identity; this would depart from D1123.
+- Decision: option 2, by the orchestrating session, 2026-12-24, in two frames so that
+  `REPLICA_LINK_MAX_FRAME_BYTES` stays 1,024, as protocol version 2. As built:
+  - The dialing end sends its hello; the accepting end answers a known peer with a `challenge` of 32
+    random bytes; the dialing end sends a `certificate` frame (its certificate in DER) and a `proof`
+    frame: a signature, by the certificate's key, over the label `rallar replica link proof`, the
+    protocol version, both stream ids and the nonce.
+  - The accepting end checks that the links' authority signed the certificate, that its own clock
+    is within the certificate's dates, and the signature. It then requires that the certificate
+    names the host of the address in the claimed stream id's lease row, read at that moment.
+  - Each refusal closes the connection and is counted by cause. One deadline, the heartbeat
+    timeout, runs from the connection's opening over the whole exchange.
+- Reason, as the orchestrating session gave it: D1123 already rules "mutual TLS with peer identity"
+  and the plan asks for identity against discovery on both ends; the figures show option 2 meets
+  that for about 0.2 ms and about 700 bytes per handshake with every fault case refused; option 1
+  gives up the native server WebSocket D1123 names; option 3 proves nothing on today's deployment;
+  option 4 would depart from D1123, which only the maintainer could allow.
+- Stated limits:
+  - No TLS channel binding. With the native WebSocket neither end can export keying material, so
+    the proof is not tied to the TLS session. Reasoning of the building session, not tested: the
+    signed bytes name both stream ids and the accepting end's nonce, so a proof made for one
+    accepting process is of no use at another; a relay would need the victim to dial the attacker
+    in the belief that it is the target, which the dialing end's TLS host check refuses.
+  - Processes on one host share a certificate (D1264). A process can claim the stream id of another
+    process on the same host.
+  - Bun's `X509Certificate` compares no dates. The code compares them with the process's wall
+    clock, so the hosts' clocks must agree to within the certificates' validity.
+  - The certificate must fit one frame: measured, a 434-byte certificate makes a 619-byte frame, so
+    about 738 bytes of DER is the most that fits. An elliptic-curve certificate with one or two
+    names fits; a 2,048-bit RSA certificate does not, and such a link is refused as
+    `frame-too-large`.
+  - A connection that TLS itself refuses never reaches the process and is not counted.
+  - Measured on one machine only (D1266).
+- Code and tests: `packages/shared-server/rallar-system/replica-link/replica-link-frame.ts`,
+  `packages/shared-server/rallar-system/replica-link/replica-link-identity-port.ts`,
+  `packages/shared-server/rallar-system/replica-link/create-replica-link-certificate-identity.ts`,
+  `packages/shared-server/rallar-system/replica-link/create-replica-link-peer-verifier.ts`,
+  `packages/shared-server/rallar-system/replica-link/replica-link-service.ts`;
+  `packages/tests/shared-server/rallar-system/replica-link/replica-link-proof.test.ts`,
+  `apps/api-v1/test/runtime/replica-link-certificate-identity.test.ts`,
+  `apps/api-v1/test/runtime/replica-link-identity-faults.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-24 to the building session, on the
+  maintainer's standing instruction of 2026-12-24: "choose recommended option for me if it is based
+  on evidence and clearly the correct way". The maintainer did not see the question on a card. The
+  id was given by the orchestrating session.
+
 ### D1133
 
 - Date: 2026-12-21
