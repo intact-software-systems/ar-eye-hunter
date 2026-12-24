@@ -1019,29 +1019,42 @@ heartbeat timeout.
 
 Three managed API processes on PostgreSQL with links configured, one machine, 2026-12-24
 (`npm run test:api-v1:black-box:postgres:replica-link`), read through the admin realtime read every
-25 ms:
+25 ms. Twelve runs in a row on the tree that has no read on an unknown stream id, at a load average
+of 4 to 12:
 
-| Event                                                                           | Measured                     | n  | Bound in the test |
-| ------------------------------------------------------------------------------- | ---------------------------- | -- | ----------------- |
-| Newest process registered, until every process lists two links up               | 149 to 980 ms, median 337 ms | 12 | 2,000 ms          |
-| The same, before a process refused as unknown made the accepting end read again | 505 to 1,435 ms              | 12 | 2,000 ms          |
-| One process killed, until the two others list its link down                     | 3 to 16 ms                   | 3  | 2,000 ms          |
-| One process killed, until it leaves the two others' lists                       | 120.0 to 120.3 s             | 3  | 130 s             |
+| Event                                                             | Measured                       | n   | Bound in the test |
+| ----------------------------------------------------------------- | ------------------------------ | --- | ----------------- |
+| Newest process registered, until every process lists two links up | 210 to 1,767 ms, median 793 ms | 144 | 2,000 ms          |
+| One process killed, until the two others list its link down       | 2 to 8 ms                      | 12  | 2,000 ms          |
+| One process killed, until it leaves the two others' lists         | 119.1 to 120.1 s               | 12  | 130 s             |
 
-- The n of the first row is the first start, ten restarts of one process in order, and one start
-  after a kill. Other work held the machine at a load of about 10.
-- A process that starts dials the peers that sort after it at once. Each refuses it as unknown,
-  since it has not read the new row yet, and then reads the peers at once; the second dial, 50 to
-  100 ms later, succeeds. Before that read, the core showed with adverse jitter a link up only
-  2,400 ms after the dial began, the peer read being 1 s old.
-- A process that must be dialed is found at the others' next read, up to 1 s later. That is what
-  remains of the 980 ms.
+- The n of the first row is, per run, the first start, ten restarts of one process in order, and
+  one start after a kill. The longest of each run: 1,353, 1,417, 1,327, 965, 1,155, 1,362, 1,767,
+  1,168, 1,443, 1,423, 1,234 and 1,466 ms. All twelve runs passed; the smallest margin to the
+  bound was 233 ms.
+- **The 2,000 ms bound is not held by construction.** A process that starts dials the peers that
+  sort after it at once. Each refuses it as unknown until its own next peer read, up to 1 s later
+  plus the read. The dialing end waits 50 to 100 ms, then 100 to 200, 200 to 400, 400 to 800 and
+  800 to 1,600 ms between its dials, so a dial that is refused just before the accepting end's read
+  can be followed by the next one up to 1,600 ms later: about 2,600 ms after the registration at
+  worst. A model of these waits (not a measurement) puts one such link in about 80 over 2,000 ms.
+  The 144 samples hold none; one is over 1,500 ms.
+- Until it was deleted in review, an accepting end that refused an unknown stream id read the peers
+  at once, which let any holder of a certificate cause database reads. With it the same proof
+  measured 124 to 980 ms (n = 24 in two runs).
+- **Open, not decided here:** how the bound is held. The options are a shorter peer read (at 500
+  ms the same model gives at most about 1,320 ms, for twice the lease reads), a lower cap on the
+  first redial waits (with waits of at most 800 ms, about 1,820 ms; a peer that is down is then
+  dialed every 400 to 800 ms and not every 1 to 2 s), or a longer bound. The bound in the test is
+  unchanged.
+- A process that must be dialed is found at the others' next read, up to 1 s later.
 - The killed process stays listed, down, for the rest of its lease: 120 s by default, nothing
   shortens it here.
 - The session-ownership short set passes 9 of 9 with the links configured
   (`RALLAR_BB_REPLICA_LINKS=1`).
 
-False "down" reports, counted as D1263 asks, locally: two healthy processes per timeout, their link
+False "down" reports, counted as D1263 asks, locally, at an earlier commit and over links in the
+clear (before mutual TLS and the signed hello): two healthy processes per timeout, their link
 idle but for its pings, 10 minutes per cell, the three timeouts side by side. The hogs are busy
 loops at the same priority as the link processes, on 4 cores; other work loaded the machine as well
 (load average 4.6 to 9.1).
@@ -1052,9 +1065,13 @@ loops at the same priority as the link processes, on 4 cores; other work loaded 
 | 4        | 0      | 0        | 0        | 32 ms                                      | 20 ms                        |
 | 8        | 0      | 0        | 0        | 36 ms                                      | 28 ms                        |
 
-No link went down for silence in any cell (18 link ends, 10 minutes each). The link processes do
-nothing else, so this bounds the scheduler's part and not an API process's own long turns; those
-and a real network are not measured.
+The table counts heartbeat timeouts: 0 in every cell (18 link ends, 10 minutes each). The result
+file (`false-down/results.jsonl` of the run) also shows one "down" with the reason `closed-by-peer`
+on 7 of the 18 ends. Those are the ends of the cells: both processes of a pair exit after their 10
+minutes, and the one that exits second sees the other close first. The cell with 0 hogs was not
+quiet: it began at a load average of 4.62 from other work. The link processes do nothing else, so
+this bounds the scheduler's part and not an API process's own long turns; those and a real network
+are not measured.
 
 ### Traffic: one sequence for slices 2 and 3
 
