@@ -8498,6 +8498,33 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: `tests/playwright/grumpy-town/online-responsiveness.spec.ts`.
 - Source: the coordinating session's message of 2026-12-23 to the working session; #1244.
 
+### D1284
+
+- Date: 2026-12-23
+- Status: In force. Decided by the coordinating session under delegation, not by the maintainer.
+- Question: a Grumpy Town round with a room guest has a clock in the room, which says how long the guest may
+  finish. When a start is lost and the round is started again, which start does that clock follow?
+- Cause: a round started again keeps its match id, and the page wrote no clock when the room's clock already
+  named that id. The clock kept the end of the lost start.
+- Decision: every start of a round with a guest writes the clock. The request id is made from the content of the
+  request, for a start, an extension and the end of a round: a request without an answer is repeated under the same
+  id, and any other content gets an id of its own. The room keeps a refusal under its id and refuses that id with
+  other content, so before, a start refused because a player had left stayed refused after the roster was right.
+- Follows from it: a round started again is refused, as a first start is, when a guest's time is over or a player
+  is no longer in the room.
+- Measured in a browser, a host cut off at the start and a guest who starts again, "Extend by 1 minute"
+  pressed in the last 8 s: refused in 2 of 2 runs before ("Only a live or paused phase can be revised."),
+  accepted in 2 of 2 after. The clock had ended about 14 s too early.
+- Database writes: no new path. One more update of the room, through its existing route and AppInbox
+  (`GROUP_UPDATE`), when a round with a guest is started again, or started twice before the start is confirmed.
+- Limits: a start whose answer is lost and which is pressed again before the page sees the new clock keeps the
+  first press's end. A refused request with the same content stays refused until the clock or the host changes, so
+  also a start refused because a player left, once the same player is back. A round started again without its guest
+  writes no clock; an extension after the lost start's end is then refused.
+- Code and tests: `apps/grumpy-town/src/match/guest-round-clock.ts`;
+  `packages/tests/grumpy-town/town-guest-round-clock.test.ts`.
+- Source: the coordinating session, 2026-12-23, which gave the id.
+
 ### D1244
 
 - Date: 2026-12-23
@@ -11728,3 +11755,80 @@ Card G, a dead tab's message, asked on its own after the six:
   to a member who joined after the list was filled.
 - Database writes outside AppInbox: none.
 - Source: the implementing session's runs and the orchestrator's messages of 2026-12-23; #1296.
+
+### D1291
+
+- Date: 2026-12-23
+- Status: In force
+- Fault: a game page that stays open across a deployment stops working when it asks for a script file it has not loaded
+  yet. Every build carries its own id, so every deployment renames most later files, also when no code changed. Only the
+  new files are uploaded. The games are Cloudflare Workers static assets with `single-page-application` handling, which
+  answers a missing file with status 200 and `index.html`, and the browser refuses that as a script.
+- Figures, Chromium, two production builds of one commit with different build ids, 3 runs each, 3 of 3 every time. The
+  page was opened on the first build, then only the second was served:
+
+  | Game          | Later part, and when                                          | What the player saw                  |
+  | ------------- | ------------------------------------------------------------- | ------------------------------------ |
+  | AR Eye Hunter | "Host a weekly series", idle or in a round                    | a blank page                         |
+  | AR Eye Hunter | the seat alerts, on joining a waitlist                        | worked; the file kept its name       |
+  | Relic Hunters | "Host a weekly series", idle or in a round                    | a blank page                         |
+  | Relic Hunters | the seat alerts, on joining a waitlist                        | a blank page                         |
+  | Dropworks     | "Create room"; "Join game" from an open invitation            | "Failed to fetch dynamically impor…" |
+  | Grumpy Town   | "Play with friends"; "Join this town" from an open invitation | an error text                        |
+  | Grumpy Town   | "Start a game"                                                | worked; the file kept its name       |
+
+  A round that was running went on in all four games. A reload by hand always helped. 24 deployments succeeded on
+  2026-12-23 (UTC).
+- Question: "A game page that's left open while a new version is published can stop working. Every deployment does this,
+  and there were 24 of them today. Tested in all four games, 3 of 3 runs each: in AR Eye and Relic Hunters the page goes
+  blank when the player opens the weekly series, even in the middle of a round. In Dropworks and Grumpy Town, creating or
+  joining an online game fails with an error. Rounds already running go on, and reloading the page always helps. Shall I
+  have this repaired?"
+- Options:
+  - "Repair both ways (Recommended)": "AR Eye and Relic Hunters load the missing parts at the start, about 4 to 9 kB more
+    (tried, 3 of 3 runs work). For Dropworks and Grumpy Town, each deployment also keeps the files of older versions for 7
+    days (tried once with one older version, and it worked). No page reloads by itself. The deployment change is about 30
+    lines and isn't written yet, so you get it in its own pull request."
+  - "Only AR Eye and Relic": "The blank page goes away with the small, tested change. Dropworks and Grumpy Town keep the
+    error until the player reloads, and nothing changes in the deployment."
+  - "Leave it for later": "Nothing is built now. It goes on the later list, because it isn't part of ALM 1.0. Players with
+    an old page have to reload it."
+- Decision, the maintainer, 2026-12-23: "Repair both ways (Recommended)".
+- Form in AR Eye Hunter and Relic Hunters: the weekly series and the seat alerts are ordinary imports of
+  `packages/shared-react`, so they come with the page.
+- Reason, as the question or the chosen option gives it: the page stops working at every deployment, "even in the middle
+  of a round"; with this answer "No page reloads by itself."
+- Accepted later parts of these two games, listed in the test:
+  - Babylon's model loaders, which come with the scene. In AR Eye Hunter the scene opens with the page, except when the
+    page was opened from a scheduled session's link: then it waits until the player closes Ops, signs in or enters a room.
+    A deployment in between leaves the robots and props out until a reload; the page does not go blank (3 of 3 runs, and
+    0 of 3 without a deployment). In Relic Hunters the scene opens with the expedition; the loaders kept their names
+    there, and joining and playing after a deployment worked, 3 of 3.
+  - The browser AI library, which loads only in a build that turns the browser AI on. Not tested.
+- Babylon also loads shader files of its own later. They kept their names when only the build id changed.
+- Form of the deployment: each deployment publishes the files of the builds replaced in the last 7 days beside its own.
+  They are stored on the live site, with a list of their checksums and of when each was replaced. The next deployment
+  reads them back from there. What cannot be read back is left out with a warning, and the new build ships.
+- Limits of that form: pages opened before the first deployment that has the step, and pages opened on a build newer than
+  one that a rollback in Cloudflare's dashboard brings back, still need a reload.
+- Scope of the deployment, the orchestrating session under the maintainer's delegation, 2026-12-23; the maintainer can
+  take it back: all four games, not only the two the option names. It is the same step for each, and it repairs the case
+  of AR Eye Hunter's session link above.
+- Storage compared, with 168 older builds (24 a day for 7 days):
+
+  | Storage                   | Measured                                                                                            |
+  | ------------------------- | --------------------------------------------------------------------------------------------------- |
+  | The live site (chosen)    | 168 to 2,184 files and 388 to 592 MB a game; read back in 2 to 4 s from a local server              |
+  | A GitHub Actions cache    | 107 to 166 MB packed a game, 19 to 32 s to pack; 12.6 GB a day would push out the gates' own caches |
+  | A GitHub Actions artifact | the same packing; needs a check that the archive came from a `main` deployment                      |
+
+  The live site needs no secret, permission or second copy that can disagree with what is served. Reading it from GitHub's
+  runners was not tried. A dry run of the Cloudflare CLI took 5 s instead of 1 s on the largest of these sites.
+- Rejected: an automatic reload. It could end a round, and it could repeat.
+- Code and tests: `packages/shared-react/session-series-panel.tsx`,
+  `packages/shared-react/scheduled-booking-actions.tsx`; `packages/tests/repo/game-page-later-parts.test.ts` fails when
+  one of the two games gets another later part. The deployment: `scripts/keep-older-page-files/`,
+  `.github/workflows/deploy.yml`; `packages/tests/repo/keep-older-page-files/`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer, relayed by the orchestrating session on 2026-12-23. The scripts that ran the figures
+  stood in a scratch tree and are not in the repository. #1320, #1322.

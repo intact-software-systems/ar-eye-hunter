@@ -1777,3 +1777,7 @@ and it has no status list.
   passed. A task that always has work could then keep a pass going, up to 1000
   checks. A failing test is in #1309's text. Take it up if a player or an
   operator notices such a wait, or readiness checks get slower.
+- The black-box page has the fault of D1291: open across a rollout, it goes blank when it loads a later
+  part (3 of 3 runs, 2026-12-23). The controller serves it and answers a missing file with 404. Keep the
+  older builds' files there too, or load the parts with the page. `scripts/keep-older-page-files` reads
+  the older files from a live site and is not tied to Cloudflare.
