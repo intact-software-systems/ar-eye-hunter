@@ -1,5 +1,5 @@
 {
-  "description": "A page's report that its own link is dead, against a pinned three-player tree where Carol hangs on one of Alice and Bob; the other one is the reporter. The page gets no answer, so each outcome is read from the report's own AppInbox item. That view shows the keys and the size of a result, not its values: an accepted result carries endsAtEpochMs, and a refused one has the size of the result with exactly the expected reason, which differs in length for each reason. A report of Carol, who is no neighbour yet, is refused as such. The report of the neighbour is accepted, and the room's layout then has the next version, in which the reported player hangs on Carol alone. The reporter and the reported player are no neighbours in that layout, so every later report of the reporter is accepted by the layout just before it. A report that the neighbour's socket sends in the reporter's name leaves no item, which the neighbour's own report sent after it on the same socket proves was not merely late: that one is refused, because the reporter's report of the link counts and the layout is without the link, and the reporter can still make that report itself. With the third id every place of the user in the room is taken, and the fourth report is refused for lack of a place. A copy of the first report changes neither its item nor its result. None of these later reports gives another layout. The end of a report, 150 s later, is tested below the API.",
+  "description": "A page's report that its own link is dead, against a pinned three-player tree where Carol hangs on one of Alice and Bob; the other one is the reporter. The page gets no answer, so each outcome is read from the report's own AppInbox item. That view shows the keys and the size of a result, not its values: an accepted result carries endsAtEpochMs, and a refused one has the size of the result with exactly the expected reason, which differs in length for each reason. A report of Carol, who is no neighbour yet, is refused as such. The report of the neighbour is accepted, and the room's layout then has the next version, in which the reported player hangs on Carol alone. The reporter and the reported player are no neighbours in that layout, so every later report of the reporter is accepted by the layout just before it. A report that the neighbour's socket sends in the reporter's name leaves no item, which the neighbour's own report sent after it on the same socket proves was not merely late: that one is accepted, as the second report of the same link, and the reporter can still make that report itself. With the third id every place of the user in the room is taken, and the fourth report is refused for lack of a place. A copy of the first report changes neither its item nor its result. None of these later reports gives another layout. The end of a report, 150 s later, is tested below the API.",
   "variables": {
     "rallarApiBaseUrl": {
       "env": "RALLAR_API_BASE_URL",
@@ -1245,21 +1245,7 @@
       }
     },
     {
-      "name": "deriveNeighbourRefusalByteLength",
-      "type": "set",
-      "output": "neighbourRefusalByteLength",
-      "transform": {
-        "utf8ByteLength": {
-          "jsonStringify": {
-            "status": "refused",
-            "requestId": "dead-link:reporter={neighbour.sessionId}:reported={reporter.sessionId}:id=dead-link-report-1-{runId}",
-            "reason": "reported-by-other-end"
-          }
-        }
-      }
-    },
-    {
-      "name": "theNeighboursOwnReportIsRefusedAsTheSecondOfTheLink",
+      "name": "theNeighboursOwnReportOfTheSameLinkIsAccepted",
       "type": "http",
       "connection": "api",
       "request": {
@@ -1291,11 +1277,10 @@
               "label": "result.payload",
               "value": {
                 "topLevelKeys": [
-                  "reason",
+                  "endsAtEpochMs",
                   "requestId",
                   "status"
-                ],
-                "byteLength": "{neighbourRefusalByteLength}"
+                ]
               }
             }
           ]
