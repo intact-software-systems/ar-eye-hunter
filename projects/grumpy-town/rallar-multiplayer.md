@@ -904,7 +904,8 @@ from attaching after an earlier cleanup. The original caller abort reason is
 preserved.
 
 The default policy uses a two-second request deadline, a limit of 1 s on the total
-uncertainty (round trip, drift since and unmeasured sleep), 1,000 ppm relative drift
+uncertainty (round trip, drift since and unmeasured sleep), 875 ms for the first
+reading of a new connection, 1,000 ppm relative drift
 and 2 ms monotonic timer error, with refresh every 15 seconds. These are explicit operational assumptions,
 not physical-device qualification. New browser connections require the updated
 server's `/api/time` endpoint; they do not fall back to device wall time when it

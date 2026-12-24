@@ -11422,6 +11422,7 @@ Card G, a dead tab's message, asked on its own after the six:
   - A reading's uncertainty is its round trip, the drift since (2 ms a second) and any time the device slept unmeasured.
     The page uses what its two tightest readings both allow. Its clock ends when that is wider than 1 s. After a 40 ms
     reading that takes about 8 minutes of answers that are all too slow.
+  - The first reading of a new connection may be at most 875 ms wide; see "Entry limit" below.
   - A message is dated at the earliest possible server time and its lifetime starts at the latest possible one. No check
     of a deadline changed. A deadline can lie later than before, by the sender's uncertainty.
   - An open socket whose clock requests keep failing ends the connection 50 s after the first failure since its last good
@@ -11447,9 +11448,10 @@ Card G, a dead tab's message, asked on its own after the six:
   the same outcomes. AR Eye Hunter was drawn small, at 13 to 47 frames a second, because these machines draw it at 4 to 15
   at full size, and that alone makes `main` end healthy connections: 9 to 11 in three minutes on a normal network, none here.
 - Steady delay from the start, 18 runs a figure over Dropworks, Grumpy Town and AR Eye Hunter, slow as guest and as host:
-  `main` refuses 0.6 s 18 of 18. Here all get in from 0.7 to 0.9 s. At 0.7 s all stay connected; at 0.8 and 0.85 s one AR
-  Eye player each lost the connection. At 0.9 s AR Eye lost it in 5 of 6, Grumpy Town paused for the healthy player in 3
-  of 6, and Dropworks played in 6 of 6: a reading of 0.9 s leaves about 100 ms for drift and for a busy page.
+  `main` refuses 0.6 s 18 of 18. Here, without the entry limit, all got in from 0.7 to 0.9 s. At 0.7 s all stay connected; at
+  0.8 and 0.85 s one AR Eye player each lost the connection. At 0.9 s AR Eye lost it in 5 of 6, Grumpy Town paused for the
+  healthy player in 3 of 6, and Dropworks played in 6 of 6: a reading of 0.9 s leaves about 100 ms for drift and for a
+  busy page.
 - Poor network (100 to 400 ms each way, stalls of 1 to 5 s about every 15 s, 5 % loss; chosen, not measured on a phone),
   Dropworks and AR Eye, three minutes: `main` kept 0 of 12 connected, here 12 of 12. A milder profile cut nobody off on
   either.
@@ -11466,14 +11468,15 @@ Card G, a dead tab's message, asked on its own after the six:
   outage the hunter returned in 1.7 to 3.0 s and the plan counted in its own round in 10 of 10; on `main` 0 of 10 returned
   by themselves. The page says "Returning to your expedition" after about 7.5 s. A plan pressed during a long outage lapses
   after 30 s and goes out at the end of the round; the page does not say that it was not sent.
-- Tried and not built: a limit on the first reading of a new connection only, about ten lines in `browser-server-clock.ts`.
-  At 800 ms: 0.6 and 0.7 s play in 36 of 36, 0.8 and 0.9 s are refused in 36 of 36. At 875 ms: 0.85 s gets in in 17 of 18
-  and all 17 stay connected, with one pause of about 3 s for a healthy Grumpy Town player; 0.9 s is refused in 18 of 18; the poor network
-  gets in 12 of 12. Simulated, 3,000 uneven connections each, usual round trip 700 and 800 ms: 800 ms refuses 1.5 and 9 %,
-  875 ms 0.3 and 3 %, `main` 71 and 90 %. Whether it is wanted is a question for the maintainer.
+- Entry limit: a new connection's first reading may be at most 875 ms wide; a connected page keeps the 1 s limit. Recommended
+  and built, not decided: the maintainer chooses between it, no entry limit and leaving `main` as it is. At 875 ms, 0.85 s gets in in 17 of 18 and all 17 stay connected, with one pause of
+  about 3 s for a healthy Grumpy Town player; 0.9 s is refused in 18 of 18; the poor network gets in 12 of 12. Not 800 ms,
+  which refuses a steady 0.8 s 18 of 18, where without a limit all got in and 17 stayed connected. Simulated, 3,000 uneven
+  connections each, usual round trip 700 and 800 ms: 800 ms refuses 1.5 and 9 %, 875 ms 0.3 and 3 %, `main` 71 and 90 %.
 - Costs:
-  - A page whose round trip is always about 1 s or more cannot connect, and from about 0.9 s it may connect and lose the
-    connection again and again.
+  - A page whose round trip is steadily above about 0.87 s cannot connect. One that turns that slow during a game
+    plays on, but after about 7 minutes it is as easily lost as one that entered at 0.9 s, and at 0.96 s it ends
+    before minute 8 (run on the clock alone). It cannot return after any end, a hidden tab included.
   - A page that turns slow after a good reading stays connected for 61 to 67 s, by calculation up to about 71 s after its
     last good answer, where `main` cuts it off after 24 to 28 s, and may lose messages that live 1 s meanwhile. The healthy
     player in Dropworks therefore waits about 70 s, not 35 s, until hosting moves.

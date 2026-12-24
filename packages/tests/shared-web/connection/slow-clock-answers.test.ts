@@ -85,7 +85,7 @@ beforeEach(() => {
 describe('a server that answers clock requests slowly', () => {
     it.each<[string, AnswerDelay]>([
         ['600 ms from the first connect', () => 600],
-        ['900 ms from the first connect', () => 900],
+        ['850 ms from the first connect', () => 850],
         ['600 ms once connected', (atMs) => atMs < 5_000 ? FAST_ANSWER_MS : 600],
         ['900 ms once connected', (atMs) => atMs < 5_000 ? FAST_ANSWER_MS : 900],
         ['3000 ms for 20 s', (atMs) => atMs >= 14_000 && atMs < 34_000 ? 3_000 : FAST_ANSWER_MS],
@@ -103,10 +103,20 @@ describe('a server that answers clock requests slowly', () => {
         expect(await watchClock(await connectSession(), 30 * MINUTE_MS)).toBeUndefined();
     });
 
-    it('refuses a connect whose every answer is less certain than the limit', async () => {
-        stubTimeAnswers(() => 3_000);
+    it.each([900, 3_000])('refuses a connect whose every answer takes %i ms', async (delayMs) => {
+        stubTimeAnswers(() => delayMs);
 
         expect(await connect()).toBeInstanceOf(Error);
+    });
+
+    it('connects on the first answer that is certain enough to enter, and then keeps to the wider limit', async () => {
+        const delaysMs = [900, 900, 900, 600];
+        stubTimeAnswers(() => delaysMs.shift() ?? 900);
+
+        const session = await connectSession();
+
+        expect(delaysMs).toEqual([]);
+        expect(await watchClock(session, 30 * MINUTE_MS)).toBeUndefined();
     });
 
     it('ends the clock once the reading it holds has grown less certain than the limit', async () => {
@@ -133,8 +143,8 @@ describe('a server that answers clock requests slowly', () => {
     });
 
     it.each<[string, AnswerLegs, AnswerLegs]>([
-        ['request, then the reply', { requestMs: 900, replyMs: 0 }, { requestMs: 0, replyMs: 500 }],
-        ['reply, then the request', { requestMs: 0, replyMs: 900 }, { requestMs: 500, replyMs: 0 }]
+        ['request, then the reply', { requestMs: 700, replyMs: 0 }, { requestMs: 0, replyMs: 500 }],
+        ['reply, then the request', { requestMs: 0, replyMs: 700 }, { requestMs: 500, replyMs: 0 }]
     ])('keeps the better bound of each answer when the slow leg is the %s', async (_name, first, later) => {
         stubTimeAnswerLegs((atMs) => atMs < 25_000 ? first : later);
         const session = await connectSession();
@@ -156,15 +166,15 @@ describe('a server that answers clock requests slowly', () => {
     it('measures the limit on what both answers allow, not on either answer', async () => {
         stubTimeAnswerLegs((atMs) => {
             if (atMs < 5_000) {
-                return { requestMs: 900, replyMs: 0 };
+                return { requestMs: 700, replyMs: 0 };
             }
-            return atMs < 25_000 ? { requestMs: 0, replyMs: 900 } : { requestMs: 1_500, replyMs: 1_500 };
+            return atMs < 25_000 ? { requestMs: 0, replyMs: 700 } : { requestMs: 1_500, replyMs: 1_500 };
         });
         const session = await connectSession();
 
         const endedAtMs = await watchClock(session, 30 * MINUTE_MS);
 
-        // Drift alone uses up the limit after about 8 minutes; either answer alone would have lasted under a minute.
+        // Drift alone uses up the limit after about 8 minutes; either answer alone would have lasted under three minutes.
         expect(endedAtMs).toBeGreaterThan(7 * MINUTE_MS);
         expect(endedAtMs).toBeLessThan(9 * MINUTE_MS);
         expect((session.signal.reason as Error).message).toBe('Remote clock observation has expired.');

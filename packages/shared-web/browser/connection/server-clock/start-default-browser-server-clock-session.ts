@@ -26,7 +26,9 @@ const BROWSER_SERVER_CLOCK_DEFAULTS = {
         maxUncertaintyMs: 1_000,
         maxRelativeDriftPpm: 1_000,
         maxMonotonicErrorMs: 2
-    }
+    },
+    // At 900 ms connections were lost again and again, which disturbed the other players (D1199).
+    maxEntryUncertaintyMs: 875
 } satisfies Omit<BrowserServerClock.Config, 'baseUrl' | 'expectedServerPeerId'>;
 
 export async function startDefaultBrowserServerClockSession(

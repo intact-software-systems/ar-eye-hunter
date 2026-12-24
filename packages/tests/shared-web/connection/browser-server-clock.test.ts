@@ -8,7 +8,8 @@ const configuration = {
     baseUrl: 'https://api.example.test',
     expectedServerPeerId: 'server-a',
     requestTimeoutMs: 100,
-    policy: { maxUncertaintyMs: 102, maxRelativeDriftPpm: 0, maxMonotonicErrorMs: 0 }
+    policy: { maxUncertaintyMs: 102, maxRelativeDriftPpm: 0, maxMonotonicErrorMs: 0 },
+    maxEntryUncertaintyMs: 102
 };
 /** An instant answer, 2 ms wide, reaches the 102 ms limit after 1000 ms: 5% drift each way. */
 const driftingConfiguration = {

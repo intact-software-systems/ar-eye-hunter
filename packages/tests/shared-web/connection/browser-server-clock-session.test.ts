@@ -16,7 +16,8 @@ const clockConfig = {
     baseUrl: 'https://api.example.test',
     expectedServerPeerId: 'server',
     requestTimeoutMs: 50,
-    policy: { maxUncertaintyMs: 52, maxRelativeDriftPpm: 0, maxMonotonicErrorMs: 0 }
+    policy: { maxUncertaintyMs: 52, maxRelativeDriftPpm: 0, maxMonotonicErrorMs: 0 },
+    maxEntryUncertaintyMs: 52
 };
 /** An instant answer, 2 ms wide, reaches the 52 ms limit after 200 ms: 12.5% drift each way. */
 const driftingClockConfig = { ...clockConfig, policy: { ...clockConfig.policy, maxRelativeDriftPpm: 125_000 } };

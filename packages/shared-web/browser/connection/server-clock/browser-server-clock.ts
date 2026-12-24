@@ -30,6 +30,8 @@ export namespace BrowserServerClock {
         readonly expectedServerPeerId: string;
         readonly requestTimeoutMs: number;
         readonly policy: RemoteClockPolicy;
+        /** The widest window a first observation may give: a connection that starts near the policy's limit soon ends. */
+        readonly maxEntryUncertaintyMs: number;
     }
 
     export interface Failure {
@@ -225,7 +227,11 @@ export class BrowserServerClock {
             return Either.ofLeft(previous.left);
         }
         const reading = { observation: sample, unmeasured };
-        const candidate = computeRemoteClockOverlap(this.#toOverlapInput([reading], nowMonotonicMs));
+        const { policy, maxEntryUncertaintyMs } = this.#config;
+        const candidate = computeRemoteClockOverlap({
+            ...this.#toOverlapInput([reading], nowMonotonicMs),
+            policy: this.#held === undefined ? { ...policy, maxUncertaintyMs: maxEntryUncertaintyMs } : policy
+        });
         if (candidate.left !== undefined) {
             return Either.ofLeft({
                 code: 'invalid-observation',
