@@ -4,10 +4,14 @@ These outcomes are not current product behavior. When one of them starts, the
 pull request is the delivery record. This file is not an implementation plan
 and it has no status list.
 
-- Move repository-process tools under `scripts/repo/`, and move
-  `scripts/deploy/` plus `scripts/transaction-write-check/` under
-  `scripts/platform/`. The earlier slices already created
-  `scripts/platform/perf/`, `apps/api-v1/scripts/perf/`,
+Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
+`[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
+behind it. On 2026-12-24 the 161 marked points were 69 with a recorded run, 7 with a run not recorded and 85 read only. A point
+inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
+fault that was only read before building its repair.
+
+- Move repository-process tools under `scripts/repo/`, and move `scripts/transaction-write-check/` under
+  `scripts/platform/`. The earlier slices already created `scripts/platform/perf/`, `apps/api-v1/scripts/perf/`,
   `apps/rallar-black-box/scripts/`, and `scripts/hosted-rallar/`.
 - CRDT document encryption still needs deployment key custody, rotation
   automation, revocation UX, and access-loss recovery. The current boundary is
@@ -19,7 +23,7 @@ and it has no status list.
   `packages/shared-web/browser/data/` calls it on `visibilitychange`,
   `pagehide` or `freeze`, so a write still behind when a tab closes or a phone
   freezes the page can be lost. Wiring it to those three listeners, as ALM's
-  page-lifecycle flush does, is small. Outside ALM.
+  page-lifecycle flush does, is small. Outside ALM. [read in code, not run]
 - Rallar CRDT has no snapshot cadence under `packages/shared-web/browser/crdt/`;
   whether a document should take snapshots on a cadence is a design question
   of its own. Outside ALM.
@@ -28,7 +32,7 @@ and it has no status list.
   selects for distributed validation. A push it skips ends green and leaves the
   server on the older commit until the next selected push. The push of #1261
   was skipped on 2026-12-23, and its server change went out with the next one.
-  By reading the rule and running it on the tracked files, not selected:
+  By reading the rule and running it on the tracked files, not selected: [run: #1261]
   - in `packages/shared-server/rallar-system`: `crdt`, `auth`, `client-state`,
     `app-inbox`, `app-outbox`, nearly all of `group-state`, and `websocket`
     outside `outbox`, `router` and `targets`; also `app-data`, `queuebox` and
@@ -49,6 +53,7 @@ and it has no status list.
   default) keeps the page's later edits from other pages, because they depend on it: 2 of 2 runs with
   a 3,000-byte limit, also after a sync and one more edit. Left as a recorded limit (D1246). Idea, not
   tested: remove the refused edit from the author's page, so that later edits no longer depend on it.
+  [run: D1246]
 - The server ends the round of a casual Relic Hunters expedition itself when its time is over.
   Today such a round ends when every plan is in, or when a player presses "Resolve Timed-Out Round". A
   hidden tab sends its plan only after the return (D1209) and a closed tab sends none, so the others
@@ -56,20 +61,23 @@ and it has no status list.
   leave time after the deadline. A page sends its plan by itself only when the round is certainly
   over, and a plan that arrives after the server ended the round is refused. A tournament has that
   race today; how often a plan is lost in it is not measured.
+  [run: #1264, D1209; its tournament race is read in code, not run]
 - No CI job type-checks `apps/relic-hunters-v1/tests`. A check finds 29 real errors in 12 files (counted
   2026-12-23): `relic-planning-ai` 7, `relic-hunters-runtime` 5, `send-relic-ws-command` 3,
   `subscribe-relic-hunter-events` 3, `send-relic-planning-request` 2,
   `subscribe-relic-round-transitions` 2, `rallar-game-authority-adapter` 2, and one each in
   `lighting-presets`, `relic-tab-return`, `scene-movement`, `relic-scene-lifecycle` and
   `relic-scene-startup`. Fix them, then add the folder to a type check that CI runs.
+  [read in code, not run; the count of 29 is not recorded]
 - AR Eye Hunter's director hand-over before a page reload is bounded by 20 s on the device's clock
   (`hand-over-arena-director.ts`), so a clock set back meanwhile lengthens it. The same timers stamp
-  `startedAtEpochMs`, so changing them is not a one-line fix.
-- The WebSocket router answers a payload that can never pass (invalid JSON, or refused by its topic's
-  check) with `no-route`, which a page treats as "try again". A refused Relic Hunters plan so looked
-  like a silent server: the player was told after 32.3 s and 32.4 s (one run each, #1264).
-  `unsupported` exists and is final. To settle first: can the answer of any topic's check change on a
-  retry? Look at it together with D1182, the document edits refused without a word.
+  `startedAtEpochMs`, so changing them is not a one-line fix. [read in code, not run]
+- The WebSocket router answers a payload that can never pass (invalid JSON, or refused by its topic's check)
+  with `no-route`, which a page treats as "try again". A refused Relic Hunters plan so looked like a silent
+  server: the player was told after 32.3 s and 32.4 s (one run each, #1264). `unsupported` exists and is final.
+  To settle first: can the answer of any topic's check change on a retry? A refused document edit is answered
+  since #1278 (D1182); one refused by the room check is still not.
+  [read in code, not run; the two times are not recorded]
 - One group-formation acceptance scenario remains unpinned in
   `docs/rallar-group-formation-architecture.md`: `pacing-sweep`, which needs a
   headless parallelism sweep over `maxConcurrentEdgeSetups`.
@@ -88,7 +96,7 @@ and it has no status list.
   isolates its share), per-attempt counters for the AppInbox handler's read
   phase (needs async-local context, which needs a ruling, or a counter-scoped
   handle through every handler's read port), and an incremental control
-  snapshot flush (whole snapshot per flush interval; harness cost).
+  snapshot flush (whole snapshot per flush interval; harness cost). [read in code, not run]
 - A dynamic reservation hold for the AppInbox NEW lane (ruling R3, D414): an
   additive-increase, step-decrease algorithm like the deleted `RateAdjuster`,
   driven by the conflict ratio, the executor wait or the queue age rather than
@@ -103,7 +111,7 @@ and it has no status list.
   sign-in burst. The formation tail's other open items wait with it: the
   physical commit → browser ≤ 2 s target, the shared tick's status reads, the
   claimed-join idle, the API thread's busy share, the medium-scale APP_OUTBOX
-  drain and the deferrals D410 lists.
+  drain and the deferrals D410 lists. [run: #693]
 - Normalise thrown values at the three caught-value boundaries recorded as
   reviewed in the Release 7 closure (`packages/shared/cache/Command.ts`,
   `packages/shared/cache/PullPushCommand.ts`, `apps/api-v1/src/routes/ice-route.ts`'s
@@ -111,7 +119,9 @@ and it has no status list.
   three `unknown` dispositions. Callers then receive wrapped errors for non-`Error`
   throws, which is why the closure did not change it.
 - The topology and configuration commands read the group's whole roster and every session (`read-topology-config-mutation.ts` → `read-group-state-authority.ts`; 201 rows per call in the state-write bench's hot workload, identical before V1c): narrow the read to the decision surface.
+  [read in code, not run; the 201 rows are not recorded]
 - The coalesced completion poll reads every waiting command's status row each tick; a terminal-status filter would cut the rows at the cost of the non-terminal telemetry the wait does not need.
+  [read in code, not run]
 - ALM harness evidence carried from PR #731 (D461): one shape per
   `rallar.browser.ws.message` topic, since the `ws.send` subscription path
   records a bare `data: message.payload` while `messages.received` decodes the
@@ -119,49 +129,22 @@ and it has no status list.
   `black-box-rallar-connection-subscriptions.ts`); a bounded, named `reason`
   field on control-run event evidence rows instead of free-text `data.reason`;
   and the RTC send results (`black-box-rallar-rtc-send-controller.ts`), which
-  still echo `sent` outside the payload-free diagnostics class.
-- The api-v1 formation-large and medium-scale gates
-  (`.github/workflows/api-v1-formation-gate.yml`,
-  `api-v1-medium-scale-gate.yml`) wait 30 s for the managed API's startup
-  marker (`packages/shared-test/black-box-runner/managed-api/api-v1-managed-api-readiness.mts`),
-  which a cold Bun cache can outlast (#728).
-- "API v1 formation-large Postgres" fails now and then in
-  `api-v1-idempotency-contract.json`, step `assertDifferentAdminPruneEvidence`
-  (runs 50476989670, 51187495496, 51235025077 and 51242172584 of 19 to 23
-  December, three branches). Three API processes get different prune requests
-  under one request id; one wins, and the step checks that it ran once and left
-  one or two APP_OUTBOX rows. A prune writes one row for each page of expired
-  rows, so the count also depends on what the group-formation recipes before it
-  left behind. In the last two runs the extra pages were nearly all
-  `runtime-state`. Those runs had faster runners (`churn-large` in 140 and 144 s,
-  155 to 169 s in five runs whose formation recipes passed); that the speed
-  decides it is an inference. The step should check the winner without counting
-  pages of other recipes' rows.
+  still echo `sent` outside the payload-free diagnostics class. [read in code, not run]
 - "API v1 formation-large Postgres" failed once (run 51245534943, 23 December) in
   `api-v1-group-formation-managed-burst-medium.json`. Step
   `managerPlansPublication` takes the first layout whose state is `active`. In
   that run it covered 19 of the 20 sessions, so the later RTT steps that look up
   client 19 failed. The step should wait for a layout that covers every joined
-  session; the large recipe reads its layout the same way.
+  session; the large recipe reads its layout the same way. [run: 51245534943]
 - ALM persistence outcomes the QoS plan keeps outcome-shaped
   (`playground/alm/alm-qos-product-plan.md` §7.6): a durable owner hosted in a
   worker; a per-message persistence barrier; the Temporal polyfill leaving the
   browser bundle (an estimated 39.7 KiB brotli, D110); and the fence-snapshot
   fold (§7.3), which merges the D17 fence snapshot into the decision read.
-- At a browser session, an ordered ALM track whose position rests on a
-  sequence with no stored slot delivers nothing more: a held copy at the top
-  of a released run that expired first, or a sequence a newer message of its
-  `supersedenceKey` deleted that a release stepped over last. No delivery
-  completes it, every later copy waits on it, and the strict gate (D1103) ends
-  each `resync-required`, as on `main`. The WS server steps over such a
-  sequence since #1176 (D1106, fourth ruling); stated in
-  `docs/rallar-alm-limits.md`, "Delivery and repeats". #1185 moves a session
-  past it and announces the skip, ruled 2026-12-12: "Yes, in the browser now
-  (Recommended)" (its D1109).
 - At the WS server, an unreceipted hop-ordered track waits behind a send that
   never arrives for as long as the origin keeps sending. A stated limit for
   1.0 ("Keep the limit for 1.0 (Recommended)", D1173). Build the bound when a
-  production browser first sends hop order; D1173 holds the measured design.
+  production browser first sends hop order; D1173 holds the measured design. [run: D1173]
 - `packages/shared/api/auth.ts` keeps one module-wide session over Web Storage
   (`configuredStorageKind`, `activeStorageKind`, `memorySession`; S9-R2,
   D610). Ruled its own slice (D642): an injected session-store port, its Web
@@ -227,7 +210,7 @@ and it has no status list.
   hands the stage the delivery's policy and the page clock. The core stage's
   `readLane` is read by the control server's reload fixture (S1-ii).
 - The hosted timing of the paced ALM cells (S1-ii, D481): a receiver that
-  resolves its count more than a cadence late goes red.
+  resolves its count more than a cadence late goes red. [read in code, not run]
 - Future ALM cells on `ws` with `ack: 'none'`: `transport-accepted` is not
   delivery, so a cell that closes its sender right after a send must hold one
   cadence (as `paced-capacity` does) or ask for a receipt; a harness-level
@@ -236,41 +219,30 @@ and it has no status list.
 - The publication stage's passes still run one at a time and a pass ends only
   once every due lane's `submit` settled (`al-outbound-publication-stage.ts`),
   so a submit held past a sibling lane's cadence delays that sibling's later
-  boundaries. The lanes of one pass submit concurrently since item 26 (P12).
+  boundaries. The lanes of one pass submit concurrently since item 26 (P12). [read in code, not run]
 - The control server's ALM reload fixture records a hop-ACK diagnostic for
   every rtc send, including `ack: 'none'` and live sends
   (`apps/rallar-black-box-control-server/test/support/alm-reload-ports.ts`,
   `deliver`); make it depend on the send's receipt mode (S1-ii, Task 8
-  review N3).
-- The same fixture carries no `stats.rallar.alm` / `readUsage().publication`
-  projection; add it, from the real stage's `readReport`, when a hosted recipe
-  reads it (S1-ii, Task 8 deviation 1).
+  review N3). [read in code, not run]
 - Confidentiality for granted topics over RTC (S3, D520): relays decode a
   granted publication's payload and keep a durable forwarded copy, so an
   encrypted publication needs key distribution, rotation and revocation bound
   to the grant; until then an application that needs subscriber-only bytes
-  keeps the topic on `ws`.
-- The measured granted RTC envelope (S3): sign and verify cost per frame and
-  hop, and since Slice 8 per receipt control (a counted recipient's sign, the
-  origin's verify; unmeasured: the 6f count (S8-ii) is 2 and 2 for a direct
-  pair, 3, 0 and 3 through a counted relay, a count, not a cost; two honest
-  extra forwards, each one more verify at the origin: a recipient that
-  re-parents answers its new parent under a fresh proof, and a recipient
-  answers a sibling sender with its own signed terminal ACK), relay depth
-  and mixed WS/RTC under role churn, beside the refresh amplification of an
-  unknown key: every receiver of a frame whose `keyId` its snapshot does not
-  name runs one scoped snapshot read (`not-yet-in-sync: unknown-key`,
-  collapsed only while one is in flight), the class `minSnapshotVersion`
-  already has on ordinary room frames; measure it, or add a per-room refresh
-  cooldown in `RtcGroupSnapshotRefresh`
-  (`packages/shared-web/browser/state-read/rtc-group-snapshot-refresh.ts`).
+  keeps the topic on `ws`. [read in code, not run]
+- The measured granted RTC envelope (S3): the cost of one sign and one verify is measured
+  on a phone (#1005: about 115 and 130 µs). Not measured: since Slice 8 per receipt control (a counted
+  recipient's sign, the origin's verify; unmeasured: the 6f count (S8-ii) is 2 and 2 for a direct pair, 3, 0 and
+  3 through a counted relay, a count, not a cost; two honest extra forwards, each one more verify at the origin:
+  a recipient that re-parents answers its new parent under a fresh proof, and a recipient answers a sibling
+  sender with its own signed terminal ACK), relay depth and mixed WS/RTC under role churn, beside the refresh
+  amplification of an unknown key: every receiver of a frame whose `keyId` its snapshot does not name runs one
+  scoped snapshot read (`not-yet-in-sync: unknown-key`, collapsed only while one is in flight), the class
+  `minSnapshotVersion` already has on ordinary room frames; measure it, or add a per-room refresh cooldown in
+  `RtcGroupSnapshotRefresh` (`packages/shared-web/browser/state-read/rtc-group-snapshot-refresh.ts`).
+  [read in code, not run]
 - Publication keys for native hosts (S3, D513): only a browser session
   registers a key, so a native host signs no granted RTC publication.
-- The terminal NACK's reach (S8-i, D590): since #1027 a terminal NACK ends
-  only its sender's part of a receipt, read from the stored NACK history. A
-  refused class in the receipt row, and a refusal counted in the receipt
-  record, are stored-row changes put to the maintainer (the ALM 1.0 plan,
-  section 8, "R10, 2026-12-02").
 - `toSafeAck` in
   `apps/rallar-black-box/scripts/to-safe-api-ws-receipt-observation.ts` is a
   hand-written ACK shape rule beside the codec's (S8-i). Since S9-i its status,
@@ -286,65 +258,62 @@ and it has no status list.
   `recipe-console-concept-fidelity.spec.ts`), so no gate runs them, and five
   fail on a macOS run of `npm run test:rallar:recipe-console` by 1–4 % of
   pixels against a 1 % limit. Refresh them on the controlled platform, or give
-  the comparison a platform a gate runs.
+  the comparison a platform a gate runs. [run: #806]
 - `npm run format:check` (`dprint check`) reports 25 unformatted files on
   `main`, among them `CLAUDE.md`, `apps/api-v1/src/middleware-resilience.ts`
   and `scripts/hosted-rallar/controller/rallar-controller-lock.sh`, and no
   workflow under `.github/workflows` runs it. Format them in a commit listed in
-  `.git-blame-ignore-revs` and give the check a lane.
+  `.git-blame-ignore-revs` and give the check a lane. [run: #806]
 - A logically receipted RTC unicast that names no room (S8-i, D585) is refused
   `unsupported`, since no presence row can key its addressee; before Slice 8
   it was admitted. No product caller sends one; one that did degrades to WS
-  under the fallback or is refused under `rtc` alone.
+  under the fallback or is refused under `rtc` alone. [run: `rtc-outbound-transport-results.test.ts`]
 - A forwarded hop-end lost behind a completed relay, narrowed by #1198 (D25,
   D587) and #1207 (D1118): over a bootstrap overlay the retry re-asks the
   completed relay only once no other hop still owes, so while another next hop
   stays unconfirmed the recipient waits on it, until the receipt's retry budget
   or deadline; over a layout that does not place the recipient, no hop gets a
-  retried copy for it until a layout places it.
+  retried copy for it until a layout places it. [run: D1118]
 - An RTC `receiver` or `leader` resend does not reach a session a newer layout
   places two hops below a relay, under a child that already confirmed: the relay
   passes it to nobody, and the receipt ends `receipt-exhausted` (#1245, D1161).
   Ruled a stated limit for 1.0; D1215 keeps two measured shapes of a fix and what
-  the 60 s sweep below adds to it.
+  the 60 s sweep below adds to it. [run: D1215]
 - A resend that reaches a relay after the volatile lane's 60 s sweep released
   the message's envelope is passed to no session a newer layout placed below the
-  relay (#1245, D1161; a stated limit, D1218).
+  relay (#1245, D1161; a stated limit, D1218). [run: `compute-al-inbound-duplicate-changes.test.ts`]
 - A member that lost its own first copy and moves below a former sibling gets
   no resend: the relay's stored first copy names it visited (#1245, D1161;
-  a stated limit, D1218).
+  a stated limit, D1218). [run: `rtc-relay-late-placed-child-receiver-repair.test.ts`]
 - A relay without a row opens none on the copy of a new parent that is neither
   the origin nor the peer it first admitted the message from (#1245, D1161;
-  a stated limit, D1218).
+  a stated limit, D1218). [run: `compute-al-inbound-duplicate-changes.test.ts`]
 - A relay that passes the origin's resend of a message its own receipt already
   ended on to a session a newer layout placed below it sends the copy only: it
   opens no receipt of its own, so it never retries toward that session itself;
   only the origin's next resend serves it again (#1210, D1126; a stated
-  limit, D1218).
+  limit, D1218). [run: #1245, D1218]
 - After a relay's own receipt ended with a child unconfirmed, the origin's
   resend that goes to that child and to a session a newer layout placed below
   the relay is refused whole, so the new session misses that resend (#1210,
   D1126; a stated limit, D1218). Serving only the new session needs one of three
   contract changes: a hop per prepared copy in `ALOutboundDispatchPlan`, the
   ended record's hops passed to the relay's planner, or one retransmission per
-  hop with its own attempt identity.
-- An ordered late joiner stalls about 8 s over RTC (found in #1207, not fixed
-  there; shown on `main`'s code too): it NACKs a sequence it was never in the
-  audience for beside the one it missed; the missed one is repaired at once
-  but delivered only at about 9.2 to 9.8 s. Cause: the receiver ignores prior
-  `0` on a track it holds at position 0
-  (`packages/shared/alm/inbound/admission/is-al-ordering-track-start-owed.ts:86`;
-  D527's rule against D710's held start). Owned by the ordered-delivery work
-  (#1195), which reproduced it on its head (7.8 to 10.4 s) and keeps the red
-  test (`ba72e5f18b`, reachable at `refs/pull/1210/head`) for a later slice. Its
-  planned fix is a sender-marked "never sent to you" zero; reading an unmarked
-  `0` as nothing owed is not to be built, since it would skip a conversation
-  the sender has forgotten. The origin's silent refusal of the ask for a
-  sequence outside the joiner's audience stays (D1118, D530).
+  hop with its own attempt identity. [run: #1245, D1218]
+- An ordered late joiner stalls about 8 s over RTC (found in #1207, not fixed there; shown on `main`'s code
+  too): it NACKs a sequence it was never in the audience for beside the one it missed; the missed one is
+  repaired at once but was delivered only at about 9.2 to 9.8 s. Cause: the receiver ignores prior `0` on a
+  track it holds at position 0 (`packages/shared/alm/inbound/admission/is-al-ordering-track-start-owed.ts:86`;
+  D527's rule against D710's held start). Owned by the ordered-delivery work (#1195), which reproduced it on its
+  head (7.8 to 10.4 s) and keeps the red test (`ba72e5f18b`, reachable at `refs/pull/1210/head`) for a later
+  slice. Its planned fix is a sender-marked "never sent to you" zero; reading an unmarked `0` as nothing owed is
+  not to be built, since it would skip a conversation the sender has forgotten. The origin's silent refusal of
+  the ask for a sequence outside the joiner's audience stays (D1118, D530). Since #1195 the page is told of a
+  skipped sequence. [run: #1207]
 - AR Eye Hunter and Relic Hunters say nothing when their scene stops drawing
   for good, after 5 s of failed frames (D1194). The player keeps a still
   picture while the game goes on. Tell the player, with a way to reload. Relic
-  Hunters already says so when the first frame fails; AR Eye Hunter does not.
+  Hunters already says so when the first frame fails; AR Eye Hunter does not. [run: #1269]
 - An AR Eye joiner whose first director output arrives late misses it (Case
   C, found in #1210; shown by a scratch test on the edge-order page fixture,
   not committed): its edge-order stream starts at the later output once the
@@ -358,7 +327,7 @@ and it has no status list.
   (`apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-network-transport-support.ts:16,115-195`,
   inferred), and the "Arena match started" banner is lost
   (`apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/use-arena-director-message-acceptance.ts:103-123`,
-  inferred).
+  inferred). [read in code, not run]
 - An AR Eye director can skip an arena snapshot for good. A snapshot held back
   by the once-a-second limit is sent only if it is still the current one when
   its timer fires (`sendReliableArenaSnapshot` in
@@ -370,7 +339,7 @@ and it has no status list.
   revision, publish the next 50 ms later, let a guest pose twice with score 10,
   wait 1.3 s. No snapshot is sent. The host still holds the 10 points and the
   match result gives them, because scores reach it in poses. Start with that
-  case as the red test.
+  case as the red test. [run: #1260]
 - The flood of distinct forged statements at a relay (S8-ii, D600, D602): a
   child may send any number of distinct forged statements about a recipient,
   and each is stored, forwarded once and refused at the origin; each retried
@@ -389,7 +358,7 @@ and it has no status list.
   controls and the origin judges them (D705): a stale one costs one more
   forward the origin refuses. The origin counts only what verifies.
   Relay-side verification, which S8ii-R1 declined, would close the rest at one
-  verify per forwarded control per level.
+  verify per forwarded control per level. [run: `compute-al-inbound-duplicate-changes.test.ts`]
 - The dequeue settle's residual risk (S8-ii, D597), for a send with no receipt
   row at the re-claim: one that tracks no receipt, or a WS client's `receiver`
   or `leader` send until the server's first receipt arrives. A held send's
@@ -409,7 +378,7 @@ and it has no status list.
   is not judged (#1047); no concrete trigger was found for the other five
   `unsupported` producers. Ruled a stated limit on 2026-12-04, "Keep as a stated
   limit (Recommended)" (plan item 26 (c)); `docs/rallar-alm-limits.md` states it
-  under "Delivery and repeats". No step is planned.
+  under "Delivery and repeats". No step is planned. [run: `al-outbound-revoked-publisher-replan.test.ts`]
 - A held send frozen before it was held whose room arrives between its
   admission's plan and its sign is signed unjudged (#1047, D585): the admission
   plans before its store read and reuses that plan
@@ -421,7 +390,7 @@ and it has no status list.
   closed elsewhere. Not built in #1047: closing it needs the plan to carry the
   room it saw to the sign, which reaches the RTC planner and the dispatch plan
   contract beyond the admission and the signer; leaving a held plan unsigned
-  instead breaks the held signed-frame tests (D756, D762).
+  instead breaks the held signed-frame tests (D756, D762). [read in code, not run]
 - A same-statement dedupe at a relay still reads `unauthorized` (S8-ii): the
   origin's `control-admission` diagnostic reads `duplicate` for an honest
   repeat since the relay statement rules (D707, "Origin only"), but a relay's
@@ -431,21 +400,7 @@ and it has no status list.
   `granted-rtc-ordered-relay`'s probe loop), and the WS server's receipt
   record answers a repeated confirmation `repeated` and writes nothing, which
   the server's `ack-count` observation states as an ordinary count, with no
-  `duplicate` label.
-- `apps/api-v1/test/db/concurrent-session-native-admission.test.ts` runs close
-  to its 5 s limit at `d70f2f165`.
-- `missing-recipient-retry` over `rtc` fails about one run in four, on `main`
-  too (S9-ii): the first copy is refused `not-yet-in-sync` at both recipients
-  and the honest retry lands inside the receiver's absence window. A page now
-  states the revision its cache holds (`rallar.browser.group_state.applied`);
-  the cell does not wait on it yet. A receipted warm-up cannot be placed in the
-  hosted combined recipe without loosening
-  `packages/tests/rallar-black-box/hetzner-alm-scenario-barriers.test.ts`.
-  Waits on a ruling: a product in-sync readiness signal a recipe can wait on,
-  or a general pre-start phase in the combiner
-  (`apps/rallar-black-box/src/hetzner/hetzner-alm-manifest-entries.ts`). Four
-  more cells survive the same refusal only by retry (`aggregated-receipt`,
-  `unknown-ack-version`, `unsigned-ack-refused`, `granted-rtc-not-subscribed`).
+  `duplicate` label. [run: #805, D707]
 - A `ws` send the server leaves `not-admitted` (`storage-unavailable`) gets no
   frame from the server (S9-ii, D640). A receipted send with retries is
   written again by its first-hop wait (D677) and ends `failed`,
@@ -463,20 +418,14 @@ and it has no status list.
   What a relay's refusal of a
   held send means was the held-send slice's, which is built (D696–D700): a send
   the server keeps and its room then refuses is answered with the refusal's
-  NACK when the refusal sends one (D698).
+  NACK when the refusal sends one (D698). [run: `ws-queue-box-server-ingress.test.ts`]
 - `capacity-tracks`' receiver role observes nothing (S9-ii, D641): it exists
   only because every conformance scenario requires a receiver recipe and the
   sender's connect waits for one ready peer; a scenario shape without a
   receiver would remove it.
-- The conformance catalog's `scenarioId === 'world-routing'` branch in
-  `toScenarioTopicId` is a one-off the connect still depends on (S9-ii).
-- Hosted manifest 18 carries `ordering-resync`'s changed RTC sender commands
-  and has had no hosted run (S9-ii, D631): on its first run read the cost of
-  the held seq 299 being retried for up to 30 s into the next cell.
-- `CLAUDE.md`'s lane table lists for `postgres-integration` neither the
-  view-push and ordering proofs nor the group-delta and auth-logout cluster
-  proofs (S9-ii, D636); the file is project instructions, the maintainer's to
-  edit.
+- Hosted manifest 18 carries `ordering-resync`'s changed RTC sender commands and has had no hosted run (S9-ii,
+  D631): on its first run read the cost of the held seq 299 being retried for up to 30 s into the next cell. The
+  cell changed again in #1002.
 - Lane cells that share a room (under `RALLAR_BLACK_BOX_ALM_ROOMS=family`,
   every cell of every family except one whose definition declares
   `room: 'own'`, today only `subscription-ordered-reconnect`) inherit what
@@ -487,18 +436,18 @@ and it has no status list.
   (`RALLAR_BLACK_BOX_ALM_SKIP`, `_ONLY` or the smoke scope) changes what a cell
   inherits; `RALLAR_BLACK_BOX_ALM_ROOMS=cell` gives every family but
   same-context a room per cell. Waits on a ruling which other cells need a
-  declared start state.
+  declared start state. [read in code, not run]
 - The lane's fixed users keep principal-scoped server state across families and
   runs (the principal ordering track; the memberships of every earlier room)
   (S9-ii, D633). `server-ordered-entry` asserts relative to it; no other cell
-  is audited for it.
+  is audited for it. [read in code, not run]
 - A full lane run issues about 160 room-create requests that the API refuses
   `group-already-exists` (S9-ii): every role of every cell ensures its room, and
   `alm-conformance-session-commands.ts` accepts the 409. Each costs one
   AppInbox row and one transaction on the room's exclusion key. Waits on one
-  ensure per room per run.
+  ensure per room per run. [read in code, not run; the 160 are not recorded]
 - A hosted run given an explicit `room_id` keeps the room, its members and its
-  grants across runs (S9-ii).
+  grants across runs (S9-ii). [read in code, not run]
 - The 27 `(window as any).__*` reads in
   `tests/playwright/rallar-black-box/tabbed-navigation.spec.ts` and the cast in
   `recipe-console-scale.spec.ts` (near line 323) are untyped page-global reads
@@ -531,7 +480,7 @@ and it has no status list.
   (`packages/shared-test/rallar-bb-test/runtime/create-rallar-black-box-test-runtime.ts`)
   has no overall bound (S9-ii, D628): a cleanup longer than the lane's 30 s
   grace makes the lane cancel a recipe that was already timing out, and the
-  cell reads `cancelled` instead of `RALLAR_BLACK_BOX_RECIPE_TIMEOUT`.
+  cell reads `cancelled` instead of `RALLAR_BLACK_BOX_RECIPE_TIMEOUT`. [read in code, not run]
 - The browser's state-read diagnostics sink is a process-wide setter
   (`setBrowserStateReadDiagnosticsSink`,
   `packages/shared-web/browser/state-read/diagnostics.ts`) with last-writer-wins
@@ -539,24 +488,20 @@ and it has no status list.
   visible-construction rule. The correct shape is an install that returns a
   release clearing only its own sink, or the sink threaded through the
   runtime's diagnostics ports like `groupStateDiagnostics`; a shared-web
-  public API change.
+  public API change. [read in code, not run]
 - A page that recovers a group's content at an unchanged causal revision (the
   re-read after the group cache lifetime lapses, seen at 75–76 s in a four-role
   cell) emits neither a `rallar.browser.state-read` event nor
   `rallar.browser.group_state.applied` (lane signals), so an artifact cannot
   attribute the recovery. Waits on naming the recovery path's read as a
-  state-read operation.
+  state-read operation. [run: #814; the 75 to 76 s are not recorded]
 - `playground/alm/tools/lifecycle-latency.mjs` takes a message's first
   `admission-outcome` as its admission time (lane signals); for a retained
-  message that is now the `pending`, not the verdict its replay states.
-- `closeTwoAgentParticipants`
-  (`tests/playwright/rallar-black-box/full-stack-helpers.ts`) calls
-  `cleanupRallarPage` before `context.close()`, so a cleanup that never settles
-  leaves the context open (S9-ii).
+  message that is now the `pending`, not the verdict its replay states. [read in code, not run]
 - The `-ordering-resync-sender` entry of `HELD_UNTIL_PAGE_ENDS_RECIPE_SUFFIXES`
   (`packages/tests/shared-test/alm-conformance-recipe-validation.test.ts`)
   also exempts the `ws` sender recipe and any future unreleased fault in the
-  RTC sender (S9-ii, D631): the list's granularity is a recipe suffix.
+  RTC sender (S9-ii, D631): the list's granularity is a recipe suffix. [read in code, not run]
 - Ordered subscription history (the addendum's later outcome after Slice 4):
   a latest-state snapshot with a fenced live cursor, and an authorized replay
   of retained history; Slice 4 delivers live entry and omissions only (D526).
@@ -574,29 +519,28 @@ and it has no status list.
 - A frozen session that never subscribes after a hand-over (S6-i) stays
   expected and unconfirmed on WS when the room does not hold it connected at
   the dequeue; T1 slice 3 (#1114) records a connected one outside. R3's
-  presence question.
-- A lost entry frame (S4-i, D527; a later outcome after S4-ii): a fresh
-  receiver whose copy's prior exceeds the 256-sequence repair window enters past
-  the lost frames, and the lost frame answers `before-entry` on a recorded
-  frozen copy; a start the origin cannot serve (retention ended, origin left,
-  no repair on the path) holds the later copies until the bounded hold ends
-  (7 to 10.5 s) and is then lost; a track pushed off the evicted list by 256
-  later evictions, a storage reset or a new connect that keeps the peer id asks
-  again for frames it delivered, receives once more those the origin still
-  retains, and ends the hold on older ones; a latest-wins copy and a copy whose
-  plan repairs no gap enter by ruling; a live-only
-  hand-over copy carries no record and is dropped silently (`ordering-rejected`, no NACK), and
-  over plain `ws` it is dropped `stale` with no NACK and stays unconfirmed.
+  presence question. [run: `ws-queue-box-server-frozen-non-subscriber.test.ts`]
+- A lost entry frame (S4-i, D527; a later outcome after S4-ii): a fresh receiver whose copy's prior exceeds the
+  256-sequence repair window enters past the lost frames, and the lost frame answers `before-entry` on a
+  recorded frozen copy; a start the origin cannot serve (retention ended, origin left, no repair on the path)
+  holds the later copies until the bounded hold ends (7 to 10.5 s) and is then lost; a track pushed off the
+  evicted list by 256 later evictions, a storage reset or a new connect that keeps the peer id asks again for
+  frames it delivered, receives once more those the origin still retains, and ends the hold on older ones; a
+  latest-wins copy and a copy whose plan repairs no gap enter by ruling; a live-only hand-over copy carries no
+  record and is dropped silently (`ordering-rejected`, no NACK), and over plain `ws` it is dropped `stale` with
+  no NACK and stays unconfirmed. Since #1195 a session tells the app of a sequence it skips.
+  [run: `al-ordering-window.test.ts`]
 - The measured cost of ordered browser sends (S4-i, D529): every ordered own
   room send now admits through IndexedDB, a sender reads up to 256 position
   rows per ordered send, and under `rtc-with-ws-fallback` the WS server's
   ordering report writes up to 256 shared position rows per WS-leg send (T1
   slice 2); none is measured. `readUsage().ordering` counts position events and
-  is not this measurement.
+  is not this measurement. [read in code, not run]
 - The view-invalidation proofs' retried-conflict class (Q-D3, S6ii-R2): a live
   view-proof collision is a replayed `changeId` that retries into the same key
   through the guarded batch (`guarded-view-publication.ts:58-66`); corruption
   would be the honest answer, a behaviour change for ~10 producers.
+  [run: `client-runtime-view-proof-conflict.test.ts`]
 - What 6b leaves unmeasured of server-side ordered sends (S5-i, D539, D544;
   S7-i, D571): the 6b probe counts the tracked WS dequeue on room rows (past
   `seq 1` the prefix list returns N rows at depth N, the front makes 3, 4 or N +
@@ -605,7 +549,7 @@ and it has no status list.
   before that batch (one statement while the cache keeps the snapshot, so a room
   row gains at least two), the principal row's read shape
   (`readPrincipalSessions`: the principal row and every stored session row), the
-  bytes read under real client-state rows, and the hosted regime are unmeasured.
+  bytes read under real client-state rows, and the hosted regime are unmeasured. [read in code, not run]
 - An admission-time declared publication grant for joiners (D494), with its
   persisted declaration and lifetime rule; today only the creator declares a
   grant at creation, and each joiner is granted explicitly.
@@ -614,7 +558,7 @@ and it has no status list.
   generations (S7-i), not re-admitted on membership. Leave and ban clear the
   member's presence admission and enqueue the presence summary's recompute, so a
   member who left or was banned after admission can still receive the row while
-  its session stays in the room's presence, until that recompute lands.
+  its session stays in the room's presence, until that recompute lands. [read in code, not run]
 - A `publicationVersion` grants-only floor on the group row (D484), if browsers
   need to wait for a grant the way `rosterVersion` lets them wait for a roster.
 - A hosted four-agent manifest for the four-role topic subscription cells
@@ -636,34 +580,31 @@ and it has no status list.
   naming a generation older than the one the row records, as when two sockets of
   one session close newer first, as after a later socket of the session has
   closed too; and a presence naming a generation whose close row has been
-  removed.
-- The measured pub/sub operating envelope: subscription and permission churn,
-  and slow consumers.
+  removed. [read in code, not run]
+- The measured pub/sub operating envelope: permission churn and slow consumers. Members leaving and rejoining
+  can be measured since #995.
 - The page snapshot read lists each group's publication grants after its three
   child reads, one more statement per group (running it beside them risks a
   PGlite rejection under close); one batch-selector read per group, as the
-  principal list already does, would remove the extra statement (S2-i).
+  principal list already does, would remove the extra statement (S2-i). [read in code, not run]
 - Stale child rows of an expired, unpurged group (members, and now publication
   grants of principals other than the creator) surface in a group recreated
   under the same id until retirement purges them; the create would read or
-  delete them in its own batch (S2-i).
+  delete them in its own batch (S2-i). [read in code, not run]
 - Push room-directory changes over existing state sync only if measured freshness
   needs and request cost justify it; conditional pull remains missed-update recovery.
 - Broader social discovery, room-location sharing and metadata filters need a
   concrete consumer and explicit privacy/consent policy. Friendship alone does
   not authorize sharing a player's current location.
-- Tournaments would be a separate product slice covering rounds, trusted results,
-  advancement and cancellation. Scheduling, parties and matchmaking supply foundations;
-  tournament rules and cross-game behavior still need a product decision.
 - Further room latency, capacity and recovery work should follow reproducible
   failures or participation evidence. Clickable journeys establish behavior and
   local timings, not adoption, OS-suspension behavior or a latency SLO.
-- The browser's floored group-state pull is not deduplicated per page
-  (`reconcile-group-state-delta.ts`): each write-nothing delta that resolves a
-  gap while its pull is in flight issues its own pull. A summary batch that does
-  not cover its snapshot costs a pull on every page behind it and a redundant one
-  on every page already level; the rate under a formation burst is unmeasured.
-  Waits on a pull counter in a lane and one in-flight pull per group.
+- The browser's floored group-state pull is not deduplicated per page (`reconcile-group-state-delta.ts`): each
+  write-nothing delta that resolves a gap while its pull is in flight issues its own pull. A summary batch that
+  does not cover its snapshot costs a pull on every page behind it and a redundant one on every page already
+  level; the rate under a formation burst is unmeasured. Since #1329 a delta at the revision the page already
+  holds does nothing. Waits on a pull counter in a lane and one in-flight pull per group.
+  [read in code, not run]
 - The presence-summary delta stamp relies on each event-bearing group write
   advancing `snapshotVersion` by exactly one, and on presence writes keeping the
   revision they read. The event-log pin in `group-mutation-result.test.ts`
@@ -672,11 +613,11 @@ and it has no status list.
   code reading. The stronger form is a rule in `computeGroupMutationWriteResult`
   that refuses any other advance, plus one retention case (retention builds its
   own result). Waits on a ruling that first tells fence rewrites, which keep the
-  version, apart from event-bearing writes.
+  version, apart from event-bearing writes. [read in code, not run]
 - A black-box wait with `wait.match.sinceCommandIdPrefix` under a `recent` event history fails with
   `RALLAR_BLACK_BOX_HISTORY_UNAVAILABLE` after the first eviction, because the runner keeps no record of each
   command's first event ordinal. Such a record would make the wait exact under `recent`; nothing needs it while every
-  lane runs a `full` history.
+  lane runs a `full` history. [read in code, not run]
 - The nearest-rank percentile stays copied in four `.mjs` scripts
   (`apps/api-v1/scripts/perf/compare-api-v1-state-write-results.mjs`,
   `apps/api-v1/scripts/perf/pool-api-v1-state-write-results.mjs`,
@@ -685,14 +626,6 @@ and it has no status list.
   TypeScript; D642 folds only the identical TypeScript copies into
   `packages/shared/measurement`. They fold when those scripts become
   TypeScript.
-- Delivered sample age is read by the harness from an application payload
-  timestamp (`messages.received` with `ageFrom`), not by ALM (D642): a receiver
-  cannot compute it from the envelope, which carries only `expiresAtMs`
-  (`packages/shared/al-contracts/al-contract.ts`). Each sample is the difference
-  of two agents' clocks, so between machines it holds their clock offset, which
-  nothing measures. On one machine that offset is zero; a hosted rung of the
-  publication workload family needs it measured before its ages read as
-  latency.
 - No lane cell asserts the congestion episode figure (D665): the `congestion` scenario cells read the action
   counters only. A cell that holds a carrier backpressured, releases it and reads
   `stats.rallar.alm.congestionEpisodes` needs the delta operator the paced cells also lack, or an invariant such
@@ -722,10 +655,9 @@ and it has no status list.
 - A lane cell cannot assert a difference of two stats reads (no delta
   operator), so the paced cells assert connect-wide invariants; per-cell figure
   counts need one (D652).
-- No figure merges a bounded histogram across runs (D650). The merge exists
-  since #933 (`computeBoundedHistogramMerged` in `packages/shared/measurement/`),
-  and the publication workload family reports one delivered sample age per
-  room and per point with it; a figures record still covers one run.
+- A figures record covers one run (D650). The merge exists since #933 (`computeBoundedHistogramMerged` in
+  `packages/shared/measurement/`), and the publication workload family reports one delivered sample age per room
+  and per point with it.
 - Two functions named `decodeLoopResultValue` guard a loop's result value by
   different fields: the private one in
   `packages/shared-test/rallar-bb-test/runtime/to-runtime-stats.ts` (a string
@@ -735,7 +667,7 @@ and it has no status list.
   then casts the whole value, so a field neither checked is trusted. The
   publication workload family's figures decode the loop fields they read
   themselves. One decoder that names each bad field would serve all three; it
-  waits on a change to either reader.
+  waits on a change to either reader. [read in code, not run]
 - `multicastDeliveryPlan` in
   `packages/shared-test/rallar-bb-test/fixtures/rtc-multicast-recipes.ts` sets
   a receiver's delivery threshold to
@@ -745,7 +677,7 @@ and it has no status list.
   the floor is then one message short where the product is whole. The
   publication workload family takes the smallest count whose share reaches
   the ratio (`computePublicationWorkloadPlan`). The multicast manifests are
-  built from this plan; it waits on the next change to those recipes.
+  built from this plan; it waits on the next change to those recipes. [read in code, not run]
 - The scale family still writes a role's command prefix itself in four files
   under `packages/shared-test/rallar-bb-test/conformance/alm/`, where
   `toAlmCohortCommandPrefix` (`cohort/to-alm-cohort-command-prefix.ts`) now
@@ -766,23 +698,7 @@ and it has no status list.
   and no other figure; as the maintainer chose on 2026-11-20, the comparison refuses sides that did not alternate,
   baseline first (D695). What remains: no comparison of one commit with itself has been taken under the enforced
   order, so whether alternating brings the median inside the band is not measured. The band is not widened.
-- The platform fault steps (D666) reach only managed API processes of a
-  local black-box run. A hosted leg needs a controller step over the api
-  role's systemd units (`RALLAR_ROLE_APP_SERVICES` in
-  `scripts/hosted-rallar/controller/rallar-controller-role.sh`). The first
-  campaign rung's replica stop (D643: one of three replicas for 30 s) needs it.
-- One candidate cause from D670 is still read from the code and not proven by
-  a test: a conflicted control is replayed on the generic backoff of up to
-  16 s while a receipt's budget is three 2 s retries
-  (`ResourceInboxRetryPolicy.ts`), so an ACK that arrived in time can be
-  admitted after its receipt ended. It showed in none of the loss runs after
-  the due order (slowest 445 ms; D673). No step is ruled. The other, a
-  receipt's end deleting the repair-attempt row so a receiver still behind a
-  gap is refused or served from zero, is answered by D686: a terminal receipt
-  end ends its message, and an ended sequence is served nothing; a hand-over
-  (D56) still deletes the count without ending the message. D670's other
-  unknown, why sends 10 to 20 did not reach the `rtc` receiver for 28 s, was
-  answered by the due order (`rtc` 3 of 3).
+  [run: D664]
 - What a sender writes is not observable from a lane snapshot: whether an
   ACK-timeout retry or a given repair commit wrote a frame, which repairs were
   renewals or first-hop resends (a first-hop resend commits with origin
@@ -793,64 +709,51 @@ and it has no status list.
   page after a hold, since the receiver refuses a duplicate (D691). Part C's
   cell statement reads commits for that reason (D687). The lane needs a
   frame-written signal to say more.
-- A retained WS send the server loses in a restart, before it admits it, is
-  not recovered by the client, and its handle reads `expired` at its deadline:
-  the server's `not-yet-in-sync` ends the first-hop wait (D694), and the send
-  reads its receipt only once the server admits it (D697). No step ruled; for
-  the maintainer. (A duplicate of an admitted send is answered from the receipt
-  record on any instance, its terminal receipt included, so the rest of D678's
-  case is closed on a server with a shared record; a memory-only server's
-  restart loses the record, so a duplicate there is still answered nothing.)
+- A retained WS send the server loses in a restart, before it admits it, is not recovered by the client, and its
+  handle reads `expired` at its deadline: the server's `not-yet-in-sync` ends the first-hop wait (D694), and the
+  send reads its receipt only once the server admits it (D697). Ruled a stated limit for 1.0 on 2026-11-27. (A
+  duplicate of an admitted send is answered from the receipt record on any instance, its terminal receipt
+  included, so the rest of D678's case is closed on a server with a shared record; a memory-only server's
+  restart loses the record, so a duplicate there is still answered nothing.) [read in code, not run]
 - The WS server does not report to its sender a retained send that reaches its
   deadline still kept: the handle reads `expired` at the deadline. It stays so
   by the maintainer's ruling of 2026-11-20 ("No, the handle's own deadline",
   D696); a retained send its room refuses is answered with the refusal's NACK
-  when the refusal sends one (D698).
-- A kept send that names no deadline keeps the kept row's deadline as its
-  receipt deadline (D696). The WS client stamps one (`ts + 30 000`), so only a
-  frame that reaches the server without a TTL, a runner's, would read its
-  `timed-out` later than a fresh one would. That such a raw frame keeps the
-  kept row's deadline at the server is read from
-  `al-inbound-message-admission.ts:233-234` and
-  `toWsQueueBoxServerReceiptOpening`
-  (`ws-queue-box-server/receipt/to-ws-queue-box-server-receipt-opening.ts`),
-  not run.
+  when the refusal sends one (D698). [run: D696]
+- A kept send that names no deadline keeps the kept row's deadline as its receipt deadline (D696). The WS client
+  stamps one (`ts + 30 000`), so only a frame that reaches the server without a TTL, a runner's, would read its
+  `timed-out` later than a fresh one would. That such a raw frame keeps the kept row's deadline at the server is
+  read from `al-inbound-message-admission.ts:219-221` and `toWsQueueBoxServerReceiptOpening`
+  (`ws-queue-box-server/receipt/to-ws-queue-box-server-receipt-opening.ts`), not run. [read in code, not run]
 - Built by the maintainer's ruling of 2026-11-21 ("Expect the captured
   audience", D701): a send kept after a lost commit race whose recipients have
   all left the room by its replay expects the recipients captured at ingress;
   its `admitted` names them, none is sent the message, its `timed-out` names
   them unconfirmed, and the handle reads `expired` at its deadline
   (`ws-kept-send-receipt.test.ts`, "a send kept after a lost race whose
-  captured audience has left by its replay expects that audience").
+  captured audience has left by its replay expects that audience"). [run: D701]
 - Every lost-race admission of a receipted room send awaits one outbox write
-  inside the inbound worker, whose concurrency is one; no figure exists.
+  inside the inbound worker, whose concurrency is one; no figure exists. [read in code, not run]
 - The publisher recipe adds a fixed 41 s wait to the cluster profile. Ruled
-  2026-11-21: keep it in the cluster profile.
-- The PostgreSQL case `ws-kept-send-replayed-elsewhere.test.ts` waits the
-  existing 5 s for the replay's receipt (D696), so a replay slower than that
-  reads red. Ruled 2026-11-21: leave it, watch the hosted run.
+  2026-11-21: keep it in the cluster profile. [run: D700]
 - A kept row polls the room authorizer every 50 ms while the room view is
   behind, and its replay does not read the sender's connection again (the
-  held-send design's non-goals, D696).
+  held-send design's non-goals, D696). [read in code, not run]
 - A replay hand-over (`onReplayAdmitted`) that rejects skips
   `recordReplayedAdmission` and `commitWork`: the message's diagnostic records
   the retry's `duplicate`, never `admitted`, and the delivery it wrote waits
   for the rotation (D697). Ruled 2026-11-21: leave the call site, keep this
-  line.
+  line. [read in code, not run]
 - Unproven for kept sends: no lane cell meets one over `rtc`, and no cluster
   run replays a kept row on another instance outside the PostgreSQL
   integration case `ws-kept-send-replayed-elsewhere.test.ts` (D700).
-- Flake to watch: "API v1 medium-scale Postgres" failed once in CI in
-  `api-v1-cluster-database-session-loss`, step `bobReceivesBroadcastTwo`
-  ("Expected WebSocket message was not received"), at `dc7de3ea4`; the same
-  recipe failed so on PR #847 at a docs-only head, and it was green in every
-  local cluster run since.
-- On a receipted WS send the first-hop wait gives up at about 8 s while a gap
-  renewal runs to 7 s and 10.5 s with its stretch, so the last renewal mostly
-  finds the message ended and is served nothing (a run showed request 4 at
-  8.5 s writing no frame). Open decision: whether the renewal schedule should
-  fit inside the first-hop budget, or a gap repair's frame count as activity
-  for the wait.
+- Flake to watch: "API v1 medium-scale Postgres" failed once in CI in `api-v1-cluster-database-session-loss`,
+  step `bobReceivesBroadcastTwo` ("Expected WebSocket message was not received"), at `dc7de3ea4`; the same
+  recipe failed so on PR #847 at a docs-only head, and it was green in every local cluster run since. #1151 may
+  have cured it; not shown. [run: 44812370178]
+- On a receipted WS send the first-hop wait gives up at about 8 s while a gap renewal runs to 7 s and 10.5 s
+  with its stretch, so the last renewal mostly finds the message ended and is served nothing (a run showed
+  request 4 at 8.5 s writing no frame). Ruled a stated limit for 1.0 (D1172). [run: D1172, #1243]
 - `to-al-outbound-effect-id.ts` now holds a decoder, the attempt identity and
   the requester key, so its name no longer says what it holds; moving them to
   their owners trips the directory density of `outbound/` (22 files). No step
@@ -858,53 +761,44 @@ and it has no status list.
 - The first-hop timer's `early` branch re-arms under the running timer's id
   (`first-hop/al-outbound-first-hop-wait.ts`), which the effect store would not
   write again; no path to it was found (final review, low confidence). No step
-  ruled; for the maintainer.
-- A first-hop wait can charge an attempt with no frame: a crash between a
-  resend's two commits, or a resend whose re-plan drops silently (for example
-  `congested` while backpressured), since that dispatch commits nothing (D677).
-  And an `admitted` receipt that lands between a resend's two commits still
-  lets that one frame out (part C closes this only for a terminal receipt).
-  Next step: make the resend conditional on its wait in one commit, a separate
-  change.
+  ruled; for the maintainer. [read in code, not run]
+- A first-hop wait can charge an attempt with no frame: a crash between a resend's two commits, or a resend
+  whose re-plan drops silently (for example `congested` while backpressured), since that dispatch commits
+  nothing (D677). And an `admitted` receipt that lands between a resend's two commits still lets that one frame
+  out (part C closes this only for a terminal receipt). Ruled a stated limit for 1.0 (D1222); one commit for
+  both is what would end it. [run: D1222]
 - A re-plan refused `unauthorized` is dropped silently at every site, so a
   receipt timer and a first-hop wait both run on to `receipt-exhausted`
   rather than ending with the refusal (`resolveALOutboundReplanRefusalSettlement`
   settles `unauthorized` at no site; D677). Open decision: whether
-  `unauthorized` at a re-plan is a refusal for good.
-- One requester's `repair-exhausted` ends the message for every receiver
-  (D686), so the other receivers lose the receipt's remaining retries. Since
-  #1027 a request is charged once however many hops report it, so a relay that
-  forwards a receiver's request spends nothing of its own (D681, D692).
-- The inbound lane can still hand an ordered message to the application again
-  when its own work runs twice: a completion that loses all three of its
-  attempts, one the shutdown signal aborts, or two instances that hold the
-  same work after a lease expiry (the same class as a crash between dispatch
-  and completion). A completion that cannot be placed because its predecessor
-  has not completed hands its work back too, but follows no dispatch: only a
-  dropped plan or a disabled local delivery reach it. An admission's expiry refresh or a control row written during
-  the completion no longer does: the completion is guarded on its position and
-  its slot alone. In-process subscribers that are not idempotent per message id
-  are where a repeat would show (on the WS server: router handlers and proxies,
-  an ordered RTC signal's relay, an ordered RTT sample, game and app topic
-  handlers with no msgId-keyed command). Measured under load through the WS
-  server with ordered arrivals (D784): in 13 runs none of the 1 to 200
-  messages a run was handed twice, no completion took a third attempt, and
-  each of the 22 lost writes, every one to an admission's expiry refresh of
-  the track's progress row, was won at the next attempt.
-- What stays of the limit of one ordered track (D784, D785, D786). Built: an
-  inbound write that is lost is looked at again at once (an arriving ordered
-  message's admission, a retained admission's replay, a buffered message's
-  release and an ordered delivery's completion, three attempts with no wait,
-  through `retryALInboundLostWrite` in
-  `packages/shared/alm/inbound/admission/retry-al-inbound-lost-write.ts`), and
-  the batch that completes an ordered delivery claims its track's next one, a
-  release or a dispatch, found by one read of the track's slot after the
-  completed position and reserved only when it is the lane's own, due, ready
-  now and as read, after the batch's own claims and while the batch holds
-  fewer than a page of 16
-  (`packages/shared/alm/inbound/lane/claim-al-inbound-ordered-successor.ts`);
-  and such a batch hands nothing on once it has run half its work lease
-  ("A batch past its lease", below).
+  `unauthorized` at a re-plan is a refusal for good. [read in code, not run]
+- One requester's `repair-exhausted` ends the message for every receiver (D686), so the other receivers lose the
+  receipt's remaining retries. Since #1027 a request is charged once however many hops report it, so a relay
+  that forwards a receiver's request spends nothing of its own (D681, D692). Ruled a stated limit for 1.0
+  (D1160). [run: D1160]
+- The inbound lane can still hand an ordered message to the application again when its own work runs twice: a
+  completion that loses all three of its attempts, one the shutdown signal aborts, or two instances that hold
+  the same work after a lease expiry, which since #1203 needs a renewal at half the lease to fail (the same
+  class as a crash between dispatch and completion). A completion that cannot be placed because its predecessor
+  has not completed hands its work back too, but follows no dispatch: only a dropped plan or a disabled local
+  delivery reach it. An admission's expiry refresh or a control row written during the completion no longer
+  does: the completion is guarded on its position and its slot alone. In-process subscribers that are not
+  idempotent per message id are where a repeat would show (on the WS server: router handlers and proxies, an
+  ordered RTC signal's relay, an ordered RTT sample, game and app topic handlers with no msgId-keyed command).
+  Measured under load through the WS server with ordered arrivals (D784): in 13 runs none of the 1 to 200
+  messages a run was handed twice, no completion took a third attempt, and each of the 22 lost writes, every one
+  to an admission's expiry refresh of the track's progress row, was won at the next attempt.
+  [read in code, not run]
+- What stays of the limit of one ordered track (D784, D785, D786). Built: an inbound write that is lost is
+  looked at again at once (an arriving ordered message's admission, a retained admission's replay, a buffered
+  message's release and an ordered delivery's completion, three attempts with no wait, through
+  `retryALInboundLostWrite` in `packages/shared/alm/inbound/admission/retry-al-inbound-lost-write.ts`), and the
+  batch that completes an ordered delivery claims its track's next one, a release or a dispatch, found by one
+  read of the track's slot after the completed position and reserved only when it is the lane's own, due, ready
+  now and as read, after the batch's own claims and while the batch holds fewer than a page of 16
+  (`packages/shared/alm/inbound/lane/claim-al-inbound-ordered-successor.ts`); and such a batch hands nothing on
+  once it has run half its work lease. An ordered send past 2 a second on one track is refused (#1002, #1150).
+  [run: #885]
   Five publishers of ordered receipted room sends, one track each at 2 a
   second, through three WS server instances on PostgreSQL with every
   statement, BEGIN and COMMIT delayed 5 ms, fifteen sessions in one room and a
@@ -915,7 +809,7 @@ and it has no status list.
   row, no track ended, nothing handed twice and the hand-offs in order, where
   the code before the hand-on completed 141, 145 and 200 and ended four tracks
   in each of the two runs that failed, and at +10 ms on a quiet machine 200 and
-  200 where the code before completed 75 and 70.
+  200 where the code before completed 75 and 70. [run: #885]
 
   Why the tracks fell behind together, before the hand-on: when one message's
   dispatch and completion take longer than the gap to its sender's next send (a
@@ -932,34 +826,14 @@ and it has no status list.
   for hop order, by stating an `orderingKey` or a `seq`: a browser's room send
   is unordered unless it states one, and a room channel declared
   `order: 'edge'` sends unordered messages that the receiving page sorts, so
-  neither enters the ordered inbound path.
+  neither enters the ordered inbound path. [run: #885]
 
   What remains, each enough to resume from:
-  - One sender above 3 messages a second, the highest rate at which the built
-    code kept up in both of its runs. At 4 a second every message still
-    completes (80 of 80 in both runs) but the track runs seconds behind: its
-    last message was read 5.8 and 6.4 s after its send, with 13 and 6 sends
-    parked at admission, and 15.7 and 7.5 s after it with the batch-age bound
-    below, further behind in both runs (a prototype of the hand-on, measured
-    before it was built, read no message later than 1.5 and 3.8 s after its
-    send; the code before completed 52 and 47 and ended the track; two runs
-    each, not separable). At 5 a second only the track's first messages
-    complete, on both codes: the hand-on completed 20 to 69 of 100 over four
-    runs (20 and 69 as a prototype, 31 and 63 built), the code before it 11 to
-    72 over eight; with the hand-on built the track ended `resync-required` in
-    both runs, the code before it in one of its two in the same campaign (the
-    earlier campaigns recorded completions only). At 10 a second the sends
-    parked at admission dominate (144 and 146 a run) and the track is not ended:
-    4 and 0 of 200 completed, against 0 and 4 before. The hand-on does not touch
-    the parked sends, and three attempts cost more writes on one overloaded
-    track (at 10 a second the progress row lost 813 to 814 of 981 to 982 writes
-    a run, against 433 to 444 of 597 to 613 before the fresh attempts). Why one
-    track at 4 a second parks 6 to 13 sends was not probed.
   - The full batch. A lane whose pages are already full of claimable work
     hands nothing on and behaves as before: the page bound
     (`ALWorkLoop`, `packages/shared/alm/work/al-work-loop.ts`) asks for a
     successor only while the batch holds fewer than 16 claims. No measured cell
-    had a lane full of other work.
+    had a lane full of other work. [run: `al-inbound-ordered-successor.test.ts`]
   - The climbing lag. A backlog is handed on up to a page at a time. Under load
     the batches ran at the page while the senders kept their rate, and a lagging
     track's lag climbed by about 0.3 s a send and fell only once the sends ended
@@ -977,77 +851,32 @@ and it has no status list.
     16 s at +10 ms while a track lagged, in the mixed cell and at 4 a second,
     and for 0.8 to 8.9 s in the loaded cell, a hint that the rows the bound
     declines wait for the rotation or a wake, not a measured cause.
-  - A batch past its lease. A claim's work row stays reserved until its batch
-    ends, so a batch that runs longer than its 10 s lease lets another
-    instance claim the rows it completed early: an ordered one reads
-    `completed` and is not dispatched again, an unordered one is handed to the
-    application a second time. Built (D786): a batch hands nothing on once it
-    has run half its lease (`AL_INBOUND_HAND_ON_BATCH_AGE_MS`, 5 s), counted
-    from the batch's first clock reading, before every reservation; the check
-    precedes any read, and a successor refused for age stays as it is and is
-    found by the head read or the rotation. Before it, at +10 ms a statement
-    21 of the 33 inbound drains of two runs held 16 claims and the five
-    longest of each run took 7.3 to 8.0 s. With it, in three runs, no drain
-    held 16 claims, the longest took 5.8 to 6.1 s and none came near the
-    lease, but 44 of the 61 drains that handed on ran past 5 s (worst 6.07 s
-    with 13 claims, 1 068 ms past): the bound stops new hand-ons, not the
-    claims the batch already holds, which still run (at +10 ms about one for
-    each lagging track). Its
-    cost: at +10 ms the recipients' read p50 rose to 8.6 to 10.7 s from 7.2
-    and 8.1 s (later in every run) and receipts were read at 14.4 to 14.7 a
-    second against 14.8 and 15.1 (fewer in every run), and one track at 4 a
-    second ended further behind; loaded, quiet and the unordered guard were
-    not told apart.
-    What stays: the claims a batch already holds when it stops, and a page of
-    its own 16 claims with no hand-on, which still passes the lease at about
-    0.6 s a claim and is older than this work. Releasing a row when its claim
-    ends, instead of at the batch's end, is the change that would close it;
-    not tried.
-  - A track that continues after an omission. When the sender left this
-    receiver out of a sequence, no slot stands after the completed position and
-    the next copy waits for the rotation; finding it needs a read of the
-    track's slots.
+    [run: #885; its 25.6 s and drain times are not recorded]
+  - A track that continues after an omission, at a browser session (the WS server follows a missing number since
+    #1176). When the sender left this receiver out of a sequence, no slot stands after the completed position
+    and the next copy waits for the rotation; finding it needs a read of the track's slots.
+    [read in code, not run]
   - A successor on another carrier. It belongs to that carrier's lane and is
     not handed across: where a track's next copy arrived on the other carrier,
-    it waits for that lane's rotation.
+    it waits for that lane's rotation. [read in code, not run]
   - A replay or a release that loses three writes still goes to RETRY, which
     the rotation reads only after every NEW row (`SCAN_STATUSES` NEW, RETRY,
     RESERVED, pages of `AL_INBOUND_WORK_PAGE_SIZE` 16,
     `packages/shared/alm/inbound/read-al-inbound-work-selection.ts`), and its
     track waits with it. No such row arose in the measured runs of the built
-    code.
-  - `reject`'s moved-progress guard
-    (`packages/shared/alm/inbound/al-inbound-ordered-delivery.ts`) answers
-    `retry` for a lost race and is not looked at again at once, as the four
-    owners above are. It was not what any probe saw.
-  - What one over-driven track costs other traffic on its server. One track at
-    5 a second beside five unordered publishers: the unordered publishers
-    completed 200 of 200 in both runs and read 19.3 to 19.4 receipts a second,
-    as without it, but their read's p50 was 0.715 and 0.862 s against 0.454 s
-    without the track (1.6 and 1.9 times), at most 1.63 and 2.83 s against
-    1.06 s, because before the bound the track's batches ran at the page (16
-    claims) for 6.0 and 6.1 s and a message arriving on that lane waits for the
-    batch; the track
-    itself completed 50 and 70 of 100 and ended once. With the batch-age bound
-    their p50 read 0.829 and 1.436 s (two runs each, not told apart; the
-    second 3.2 times the guard's), the track's longest batches 5.31 and 5.25 s
-    with 15 claims. The code before the hand-on, whose buffered releases also
-    fill pages for such a track, read the unordered publishers at 1.378 and
-    0.698 s, not told apart. Not run: more than one
-    over-driven track, or one on a loaded host.
-  - What can still hand a delivered message to the application again: every
-    completion attempt lost, a shutdown or a crash between dispatch and
-    completion, and a lease that ended while its batch still ran, after which
-    another instance claims the row again. The last is the one to watch. One
-    batch's page claims share one reservation instant and each lease is 10 s;
-    a handed-on claim's lease starts at its hand-on, later than its batch's;
-    a claim can take up to three attempts; and batches reach a page more
-    often, since every lagging track now fills one. The largest batch ran 4.9 s
-    loaded and 8.0 s at +10 ms before the batch-age bound, 6.07 s with it,
-    against the 10 s lease (above, "A batch past its lease"). An ordered row run
-    again after its lease reads `completed` and is not dispatched again; an
-    unordered row of the same batch could be. Nothing was handed twice in any
-    run.
+    code. [read in code, not run]
+  - `reject`'s moved-progress guard (`packages/shared/alm/inbound/control/reject-al-inbound-resync-required.ts`)
+    answers `retry` for a lost race and is not looked at again at once, as the four owners above are. It was not
+    what any probe saw. [read in code, not run]
+  - What can still hand a delivered message to the application again: every completion attempt lost, a shutdown
+    or a crash between dispatch and completion, and a lease that ended while its batch still ran, after which
+    another instance claims the row again. The last is the one to watch; since #1203 a claim is renewed at half
+    its lease. One batch's page claims share one reservation instant and each lease is 10 s; a handed-on claim's
+    lease starts at its hand-on, later than its batch's; a claim can take up to three attempts; and batches
+    reach a page more often, since every lagging track now fills one. The largest batch ran 4.9 s loaded and 8.0
+    s at +10 ms before the batch-age bound, 6.07 s with it, against the 10 s lease. An ordered row run again
+    after its lease reads `completed` and is not dispatched again; an unordered row of the same batch could be.
+    Nothing was handed twice in any run. [read in code, not run]
   - Not shown: across two server instances, the room fan-out leaving from the
     instance that completed the predecessor, that instance's readiness read
     asking its own dispatch port, and an arrival's commit against a
@@ -1070,9 +899,7 @@ and it has no status list.
     two places, differing by design in one answer (a row that cannot be
     decoded: the page claims it to reject it, the hand-on leaves it); this
     change is where they become one.
-  - Releasing a claim's row when its claim ends, instead of at the batch's
-    end, so that no row a batch completed early stays reserved past it (above,
-    "A batch past its lease"). Not tried and not measured.
+    [run: `al-inbound-ordered-successor.test.ts`; "a third of a batch" is not recorded]
   - A bound on hand-ons per track per batch. Not tried and not measured. It
     would cap what one over-driven track costs the lane's other traffic
     (above, 0.26 to 0.41 s on the unordered p50 before the bound, 0.38 and
@@ -1091,7 +918,7 @@ and it has no status list.
     the batch's next claim and outside the page count, so a 64-message track
     drained in one batch, ahead of every claim the batch held; it needed the
     lane to hand the delivery a callback, and one track at 4 a second read no
-    message later than 14.3 and 15.3 s after its send.
+    message later than 14.3 and 15.3 s after its send. (Its figures are not recorded.)
   - Writing the progress row only when it is new, when a witness moves its
     position, or when its stored expiry is earlier than what the track needs
     (the later of `now + orderingTrackTtlMs` and the expiry of every slot the
@@ -1127,7 +954,7 @@ and it has no status list.
     once a pass and moves the live ones behind after it. Markers then live one
     to two lifetimes instead of one, which the delivered markers' growth surface
     (`growth-surfaces.ts`) and three tests must restate, and `browser/rallar.ts`
-    measured 0.5 KiB more minified, over its budget.
+    measured 0.5 KiB more minified, over its budget. [read in code, not run]
   - Reading due retried rows with every page of new ones. It shortens a due
     retried row's wait (at most 7.7 to 14.2 s, against 17.9 to 20.2 s) and does
     not end the stall (five publishers still parked 31 to 38 sends, read 9.4 to
@@ -1136,7 +963,7 @@ and it has no status list.
     second recipients read 5 frames twice in both runs though the subscriber was
     handed each message once; neither is explained and neither was probed.
     Changing `SCAN_STATUSES` alone would also move the head read a commit asks
-    for, and the row a hand-on misses is a new one, not a retried one.
+    for, and the row a hand-on misses is a new one, not a retried one. (Its figures are not recorded.)
   - Admitting one track's arrivals one after another inside an instance. Alone
     it does nothing (180 of 200, 31 parked, one run). With fresh attempts and
     the progress-row lever it removes one fast track's contention (no send
@@ -1162,21 +989,19 @@ and it has no status list.
   behind at +5 ms. A read there is the instance's write to a socket, with no
   browser. What that plan listed as open is closed: the game director's event
   stream is the real consumer (#947, #961), and the maintainer ruled on
-  2026-11-28 that hop order stays as it is.
+  2026-11-28 that hop order stays as it is. [run: #916, #929, #946]
 - The control-server model of `repair-exhausted` records no commit for a
   repeated request number, so it states two repair commits before the
   settlement where the product commits four (each requester's repeat finds its
   attempt committed and charges nothing; D687). The model and the product agree
   on the settlement order, not on the commit count. No step ruled; for the
-  maintainer.
-- A send that the `ended` guard completes leaves no diagnostic and no
-  settlement (`al-outbound-message-effects.ts`), so the six red runs of D688
-  showed only a completed count, and the attempt the lane stated
-  `attempt-started` for keeps no outcome on its handle. Its neighbours settle
-  theirs `superseded` or `cancelled`, values of the attempt outcome, which has
-  none for an ended message, and `message-ended` is an admission reason, not an
-  outcome. Open decision: an attempt outcome for an ended message, or a
-  `message-ended` diagnostic at the guard.
+  maintainer. [run: D687]
+- A send that the `ended` guard completes leaves no diagnostic and no settlement
+  (`al-outbound-message-effects.ts`), so the six red runs of D688 (their loss is repaired, #847) showed only a
+  completed count, and the attempt the lane stated `attempt-started` for keeps no outcome on its handle. Its
+  neighbours settle theirs `superseded` or `cancelled`, values of the attempt outcome, which has none for an
+  ended message, and `message-ended` is an admission reason, not an outcome. Open decision: an attempt outcome
+  for an ended message, or a `message-ended` diagnostic at the guard. [run: D688]
 - A held send's lapsed row is stated `expired` by the lane that released it held
   or for a retry, from memory, in a browser, once per message, apart from a copy
   the lane never held that is released after the statement (#1057, D693).
@@ -1185,10 +1010,10 @@ and it has no status list.
   about 30 s, which disposes its lanes; or its lane never claimed the row), a
   hold past the lane's bound of 1,024 work rows, and any row of the WS server's
   lane. For these, and for a sent message that is never answered, a handle reads
-  `expired` only when it is read.
+  `expired` only when it is read. [read in code, not run]
 - A complete receipt row is called a final snapshot, but a leased `ack-timeout`
   that runs after the ACK re-arms on it and `commitClearPendingAck` then
-  deletes it. It predates the slice. No step ruled; for the maintainer.
+  deletes it. It predates the slice. No step ruled; for the maintainer. [read in code, not run]
 - The IndexedDB `creation`-order claim (a claim of NEW rows without RETRY)
   reads the first sixteen rows of each type and status by key and only then
   asks which are due, so sixteen rows due later hide a due one, as the `due`
@@ -1196,7 +1021,7 @@ and it has no status list.
   Recorded and left by ruling (2026-11-18, D672);
   `packages/tests/shared/queuebox/indexeddb-queuebox-indexed-reads.test.ts`
   ("a NEW-only claim reads its first sixteen rows by key") pins today's
-  behaviour.
+  behaviour. [run: D672]
 - The state-write cost of `resource_inbox_due_ix` (D674) is not measured
   under load: every write to the queue table maintains one more index, and
   both claim statements were slower with it in every paired run (2–23 %,
@@ -1204,7 +1029,7 @@ and it has no status list.
   (2026-11-19) and left this comparison here. `perf:api-v1:state-write` must
   run by its protocol, on the pinned perf-bench container
   (`docker-compose.perf-bench.yml`, port 5433), with this branch against its
-  base.
+  base. [run: D674, #846]
 - The work-presence read's true generic plan takes about 22 ms against about
   0.3 ms for its custom plan on a 200 k-row table, with or without
   `resource_inbox_due_ix` (D674). Whether the server ever settles on that
@@ -1212,14 +1037,14 @@ and it has no status list.
   which driver settings) before anything is changed. The api-v1 adapter
   forces a custom plan only for a statement marked `toPlannedPerExecution()`
   (`postgres-sql-adapter.ts`, `p-sql-fragment.ts`); neither the presence read
-  nor the `due` page is marked.
+  nor the `due` page is marked. [run: D674, #846]
 - A claim reads past rows whose attempts are spent with no bound on how
   many, on every store (D671), and every claim walks them again; a `due` page
   returns them. No writer leaves a pending row spent, so the bound on expired
   rows (256 of a type and status in memory and IndexedDB) does not count
   them. A cost, not a correctness gap. PostgreSQL keeps no such bound on expired rows:
   its statements leave them out and the eviction deletes them every 15 s; what
-  its claim read costs behind many of them is not measured.
+  its claim read costs behind many of them is not measured. [read in code, not run]
 - `okRallarValidation` (`packages/shared/api/rallar-validation.ts`) is still
   exported, and re-exported by `packages/shared/mod.ts`, but nothing outside
   its file calls it since item 26 deleted its one outside caller,
@@ -1234,13 +1059,13 @@ and it has no status list.
   first needs such a track. Reading the replaced message at the recipient's
   recorded sequence, the fix named here before, does not work: by then the unsent
   copy is stored as completed, like one that was sent. D1179 holds the trial fix
-  that removes part of it, and what it leaves.
+  that removes part of it, and what it leaves. [run: D1179]
 - A server-originated send whose latest-wins comes only from server QoS provider
   defaults is not stamped into its `qos` (#868, D712: explicit plans never
   stamp), so a fresh WS client of such a track can ask for a sequence superseded
   before it was sent and wait for the bounded hold. A member already holding a
   position does not stall: the server records positions at dequeue (item 29's
-  run (b), a pin in `ws-queue-box-server-ordered-repair.test.ts`).
+  run (b), a pin in `ws-queue-box-server-ordered-repair.test.ts`). [read in code, not run]
 - The receipt row's republication delivers one receipt more than once under
   one control id until its origin acknowledges it: in one of three runs of
   `api-v1-cluster-publisher-instance-loss` a survivor delivered the crashed
@@ -1249,13 +1074,11 @@ and it has no status list.
   instance that answered it, so the repetition can still occur for such an
   `admitted`, for one that expects nobody, and for every terminal receipt. The
   publisher admits an identical repeat without a write; no recipe asserts the
-  count.
-- A session whose server crashed stays in the room's presence until a
-  survivor's close of it runs (D669, R3): a broadcast sent before then still
-  expects it and ends `timed-out` (`api-v1-cluster-subscriber-instance-loss`).
-  Within 90 s of the loss a survivor has found the lost server and enqueued
-  its sessions' closes (`api-v1-cluster-lost-server-presence-bound`); the
-  bound covers detection and enqueue only.
+  count. [run: D700, #853]
+- A session whose server crashed stays in the room's presence until a survivor's close of it runs (D669, R3): a
+  broadcast sent before then still expects it and ends `timed-out` (`api-v1-cluster-subscriber-instance-loss`).
+  Within 126 s of the loss (90 s before #1201) a survivor has found the lost server and enqueued its sessions'
+  closes (`api-v1-cluster-lost-server-presence-bound`); the bound covers detection and enqueue only. [run: D669]
 - The WS server's receipts were measured at five publishers and +5 ms per
   round trip, locally; still not run: the hosted statement latency itself,
   latencies above +5 ms, more than five publishers (so the rate at which the
@@ -1267,7 +1090,7 @@ and it has no status list.
   commits and a repair hint's follow-up (stated as a limit, D1145; #1200 took
   the fence off the not-yet-in-sync retry schedule). A server publication's own
   receipt windows so keep competing for the server's version row. The lever:
-  the same read-derived rule for those commits.
+  the same read-derived rule for those commits. [read in code, not run]
 - Three levers for the receipts' delivery measured or weighed and set aside:
   delivering receipts from the receipt record's own work rows, which needs a
   cluster notice and an at-least-once rule of its own for the ended work row;
@@ -1275,13 +1098,14 @@ and it has no status list.
   on the server's version row into conflicts on it (126 of 200); and every
   receipt written live when the origin's socket is local (200 of 200 in the
   prototype), which leaves a lost live terminal receipt redelivered by
-  nothing, since the client resends no message it holds `admitted` for.
+  nothing, since the client resends no message it holds `admitted` for. (The 126 of 200 is not recorded.)
 - Two cheap economies of the receipt record, not taken: the runtime refusal
   hook lists a head's confirmations it does not use (a head-only read would
   make a client's ACK 7 round trips instead of 8), and a completed receipt's
   deadline row stays until its deadline, when the worker claims it for one
   `end` that answers `conflict` (expiring the deadline slot in `end`'s commit
   would save that claim, at the cost of a work-slot read in every `end`).
+  [run: `ws-receipt-record-cluster.test.ts`]
 - A stall longer than half an ACK window on a server publication's receipt
   (D778): when the receipt record's end and its ended work together take
   longer (a stalled instance; a survivor that learns of the row only at its
@@ -1291,7 +1115,7 @@ and it has no status list.
   stall. Two levers, both in `alm/outbound`: state the record's settlement
   when the row refuses the terminal receipt, which duplicates the runtime's
   settlement stamping, or a pending row that says its receipt is counted
-  elsewhere.
+  elsewhere. [read in code, not run]
 - A survivor taking over a receipt record work row whose lease a killed process
   held is not shown: the PostgreSQL cluster cases lose an instance by disposing
   it, and only the black-box cluster recipe kills a process.
@@ -1302,79 +1126,64 @@ and it has no status list.
   recipient's ACK of the second broadcast, so the listener is re-established.
   Which path carried that broadcast stays unread: the cut process records no
   `cluster-receive` and no outbox send for it before the ACK.
-- A black-box recipe has no cleanup phase: `cleanupSteps` is in the recipe
-  schema and nothing executes it. The runner restores faulted servers itself
-  (D666); any other leftover of a failed recipe stays.
+- A plain black-box recipe has no cleanup phase: only a soak and a traffic plan run their `cleanupSteps`. The
+  runner restores faulted servers itself (D666); any other leftover of a failed recipe stays.
+  [read in code, not run]
 - A fault's `acted` counts (D668) live with the page's connection: a reload
   starts them again, so a cell that reloads between arming and release reads
-  only the frames since.
+  only the frames since. [read in code, not run]
 - A seeded loss over `rtc` is a drop the channel reports to its sender, not a
   silent wire loss, and the channel applies no delay (D667). A silent RTC loss
-  and an RTC delay need the data channel to honour both decisions.
+  and an RTC delay need the data channel to honour both decisions. [read in code, not run]
 - A relay partition, one RTC edge cut while the others stay, has no fault
   step: `TransportFaultPort.decideSend` sees a carrier and a message, not an
   edge. It needs per-edge control in the transport fault port.
-- The distributed-recipe and headless workflows run their workers on the
-  single `HETZNER_HOST`, the api role's host
-  (`plans/active/deno-to-bun-validation.md`), so a hosted measurement shares
-  the API's machine with its load generator. A campaign needs the workers off
-  it.
-- At 50 agents the RTC delivery fails after the connect. With #813 merged,
-  manifests 07 and 09 connect every agent and then fail on delivery: manifest
-  07 (run 43382453664) ends with 8 of 49 receivers under the 95 % threshold
-  (the failing step named 2), and manifest 09 (run 43383760956) has 9 agents at
-  0.89 to 0.94 send success against 0.95, with 2 to 3 s bursts of
-  `RALLAR_BB_RTC_SEND_FAILED`. An analysis of the runs' recorded events found
-  the mechanism: a new tree layout was published in or just before the stream,
-  and each browser routed only over its edges before they were open, so for 0.7
-  to 2.4 s senders and relays dropped their sends (`planner-drop`), receivers
-  refused frames from the old parent (`unauthorized`) and a switched relay
-  stopped forwarding. It is not a 50-agent limit: the RTT re-plan minimum layout
-  age defaults to 15 s, so a re-plan can land inside any longer stream. Make-before-break
-  routing in the browser (D645) is built for it; no hosted run has read it yet. The delivery loss caps
-  both campaign rungs until a hosted run reads the build (D643).
-  Reproduced in unit tests of the routing code; the `unauthorized` refusal is
-  confirmed from the code (`resolveRtcRoomEdgeDenial` in
-  `packages/shared/multicast/room-authority/resolve-rtc-room-edge-denial.ts`). Open: which
-  server path produced the re-plans (neither run records the server's planning
-  decision; a tree's leader-rooting or update-failure rebuild and the
-  unconditional mesh rebuild both skip #810's gate), run 09's full coverage (22
-  agents recorded) and a browser-level reproduction, which needs a new spec.
-- The byte sizes the game fixtures send (the AR Eye and position frames) are
-  stated nowhere. Measure them in one small task; the first campaign rung sends
-  those sizes (D643).
+- The distributed-recipe and headless workflows run their workers on the single `HETZNER_HOST`, the api role's
+  host (`plans/active/deno-to-bun-validation.md`), so a hosted measurement shares the API's machine with its
+  load generator. The first campaign rung avoids it: its browsers run on GitHub-hosted runners.
+  [read in code, not run]
+- At 50 agents the RTC delivery fails after the connect. With #813 merged, manifests 07 and 09 connect every
+  agent and then fail on delivery: manifest 07 (run 43382453664) ends with 8 of 49 receivers under the 95 %
+  threshold (the failing step named 2), and manifest 09 (run 43383760956) has 9 agents at 0.89 to 0.94 send
+  success against 0.95, with 2 to 3 s bursts of `RALLAR_BB_RTC_SEND_FAILED`. An analysis of the runs' recorded
+  events found the mechanism: a new tree layout was published in or just before the stream, and each browser
+  routed only over its edges before they were open, so for 0.7 to 2.4 s senders and relays dropped their sends
+  (`planner-drop`), receivers refused frames from the old parent (`unauthorized`) and a switched relay stopped
+  forwarding. It is not a 50-agent limit: the RTT re-plan minimum layout age defaults to 15 s, so a re-plan can
+  land inside any longer stream. Make-before-break routing in the browser (D645, #823) is built for it; no
+  hosted run has read it yet. The delivery loss caps both campaign rungs until a hosted run reads the build
+  (D643). Reproduced in unit tests of the routing code; the `unauthorized` refusal is confirmed from the code
+  (`resolveRtcRoomEdgeDenial` in `packages/shared/multicast/room-authority/resolve-rtc-room-edge-denial.ts`).
+  Open: which server path produced the re-plans (neither run records the server's planning decision; a tree's
+  leader-rooting or update-failure rebuild and the unconditional mesh rebuild both skip #810's gate), run 09's
+  full coverage (22 agents recorded) and a browser-level reproduction, which needs a new spec.
+  [run: 43382453664 and 43383760956]
 - The changed-range style check (`scripts/check-changed-repo-style.mjs`) scans
   the whole base and the whole head for its per-file rules. A range that
   touches a navigation product source also builds the type-checked program at
   both (`navigationProductChanged` in `computeChangedFindings`). Ruled by the
   maintainer (2026-11-13): scan the changed files only, then scan base and head
-  in parallel.
-- A queue retry's due time (`next_ts`) is written from the application clock
-  (`PSqlQueueBox.releaseEntries`, `Temporal.Now.instant`) and compared with the
-  database's `now()` by the claim predicate (`toEligibleRowPredicate`). Two
-  clocks that disagree delay or advance a retry by their difference; the retry
-  still runs, so it is latency, not correctness. It matters when the API and its
-  database run on hosts whose clocks drift by more than the retry backoff, and
-  not before.
+  in parallel. [read in code, not run]
 - Layout-stamped hops: a frame carries the layout it was planned on, so a receiver can tell a replaced
   layout's frame from an unauthorized one without a time window. Later.
 - The two server re-plan paths without the tree-keeping gate, leader rooting after a failed update and the mesh
   rebuild: the reshape gate of the group dynamics damping plan (pull request #844) holds the optional leader
   re-root (`leader-rooting`) and a mesh's too-large delta in time. A rebuild after a failed update or a broken
   invariant is not held. The quality bound for these paths, the tree-keeping gate of #810 that they skip, is still
-  open.
-- Reshape gate leftovers (pull request #844):
+  open. [read in code, not run]
+- Reshape gate leftovers (pull request #844): [read in code, not run]
   - The plan record's `changeGated` input is overloaded for a `reshape-due` row, so a wake-up's plan has empty
     `causes`; naming a cause for it would change the plan record contract.
   - The work codec does not tie a `reshape-due` row's resource id to its payload.
-  - The OpenAPI schema has no `uniqueItems` or `maxItems` on `wantedReasons` and `heldReshapeReasons`.
+  - The OpenAPI schema has `uniqueItems` and `minItems` on `HeldTopologyReshape`'s `wantedReasons` only, not on
+    the gate's `wantedReasons` or on `heldReshapeReasons`.
   - Bounds raised after a period's wake-up has run leave a later hold of that period without a row until the next
     work.
   - A room that empties while its gate is closed keeps its empty layout's kind until the gate opens, and that hold
     counts as any other. Whether a layout of no or one member should pass the gate is not decided.
   - `packages/shared/encoding` imports `packages/shared/api/exact-object-decoding.ts` at runtime (the GroupRef
-    and back-off gate decoders), while `api` imports `encoding`. Moving `exact-object-decoding.ts` into `encoding`
-    ends the cycle; it has about 140 importers.
+    and back-off gate decoders), while `api` imports `encoding`. Moving `exact-object-decoding.ts` into
+    `encoding` ends the cycle; it has about 205 importers.
   - `toCoalescedGroupRevisionEntry` builds a topology work entry by hand beside `toRtcTopologyWorkEntry`.
   - `BackoffGateState` says "never passed" two ways: a null state, and a state whose `lastPassAtEpochMs` is null.
   - A `reshape-due` row carries `ordering: { epoch: 0, seq: 0 }` on the room's ordering key; what that value means
@@ -1400,44 +1209,47 @@ and it has no status list.
   assumes one. Still open: RTT refinements are provoked only with made-up values (the reshape measurement,
   `npm run perf:api-v1:topology-reshapes`); real RTT needs browsers.
 - Restoring k after a leave: nothing in shared-graph restores a mesh member's k links; the churn report counts the
-  members under k; if meshes thin under churn it is its own slice, taken to the maintainer (D657).
+  members under k; if meshes thin under churn it is its own slice, taken to the maintainer (D657). [run: D657]
 - The departed peer as a time-limited forwarder: a leaver that stays online could forward for the room for a bounded
   time; the Steiner-keeping removes exist for that setting, and the server has no signal for "left the room but
   still online".
 - The four `REMOVE_TRY_REPLACE_PRUNE_*` removes throw when the leaver is absent from the global graph
   (`Graph.edge: could not find the … target node`, from `kCenterNodes`), which was the planner's input for every
-  leave until its in-place graph kept the plan's leavers (D662); they were not run against that graph.
+  leave until its in-place graph kept the plan's leavers (D662), and does not occur since #837; they were not
+  run against that graph. [read in code, not run]
 - The minimum-diameter removes exceed the degree limit (degree 6 at a limit of 5 in 4 of 30 tree leaves and in 4 to
   8 mesh leaves) through the reconnect step's `degInc` relaxation.
+  [read in code, not run; its counts are not recorded]
 - The capacity rule and `getAvailableOutDegree` exist in three files of `packages/shared-graph/remove/`
   (`remove-dynamics-mc.ts`, `remove-dynamics-md.ts`, `tree-dynamics-connect.ts`).
 - `packages/shared-graph/architecture.md` still names files that do not exist: `GroupGraphService.ts`,
-  `GroupGraphReadService.ts`, `graph-vivaldi-service.ts`, `crdt-graph.ts`.
+  `GroupGraphReadService.ts`, `graph-vivaldi-service.ts`, `crdt-graph.ts`. [read in code, not run]
 - A leave in a led room is not covered by the planner sweep (its fixture rooms have no director): in a led tree of
   8 a reviewer measured 2 of 7 non-leader leaves followed by a `leader-rooting` rebuild at the next quiet plan,
-  none in led trees of 12 and 30; the leader's own leave is unmeasured.
+  none in led trees of 12 and 30; the leader's own leave is unmeasured. [run: D657]
 - The planner's `createNextHopMap` ignores the `.success` of `createGroupMesh` and `createGroupTree` and turns a
   failed build into empty next hops. No failing path is known after D659 and D660, but the masking remains.
+  [read in code, not run]
 - A mesh membership-delta fallback builds the complete room graph twice, once for the evolution and once for the
-  rebuild.
+  rebuild. [read in code, not run]
 - The hang guard in the planner's tests (a single leave from a measured room) cannot fail by name: a synchronous
   loop ignores Vitest's timeout and stalls the run. `packages/tests/hetzner/owned-test-process.ts` could run it in
-  a killable child.
+  a killable child. [read in code, not run]
 - Relay forward observability gaps (the event is D646): a first forward dropped on the inbound side (`planForwarding`
   returns undefined) is not reported; a retried forward with no forwarding plan is reported only as `unroutable` /
   `no-route`; and a pending forward whose deadline passes is swept by the work queue before any replay, so its end is
-  not reported.
+  not reported. [read in code, not run]
 - `random-k` rank order: `stableRank` (`packages/shared/al-contracts/al-policy.ts`) keeps one order for two
   peer ids of equal length that differ only in late characters, for almost every message id; ids that differ early
-  flip. Pre-existing.
+  flip. Pre-existing. [read in code, not run]
 - Session volatile admission budget against a room stream: with `AL_VOLATILE_SESSION_MAX_ADMISSIONS` (1 000),
   `AL_VOLATILE_SESSION_INBOUND_COUNTED_LIFETIME_MS` (30 000 ms) and `AL_VOLATILE_SESSION_OWN_SHARE` (0.5), a session
   refuses an own send once the total would pass 1 000 admissions and its own count would pass 500. Own sends count
   until their deadline. At a 30 s send lifetime, three members of one room cannot each sustain more than about
   16.7 volatile messages a second; the browser spec of the overlap sends 10 a second. A workload figure for the
-  publication work, not a defect of the overlap.
+  publication work, not a defect of the overlap. [read in code, not run]
 - Peer cap and the early dial (D646): what a full cap does to the overlap is stated in D646; admission still lists a
-  replaced layout's neighbours for their window whether or not their edges are open.
+  replaced layout's neighbours for their window whether or not their edges are open. [read in code, not run]
 - The browser spec of the overlap shows the hand-over, not the rule (D648). A case in which a promotion re-parents a
   browser onto an edge that is not open is not built. It needs a formation driver for more than three browsers (today's
   forms the room with `{mesh, degreeLimit 2}`, which leaves a fourth session without an edge), the shape read from
@@ -1451,6 +1263,7 @@ and it has no status list.
   It is not added because it is a 65 s live-RTC stream with timing assertions, not measured on hosted runners.
 - Admission work per prepared copy: each prepared copy runs one or two admissions at every authority read, and each
   admission, a denial included, builds the authorized list and runs the rule. Measure it before changing it.
+  [read in code, not run]
 - The formation read's `pending` costs one more query per read while the
   coalesced head row is not pending: `readPendingByTopicAndContextId`
   (`packages/shared-server/queuebox/postgres/p-sql-resource-inbox-entry-reader.ts`)
@@ -1460,41 +1273,40 @@ and it has no status list.
   at 10 000 retained rows: about 1 to 2 ms; no index was added. Its cost grows
   with the room's unexpired inbox rows of every topic, since only
   `fk_ext_bank_id` is indexed (`resource_inbox_unique_k`); it waits on a
-  measurement at fleet scale before an index.
-- `server-ordered-entry`'s last-write wait names the write by `contains` of its
-  request id's sender part (`toLastWriteArrivalWait`,
-  `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/server-ordered-entry.ts`),
-  since the writer page's runtime identity is unknowable to the other pages. A
-  suffix-anchored text operator for waits would make that match exact again.
+  measurement at fleet scale before an index. [read in code, not run; the query plan is not recorded]
+- `server-ordered-entry`'s last-write wait names the write by `contains` of its request id's sender part
+  (`toWriteArrivalWait`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/server-ordered-entry.ts`), since the writer
+  page's runtime identity is unknowable to the other pages. A suffix-anchored text operator for waits would make
+  that match exact again.
 - `RecipeRun.startedRoots`
   (`tests/playwright/rallar-black-box/full-stack-helpers.ts`) is a mutable
   array on a readonly contract, filled by `startRecipeRoot` as a side effect
   and shared by spread copies. An explicit owner of a run's started roots,
   constructed with the run and passed where roots start and where they are
   awaited, would make that visible.
-- `packages/shared-test/rallar-bb-test/conformance/alm` holds 20 direct
-  production files, the layout rule's limit
-  (`directTypeScriptFileCount` in `scripts/repo-style-check/layout-rules.mjs`):
-  the next file needs a sub-folder decision first.
+- `packages/shared-test/rallar-bb-test/conformance/alm` holds 23 direct production files, the raised limit it
+  was given in #868 (`scripts/repo-style-check/reviewed-dispositions.mjs`): the next file needs a sub-folder
+  decision first.
 - A settled cell writes its start-state grants once each
   (`toTopicGrantOnceCommand` in `granted-topic/to-topic-grant-command.ts`,
   chosen by `granted-topic/to-alm-cell-start-state.ts`), so a
   transient failure of one write, a 5xx or a 5 s timeout, fails the cell. The
   poll it replaced repeated every 250 ms for up to 90 s
   (`SUBSCRIPTION_PHASE_MS`). Waits on evidence that a start write is ever
-  refused transiently; a retry would then need its own ruling.
+  refused transiently; a retry would then need its own ruling. [read in code, not run]
 - A reshaped cell's settle waits half the overlap the server states in
   `/api/config` (D-5), because no page states when a sender stops forwarding
   over the layout a promotion replaced; a page fact for the end of that
   forwarding window would replace the wait. The wait covers the promotion of
   the layout the page accepted when its `reshape-in-force` poll passed; a later
   promotion during the wait or the body opens a window of its own that nothing
-  waits out.
+  waits out. [read in code, not run]
 - `granted-rtc-relay-only` and `granted-rtc-ordered-relay` exercise their relay
   half only when the reshaped tree puts recipient-b in the middle, which the
   session ids and RTT decide (5 of 11 sampled runs); they stay shape-agnostic
   (D-6). Declaring the shape needs a director, with its re-plans and leader
-  semantics, or a preferred source in the topology config.
+  semantics, or a preferred source in the topology config. [run: #822]
 - The settle (D647) does not close these windows: an older presence-summary row
   expanding after the barrier (the formation read states it as
   `pendingPresenceSummaryWorkCount`, which the settle does not wait on), an `rtt-refresh`
@@ -1522,7 +1334,7 @@ and it has no status list.
   that page, a settle that passed on a page holding nothing, seen as that
   cell's failure. The late event shows as a wait that passes on an
   earlier cell's event: a wait's history opens at its cell's first event, and
-  every event after it is a candidate, tagged or not.
+  every event after it is a candidate, tagged or not. [read in code, not run]
 - Topology replay discovery (`discoverPublishers` and `initializeConsumer` in
   `p-sql-rtc-topology-replay-repository.ts`) creates a cursor on every lapsed,
   empty stream, and the next maintenance run on any server releases it
@@ -1532,7 +1344,7 @@ and it has no status list.
   writes; what would justify it is a measured cost of that cursor churn. It
   would not remove the need for the capture's `released` answer, since a
   publisher can still lapse, be released or be retired between a discovery and
-  its capture.
+  its capture. [read in code, not run]
 - A logout does not end a session connected over HTTP (D1193, #1224). It stays
   active, in its rooms too, until it expires, 24 h by default; it keeps no
   access. The fix is one for all three forms of the HTTP connect. Logout knows
@@ -1541,13 +1353,13 @@ and it has no status list.
   exist. It then needs one disconnect for each row found, inside AppInbox, that
   names the stored generation, and room presence has to follow. An HTTP connect
   in flight during the logout needs its own test. The three "active" rows of
-  D1193's table are the red tests. Size not measured.
+  D1193's table are the red tests. Size not measured. [run: D1193]
 - A test wait bounded by a number of polls, not by time. `waitForPGliteQueueRow`
   in `apps/api-v1/test/db/pglite-app-inbox-test-runtime.ts` gives up after 100
   polls. In `pglite-auth-failure-atomicity.test.ts` the row waits for a password
   hash, which takes 44 to 51 of them on an idle machine (6 runs, 2026-12-23), so
   a slower hash fails it: seen on `main` and on #1224 in one container. The fix:
-  bound the wait by time.
+  bound the wait by time. [run: #1224]
 - A room that lapses from the browser's cache is never reported. `rooms.state()`
   reads as no room 60 s after the last snapshot (`BROWSER_STATE_CACHE_TTL_MS`),
   and `rooms.onChange` says nothing until another cache change emits: on `main`
@@ -1555,17 +1367,17 @@ and it has no status list.
   72.4 s; after an API restart that ended the page's connection, `onChange` said
   nothing in the 70 s watched (4 runs, 2026-12-23). The browser caches set no
   `deleteExpiredIntervalMs` (`initialise-browser-cache-repositories.ts`); the
-  server's do. D1202's trial tries that setting, game by game.
+  server's do. D1202's trial tries that setting, game by game. [run: D1200, #1331; its seconds are not recorded]
 - AR Eye Hunter holds a guest's shots for some seconds after a reconnect,
   because the director's state still counts as stale
   (`use-arena-combat-actions.ts`, `!director.isFresh`). Two runs with D1200:
   shots at 2.4 and 6.2 to 6.7 s were dropped, the one at 9.9 s was sent; without
   it, 7.0 s dropped and 10.0 s sent (2026-12-23). The test tries a shot about
-  every 3.5 s. The cause was not looked for.
+  every 3.5 s. The cause was not looked for. [run not recorded]
 - Relic Hunters reads its expedition's snapshot before it re-enters the same
   room, and decides nothing from it there (`changeFromCheckedRoom` in
   `change-relic-room.ts`). It is part of the about one second longer that D1200
-  states after a 25 s outage. What leaving it out would save is not measured.
+  states after a 25 s outage. What leaving it out would save is not measured. [run: D1200]
 - A browser cleanup sweep that observes another context's reset of an ALM
   database leaves the next connect's stores reporting `restored`, not
   `storage-reset`. The sweep's open reports the reset under the database name
@@ -1576,7 +1388,7 @@ and it has no status list.
   `storageResets.notify` in `packages/shared/alm/al-runtime-stores.ts` never
   runs. Read from the code, not run; on `main` before the C2-a reclaim, which
   handles only its own `schema-mismatch` reset this way. It needs a red test
-  before any change.
+  before any change. [read in code, not run]
 - AR Eye Hunter: an arena link opened while a leave is in flight joins at once,
   and when the leave lands last the player is left outside with no message.
   Page and server agree, so no wrong state is shown. Five browser runs on the
@@ -1585,10 +1397,11 @@ and it has no status list.
   with nothing held (3 runs) the leave was done before the join and the guest
   was inside. A leave took 1.3 to 1.8 s, which is the window; opening a link
   within it without holding the leave was not tried. Follow-up: the rule Relic
-  Hunters has (D1171), the entry waits for the leave.
-- Relic Hunters: after a short connection loss (2 s measured, 12 of 12 runs, before and after #1265) the page shows
-  "No Expedition" for 0.2 to 0.4 s before the game is back. It should keep showing the last game while it returns.
-  Cause not looked for.
+  Hunters has (D1171), the entry waits for the leave. [run not recorded]
+- Relic Hunters: after a short connection loss (2 s measured, 12 of 12 runs, before and after #1265) the page
+  shows "No Expedition" for 0.2 to 0.4 s before the game is back. It should keep showing the last game while it
+  returns. Cause not looked for. #1255 has probably repaired it, by reading; repeat the run before this entry
+  goes. [run not recorded]
 - The browser's capture fence after missing storage holds on an incidental
   pause, not on anything awaited. In
   `packages/tests/shared-web/connection/browser-rtc-capture-acquisition.test.ts`
@@ -1601,16 +1414,7 @@ and it has no status list.
   a synchronous downgrade fails the four cases, the same plus one
   `await Promise.resolve()` passes all 45. On `main` too. Either the test
   changes authentication at a real await, as its "unavailable" case does, or the
-  downgrade reads the fence after an await on what can change it.
-- The ALM lane's log hides why a cell with a page reload failed: it prints "no
-  message", because a reload pair carries its error in `result.error`, and
-  `toControlErrorSummary` in
-  `tests/playwright/rallar-black-box/full-stack-helpers.ts` is given only the
-  top-level `error`. The failing step is in the lane's `alm-<carrier>-full.json`.
-  It showed so for `edge-order-late-join` over `rtc`, red in 1 of 26 runs on
-  `main` and 3 of 64 on pull requests from 2026-12-20 to 2026-12-23. That cell's
-  own fault is repaired (#1302), from the events of one other red and local
-  runs; that these four stopped at the same step is not shown.
+  downgrade reads the fence after an await on what can change it. [read in code, not run]
 - ALM sending page's main thread, paused with the browser hop-order sender
   work (D1129): on slow hosted runners (38 to 42 ms/op) #1211 measured a
   relayed gap repair leaving 18 to 23 s after the request, with the page's
@@ -1619,14 +1423,14 @@ and it has no status list.
   (commit-phase repair-hint timings, the control-admission phase split) are
   not on `main`: no reader in the repository, +0.7 KiB in each bundle. Their
   code and tests are on #1215 at `df1fa4f2ff` and `ba84154c61`. Reopens with
-  D1129.
+  D1129. [run: #1211]
 - A Grumpy Town test waits at most one second:
   `packages/tests/grumpy-town/open-guest-invitation-activation-failure.test.ts`
   uses `vi.waitFor` with its default limit. It failed once in a whole unit run
   while other suites used the machine, and passed 3 of 3 alone. Give it a limit
-  that a busy runner meets.
+  that a busy runner meets. [run: #1263]
 - Rate limit answers outside room entry, left as they are by #1258. By reading,
-  not measured, except the presence restore.
+  not measured, except the presence restore. [read in code, not run]
   - These 429 answers state the whole window in `Retry-After`, where a bucket
     that refills continuously often frees a place far sooner: the blanket
     `/api/state` limit on client-state writes, parties, friends, tournaments,
@@ -1658,7 +1462,7 @@ and it has no status list.
   text for that reason (`dedup`, `claim`, `ordering`, `delivered`); all are covered
   by the approval of 2026-11-29. Either the check reads inline keys, or those keys
   move to exported builders with an entry each. No unrecorded server write was
-  found when this was looked for on 2026-12-23.
+  found when this was looked for on 2026-12-23. [read in code, not run]
 - A relayed, receipted message with no lifetime can stop the volatile inbound
   sweep. A child's ACK or outside-audience NACK rewrites the pending row to end
   30 minutes after it (`compute-al-inbound-control-admission.ts`,
@@ -1671,28 +1475,25 @@ and it has no status list.
   over RTC, where a room send needs its origin's proof, and a proof without an
   expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
   was not traced. A repair keeps the row's existing end on a rewrite, and starts
-  with a red test.
-- `connect()` and `start()` ignore, without a word, options that differ from
-  those of the connection they join (`session-connection-lifecycle.ts`): custom
-  `dataChannelLanes` are lost when another operation connected first (D1213).
-- Grumpy Town pauses for the players who stayed when an absent one returns.
-  After the old host's outage ended, the other two pages showed "Connection
-  paused" for 6.2 to 7.8 s at the longest (4 of 4 runs on `main` 2eb95672d, 25 s
-  watched from the network's return, three software-rendered pages on one
-  machine, 2026-12-23). With #1263 it was 3.4 to 3.9 s in three runs and 7.4 s
-  in one. In some runs a page that stayed briefly read a roster without one
-  member just before it paused. The cause was not looked for.
-  A new member joining a running match pauses it too: "Connection paused"
-  showed on both existing players' pages in 12 of 12 joins, for 0.55 to 1.7 s on
-  the host's page (three software-rendered pages on one machine, 2026-12-23). By
-  reading, every member must confirm the next state, the newcomer included.
+  with a red test. [run not recorded]
+- `connect()` and `start()` ignore, without a word, options that differ from those of the connection they join
+  (`session-connection-lifecycle.ts`): custom `dataChannelLanes` are lost when another operation connected first
+  (D1213). AR Eye's own case is repaired (#1286). [run: D1213]
+- Grumpy Town pauses for the players who stayed when an absent one returns. After the old host's outage ended,
+  the other two pages showed "Connection paused" for 3.4 to 3.9 s at the longest in three runs and 7.4 s in one;
+  before #1263 for 6.2 to 7.8 s (4 of 4 runs on `main` 2eb95672d, 25 s watched from the network's return, three
+  software-rendered pages on one machine, 2026-12-23). In some runs a page that stayed briefly read a roster
+  without one member just before it paused. The cause was not looked for. A new member joining a running match
+  pauses it too: "Connection paused" showed on both existing players' pages in 12 of 12 joins, for 0.55 to 1.7 s
+  on the host's page (three software-rendered pages on one machine, 2026-12-23). By reading, every member must
+  confirm the next state, the newcomer included. [run: #1263; the 12 joins are not recorded]
 - A realtime send ignores three of the options its type admits.
   `RallarRealtimeSendOptions` takes `expiresAtEpochMs`, `onSettled` and `signal`
   from `RtcDataChannelSendOptions`, but `browser-realtime-send-runtime.ts` passes
   on only `key`, `maxAgeMs` and `now`; `signal` stops only a room send that waits
   for a ready lane. An app that sets the others gets no error. Either they are
   passed on or the type stops offering them. Read in code on 2026-12-23, after
-  #1248's session named it; not run.
+  #1248's session named it; not run. [read in code, not run]
 - The whole list of friends and invitations disappears while one read of it
   fails, and the player sees a technical text, after a timeout "Command timed
   out after 10000 ms", until a later read succeeds. The page retries by itself
@@ -1704,7 +1505,7 @@ and it has no status list.
   serve the player better; `clears private views after a failed read` in
   `packages/tests/shared-web/friends/rallar-friends.test.ts` now expects the
   cleared one. Seen in a failed CI browser run and on purpose by
-  holding one read for over 10 s (`main` a5148bdd, 2026-12-23).
+  holding one read for over 10 s (`main` a5148bdd, 2026-12-23). [run: #1294]
 - `tests/playwright/game-assets/pillar.spec.ts` checks that each model file is
   requested once, which holds only while the test ends early: with a 3 s wait
   added before the check, its corrupt-model case failed 19 of 25 runs, 5
@@ -1712,7 +1513,7 @@ and it has no status list.
   The suite is run by hand only (`tests/manual-suites.json`). Whether the
   second request is an intended retry was not looked for. The case also clicks
   the arena without `clickArenaCanvas`, so it keeps the pointer locked; with
-  that helper alone the check failed 3 of 30 runs, so repair the check first.
+  that helper alone the check failed 3 of 30 runs, so repair the check first. [run: #1287]
 - A receipt count that is lost and not counted as lost, which no path of this
   repository's server was found to reach (D1232). An ACK written ahead by a
   recipient the head names never sent commits after the head opened and after
@@ -1729,21 +1530,21 @@ and it has no status list.
   `conflict` when `isReplacedByConfirmation` holds, with no new write; it still
   needs a test that an ordinary `not-sent` that loses its write stays
   `repeated`. With no head at the re-read the loss cannot be told from a
-  genuine ACK.
+  genuine ACK. [run: #1290]
 - The direct-write register's `basis` lines for the ALM queue writes still say
   "the three stores under review", and so does one message of
   `npm run check:direct-writes` in the singular
   (`scripts/direct-write-check/compute-direct-write-findings.mjs`). The three
   stores are `approved` since D1232 (2026-12-23). Wording only: no write, class
   or count changes. Left alone because a change to the register needs the
-  maintainer's own yes.
+  maintainer's own yes. [read in code, not run]
 - Refuse a message at the call when its signature would take it past the frame
   limit on RTC (D1289). Today it ends `failed`, and 11 in a row stop the page's
   RTC message sends for about 10 s. Only text of about 64.8 KB that is almost
-  wholly quotes or backslashes reaches it. Not designed or sized.
+  wholly quotes or backslashes reaches it. Not designed or sized. [run: D1289]
 - One line in the server's log where the retries of an admitted message end
   without delivery, for every kind of topic. Today a message whose handling
-  fails until its deadline ends with nothing printed (D1292). Not measured.
+  fails until its deadline ends with nothing printed (D1292). Not measured. [run: D1292]
 - AR Eye: a joining player sees an empty arena for about 3.4 s, or about 4 s (up
   to 6.1 s) when the director was appointed 19 to 25 s earlier. Backlog only, no
   build now (the coordinating session under delegation, 2026-12-24); a comfort
@@ -1751,7 +1552,7 @@ and it has no status list.
   joiner's page drops the director's snapshots until it holds the director as
   fresh (10 s from the appointment or last heartbeat; heartbeats come every 5 s).
   A local trial sent the joiner a sign of the director plus the match state over
-  WS. From `joinRoom` until the arena is filled, median and range, 10 joins each:
+  WS. From `joinRoom` until the arena is filled, median and range, 10 joins each: [run not recorded]
 
   | Director appointed | Today                 | Trial                 |
   | ------------------ | --------------------- | --------------------- |
@@ -1771,12 +1572,12 @@ and it has no status list.
   saves the host one frame per checkpoint. Not for 1.0 (the coordinating
   session, 2026-12-23): since #1307 (D1237) the host stays inside the server's
   send rate without it. Needs a decision number, because the checkpoint
-  protocol changes.
+  protocol changes. [read in code, not run]
 - Grumpy Town: on an overloaded machine, one of the two survivors of a silent
   host loss can see "Round interrupted" and then play on in the same round once
   the new host's agreement arrives (2 of 10 runs with 6 busy processes and other
   heavy work beside them, play going on after 16.7 and 17.8 s; none in 10 runs
-  with only the 6 busy processes, 2026-12-24, D1294).
+  with only the 6 busy processes, 2026-12-24, D1294). [run: D1294]
 - Grumpy Town: move its rejoin after a lost connection to the shared rejoin
   part of #1246, in place of its own
   (`apps/grumpy-town/src/online/watch-town-clock-loss.ts` and the rejoin it
@@ -1799,7 +1600,7 @@ and it has no status list.
   server run had no skips and no more storage checks, and the existing tests
   passed. A task that always has work could then keep a pass going, up to 1000
   checks. A failing test is in #1309's text. Take it up if a player or an
-  operator notices such a wait, or readiness checks get slower.
+  operator notices such a wait, or readiness checks get slower. [run not recorded]
 - The black-box page's "Check Direct Rallar" panel keeps saying "Connected true"
   after the connection has ended, because it shows the last check's answer. This
   misled the first hosted rehearsal (2026-12-24). In one small pull request after
@@ -1808,8 +1609,9 @@ and it has no status list.
   back in view with the part AR Eye and Relic use (`startRejoinAfterSuspension`),
   only if the operator had connected before and no recipe uses the connection. Not
   before the hosted rehearsal has passed: a page that had been in the background
-  could then reload too.
-- The black-box page has the fault of D1291: open across a rollout, it goes blank when it loads a later
-  part (3 of 3 runs, 2026-12-23). The controller serves it and answers a missing file with 404. Keep the
-  older builds' files there too, or load the parts with the page. `scripts/keep-older-page-files` reads
-  the older files from a live site and is not tied to Cloudflare.
+  could then reload too. [read in code, not run]
+- The black-box page has the fault of D1291: open across a rollout, it goes blank when it loads a later part (3
+  of 3 runs, 2026-12-23). The controller serves it and, by reading its configuration, answers a missing file
+  with `index.html`. Keep the older builds' files there too, or load the parts with the page.
+  `scripts/keep-older-page-files` reads the older files from a live site and is not tied to Cloudflare.
+  [run not recorded]
