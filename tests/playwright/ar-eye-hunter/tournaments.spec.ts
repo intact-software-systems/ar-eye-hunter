@@ -29,6 +29,7 @@ tournamentBrowserTest(
             'Requires the native game server and built SPA.'
         );
         tournamentBrowserTest.setTimeout(600000);
+        await Promise.all(players.map((player) => player.addInitScript(installAnimationFrameGate)));
         const spectatorConnection = await RoomSocketInterruption.install(players[2]);
         const observers = new Map(players.map((player) => [player, new TournamentFrameObserver(player)]));
         const title = await registerTournament(players, 'arena');

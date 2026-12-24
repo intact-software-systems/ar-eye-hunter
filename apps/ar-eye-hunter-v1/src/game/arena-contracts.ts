@@ -189,7 +189,8 @@ export type ArenaDirectorPoseFrame = Extract<GameRealtimeMessage, Readonly<{ kin
 
 export interface RemotePlayer {
     readonly pose: PlayerPose;
-    readonly lastSeenEpochMs: number;
+    /** On this page's elapsed time, for how long ago it was and to draw the player by. */
+    readonly lastSeenMonotonicMs: number;
 }
 
 export interface RemoteShot {

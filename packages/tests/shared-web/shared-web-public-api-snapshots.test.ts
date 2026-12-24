@@ -841,6 +841,7 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'createRallarGameEnvelope',
                 'createRallarGameLanePresets',
                 'createRallarGameMatch',
+                'createRallarGameMatchClock',
                 'createRallarGameSequenceTracker',
                 'deriveRallarGameDiagnostics',
                 'electRallarGameHost',
@@ -850,6 +851,7 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'scoreRallarGameHostCapability'
             ],
             types: [
+                'CreateRallarGameMatchClockInput',
                 'RallarAuthorityBrowserMatchConfig',
                 'RallarAuthorityBrowserMatchDependencies',
                 'RallarAuthorityBrowserMatchHandle',
@@ -885,6 +887,7 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'RallarGameLaneIds',
                 'RallarGameLanePresetConfig',
                 'RallarGameLaneReadyOptions',
+                'RallarGameMatchClock',
                 'RallarGameMatchConfig',
                 'RallarGameMatchHandle',
                 'RallarGameMatchPhase',
@@ -911,6 +914,7 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 './match.ts',
                 './match/diagnostics.ts',
                 './match/match-support.ts',
+                './match/rallar-game-match-clock.ts',
                 './match/rallar-game-match-contracts.ts',
                 './match/rallar-game-match-egress-contracts.ts',
                 './match/rallar-game-match-status.ts',

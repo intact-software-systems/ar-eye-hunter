@@ -340,8 +340,10 @@ export function resolvePickupIntent(
     return collectArenaPickup({ state, intent, nowEpochMs, pickup, player });
 }
 
+export type PlayerHitRefusalReason = 'player-missing' | 'self-hit' | 'dead-player' | 'stale-hit' | 'missed-player';
+
 export type PlayerHitResolution =
-    | Readonly<{ accepted: false; state: ArenaSimulationState; reason: string; }>
+    | Readonly<{ accepted: false; state: ArenaSimulationState; reason: PlayerHitRefusalReason; }>
     | Readonly<{ accepted: true; state: ArenaSimulationState; acceptedHit: PlayerHitAccepted; }>;
 
 export function resolvePlayerHitIntent(

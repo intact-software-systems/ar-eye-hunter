@@ -921,6 +921,7 @@ describe('arena game realtime acceptance and egress', () => {
         const input: ArenaMatchRuntimeInput = {
             acceptRematchIntent: async () => {},
             nowMs: Date.now,
+            nowMonotonicMs: Date.now,
             ...createSettledArenaOfferState(),
             arenaMatchRef: { current: undefined },
             ...createLiveArenaSnapshotFixture(undefined),
@@ -936,6 +937,8 @@ describe('arena game realtime acceptance and egress', () => {
             acceptMotionMessage: () => {},
             acceptPickup: () => {},
             acceptPlayerHit: () => {},
+            runBestEffortNetworkTask: (task) => void task(),
+            countPlayerHitRefusal: () => {},
             setActiveEvent: () => {},
             setRemoteEvents: () => {}
         };
@@ -992,6 +995,7 @@ describe('arena game realtime acceptance and egress', () => {
         const input: ArenaMatchRuntimeInput = {
             acceptRematchIntent: async () => {},
             nowMs: () => fixture.nowEpochMs,
+            nowMonotonicMs: () => fixture.nowEpochMs,
             ...createArenaOfferState(),
             arenaMatchRef: { current: undefined },
             ...createLiveArenaSnapshotFixture(fixture.snapshot),
@@ -1003,6 +1007,8 @@ describe('arena game realtime acceptance and egress', () => {
             acceptMotionMessage: () => {},
             acceptPickup: () => {},
             acceptPlayerHit: () => {},
+            runBestEffortNetworkTask: (task) => void task(),
+            countPlayerHitRefusal: () => {},
             setActiveEvent: () => {},
             setRemoteEvents: () => {}
         };
@@ -1040,6 +1046,7 @@ describe('arena game realtime acceptance and egress', () => {
         const input: ArenaMatchRuntimeInput = {
             acceptRematchIntent: async () => {},
             nowMs: () => fixture.nowEpochMs,
+            nowMonotonicMs: () => fixture.nowEpochMs,
             ...createArenaOfferState(),
             arenaMatchRef: { current: undefined },
             ...live,
@@ -1051,6 +1058,8 @@ describe('arena game realtime acceptance and egress', () => {
             acceptMotionMessage: () => {},
             acceptPickup: () => {},
             acceptPlayerHit: () => {},
+            runBestEffortNetworkTask: (task) => void task(),
+            countPlayerHitRefusal: () => {},
             setActiveEvent: (update) => pendingActiveEvents.push(update),
             setRemoteEvents: (update) => pendingEvents.push(update)
         };

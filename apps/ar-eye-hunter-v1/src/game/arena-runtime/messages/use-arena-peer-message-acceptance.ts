@@ -34,6 +34,7 @@ export interface ArenaPeerMessageAcceptance {
 
 interface ArenaPeerMessageAcceptanceInput {
     readonly nowMs: () => number;
+    readonly nowMonotonicMs: () => number;
     readonly sessionRef: RefObject<AuthSession | undefined>;
     readonly setRemotePlayers: Dispatch<SetStateAction<ReadonlyMap<string, RemotePlayer>>>;
     readonly setRemoteShots: Dispatch<SetStateAction<readonly RemoteShot[]>>;
@@ -49,7 +50,7 @@ export function useArenaPeerMessageAcceptance(input: ArenaPeerMessageAcceptanceI
     const acceptMotionMessage = useCallback(
         (peerId: string, message: GameRealtimeMessage, isCurrent: () => boolean) =>
             acceptArenaMotion(input, { peerId, message, isCurrent }),
-        [input.nowMs, input.sessionRef, input.setRemotePlayers]
+        [input.nowMonotonicMs, input.sessionRef, input.setRemotePlayers]
     );
     const acceptPeerShot = useCallback((reception: ArenaPeerShotReception) => {
         const { message, roomRef, peerId, isCurrent } = reception;
@@ -76,7 +77,7 @@ function acceptArenaMotion(input: ArenaPeerMessageAcceptanceInput, reception: Ar
         return;
     }
 
-    const nowEpochMs = input.nowMs();
+    const nowMonotonicMs = input.nowMonotonicMs();
     const currentSessionId = input.sessionRef.current?.sessionId;
     if (message.kind === 'player-pose') {
         const pose = toValidatedPlayerPose(message.pose);
@@ -85,7 +86,7 @@ function acceptArenaMotion(input: ArenaPeerMessageAcceptanceInput, reception: Ar
         }
 
         input.setRemotePlayers((previous) =>
-            isCurrent() ? toRemotePlayersWithNewerPoses(previous, [pose], nowEpochMs) : previous
+            isCurrent() ? toRemotePlayersWithNewerPoses(previous, [pose], nowMonotonicMs) : previous
         );
     }
 }
