@@ -12748,9 +12748,12 @@ Card G, a dead tab's message, asked on its own after the six:
   - A guest's commands go over the game's existing REST route. The rule that a guest's socket carries no game command
     stays, for every app.
   - What a guest's socket receives stays unchanged too. The REST answer to a plan is the expedition's snapshot, whose
-    `submittedPlayerIds` already confirms the plan, so the hunter's own feedback messages are not needed.
-  - A guest may read, initialize, join, start, plan, pick up, be Keeper and leave. Being Keeper gives no right over the
-    room.
+    `submittedPlayerIds` already confirms the plan. When a rule refuses a command, the REST answer carries the rule's
+    text. The page shows it as the command error and clears it by the same rules as an account's refusal, so a guest
+    needs none of the hunter's own feedback messages.
+  - A guest may read, initialize, join, start, plan, pick up, end a round whose time is up, join a rematch and leave. A
+    guest can be Keeper, also by taking over from one who is gone, and then continues reviews, sets the round limit and
+    starts the rematch. Being Keeper gives no right over the room.
   - The server refuses a guest's reset (`guest-reset-refused`) and a guest in a tournament room
     (`guest-tournament-refused`).
   - The page offers a guest no planning companion for now, because the page asks for it over the socket.
@@ -12758,8 +12761,12 @@ Card G, a dead tab's message, asked on its own after the six:
   - A guest's seat lasts 4 h from its claim, as in the other games. An expedition does not extend it.
 - One function in shared server code answers "the guest's session, else the account's" for the game and for the two
   places in api-v1 that already did so.
-- Rollout: no message and no stored form changes, so the page and the games server can be updated in either order. Until
-  both are new, a guest cannot play a round, and accounts notice nothing.
+- Rollout: the page first, by the merge, then the games server. No message and no stored form changes.
+  - A new page with an old server: a guest gets 401, as before.
+  - An old page, or a tab opened before the update, with a new server: a guest can join, because Join was REST already,
+    but its start and its plans are dropped. As Keeper it blocks the start while it is present, because nobody can take
+    over (`keeper-present`). As another hunter it makes each round last until its timer ends. The guest can reload the
+    page or leave, and the host can remove it.
 - A reload more than 10 minutes after the start needed no change: the page claims again under the request id it kept,
   and the server answers with the seat the guest has.
 - Code and tests: `packages/shared-server/http/room-guest-request.ts`,
