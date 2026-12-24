@@ -65,6 +65,7 @@ async function startAcceptor(wallClockEpochMs: () => number = Date.now) {
             random: Math.random,
             identity: createReplicaLinkCertificateIdentity(hostTls, wallClockEpochMs),
             verifyPeer: createReplicaLinkPeerVerifier((streamId) => Promise.resolve(streamId === DIALER ? 'wss://127.0.0.1:1' : undefined)),
+            onUnknownPeer: () => {},
             onLinkStateChanged: () => {}
         }
     );

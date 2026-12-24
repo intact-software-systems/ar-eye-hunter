@@ -82,6 +82,11 @@ export namespace ReplicaLinkService {
          * end the names are those of the certificate whose key the peer proved. A rejection counts as a refusal.
          */
         readonly verifyPeer: (claim: ReplicaLinkPeerClaim) => Promise<boolean>;
+        /**
+         * Called with the stream id a refused hello claimed, when this process was not told about it. Whoever
+         * reads the peers can read them again: a process that just started dials before others have read its row.
+         */
+        readonly onUnknownPeer: (streamId: string) => void;
         /** Called once per change of a link's status or of the reason it is down. */
         readonly onLinkStateChanged: (state: ReplicaLinkState) => void;
     }
@@ -287,8 +292,13 @@ export class ReplicaLinkService {
         frame: ReplicaLinkFrame | undefined
     ): void {
         const streamId = this.readDialerStreamId(frame);
-        if (streamId === undefined || !this.links.has(streamId)) {
-            this.refuseUnadmitted(socket, streamId === undefined ? 'hello-refused' : 'unknown-peer');
+        if (streamId === undefined) {
+            this.refuseUnadmitted(socket, 'hello-refused');
+            return;
+        }
+        if (!this.links.has(streamId)) {
+            this.refuseUnadmitted(socket, 'unknown-peer');
+            this.dependencies.onUnknownPeer(streamId);
             return;
         }
         connection.claim = { streamId, nonce: this.dependencies.identity.createNonce() };

@@ -46,6 +46,7 @@ const service = new ReplicaLinkService(
         random: Math.random,
         identity: createReplicaLinkCertificateIdentity(tls, Date.now),
         verifyPeer: (claim) => Promise.resolve(claim.streamId === peerStreamId),
+        onUnknownPeer: () => {},
         onLinkStateChanged: (state) => console.log(JSON.stringify(state))
     }
 );
