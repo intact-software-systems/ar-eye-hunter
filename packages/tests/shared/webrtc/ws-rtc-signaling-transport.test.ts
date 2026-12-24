@@ -11,11 +11,13 @@ import {
 import {
     newALEventRoute,
     newALUnicastMessage,
+    readALTargetGroupRef,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { isPendingALOutboundWork } from '@shared/alm/outbound/al-outbound-work-entry.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import type { WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
 import { createScriptedTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import {
@@ -58,7 +60,10 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
                 ignoredMessages.push(message);
             }
         });
-        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
+        });
         const socket = await openSignalingConnection(transport, observations.callbacks);
         const matching = createEnvelope('rtc', { hello: true });
         const ignored = createEnvelope('other', { ignored: true });
@@ -88,7 +93,10 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
             }
             observations.messages.push(message);
         };
-        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
+        });
         const socket = await openSignalingConnection(transport, observations.callbacks);
         const message = createEnvelope('rtc', { hello: true });
 
@@ -101,8 +109,12 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
     it('sends through an open socket without waking the outbox', async () => {
         const service = createSignalingQueueBox();
         let wakes = 0;
-        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now, () => {
-            wakes += 1;
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' }),
+            wakeOutbox: () => {
+                wakes += 1;
+            }
         });
         const events: RtcSignalingDiagnostics.Event[] = [];
         const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks, {
@@ -153,7 +165,10 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         });
         const faults = createScriptedTransportFaultPort();
         const service = createSignalingQueueBox('session-1', faults);
-        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
+        });
         const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks);
         const payloads = [createCandidateSignal('candidate-1'), createCandidateSignal('candidate-2')];
         const readWritten = () => socket.sent.map((frame) => JSON.parse(decodePersistedALMessage(frame).payload.resource));
@@ -195,7 +210,10 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
             vi.useRealTimers();
         });
         const service = createSignalingQueueBox();
-        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
+        });
         const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks);
         socket.disconnect(1006, 'network-lost');
 
@@ -211,7 +229,10 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
 
     it('preserves the original submission error without exposing it to diagnostics', async () => {
         const service = createSignalingQueueBox();
-        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
+        });
         const events: RtcSignalingDiagnostics.Event[] = [];
         await openSignalingConnection(transport, createSignalingObservations().callbacks, {
             signalingDiagnostics: {
@@ -248,8 +269,13 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
             };
         });
         let wakes = 0;
-        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now, () => {
-            wakes += 1;
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            // The first room that wants the peer can change before the retry.
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: `room-after-${attempts.length}` }),
+            wakeOutbox: () => {
+                wakes += 1;
+            }
         });
 
         await transport.send(createSignalingPayload());
@@ -257,6 +283,7 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         // The retry is the same offer, not a new negotiation: the peer cannot produce another one.
         expect(attempts).toHaveLength(2);
         expect(attempts[1].id.msgId).toBe(attempts[0].id.msgId);
+        expect(attempts.map((message) => readALTargetGroupRef(message)?.groupId)).toEqual(['room-after-0', 'room-after-0']);
         expect(JSON.parse(attempts[1].payload.resource)).toEqual(JSON.parse(attempts[0].payload.resource));
         expect(JSON.parse(attempts[1].payload.resource)).toMatchObject({ signalType: 'Offer', offerId: 'offer-1' });
         expect(wakes).toBe(1);
@@ -292,8 +319,12 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
             };
         });
         let wakes = 0;
-        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now, () => {
-            wakes += 1;
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' }),
+            wakeOutbox: () => {
+                wakes += 1;
+            }
         });
 
         await transport.send(createSignalingPayload());
@@ -317,8 +348,12 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
             };
         });
         let wakes = 0;
-        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now, () => {
-            wakes += 1;
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' }),
+            wakeOutbox: () => {
+                wakes += 1;
+            }
         });
 
         await expect(transport.send(createSignalingPayload())).rejects.toThrow('newer-signal-won');
@@ -327,11 +362,36 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         expect(wakes).toBe(0);
     });
 
+    it.each<{ readonly names: string; readonly room: GroupRef | undefined; }>([
+        { names: 'the room that asks for the connection', room: { applicationId: 'app', workspaceId: 'workspace', groupId: 'shared-room' } },
+        { names: 'no room when none asks for it', room: undefined }
+    ])('sends a signal that names $names', async ({ room }) => {
+        const service = createSignalingQueueBox();
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: (peerId) => peerId === 'peer-2' ? room : undefined
+        });
+        const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks);
+
+        await transport.send(createSignalingPayload());
+
+        await vi.waitFor(() => expect(socket.sent).toHaveLength(1));
+        expect(decodePersistedALMessage(socket.sent[0]!).targets).toEqual({
+            mode: 'unicast',
+            toPeerId: 'peer-2',
+            ...(room === undefined ? {} : { groupRef: room })
+        });
+    });
+
     it('queues signaling while disconnected as volatile work without waking the outbox, and refuses a closed service', async () => {
         const service = createSignalingQueueBox();
         let wakes = 0;
-        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now, () => {
-            wakes += 1;
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' }),
+            wakeOutbox: () => {
+                wakes += 1;
+            }
         });
         const payload = createSignalingPayload();
 
