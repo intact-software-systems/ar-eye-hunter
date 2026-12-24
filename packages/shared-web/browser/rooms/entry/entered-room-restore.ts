@@ -3,9 +3,7 @@ import { Command } from '@shared/cache/Command.ts';
 import { FailureBackoff } from '@shared/resilience/failure-backoff.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { toError } from '@shared/resilience/to-error.ts';
-import {
-    readBrowserServerExpiryEpochMs
-} from '../../connection/server-clock/browser-server-clock-session.ts';
+import { readBrowserServerExpiryEpochMs } from '../../connection/server-clock/browser-server-clock-session.ts';
 import { readGroupPresenceCreationEpochMs } from '../../session/group-presence-policy.ts';
 
 import { isRetryableApiViewFailure } from '../../api/read-api-view.ts';
