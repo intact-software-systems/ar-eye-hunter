@@ -249,10 +249,13 @@ describe('a lane that accepted its channel', () => {
         const halfDead = await receiveChromiumChannel();
         await openChromiumChannel(lane, halfDead);
         halfDead.readyState = 'connecting';
-        const nativeClose = vi.spyOn(halfDead, 'close').mockResolvedValue(undefined);
+        let isCloseAsked = false;
+        vi.spyOn(halfDead, 'close').mockImplementation(async () => {
+            isCloseAsked = true;
+        });
 
         await vi.advanceTimersByTimeAsync(ACCEPTED_CHANNEL_SETTLE_MS);
-        expect(nativeClose).toHaveBeenCalled();
+        expect(isCloseAsked).toBe(true);
         expect(lifecycle).toEqual(['close']);
         expect(lane.isReadyToConnect()).toBe(true);
     });

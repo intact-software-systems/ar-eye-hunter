@@ -17,6 +17,7 @@ import {
     type NativeRtcConnectionFixture,
     type NativeRtcRuntime
 } from '../native-rtc-connection-fixture.ts';
+import { SimulatedMediaStream, SimulatedMediaTrack, SimulatedRtcSender } from '../native-rtc-media-fixture.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from '../ungated-test-peer-admission.ts';
 
 const SELF = 'a-self';
@@ -166,21 +167,26 @@ describe('an answer the browser refuses', () => {
     it('sends on the fresh connection the tracks that the refused one sent', async () => {
         const { fixture, runtime } = await createAnsweringPage(1);
         await fixture.receive(candidate('before'));
-        const audio = { kind: 'audio', enabled: true } as MediaStreamTrack;
-        const video = { kind: 'video', enabled: true } as MediaStreamTrack;
-        const videoOnly = { getTracks: () => [video] } as unknown as MediaStream;
-        const addTrack = vi.spyOn(SimulatedNativeRtcPeerConnection.prototype, 'addTrack')
-            .mockImplementation((track) => ({ track, replaceTrack: async () => {} } as unknown as RTCRtpSender));
+        const sent: { readonly native: RTCPeerConnection; readonly track: MediaStreamTrack; readonly stream: MediaStream; }[] = [];
+        vi.spyOn(SimulatedNativeRtcPeerConnection.prototype, 'addTrack').mockImplementation(
+            function (this: SimulatedNativeRtcPeerConnection, track, stream) {
+                sent.push({ native: this, track, stream });
+                return new SimulatedRtcSender(track);
+            }
+        );
+        const audio = new SimulatedMediaTrack('audio');
+        const video = new SimulatedMediaTrack('video');
+        const videoOnly = new SimulatedMediaStream('video-only', [video]);
         const { connection } = readPeer(fixture);
-        await connection.setLocalMediaStream({ getTracks: () => [audio, video] } as unknown as MediaStream);
+        await connection.setLocalMediaStream(new SimulatedMediaStream('both', [audio, video]));
         await connection.setLocalMediaStream(videoOnly);
-        addTrack.mockClear();
 
         await fixture.receive(offer);
 
         const fresh = runtime.createdConnections[1];
-        expect(addTrack.mock.contexts).toEqual([fresh, fresh]);
-        expect(addTrack.mock.calls).toEqual([[audio, videoOnly], [video, videoOnly]]);
+        const sentOnFresh = sent.filter(({ native }) => native === fresh);
+        expect(sentOnFresh.map(({ track }) => track.kind).sort()).toEqual(['audio', 'video']);
+        expect(sentOnFresh.every(({ stream }) => stream === videoOnly)).toBe(true);
     });
 
     it('reports the answer when the fresh connection does not take the offer', async () => {

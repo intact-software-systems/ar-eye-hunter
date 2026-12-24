@@ -197,7 +197,7 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         const session = this.input.readSession();
         const snapshot = this.findGroupSnapshot(room);
         const roomRef = snapshot?.group ?? this.resolveRoomRef(room);
-        return session !== undefined && roomRef !== undefined &&
+        return session !== undefined &&
             this.absences.isInRoom(snapshot, session, this.entered.find(roomRef));
     }
 
