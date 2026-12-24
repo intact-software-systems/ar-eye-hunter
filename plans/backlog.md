@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-24 the 169 marked points were 79 with a recorded run, 8 with a run not recorded and 82 read only. A point
+behind it. On 2026-12-24 the 168 marked points were 78 with a recorded run, 8 with a run not recorded and 82 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -1435,12 +1435,6 @@ fault that was only read before building its repair.
   runs. Read from the code, not run; on `main` before the C2-a reclaim, which
   handles only its own `schema-mismatch` reset this way. It needs a red test
   before any change. [read in code, not run]
-- AR Eye Hunter: a player who opens an arena link right after pressing Leave is left outside with no message.
-  With nothing held back: outside in 8 of 8 tries at 0.2 s after the press, 7 of 8 at 0.5 s, 0 of 6 at 1 s; the same
-  link opened again later worked each time. In 4 of the 15 failures the join was answered before the leave landed, in
-  9 the page sent no join, in 2 the join came after the leave. Being repaired as D1318: the entry waits for the leave,
-  as in Relic Hunters (D1171).
-  [run: local runs of 2026-12-24 on `main` fb181d562, two Chromium players, in-memory API; the logs are not on GitHub]
 - Relic Hunters: after a short connection loss (2 s measured, 12 of 12 runs, before and after #1265) the page
   shows "No Expedition" for 0.2 to 0.4 s before the game is back. It should keep showing the last game while it
   returns. Cause not looked for. #1255 has probably repaired it, by reading; repeat the run before this entry
