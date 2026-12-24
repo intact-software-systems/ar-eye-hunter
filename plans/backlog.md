@@ -1658,7 +1658,7 @@ fault that was only read before building its repair.
   owner's delete goes through the same retirement. To prove first: rooms with connected players, where topology work
   that finishes late could write a row again after the delete.
   [run: local runs of 2026-12-24, by the session of #1342]
-- Ruled "Merge now, repair next" on 2026-12-24 (D1225), so this one is next and has no pull request yet. A mesh could follow dead-link reports when the room would otherwise fall apart,
+- Ruled "Merge now, repair next" on 2026-12-24 (D1225), so this one is being built, as D1324. A mesh could follow dead-link reports when the room would otherwise fall apart,
   and only then. Today only a tree follows reports, because in browser runs they
   brought a mesh nothing and cost up to seven more layouts. Those runs took away
   at most two neighbours. Calculated, 11 % of the rooms of 16 are cut in parts
