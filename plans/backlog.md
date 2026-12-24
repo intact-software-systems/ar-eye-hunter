@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-24 the 162 marked points were 71 with a recorded run, 8 with a run not recorded and 83 read only. A point
+behind it. On 2026-12-24 the 163 marked points were 72 with a recorded run, 8 with a run not recorded and 83 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -352,7 +352,7 @@ fault that was only read before building its repair.
   - With RTC cut off, the server's send limit refuses about 28% of the director's messages other than its
     snapshots, announced hits among them, once it sends 9 position frames and 25 announcements a second; at 9
     and 16 about 3%, and at 9 and 10, the traffic of the browser runs, none. 25 announcements are about 10
-    hits a second in the room. (Run: limiter alone, not in a browser; D1302.)
+    hits a second in the room. [run: D1302; the limiter alone, not in a browser]
 - The flood of distinct forged statements at a relay (S8-ii, D600, D602): a
   child may send any number of distinct forged statements about a recipient,
   and each is stored, forwarded once and refused at the origin; each retried

@@ -445,19 +445,19 @@ memory levels are set from those runs, with the clock offset between machines me
 document's section 2.4, each recorded with every rung run and none gated until a level is set from two runs of one
 build.
 
-| Figure                                               | Recorder today                                                                              |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Delivered age, median, 95th and 99th; missed windows | The family's figures record, on the API's clock (11.6); no hosted step computes it (11.3)   |
-| Resident memory of each API replica                  | `api-host-figures.json` in the run's artifacts, every 5 s (11.5, item 4)                    |
-| Connect time                                         | None found; #1333 is to add it                                                              |
-| Browser pairs that could not connect directly        | None found; #1333 is to add it                                                              |
-| Regions                                              | A statement only: agents are tagged `github-hosted`                                         |
-| The store's row counts                               | The same file, before and after the run: the six tables a run adds rows to (11.5, item 4)   |
-| Send duration, 95th and 99th                         | The recipes' budgets and the run analysis                                                   |
-| ALM per-session counters every 5 s                   | None found: no workflow sets the sampling interval and the family's manifest has no sampler |
-| The same-build pair's band                           | `to-distributed-run-baseline-figures.ts`, local only                                        |
+| Figure                                               | Recorder today                                                                                            |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Delivered age, median, 95th and 99th; missed windows | The family's figures record, on the API's clock (11.6); no hosted step computes it (11.3)                 |
+| Resident memory of each API replica                  | `api-host-figures.json` in the run's artifacts, every 5 s (11.5, item 4)                                  |
+| Connect time                                         | Built in #1342 (draft, D1307): the judge's record                                                         |
+| Browser pairs that could not connect directly        | Built in #1342 (draft, D1307): direct or relayed per pair; a relayed pair has not been seen in a real run |
+| Regions                                              | A statement only: agents are tagged `github-hosted`                                                       |
+| The store's row counts                               | The same file, before and after the run: the six tables a run adds rows to (11.5, item 4)                 |
+| Send duration, 95th and 99th                         | The recipes' budgets and the run analysis                                                                 |
+| ALM per-session counters every 5 s                   | Built in #1342 (draft, D1307): with the stats event every 5 s                                             |
+| The same-build pair's band                           | `to-distributed-run-baseline-figures.ts`, local only                                                      |
 
-So row 17 is the rung's runs read through recorders that mostly do not exist yet. What "measured capacity" lists
+So row 17 is the rung's runs read through these recorders. Ran for #1342 on manifest 28, 15 Chromium pages on one machine, recorders off and on in turn: all six whole runs observed 8,400 of 8,400 frames, the slowest 250 to 291 ms off and 257 to 330 ms on, and the API used 26 to 29 % of a core off and 23 to 30 % on; so no cost above the spread of the runs. What "measured capacity" lists
 beyond section 2.4 is not defined anywhere; the maintainer names the list or accepts section 2.4 as it. Each
 figure comes from every run of the rung, a level is set from the two runs of one point at one build, and the stretch
 rung's runs report the same figures at 50 agents.
@@ -539,7 +539,8 @@ operator jobs), so dispatching on `main` rolls out `main`'s head. `room_id` defa
    (`update_env_value`). For manifests 07 and 09 the log shows `RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE: 51` and the other
    three empty. So the run sets `MESH_MIN_SIZE=51` and removes `DEGREE_LIMIT`, `TREE_MIN_SIZE` and `MESH_PARAM_K` if a
    previous run left them. The 2026-11-13 replicas started with `RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE` among their
-   applied overrides; today's started with none of the four.
+   applied overrides; today's started with none of the four. On 2026-12-24 the hosted inspect run 51579299615 showed none of the four keys either (the
+   coordinating session's report).
 4. With `server_timing` false it writes the timing keys off.
 
 Nothing else in the API's environment changes: the rollout keeps only an allowlist of keys (`08:141-167`) and the
@@ -587,8 +588,8 @@ Not ready, in the order the chain needs them:
 3. The clock offset (3.2). The local work is done (11.6); the hosted reading is not.
 4. The hosted fault step (4.3). The script is built (11.1). The rest is local work in a pull request of its own, after
    #1289 (11.5, item 3), then a hosted run.
-5. The recorders section 6 still lists as "None found". Those of the API replicas' memory and the store's row counts are
-   built (11.5, item 4); only a hosted run proves them.
+5. The recorders of #1342 (section 6), which is not merged. Those of the API replicas' memory and the store's row counts are
+   built (11.5, item 4) and have run hosted, in manifests 01 to 05a (`alm-first-rung-readiness.md`).
 6. A hosted 15-agent delivery pass: none is on record; the rung's first steady-state run over `rtc` is that pass.
 
 ## 11. Rulings of 2026-12-22 and what has been built since
@@ -684,7 +685,8 @@ the pinned frame table; no `rtcTopologyEnv`; no principals.
   frames lie around the stop. The other three are one frame, 317, at three subscribers, about a minute after the replica
   was back: a relay waited about 0.7 s for a room change that came with a new layout, and the next frame overtook the one
   it held. The maintainer has ruled that such a frame counts as skipped, not lost (D1313, which amends D1181 and comes
-  with the recorders' pull request); judged so, the run has 42 lost and still fails. Its record is in #1333. Not verified: anything hosted.
+  with the recorders in #1342); judged so, the run has 42 lost and still fails. Its record is in
+  [`alm-first-rung-readiness.md`](alm-first-rung-readiness.md). Not verified: anything hosted.
 
 Dispatch inputs a rung run needs (read; nothing dispatched): `manifest_path` the manifest, `target_agent_count` 15,
 `agents_per_job` 3, a `room_id` of its own for every run (the default is the fixed `hetzner-headless-room`, and a
@@ -738,15 +740,15 @@ window.
    `docs/decisions/` until #1289 is on `main`. The hosted parts follow it in a small pull request of their own: a point
    variant whose gates fit the ruling, the hook in `14` timed from the window, the workflow's `always()` restart step, the
    judge's pass, fail or void.
-4. Built, nothing hosted: `19-record-api-host-figures.sh`, which `14` starts beside every run and ends with it. It leaves
+4. Built, and run hosted in manifests 01 to 05a (`alm-first-rung-readiness.md`): `19-record-api-host-figures.sh`, which `14` starts beside every run and ends with it. It leaves
    the memory of each API replica every 5 s and the store's row counts before and after in `api-host-figures.json`, among
    the run's artifacts; no workflow changed. The counts cover the tables a run adds rows to and leaves them in: the
    runtime state, the queue (inbox and outboxes) and its results, client and group events, and the topology delivery log.
    Ran here with real processes and PostgreSQL 16: about 30 ms of CPU a sample, 0.6 % of one core, without systemd's own
    answer time; the count over 2.2 million rows, 3 GB, took 0.13 s after a vacuum, 1.5 s before one, and 3 s from a cold
-   disk. The database server cuts a count off after 2 s of waiting for a lock or 4 s in all (#1333, open, gives the first count 15 s and the last 8 s). With a table locked and
+   disk. The database server cuts a count off after 2 s of waiting for a lock or 4 s in all (since #1333 the first count has 15 s and the last 8 s). With a table locked and
    systemd silent the run waited 2 s for the recorder at its end, where it waited 20 s before (up to 40 s), and no query stayed
-   in the server; 9 s is the worst, with neither answering at all (with #1333 about 13 s, or 17 s for a run that ends during the first count). Only a hosted run shows systemd's answers on the api
+   in the server; 9 s is the worst, with neither answering at all (since #1333 about 13 s, or 17 s for a run that ends during the first count). Only a hosted run shows systemd's answers on the api
    host, the count's time on the real store, and how soon a lost connection is noticed.
 5. Built, nothing hosted: manifest 25's principal step and topic declaration (3.1). What remains is the maintainer's
    approval of an api rollout and of the run.
