@@ -21,6 +21,7 @@ import {
     Seating,
     type EventActions
 } from './seating.tsx';
+import { SendPlace } from './transfer/send-place.tsx';
 import { UnavailableLobby } from './unavailable-lobby.tsx';
 import type { RoundSelection } from './use-round.ts';
 
@@ -124,6 +125,7 @@ export function ActiveLobby({ event, visit, game }: Extract<GameNightEntry, { ki
         return <UnavailableLobby visit={visit} closed={!!view?.closed} />;
     }
     const selection = visibleRound(view, courts.selection);
+    const waitingParty = view.queue?.id ?? (view.offer?.deadline === null ? undefined : view.offer?.partyId);
     return (
         <NightDiagnostics value={courts.night}>
             <h1>Game Night lobby</h1>
@@ -159,6 +161,9 @@ export function ActiveLobby({ event, visit, game }: Extract<GameNightEntry, { ki
                 disabled={actions.disabled}
                 onConsentChange={(action) => courts.begin('alerts', action)}
             />
+            {!view.isOrganizer && waitingParty && (
+                <SendPlace key={waitingParty} lobby={view.lobby} disabled={actions.disabled} />
+            )}
             {error && !failure && <p role="alert">Could not complete the action. Check your connection.</p>}
             {failure && <p role="alert">{failure}</p>}
             {busy && pending && <p role="status">Pending {pending.description}…</p>}

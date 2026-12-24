@@ -173,3 +173,14 @@ can follow a successful return. A device subscription alone cannot confirm conse
 for an evening. A missing observation reads **unknown**. Measurements more than
 30 seconds old are marked **stale**. The panel sends no test messages. An event
 refresh includes server processing time and cannot measure socket latency.
+
+## Move a waiting guest
+
+When waiting or holding an offer, select **Get transfer code**. On the destination
+device open the original invitation and choose **Transfer my place** with the code
+before joining. This works at capacity. An offer keeps its deadline. A host must
+hand over hosting first, and a seated player must finish the round and queue again.
+
+Keep the code private. **Cancel transfer** revokes an unused code. If a reply is
+lost, retry on the same device with the same code. After a successful move the old
+device loses the place. Choose notifications again on the receiving device.

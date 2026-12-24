@@ -1,0 +1,24 @@
+import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
+import { toError } from '@shared/resilience/to-error.ts';
+
+import { accessEnded } from '../game-night-failure.ts';
+import { forgetGameNightVisit } from '../game-night-visits.ts';
+
+export const movedMessage = 'Your place moved to another device.';
+
+export async function movedGuest(lobby: GroupRef, signal: AbortSignal) {
+    try {
+        if (await new GuestEventTransfer(lobby).transferred(signal)) {
+            signal.throwIfAborted();
+            await forgetGameNightVisit(lobby.groupId);
+            return true;
+        }
+    }
+    catch (error) {
+        if (!accessEnded(toError(error))) {
+            throw error;
+        }
+    }
+    return false;
+}

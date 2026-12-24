@@ -524,3 +524,18 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
   alone cannot confirm an offer, delivery or a claim. Missing measurements stay unknown.
 - Code and tests: `apps/rallar-table/src/diagnostics/`, `apps/rallar-table/browser/diagnostics/`
 - Source: [Connected Game Night, diagnostics](https://github.com/intact-software-systems/ar-eye-hunter/blob/9eec9904af514dc9152c8954443a1b210aa2f397/plans/active/rallar-table-connected-game-night.md#rallar-diagnostics-panel)
+
+### RT32
+
+- Date: 2026-12-24
+- Status: In force
+- Question: How can a guest move from the browser into a separate installation at capacity?
+- Options: Join a second time or redeem a guest transfer on the original event.
+- Decision: Issue or cancel through GuestEventTransfer. Offer redemption before joining
+  even when full. Reuse the SDK grant, replay protection and transfer status. Preserve
+  the offer deadline and require fresh consent on the new device.
+- Reason: Only the event can move a place without creating a second player. A revoked
+  connection alone cannot distinguish transfer from removal or network loss.
+- Code and tests: `apps/rallar-table/src/game-night/transfer/`,
+  `apps/rallar-table/browser/game-night/transfer.spec.ts`
+- Source: [Connected Game Night, guest transfer](https://github.com/intact-software-systems/ar-eye-hunter/blob/9eec9904af514dc9152c8954443a1b210aa2f397/plans/active/rallar-table-connected-game-night.md#remaining-phase-6-outcomes)

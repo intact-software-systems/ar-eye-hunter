@@ -1,0 +1,88 @@
+import { useState, type SubmitEvent } from 'react';
+
+import { isDefinitiveApiMutationFailure } from '@shared-web/browser/api/is-definitive-api-mutation-failure.ts';
+import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
+import { isGuestTransferCode } from '@shared/api/room-guests/guest-transfer-code.ts';
+import { toError } from '@shared/resilience/to-error.ts';
+
+import type { GameNightInvitation } from '../../read-invitation.ts';
+import { connectGameNight } from '../event.ts';
+import { saveAdmission } from '../game-night-admission.ts';
+import { gameNightFailure } from '../game-night-failure.ts';
+import type { WelcomeProps } from '../lobby.tsx';
+
+interface ReceiveTransferProps extends WelcomeProps<'join'> {
+    readonly busy: boolean;
+    setBusy(value: boolean): void;
+}
+
+function useReceiveTransfer({ entry, signal, entered, busy, setBusy }: ReceiveTransferProps) {
+    const [error, setError] = useState('');
+    async function submit(event: SubmitEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (busy) {
+            return;
+        }
+        const code = String(new FormData(event.currentTarget).get('transfer')).trim().toUpperCase();
+        if (!isGuestTransferCode(code)) {
+            setError('Enter the 12-character transfer code from your other device.');
+            return;
+        }
+        setBusy(true);
+        setError('');
+        try {
+            const next = await redeemPlace(entry.invitation, code, signal);
+            if (!signal.aborted) {
+                entered(next);
+            }
+        }
+        catch (failure) {
+            if (!signal.aborted) {
+                setError(
+                    isDefinitiveApiMutationFailure(toError(failure))
+                        ? 'Transfer unavailable. Check your code or request a new one on the other device.'
+                        : 'Could not confirm the transfer. Try again with the same code on this device.'
+                );
+            }
+        }
+        finally {
+            if (!signal.aborted) {
+                setBusy(false);
+            }
+        }
+    }
+    return { error, submit };
+}
+
+async function redeemPlace(invitation: GameNightInvitation, code: string, signal: AbortSignal) {
+    const transfer = new GuestEventTransfer(invitation.lobby);
+    await transfer.redeem(code, signal);
+    // The SDK saves the grant. Lobby membership supplies the original name after connection.
+    const admission = { visit: { ...invitation, displayName: 'Guest' } };
+    await saveAdmission(admission, signal);
+    return connectGameNight(admission, signal).catch((failure) => gameNightFailure(toError(failure)));
+}
+
+export function ReceiveTransfer(props: ReceiveTransferProps) {
+    const { busy } = props;
+    const { error, submit } = useReceiveTransfer(props);
+    return (
+        <form onSubmit={submit}>
+            <h2>Move your place here</h2>
+            <p>Choose Get transfer code on your other device. Your place and any time remaining move with you.</p>
+            <label>
+                Transfer code
+                <input
+                    name="transfer"
+                    required
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                    spellCheck={false}
+                    disabled={busy}
+                />
+            </label>
+            {error && <p role="alert">{error}</p>}
+            <button disabled={busy}>Transfer my place</button>
+        </form>
+    );
+}

@@ -3,6 +3,10 @@ import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { TableRequestClosed } from '../party/request-table.ts';
 import type { GameNightEntry } from './event.ts';
 
+export function accessEnded(error: Error) {
+    return error instanceof ApiHttpError && [401, 403, 404, 410].includes(error.status);
+}
+
 export function gameNightFailure(error: Error): Extract<GameNightEntry, { kind: 'unavailable' | 'reconnect'; }> {
     if (error instanceof TableRequestClosed && error.code === 4004) {
         return { kind: 'unavailable', message: 'Game Night is closed or unavailable.' };
@@ -15,7 +19,7 @@ export function gameNightFailure(error: Error): Extract<GameNightEntry, { kind: 
         if (refusal === 'group-full') {
             return { kind: 'unavailable', message: 'This Game Night is full.' };
         }
-        if ([401, 403, 404, 410].includes(error.status)) {
+        if (accessEnded(error)) {
             return {
                 kind: 'unavailable',
                 message: 'This Game Night is closed or the invitation is invalid or expired.'

@@ -1,12 +1,14 @@
+import { toError } from '@shared/resilience/to-error.ts';
 import { useEffect, useState } from 'react';
 
-import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
 import { findStateGroup } from '@shared-web/browser/state-read/state-snapshot-http-api.ts';
 
 import type { GameNightVisit } from './event.ts';
+import { accessEnded } from './game-night-failure.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import { forgetGameNightVisit } from './game-night-visits.ts';
+import { movedGuest, movedMessage } from './transfer/moved-guest.ts';
 
 interface UnavailableLobbyProps {
     readonly visit: GameNightVisit;
@@ -14,7 +16,7 @@ interface UnavailableLobbyProps {
 }
 
 export function UnavailableLobby({ visit, closed }: UnavailableLobbyProps) {
-    const [access, setAccess] = useState<'checking' | 'retry' | 'ended'>('checking');
+    const [access, setAccess] = useState<'checking' | 'retry' | 'ended' | 'moved'>('checking');
     useEffect(() => {
         const lifetime = new AbortController();
         const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(3000)]);
@@ -35,6 +37,7 @@ export function UnavailableLobby({ visit, closed }: UnavailableLobbyProps) {
         <>
             <h1>Game Night lobby</h1>
             {access === 'checking' && <p role="status">Checking your place…</p>}
+            {access === 'moved' && <p role="status">{movedMessage}</p>}
             {access === 'ended' && (closed
                 ? <p role="status">Game Night is closed.</p>
                 : <p role="alert">Game Night is closed or your access has ended.</p>)}
@@ -55,7 +58,7 @@ export function UnavailableLobby({ visit, closed }: UnavailableLobbyProps) {
 }
 
 // A missing private view can mean offline, removal or a released court. Check the original lobby grant.
-async function checkLobbyAccess(visit: GameNightVisit, signal: AbortSignal): Promise<'retry' | 'ended'> {
+async function checkLobbyAccess(visit: GameNightVisit, signal: AbortSignal): Promise<'retry' | 'ended' | 'moved'> {
     const { lobby, displayName } = visit;
     try {
         const access = await new GuestEventTransfer(lobby).savedAccess();
@@ -71,9 +74,14 @@ async function checkLobbyAccess(visit: GameNightVisit, signal: AbortSignal): Pro
         }
     }
     catch (error) {
-        if (!(error instanceof ApiHttpError) || ![401, 403, 404, 410].includes(error.status)) {
+        if (!accessEnded(toError(error))) {
             return 'retry';
         }
     }
-    return 'ended';
+    try {
+        return await movedGuest(lobby, signal) ? 'moved' : 'ended';
+    }
+    catch {
+        return 'retry';
+    }
 }

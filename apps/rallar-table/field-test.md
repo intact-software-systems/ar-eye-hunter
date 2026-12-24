@@ -123,3 +123,16 @@ For each label record device, OS and browser versions and network type. For each
 exercise record successes over attempts, elapsed seconds where timed, interventions
 and any untested steps. Share only this summary. Exclude names, URLs, QR codes,
 screenshots, credentials, private boards and raw traces.
+
+## Move a guest between browser and installed app
+
+Open the same invitation on both devices. Join in the browser, fill the lobby,
+and queue ahead of another waiting guest. Select **Get transfer code**. Enter
+the code in the installed app and choose **Transfer my place**. Compare the
+roster and queue with the host. Expect a single place and the same order.
+Check that the old browser explains the move. Opt in separately in the app.
+
+Repeat with an active offer and compare the remaining time. Test cancelling a
+code before redemption. If the receiving device loses its reply, reopen the
+invitation there and retry with the original code. Open an old notification on
+the source and verify it cannot take a seat. Never record the code.

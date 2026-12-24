@@ -16,10 +16,13 @@ import {
     nightGames,
     nightTitle
 } from './round.ts';
+import { movedMessage } from './transfer/moved-guest.ts';
+import { ReceiveTransfer } from './transfer/receive-transfer.tsx';
 
 interface AdmissionForm {
     readonly busy: boolean;
     readonly error: string;
+    setBusy(value: boolean): void;
     submit(event: SubmitEvent<HTMLFormElement>): Promise<void>;
 }
 
@@ -65,14 +68,14 @@ function useAdmission({ entry, signal, entered }: WelcomeProps<'host' | 'join'>)
         entered(next);
     }
 
-    return { error, busy, submit };
+    return { error, busy, setBusy, submit };
 }
 
 export function Welcome(props: WelcomeProps<'host' | 'join'>) {
     const { entry } = props;
-    const { error, busy, submit } = useAdmission(props);
+    const { error, busy, setBusy, submit } = useAdmission(props);
     return (
-        <form onSubmit={submit}>
+        <>
             <h1>{entry.kind === 'host' ? 'Host Game Night' : 'Join Game Night'}</h1>
             <p>
                 {entry.kind === 'host'
@@ -85,12 +88,42 @@ export function Welcome(props: WelcomeProps<'host' | 'join'>) {
             </p>
             {entry.kind === 'join' && (
                 <>
-                    <p>
-                        Already joined elsewhere? Return there to keep your place. Joining here can take another seat.
-                    </p>
+                    {entry.admission === 'full' && <p role="alert">This Game Night is full.</p>}
+                    {entry.admission === 'moved' && <p role="status">{movedMessage}</p>}
+                    {entry.admission === 'open' && (
+                        <p>Already joined elsewhere? Transfer your place below to avoid taking another seat.</p>
+                    )}
                     <InstallTable />
                 </>
             )}
+            {(entry.kind === 'host' || entry.admission === 'open') && (
+                <form onSubmit={submit}>
+                    <AdmissionFields entry={entry} busy={busy} />
+                    {error && <p role="alert">{error}</p>}
+                    <button className="primary" disabled={busy}>{entry.kind === 'host' ? 'Create' : 'Join'}</button>
+                </form>
+            )}
+            {entry.kind === 'join' && (
+                <ReceiveTransfer
+                    entry={entry}
+                    signal={props.signal}
+                    entered={props.entered}
+                    busy={busy}
+                    setBusy={setBusy}
+                />
+            )}
+        </>
+    );
+}
+
+interface AdmissionFieldsProps {
+    readonly entry: WelcomeProps<'host' | 'join'>['entry'];
+    readonly busy: boolean;
+}
+
+function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
+    return (
+        <>
             {entry.kind === 'host' && (
                 <label>
                     Game<select name="game" disabled={busy}>
@@ -107,8 +140,6 @@ export function Welcome(props: WelcomeProps<'host' | 'join'>) {
                     Two tables · up to four playing at once
                 </label>
             )}
-            {error && <p role="alert">{error}</p>}
-            <button className="primary" disabled={busy}>{entry.kind === 'host' ? 'Create' : 'Join'}</button>
-        </form>
+        </>
     );
 }

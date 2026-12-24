@@ -8,6 +8,7 @@ import {
 import { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import { requestTable } from '../party/request-table.ts';
 import { readGameNightInvitation, type GameNightInvitation } from '../read-invitation.ts';
@@ -35,6 +36,7 @@ import {
     readNightTitle,
     type NightGame
 } from './round.ts';
+import { movedGuest, movedMessage } from './transfer/moved-guest.ts';
 
 export type GameNightEntry =
     | { readonly kind: 'host'; }
@@ -45,6 +47,7 @@ export type GameNightEntry =
         readonly game: NightGame;
         readonly invitation: GameNightInvitation;
         readonly host: string;
+        readonly admission: 'open' | 'full' | 'moved';
     }
     | { readonly kind: 'unavailable'; readonly message: string; }
     | { readonly kind: 'reconnect'; readonly message: string; }
@@ -100,15 +103,18 @@ async function missingVisit(groupId: string): Promise<GameNightEntry> {
     return { kind: 'unavailable', message: 'Reopen your Game Night invitation to join again.' };
 }
 
-async function previewGameNight(invitation: GameNightInvitation, signal: AbortSignal): Promise<GameNightEntry> {
+async function previewGameNight(
+    invitation: GameNightInvitation,
+    signal: AbortSignal,
+    moved?: 'moved'
+): Promise<GameNightEntry> {
     const preview = await previewRoomGuestInvitation(invitation.lobby, invitation.invitationSecret, signal);
     const title = readNightTitle(preview.displayName);
     if (!title) {
         return { kind: 'unavailable', message: 'This invitation is for an unsupported game.' };
     }
-    return preview.availableSeats === 0
-        ? { kind: 'unavailable', message: 'This Game Night is full.' }
-        : { kind: 'join', invitation, ...title };
+    const admission = moved ?? (preview.availableSeats === 0 ? 'full' : 'open');
+    return { kind: 'join', invitation, ...title, admission };
 }
 
 export async function hostGameNight(
@@ -162,7 +168,7 @@ export async function enterGameNight(visit: GameNightVisit, signal: AbortSignal)
     return connectGameNight(await startAdmission(visit, signal), signal);
 }
 
-async function connectGameNight(
+export async function connectGameNight(
     admission: GameNightAdmission,
     signal: AbortSignal,
     invitation?: GameNightInvitation
@@ -189,22 +195,29 @@ async function connectGameNight(
     gameNightNavigation.activate(lobby.groupId);
     try {
         await rallar.auth.activateGuest({ room: lobby, access, username: displayName });
-        return await joinLobby(visit, signal);
+        return await joinLobby(visit, access.clientId, signal);
     }
     catch (error) {
-        if (error instanceof Error && gameNightFailure(error).kind === 'unavailable') {
-            await forgetGameNightVisit(lobby.groupId);
+        const failure = gameNightFailure(toError(error));
+        if (failure.kind === 'reconnect') {
+            return failure;
         }
-        throw error;
+        if (await movedGuest(lobby, signal)) {
+            return invitation
+                ? previewGameNight(invitation, signal, 'moved')
+                : { kind: 'unavailable', message: movedMessage };
+        }
+        await forgetGameNightVisit(lobby.groupId);
+        return failure;
     }
 }
 
-async function joinLobby(visit: GameNightVisit, signal: AbortSignal): Promise<GameNightEntry> {
+async function joinLobby(visit: GameNightVisit, principalId: string, signal: AbortSignal): Promise<GameNightEntry> {
     const { lobby } = visit;
     signal.throwIfAborted();
     await rallar.connect({ signal });
     signal.throwIfAborted();
-    await rallar.rooms.join(lobby, { signal, presenceOnly: true, preserveCurrentMembership: true });
+    const { members } = await rallar.rooms.join(lobby, { signal, presenceOnly: true, preserveCurrentMembership: true });
     signal.throwIfAborted();
     const selection = await requestTable<ApiJsonValue>(
         '/table-round',
@@ -226,7 +239,8 @@ async function joinLobby(visit: GameNightVisit, signal: AbortSignal): Promise<Ga
         event.stop();
     }, { once: true });
     await event.start();
-    return { kind: 'active', game: selection.game, event, visit };
+    const displayName = members.find((member) => member.principalId === principalId)?.guestLease?.displayName;
+    return { kind: 'active', game: selection.game, event, visit: displayName ? { ...visit, displayName } : visit };
 }
 
 export function followMembers(visit: GameNightVisit, refresh: () => Promise<void>) {
