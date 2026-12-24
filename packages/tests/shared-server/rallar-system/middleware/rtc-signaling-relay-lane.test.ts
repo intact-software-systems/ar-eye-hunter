@@ -162,7 +162,7 @@ describe('the WS server relay lane', () => {
         const router = new RallarServerWsRouter(server.runtime.wsQBoxServerService, {
             grantedTopics: new WsGrantedTopicSet(),
             nowEpochMs: Date.now,
-            livePublication: { ...publication.livePublication, readConnectionCurrentness: async () => true },
+            livePublication: publication.livePublication,
             authorizeRoomMessage: (authorization) => room.authorize(authorization)
         }).install();
         router.on({ topicId: APPLICATION_TOPIC_ID }, () => undefined);
