@@ -166,6 +166,7 @@ export class GroupTopologyPlanningService {
         const reportsRead = {
             reports: deadLinkReports,
             group,
+            replanning,
             atEpochMs: Math.max(nowEpochMs, layoutUpdatedAtEpochMs)
         };
         return {
@@ -177,7 +178,7 @@ export class GroupTopologyPlanningService {
                 rttReportingDegreeLimit: this.dependencies.serverDefaults?.rttReportingDegreeLimit
             }),
             rttMeasurements,
-            deadLinkReports: resolveDeadLinkReportsInForce({ ...reportsRead, replanning }),
+            deadLinkReports: resolveDeadLinkReportsInForce(reportsRead),
             deadLinkEndSessionIds: input.layoutUpdatedAtEpochMs === undefined
                 ? []
                 : resolveDeadLinkEndSessionIds({ ...reportsRead, layoutUpdatedAtEpochMs }),

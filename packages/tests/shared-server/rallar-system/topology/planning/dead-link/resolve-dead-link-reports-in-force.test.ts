@@ -82,6 +82,13 @@ describe('resolveDeadLinkEndSessionIds', () => {
         expect(resolveEnd({ atEpochMs: 260_000, layoutUpdatedAtEpochMs })).toEqual(ended);
     });
 
+    it.each(['commanded', 'corrupt'] as const)(
+        'names the player while the report still runs when the replanning mode is %s, because no layout follows it',
+        (replanning) => {
+            expect(resolveEnd({ atEpochMs: 200_000, replanning })).toEqual(['bob']);
+        }
+    );
+
     it('needs no acceptance before the layout, so a server whose clock was ahead of the planning one loses no player', () => {
         expect(resolveEnd({ atEpochMs: 260_000, layoutUpdatedAtEpochMs: STORED.acceptedAtEpochMs - 10_000 })).toEqual(['bob']);
     });
@@ -103,6 +110,7 @@ function resolveEnd(overrides: Partial<Parameters<typeof resolveDeadLinkEndSessi
     return resolveDeadLinkEndSessionIds({
         reports: [STORED],
         group: ROOM,
+        replanning: 'auto',
         atEpochMs: AT_EPOCH_MS,
         layoutUpdatedAtEpochMs: 110_000,
         ...overrides

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { RTC_DEAD_LINK_REPORTS_NAMESPACE } from '@shared-server/rallar-system/topology/dead-link-report/stored-rtc-dead-link-report.ts';
+import { computeCoalescedRtcTopologyGroupRevisionWork } from '@shared-server/rallar-system/topology/replay/work/rtc-topology-coalesced-group-revision-work.ts';
 import { NotReadyException } from '@shared/queuebox/resource-inbox/not-ready-exception.ts';
+import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
-import { createDeadLinkRoomHarness, createDeadLinkRoomPlanning, DEAD_LINK_ROOM } from './dead-link-room-harness.ts';
+import { createDeadLinkRoomHarness, createDeadLinkRoomPlanning, DEAD_LINK_ROOM, type DeadLinkRoomHarness } from './dead-link-room-harness.ts';
 import { createLayout, toReportId } from './rtc-dead-link-report-test-fixtures.ts';
 
 /** Bob is everybody's neighbour. */
@@ -326,4 +328,39 @@ describe('the layout of a room with a dead-link report', () => {
 
         expect(await room.readLayout()).toEqual(STAR);
     });
+
+    it('has the links back with the first command after its room was held, also while the report still runs', async () => {
+        const room = await createDeadLinkRoomHarness([STAR]);
+        await room.useMesh();
+        await room.report({});
+        await room.runPlanWork();
+        expect((await room.readLayout()).nextHopsBySessionId['bob-session']).toHaveLength(1);
+        await room.setLifecycle('active', 'commanded');
+
+        room.clock.nowEpochMs += 60_000;
+        await room.runPlanWorkEntry(await createCommandedPlanWork(room, 'first-command'));
+        const layout = await room.readLayout();
+        room.clock.nowEpochMs += 1_000;
+        await room.runPlanWorkEntry(await createCommandedPlanWork(room, 'second-command'));
+
+        expect(layout.nextHopsBySessionId['bob-session'].length).toBeGreaterThan(1);
+        expect((await room.readLayout()).nextHopsBySessionId).toEqual(layout.nextHopsBySessionId);
+    });
 });
+
+async function createCommandedPlanWork(room: DeadLinkRoomHarness, traceId: string): Promise<ResourceEntry> {
+    const group = await room.harness.repository.readSnapshot(DEAD_LINK_ROOM);
+    const { entry } = computeCoalescedRtcTopologyGroupRevisionWork({
+        traceId,
+        aggregateRef: DEAD_LINK_ROOM,
+        groupSnapshot: group!,
+        origin: 'commanded',
+        requestedAtEpochMs: room.clock.nowEpochMs,
+        expireAtEpochMs: room.clock.nowEpochMs + 3_600_000,
+        timing: { window: { debounceMs: 0, maxWaitMs: 0 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false, sessionDrainStarted: false },
+        senderId: 'dead-link-command',
+        previousEntry: null
+    }).entryWrite;
+    // The room has one row for its commands; under a key of its own the second one needs no wait for the first to be deleted.
+    return { ...entry, key: { ...entry.key, resourceId: `${entry.key.resourceId}:${traceId}` } };
+}
