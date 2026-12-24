@@ -4374,8 +4374,11 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 - Form in the browser: on that notice the page reads the room it names again, if it entered that room. It reads every
   room it entered again only when notices may have been lost, which the server says with `view.resync`. A room that is
   gone, not active, or no longer lists the player as an active member is left, and `rooms.onPresenceRestore` reports
-  `ended`. The check writes nothing, so leaving, switching or joining again does not wait for it. `rooms.watchAccess`
-  reports a room that is not active as `denied`, `unavailable`, though members may still read an archived room.
+  `ended`. When the server answered with the room's snapshot, the page keeps that snapshot, so an archived room leaves
+  the room list at once and not at the next full read of the rooms. A refused read brings no snapshot and leaves
+  the list as it is. The check writes nothing on the server, so leaving, switching or joining again does not wait
+  for it. `rooms.watchAccess` reports a room that is not active as `denied`, `unavailable`, though members may still read
+  an archived room.
 - Decided by the coordinating session under delegation, not by the maintainer:
   - The page does not sweep its room snapshots when they lapse. The trial had tried it.
   - A page that also watches a room's access reads that room a second time on a notice. That stays.

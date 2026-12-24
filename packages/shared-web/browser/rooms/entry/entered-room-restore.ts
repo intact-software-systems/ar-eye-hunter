@@ -3,10 +3,7 @@ import { Command } from '@shared/cache/Command.ts';
 import { FailureBackoff } from '@shared/resilience/failure-backoff.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { toError } from '@shared/resilience/to-error.ts';
-import {
-    readBrowserServerExpiryEpochMs
-} from '../../connection/server-clock/browser-server-clock-session.ts';
-import { readGroupPresenceCreationEpochMs } from '../../session/group-presence-policy.ts';
+import { readBrowserServerExpiryEpochMs } from '../../connection/server-clock/browser-server-clock-session.ts';
 
 import { isRetryableApiViewFailure } from '../../api/read-api-view.ts';
 import { toAuthSessionKey } from '../../auth/to-auth-session-key.ts';
@@ -14,21 +11,19 @@ import type { ApiMiddleware } from '../../rallar-connection-facade.ts';
 import { readStateGroupSnapshot } from '../../state-read/point-read.ts';
 import type { CreateBrowserRallarRoomsInput } from '../browser-rallar-rooms.ts';
 import type { RallarRoomPresenceRestoreEvent } from '../rallar-room-contracts.ts';
-import {
-    toRoomPresenceLeaseExpiresAtEpochMs,
-    type GroupRef,
-    type GroupSnapshot
-} from '../room-group-state-translation.ts';
-import { createStateGroupPresenceCommand } from '../room-group-state-workflows.ts';
+import type { GroupRef, GroupSnapshot } from '../room-group-state-translation.ts';
 import { captureRoomSession } from '../room-session-fence.ts';
 import {
+    createPresenceReconnect,
     isActiveMember,
     isConfirmedPresence,
     isRoomRefusal,
+    needsPresenceRestore,
     readRestoreSnapshot,
     RestoredPresenceExpiredError,
     sendPresenceReconnect,
     toRefusedRoom,
+    type EndedRoom,
     type PresenceReconnect,
     type PresenceRestore
 } from './presence-reconnect.ts';
@@ -51,6 +46,8 @@ export namespace EnteredRoomRestore {
         readonly newPresenceGenerationId: () => string;
         readonly socket: () => Socket;
         readonly isEntered: () => boolean;
+        /** The page is in the room again, as this snapshot lists it. */
+        readonly resumeSelection: (restored: GroupSnapshot) => void;
         readonly depart: (room: GroupRef) => void;
         readonly refuse: (room: GroupRef) => void;
         readonly publish: (event: RallarRoomPresenceRestoreEvent) => void;
@@ -59,6 +56,9 @@ export namespace EnteredRoomRestore {
 
 /** Why the room is read: to bring the page back into it, or only to learn whether the player still has it. */
 type RoomReadPurpose = 'return' | 'check';
+
+/** How a return went; one that failed throws. */
+type RoomReturn = { readonly status: 'restored'; } | EndedRoom;
 
 /** Restores this page's presence in one entered room, over one socket, and checks that the player still has the room. */
 export class EnteredRoomRestore {
@@ -158,14 +158,31 @@ export class EnteredRoomRestore {
         }
     }
 
-    private settleRead(outcome: 'restored' | 'kept' | 'ended'): void {
+    private settleRead(outcome: RoomReturn | { readonly status: 'kept'; }): void {
         this.retries.recordSuccess();
         this.checkRetries.recordSuccess();
-        if (outcome === 'ended') {
+        if (outcome.status === 'ended') {
             this.input.depart(this.room);
+            void this.acceptEnd(outcome);
         }
-        if (outcome !== 'kept') {
-            this.input.publish({ roomRef: { ...this.room }, status: outcome, error: undefined });
+        if (outcome.status !== 'kept') {
+            this.input.publish({ roomRef: { ...this.room }, status: outcome.status, error: undefined });
+        }
+    }
+
+    /**
+     * Shows the room as the server ended it. The page is out of the room by then, so nothing waits for this, a failure
+     * changes nothing of the end, and only the session has to be current.
+     */
+    private async acceptEnd({ restore, snapshot }: EndedRoom): Promise<void> {
+        if (!snapshot) {
+            return;
+        }
+        try {
+            await this.acceptSnapshot(restore, snapshot, () => restore.fence.assertCurrent(restore.context));
+        }
+        catch (error) {
+            console.warn('Showing an ended room failed', toError(error));
         }
     }
 
@@ -198,43 +215,39 @@ export class EnteredRoomRestore {
     }
 
     /**
-     * Leaves the page's presence and its snapshot as they are: the page may be absent here because it asked to be. A
-     * room that is gone while a change of it runs may be gone because of that change, so the check runs again after it.
+     * Leaves the page's presence and the snapshot of a room it keeps as they are: the page may be absent here because it
+     * asked to be. A room that is gone while a change of it runs may be gone because of that change, so the check runs again after it.
      */
-    private async check(): Promise<'kept' | 'ended'> {
+    private async check(): Promise<{ readonly status: 'kept'; } | EndedRoom> {
         const restore = await this.beginRead();
         const read = await readRestoreSnapshot(restore, () => this.assertCurrent(restore));
-        if (!read && !this.input.socket().ready) {
-            this.ask('check');
-            return 'kept';
+        if (read.status === 'ended' && this.input.socket().ready) {
+            return read;
         }
-        return read ? 'kept' : 'ended';
+        if (read.status === 'ended') {
+            this.ask('check');
+        }
+        return { status: 'kept' };
     }
 
-    private async restore(): Promise<'restored' | 'ended'> {
+    private async restore(): Promise<RoomReturn> {
         const restore = await this.beginRead();
-        const { fence } = restore;
         this.discardObsoletePresence();
         if (this.unconfirmed) {
             return await this.confirmPresence(this.unconfirmed);
         }
         const read = await readRestoreSnapshot(restore, () => this.assertCurrent(restore));
-        if (!read) {
-            return 'ended';
+        if (read.status === 'ended') {
+            return read;
         }
         const { connectionGenerationId, snapshot } = read;
-        const latestEpochMs = readBrowserServerExpiryEpochMs(restore.context.serverTime);
-        if (
-            snapshot.activeSessions.some((row) =>
-                row.sessionId === fence.session.sessionId &&
-                row.principalId === fence.session.clientId && row.connectionGenerationId === connectionGenerationId &&
-                row.expiresAtEpochMs > latestEpochMs
-            )
-        ) {
-            await this.accept(restore, snapshot);
-            return 'restored';
+        const nowEpochMs = readBrowserServerExpiryEpochMs(restore.context.serverTime);
+        const { room, fence: { session } } = restore;
+        if (needsPresenceRestore({ room, session, snapshot, nowEpochMs, connectionGenerationId })) {
+            return await this.reconnect(restore, connectionGenerationId);
         }
-        return await this.reconnect(restore, connectionGenerationId);
+        await this.accept(restore, snapshot);
+        return { status: 'restored' };
     }
 
     private async beginRead(): Promise<PresenceRestore> {
@@ -249,46 +262,19 @@ export class EnteredRoomRestore {
     private async reconnect(
         restore: PresenceRestore,
         connectionGenerationId: string
-    ): Promise<'restored' | 'ended'> {
-        const { room, fence } = restore;
+    ): Promise<RoomReturn> {
         const generationId = this.input.newPresenceGenerationId();
         const publicationKey = await this.input.readPublicationKey();
-        this.assertCurrent(restore);
-        const expiresAtEpochMs = toRoomPresenceLeaseExpiresAtEpochMs(
-            readGroupPresenceCreationEpochMs(restore.context),
-            restore.context.middleware.heartbeat.groupPresence?.leaseMs
-        );
-        const command = createStateGroupPresenceCommand({
-            nowMs: () => readGroupPresenceCreationEpochMs(restore.context),
-            groupPresence: restore.context.middleware.heartbeat.groupPresence,
-            expiresAtEpochMs,
-            groupId: room.groupId,
-            scope: restore.scope,
-            principalId: fence.session.clientId,
-            sessionId: fence.session.sessionId,
+        const assertCurrent = () => this.assertCurrent(restore);
+        assertCurrent();
+        const reconnect = createPresenceReconnect(restore, {
             generationId,
             connectionGenerationId,
             publicationKey,
-            authSession: fence.session,
-            assertCurrent: () => this.assertCurrent(restore),
-            policies: {
-                command: {
-                    maxAttempts: restore.context.middleware.heartbeat.groupPresence ? 1 : 3,
-                    timeoutMs: restore.context.middleware.heartbeat.groupPresence?.requestTimeoutMs ?? 15000,
-                    shouldRetry: (error) => isRetryableApiViewFailure(toError(error))
-                }
-            }
+            assertCurrent
         });
-        const reconnect: PresenceReconnect = {
-            ...restore,
-            generationId,
-            connectionGenerationId,
-            command,
-            expiresAtEpochMs
-        };
         try {
-            await this.sendPresence(reconnect);
-            return 'restored';
+            return await this.sendPresence(reconnect);
         }
         catch (error) {
             this.assertCurrent(restore);
@@ -303,16 +289,17 @@ export class EnteredRoomRestore {
         }
     }
 
-    private async sendPresence(reconnect: PresenceReconnect): Promise<void> {
+    private async sendPresence(reconnect: PresenceReconnect): Promise<RoomReturn> {
         const confirmed = await sendPresenceReconnect(
             reconnect,
             () => this.assertCurrent(reconnect)
         );
         await this.accept(reconnect, confirmed);
+        return { status: 'restored' };
     }
 
     /** Resolve the original PUT before departure uses the recovered generation. */
-    private async confirmPresence(reconnect: PresenceReconnect): Promise<'restored' | 'ended'> {
+    private async confirmPresence(reconnect: PresenceReconnect): Promise<RoomReturn> {
         this.assertCurrent(reconnect);
         try {
             const outcome = await this.confirmWrite(reconnect);
@@ -328,7 +315,7 @@ export class EnteredRoomRestore {
         }
     }
 
-    private async confirmWrite(reconnect: PresenceReconnect): Promise<'restored' | 'ended'> {
+    private async confirmWrite(reconnect: PresenceReconnect): Promise<RoomReturn> {
         const { room, fence } = reconnect;
         const snapshot = await new Command(
             async (signal) =>
@@ -337,18 +324,14 @@ export class EnteredRoomRestore {
             { timeoutMs: reconnect.context.middleware.heartbeat.groupPresence?.requestTimeoutMs ?? 15000 }
         ).run().catch(toRefusedRoom);
         this.assertCurrent(reconnect);
-        if (!snapshot) {
-            return 'ended';
+        if (!snapshot || !isActiveMember(snapshot, fence.session)) {
+            return { status: 'ended', restore: reconnect, snapshot };
         }
         if (isConfirmedPresence(reconnect, snapshot, readBrowserServerExpiryEpochMs(reconnect.context.serverTime))) {
             await this.accept(reconnect, snapshot);
-            return 'restored';
+            return { status: 'restored' };
         }
-        if (!isActiveMember(snapshot, fence.session)) {
-            return 'ended';
-        }
-        await this.sendPresence(reconnect);
-        return 'restored';
+        return await this.sendPresence(reconnect);
     }
 
     private resolveWrite(reconnect: PresenceReconnect): void {
@@ -359,13 +342,16 @@ export class EnteredRoomRestore {
 
     private async accept(restore: PresenceRestore, snapshot: GroupSnapshot): Promise<void> {
         this.assertCurrent(restore);
-        await this.input.acceptSnapshots({
-            context: restore.context,
-            clients: [],
-            groups: [snapshot],
-            scope: restore.scope,
-            assertCurrent: () => this.assertCurrent(restore)
-        });
+        this.input.resumeSelection(snapshot);
+        await this.acceptSnapshot(restore, snapshot, () => this.assertCurrent(restore));
+    }
+
+    private async acceptSnapshot(
+        { context, scope }: PresenceRestore,
+        snapshot: GroupSnapshot,
+        assertCurrent: () => void
+    ): Promise<void> {
+        await this.input.acceptSnapshots({ context, clients: [], groups: [snapshot], scope, assertCurrent });
     }
 
     private discardObsoletePresence(): void {

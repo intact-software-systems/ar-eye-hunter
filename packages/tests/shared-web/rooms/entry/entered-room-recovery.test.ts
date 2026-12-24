@@ -54,6 +54,7 @@ function fixture(groupPresence?: RallarGroupPresencePolicy) {
             entered = entered.filter((candidate) => candidate !== left);
         },
         refuse: () => {},
+        resumeSelection: () => {},
         departEveryRoom: () => {
             entered = [];
         },
@@ -189,10 +190,11 @@ it.each(['revoked', 'logout', 'clock closed', 'same-room-reselected'] as const)(
     if (reason === 'same-room-reselected') {
         test.select({ ...room });
     }
-    response.resolve(pointRead(reason === 'revoked' ? createGroupSnapshotFixture({ ...room, sessionIds: ['owner'] }) : snapshot));
+    const revoked = createGroupSnapshotFixture({ ...room, sessionIds: ['owner'] });
+    response.resolve(pointRead(reason === 'revoked' ? revoked : snapshot));
     await test.owner.changeRoom([], async () => {});
     expect(methods).toEqual(['GET']);
-    expect(test.adopted).toEqual([]);
+    expect(test.adopted).toEqual(reason === 'revoked' ? [revoked] : []);
 });
 
 it('never recovers a membership inferred from elsewhere or a room selected after the outage', async () => {
@@ -845,7 +847,7 @@ it.each([
     { failed: 'access check', start: (test: ReturnType<typeof fixture>) => test.owner.observeAccessNotice(room) },
     { failed: 'presence restore', start: (test: ReturnType<typeof fixture>) => test.owner.onSocket('close') }
 ])('says that the $failed failed', async ({ failed, start }) => {
-    const warnings: unknown[] = [];
+    const warnings: string[] = [];
     vi.spyOn(console, 'warn').mockImplementation((message) => void warnings.push(message));
     const test = fixture({ leaseMs: 8_000, renewalIntervalMs: 1_000, requestTimeoutMs: 2_000, retryMs: 500 });
     serveRooms(() => new Response('unavailable', { status: 503 }));
