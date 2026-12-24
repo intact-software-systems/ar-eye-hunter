@@ -557,8 +557,12 @@ const REMATCH = { completedGameId: 'completed', settingsKey: 'duration:60000:0' 
 
 /** The completed match whose three players all confirmed the next one. */
 function readyRematchSnapshot(): ArenaSnapshot {
-    const start = { matchId: REMATCH.completedGameId, directorSessionId: 'attacker', durationMs: 60_000, sentAtEpochMs: 1_000 };
-    const started = startArenaMatch(hydrateArenaSnapshot(incomingMessages().snapshot), start, 1_000);
+    const started = startArenaMatch(hydrateArenaSnapshot(incomingMessages().snapshot), {
+        matchId: REMATCH.completedGameId,
+        directorSessionId: 'attacker',
+        durationMs: 60_000,
+        sentAtEpochMs: 1_000
+    }, 1_000);
     const participants = readRallarGameParticipants(rallar.rooms.state().currentRoom, 1_000);
     const ready = participants.reduce((state, { sessionId, participationKey }) => {
         const command: ArenaRematchCommand = { ...REMATCH, sessionId, participationKey, kind: 'ready', ready: true };
@@ -571,13 +575,13 @@ function readyRematchSnapshot(): ArenaSnapshot {
 
 function attackerDirectorStatus(): RallarGameMatchStatus {
     return {
-        phase: 'running',
+        phase: 'active',
         protocol: 'ar-eye-hunter.v1',
         topicId: 'room.ar-eye-hunter.director',
         localPeerId: 'attacker',
         directorPeerId: 'attacker',
         directorIsFresh: true,
-        directorAuthority: 'local',
+        directorAuthority: 'active',
         egress: { reliable: 'ready', realtime: 'ready' },
         recovery: { status: 'idle' },
         started: true,
