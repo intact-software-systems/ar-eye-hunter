@@ -5561,19 +5561,30 @@ The question and its options, word for word as put to the maintainer:
   lapses; D1149's own text states that both tabs can then end up disconnected, so its status is unchanged); D1137 (the
   order that makes the second tab's connection the newer one, and the `409` that played no part here); D1132 (the lease
   whose lapse ends the row's count); D1254 (the comparison every 15 s bounds a cost there too).
-- Question: as the live delivery orchestrating session relayed it, with the maintainer's answer: "Do I state the "no
-  connected tab" case as a limit with the measured figures, riding along with the next pull request of this track?"
+- Question: asked in the live delivery orchestrating session, in two wordings. First: "Do I state the "no connected
+  tab" case as a limit with the measured figures, in a documents-only pull request?" Then, after the coordination
+  issue's rule that small documents-only changes ride along: "Do I state the "no connected tab" case as a limit with
+  the measured figures, riding along with the next pull request of this track?" The answer came to the second wording.
   The case: one tab of a session is connected on one API process; a second tab makes its first connect on another, and
   that process is killed after it stored the connect and before the socket opened. `docs/rallar-alm-limits.md` held it
   as "Stated; not ruled", read from the code and not run in a browser.
-- Options: five, as the measuring session reported them to the orchestrating session with the figures below. They are
-  that session's words, listed under "The options"; the words in which they reached the maintainer are not recorded.
+- Options, word for word as they reached the maintainer:
+  1. "**State it as a limit, with these figures (recommended).** It costs nothing now and does not delay 1.0. The
+     limits page today says "read from the code, not run in a browser". It would then say what was measured, and that
+     an orderly stop is safe."
+  2. "**Fix it:** let the older tab reconnect by itself when its replacement never opened. The outage would be about
+     15 s at most. This is not built and not measured. The risk is that the older server cannot yet tell a dead newer
+     connection from a live one, and a wrong guess would make two healthy tabs take the connection from each other."
+  3. "**Shorten the 120 s refusal.** The runs rule this out, because it changes nothing here."
+
+  Followed by: "I recommend option 1 now. If you want option 2 later, I would first gather evidence on whether the
+  older server can tell the two cases apart."
 - Decision: the maintainer, 2026-12-24: "yes, state it as a limit, continue". That is option 1. The case is a stated
   limit of `docs/rallar-alm-limits.md` with the measured figures.
-- Reason not recorded.
-- What it does not decide, as the orchestrating session relayed it and not said by the maintainer: option 2, letting
-  the older tab reconnect by itself, is not ruled out. It needs evidence first on whether the older tab's process can
-  tell a dead newer connection from a live one. Options 3 and 5 were not answered.
+- Reason, as the chosen option gives it: "It costs nothing now and does not delay 1.0."
+- What it does not decide: option 2 is not ruled out. Its condition was put to the maintainer in the words quoted
+  above, "I would first gather evidence on whether the older server can tell the two cases apart", and was not
+  objected to; the maintainer did not say it.
 - The figures, stated by the measuring session and not said by the maintainer. 34 runs on `main` at `62fd5f90e`: two
   API processes on PostgreSQL 16, two pages of one session in Chromium on the black-box workbench, each page on its own
   process, a second user sending a durable and a volatile room note every 2 s. The scripts and artifacts are kept
@@ -5606,7 +5617,8 @@ The question and its options, word for word as put to the maintainer:
     tab", "Reconnect this tab"); three API processes; a newer process that is frozen and not killed; a crash at a moment
     nobody chose; an orderly stop without the 250 ms; a second tab that was reconnecting, not connecting for the first
     time.
-- The options, their titles word for word from the measuring session's report and the rest shortened from it:
+- The measuring session's fuller list, not shown to the maintainer; its titles word for word from that session's
+  report and the rest shortened from it:
   1. "State it as a 1.0 limit, as it is." Cost: none. Risk: per event, the session is offline until someone acts (150 s
      watched, no end), and what is sent meanwhile is lost (0 of 484). The window was 12 to 17 ms per connect.
   2. "Let the older tab reconnect when its replacement never opened", closing it with `1012` in place of
