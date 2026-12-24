@@ -547,7 +547,7 @@ twice, delivered age, time to recover after the impairment ends.
   - **IPv4 UDP host candidates only**, so a relayed page connects only to pages of the same test.
   - **No router queue model** beyond the relay's own: a serialisation queue behind the cap and a
     tail drop at a stated backlog on UDP. TCP's congestion control sees only the delay.
-- **A run** (ruling 8). Three players connect through the relays on a good network and settle for 15 s.
+- **A run** (ruling 8). Three players connect through the relays on a good network and settle for 30 s.
   The network is then bad for 60 s, returns, and is watched for 60 s more, and the last commands are
   given their lifetime to arrive. Joining on a bad network is not measured.
 - **More than one severe point** (ruling 10), so that a later mechanism is not tuned to a single one.
@@ -572,7 +572,7 @@ twice, delivered age, time to recover after the impairment ends.
   the time from the network's return to the moment from which the room stays online; short stalls leave
   it near zero, because a delayed command still meets its deadline. "Until back to normal" is the time
   to the first ten seconds in a row in which the median delivered age is within the 95th percentile of the
-  run's own settled phase and every message sent arrived. If there are none, the result is "not
+  run's own settled phase, every message sent arrived and no publisher fell silent. If there are none, the result is "not
   recovered". Past the limit, whether and when a page gave up is recorded first, and the return after a
   triggered reconnect separately.
 - **The noise of the baseline.** The record repeats the fixed figures enough times to state the
