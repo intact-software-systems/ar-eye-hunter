@@ -718,7 +718,7 @@
       }
     },
     {
-      "name": "bobLeavesTheRosterAfterTheStop",
+      "name": "bobStaysInTheRosterAfterTheStop",
       "type": "http.poll-until",
       "connection": "primary",
       "request": {
@@ -731,8 +731,45 @@
         "poll": {
           "maxAttempts": 40,
           "maxDurationMs": 15000,
-          "backoffMs": 150,
-          "backoffMultiplier": 1.2
+          "backoffMs": 500,
+          "backoffMultiplier": 1,
+          "stableForMs": 10000
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "activeSessions": [
+            {
+              "sessionId": "{aliceSessionId}"
+            },
+            {
+              "sessionId": "{bobSessionId}"
+            },
+            {
+              "sessionId": "{carolSessionId}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "aSurvivorDropsBobWithinTheLossBound",
+      "type": "http.poll-until",
+      "connection": "primary",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "poll": {
+          "maxAttempts": 127,
+          "maxDurationMs": 126000,
+          "backoffMs": 1000,
+          "backoffMultiplier": 1
         }
       },
       "expect": {
@@ -747,6 +784,40 @@
               "sessionId": "{carolSessionId}"
             }
           ]
+        }
+      }
+    },
+    {
+      "name": "bobsClientEventsHoldOneServerLostDisconnect",
+      "type": "http.poll-until",
+      "connection": "primary",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{bobClientId}/events/page?eventType=session-disconnected&limit=500",
+        "headers": {
+          "Authorization": "{bobAuthHeader}",
+          "x-client-id": "{bobClientId}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 15000,
+          "backoffMs": 150,
+          "backoffMultiplier": 1.2
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "events": [
+            {
+              "eventType": "session-disconnected",
+              "sessionId": "{bobSessionId}",
+              "reason": "server-lost",
+              "requestId": "authorised-ws:disconnect:{bobSessionId}:{bobSocketGenerationId}"
+            }
+          ],
+          "hasMore": false
         }
       }
     },
@@ -788,7 +859,7 @@
           "payload": {
             "typeId": "chat.message.v1",
             "contentType": "application/json",
-            "resource": "{\"text\":\"after a subscriber server stopped\",\"runId\":\"{runId}\"}"
+            "resource": "{\"text\":\"after a survivor closed a stopped server's subscriber\",\"runId\":\"{runId}\"}"
           }
         }
       }
