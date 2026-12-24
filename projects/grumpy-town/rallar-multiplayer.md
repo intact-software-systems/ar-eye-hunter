@@ -653,7 +653,8 @@ eight seconds.
 The organizer configures a 500 ms host reconnect reservation before its first
 appointment. A silent loss leaves room for a surviving player to claim at 11.5
 seconds after the last lease began. The game’s existing three-browser trial
-allows 14.5 seconds for takeover and resumed play. Its silent-partition fixture drops
+requires that neither survivor sees the round interrupted before play resumes, and
+prints how long that took (D1294). Its silent-partition fixture drops
 all HTTP and gameplay frames while forwarding connection-local clock samples.
 A total outage through clock expiry retires the transport and selected room.
 Grumpy Town opens a fresh clocked connection when visible and asks Rallar to

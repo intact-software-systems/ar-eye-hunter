@@ -10,6 +10,11 @@ import { decodeMatchWire, startTownMatch } from './match-browser.ts';
  * slower machine before the match outlived the outage, which adds the drawing of its town.
  */
 const RETURN_LIMIT_MS = 12_000;
+/**
+ * A page pauses 4.5 s after the last confirmation it heard, which its unit test pins. How soon a loaded machine draws
+ * that is promised nowhere, so this only has to end before a new host resumes play, at the earliest 10 s after the cut.
+ */
+const PAUSE_LIMIT_MS = 10_000;
 /** A round pauses for up to 7.8 s after a player's return, so play that goes on can stand still for a while. */
 const PLAY_LIMIT_MS = 20_000;
 
@@ -23,8 +28,29 @@ async function readTick(page: Page): Promise<number> {
     return Number(await page.locator('#online-game').getAttribute('data-tick'));
 }
 
+/** The results title each time the page shows results from now on, also when they are gone before the test looks. */
+async function recordShownResults(page: Page): Promise<readonly string[]> {
+    const shown: string[] = [];
+    await page.exposeFunction('recordShownResults', (title: string) => {
+        shown.push(title);
+    });
+    await page.locator('#round-results').evaluate((results: HTMLElement) => {
+        const recordShownResults: (title: string) => void = Reflect.get(window, 'recordShownResults');
+        let visible = false;
+        const record = () => {
+            if (!results.hidden && !visible) {
+                recordShownResults(results.querySelector('#round-result-title')?.textContent ?? '');
+            }
+            visible = !results.hidden;
+        };
+        new MutationObserver(record).observe(results, { attributeFilter: ['hidden'] });
+        record();
+    });
+    return shown;
+}
+
 async function restoreHost(browser: Browser, fullOutage: boolean): Promise<void> {
-    test.setTimeout(90000);
+    test.setTimeout(150_000);
     const contexts = await Promise.all([browser.newContext(), browser.newContext(), browser.newContext()]);
     const pages = await Promise.all(contexts.map((context) => context.newPage()));
     const [alice, bob, carol] = pages;
@@ -35,6 +61,8 @@ async function restoreHost(browser: Browser, fullOutage: boolean): Promise<void>
     let closes = 0;
     let connections = 0;
     let hostEpoch = 0;
+    let resultsShown: readonly (readonly string[])[] = [];
+    let pauseElapsedMs = 0;
     let recoveryElapsedMs = 0;
     await contexts[0].routeWebSocket(/\/api\/ws\//, (socket) => {
         const server = socket.connectToServer();
@@ -97,20 +125,26 @@ async function restoreHost(browser: Browser, fullOutage: boolean): Promise<void>
         const score = await bob.locator('#round-score').textContent();
         const originalEpoch = hostEpoch;
         expect(originalEpoch).toBeGreaterThan(0);
+        resultsShown = await Promise.all([bob, carol].map(recordShownResults));
         const partitionedAt = Date.now();
         offline = true;
         await expect.poll(() => discarded).toBeGreaterThan(0);
-        await expect(bob.locator('#round-status')).toContainText('Waiting for confirmed match state');
+        await expect(bob.locator('#round-status')).toContainText('Waiting for confirmed match state', {
+            timeout: PAUSE_LIMIT_MS
+        });
+        pauseElapsedMs = Date.now() - partitionedAt;
         const confirmedTick = Number(await bob.locator('#online-game').getAttribute('data-tick'));
         await expect.poll(() => epochs.some((epoch) => epoch > originalEpoch), { timeout: 17000 }).toBe(true);
         for (const survivor of [bob, carol]) {
-            await expect(survivor.locator('#round-status')).toContainText('Dash to make trouble');
+            await expect(survivor.locator('#round-status')).toContainText('Dash to make trouble', {
+                timeout: PLAY_LIMIT_MS
+            });
             await expect(survivor.locator('#online-game')).toHaveAttribute('data-match-id', matchId!);
             await expect(survivor.locator('#round-score')).toHaveText(score!);
-            await expect.poll(async () => Number(await survivor.locator('#online-game').getAttribute('data-tick')))
-                .toBeGreaterThan(confirmedTick);
+            await expect.poll(() => readTick(survivor), { timeout: PLAY_LIMIT_MS }).toBeGreaterThan(confirmedTick);
         }
         recoveryElapsedMs = Date.now() - partitionedAt;
+        console.log(`paused after ${pauseElapsedMs} ms, played on after ${recoveryElapsedMs} ms`);
         const director = await bob.locator('#online-game').getAttribute('data-director') === 'true' ? bob : carol;
         for (const survivor of [bob, carol]) {
             const remaining = parseInt(await survivor.locator('#round-clock').innerText());
@@ -123,7 +157,8 @@ async function restoreHost(browser: Browser, fullOutage: boolean): Promise<void>
                 270
             );
         }
-        expect(recoveryElapsedMs).toBeLessThan(14500);
+        // The game interrupts a round nobody confirmed for 14.5 s; how long the new host took is only recorded (D1294).
+        expect(resultsShown).toEqual([[], []]);
         if (!fullOutage) {
             expect(closes).toBe(0);
             await expect(alice.locator('#round-results')).toBeVisible();
@@ -193,7 +228,10 @@ async function restoreHost(browser: Browser, fullOutage: boolean): Promise<void>
                 })
             ));
             const path = test.info().outputPath('silent-host-loss.json');
-            await writeFile(path, JSON.stringify({ discarded, closes, epochs, recoveryElapsedMs, views }));
+            await writeFile(
+                path,
+                JSON.stringify({ discarded, closes, epochs, pauseElapsedMs, recoveryElapsedMs, resultsShown, views })
+            );
             await test.info().attach('silent-host-loss', { path, contentType: 'application/json' });
         }
         finally {
