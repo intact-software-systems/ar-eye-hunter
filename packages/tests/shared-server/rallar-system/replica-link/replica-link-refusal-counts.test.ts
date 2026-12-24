@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import { REPLICA_LINK_MAX_UNADMITTED_CONNECTIONS } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
-import { A, addressOf, advance, B, C, defer, hello, startAlone, TIMING } from './replica-link-test-cluster.ts';
+import { A, addressOf, advance, B, C, claim, defer, hello, startAlone, TIMING } from './replica-link-test-cluster.ts';
 
-const NONE = { busy: 0, silent: 0, 'hello-refused': 0, 'unknown-peer': 0, 'verifier-refused': 0, 'out-of-turn': 0 };
+const NONE = { busy: 0, silent: 0, 'hello-refused': 0, 'unknown-peer': 0, 'proof-refused': 0, 'verifier-refused': 0, 'out-of-turn': 0, 'frame-too-large': 0 };
 
 describe('the inbound connections a replica link service refused', () => {
     it('are none while links come up as they should', async () => {
         const { cluster, process: b } = await startAlone(B, A);
         const raw = cluster.sockets.dialRaw(addressOf(B));
         await cluster.sockets.settle();
-        raw.socket.send(hello(A, B));
+        await claim(cluster, raw, A, B);
         await cluster.sockets.settle();
 
         expect(b.service.getRefusalCounts()).toEqual(NONE);
@@ -18,7 +18,7 @@ describe('the inbound connections a replica link service refused', () => {
 
     it.each([
         ['hello-refused', hello(A, C)],
-        ['hello-refused', hello(A, B, 2)],
+        ['hello-refused', hello(A, B, 3)],
         ['hello-refused', 'not a frame'],
         ['hello-refused', hello(C, B)],
         ['unknown-peer', hello('0', B)]
@@ -37,12 +37,12 @@ describe('the inbound connections a replica link service refused', () => {
         b.refused.add(A);
         const refused = cluster.sockets.dialRaw(addressOf(B));
         await cluster.sockets.settle();
-        refused.socket.send(hello(A, B));
+        await claim(cluster, refused, A, B);
         await cluster.sockets.settle();
         b.verify = () => Promise.reject(new Error('the lease read failed'));
         const failed = cluster.sockets.dialRaw(addressOf(B));
         await cluster.sockets.settle();
-        failed.socket.send(hello(A, B));
+        await claim(cluster, failed, A, B);
         await cluster.sockets.settle();
 
         expect(b.service.getRefusalCounts()).toEqual({ ...NONE, 'verifier-refused': 2 });
@@ -54,7 +54,7 @@ describe('the inbound connections a replica link service refused', () => {
         b.verify = () => answer.promise;
         const outOfTurn = cluster.sockets.dialRaw(addressOf(B));
         await cluster.sockets.settle();
-        outOfTurn.socket.send(hello(A, B));
+        await claim(cluster, outOfTurn, A, B);
         outOfTurn.socket.send(hello(A, B));
         await cluster.sockets.settle();
         Array.from({ length: REPLICA_LINK_MAX_UNADMITTED_CONNECTIONS + 1 }, () => cluster.sockets.dialRaw(addressOf(B)));

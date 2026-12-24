@@ -112,9 +112,9 @@ describe('the identity a replica link accepts', () => {
 
     it.each(
         [
-            ['names another process as its target', { kind: 'hello', protocolVersion: 1, streamId: A, peerStreamId: C }],
-            ['comes from a process the accepting end was not told about', { kind: 'hello', protocolVersion: 1, streamId: '0', peerStreamId: B }],
-            ['speaks another protocol version', { kind: 'hello', protocolVersion: 2, streamId: A, peerStreamId: B }],
+            ['names another process as its target', { kind: 'hello', protocolVersion: 2, streamId: A, peerStreamId: C }],
+            ['comes from a process the accepting end was not told about', { kind: 'hello', protocolVersion: 2, streamId: '0', peerStreamId: B }],
+            ['speaks another protocol version', { kind: 'hello', protocolVersion: 3, streamId: A, peerStreamId: B }],
             ['is not a hello', { kind: 'ping', sentAtMs: 0 }]
         ] as const
     )('refuses a first frame that %s', async (_name, frame) => {
@@ -141,7 +141,7 @@ describe('the identity a replica link accepts', () => {
 
         const raw = cluster.sockets.dialRaw(addressOf(A));
         await cluster.sockets.settle();
-        raw.socket.send(encodeReplicaLinkFrame({ kind: 'hello', protocolVersion: 1, streamId: B, peerStreamId: A }));
+        raw.socket.send(encodeReplicaLinkFrame({ kind: 'hello', protocolVersion: 2, streamId: B, peerStreamId: A }));
         await cluster.sockets.settle();
 
         expect(raw.closeCode()).toBe(REPLICA_LINK_CLOSE.refused);

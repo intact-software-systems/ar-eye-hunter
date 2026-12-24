@@ -1,8 +1,16 @@
+import type {
+    ReplicaLinkIdentityPort,
+    ReplicaLinkProofSubject
+} from '@shared-server/rallar-system/replica-link/replica-link-identity-port.ts';
 import { ReplicaLinkService } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
 import type { ReplicaLinkPeerClaim } from '@shared-server/rallar-system/replica-link/replica-link-socket-port.ts';
 import type { ReplicaLinkState } from '@shared-server/rallar-system/replica-link/replica-link-state.ts';
 import { createManualTimers, type ManualTimers } from '../../../shared/resilience/manual-timers.ts';
-import { createInMemoryReplicaLinkSockets, type InMemoryReplicaLinkSockets } from './in-memory-replica-link-sockets.ts';
+import {
+    createInMemoryReplicaLinkSockets,
+    type InMemoryReplicaLinkSockets,
+    type RawReplicaLinkEnd
+} from './in-memory-replica-link-sockets.ts';
 
 export const A = '00000000-0000-4000-8000-00000000000a';
 export const B = '00000000-0000-4000-8000-00000000000b';
@@ -58,6 +66,7 @@ export function addProcess(cluster: TestCluster, streamId: string): TestProcess 
             { streamId, listen: { hostname: addressOf(streamId), port: 0 }, tls: TEST_TLS, timing: TIMING },
             {
                 sockets: cluster.sockets.portAt(addressOf(streamId)),
+                identity: createTestIdentity(streamId),
                 timers,
                 random: () => process.random,
                 verifyPeer: (claim) => {
@@ -143,8 +152,60 @@ export async function startAloneIn(cluster: TestCluster, streamId: string, peerS
     return { process };
 }
 
-export function hello(streamId: string, peerStreamId: string, protocolVersion = 1): string {
+export function hello(streamId: string, peerStreamId: string, protocolVersion = 2): string {
     return JSON.stringify({ kind: 'hello', protocolVersion, streamId, peerStreamId });
+}
+
+/** What the test identity signs: readable, so a test can say what a proof was made for. */
+export function signatureOf(subject: ReplicaLinkProofSubject, signer: string): string {
+    const { protocolVersion, dialerStreamId, acceptorStreamId, nonce } = subject;
+    return `${signer} signs ${protocolVersion} ${dialerStreamId} ${acceptorStreamId} ${nonce}`;
+}
+
+export const certificateOf = (streamId: string): string => `certificate of ${streamId}`;
+export const hostOf = (streamId: string): string => `host of ${streamId}`;
+
+/**
+ * An identity without cryptography: a process's certificate names its stream id, and a signature is the text of
+ * what it signs. The check is as strict as the real one about what must match.
+ */
+export function createTestIdentity(streamId: string): ReplicaLinkIdentityPort {
+    let nonces = 0;
+    return {
+        createNonce: () => `nonce ${nonces += 1} of ${streamId}`,
+        prove: (subject) => ({ certificate: certificateOf(streamId), signature: signatureOf(subject, streamId) }),
+        check: (subject, credential) => {
+            const signer = credential.certificate.replace('certificate of ', '');
+            return credential.certificate === certificateOf(signer) &&
+                    credential.signature === signatureOf(subject, signer)
+                ? { status: 'proven', certificateNames: [hostOf(signer)] }
+                : { status: 'refused', cause: 'bad-signature' };
+        }
+    };
+}
+
+export const certificateFrame = (certificate: string): string => JSON.stringify({ kind: 'certificate', certificate });
+export const proofFrame = (signature: string): string => JSON.stringify({ kind: 'proof', signature });
+
+/** The nonce of the last challenge `raw` received. */
+export function challengeOf(raw: RawReplicaLinkEnd): string {
+    const challenge = raw.texts.map((text) => JSON.parse(text)).findLast((frame) => frame.kind === 'challenge');
+    if (challenge === undefined) {
+        throw new Error('no challenge was received');
+    }
+    return challenge.nonce;
+}
+
+/**
+ * Speaks the dialing end's half of a handshake as `streamId` over a raw connection: the hello, then, for the
+ * challenge that answers it, the certificate and the proof. What the last two cause is not yet delivered.
+ */
+export async function claim(cluster: TestCluster, raw: RawReplicaLinkEnd, streamId: string, peerStreamId: string): Promise<void> {
+    raw.socket.send(hello(streamId, peerStreamId));
+    await cluster.sockets.settle();
+    const subject = { protocolVersion: 2, dialerStreamId: streamId, acceptorStreamId: peerStreamId, nonce: challengeOf(raw) };
+    raw.socket.send(certificateFrame(certificateOf(streamId)));
+    raw.socket.send(proofFrame(signatureOf(subject, streamId)));
 }
 
 export interface Deferred<Value> {

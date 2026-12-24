@@ -13,9 +13,11 @@ import {
     advance,
     B,
     C,
+    claim,
     createCluster,
     defer,
     hello,
+    hostOf,
     linkTo,
     startAll,
     startAlone,
@@ -67,7 +69,7 @@ describe('a replica link whose verifier takes time', () => {
         b.verify = () => new Promise(() => {});
         const raw = cluster.sockets.dialRaw(addressOf(B));
         await cluster.sockets.settle();
-        raw.socket.send(hello(A, B));
+        await claim(cluster, raw, A, B);
 
         await advance(cluster, TIMING.heartbeatTimeoutMs - STEP_MS);
         expect(raw.closeCode()).toBeUndefined();
@@ -81,7 +83,7 @@ describe('a replica link whose verifier takes time', () => {
         b.verify = () => new Promise(() => {});
         const raw = cluster.sockets.dialRaw(addressOf(B));
         await cluster.sockets.settle();
-        raw.socket.send(hello(A, B));
+        await claim(cluster, raw, A, B);
         await cluster.sockets.settle();
 
         await b.service.stop();
@@ -140,7 +142,7 @@ describe('what a replica link\'s verifier is asked', () => {
     it('is the stream id with what the transport knows of the peer, on each end', async () => {
         const { a, b } = await startPair();
 
-        expect(b.claims).toEqual([{ streamId: A, transport: { remoteAddress: addressOf(A), certificateNames: [] } }]);
+        expect(b.claims).toEqual([{ streamId: A, transport: { remoteAddress: addressOf(A), certificateNames: [hostOf(A)] } }]);
         expect(a.claims).toEqual([{ streamId: B, transport: { remoteAddress: undefined, certificateNames: [addressOf(B)] } }]);
     });
 
@@ -150,7 +152,7 @@ describe('what a replica link\'s verifier is asked', () => {
         await b.service.start();
         const raw = cluster.sockets.dialRaw(addressOf(B));
         await cluster.sockets.settle();
-        raw.socket.send(hello(A, B));
+        await claim(cluster, raw, A, B);
         await cluster.sockets.settle();
 
         expect(raw.closeCode()).toBe(REPLICA_LINK_CLOSE.refused);
@@ -189,11 +191,11 @@ describe('a hello out of turn', () => {
         const { cluster, process: b } = await startAlone(B, A);
         const raw = cluster.sockets.dialRaw(addressOf(B));
         await cluster.sockets.settle();
-        raw.socket.send(hello(A, B));
+        await claim(cluster, raw, A, B);
         await cluster.sockets.settle();
         expect(linkTo(b, A)).toEqual({ status: 'up' });
 
-        raw.socket.send(hello(A, B));
+        await claim(cluster, raw, A, B);
         await cluster.sockets.settle();
 
         expect(linkTo(b, A)).toEqual({ status: 'down', reason: 'protocol-error' });
@@ -206,7 +208,7 @@ describe('a hello out of turn', () => {
         b.verify = () => answer.promise;
         const raw = cluster.sockets.dialRaw(addressOf(B));
         await cluster.sockets.settle();
-        raw.socket.send(hello(A, B));
+        await claim(cluster, raw, A, B);
         raw.socket.send(hello(A, B));
         await cluster.sockets.settle();
 
@@ -224,7 +226,7 @@ describe('a connection that closes while the accepting end\'s verifier is asked'
         b.verify = () => answer.promise;
         const raw = cluster.sockets.dialRaw(addressOf(B));
         await cluster.sockets.settle();
-        raw.socket.send(hello(A, B));
+        await claim(cluster, raw, A, B);
         await cluster.sockets.settle();
 
         raw.socket.close(1000, '');
@@ -243,7 +245,7 @@ describe('a connection that closes while the accepting end\'s verifier is asked'
         b.verify = () => answer.promise;
         const raw = cluster.sockets.dialRaw(addressOf(B));
         await cluster.sockets.settle();
-        raw.socket.send(hello(A, B));
+        await claim(cluster, raw, A, B);
         await cluster.sockets.settle();
 
         raw.socket.close(1000, '');
@@ -259,7 +261,7 @@ describe('a connection that closes while the accepting end\'s verifier is asked'
 
 describe('the answer a dialing end accepts', () => {
     it.each([
-        ['speaks another protocol version', hello(B, A, 2)],
+        ['speaks another protocol version', hello(B, A, 3)],
         ['comes from another process', hello(C, A)],
         ['names another process as its target', hello(B, C)],
         ['is not a hello', JSON.stringify({ kind: 'ping', sentAtMs: 0 })]
@@ -398,12 +400,12 @@ describe('a second connection for a link that is up', () => {
         const { cluster, process: b } = await startAlone(B, A);
         const first = cluster.sockets.dialRaw(addressOf(B));
         await cluster.sockets.settle();
-        first.socket.send(hello(A, B));
+        await claim(cluster, first, A, B);
         await cluster.sockets.settle();
 
         const second = cluster.sockets.dialRaw(addressOf(B));
         await cluster.sockets.settle();
-        second.socket.send(hello(A, B));
+        await claim(cluster, second, A, B);
         await cluster.sockets.settle();
 
         expect(first.closeCode()).toBe(REPLICA_LINK_CLOSE.superseded);
@@ -416,7 +418,7 @@ describe('a second connection for a link that is up', () => {
         b.refused.add(A);
         const raw = cluster.sockets.dialRaw(addressOf(B));
         await cluster.sockets.settle();
-        raw.socket.send(hello(A, B));
+        await claim(cluster, raw, A, B);
         await cluster.sockets.settle();
 
         expect(raw.closeCode()).toBe(REPLICA_LINK_CLOSE.refused);
