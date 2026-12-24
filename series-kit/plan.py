@@ -2,7 +2,7 @@
 # A block is a list of units. A unit is a pair (or three) that must stay together: ours and main, or ours with and without reports, one run after the other on one machine. The build that goes first changes from round to round.
 import sys,os,collections
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); from rows import read,whole
-AFTER={'none':70,'cut':70,'cut-one':70,'silent':75,'silent-long':200,'server-stop':60,'server-stop-close':60,'server-stop-stay':60,'server-stop-close-early':65,'server-stop-close-late':65,'server-kill':60,'two-relays':125,'liar':175,'cost':235,'leave-dark':150,'rebuild':275,'shrink':115}
+AFTER={'none':70,'cut':70,'cut-one':70,'silent':75,'silent-long':200,'server-stop':60,'server-stop-close':60,'server-stop-stay':60,'server-stop-close-early':65,'server-stop-close-late':65,'server-kill':60,'two-relays':125,'liar':175,'cost':235,'leave-dark':150,'rebuild':275,'shrink':115,'half-open':70}
 LONG=('cut','cut-one','silent','server-kill','two-relays')   # without reports these are watched for 150 s
 over=lambda n: 50 if n<=8 else 60 if n<=15 else 75            # calm, start, settle, 30 s before the event, the end; measured
 WAYS=['away,close,away,kill','kill,away,close,away','away,kill,away,close','close,away,kill,away']; EXTRA=3   # repeats for one kind of run
@@ -38,6 +38,8 @@ BLOCKS=collections.OrderedDict([
  ('calm-30',('mesh of 30, 30 s of calm first',calm(rounds([('silent',30,ME,'reports'),('two-relays',30,ME,'reports'),('cut',30,ME,'on'),('server-kill',30,ME,'on')])+rounds([('none',30,ME,'on')],1)))),
  ('calm-30-short',('mesh of 30, 30 s of calm first: with and without reports',calm(rounds([('silent',30,ME,'reports'),('two-relays',30,ME,"reports")]),50))),
  ('star-pair',('star of 6: with and without reports',rounds([('silent',6,'star','reports'),('two-relays',6,'star','reports')]))),
+ ('joint-tree',('the merged build, tree of 15: recovery against the tables',rounds([('silent',15,T,'on'),('server-stop',15,T,'on'),('server-stop-close',15,T,'on'),('server-kill',15,T,'on'),('cut-one',15,T,'on')]))),
+ ('joint-false',('the merged build: channels that fall back, five calm minutes, the lying player in a mesh of 15',rounds([('half-open',15,T,'on')])+calm(rounds([('liar',15,ME,'on')]))+[(u,[dict(r,after=300,seconds=r['seconds']+230) for r in R]) for u,R in rounds([('none',15,T,'on')])])),
  ('star-final',('star of 6 with the final form, reports on',rounds([('silent',6,'star','on'),('two-relays',6,'star','on')]))),
  ('variant',('the variant against the frozen build: a mesh that shrinks to a tree; a tree; a mesh',[(u,[dict(r,expect='mesh') if r['event']=='shrink' else r for r in R]) for u,R in calm(rounds([('shrink',16,'auto','shrink')]))]+rounds([('silent',15,T,'frozen')])+calm(rounds([('silent',15,ME,'on'),('two-relays',15,ME,'on')])))),
  ('liar-30',('30 players, tree: lying page',rounds([('liar',30,T,'on')])+rounds([('none',30,T,'on')],1))),

@@ -145,3 +145,30 @@ in every case that ends as a tree. Block `star-final`, on the machine that measu
 
 - `silent` and `two-relays`, star of 6: reports are accepted, no layout has the cause `dead-link`, and the last missed update is at most
   1 s later than in the slowest run of `star-pair` without reports.
+
+## The joint check: criteria, written before its runs
+
+The build is #1289's final form with main merged in. "The tables" are the counting runs of the frozen build f5ae2671 (its variant for the
+silent link on machine two), reports on, 15 players, tree. All with three counting runs each. A figure is worse when it breaks a limit here.
+
+`joint-tree`, last missed update, at most 1 s later than in the slowest run of the tables:
+
+| Event | Slowest in the tables | Limit | Also |
+|---|---|---|---|
+| `silent` | 20.02 s | 21.02 s | one layout with the cause `dead-link` in each run |
+| `server-stop` (the relay navigates away) | 2.45 s | 3.45 s | |
+| `server-stop-close` (the relay closes at the stop) | 20.93 s | 21.93 s | |
+| `server-kill` | 2.47 s | 3.47 s | |
+| `cut-one` | 1.97 s | 2.97 s | |
+
+Missed updates are given beside the tables' but decide nothing: they depend on how many players happen to be behind the relay.
+The 99 % delay before the event stays under `delayP99Ms` (V2); its values are given.
+
+`joint-false`:
+
+- `half-open`: the first two channels that each page accepts fall back to connecting 1 ms after they opened. No page sends a report in
+  the whole run, every fallen channel is closed by its page, and nobody misses an update after the room has settled. V7 wants five or more.
+- `none` for five minutes: no report, no layout with the cause `dead-link`, nobody misses an update.
+- `liar`, mesh of 15: no layout has the cause `dead-link`, and the others miss at most 20 updates, the frozen build's worst (14, 3, 20).
+
+A failed criterion is reported as failed, and no limit is moved afterwards.

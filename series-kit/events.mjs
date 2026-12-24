@@ -1,5 +1,5 @@
 // The events. Each returns { ends, behind, gone, at, ...what it proved }: seats at the event, seats behind it as seen from the publisher (seat 0), seats that left.
-const DEFAULT_AFTER = { none: 70, cut: 70, 'cut-one': 70, silent: 75, 'silent-long': 200, 'server-stop': 60, 'server-stop-close': 60, 'server-stop-stay': 60, 'server-stop-close-early': 65, 'server-stop-close-late': 65, 'server-kill': 60, 'two-relays': 125, liar: 175, cost: 185, 'leave-close': 60, 'leave-away': 60, 'leave-kill': 60, 'leave-dark': 150, leaves: 0, rebuild: 0, shrink: 115 };
+const DEFAULT_AFTER = { none: 70, cut: 70, 'cut-one': 70, silent: 75, 'silent-long': 200, 'server-stop': 60, 'server-stop-close': 60, 'server-stop-stay': 60, 'server-stop-close-early': 65, 'server-stop-close-late': 65, 'server-kill': 60, 'two-relays': 125, liar: 175, cost: 185, 'leave-close': 60, 'leave-away': 60, 'leave-kill': 60, 'leave-dark': 150, leaves: 0, rebuild: 0, shrink: 115, 'half-open': 70 };
 // without reports the gap can outlast the cut by far, so these runs are watched for longer
 const AFTER_WITHOUT_REPORTS = { cut: 150, 'cut-one': 150, silent: 150, 'server-kill': 150, 'two-relays': 150 };
 export const EVENTS = Object.keys(DEFAULT_AFTER); export const afterS = (e, reports) => Number(process.env.AFTER_S ?? (reports === 'off' && AFTER_WITHOUT_REPORTS[e] || DEFAULT_AFTER[e]));
@@ -17,7 +17,7 @@ export const UNDER = { target: 4, min: 3, max: 5 }; const pickLeaver = (R) => { 
 // what a player does for the others: how many get their updates through it, and how many links it has. It passes updates on when somebody is behind it.
 export const roles = (next, seats) => Object.fromEntries(seats.map((s) => { const r = relays(next).find((x) => x.s === s); return [s, { behind: r?.under ?? null, links: next.get(s)?.length ?? null }]; }));
 export async function run(name, x) { const { seats, next, sleep, note, nft, ctl, api, reports } = x; const all = [...next.keys()], R = relays(next), id = (i) => seats[i].id, page = (i, f, a) => seats[i].p.evaluate(f, a);
-  if (name === 'none') return { at: Date.now(), ends: [], behind: [], gone: [] };
+  if (name === 'none' || name === 'half-open') return { at: Date.now(), ends: [], behind: [], gone: [] };
   if (['cut', 'cut-one', 'silent', 'silent-long', 'cost'].includes(name)) { const [a, b] = x.prepared.ends ?? (() => { const l = pickLink(R); return [l.p, l.s]; })(); const ms = HELD_S[name] * 1000; const behind = cutOff(next, all, (p, q) => (p === a && q === b) || (p === b && q === a)).filter((s) => s !== a && s !== b);
     if (name === 'cut' || name === 'cost') { const at = Date.now(); const n = await Promise.all([page(a, ([p, m]) => probe.cut(p, m), [id(b), ms]), page(b, ([p, m]) => probe.cut(p, m), [id(a), ms])]); return { at, ends: [a, b], behind, gone: [], proof: { closed: n }, heldS: ms / 1000 }; }
     // the player further from the publisher closes, the one that sends to it hears it; the signals between them are dropped at both ends
@@ -49,3 +49,9 @@ export async function run(name, x) { const { seats, next, sleep, note, nft, ctl,
     return { at: x.leftAt, ends: next.get(best.s).filter((s) => s !== 0 && !behind.includes(s)), behind, gone, proof: { ...proof, under: best.under, relays: R.map((r) => r.under).filter(Boolean), stepsAway: (() => { const p = parents(next); let n = 0, s = best.s; while (p.get(s) !== null) { s = p.get(s); n++; } return n; })(), neighbours: next.get(best.s) } }; }
   if (name === 'liar') { const l = [...R].sort((u, v) => v.degree - u.degree)[0].s; const at = Date.now(); await page(l, (ms) => { probe.lie(ms); }, 2000); return { at, ends: [l], behind: [], gone: [], proof: { liar: l, neighbours: next.get(l) } }; }
   throw new Error('no such event: ' + name); }
+
+// runs in the page before its own code: the first `times` channels that it accepts fall back to connecting 1 ms after they opened, without an event, as Chromium does now and then
+export function letChannelsFallBack(times) { const N = RTCPeerConnection, real = Object.getOwnPropertyDescriptor(RTCDataChannel.prototype, 'readyState').get, F = (globalThis.__s7fallen = []); let left = times;
+  globalThis.RTCPeerConnection = class extends N { constructor(...a) { super(...a); this.addEventListener('datachannel', ({ channel: c }) => { if (left-- <= 0) return; let closed = false; const f = { at: 0, closedAt: null }, close = c.close.bind(c); const end = () => { if (!closed) { closed = true; f.closedAt = Date.now(); } };
+    const fall = () => setTimeout(() => { if (closed || real.call(c) !== 'open') return; f.at = Date.now(); F.push(f); Object.defineProperty(c, 'readyState', { configurable: true, get: () => closed ? real.call(c) : 'connecting' }); c.send = () => { throw new DOMException('still connecting', 'InvalidStateError'); }; }, 1);
+    c.addEventListener('close', end); c.close = () => { end(); close(); }; if (real.call(c) === 'open') fall(); else c.addEventListener('open', fall, { once: true }); }); } }; }
