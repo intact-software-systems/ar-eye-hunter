@@ -330,6 +330,7 @@ describe('native observation handoff cleanup', () => {
             faultPort: createPassThroughTransportFaultPort(),
             signalingDiagnostics: capture.diagnostics,
             readServerExpiryEpochMs: () => Date.now(),
+            firstConnectionGeneration: Date.now(),
             writeRetainedSignalsDueNow: async () => [],
             peerAdmission: UNGATED_TEST_PEER_ADMISSION
         });
@@ -391,6 +392,7 @@ describe('the inbound stores a connect hands its two carriers', () => {
             createOfferId: () => 'offer',
             faultPort: createPassThroughTransportFaultPort(),
             readServerExpiryEpochMs: () => Date.now(),
+            firstConnectionGeneration: Date.now(),
             writeRetainedSignalsDueNow: async () => [],
             peerAdmission: UNGATED_TEST_PEER_ADMISSION
         });
@@ -418,7 +420,10 @@ describe('the inbound stores a connect hands its two carriers', () => {
             sinks.ws = input.inboundDiagnostics;
             return middleware.middleware.webSocketQueueBox;
         });
-        vi.spyOn(rtcEngine, 'initialiseRtcConnectionService').mockResolvedValue({ webRtcConnectionService: service, rtcCaptureReceipt: capture.receipt });
+        vi.spyOn(rtcEngine, 'initialiseRtcConnectionService').mockImplementation(async (input) => {
+            epochs.push(input.creationEpochMs());
+            return { webRtcConnectionService: service, rtcCaptureReceipt: capture.receipt };
+        });
         vi.spyOn(rtcEngine, 'initialiseRtcOverlayMulticastManager').mockReturnValue(middleware.middleware.webRtcOverlayMulticastManager);
         vi.spyOn(rtcEngine, 'initialiseRtcRxStreamer').mockImplementation((input) => {
             epochs.push(input.rttCreationNowEpochMs(), input.nowEpochMs());
@@ -429,7 +434,7 @@ describe('the inbound stores a connect hands its two carriers', () => {
 
         await expect(initialiseMiddleware(SESSION, 'rtc', OPTIONS)).rejects.toBe(stop);
 
-        expect(epochs).toEqual([9_999_999, 10_000_006]);
+        expect(epochs).toEqual([9_999_999, 9_999_999, 10_000_006]);
         expect(carriers.ws).toHaveLength(2);
         expect(carriers.rtc?.[0]).toBe(carriers.ws?.[0]);
         expect(carriers.rtc?.[1]).toBe(carriers.ws?.[1]);
@@ -851,6 +856,7 @@ function createConnectionService(): WebRtcConnectionService {
         nowEpochMs: () => Date.now(),
         timers: createDefaultTimers(),
         readServerExpiryEpochMs: () => Date.now(),
+        firstConnectionGeneration: Date.now(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });

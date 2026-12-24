@@ -8,6 +8,8 @@ import {
 } from '@shared-web/browser/rooms/entry/redeem-guest-invitation.ts';
 import { TemporaryRoomCreation } from '@shared-web/browser/rooms/entry/temporary-room-creation.ts';
 import type { RallarRoomSession } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
+import { isGuestSeatEnd } from '@shared-web/browser/session/is-guest-seat-end.ts';
+import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { hashRoomInvitationSecret } from '@shared/api/room-guests/invitation.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
@@ -43,6 +45,13 @@ export const WORKSHOP_ADMISSION_MESSAGES: Readonly<Record<WorkshopAdmission.Refu
 interface WorkshopSeatClaim {
     readonly room: GroupRef;
     readonly seat: WorkshopSeat;
+    /** The link's invitation, while a seat from an earlier visit is tried first. */
+    readonly unusedInvitationSecret: string | undefined;
+}
+
+interface WorkshopSeatFollow {
+    /** Whether the seat has ended; settles once the browser has forgotten it. */
+    hasEnded(): Promise<boolean>;
 }
 
 interface JoinWorkshopInput {
@@ -82,7 +91,7 @@ async function createWorkshopRoom(signal: AbortSignal): Promise<WorkshopSeatClai
     await browserCredentialStore.write(toWorkshopSeatKey(created.room.groupId), JSON.stringify(seat));
     history.replaceState(null, '', '#' + new URLSearchParams({ room: created.room.groupId }));
     await creation.clear();
-    return { room: created.room, seat };
+    return { room: created.room, seat, unusedInvitationSecret: undefined };
 }
 
 async function claimInvitedSeat(
@@ -97,13 +106,13 @@ async function claimInvitedSeat(
     const room = { ...WORKSHOP_SCOPE, groupId };
     const stored = decodeWorkshopSeatRecord(await browserCredentialStore.read(toWorkshopSeatKey(groupId)));
     if (stored !== undefined && 'access' in stored) {
-        return Either.ofRight({ room, seat: stored });
+        return Either.ofRight({ room, seat: stored, unusedInvitationSecret: invitationSecret ?? undefined });
     }
     if (!invitationSecret) {
         return Either.ofLeft('missing-invitation');
     }
     const seat = await redeemWorkshopInvitation({ room, invitationSecret, signal });
-    return Either.ofRight({ room, seat });
+    return Either.ofRight({ room, seat, unusedInvitationSecret: undefined });
 }
 
 /**
@@ -141,8 +150,31 @@ async function joinWorkshop(input: JoinWorkshopInput): Promise<Either<WorkshopAd
     const locked = await lockWorkshopSeat(input.claim.room, input.signal);
     return await locked.fold(
         (refusal) => Promise.resolve(Either.ofLeft(refusal)),
-        (release) => startWorkshopSession(input, release)
+        (release) =>
+            startClaimedSeat(input).then(
+                (admission) => Either.ofRight(admission),
+                (error) => {
+                    release();
+                    throw error;
+                }
+            )
     );
+}
+
+/** Where the workshop refuses the seat of an earlier visit, the link's invitation takes a new one in the same entry. */
+async function startClaimedSeat(input: JoinWorkshopInput): Promise<WorkshopAdmission> {
+    const { claim: { room, unusedInvitationSecret: invitationSecret }, signal } = input;
+    const follow = followSeatEnd(input.claim, signal);
+    try {
+        return await startWorkshopSession(input);
+    }
+    catch (error) {
+        if (!invitationSecret || !await follow.hasEnded()) {
+            throw error;
+        }
+    }
+    const seat = await redeemWorkshopInvitation({ room, invitationSecret, signal });
+    return await startClaimedSeat({ ...input, claim: { room, seat, unusedInvitationSecret: undefined } });
 }
 
 // Two tabs sharing one credential would compete for the same socket and host clock.
@@ -167,34 +199,49 @@ async function lockWorkshopSeat(
     return Either.ofRight(release);
 }
 
-async function startWorkshopSession(
-    input: JoinWorkshopInput,
-    release: () => void
-): Promise<Either<WorkshopAdmission.Refusal, WorkshopAdmission>> {
-    const { claim: { room, seat }, apiBaseUrl, signal } = input;
-    try {
-        signal.throwIfAborted();
-        const username = seat.invitationSecret === undefined ? 'Workshop player' : 'Workshop host';
-        await rallar.auth.activateGuest({ room, access: seat.access, username });
-        await rallar.setup({
-            apiBaseUrl,
-            ...WORKSHOP_SCOPE,
-            groupPresence: { leaseMs: 15000, renewalIntervalMs: 2500, requestTimeoutMs: 2500, retryMs: 300 },
-            start: { connect: true, refreshRooms: false, refreshPeople: false, signal }
-        });
-        await rallar.rooms.join(room, { presenceOnly: true, signal });
-        const session = rallar.rooms.session(room);
-        if (!session.snapshot()) {
-            throw new Error('Could not read the workshop roster.');
+async function startWorkshopSession({ claim, apiBaseUrl, signal }: JoinWorkshopInput): Promise<WorkshopAdmission> {
+    const { room, seat } = claim;
+    signal.throwIfAborted();
+    const username = seat.invitationSecret === undefined ? 'Workshop player' : 'Workshop host';
+    await rallar.auth.activateGuest({ room, access: seat.access, username });
+    await rallar.setup({
+        apiBaseUrl,
+        ...WORKSHOP_SCOPE,
+        groupPresence: { leaseMs: 15000, renewalIntervalMs: 2500, requestTimeoutMs: 2500, retryMs: 300 },
+        start: { connect: true, refreshRooms: false, refreshPeople: false, signal }
+    });
+    await rallar.rooms.join(room, { presenceOnly: true, signal });
+    const session = rallar.rooms.session(room);
+    if (!session.snapshot()) {
+        throw new Error('Could not read the workshop roster.');
+    }
+    return {
+        session,
+        own: seat.access.sessionId,
+        principalId: seat.access.clientId,
+        inviteUrl: toInviteUrl(room, seat),
+        rallar
+    };
+}
+
+/** Forgets the seat once it has ended, so that a fresh invitation takes a new one; a seat stored since is kept. */
+function followSeatEnd({ room, seat }: WorkshopSeatClaim, signal: AbortSignal): WorkshopSeatFollow {
+    let previous: AuthSession | undefined;
+    let forgotten: Promise<void> | undefined;
+    const stop = rallar.auth.onChange((state) => {
+        if (isGuestSeatEnd(previous, state)) {
+            forgotten = browserCredentialStore.removeIfEqual(toWorkshopSeatKey(room.groupId), JSON.stringify(seat))
+                .catch((error) => console.warn('Could not forget the ended workshop seat:', error));
         }
-        const own = seat.access.sessionId;
-        const principalId = seat.access.clientId;
-        return Either.ofRight({ session, own, principalId, inviteUrl: toInviteUrl(room, seat), rallar });
-    }
-    catch (error) {
-        release();
-        throw error;
-    }
+        previous = state.session;
+    });
+    signal.addEventListener('abort', stop, { once: true });
+    return {
+        hasEnded: async () => {
+            await forgotten;
+            return forgotten !== undefined;
+        }
+    };
 }
 
 function toInviteUrl(room: GroupRef, seat: WorkshopSeat): string | undefined {

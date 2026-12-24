@@ -26,7 +26,10 @@ export namespace WorkshopPlay {
             | 'sendPreview'
             | 'advance'
         >;
-        readonly view: Pick<WorkshopView, 'isWaiting' | 'canShowDrawingHint' | 'clearProblem' | 'showDrawingStatus'>;
+        readonly view: Pick<
+            WorkshopView,
+            'isWaiting' | 'getHostWaitText' | 'canShowDrawingHint' | 'clearProblem' | 'showDrawingStatus'
+        >;
     }
 }
 
@@ -140,7 +143,7 @@ export class WorkshopPlay implements DropworksBoard.Play {
         const isHost = connection.isHost();
         page.drop.textContent = editing
             ? (ready ? 'Keep drawing' : 'Ready to drop')
-            : (isHost ? (isOneLine(board.boardKey) ? 'Retry' : 'Edit & retry') : 'Waiting for host');
+            : (isHost ? (isOneLine(board.boardKey) ? 'Retry' : 'Edit & retry') : this.view.getHostWaitText());
         const canAct = !this.view.isWaiting() && !busy && state !== undefined && state.players.includes(own);
         page.drop.disabled = !canAct || (editing ? !ready && board.getStrokes().length === 0 : !isHost);
         if (editing && state && !ready && isOneLine(state.board) && !busy && this.view.canShowDrawingHint()) {

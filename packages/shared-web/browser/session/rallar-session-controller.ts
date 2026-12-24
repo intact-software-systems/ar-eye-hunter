@@ -91,6 +91,7 @@ export interface RallarSessionController {
     ): T & RallarOperationOptions;
     resolveOperationScope(scope?: StateScope): StateScope | undefined;
     runAuthAwareOperation<T>(operation: () => T | Promise<T>): Promise<T>;
+    runRoomLeave: BrowserSessionAuthLifecycle['runRoomLeave'];
     waitForAuthEnd(): Promise<void>;
 }
 
@@ -162,6 +163,7 @@ export function createRallarSessionController(
             options.connectionRuntime.resolveOperationOptions(operationOptions),
         resolveOperationScope: (scope) => options.connectionRuntime.resolveOperationScope(scope),
         runAuthAwareOperation: (operation) => authLifecycle.runAuthAwareOperation(operation),
+        runRoomLeave: (leave) => authLifecycle.runRoomLeave(leave),
         waitForAuthEnd: () => authLifecycle.waitForAuthEnd()
     };
 }

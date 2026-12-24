@@ -14,6 +14,7 @@ import {
     type RallarDirectorStatus,
     type RallarRoomSummary
 } from '@shared-web/browser/rallar.ts';
+import { isGuestSeatEnd } from '@shared-web/browser/session/is-guest-seat-end.ts';
 import type { RallarGameDiagnostics } from '@shared-web/game/mod.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupDirectoryEntry, GroupDirectoryOrder } from '@shared/api/group-directory/group-directory-types.ts';
@@ -111,7 +112,7 @@ function useArenaAuthenticationLifecycle(
     state: ReturnType<typeof useArenaStateOwners>,
     clearRoomScopedArenaState: () => void
 ) {
-    const { auth, rooms, directory, network, director, diagnostics, ai } = state;
+    const { auth, rooms, directory, network, director, diagnostics, ai, simulation } = state;
     const resetForSignedOutAuth = useCallback(() => {
         network.bumpNetworkGeneration();
         network.arenaMatchRef.current?.stop();
@@ -139,13 +140,26 @@ function useArenaAuthenticationLifecycle(
     ]);
     useEffect(() =>
         rallar.auth.onChange((state) => {
+            const previous = auth.sessionRef.current;
             if (state.authenticated) {
+                if (!previous) {
+                    clearRoomScopedArenaState();
+                }
                 auth.setSession(state.session);
+                return;
             }
-            else {
-                resetForSignedOutAuth();
+            const arena = simulation.arenaSnapshotRef.current;
+            resetForSignedOutAuth();
+            // A guest whose seat has ended still reads the results, until the guest closes them or a player signs in.
+            if (arena?.match?.status === 'complete' && isGuestSeatEnd(previous, state)) {
+                simulation.setArenaSnapshot(arena);
             }
-        }, { emitCurrent: true }), [auth.setSession, resetForSignedOutAuth]);
+        }, { emitCurrent: true }), [
+        auth.setSession,
+        resetForSignedOutAuth,
+        clearRoomScopedArenaState,
+        simulation.setArenaSnapshot
+    ]);
     return resetForSignedOutAuth;
 }
 
