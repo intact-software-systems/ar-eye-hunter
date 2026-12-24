@@ -19,9 +19,6 @@ const UNCERTAIN_DELIVERY_TIMEOUT_MS = 5_000;
 const LOSS_BOUND_MARGIN_MS = 2_000;
 /** How long a crashed process's socket has to reach the proof as a close event. */
 const CRASH_CLOSE_TIMEOUT_MS = 5_000;
-/** What a socket receives for its own connect. */
-const CONNECT_FRAME_TOPICS = ['client-state.snapshot', 'client-state.event'];
-const CONNECT_FRAMES_TIMEOUT_MS = 10_000;
 /** How long a socket is watched after its process resumed and closed it, for a frame that still follows. */
 const RESUME_QUIET_MS = 1_000;
 
@@ -99,7 +96,7 @@ async function provePausePastExpiry(trial: SessionOwnershipTrial): Promise<reado
         earlierGeneration: null,
         deadlineEpochMs: Date.now() + SESSION_RETIREMENT_BOUND_MS
     });
-    await assertConnectFramesArrived(predecessor);
+    await trial.settleConnectFrames(predecessor);
     await trial.faults.suspend('B');
     const pausedAtEpochMs = Date.now();
     const move = await moveSession(trial, parties, pausedAtEpochMs);
@@ -173,14 +170,6 @@ function computeLapsedSenderViolations(
             boundMs: SESSION_RETIREMENT_BOUND_MS
         })
     ];
-}
-
-async function assertConnectFramesArrived(socket: SessionOwnershipProofSocket): Promise<void> {
-    const arrived = await waitForOutcome(
-        () => CONNECT_FRAME_TOPICS.every((topicId) => socket.getFramePositions(topicId).length > 0),
-        CONNECT_FRAMES_TIMEOUT_MS
-    );
-    assert.ok(arrived, 'The socket on B received the snapshot and event of its own connect before the pause');
 }
 
 /**

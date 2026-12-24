@@ -18,6 +18,9 @@ const SIGNAL_DELIVERY_TIMEOUT_MS = 5_000;
 const QUIET_WINDOW_MS = 1_000;
 /** How many settled batches a recovery may take before one arrives whole on a socket that stayed open. */
 const RECOVERY_BATCH_LIMIT = 3;
+/** What a socket receives for its own connect. */
+const CONNECT_FRAME_TOPICS = ['client-state.snapshot', 'client-state.event'];
+const CONNECT_FRAMES_TIMEOUT_MS = 10_000;
 /** How long a held or refused connect waits before it is made again. */
 const OPEN_RETRY_MS = 1_000;
 
@@ -197,6 +200,15 @@ export class SessionOwnershipTrial {
             assert.ok(Date.now() < deadlineEpochMs, `The server opens ${session.label} on ${apiProcess}: ${outcome}`);
             await pauseFor(OPEN_RETRY_MS);
         }
+    }
+
+    /** Waits for the frames of the socket's own connect, so a client-state frame it takes later is not one of them. */
+    async settleConnectFrames(socket: SessionOwnershipProofSocket): Promise<void> {
+        const arrived = await waitForOutcome(
+            () => CONNECT_FRAME_TOPICS.every((topicId) => socket.getFramePositions(topicId).length > 0),
+            CONNECT_FRAMES_TIMEOUT_MS
+        );
+        assert.ok(arrived, 'The socket received the snapshot and event of its own connect');
     }
 
     /** Upgrades that race for one session: each ends open or refused, and only one that times out throws. */

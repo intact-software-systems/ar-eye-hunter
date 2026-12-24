@@ -87,13 +87,16 @@ async function provePlannedRestart(trial: SessionOwnershipTrial): Promise<readon
  * A second sender is on B itself. Until B finds the newer connection it holds the session's connection by its own
  * view, so what that sender sends reaches the old socket alone: the stated limit of D1254, which lasts no longer
  * than B takes to close that socket. Those batches are held to at-most-once; once B closed the socket, a batch from
- * the sender on B arrives whole on C.
+ * the sender on B arrives whole on C. That sender's batches go from B's own socket to B's own relay: nothing in the
+ * window needs A or C to run.
  */
 async function proveLostNotices(trial: SessionOwnershipTrial): Promise<readonly string[]> {
     await trial.faults.routeThroughDatabaseRelay('B');
     const parties = await trial.connectParties(PLACEMENT);
     const senderSession = await trial.login('bob', 'sender on B');
     const local = { ...parties, senderSession, sender: await trial.openSocket(senderSession, 'B') };
+    // The client-state rows of the sender's own connect are sent before B stops hearing, so none is sent in the window.
+    await trial.settleConnectFrames(local.sender);
     trial.faults.loseNotices();
     const successor = await trial.openSocket(parties.recipient, 'C');
     const handoverAtEpochMs = trial.setHandover();
