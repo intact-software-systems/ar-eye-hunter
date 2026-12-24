@@ -266,7 +266,7 @@ roomBrowserTest(
         const { link, other } = await joinThenOpenSharedSessionTab(host);
         const roomId = readRoomId(link);
         const isRoomRead = (url: URL) => url.pathname.endsWith(`/groups/${roomId}`);
-        // This tab never hears the answer to its disconnect, so it learns of it only from a later group read; holding those reads
+        // This tab never hears the answer to its disconnect and learns of it only from a later group read; holding those reads
         // until the participation check reads the game snapshot forces the current room to move inside the check.
         // The holds go in before the leave: the lobby's periodic access check is such a read, and one answered between
         // the disconnect and the holds would let this tab learn of the withdrawal before the participation check.
@@ -473,7 +473,9 @@ async function withdrawWithoutHearingOfIt(other: Page): Promise<void> {
     });
     const leave = other.getByRole('button', { name: 'Leave room', exact: true });
     await leave.click();
-    await expect(other.locator('.error-panel')).toContainText('did not confirm that you left the room', { timeout: 30_000 });
+    await expect(other.locator('.error-panel')).toContainText('did not confirm that you left the room', {
+        timeout: 30_000
+    });
     await expect(leave).toBeEnabled();
     await other.unroute(isDisconnect);
 }
