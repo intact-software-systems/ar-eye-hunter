@@ -7,7 +7,12 @@ measures two plans, the ledger's minimal send and a receipted command the server
 acknowledges; its CPU profile covers the minimal plan only. The network impairment relay proof,
 `tests/playwright/rallar-black-box/network-impairment-relays`, loads no app either: it sits in the
 Rallar Black Box suite because `npm run test:rallar` selects every spec under that folder, so the
-Release Gate runs it on a hosted runner.
+Release Gate runs it on a hosted runner. It connects two blank pages through the datagram relay,
+signalled as the product's answering side is, and one page's WebSocket through the stream relay,
+and proves the link names, latency, seeded loss and jitter, a bandwidth cap, a stall and the end of
+each when the impairment is replaced. Because it blocks every pull request, each lower bound it
+asserts is one the relay guarantees on any machine, its only upper bounds are times under which a
+replaced impairment could not have delivered, and each test states its own timeout.
 
 | App                                                           | Tests                                                    | Config                                                  | Command                                                                   | Ports                                                      |
 | ------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------- |

@@ -49,15 +49,20 @@ export const NETWORK_IMPAIRMENT_STREAM_SEGMENT_BYTES = 1460;
  * itself carries no more than this bound divided by the latency each second: 2.6 MB a second at 100 ms.
  */
 export const NETWORK_IMPAIRMENT_STREAM_MAX_HELD_BYTES = 262_144;
+const TO_UPSTREAM_SEQUENCE_NAME = 'client>upstream';
+const TO_CLIENT_SEQUENCE_NAME = 'upstream>client';
 
 /**
  * A user-space TCP relay that applies one impairment to each direction of every connection it accepts. It connects
  * each accepted connection to the upstream and passes bytes both ways without reading them as any protocol, so it
- * stands in front of an HTTP and WebSocket server as it would in front of any other.
+ * stands in front of an HTTP and WebSocket server as it would in front of any other, and impairs every request of
+ * a page as it impairs the page's WebSocket.
  *
- * Each connection has two stream links, `<n>:client>upstream` and `<n>:upstream>client`, where n counts the
- * connections in the order the relay accepted them. A stream link delays and meters bytes and never loses one;
- * what a held direction does to its sender and to an end is stated on `NetworkImpairmentStreamDirection`.
+ * Each connection has two stream links, counted as `<n>:client>upstream` and `<n>:upstream>client`, where n counts
+ * the connections in the order the relay accepted them. That order is the browser's affair and differs from run to
+ * run, so n is no part of what a link does: every link of a direction follows the one seeded sequence of
+ * `client>upstream` or of `upstream>client` from its beginning. A stream link delays and meters bytes and never
+ * loses one; what a held direction does to its sender and to an end is stated on `NetworkImpairmentStreamDirection`.
  */
 export class NetworkImpairmentStreamRelay {
     readonly #input: NetworkImpairmentStreamRelay.OpenInput;
@@ -65,6 +70,7 @@ export class NetworkImpairmentStreamRelay {
     readonly #server: Server;
     readonly #connections = new Set<RelayedConnection>();
     #acceptedConnectionCount = 0;
+    #stalled = false;
 
     private constructor(
         input: NetworkImpairmentStreamRelay.OpenInput,
@@ -81,13 +87,21 @@ export class NetworkImpairmentStreamRelay {
     static async open(
         input: NetworkImpairmentStreamRelay.OpenInput
     ): Promise<Either<NetworkImpairmentStreamRelay.OpenFailure, NetworkImpairmentStreamRelay>> {
-        const links = NetworkImpairmentRelayLinks.create('stream', input.impairment);
-        if (links.right === undefined) {
-            return Either.ofLeft({ kind: 'impairment-refused', issues: links.left ?? [] });
-        }
+        return await NetworkImpairmentRelayLinks.create('stream', input.impairment).fold<
+            Promise<Either<NetworkImpairmentStreamRelay.OpenFailure, NetworkImpairmentStreamRelay>>
+        >(
+            async (issues) => Either.ofLeft({ kind: 'impairment-refused', issues }),
+            (links) => NetworkImpairmentStreamRelay.#listen(input, links)
+        );
+    }
+
+    static async #listen(
+        input: NetworkImpairmentStreamRelay.OpenInput,
+        links: NetworkImpairmentRelayLinks
+    ): Promise<Either<NetworkImpairmentStreamRelay.OpenFailure, NetworkImpairmentStreamRelay>> {
         // Each side's half-close is passed on by its direction, behind the bytes held before it.
         const server = createServer({ allowHalfOpen: true });
-        const relay = new NetworkImpairmentStreamRelay(input, links.right, server);
+        const relay = new NetworkImpairmentStreamRelay(input, links, server);
         const listenError = await new Promise<Error | undefined>((resolve) => {
             server.once('error', resolve);
             server.listen(input.route.listenPort, input.route.listenHost, () => resolve(undefined));
@@ -117,13 +131,37 @@ export class NetworkImpairmentStreamRelay {
     }
 
     /**
-     * Replaces the impairment of every direction, of the connections open now and of later ones, from the next
-     * bytes on; each link starts again at its seed's beginning and the counts start again at zero. Bytes already
-     * held are still written at the time they were given, and later bytes never before them. A refused impairment
-     * changes nothing; left names every issue.
+     * Replaces the impairment of every direction, of the connections open now and of later ones, and ends a stall.
+     * Each link starts again at its sequence's beginning and the counts start again at zero. The bytes a direction
+     * still holds are offered again, in order and as if they arrived now, to the new impairment's link, which
+     * counts them: none keeps the time the replaced impairment gave it, so a relay made unimpaired writes its
+     * whole backlog at once. A refused impairment changes nothing; left names every issue.
      */
     setImpairment(impairment: NetworkImpairment): Either<readonly string[], NetworkImpairment> {
-        return this.#links.setImpairment(impairment);
+        const replaced = this.#links.setImpairment(impairment);
+        if (replaced.left !== undefined) {
+            return replaced;
+        }
+        this.#stalled = false;
+        for (const { toUpstream, toClient } of this.#connections) {
+            toUpstream.reofferHeldUnits();
+            toClient.reofferHeldUnits();
+        }
+        return replaced;
+    }
+
+    /**
+     * Passes nothing on in either direction of any connection, open now or accepted later, until the impairment is
+     * next set: each direction holds what it reads up to its bound and then stops reading its source, so both
+     * senders meet real backpressure. The bytes held go on, in order, when the stall ends. A stalled direction
+     * offers nothing to its link, so the counts stand still.
+     */
+    stall(): void {
+        this.#stalled = true;
+        for (const { toUpstream, toClient } of this.#connections) {
+            toUpstream.stall();
+            toClient.stall();
+        }
     }
 
     getCounts(): NetworkImpairmentRelayCounts {
@@ -158,8 +196,12 @@ export class NetworkImpairmentStreamRelay {
         const { route, direction, timers } = this.#input;
         this.#acceptedConnectionCount += 1;
         const upstream = createConnection({ host: route.upstreamHost, port: route.upstreamPort, allowHalfOpen: true });
-        const toUpstreamLinkName = `${this.#acceptedConnectionCount}:client>upstream`;
-        const toClientLinkName = `${this.#acceptedConnectionCount}:upstream>client`;
+        // Without it a small write waits for the acknowledgement of the one before, which its receiver delays: a
+        // wait of the relay's own sockets that the path it stands for does not have.
+        client.setNoDelay(true);
+        upstream.setNoDelay(true);
+        const toUpstreamLinkName = `${this.#acceptedConnectionCount}:${TO_UPSTREAM_SEQUENCE_NAME}`;
+        const toClientLinkName = `${this.#acceptedConnectionCount}:${TO_CLIENT_SEQUENCE_NAME}`;
         const connection: RelayedConnection = {
             client,
             upstream,
@@ -167,6 +209,7 @@ export class NetworkImpairmentStreamRelay {
                 source: client,
                 destination: upstream,
                 linkName: toUpstreamLinkName,
+                sequenceName: TO_UPSTREAM_SEQUENCE_NAME,
                 links: this.#links,
                 timers,
                 config: direction
@@ -175,11 +218,16 @@ export class NetworkImpairmentStreamRelay {
                 source: upstream,
                 destination: client,
                 linkName: toClientLinkName,
+                sequenceName: TO_CLIENT_SEQUENCE_NAME,
                 links: this.#links,
                 timers,
                 config: direction
             })
         };
+        if (this.#stalled) {
+            connection.toUpstream.stall();
+            connection.toClient.stall();
+        }
         this.#connections.add(connection);
         // A socket's error is followed by its close, which is what ends the other side.
         client.on('error', () => {});

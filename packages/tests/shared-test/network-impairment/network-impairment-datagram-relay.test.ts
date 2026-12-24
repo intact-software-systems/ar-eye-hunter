@@ -9,7 +9,9 @@ import { NetworkImpairmentDatagramRelay } from '@shared-test/network-impairment/
 import { computeNetworkImpairmentLinkSeed } from '@shared-test/network-impairment/network-impairment-relay-links.ts';
 import type { NetworkImpairment } from '@shared-test/network-impairment/network-impairment.ts';
 import type { Either } from '@shared/resilience/Either.ts';
+import type { Timers } from '@shared/resilience/timers.ts';
 
+import { createManualTimers, type ManualTimers } from '../../shared/resilience/manual-timers.ts';
 import { createCountingElapsedTimers, type CountingElapsedTimers } from './counting-elapsed-timers.ts';
 
 interface ReceivedPacket {
@@ -24,10 +26,10 @@ interface Peer {
     readonly received: ReceivedPacket[];
 }
 
-/** Two named peers that each know only the other's stand-in port. */
-interface RelayedPair {
+/** Two owned peers that each know only the other's stand-in port. */
+interface RelayedPair<RelayTimers extends Timers> {
     readonly relay: NetworkImpairmentDatagramRelay;
-    readonly timers: CountingElapsedTimers;
+    readonly timers: RelayTimers;
     readonly alice: Peer;
     readonly bob: Peer;
     readonly aliceStandInPort: number;
@@ -43,14 +45,17 @@ const UNIMPAIRED: NetworkImpairment = {
     seed: 20_261_224
 };
 const LOOPBACK_ADDRESS = '127.0.0.1';
-const ALICE = { realHost: LOOPBACK_ADDRESS, endpointName: 'alice' };
-const BOB = { realHost: LOOPBACK_ADDRESS, endpointName: 'bob' };
+const ALICE = { realHost: LOOPBACK_ADDRESS, ownerLabel: 'alice' };
+const BOB = { realHost: LOOPBACK_ADDRESS, ownerLabel: 'bob' };
+/** Longer than any test: a wait of this length ends only when the port is named. */
+const WAIT_THAT_DOES_NOT_PASS_MS = 600_000;
 /** An IPv4 address of this machine other than the loopback address, when it has one. */
 const INTERFACE_ADDRESS = Object.values(networkInterfaces())
     .flatMap((addresses) => addresses ?? [])
     .find((address) => address.family === 'IPv4' && !address.internal)?.address;
 /** Few enough that a receiving socket's buffer holds them all while the sender keeps the turn. */
 const PACKETS_PER_TURN = 20;
+const WAIT = { timeout: 4000, interval: 2 };
 
 const openSockets: Socket[] = [];
 const openRelays: NetworkImpairmentDatagramRelay[] = [];
@@ -89,9 +94,24 @@ async function openPeerAt(address: string): Promise<Peer> {
     return { socket, port: socket.address().port, received };
 }
 
-async function openRelayedPair(impairment: NetworkImpairment): Promise<RelayedPair> {
-    const timers = createCountingElapsedTimers();
-    const relay = toRight(NetworkImpairmentDatagramRelay.create({ impairment, timers }));
+function openRelayedPair(
+    impairment: NetworkImpairment,
+    ownerWaitMs = WAIT_THAT_DOES_NOT_PASS_MS
+): Promise<RelayedPair<CountingElapsedTimers>> {
+    return openRelayedPairOn(createCountingElapsedTimers(), impairment, ownerWaitMs);
+}
+
+/** The relay reads a clock that moves only when the test moves it; the sockets are real. */
+function openRelayedPairOnManualClock(impairment: NetworkImpairment): Promise<RelayedPair<ManualTimers>> {
+    return openRelayedPairOn(createManualTimers(0), impairment, WAIT_THAT_DOES_NOT_PASS_MS);
+}
+
+async function openRelayedPairOn<RelayTimers extends Timers>(
+    timers: RelayTimers,
+    impairment: NetworkImpairment,
+    ownerWaitMs: number
+): Promise<RelayedPair<RelayTimers>> {
+    const relay = toRight(NetworkImpairmentDatagramRelay.create({ impairment, timers, ownerWaitMs }));
     openRelays.push(relay);
     const alice = await openPeer();
     const bob = await openPeer();
@@ -100,8 +120,8 @@ async function openRelayedPair(impairment: NetworkImpairment): Promise<RelayedPa
         timers,
         alice,
         bob,
-        aliceStandInPort: toRight(await relay.openStandIn({ ...ALICE, realPort: alice.port })),
-        bobStandInPort: toRight(await relay.openStandIn({ ...BOB, realPort: bob.port }))
+        aliceStandInPort: toRight(await relay.openStandIn({ ...ALICE, realPort: alice.port })).standInPort,
+        bobStandInPort: toRight(await relay.openStandIn({ ...BOB, realPort: bob.port })).standInPort
     };
 }
 
@@ -128,12 +148,24 @@ function toNumbers(received: readonly ReceivedPacket[]): readonly number[] {
 }
 
 /** The elapsed milliseconds of one packet from alice to bob's stand-in and bob's answer back, on the test's clock. */
-async function measureRoundTripMs(pair: RelayedPair): Promise<number> {
+async function measureRoundTripMs(pair: RelayedPair<Timers>): Promise<number> {
     const answeredCount = pair.alice.received.length + 1;
     const startedAtMs = performance.now();
     sendText(pair.alice, pair.bobStandInPort, 'ping');
     await waitForReceivedCount(pair.alice, answeredCount);
     return performance.now() - startedAtMs;
+}
+
+async function measureRoundTripsMs(pair: RelayedPair<Timers>, count: number): Promise<readonly number[]> {
+    const roundTripsMs: number[] = [];
+    for (let measured = 0; measured < count; measured += 1) {
+        roundTripsMs.push(await measureRoundTripMs(pair));
+    }
+    return roundTripsMs;
+}
+
+function toNumbersBelow(count: number): readonly number[] {
+    return Array.from({ length: count }, (_unused, number) => number);
 }
 
 function answerEveryPacket(peer: Peer): void {
@@ -148,13 +180,16 @@ function answerEveryPacket(peer: Peer): void {
 function computeScheduledLossNumbers(impairment: NetworkImpairment, count: number): readonly number[] {
     const link = toRight(createNetworkImpairmentLink({
         kind: 'datagram',
-        impairment: { ...impairment, seed: computeNetworkImpairmentLinkSeed(impairment.seed, 'alice>bob') }
+        impairment: { ...impairment, seed: computeNetworkImpairmentLinkSeed(impairment.seed, 'alice>bob#1') }
     }));
-    return Array.from({ length: count }, (_unused, number) => number)
+    return toNumbersBelow(count)
         .filter((number) => link.scheduleUnit({ sizeBytes: String(number).length, arrivalMs: number }).kind === 'drop');
 }
 
-async function relayNumberedPackets(impairment: NetworkImpairment, count: number): Promise<RelayedPair> {
+async function relayNumberedPackets(
+    impairment: NetworkImpairment,
+    count: number
+): Promise<RelayedPair<CountingElapsedTimers>> {
     const pair = await openRelayedPair(impairment);
     await sendNumberedPackets(pair.alice, pair.bobStandInPort, count);
     await vi.waitFor(() => {
@@ -179,27 +214,86 @@ describe('network impairment datagram relay', () => {
         await waitForReceivedCount(pair.bob, 60);
         await waitForReceivedCount(pair.alice, 40);
 
-        expect(toNumbers(pair.bob.received)).toEqual(Array.from({ length: 60 }, (_unused, number) => number));
-        expect(toNumbers(pair.alice.received)).toEqual(Array.from({ length: 40 }, (_unused, number) => number));
+        expect(toNumbers(pair.bob.received)).toEqual(toNumbersBelow(60));
+        expect(toNumbers(pair.alice.received)).toEqual(toNumbersBelow(40));
         expect(new Set(pair.bob.received.map((packet) => packet.fromPort))).toEqual(new Set([pair.aliceStandInPort]));
         expect(new Set(pair.alice.received.map((packet) => packet.fromPort))).toEqual(new Set([pair.bobStandInPort]));
         expect(new Set([pair.alice.port, pair.bob.port, pair.aliceStandInPort, pair.bobStandInPort]).size).toBe(4);
-        expect(pair.relay.getCounts().byLinkName.get('alice>bob')?.released.units).toBe(60);
-        expect(pair.relay.getCounts().byLinkName.get('bob>alice')?.released.units).toBe(40);
+        expect(pair.relay.getCounts().byLinkName.get('alice>bob#1')?.released.units).toBe(60);
+        expect(pair.relay.getCounts().byLinkName.get('bob>alice#1')?.released.units).toBe(40);
     });
 
-    it('gives a port it first sees as a sender a stand-in the receiver can answer to', async () => {
+    it('names a link by the owners of its two ports and by which of their connections it belongs to', async () => {
         const pair = await openRelayedPair(UNIMPAIRED);
+        const aliceSecond = await openPeer();
+        const carol = await openPeer();
+        const aliceSecondStandIn = toRight(await pair.relay.openStandIn({ ...ALICE, realPort: aliceSecond.port }));
+        const carolStandIn = toRight(await pair.relay.openStandIn({ ...ALICE, realPort: carol.port, ownerLabel: 'carol' }));
+
+        // One packet at a time, each awaited: the order connections first carry a packet is what numbers them.
+        for (
+            const [from, toPort] of [
+                [carol, pair.bobStandInPort],
+                [pair.alice, pair.bobStandInPort],
+                [pair.bob, aliceSecondStandIn.standInPort],
+                [pair.bob, pair.aliceStandInPort],
+                [aliceSecond, pair.aliceStandInPort],
+                [pair.alice, aliceSecondStandIn.standInPort],
+                [pair.bob, carolStandIn.standInPort]
+            ] as const
+        ) {
+            const offeredUnits = pair.relay.getCounts().total.offered.units + 1;
+            sendText(from, toPort, 'packet');
+            await vi.waitFor(() => expect(pair.relay.getCounts().total.offered.units).toBe(offeredUnits), WAIT);
+        }
+
+        expect([...pair.relay.getCounts().byLinkName.keys()]).toEqual([
+            'carol>bob#1',
+            'alice>bob#1',
+            'bob>alice#2',
+            'bob>alice#1',
+            'alice>alice#1',
+            'alice>alice#1:back',
+            'bob>carol#1'
+        ]);
+        expect(aliceSecondStandIn.ownerLabel).toBe('alice');
+    });
+
+    it('holds the packets of a port without an owner, offered to no link, until the port is named', async () => {
+        const pair = await openRelayedPair(UNIMPAIRED);
+        const carol = await openPeer();
+        answerEveryPacket(pair.bob);
+
+        // As a browser does: its first packets leave before its page can have named the port.
+        await sendNumberedPackets(carol, pair.bobStandInPort, 3);
+        await vi.waitFor(() => expect(pair.relay.getOwnerAwaitingPacketCount()).toBe(3), WAIT);
+        const offeredBeforeNaming = pair.relay.getCounts().total.offered.units;
+        const receivedBeforeNaming = [...pair.bob.received];
+        const carolStandIn = toRight(await pair.relay.openStandIn({ ...ALICE, realPort: carol.port, ownerLabel: 'carol' }));
+        await waitForReceivedCount(carol, 3);
+
+        expect(offeredBeforeNaming).toBe(0);
+        expect(receivedBeforeNaming).toEqual([]);
+        expect(pair.bob.received).toEqual(['0', '1', '2'].map((text) => ({ text, fromPort: carolStandIn.standInPort })));
+        expect(toNumbers(carol.received)).toEqual([0, 1, 2]);
+        expect([...pair.relay.getCounts().byLinkName.keys()]).toEqual(['carol>bob#1', 'bob>carol#1']);
+        expect(pair.relay.getOwnerAwaitingPacketCount()).toBe(0);
+        expect(pair.timers.getArmedTimerCount()).toBe(0);
+    });
+
+    it('names a port nobody named within the wait first-seen, and gives it a stand-in the receiver can answer to', async () => {
+        const pair = await openRelayedPair(UNIMPAIRED, 30);
         const stranger = await openPeer();
         answerEveryPacket(pair.bob);
 
         sendText(stranger, pair.bobStandInPort, 'hello');
         await waitForReceivedCount(stranger, 1);
+        const named = toRight(await pair.relay.openStandIn({ ...ALICE, realPort: stranger.port, ownerLabel: 'too-late' }));
 
         expect(stranger.received).toEqual([{ text: 'hello', fromPort: pair.bobStandInPort }]);
-        expect(pair.bob.received).toHaveLength(1);
-        expect([pair.aliceStandInPort, pair.bobStandInPort, stranger.port]).not.toContain(pair.bob.received[0]?.fromPort);
-        expect([...pair.relay.getCounts().byLinkName.keys()]).toEqual(['first-seen-1>bob', 'bob>first-seen-1']);
+        expect(pair.bob.received).toEqual([{ text: 'hello', fromPort: named.standInPort }]);
+        expect(named.ownerLabel).toBe('first-seen-1');
+        expect([...pair.relay.getCounts().byLinkName.keys()]).toEqual(['first-seen-1>bob#1', 'bob>first-seen-1#1']);
     });
 
     it('delays a round trip by the latency each way, and no longer once the impairment is replaced', async () => {
@@ -209,47 +303,79 @@ describe('network impairment datagram relay', () => {
 
         const impairedRoundTripMs = await measureRoundTripMs(pair);
         pair.relay.setImpairment(UNIMPAIRED);
-        const unimpairedRoundTripsMs = [
-            await measureRoundTripMs(pair),
-            await measureRoundTripMs(pair),
-            await measureRoundTripMs(pair)
-        ];
+        const unimpairedRoundTripsMs = await measureRoundTripsMs(pair, 5);
 
+        // The relay never passes a packet on before its time, so no round trip is shorter, whatever the machine does.
         expect(impairedRoundTripMs).toBeGreaterThanOrEqual(2 * latencyMs);
-        // The best of three, so that one stall of a loaded machine does not read as a latency still applied.
-        expect(Math.min(...unimpairedRoundTripsMs)).toBeLessThan(latencyMs / 2);
+        // Under the latency the least would be twice it; the best of five on a stalling machine stays far below once.
+        expect(Math.min(...unimpairedRoundTripsMs)).toBeLessThan(latencyMs);
     });
 
-    it('passes on a packet held under a replaced impairment at the time it was given', async () => {
-        // Long enough that the packet is still held when the test, however late it looks, replaces the impairment.
-        const latencyMs = 400;
-        const pair = await openRelayedPair({ ...UNIMPAIRED, latencyMs });
+    it('passes a backlog held behind a cap on at once, in order, when the cap is lifted', async () => {
+        const packet = 'x'.repeat(1000);
+        const packetCount = 30;
+        // Thirty seconds of backlog: no test waits that long, so what arrives was let go by the replacement.
+        const pair = await openRelayedPair({ ...UNIMPAIRED, bytesPerSecond: 1000 });
 
-        const sentAtMs = performance.now();
-        sendText(pair.alice, pair.bobStandInPort, 'held');
-        await vi.waitFor(() => expect(pair.relay.getHeldPacketCount()).toBe(1), { timeout: 4000, interval: 1 });
+        for (let number = 0; number < packetCount; number += 1) {
+            sendText(pair.alice, pair.bobStandInPort, `${number}:${packet}`);
+            await waitForNextTurn();
+        }
+        await vi.waitFor(() => expect(pair.relay.getCounts().total.offered.units).toBe(packetCount), WAIT);
+        const heldUnderCap = pair.relay.getHeldPacketCount();
         pair.relay.setImpairment(UNIMPAIRED);
-        sendText(pair.alice, pair.bobStandInPort, 'after');
-        await waitForReceivedCount(pair.bob, 2);
+        await waitForReceivedCount(pair.bob, packetCount);
 
-        expect(pair.bob.received.map((packet) => packet.text)).toEqual(['after', 'held']);
-        expect(performance.now() - sentAtMs).toBeGreaterThanOrEqual(latencyMs);
+        expect(heldUnderCap).toBeGreaterThanOrEqual(packetCount - 1);
+        expect(pair.bob.received.map((received) => Number(received.text.split(':')[0]))).toEqual(toNumbersBelow(packetCount));
+        expect(pair.relay.getHeldPacketCount()).toBe(0);
+        expect(pair.relay.getCounts().total.released.units).toBe(heldUnderCap);
+    });
+
+    it('drops every packet while stalled, those it held too, counts them apart from loss, and passes again afterwards', async () => {
+        const pair = await openRelayedPair({ ...UNIMPAIRED, latencyMs: 600_000 });
+
+        await sendNumberedPackets(pair.alice, pair.bobStandInPort, 4);
+        await vi.waitFor(() => expect(pair.relay.getHeldPacketCount()).toBe(4), WAIT);
+        pair.relay.stall();
+        const heldOnceStalled = pair.relay.getHeldPacketCount();
+        await sendNumberedPackets(pair.alice, pair.bobStandInPort, 6);
+        await vi.waitFor(() => expect(pair.relay.getCounts().stallDropped.units).toBe(10), WAIT);
+        const stalledCounts = pair.relay.getCounts();
+        const receivedWhileStalled = [...pair.bob.received];
+        pair.relay.setImpairment(UNIMPAIRED);
+        await sendNumberedPackets(pair.alice, pair.bobStandInPort, 3);
+        await waitForReceivedCount(pair.bob, 3);
+
+        expect(heldOnceStalled).toBe(0);
+        expect(stalledCounts.stallDropped).toEqual({ units: 10, bytes: 10 });
+        expect(stalledCounts.total.offered.units).toBe(4);
+        expect(stalledCounts.total.lost.units + stalledCounts.total.queueDropped.units).toBe(0);
+        expect(receivedWhileStalled).toEqual([]);
+        expect(toNumbers(pair.bob.received)).toEqual([0, 1, 2]);
+        expect(pair.relay.getCounts().stallDropped).toEqual({ units: 0, bytes: 0 });
+        expect(pair.relay.getCounts().total.released.units).toBe(3);
     });
 
     it('lets jitter reorder a burst without losing or changing a packet', async () => {
-        const pair = await relayNumberedPackets({ ...UNIMPAIRED, jitterMs: 60 }, PACKETS_PER_TURN);
-        const sentOrder = Array.from({ length: PACKETS_PER_TURN }, (_unused, number) => number);
+        const jitterMs = 60;
+        const pair = await openRelayedPairOnManualClock({ ...UNIMPAIRED, jitterMs });
 
-        expect(toNumbers(pair.bob.received)).not.toEqual(sentOrder);
-        expect(toNumbers(pair.bob.received).toSorted((left, right) => left - right)).toEqual(sentOrder);
+        // The clock stands still while the burst arrives, so the order the packets leave in is the seed's alone.
+        await sendNumberedPackets(pair.alice, pair.bobStandInPort, PACKETS_PER_TURN);
+        await vi.waitFor(() => expect(pair.relay.getHeldPacketCount()).toBe(PACKETS_PER_TURN), WAIT);
+        await pair.timers.advance(jitterMs);
+        await waitForReceivedCount(pair.bob, PACKETS_PER_TURN);
+
+        expect(toNumbers(pair.bob.received)).not.toEqual(toNumbersBelow(PACKETS_PER_TURN));
+        expect(toNumbers(pair.bob.received).toSorted((left, right) => left - right)).toEqual(toNumbersBelow(PACKETS_PER_TURN));
     });
 
     it('loses exactly the packets the seed selects, the same ones in every run and others for another seed', async () => {
         const impairment = { ...UNIMPAIRED, lossRatio: 0.3 };
         const packetCount = 120;
         const scheduledLoss = computeScheduledLossNumbers(impairment, packetCount);
-        const scheduledArrival = Array.from({ length: packetCount }, (_unused, number) => number)
-            .filter((number) => !scheduledLoss.includes(number));
+        const scheduledArrival = toNumbersBelow(packetCount).filter((number) => !scheduledLoss.includes(number));
 
         const first = await relayNumberedPackets(impairment, packetCount);
         const second = await relayNumberedPackets(impairment, packetCount);
@@ -289,31 +415,33 @@ describe('network impairment datagram relay', () => {
     it('drops the tail of a burst that would wait behind the cap beyond the queue limit, and counts it', async () => {
         const packet = 'x'.repeat(1000);
         const packetCount = 20;
-        // Each packet takes a little over 10 ms, so the sixth still starts within 55 ms of arriving, however the
-        // burst is spread, and the seventh does not when it arrives with the first.
-        const pair = await openRelayedPair({ ...UNIMPAIRED, bytesPerSecond: 100_000, queueLimitMs: 55 });
+        // On a clock that stands still the burst arrives at one instant. Each packet takes a little over 10 ms of
+        // the link, so the sixth waits a little over 50 ms and the seventh more than the 55 allowed.
+        const pair = await openRelayedPairOnManualClock({ ...UNIMPAIRED, bytesPerSecond: 100_000, queueLimitMs: 55 });
 
         for (let number = 0; number < packetCount; number += 1) {
             sendText(pair.alice, pair.bobStandInPort, `${number}:${packet}`);
         }
-        await vi.waitFor(() => {
-            expect(pair.relay.getCounts().total.offered.units).toBe(packetCount);
-            expect(pair.bob.received.length).toBe(pair.relay.getCounts().total.released.units);
-        }, { timeout: 4000, interval: 2 });
+        await vi.waitFor(() => expect(pair.relay.getCounts().total.offered.units).toBe(packetCount), WAIT);
+        await pair.timers.advance(1000);
+        await waitForReceivedCount(pair.bob, 6);
         const counts = pair.relay.getCounts().total;
-        const receivedNumbers = pair.bob.received.map((received) => Number(received.text.split(':')[0]));
 
-        expect(receivedNumbers.slice(0, 6)).toEqual([0, 1, 2, 3, 4, 5]);
-        expect(counts.queueDropped.units).toBeGreaterThan(0);
-        expect(counts.queueDropped.units + counts.released.units).toBe(packetCount);
+        expect(pair.bob.received.map((received) => Number(received.text.split(':')[0]))).toEqual([0, 1, 2, 3, 4, 5]);
+        expect(counts.released.units).toBe(6);
+        expect(counts.queueDropped.units).toBe(packetCount - 6);
         expect(counts.lost.units).toBe(0);
-        expect(receivedNumbers).toEqual(receivedNumbers.toSorted((left, right) => left - right));
     });
 
-    it('frees every stand-in port and timer when it closes, with packets still held', async () => {
+    it('frees every stand-in port and timer when it closes, with packets still held and a port still unnamed', async () => {
         const pair = await openRelayedPair({ ...UNIMPAIRED, latencyMs: 60_000 });
+        const stranger = await openPeer();
         await sendNumberedPackets(pair.alice, pair.bobStandInPort, 5);
-        await vi.waitFor(() => expect(pair.relay.getHeldPacketCount()).toBe(5), { timeout: 4000, interval: 1 });
+        sendText(stranger, pair.bobStandInPort, 'unnamed');
+        await vi.waitFor(() => {
+            expect(pair.relay.getHeldPacketCount()).toBe(5);
+            expect(pair.relay.getOwnerAwaitingPacketCount()).toBe(1);
+        }, WAIT);
         const armedTimerCountWhileHolding = pair.timers.getArmedTimerCount();
 
         await pair.relay.close();
@@ -321,22 +449,22 @@ describe('network impairment datagram relay', () => {
         await bindLoopbackSocket(pair.aliceStandInPort);
         await bindLoopbackSocket(pair.bobStandInPort);
 
-        expect(armedTimerCountWhileHolding).toBeGreaterThan(0);
+        expect(armedTimerCountWhileHolding).toBe(2);
         expect(pair.timers.getArmedTimerCount()).toBe(0);
         expect(pair.relay.getHeldPacketCount()).toBe(0);
+        expect(pair.relay.getOwnerAwaitingPacketCount()).toBe(0);
         expect(pair.bob.received).toEqual([]);
         expect(afterClose.left).toEqual({ kind: 'relay-closed' });
     });
 
-    it('answers the same stand-in port for a port it already stands in for, and refuses a name twice', async () => {
+    it('answers the stand-in and the owner it already holds for a port, whatever owner the port is given again', async () => {
         const pair = await openRelayedPair(UNIMPAIRED);
-        const carol = await openPeer();
 
         const again = await pair.relay.openStandIn({ ...ALICE, realPort: pair.alice.port });
-        const sameName = await pair.relay.openStandIn({ ...BOB, realPort: carol.port });
+        const otherOwner = await pair.relay.openStandIn({ ...BOB, realPort: pair.alice.port });
 
-        expect(again.right).toBe(pair.aliceStandInPort);
-        expect(sameName.left).toEqual({ kind: 'endpoint-name-in-use', endpointName: 'bob', realPort: pair.bob.port });
+        expect(again.right).toEqual({ standInPort: pair.aliceStandInPort, ownerLabel: 'alice' });
+        expect(otherOwner.right).toEqual({ standInPort: pair.aliceStandInPort, ownerLabel: 'alice' });
     });
 
     it.skipIf(INTERFACE_ADDRESS === undefined)(
@@ -347,19 +475,19 @@ describe('network impairment datagram relay', () => {
             openRelays.push(relay);
             const alice = await openPeer();
             const bob = await openPeerAt(interfaceAddress);
-            const aliceStandInPort = toRight(await relay.openStandIn({ ...ALICE, realPort: alice.port }));
-            const bobStandInPort = toRight(
-                await relay.openStandIn({ realHost: interfaceAddress, realPort: bob.port, endpointName: 'bob' })
+            const aliceStandIn = toRight(await relay.openStandIn({ ...ALICE, realPort: alice.port }));
+            const bobStandIn = toRight(
+                await relay.openStandIn({ realHost: interfaceAddress, realPort: bob.port, ownerLabel: 'bob' })
             );
             answerEveryPacket(bob);
 
             sendText(alice, bob.port, 'to the loopback address');
-            sendText(alice, bobStandInPort, 'to the stand-in');
+            sendText(alice, bobStandIn.standInPort, 'to the stand-in');
             await waitForReceivedCount(alice, 1);
 
-            expect(bob.received).toEqual([{ text: 'to the stand-in', fromPort: aliceStandInPort }]);
-            expect(alice.received).toEqual([{ text: 'to the stand-in', fromPort: bobStandInPort }]);
-            expect([...relay.getCounts().byLinkName.keys()]).toEqual(['alice>bob', 'bob>alice']);
+            expect(bob.received).toEqual([{ text: 'to the stand-in', fromPort: aliceStandIn.standInPort }]);
+            expect(alice.received).toEqual([{ text: 'to the stand-in', fromPort: bobStandIn.standInPort }]);
+            expect([...relay.getCounts().byLinkName.keys()]).toEqual(['alice>bob#1', 'bob>alice#1']);
         }
     );
 
@@ -367,8 +495,8 @@ describe('network impairment datagram relay', () => {
         const pair = await openRelayedPair(UNIMPAIRED);
         const carol = await openPeer();
 
-        const named = await pair.relay.openStandIn({ realHost: 'carol.local', realPort: carol.port, endpointName: 'carol' });
-        const sixth = await pair.relay.openStandIn({ realHost: '::1', realPort: carol.port, endpointName: 'carol' });
+        const named = await pair.relay.openStandIn({ realHost: 'carol.local', realPort: carol.port, ownerLabel: 'carol' });
+        const sixth = await pair.relay.openStandIn({ realHost: '::1', realPort: carol.port, ownerLabel: 'carol' });
 
         expect(named.left).toEqual({ kind: 'real-host-not-ipv4', realHost: 'carol.local' });
         expect(sixth.left).toEqual({ kind: 'real-host-not-ipv4', realHost: '::1' });
@@ -393,7 +521,7 @@ describe('network impairment datagram relay', () => {
 
 /** The bytes of the numbers below `count` as text, without those listed. */
 function computeNumberedPacketBytes(count: number, without: readonly number[]): number {
-    return Array.from({ length: count }, (_unused, number) => number)
+    return toNumbersBelow(count)
         .filter((number) => !without.includes(number))
         .reduce((bytes, number) => bytes + String(number).length, 0);
 }

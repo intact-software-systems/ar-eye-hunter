@@ -9,7 +9,7 @@ import type { RelayedPeerEndpoints } from './relayed-peer-endpoints.ts';
 export interface RelayedPeerConnectionsInput {
     /** A page, or a browser context for every page of it. */
     readonly target: BrowserContext | Page;
-    /** The test's name for the target, the same in every run; it starts the name of each of its endpoints. */
+    /** The test's name for the target, the same in every run; it owns each port the target's pages gather. */
     readonly pageLabel: string;
     /** The same for every page whose peer connections are to reach each other. */
     readonly endpoints: RelayedPeerEndpoints;

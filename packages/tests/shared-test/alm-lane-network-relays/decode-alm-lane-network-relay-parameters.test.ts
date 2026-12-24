@@ -132,7 +132,7 @@ describe('the ALM lane network relay parameters', () => {
             'RALLAR_BLACK_BOX_ALM_NETWORK_IMPAIRMENT datagram: latencyMs must be a number of milliseconds, 0 or more.',
             'RALLAR_BLACK_BOX_ALM_NETWORK_IMPAIRMENT datagram: lossRatio must be a number from 0 to below 1.',
             'RALLAR_BLACK_BOX_ALM_NETWORK_IMPAIRMENT datagram: bytesPerSecond must be a number above 0 or \'uncapped\'.',
-            'RALLAR_BLACK_BOX_ALM_NETWORK_IMPAIRMENT datagram: seed must be an integer.',
+            'RALLAR_BLACK_BOX_ALM_NETWORK_IMPAIRMENT datagram: seed must be an integer from 0 to 4294967295.',
             'RALLAR_BLACK_BOX_ALM_NETWORK_IMPAIRMENT datagram: burst is unknown.'
         ]);
     });

@@ -34,7 +34,7 @@ export interface FullStackApiV1WebServer {
 export interface DefaultFullStackApiV1WebServerInput {
     readonly mode?: FullStackApiServerMode;
     readonly apiBaseUrl?: string;
-    /** As `FullStackApiV1WebServerInput.apiListenPort`. */
+    /** As `FullStackApiV1WebServerInput.apiListenPort`; absent, the API listens on the port it advertises. */
     readonly apiListenPort?: number;
     readonly spaBaseUrl?: string;
     readonly reuseExistingServer?: boolean;
@@ -50,10 +50,10 @@ export interface FullStackApiV1WebServerInput {
     /** The address the API advertises in `/api/config` and the pages are given. */
     readonly apiBaseUrl: string;
     /**
-     * The port the API process listens on when it is not the advertised address's: a relay then stands on the
-     * advertised port and passes connections on to this one (D1318). Absent, the API listens on the port it advertises.
+     * The port the API process listens on. When it is not the advertised address's, a relay stands on the advertised
+     * port and passes connections on to this one (D1318).
      */
-    readonly apiListenPort?: number;
+    readonly apiListenPort: number;
     readonly spaBaseUrl: string;
     readonly reuseExistingServer: boolean;
     readonly requireFreshPostgres: boolean;
@@ -143,10 +143,11 @@ export function createDefaultFullStackApiV1WebServer(
     input: DefaultFullStackApiV1WebServerInput = {}
 ): FullStackApiV1WebServer {
     const environment = input.environment ?? process.env;
+    const apiBaseUrl = input.apiBaseUrl ?? readFullStackApiBaseUrl(environment);
     return createFullStackApiV1WebServer({
         mode: input.mode ?? readFullStackApiServerMode(environment),
-        apiBaseUrl: input.apiBaseUrl ?? readFullStackApiBaseUrl(environment),
-        apiListenPort: input.apiListenPort,
+        apiBaseUrl,
+        apiListenPort: input.apiListenPort ?? portFromBaseUrl(apiBaseUrl),
         spaBaseUrl: input.spaBaseUrl ?? readFullStackSpaBaseUrl(environment),
         reuseExistingServer: input.reuseExistingServer ?? true,
         requireFreshPostgres: input.requireFreshPostgres ?? false,
@@ -165,7 +166,7 @@ export function createFullStackApiV1WebServer(
         throw new Error('Fresh Postgres API isolation requires mode postgres.');
     }
     const apiBaseUrl = normalizeBaseUrl(input.apiBaseUrl);
-    const apiListenPort = input.apiListenPort ?? portFromBaseUrl(apiBaseUrl);
+    const { apiListenPort } = input;
     const spaBaseUrl = normalizeBaseUrl(input.spaBaseUrl);
 
     const apiInvocation = toFullStackApiInvocation(input);

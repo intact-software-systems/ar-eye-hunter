@@ -22,20 +22,28 @@ server facade.
 - `network-impairment/` is the seeded schedule a network impairment relay follows for one flow and
   direction: `createNetworkImpairmentLink` decides, per unit, a release time or a drop. It holds no
   clock, timer or socket; the relay that moves the traffic supplies each arrival time. Two
-  user-space loopback relays move real traffic by it, and both replace their impairment while they
-  run: `NetworkImpairmentDatagramRelay` gives each UDP port a stand-in port, for WebRTC, and
-  `NetworkImpairmentStreamRelay` stands in front of a TCP server and stops reading a sender whose
-  bytes it holds. `NetworkImpairmentRelayLinks` names each direction and derives its seed;
+  user-space loopback relays move real traffic by it: `NetworkImpairmentDatagramRelay` gives each UDP
+  port a stand-in port, for WebRTC, and `NetworkImpairmentStreamRelay` stands in front of a TCP
+  server and stops reading a sender whose bytes it holds. Both replace their impairment while they
+  run, offering what they still hold to the new one as if it arrived then, and both stall: the
+  stream relay holds and pushes back, the datagram relay drops and counts. `NetworkImpairmentRelayLinks`
+  counts each direction under a name and derives its seed from the name of its sequence;
   `NetworkImpairmentHeldUnits` holds each unit until its time. These are Node-only modules.
+  The datagram relay names a link by the owners of its two ports and the place of their connection
+  among those two owners' connections, `sender>receiver#1`, and holds the packets of a port until
+  the port has an owner. The stream relay counts a link per accepted connection and gives every
+  connection the one sequence of its direction. It carries a page's HTTP with its WebSocket, and
+  the datagram relay a peer connection's ICE and DTLS handshake with its data. Under a latency the
+  stream relay's bound on held bytes also caps a direction at that bound per latency.
   `network-impairment/relayed-peer-connections/` puts a Playwright page's WebRTC traffic through the
   datagram relay without changing the page's code: `initRelayedPeerConnections` exposes a binding and
   installs `installRelayedPeerConnections`, the one function here that runs in the page, which
   exchanges every remote candidate for its stand-in before the browser sees it.
-  `RelayedPeerEndpoints` names each gathered UDP port `<page label>/pc<n>/c<m>` and opens its
+  `RelayedPeerEndpoints` gives each gathered UDP port its page's label as owner and opens its
   stand-in, and `relayed-ice-candidates.ts` rewrites candidate and SDP text. A candidate that is
-  not a UDP host candidate is removed, so a relayed page connects only to another page of the same
-  test. `tests/playwright/rallar-black-box/network-impairment-relays/` proves both relays against a
-  real Chromium.
+  not an IPv4 UDP host candidate is removed, so a relayed page connects only to another page of the
+  same test. `tests/playwright/rallar-black-box/network-impairment-relays/` proves both relays
+  against a real Chromium.
 - `create-test-group.ts` is the single construction point for `Group` in tests.
   Its defaults are annotated `Group`, so a new required field on the aggregate
   fails to compile here instead of failing at runtime in every test that omits

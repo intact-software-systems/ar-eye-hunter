@@ -1,6 +1,6 @@
 import {
     expect,
-    test,
+    test as base,
     type APIRequestContext,
     type Frame,
     type TestInfo
@@ -242,6 +242,30 @@ const backend = config.enabled ? readFullStackApiServerMode() : undefined;
  */
 const OBSERVATION_DIRECTORY_NAME = 'alm-observation';
 
+interface LaneFixtures {
+    /** Opens the relays a family runs behind, before its first page; none on an unrelayed lane. */
+    readonly openNetworkRelays: () => Promise<AlmLaneNetworkRelays | undefined>;
+}
+
+/**
+ * The relays close in the fixture's teardown, which Playwright runs before it reports the test as over, a test
+ * that timed out included. A `finally` in the body is not enough: a body that timed out is abandoned where it
+ * waits, and the next family may start in a new worker while the old one still holds the advertised port.
+ */
+const test = base.extend<LaneFixtures>({
+    openNetworkRelays: async ({}, use) => {
+        const opened: AlmLaneNetworkRelays[] = [];
+        await use(async () => {
+            const networkRelays = await openFamilyNetworkRelays();
+            if (networkRelays !== undefined) {
+                opened.push(networkRelays);
+            }
+            return networkRelays;
+        });
+        await Promise.all(opened.map((networkRelays) => networkRelays.close()));
+    }
+});
+
 test.describe('ALM conformance lane', () => {
     test.skip(!config.enabled, 'RALLAR_BLACK_BOX_FULL_STACK is not set');
 
@@ -264,20 +288,22 @@ test.describe('ALM conformance lane', () => {
 
         for (const family of ['two-agent', 'addressed'] as const) {
             const title = family === 'two-agent' ? 'baseline' : family;
-            test(`${title} family over ${carrier} (${scope})`, async ({ browser, request }, testInfo) => {
-                skipUnselectedFamily(family);
-                const familyPlan = planFamily(carrier, family);
-                const { plan } = familyPlan;
-                test.skip(
-                    plan.cells.length === 0,
-                    toFamilyEmptyPlanReason(familyPlan, `no ${scope} ${title} ALM scenario runs over ${carrier}`)
-                );
-                test.setTimeout(ALM_LANE_FAMILY_TIMEOUT_MS);
-                announcePlan(carrier, family, plan);
-                const recorder = await startFamilyRecorder({ testInfo, carrier, family, plan });
+            test(
+                `${title} family over ${carrier} (${scope})`,
+                async ({ browser, request, openNetworkRelays }, testInfo) => {
+                    skipUnselectedFamily(family);
+                    const familyPlan = planFamily(carrier, family);
+                    const { plan } = familyPlan;
+                    test.skip(
+                        plan.cells.length === 0,
+                        toFamilyEmptyPlanReason(familyPlan, `no ${scope} ${title} ALM scenario runs over ${carrier}`)
+                    );
+                    test.setTimeout(ALM_LANE_FAMILY_TIMEOUT_MS);
+                    announcePlan(carrier, family, plan);
+                    const recorder = await startFamilyRecorder({ testInfo, carrier, family, plan });
 
-                await recorder.runFamily(async () =>
-                    await runFamilyBehindRelays(async (networkRelays) => {
+                    await recorder.runFamily(async () => {
+                        const networkRelays = await openNetworkRelays();
                         const run = await createTwoAgentRun({
                             browser,
                             request,
@@ -310,32 +336,34 @@ test.describe('ALM conformance lane', () => {
                                     networkRelays
                                 })
                         });
-                    })
-                );
-            });
+                    });
+                }
+            );
         }
 
         for (const family of ['three-agent', 'same-principal', 'four-role'] as const) {
-            test(`${family} family over ${carrier} (${scope})`, async ({ browser, request }, testInfo) => {
-                skipUnselectedFamily(family);
-                const familyPlan = planFamily(carrier, family);
-                const { plan } = familyPlan;
-                test.skip(
-                    plan.cells.length === 0,
-                    toFamilyEmptyPlanReason(
-                        familyPlan,
-                        `no ${scope} ALM scenario over ${carrier} declares the ${
-                            AGENT_FAMILY_ROLES[family].join(', ')
-                        } roles`
-                    )
-                );
-                test.setTimeout(ALM_LANE_FAMILY_TIMEOUT_MS);
-                announcePlan(carrier, family, plan);
-                const startedAtEpochMs = Date.now();
-                const recorder = await startFamilyRecorder({ testInfo, carrier, family, plan });
+            test(
+                `${family} family over ${carrier} (${scope})`,
+                async ({ browser, request, openNetworkRelays }, testInfo) => {
+                    skipUnselectedFamily(family);
+                    const familyPlan = planFamily(carrier, family);
+                    const { plan } = familyPlan;
+                    test.skip(
+                        plan.cells.length === 0,
+                        toFamilyEmptyPlanReason(
+                            familyPlan,
+                            `no ${scope} ALM scenario over ${carrier} declares the ${
+                                AGENT_FAMILY_ROLES[family].join(', ')
+                            } roles`
+                        )
+                    );
+                    test.setTimeout(ALM_LANE_FAMILY_TIMEOUT_MS);
+                    announcePlan(carrier, family, plan);
+                    const startedAtEpochMs = Date.now();
+                    const recorder = await startFamilyRecorder({ testInfo, carrier, family, plan });
 
-                await recorder.runFamily(async () =>
-                    await runFamilyBehindRelays(async (networkRelays) => {
+                    await recorder.runFamily(async () => {
+                        const networkRelays = await openNetworkRelays();
                         const run = await createAgentRun({
                             browser,
                             request,
@@ -363,28 +391,30 @@ test.describe('ALM conformance lane', () => {
                                     networkRelays
                                 })
                         });
-                    })
-                );
-            });
+                    });
+                }
+            );
         }
 
-        test(`same-context family over ${carrier} (${scope})`, async ({ browser, request }, testInfo) => {
-            skipUnselectedFamily('same-context');
-            const familyPlan = planFamily(carrier, 'same-context');
-            const { plan } = familyPlan;
-            test.skip(
-                plan.cells.length === 0,
-                toFamilyEmptyPlanReason(
-                    familyPlan,
-                    `no ${scope} ALM scenario over ${carrier} runs on two pages of one context`
-                )
-            );
-            test.setTimeout(ALM_LANE_FAMILY_TIMEOUT_MS);
-            announcePlan(carrier, 'same-context', plan);
-            const recorder = await startFamilyRecorder({ testInfo, carrier, family: 'same-context', plan });
+        test(
+            `same-context family over ${carrier} (${scope})`,
+            async ({ browser, request, openNetworkRelays }, testInfo) => {
+                skipUnselectedFamily('same-context');
+                const familyPlan = planFamily(carrier, 'same-context');
+                const { plan } = familyPlan;
+                test.skip(
+                    plan.cells.length === 0,
+                    toFamilyEmptyPlanReason(
+                        familyPlan,
+                        `no ${scope} ALM scenario over ${carrier} runs on two pages of one context`
+                    )
+                );
+                test.setTimeout(ALM_LANE_FAMILY_TIMEOUT_MS);
+                announcePlan(carrier, 'same-context', plan);
+                const recorder = await startFamilyRecorder({ testInfo, carrier, family: 'same-context', plan });
 
-            await recorder.runFamily(async () =>
-                await runFamilyBehindRelays(async (networkRelays) => {
+                await recorder.runFamily(async () => {
+                    const networkRelays = await openNetworkRelays();
                     const run = await createTwoAgentRun({
                         browser,
                         request,
@@ -410,9 +440,9 @@ test.describe('ALM conformance lane', () => {
                                 networkRelays
                             })
                     });
-                })
-            );
-        });
+                });
+            }
+        );
     }
 });
 
@@ -473,28 +503,20 @@ function requireLaneParameters(): AlmLaneParameters {
 }
 
 /**
- * The family behind the lane's relays, which open before its first page and close after its last; an unrelayed lane
- * runs the family alone. A relay that cannot open fails the family: its port is taken.
+ * The lane's relays for the family that asks, or none for an unrelayed lane. A relay that cannot open fails the
+ * family: its port is taken.
  */
-async function runFamilyBehindRelays(
-    runFamily: (networkRelays: AlmLaneNetworkRelays | undefined) => Promise<void>
-): Promise<void> {
+async function openFamilyNetworkRelays(): Promise<AlmLaneNetworkRelays | undefined> {
     const { networkRelays: parameters } = requireLaneParameters();
     if (parameters === 'unrelayed') {
-        return await runFamily(undefined);
+        return undefined;
     }
-    const networkRelays = (await AlmLaneNetworkRelays.open(parameters)).fold(
+    return (await AlmLaneNetworkRelays.openDefault(parameters)).fold(
         ({ relay, reason }) => {
             throw new Error(`The ALM lane's ${relay} relay did not open: ${reason}`);
         },
         (opened) => opened
     );
-    try {
-        await runFamily(networkRelays);
-    }
-    finally {
-        await networkRelays.close();
-    }
 }
 
 /** Only an enabled lane reads its backend, so the identity is read inside a test, which a disabled lane skips. */
@@ -1063,7 +1085,7 @@ async function recordRelayTraffic(cell: ObservationCell, networkRelays: AlmLaneN
         }: stream released ${traffic.stream.total.released.bytes} bytes, ` +
             `datagram released ${traffic.datagram.total.released.units} packets ` +
             `(lost ${traffic.datagram.total.lost.units}, queue-dropped ${traffic.datagram.total.queueDropped.units}) ` +
-            `over ${traffic.standInEndpointNames.length} stand-ins`
+            `over ${traffic.standInOwnerLabels.length} stand-ins`
     );
     expect(issues, `${toLaneName(carrier, family)}: the traffic went through the lane's relays`).toEqual([]);
 }

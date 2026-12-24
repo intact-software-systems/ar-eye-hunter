@@ -1,8 +1,16 @@
 import { Either } from '@shared/resilience/Either.ts';
+import { createDefaultElapsedTimers, type Timers } from '@shared/resilience/timers.ts';
 
+import type { NetworkImpairmentLinkKind } from '../../../../network-impairment/create-network-impairment-link.ts';
 import { NetworkImpairmentDatagramRelay } from '../../../../network-impairment/network-impairment-datagram-relay.ts';
 import type { NetworkImpairmentRelayCounts } from '../../../../network-impairment/network-impairment-relay-links.ts';
-import { NetworkImpairmentStreamRelay } from '../../../../network-impairment/network-impairment-stream-relay.ts';
+import type { NetworkImpairmentStreamDirection } from '../../../../network-impairment/network-impairment-stream-direction.ts';
+import {
+    NETWORK_IMPAIRMENT_STREAM_MAX_HELD_BYTES,
+    NETWORK_IMPAIRMENT_STREAM_SEGMENT_BYTES,
+    NetworkImpairmentStreamRelay
+} from '../../../../network-impairment/network-impairment-stream-relay.ts';
+import type { NetworkImpairment } from '../../../../network-impairment/network-impairment.ts';
 import { RelayedPeerEndpoints } from '../../../../network-impairment/relayed-peer-connections/relayed-peer-endpoints.ts';
 import type { AlmLaneNetworkRelayParameters } from './decode-alm-lane-network-relay-parameters.ts';
 import type {
@@ -11,14 +19,37 @@ import type {
 } from './validate-alm-lane-network-relay-traffic.ts';
 
 export namespace AlmLaneNetworkRelays {
+    export interface OpenInput {
+        readonly parameters: AlmLaneNetworkRelayParameters;
+        /** An elapsed clock and its timers, for both relays and for every wait for a page's registration. */
+        readonly timers: Timers;
+        /** The wall clock the pages share, in epoch milliseconds: the time of a change is read from it. */
+        readonly nowEpochMs: () => number;
+        /**
+         * How long a UDP port waits for its page's registration before it gets a fallback owner: its packets at the
+         * datagram relay, and a candidate another page was handed at the peer endpoints.
+         */
+        readonly registrationWaitMs: number;
+        readonly streamDirection: NetworkImpairmentStreamDirection.Config;
+    }
+
     /** The relay that could not open, and why: the port it listens on is taken, or its impairment was refused. */
     export interface OpenFailure {
-        readonly relay: 'stream' | 'datagram';
+        readonly relay: NetworkImpairmentLinkKind;
         readonly reason: string;
+    }
+
+    /** A relay made to do something else while the run goes on. Its counts started again at zero then. */
+    export interface Change {
+        readonly changedAtEpochMs: number;
+        /** What the relays had carried up to the change. */
+        readonly trafficBefore: AlmLaneNetworkRelayTraffic;
     }
 }
 
 const LOOPBACK_ADDRESS = '127.0.0.1';
+/** A registration crosses one browser binding in milliseconds; five seconds is for a machine that holds it up. */
+const DEFAULT_REGISTRATION_WAIT_MS = 5000;
 
 /**
  * The two relays of one lane family run (D1318), from before its first page opens until after its last has closed.
@@ -28,39 +59,72 @@ const LOOPBACK_ADDRESS = '127.0.0.1';
  * sends its RTC traffic past the relay.
  */
 export class AlmLaneNetworkRelays {
-    readonly #parameters: AlmLaneNetworkRelayParameters;
+    readonly #input: AlmLaneNetworkRelays.OpenInput;
     readonly #streamRelay: NetworkImpairmentStreamRelay;
     readonly #datagramRelay: NetworkImpairmentDatagramRelay;
     readonly #peerEndpoints: RelayedPeerEndpoints;
+    #applied: Record<NetworkImpairmentLinkKind, NetworkImpairment | 'stalled'>;
 
     private constructor(
-        parameters: AlmLaneNetworkRelayParameters,
+        input: AlmLaneNetworkRelays.OpenInput,
         streamRelay: NetworkImpairmentStreamRelay,
         datagramRelay: NetworkImpairmentDatagramRelay
     ) {
-        this.#parameters = parameters;
+        this.#input = input;
         this.#streamRelay = streamRelay;
         this.#datagramRelay = datagramRelay;
-        this.#peerEndpoints = RelayedPeerEndpoints.createDefault(datagramRelay);
+        this.#peerEndpoints = new RelayedPeerEndpoints({
+            relay: datagramRelay,
+            timers: input.timers,
+            registrationWaitMs: input.registrationWaitMs
+        });
+        this.#applied = { stream: input.parameters.stream, datagram: input.parameters.datagram };
     }
 
-    /** Both relays open on the loopback address and the machine's elapsed clock; left opened neither. */
+    /** Both relays open on the loopback address; left opened neither. */
     static async open(
+        input: AlmLaneNetworkRelays.OpenInput
+    ): Promise<Either<AlmLaneNetworkRelays.OpenFailure, AlmLaneNetworkRelays>> {
+        const { parameters, timers } = input;
+        return await NetworkImpairmentDatagramRelay
+            .create({ impairment: parameters.datagram, timers, ownerWaitMs: input.registrationWaitMs })
+            .fold<Promise<Either<AlmLaneNetworkRelays.OpenFailure, AlmLaneNetworkRelays>>>(
+                async (issues) => Either.ofLeft({ relay: 'datagram', reason: issues.join('; ') }),
+                (datagramRelay) => AlmLaneNetworkRelays.#openBehindStreamRelay(input, datagramRelay)
+            );
+    }
+
+    /** `open` on the machine's elapsed clock, timers and wall clock, with the relays' default bounds and waits. */
+    static openDefault(
         parameters: AlmLaneNetworkRelayParameters
     ): Promise<Either<AlmLaneNetworkRelays.OpenFailure, AlmLaneNetworkRelays>> {
-        const datagramRelay = NetworkImpairmentDatagramRelay.createDefault(parameters.datagram);
-        const datagram = datagramRelay.right;
-        if (datagram === undefined) {
-            return Either.ofLeft({ relay: 'datagram', reason: (datagramRelay.left ?? []).join('; ') });
-        }
-        const streamRelay = await NetworkImpairmentStreamRelay.openDefault({
+        return AlmLaneNetworkRelays.open({
+            parameters,
+            timers: createDefaultElapsedTimers(),
+            nowEpochMs: () => Date.now(),
+            registrationWaitMs: DEFAULT_REGISTRATION_WAIT_MS,
+            streamDirection: {
+                segmentBytes: NETWORK_IMPAIRMENT_STREAM_SEGMENT_BYTES,
+                maxHeldBytes: NETWORK_IMPAIRMENT_STREAM_MAX_HELD_BYTES
+            }
+        });
+    }
+
+    static async #openBehindStreamRelay(
+        input: AlmLaneNetworkRelays.OpenInput,
+        datagramRelay: NetworkImpairmentDatagramRelay
+    ): Promise<Either<AlmLaneNetworkRelays.OpenFailure, AlmLaneNetworkRelays>> {
+        const { parameters } = input;
+        const streamRelay = await NetworkImpairmentStreamRelay.open({
             impairment: parameters.stream,
             route: {
                 listenHost: LOOPBACK_ADDRESS,
                 listenPort: parameters.relayListenPort,
                 upstreamHost: LOOPBACK_ADDRESS,
                 upstreamPort: parameters.apiListenPort
-            }
+            },
+            direction: input.streamDirection,
+            timers: input.timers
         });
         return streamRelay.mapBoth(
             (failure) => ({
@@ -69,7 +133,7 @@ export class AlmLaneNetworkRelays {
                     ? `port ${parameters.relayListenPort} did not open: ${failure.cause.message}`
                     : failure.issues.join('; ')
             }),
-            (opened) => new AlmLaneNetworkRelays(parameters, opened, datagram)
+            (opened) => new AlmLaneNetworkRelays(input, opened, datagramRelay)
         );
     }
 
@@ -78,25 +142,79 @@ export class AlmLaneNetworkRelays {
         return this.#peerEndpoints;
     }
 
-    /** What the relays carried so far. A stream link is named only while its connection is open. */
+    /**
+     * Replaces what one relay does to its traffic from now on and ends its stall: what it still holds goes on under
+     * the new impairment, as the relay states. Right is the time of the change and the traffic up to it, because the
+     * relay's counts start again; left names every issue of a refused impairment, which changes nothing.
+     */
+    setImpairment(
+        relay: NetworkImpairmentLinkKind,
+        impairment: NetworkImpairment
+    ): Either<readonly string[], AlmLaneNetworkRelays.Change> {
+        const change = this.#readChange();
+        const replaced = relay === 'stream'
+            ? this.#streamRelay.setImpairment(impairment)
+            : this.#datagramRelay.setImpairment(impairment);
+        if (replaced.left !== undefined) {
+            return Either.ofLeft(replaced.left);
+        }
+        this.#applied = { ...this.#applied, [relay]: impairment };
+        return Either.ofRight(change);
+    }
+
+    /**
+     * Makes one relay pass nothing until its impairment is next set: the stream relay holds bytes and pushes back
+     * on both senders, the datagram relay drops every packet. Answers the time of the change and the traffic up to it.
+     */
+    stall(relay: NetworkImpairmentLinkKind): AlmLaneNetworkRelays.Change {
+        const change = this.#readChange();
+        if (relay === 'stream') {
+            this.#streamRelay.stall();
+        }
+        else {
+            this.#datagramRelay.stall();
+        }
+        this.#applied = { ...this.#applied, [relay]: 'stalled' };
+        return change;
+    }
+
+    /**
+     * What the relays carried since each one's impairment was last set. A stream link is named only while its
+     * connection is open.
+     */
     getTraffic(): AlmLaneNetworkRelayTraffic {
+        const datagramCounts = this.#datagramRelay.getCounts();
         return {
-            parameters: this.#parameters,
-            stream: toCountsRecord(this.#streamRelay.getCounts()),
-            datagram: toCountsRecord(this.#datagramRelay.getCounts()),
-            standInEndpointNames: this.#peerEndpoints.getStandIns().map(({ endpointName }) => endpointName),
+            parameters: this.#input.parameters,
+            stream: toCountsRecord(this.#applied.stream, this.#streamRelay.getCounts()),
+            datagram: {
+                ...toCountsRecord(this.#applied.datagram, datagramCounts),
+                stallDropped: datagramCounts.stallDropped
+            },
+            standInOwnerLabels: this.#peerEndpoints.getStandIns().map(({ ownerLabel }) => ownerLabel),
             standInFailures: this.#peerEndpoints.getStandInFailures().map(toStandInFailureText)
         };
     }
 
-    /** Closes both relays with whatever they hold; resolves when their ports are free. */
+    /**
+     * Closes both relays with whatever they hold and ends every wait for a registration; resolves when their ports
+     * are free and no timer of theirs is armed.
+     */
     async close(): Promise<void> {
+        this.#peerEndpoints.close();
         await Promise.all([this.#streamRelay.close(), this.#datagramRelay.close()]);
+    }
+
+    #readChange(): AlmLaneNetworkRelays.Change {
+        return { changedAtEpochMs: this.#input.nowEpochMs(), trafficBefore: this.getTraffic() };
     }
 }
 
-function toCountsRecord(counts: NetworkImpairmentRelayCounts): AlmLaneNetworkRelayCounts {
-    return { total: counts.total, byLinkName: Object.fromEntries(counts.byLinkName) };
+function toCountsRecord(
+    applied: NetworkImpairment | 'stalled',
+    counts: NetworkImpairmentRelayCounts
+): AlmLaneNetworkRelayCounts {
+    return { applied, total: counts.total, byLinkName: Object.fromEntries(counts.byLinkName) };
 }
 
 function toStandInFailureText(failure: NetworkImpairmentDatagramRelay.StandInFailure): string {
@@ -105,8 +223,6 @@ function toStandInFailureText(failure: NetworkImpairmentDatagramRelay.StandInFai
             return 'the relay had closed';
         case 'real-host-not-ipv4':
             return `${failure.realHost} is not an IPv4 address`;
-        case 'endpoint-name-in-use':
-            return `the name ${failure.endpointName} already stands for port ${failure.realPort}`;
         case 'bind-failed':
             return `its stand-in did not bind: ${failure.cause.message}`;
     }

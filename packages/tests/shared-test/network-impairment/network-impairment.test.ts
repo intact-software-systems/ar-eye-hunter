@@ -24,8 +24,15 @@ describe('network impairment contract', () => {
             lossRatio: 0.999,
             bytesPerSecond: 0.5,
             queueLimitMs: 0.5,
-            seed: -3
+            seed: 4_294_967_295
         })).toEqual([]);
+        expect(validateNetworkImpairment({ ...UNIMPAIRED, seed: 0 })).toEqual([]);
+    });
+
+    it('refuses a seed outside the 32 bits the generator reads, so no two accepted seeds are one schedule', () => {
+        const refused = [-1, 4_294_967_296, 4_294_967_303, 1.5, Number.NaN].map((seed) => validateNetworkImpairment({ ...UNIMPAIRED, seed }));
+
+        expect(refused).toEqual(refused.map(() => ['seed must be an integer from 0 to 4294967295']));
     });
 
     it('names every field of a candidate that cannot be applied, not only the first', () => {

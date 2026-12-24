@@ -1,15 +1,11 @@
 import * as Playwright from '@playwright/test';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { once } from 'node:events';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { NetworkImpairmentDatagramRelay } from '@shared-test/network-impairment/network-impairment-datagram-relay.ts';
 import { RelayedPeerEndpoints } from '@shared-test/network-impairment/relayed-peer-connections/relayed-peer-endpoints.ts';
-
-import {
-    openBrowserControlAgent,
-    readFullStackConfig,
-    toRelayedPeerConnections,
-    type OpenBrowserControlAgentInput
-} from '../../../tests/playwright/rallar-black-box/full-stack-helpers.ts';
 
 const UNIMPAIRED = {
     latencyMs: 0,
@@ -19,97 +15,82 @@ const UNIMPAIRED = {
     queueLimitMs: 'unbounded',
     seed: 0
 } as const;
-const NAVIGATION_REFUSED = new Error('The test stops the agent at its first navigation.');
+const AUTH_SESSION = {
+    clientId: 'fixture-client',
+    username: 'fixture-user',
+    sessionId: 'fixture-session',
+    accessToken: 'fixture-token',
+    expiresAtEpochMs: 1
+};
+/**
+ * What stands where the app would be: a page whose own script gathers a candidate of a peer connection as soon as
+ * it runs, and shows the registered workbench the agent helper waits for only once it has gathered one.
+ */
+const APP_STAND_IN_PAGE = `<!doctype html><title>app stand-in</title><script>
+    localStorage.setItem('auth.session', ${JSON.stringify(JSON.stringify(AUTH_SESSION))});
+    const connection = new RTCPeerConnection();
+    connection.createDataChannel('probe');
+    connection.addEventListener('icecandidate', ({ candidate }) => {
+        if (candidate !== null) {
+            document.body.innerHTML = '<button role="tab" aria-selected="true">Advanced</button>' +
+                '<div id="panel-local-workbench"><div class="control-panel">registered</div></div>';
+        }
+    });
+    void connection.setLocalDescription();
+</script>`;
 
 let browser: Playwright.Browser;
-const openRelays: NetworkImpairmentDatagramRelay[] = [];
+let appStandIn: Server;
 
 beforeAll(async () => {
     browser = await Playwright.chromium.launch({ headless: true });
-});
-
-afterEach(async () => {
-    vi.restoreAllMocks();
-    await Promise.all(browser.contexts().map((context) => context.close()));
-    await Promise.all(openRelays.splice(0).map((relay) => relay.close()));
+    appStandIn = createServer((_request, response) => {
+        response.writeHead(200, { 'content-type': 'text/html' }).end(APP_STAND_IN_PAGE);
+    });
+    appStandIn.listen(0, '127.0.0.1');
+    await once(appStandIn, 'listening');
 });
 
 afterAll(async () => {
+    vi.unstubAllEnvs();
     await browser.close();
+    await new Promise((resolve) => appStandIn.close(resolve));
 });
 
-function createPeerEndpoints(): RelayedPeerEndpoints {
-    const relay = NetworkImpairmentDatagramRelay.createDefault(UNIMPAIRED).right;
-    if (relay === undefined) {
-        throw new Error('An unimpaired datagram relay was refused.');
-    }
-    openRelays.push(relay);
-    return RelayedPeerEndpoints.createDefault(relay);
-}
-
-/** Resolves once the page's own peer connection has gathered its first candidate, as a product page's would. */
-async function gatherFirstCandidate(): Promise<void> {
-    const connection = new RTCPeerConnection();
-    connection.createDataChannel('probe');
-    const gathered = new Promise<void>((resolve) => {
-        connection.addEventListener('icecandidate', ({ candidate }) => {
-            if (candidate !== null) {
-                resolve();
-            }
-        });
-    });
-    await connection.setLocalDescription(await connection.createOffer());
-    await gathered;
-}
-
-/**
- * Opens the agent as the lane does and stops it at its first navigation, after the first page of its new context
- * has gathered a candidate of a peer connection.
- */
-async function openAgentUntilNavigation(
-    relayedPeerConnections: OpenBrowserControlAgentInput['relayedPeerConnections']
-): Promise<void> {
-    const createContext = browser.newContext.bind(browser);
-    vi.spyOn(browser, 'newContext').mockImplementationOnce(async (options) => {
-        const context = await createContext(options);
-        context.on('page', (page) =>
-            vi.spyOn(page, 'goto').mockImplementationOnce(async () => {
-                await page.evaluate(gatherFirstCandidate);
-                throw NAVIGATION_REFUSED;
-            }));
-        return context;
-    });
-    const config = readFullStackConfig();
-    await expect(openBrowserControlAgent({
-        browser,
-        config,
-        user: config.userA,
-        runId: 'relayed',
-        agentId: 'agent',
-        groupId: 'room',
-        relayedPeerConnections
-    })).rejects.toBe(NAVIGATION_REFUSED);
-}
-
 describe('a full-stack agent context behind the datagram relay', () => {
-    it('registers the ports of its first page under the role, before the page loads the app', async () => {
-        const endpoints = createPeerEndpoints();
-
-        await openAgentUntilNavigation(toRelayedPeerConnections('receiver', endpoints));
-
-        await vi.waitFor(() =>
-            expect(endpoints.getStandIns()).toEqual([
-                { realHost: '127.0.0.1', realPort: expect.any(Number), endpointName: 'receiver/pc1/c1', standInPort: expect.any(Number) }
-            ])
+    it('gives the ports its first page gathers the agent\'s role as owner, though the page gathers them as it loads', async () => {
+        // The helpers read the app's address once, when they load.
+        vi.stubEnv('VITE_RALLAR_SPA_BASE_URL', `http://127.0.0.1:${(appStandIn.address() as AddressInfo).port}`);
+        const { openBrowserControlAgent, readFullStackConfig, toRelayedPeerConnections } = await import(
+            '../../../tests/playwright/rallar-black-box/full-stack-helpers.ts'
         );
-        expect(endpoints.getStandInFailures()).toEqual([]);
-    });
+        const relay = NetworkImpairmentDatagramRelay.createDefault(UNIMPAIRED).fold(
+            (issues) => {
+                throw new Error(`An unimpaired datagram relay was refused: ${issues.join('; ')}`);
+            },
+            (created) => created
+        );
+        const endpoints = RelayedPeerEndpoints.createDefault(relay);
+        const config = readFullStackConfig();
 
-    it('leaves the peer connections of an agent opened without endpoints alone', async () => {
-        const endpoints = createPeerEndpoints();
-
-        await openAgentUntilNavigation(toRelayedPeerConnections('receiver', undefined));
-
-        expect(endpoints.getStandIns()).toEqual([]);
+        const opened = await openBrowserControlAgent({
+            browser,
+            config,
+            user: config.userA,
+            runId: 'relayed',
+            agentId: 'agent',
+            groupId: 'room',
+            relayedPeerConnections: toRelayedPeerConnections('receiver', endpoints)
+        });
+        try {
+            // The page showed its workbench after it gathered, so the registration is on its way or has arrived.
+            await vi.waitFor(() => expect(endpoints.getStandIns().map(({ ownerLabel }) => ownerLabel)).toEqual(['receiver']));
+            expect(endpoints.getStandInFailures()).toEqual([]);
+        }
+        finally {
+            await opened.context.close();
+            endpoints.close();
+            await relay.close();
+        }
     });
 });

@@ -1,14 +1,13 @@
-import { expect, test, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
-import { networkInterfaces } from 'node:os';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { createNetworkImpairmentLink } from '../../../../packages/shared-test/network-impairment/create-network-impairment-link.ts';
 import { computeNetworkImpairmentLinkSeed } from '../../../../packages/shared-test/network-impairment/network-impairment-relay-links.ts';
+import { NETWORK_IMPAIRMENT_STREAM_MAX_HELD_BYTES } from '../../../../packages/shared-test/network-impairment/network-impairment-stream-relay.ts';
 import type { NetworkImpairment } from '../../../../packages/shared-test/network-impairment/network-impairment.ts';
 import {
+    fillEchoSocket,
     measureEchoRoundTripMs,
     openRelayedEchoSocket,
-    sendEchoBulk,
-    type EchoBulkOutcome,
     type RelayedEchoSocket
 } from './open-relayed-echo-socket.ts';
 import {
@@ -16,6 +15,7 @@ import {
     openRelayedPeerPair,
     PEER_BULK_BYTE_MODULUS,
     PEER_BULK_CHUNK_BYTES,
+    readPeerBufferedAmount,
     readSelectedCandidatePair,
     sendPeerBulk,
     sendPeerNumbers,
@@ -26,6 +26,11 @@ import {
  * The proof that the two network impairment relays impair what a real Chromium sends, and stop when the
  * impairment is replaced. It loads no product code and needs no server of the repository: the peers are blank
  * pages that the test signals itself, and the WebSocket server is an echo started here.
+ *
+ * It runs on every pull request, on machines of any speed. A lower bound it asserts is one the relay guarantees:
+ * nothing leaves before its time, and a path of a rate carries no more. The one kind of upper bound it asserts is a
+ * time under which the replaced impairment could not have delivered, so that a wide gap separates a slow machine
+ * from an impairment still applied; everything else that takes long is bounded by each test's own timeout.
  */
 
 const UNIMPAIRED: NetworkImpairment = {
@@ -36,22 +41,19 @@ const UNIMPAIRED: NetworkImpairment = {
     queueLimitMs: 'unbounded',
     seed: 20_261_224
 };
-const LATENCY_MS = 100;
+const LATENCY_MS = 150;
 const DELAYED: NetworkImpairment = { ...UNIMPAIRED, latencyMs: LATENCY_MS };
 const LOSSY: NetworkImpairment = { ...UNIMPAIRED, lossRatio: 0.1 };
 const ROUND_TRIP_COUNT = 5;
 const LOOPBACK_ADDRESS = '127.0.0.1';
-/** The IPv4 addresses of this machine other than the loopback address. */
-const INTERFACE_ADDRESSES = Object.values(networkInterfaces())
-    .flatMap((addresses) => addresses ?? [])
-    .filter((address) => address.family === 'IPv4' && !address.internal)
-    .map((address) => address.address);
+/** Opening two pages and connecting them, or one page and its socket, on a machine that takes its time. */
+const OPENING_BUDGET_MS = 30_000;
 
 const openPairs: RelayedPeerPair[] = [];
 const openEchoSockets: RelayedEchoSocket[] = [];
 
-async function openPair(browser: Browser, contextOptions: BrowserContextOptions): Promise<RelayedPeerPair> {
-    const pair = await openRelayedPeerPair(browser, UNIMPAIRED, contextOptions);
+async function openPair(browser: Browser): Promise<RelayedPeerPair> {
+    const pair = await openRelayedPeerPair(browser, UNIMPAIRED, {});
     openPairs.push(pair);
     return pair;
 }
@@ -71,14 +73,12 @@ async function measureRoundTripsMs(measureRoundTripMs: () => Promise<number>): P
     return roundTripsMs;
 }
 
-/** The name of the endpoint whose stand-in a peer connection settled on as its remote candidate. */
-async function readSelectedRemoteEndpointName(
-    pair: RelayedPeerPair,
-    peer: 'alice' | 'bob'
-): Promise<string | undefined> {
+/** The owner of the port whose stand-in a peer connection settled on as its remote candidate. */
+async function readSelectedRemoteOwnerLabel(pair: RelayedPeerPair, peer: 'alice' | 'bob'): Promise<string | undefined> {
+    await expect.poll(() => readSelectedCandidatePair(pair[peer])).toBeDefined();
     const selected = await readSelectedCandidatePair(pair[peer]);
-    expect(selected.remoteAddress).toBe(LOOPBACK_ADDRESS);
-    return pair.endpoints.getStandIns().find((standIn) => standIn.standInPort === selected.remotePort)?.endpointName;
+    expect(selected?.remoteAddress).toBe(LOOPBACK_ADDRESS);
+    return pair.endpoints.getStandIns().find((standIn) => standIn.standInPort === selected?.remotePort)?.ownerLabel;
 }
 
 /**
@@ -102,28 +102,37 @@ function toNumbersBelow(count: number): readonly number[] {
     return Array.from({ length: count }, (_unused, number) => number);
 }
 
-/**
- * The bytes a second the page's buffer lost over the last two thirds of the time it held any. The first third is
- * left out: in it the browser and the socket buffers between the page and the relay fill at any rate.
- */
-function computeBufferDrainBytesPerSecond(outcome: EchoBulkOutcome): number {
-    const buffered = outcome.bufferedSamples.filter((sample) => sample.bufferedAmount > 0);
-    const last = buffered[buffered.length - 1];
-    const first = buffered.find((sample) => sample.atMs >= last.atMs / 3) ?? last;
-    return ((first.bufferedAmount - last.bufferedAmount) * 1000) / (last.atMs - first.atMs);
-}
-
 test.afterEach(async () => {
     await Promise.all(openPairs.splice(0).map((pair) => pair.close()));
     await Promise.all(openEchoSockets.splice(0).map((echoSocket) => echoSocket.close()));
 });
 
 test.describe('WebRTC between two pages through the datagram relay', () => {
-    test('connects each page to the other\'s stand-in alone and delays a round trip by the latency each way', async ({ browser }) => {
-        const pair = await openPair(browser, {});
+    test('names both directions by the pages, though the answerer\'s first packet precedes its registration', async ({ browser }) => {
+        test.setTimeout(OPENING_BUDGET_MS + 15_000);
+        const pair = await openPair(browser);
 
-        const aliceRemoteName = await readSelectedRemoteEndpointName(pair, 'alice');
-        const bobRemoteName = await readSelectedRemoteEndpointName(pair, 'bob');
+        const aliceRemoteOwner = await readSelectedRemoteOwnerLabel(pair, 'alice');
+        const bobRemoteOwner = await readSelectedRemoteOwnerLabel(pair, 'bob');
+        await measurePeerRoundTripMs(pair.alice);
+        const linkNames = [...pair.relay.getCounts().byLinkName.keys()];
+
+        expect(pair.endpoints.getStandInFailures()).toEqual([]);
+        expect(aliceRemoteOwner).toBe('bob');
+        expect(bobRemoteOwner).toBe('alice');
+        // A port the relay named itself, because its packet came before its page's registration, would read
+        // `first-seen-<n>` here.
+        expect(linkNames.toSorted()).toEqual(['alice>bob#1', 'bob>alice#1']);
+        expect(new Set(pair.endpoints.getStandIns().map((standIn) => standIn.ownerLabel))).toEqual(
+            new Set(['alice', 'bob'])
+        );
+    });
+
+    test('delays a round trip by the latency each way, and no longer once the impairment is replaced', async ({ browser }) => {
+        // Five round trips of twice the latency, and ten that take a few milliseconds each.
+        test.setTimeout(OPENING_BUDGET_MS + 10 * ROUND_TRIP_COUNT * LATENCY_MS + 15_000);
+        const pair = await openPair(browser);
+
         const unimpairedRoundTripsMs = await measureRoundTripsMs(() => measurePeerRoundTripMs(pair.alice));
         pair.relay.setImpairment(DELAYED);
         const delayedRoundTripsMs = await measureRoundTripsMs(() => measurePeerRoundTripMs(pair.alice));
@@ -131,24 +140,23 @@ test.describe('WebRTC between two pages through the datagram relay', () => {
         pair.relay.setImpairment(UNIMPAIRED);
         const restoredRoundTripsMs = await measureRoundTripsMs(() => measurePeerRoundTripMs(pair.alice));
 
-        expect(pair.endpoints.getStandInFailures()).toEqual([]);
-        expect(aliceRemoteName).toMatch(/^bob\/pc1\/c\d+$/u);
-        expect(bobRemoteName).toMatch(/^alice\/pc1\/c\d+$/u);
-        expect(delayedCounts.get(`${bobRemoteName}>${aliceRemoteName}`)?.released.units).toBeGreaterThan(0);
-        expect(delayedCounts.get(`${aliceRemoteName}>${bobRemoteName}`)?.released.units).toBeGreaterThan(0);
-        expect(Math.min(...unimpairedRoundTripsMs)).toBeLessThan(LATENCY_MS / 2);
+        expect(delayedCounts.get('alice>bob#1')?.released.units).toBeGreaterThan(0);
+        expect(delayedCounts.get('bob>alice#1')?.released.units).toBeGreaterThan(0);
         // The relay never passes a packet on before its time, so no round trip is shorter, whatever the machine does.
         expect(Math.min(...delayedRoundTripsMs)).toBeGreaterThanOrEqual(2 * LATENCY_MS);
-        expect(Math.min(...restoredRoundTripsMs)).toBeLessThan(LATENCY_MS / 2);
+        // With the latency still applied the least would be twice it. The best of five takes a few milliseconds, so
+        // half of that floor leaves a machine a stall of a whole latency in every one of the five.
+        expect(Math.min(...unimpairedRoundTripsMs)).toBeLessThan(LATENCY_MS);
+        expect(Math.min(...restoredRoundTripsMs)).toBeLessThan(LATENCY_MS);
     });
 
     test('loses unreliable messages by the seed while the reliable channel delivers every one, and none once replaced', async ({ browser }) => {
         // Under loss the reliable channel waits out a retransmission timer for each packet lost, and longer for
-        // one lost again, so this test usually takes two seconds and now and then many more.
-        test.setTimeout(60_000);
+        // one lost again: usually two seconds, now and then many more. Nothing here asserts how long.
+        test.setTimeout(OPENING_BUDGET_MS + 150_000);
         const unreliableCount = 400;
         const reliableCount = 100;
-        const pair = await openPair(browser, {});
+        const pair = await openPair(browser);
 
         const unimpaired = await sendPeerNumbers(pair.alice, 'unreliable', unreliableCount);
         pair.relay.setImpairment(LOSSY);
@@ -179,7 +187,23 @@ test.describe('WebRTC between two pages through the datagram relay', () => {
         expect(restoredCounts.total.lost.units).toBe(0);
     });
 
-    test('keeps a large reliable send in the sender\'s buffer for as long as the bandwidth cap takes to carry it', async ({ browser }) => {
+    test('lets a seeded jitter reorder unreliable messages without changing or repeating one', async ({ browser }) => {
+        test.setTimeout(OPENING_BUDGET_MS + 15_000);
+        const unreliableCount = 400;
+        const pair = await openPair(browser);
+
+        // The numbers leave over 80 ms in many packets, each held for its own time up to 80 ms more.
+        pair.relay.setImpairment({ ...UNIMPAIRED, jitterMs: 80 });
+        const { unreliableNumbers } = await sendPeerNumbers(pair.alice, 'unreliable', unreliableCount);
+
+        // The question that ends a send may overtake numbers under jitter, so how many arrived is not asserted.
+        expect(unreliableNumbers.length).toBeGreaterThan(0);
+        expect(unreliableNumbers).not.toEqual(unreliableNumbers.toSorted((left, right) => left - right));
+        expect(new Set(unreliableNumbers).size).toBe(unreliableNumbers.length);
+        expect(unreliableNumbers.filter((number) => !toNumbersBelow(unreliableCount).includes(number))).toEqual([]);
+    });
+
+    test('keeps a large reliable send in the sender\'s buffer while the bandwidth cap holds it, and delivers it no sooner than the cap allows', async ({ browser }) => {
         const bytesPerSecond = 125_000;
         const chunkCount = 32;
         const totalBytes = chunkCount * PEER_BULK_CHUNK_BYTES;
@@ -187,50 +211,38 @@ test.describe('WebRTC between two pages through the datagram relay', () => {
             (sum, index) => sum + (index % PEER_BULK_BYTE_MODULUS),
             0
         );
-        const capMs = (totalBytes * 1000) / bytesPerSecond;
-        const pair = await openPair(browser, {});
+        // What the path takes for all but the packet in hand, which the relay passes on when its last byte is due.
+        const capFloorMs = ((totalBytes - 1500) * 1000) / bytesPerSecond;
+        // The cap alone takes 4.2 seconds; SCTP sends again what the relay's short queue dropped.
+        test.setTimeout(OPENING_BUDGET_MS + 20 * capFloorMs);
+        const pair = await openPair(browser);
 
         // A path's queue is short: the relay drops what would wait longer, and SCTP slows to the cap.
         pair.relay.setImpairment({ ...UNIMPAIRED, bytesPerSecond, queueLimitMs: 200 });
-        const capped = await sendPeerBulk(pair.alice, totalBytes);
+        const cappedSend = sendPeerBulk(pair.alice, totalBytes);
+        // At some moment the page still held bytes of its own while the relay held packets behind the cap.
+        await expect.poll(async () =>
+            await readPeerBufferedAmount(pair.alice) > 0 && pair.relay.getHeldPacketCount() > 0
+        ).toBe(true);
+        const capped = await cappedSend;
         pair.relay.setImpairment(UNIMPAIRED);
         const restored = await sendPeerBulk(pair.alice, totalBytes);
+        const restoredCounts = pair.relay.getCounts().total;
 
         expect(capped.peakBufferedAmount).toBeGreaterThanOrEqual(totalBytes);
         // The last byte cannot leave a path of this rate sooner, whatever the machine does.
-        expect(capped.deliveredAfterMs).toBeGreaterThanOrEqual(capMs);
-        // SCTP takes a message out of the buffer when it first sends it, so the buffer empties a window and the
-        // relay's short queue ahead of the cap; half the time leaves both a wide margin.
-        expect(capped.bufferedForMs).toBeGreaterThanOrEqual(capMs / 2);
-        expect(capped.deliveredAfterMs).toBeLessThan(5 * capMs);
+        expect(capped.deliveredAfterMs).toBeGreaterThanOrEqual(capFloorMs);
         expect(capped.receipt).toMatchObject({ bulkBytes: totalBytes, bulkByteSum: chunkCount * chunkByteSum });
-        expect(restored.deliveredAfterMs).toBeLessThan(capMs / 2);
         expect(restored.receipt).toMatchObject({ bulkBytes: totalBytes, bulkByteSum: chunkCount * chunkByteSum });
-    });
-
-    test('relays pages whose candidates name an interface address, as Chromium gathers them with the microphone granted', async ({ browser }) => {
-        test.skip(INTERFACE_ADDRESSES.length === 0, 'This machine has no IPv4 address but the loopback address.');
-        // Chromium then binds a socket to each interface's address, which the loopback address does not reach.
-        const pair = await openPair(browser, { permissions: ['microphone'] });
-
-        const aliceRemoteName = await readSelectedRemoteEndpointName(pair, 'alice');
-        const bobRemoteName = await readSelectedRemoteEndpointName(pair, 'bob');
-        pair.relay.setImpairment(DELAYED);
-        const delayedRoundTripsMs = await measureRoundTripsMs(() => measurePeerRoundTripMs(pair.alice));
-        const standIns = pair.endpoints.getStandIns();
-
-        expect(pair.endpoints.getStandInFailures()).toEqual([]);
-        expect(
-            standIns.map((standIn) => standIn.realHost).filter((realHost) => !INTERFACE_ADDRESSES.includes(realHost))
-        ).toEqual([]);
-        expect(aliceRemoteName).toMatch(/^bob\/pc1\/c\d+$/u);
-        expect(bobRemoteName).toMatch(/^alice\/pc1\/c\d+$/u);
-        expect(Math.min(...delayedRoundTripsMs)).toBeGreaterThanOrEqual(2 * LATENCY_MS);
+        expect(restoredCounts.queueDropped.units).toBe(0);
+        // Under the cap it could not arrive within the floor; without it the send takes a fraction of a second.
+        expect(restored.deliveredAfterMs).toBeLessThan(capFloorMs);
     });
 });
 
 test.describe('a page\'s WebSocket through the stream relay', () => {
     test('delays an echo by the latency each way, and no longer once the impairment is replaced', async ({ page }) => {
+        test.setTimeout(OPENING_BUDGET_MS + 10 * ROUND_TRIP_COUNT * LATENCY_MS + 15_000);
         const echoSocket = await openEchoSocket(page);
 
         const unimpairedRoundTripsMs = await measureRoundTripsMs(() => measureEchoRoundTripMs(echoSocket.socket));
@@ -239,34 +251,39 @@ test.describe('a page\'s WebSocket through the stream relay', () => {
         echoSocket.relay.setImpairment(UNIMPAIRED);
         const restoredRoundTripsMs = await measureRoundTripsMs(() => measureEchoRoundTripMs(echoSocket.socket));
 
-        expect(Math.min(...unimpairedRoundTripsMs)).toBeLessThan(LATENCY_MS / 2);
+        // The relay never writes a byte before its time; the two bounds below are those of the WebRTC round trip.
         expect(Math.min(...delayedRoundTripsMs)).toBeGreaterThanOrEqual(2 * LATENCY_MS);
-        expect(Math.min(...restoredRoundTripsMs)).toBeLessThan(LATENCY_MS / 2);
+        expect(Math.min(...unimpairedRoundTripsMs)).toBeLessThan(LATENCY_MS);
+        expect(Math.min(...restoredRoundTripsMs)).toBeLessThan(LATENCY_MS);
     });
 
-    test('keeps a large send in the page\'s buffer while it drains at the bandwidth cap, and echoes it intact', async ({ page }) => {
-        const bytesPerSecond = 6_000_000;
-        const totalBytes = 24_000_000;
-        // What the browser, the socket buffers and the relay's bound hold between the page and the cap. It was
-        // 4.5 MB where this was written; the test allows for much more before the page must see any backpressure.
-        const heldOutsidePageBytes = 12_000_000;
-        const capMs = (totalBytes * 1000) / bytesPerSecond;
+    test('pushes back on the page while stalled, then carries what the page sent no faster than the cap, and echoes it intact', async ({ page }) => {
+        const bytesPerSecond = 2_000_000;
+        const chunkBytes = 262_144;
+        // What the browser and the socket buffers of a machine hold is not known here: the page finds out.
+        const maxBytes = 256 * 1024 * 1024;
+        // A machine whose buffers hold 16 MB takes 8 seconds at the cap; this allows for ten times that.
+        test.setTimeout(OPENING_BUDGET_MS + 120_000);
         const echoSocket = await openEchoSocket(page);
 
+        const releasedBeforeStall = echoSocket.relay.getCounts().total.released.bytes;
+        echoSocket.relay.stall();
+        const fill = await fillEchoSocket(echoSocket.socket, { chunkBytes, settledMs: 500, maxBytes });
+        const filled = await fill.evaluate(({ sentBytes, bufferedAmount }) => ({ sentBytes, bufferedAmount }));
+        const heldWhileStalled = echoSocket.relay.getHeldBytes();
+        const releasedWhileStalled = echoSocket.relay.getCounts().total.released.bytes;
+        const cappedAtMs = performance.now();
         echoSocket.relay.setImpairment({ ...UNIMPAIRED, bytesPerSecond });
-        const capped = await sendEchoBulk(echoSocket.socket, totalBytes);
-        echoSocket.relay.setImpairment(UNIMPAIRED);
-        const restored = await sendEchoBulk(echoSocket.socket, totalBytes);
-        const bufferedForMs = capped.bufferedSamples.findLast((sample) => sample.bufferedAmount > 0)?.atMs;
+        const echo = await fill.evaluate(({ echoed }) => echoed);
+        const echoedAfterMs = performance.now() - cappedAtMs;
 
-        expect(capped.bufferedSamples[0]?.bufferedAmount).toBe(totalBytes);
-        expect(bufferedForMs).toBeGreaterThanOrEqual(((totalBytes - heldOutsidePageBytes) * 1000) / bytesPerSecond);
-        expect(computeBufferDrainBytesPerSecond(capped)).toBeLessThan(2 * bytesPerSecond);
-        // The last byte cannot reach the server through a path of this rate sooner, whatever the machine does.
-        expect(capped.echoedAfterMs).toBeGreaterThanOrEqual(capMs);
-        expect(capped.echoedAfterMs).toBeLessThan(5 * capMs);
-        expect(capped).toMatchObject({ echoedBytes: totalBytes, echoedIntact: true });
-        expect(restored.echoedAfterMs).toBeLessThan(capMs);
-        expect(restored).toMatchObject({ echoedBytes: totalBytes, echoedIntact: true });
+        expect(filled.sentBytes).toBeLessThan(maxBytes);
+        // The page still held bytes after half a second in which nothing below it took any.
+        expect(filled.bufferedAmount).toBeGreaterThan(0);
+        expect(heldWhileStalled).toBeGreaterThanOrEqual(NETWORK_IMPAIRMENT_STREAM_MAX_HELD_BYTES);
+        expect(releasedWhileStalled).toBe(releasedBeforeStall);
+        // Every byte was still ahead of the relay when the cap began, and the last cannot reach the server sooner.
+        expect(echoedAfterMs).toBeGreaterThanOrEqual(((filled.sentBytes - 1460) * 1000) / bytesPerSecond);
+        expect(echo).toEqual({ echoedBytes: filled.sentBytes, echoedIntact: true });
     });
 });

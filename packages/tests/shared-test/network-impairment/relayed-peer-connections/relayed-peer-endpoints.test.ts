@@ -33,7 +33,11 @@ const openSockets: Socket[] = [];
 
 function openRelayedEndpoints(registrationWaitMs: number): RelayedEndpoints {
     const timers = createCountingElapsedTimers();
-    const relay = NetworkImpairmentDatagramRelay.create({ impairment: UNIMPAIRED, timers }).right;
+    const relay = NetworkImpairmentDatagramRelay.create({
+        impairment: UNIMPAIRED,
+        timers,
+        ownerWaitMs: WAIT_THAT_DOES_NOT_PASS_MS
+    }).right;
     if (relay === undefined) {
         throw new Error('The unimpaired relay was refused.');
     }
@@ -50,8 +54,8 @@ function toStandInHostCandidate(standInPort: number | undefined): string {
     return `candidate:1 1 udp 2113937151 127.0.0.1 ${standInPort} typ host generation 0 ufrag ZcAI`;
 }
 
-function findStandInPort(endpoints: RelayedPeerEndpoints, endpointName: string): number | undefined {
-    return endpoints.getStandIns().find((standIn) => standIn.endpointName === endpointName)?.standInPort;
+function findStandInPort(endpoints: RelayedPeerEndpoints, realPort: number): number | undefined {
+    return endpoints.getStandIns().find((standIn) => standIn.realPort === realPort)?.standInPort;
 }
 
 async function bindLoopbackSocket(): Promise<Socket> {
@@ -67,50 +71,66 @@ afterEach(async () => {
 });
 
 describe('relayed peer endpoints', () => {
-    it('names each gathered UDP host port by page label, peer connection and candidate, in the order they appear', async () => {
+    it('gives each gathered UDP host port its page as owner, once, and no stand-in to any other candidate', async () => {
         const { endpoints } = openRelayedEndpoints(WAIT_THAT_DOES_NOT_PASS_MS);
-        const register = (pageLabel: string, peerConnectionId: string, candidate: string): void =>
-            endpoints.registerLocalCandidate({ pageLabel, peerConnectionId, candidate });
+        const register = (pageLabel: string, candidate: string): void => endpoints.registerLocalCandidate({ pageLabel, candidate });
 
-        register('alice', 'document-1/1', toMdnsHostCandidate(50_001));
-        register('alice', 'document-1/1', 'candidate:2 1 tcp 1518280447 192.0.2.2 9 typ host tcptype active');
-        register('alice', 'document-1/1', 'candidate:3 1 udp 2122260223 192.0.2.2 50002 typ host generation 0');
-        register('alice', 'document-1/1', toMdnsHostCandidate(50_001));
-        register('alice', 'document-1/2', toMdnsHostCandidate(50_003));
-        register('bob', 'document-1/1', toMdnsHostCandidate(50_004));
-        register('alice', 'document-2/1', toMdnsHostCandidate(50_005));
-        register('alice', 'document-1/2', toMdnsHostCandidate(50_006));
-        await vi.waitFor(() => expect(endpoints.getStandIns()).toHaveLength(6), WAIT);
+        register('alice', toMdnsHostCandidate(50_001));
+        register('alice', 'candidate:2 1 tcp 1518280447 192.0.2.2 9 typ host tcptype active');
+        register('alice', 'candidate:3 1 udp 2122260223 192.0.2.2 50002 typ host generation 0');
+        register('alice', toMdnsHostCandidate(50_001));
+        register('bob', toMdnsHostCandidate(50_003));
+        register('bob', toMdnsHostCandidate(50_001));
+        await vi.waitFor(() => expect(endpoints.getStandIns()).toHaveLength(3), WAIT);
 
-        expect(endpoints.getStandIns().map(({ endpointName, realHost, realPort }) => ({ endpointName, realHost, realPort })))
+        expect(endpoints.getStandIns().map(({ ownerLabel, realHost, realPort }) => ({ ownerLabel, realHost, realPort })))
             .toEqual([
-                { endpointName: 'alice/pc1/c1', realHost: LOOPBACK_ADDRESS, realPort: 50_001 },
-                { endpointName: 'alice/pc1/c2', realHost: '192.0.2.2', realPort: 50_002 },
-                { endpointName: 'alice/pc2/c1', realHost: LOOPBACK_ADDRESS, realPort: 50_003 },
-                { endpointName: 'bob/pc1/c1', realHost: LOOPBACK_ADDRESS, realPort: 50_004 },
-                { endpointName: 'alice/pc3/c1', realHost: LOOPBACK_ADDRESS, realPort: 50_005 },
-                { endpointName: 'alice/pc2/c2', realHost: LOOPBACK_ADDRESS, realPort: 50_006 }
+                { ownerLabel: 'alice', realHost: LOOPBACK_ADDRESS, realPort: 50_001 },
+                { ownerLabel: 'alice', realHost: '192.0.2.2', realPort: 50_002 },
+                { ownerLabel: 'bob', realHost: LOOPBACK_ADDRESS, realPort: 50_003 }
             ]);
         expect(endpoints.getStandInFailures()).toEqual([]);
     });
 
-    it('answers a remote candidate with a stand-in that carries packets to the registered port under its name', async () => {
+    it('answers a remote candidate with a stand-in that carries packets to the registered port under its owner', async () => {
         const { relay, endpoints } = openRelayedEndpoints(WAIT_THAT_DOES_NOT_PASS_MS);
         const alice = await bindLoopbackSocket();
         const bob = await bindLoopbackSocket();
         const receivedByBob: string[] = [];
         bob.on('message', (packet) => receivedByBob.push(packet.toString('utf8')));
-        endpoints.registerLocalCandidate({ pageLabel: 'alice', peerConnectionId: 'a', candidate: toMdnsHostCandidate(alice.address().port) });
-        endpoints.registerLocalCandidate({ pageLabel: 'bob', peerConnectionId: 'b', candidate: toMdnsHostCandidate(bob.address().port) });
+        endpoints.registerLocalCandidate({ pageLabel: 'alice', candidate: toMdnsHostCandidate(alice.address().port) });
+        endpoints.registerLocalCandidate({ pageLabel: 'bob', candidate: toMdnsHostCandidate(bob.address().port) });
 
         const standInCandidate = await endpoints.toStandInCandidate(toMdnsHostCandidate(bob.address().port));
-        const bobStandInPort = findStandInPort(endpoints, 'bob/pc1/c1');
+        const bobStandInPort = findStandInPort(endpoints, bob.address().port);
         alice.send('through the stand-in', bobStandInPort, LOOPBACK_ADDRESS);
         await vi.waitFor(() => expect(receivedByBob).toEqual(['through the stand-in']), WAIT);
 
         expect(standInCandidate).toBe(toStandInHostCandidate(bobStandInPort));
         expect(bobStandInPort).not.toBe(bob.address().port);
-        expect([...relay.getCounts().byLinkName.keys()]).toEqual(['alice/pc1/c1>bob/pc1/c1']);
+        expect([...relay.getCounts().byLinkName.keys()]).toEqual(['alice>bob#1']);
+    });
+
+    it('names the links of a port by its page when the port\'s first packet reaches the relay before its registration', async () => {
+        const { relay, endpoints } = openRelayedEndpoints(WAIT_THAT_DOES_NOT_PASS_MS);
+        const offerer = await bindLoopbackSocket();
+        const answerer = await bindLoopbackSocket();
+        const receivedByOfferer: string[] = [];
+        offerer.on('message', (packet) => receivedByOfferer.push(packet.toString('utf8')));
+        endpoints.registerLocalCandidate({ pageLabel: 'offerer', candidate: toMdnsHostCandidate(offerer.address().port) });
+        await endpoints.toStandInCandidate(toMdnsHostCandidate(offerer.address().port));
+
+        // As the answering side of a peer connection: it holds the offerer's candidate when it gathers its own,
+        // so its browser sends the first check before the page's registration of the port has arrived.
+        answerer.send('check', findStandInPort(endpoints, offerer.address().port), LOOPBACK_ADDRESS);
+        await vi.waitFor(() => expect(relay.getOwnerAwaitingPacketCount()).toBe(1), WAIT);
+        const receivedBeforeRegistration = [...receivedByOfferer];
+        endpoints.registerLocalCandidate({ pageLabel: 'answerer', candidate: toMdnsHostCandidate(answerer.address().port) });
+        await vi.waitFor(() => expect(receivedByOfferer).toEqual(['check']), WAIT);
+
+        expect(receivedBeforeRegistration).toEqual([]);
+        expect([...relay.getCounts().byLinkName.keys()]).toEqual(['answerer>offerer#1']);
+        expect(endpoints.getStandIns().map(({ ownerLabel }) => ownerLabel)).toEqual(['offerer', 'answerer']);
     });
 
     it('answers no candidate, and opens no stand-in, for a remote candidate that cannot be relayed', async () => {
@@ -138,13 +158,13 @@ describe('relayed peer endpoints', () => {
         await waitForNextTurn();
         const answeredBeforeRegistration = answered;
         const armedTimerCountWhileWaiting = timers.getArmedTimerCount();
-        endpoints.registerLocalCandidate({ pageLabel: 'bob', peerConnectionId: 'b', candidate: toMdnsHostCandidate(50_001) });
+        endpoints.registerLocalCandidate({ pageLabel: 'bob', candidate: toMdnsHostCandidate(50_001) });
 
         expect(answeredBeforeRegistration).toBe(false);
         expect(armedTimerCountWhileWaiting).toBe(1);
-        expect(await answer).toBe(toStandInHostCandidate(findStandInPort(endpoints, 'bob/pc1/c1')));
+        expect(await answer).toBe(toStandInHostCandidate(findStandInPort(endpoints, 50_001)));
         expect(await sameAnswer).toBe(await answer);
-        expect(endpoints.getStandIns().map((standIn) => standIn.endpointName)).toEqual(['bob/pc1/c1']);
+        expect(endpoints.getStandIns().map((standIn) => standIn.ownerLabel)).toEqual(['bob']);
         expect(timers.getArmedTimerCount()).toBe(0);
     });
 
@@ -155,25 +175,52 @@ describe('relayed peer endpoints', () => {
             endpoints.toStandInCandidate(toMdnsHostCandidate(50_002)),
             endpoints.toStandInCandidate('candidate:9 1 udp 2122260223 192.0.2.2 50001 typ host generation 0')
         ]);
-        endpoints.registerLocalCandidate({ pageLabel: 'bob', peerConnectionId: 'b', candidate: toMdnsHostCandidate(50_002) });
-        endpoints.registerLocalCandidate({ pageLabel: 'bob', peerConnectionId: 'b', candidate: toMdnsHostCandidate(50_003) });
+        endpoints.registerLocalCandidate({ pageLabel: 'bob', candidate: toMdnsHostCandidate(50_002) });
+        endpoints.registerLocalCandidate({ pageLabel: 'bob', candidate: toMdnsHostCandidate(50_003) });
         await vi.waitFor(() => expect(endpoints.getStandIns()).toHaveLength(3), WAIT);
 
-        expect(endpoints.getStandIns().map(({ endpointName, realHost, realPort }) => ({ endpointName, realHost, realPort })))
+        expect(endpoints.getStandIns().map(({ ownerLabel, realHost, realPort }) => ({ ownerLabel, realHost, realPort })))
             .toEqual([
-                { endpointName: 'unregistered-1', realHost: LOOPBACK_ADDRESS, realPort: 50_002 },
-                { endpointName: 'unregistered-2', realHost: '192.0.2.2', realPort: 50_001 },
-                { endpointName: 'bob/pc1/c1', realHost: LOOPBACK_ADDRESS, realPort: 50_003 }
+                { ownerLabel: 'unregistered-1', realHost: LOOPBACK_ADDRESS, realPort: 50_002 },
+                { ownerLabel: 'unregistered-2', realHost: '192.0.2.2', realPort: 50_001 },
+                { ownerLabel: 'bob', realHost: LOOPBACK_ADDRESS, realPort: 50_003 }
             ]);
-        expect(second).toBe(toStandInHostCandidate(findStandInPort(endpoints, 'unregistered-1')));
+        expect(second).toBe(toStandInHostCandidate(findStandInPort(endpoints, 50_002)));
         expect(first).toBe(
-            `candidate:9 1 udp 2122260223 127.0.0.1 ${findStandInPort(endpoints, 'unregistered-2')} typ host generation 0`
+            `candidate:9 1 udp 2122260223 127.0.0.1 ${findStandInPort(endpoints, 50_001)} typ host generation 0`
         );
+    });
+
+    it('records the owner the relay holds for a port, not the one it asked for', async () => {
+        const { relay, endpoints } = openRelayedEndpoints(WAIT_THAT_DOES_NOT_PASS_MS);
+        await relay.openStandIn({ realHost: LOOPBACK_ADDRESS, realPort: 50_001, ownerLabel: 'named-first' });
+
+        endpoints.registerLocalCandidate({ pageLabel: 'bob', candidate: toMdnsHostCandidate(50_001) });
+        await vi.waitFor(() => expect(endpoints.getStandIns()).toHaveLength(1), WAIT);
+
+        expect(endpoints.getStandIns()[0]?.ownerLabel).toBe('named-first');
+    });
+
+    it('answers the candidates that still wait for a registration without a stand-in when it closes, and leaves no timer', async () => {
+        const { timers, endpoints } = openRelayedEndpoints(WAIT_THAT_DOES_NOT_PASS_MS);
+        const waiting = Promise.all([
+            endpoints.toStandInCandidate(toMdnsHostCandidate(50_001)),
+            endpoints.toStandInSdp(`v=0\r\na=${toMdnsHostCandidate(50_002)}\r\na=mid:0\r\n`)
+        ]);
+        await waitForNextTurn();
+        const armedTimerCountWhileWaiting = timers.getArmedTimerCount();
+
+        endpoints.close();
+
+        expect(armedTimerCountWhileWaiting).toBe(2);
+        expect(await waiting).toEqual([undefined, 'v=0\r\na=mid:0\r\n']);
+        expect(timers.getArmedTimerCount()).toBe(0);
+        expect(endpoints.getStandIns()).toEqual([]);
     });
 
     it('rewrites a session description with the stand-in of each registered candidate and removes the others', async () => {
         const { endpoints } = openRelayedEndpoints(WAIT_THAT_DOES_NOT_PASS_MS);
-        endpoints.registerLocalCandidate({ pageLabel: 'bob', peerConnectionId: 'b', candidate: toMdnsHostCandidate(50_001) });
+        endpoints.registerLocalCandidate({ pageLabel: 'bob', candidate: toMdnsHostCandidate(50_001) });
         const sdp = [
             'v=0',
             'm=application 9 UDP/DTLS/SCTP webrtc-datachannel',
@@ -190,7 +237,7 @@ describe('relayed peer endpoints', () => {
             [
                 'v=0',
                 'm=application 9 UDP/DTLS/SCTP webrtc-datachannel',
-                `a=${toStandInHostCandidate(findStandInPort(endpoints, 'bob/pc1/c1'))}`,
+                `a=${toStandInHostCandidate(findStandInPort(endpoints, 50_001))}`,
                 'a=end-of-candidates',
                 'a=mid:0',
                 ''
@@ -201,7 +248,7 @@ describe('relayed peer endpoints', () => {
     it('removes a candidate whose stand-in could not be opened, and says why', async () => {
         const { relay, endpoints } = openRelayedEndpoints(WAIT_THAT_DOES_NOT_PASS_MS);
         await relay.close();
-        endpoints.registerLocalCandidate({ pageLabel: 'bob', peerConnectionId: 'b', candidate: toMdnsHostCandidate(50_001) });
+        endpoints.registerLocalCandidate({ pageLabel: 'bob', candidate: toMdnsHostCandidate(50_001) });
 
         const answer = await endpoints.toStandInCandidate(toMdnsHostCandidate(50_001));
         const standInSdp = await endpoints.toStandInSdp(`v=0\r\na=${toMdnsHostCandidate(50_001)}\r\na=mid:0\r\n`);
@@ -217,7 +264,6 @@ describe('relayed peer endpoints', () => {
 
         const registered = await endpoints.answerPageRequest('bob', {
             kind: 'local-candidate',
-            peerConnectionId: 'b',
             candidate: toMdnsHostCandidate(50_001)
         });
         const relayed = await endpoints.answerPageRequest('alice', { kind: 'remote-candidate', candidate: toMdnsHostCandidate(50_001) });
@@ -229,7 +275,7 @@ describe('relayed peer endpoints', () => {
             kind: 'remote-description',
             sdp: `v=0\r\na=${toMdnsHostCandidate(50_001)}\r\n`
         });
-        const bobStandInPort = findStandInPort(endpoints, 'bob/pc1/c1');
+        const bobStandInPort = findStandInPort(endpoints, 50_001);
 
         expect(registered).toBeNull();
         expect(relayed).toBe(toStandInHostCandidate(bobStandInPort));

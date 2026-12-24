@@ -27,10 +27,18 @@ function createLinks(impairment: NetworkImpairment): NetworkImpairmentRelayLinks
     );
 }
 
-/** Which of `count` units offered to the named link are lost, by index. */
+/** Which of `count` units offered to the named link, whose sequence has its name, are lost, by index. */
 function readLostIndexes(links: NetworkImpairmentRelayLinks, linkName: string, count: number): readonly number[] {
+    return readLostIndexesOfSequence(links, { linkName, sequenceName: linkName }, count);
+}
+
+function readLostIndexesOfSequence(
+    links: NetworkImpairmentRelayLinks,
+    names: Readonly<{ linkName: string; sequenceName: string; }>,
+    count: number
+): readonly number[] {
     return Array.from({ length: count }, (_unused, index) => index)
-        .filter((index) => links.getLink(linkName).scheduleUnit({ sizeBytes: 100, arrivalMs: index }).kind === 'drop');
+        .filter((index) => links.getLink(names.linkName, names.sequenceName).scheduleUnit({ sizeBytes: 100, arrivalMs: index }).kind === 'drop');
 }
 
 describe('network impairment relay links', () => {
@@ -49,7 +57,21 @@ describe('network impairment relay links', () => {
         expect(readLostIndexes(otherSeed, 'director>player', 200)).not.toEqual(forward);
     });
 
-    it('derives a link seed from the text of the impairment seed and the link name', () => {
+    it('starts links that are counted apart and share a sequence name on the same sequence, each from its beginning', () => {
+        const links = createLinks(LOSSY);
+
+        const first = readLostIndexesOfSequence(links, { linkName: '1:up', sequenceName: 'up' }, 200);
+        const second = readLostIndexesOfSequence(links, { linkName: '2:up', sequenceName: 'up' }, 150);
+        const counts = links.getCounts().byLinkName;
+
+        expect(first.length).toBeGreaterThan(0);
+        expect(second).toEqual(first.filter((index) => index < 150));
+        expect(first).toEqual(readLostIndexes(createLinks(LOSSY), 'up', 200));
+        expect(counts.get('1:up')?.offered.units).toBe(200);
+        expect(counts.get('2:up')?.offered.units).toBe(150);
+    });
+
+    it('derives a link seed from the text of the impairment seed and the sequence name', () => {
         expect(computeNetworkImpairmentLinkSeed(7, 'a>b')).toBe(FNV_1A_32_OF_7_A_B);
         expect(computeNetworkImpairmentLinkSeed(7, 'b>a')).not.toBe(FNV_1A_32_OF_7_A_B);
         expect(computeNetworkImpairmentLinkSeed(8, 'a>b')).not.toBe(FNV_1A_32_OF_7_A_B);
@@ -58,9 +80,9 @@ describe('network impairment relay links', () => {
     it('counts every link in the total, a retired one too, and each remaining link by its name', () => {
         const links = createLinks({ ...LOSSY, lossRatio: 0 });
 
-        links.getLink('a>b').scheduleUnit({ sizeBytes: 100, arrivalMs: 0 });
-        links.getLink('a>b').scheduleUnit({ sizeBytes: 50, arrivalMs: 1 });
-        links.getLink('b>a').scheduleUnit({ sizeBytes: 7, arrivalMs: 2 });
+        links.getLink('a>b', 'a>b').scheduleUnit({ sizeBytes: 100, arrivalMs: 0 });
+        links.getLink('a>b', 'a>b').scheduleUnit({ sizeBytes: 50, arrivalMs: 1 });
+        links.getLink('b>a', 'b>a').scheduleUnit({ sizeBytes: 7, arrivalMs: 2 });
         links.retireLink('a>b');
         const counts = links.getCounts();
 

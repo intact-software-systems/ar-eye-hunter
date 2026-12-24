@@ -30,9 +30,10 @@ const FNV_1A_32_PRIME = 0x01000193;
 
 /**
  * The links of one relay: one per named direction, all of one kind and under one impairment that can be replaced
- * while the relay runs. A link is created when its name is first asked for. Its seed is the 32-bit FNV-1a hash of
- * the text `<impairment seed>/<link name>`, so two links of a relay follow different sequences, and a link with the
- * same name under the same impairment follows the same sequence in every run, whatever ports the run was given.
+ * while the relay runs. A link is created when its name is first asked for, with the name of the sequence it
+ * follows: its seed is the 32-bit FNV-1a hash of the text `<impairment seed>/<sequence name>`. Two links with
+ * different sequence names follow different sequences, and a link with the same sequence name under the same
+ * impairment follows the same sequence in every run, whatever ports the run was given.
  */
 export class NetworkImpairmentRelayLinks {
     readonly #kind: NetworkImpairmentLinkKind;
@@ -57,8 +58,8 @@ export class NetworkImpairmentRelayLinks {
     }
 
     /**
-     * Replaces the impairment of every link from the next unit on: each link starts again at its seed's beginning
-     * and the counts start again at zero. A refused impairment changes nothing; left names every issue.
+     * Replaces the impairment of every link from the next unit on: each link starts again at its sequence's
+     * beginning and the counts start again at zero. A refused impairment changes nothing; left names every issue.
      */
     setImpairment(impairment: NetworkImpairment): Either<readonly string[], NetworkImpairment> {
         const issues = validateNetworkImpairmentLinkDefinition({ kind: this.#kind, impairment });
@@ -71,12 +72,13 @@ export class NetworkImpairmentRelayLinks {
         return Either.ofRight(impairment);
     }
 
-    getLink(linkName: string): NetworkImpairmentLink {
+    /** The link counted under `linkName`; when it is new, it starts the sequence of `sequenceName`. */
+    getLink(linkName: string, sequenceName: string): NetworkImpairmentLink {
         const held = this.#linkByName.get(linkName);
         if (held !== undefined) {
             return held;
         }
-        const seed = computeNetworkImpairmentLinkSeed(this.#impairment.seed, linkName);
+        const seed = computeNetworkImpairmentLinkSeed(this.#impairment.seed, sequenceName);
         const link = createNetworkImpairmentLink({ kind: this.#kind, impairment: { ...this.#impairment, seed } }).fold(
             (issues) => {
                 throw new Error(`A validated impairment was refused for link ${linkName}: ${issues.join('; ')}`);
@@ -102,9 +104,13 @@ export class NetworkImpairmentRelayLinks {
     }
 }
 
-/** The seed of one named link under an impairment's seed: the 32-bit FNV-1a hash of `<seed>/<link name>`. */
-export function computeNetworkImpairmentLinkSeed(impairmentSeed: number, linkName: string): number {
-    const text = `${impairmentSeed}/${linkName}`;
+/**
+ * The seed of one named sequence under an impairment's seed: the 32-bit FNV-1a hash of `<seed>/<sequence name>`.
+ * `packages/shared/rtc/rendezvous-score.ts` holds the same hash as a private function, which this package cannot
+ * import without a change to product code.
+ */
+export function computeNetworkImpairmentLinkSeed(impairmentSeed: number, sequenceName: string): number {
+    const text = `${impairmentSeed}/${sequenceName}`;
     let hash = FNV_1A_32_OFFSET_BASIS;
     for (let index = 0; index < text.length; index += 1) {
         hash = Math.imul(hash ^ text.charCodeAt(index), FNV_1A_32_PRIME) >>> 0;

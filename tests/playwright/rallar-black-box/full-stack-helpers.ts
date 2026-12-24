@@ -223,8 +223,9 @@ export interface EnqueueControlCommandInput {
 export interface OpenBrowserControlAgentInput extends BrowserControlAgentInput {
     readonly browser: Browser;
     /**
-     * Sends the peer connections of every page of the agent's new context through a datagram relay, under this label;
-     * absent, they connect directly.
+     * Sends the peer connections of every page of the agent's new context through a datagram relay, under this label.
+     * Absent for a context that is not relayed, which is every agent opened outside the ALM lane: its pages connect
+     * directly.
      */
     readonly relayedPeerConnections?: Pick<RelayedPeerConnectionsInput, 'pageLabel' | 'endpoints'>;
 }
@@ -254,9 +255,9 @@ export interface CreateTwoAgentRunInput {
     readonly runId: string;
     /**
      * The stand-ins of a datagram relay that every context of the run sends its peer connections through, each under
-     * its role's name; absent, they connect directly.
+     * its role's name; undefined for a run whose pages connect directly.
      */
-    readonly relayedPeerEndpoints?: RelayedPeerEndpoints;
+    readonly relayedPeerEndpoints: RelayedPeerEndpoints | undefined;
 }
 
 interface RunnerPanelTarget {

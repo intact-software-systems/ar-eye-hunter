@@ -19,6 +19,8 @@ interface PeerChannels {
 /** One page's peer connection while it connects. */
 interface ConnectingPeer {
     readonly connection: RTCPeerConnection;
+    /** Whether a gathered candidate is sent on alone: an offerer's first ones travel in its offer instead. */
+    sendsCandidates: boolean;
     /** Both channels, once both are open on this side. */
     readonly opened: Promise<PeerChannels>;
 }
@@ -48,9 +50,8 @@ export interface SelectedCandidatePair {
 }
 
 export interface PeerBulkOutcome {
+    /** The sender's `bufferedAmount` in the turn that sent every chunk. */
     readonly peakBufferedAmount: number;
-    /** From the first send until the sender's `bufferedAmount` fell to zero. */
-    readonly bufferedForMs: number;
     /** From the first send until the receiver's receipt for every byte was back at the sender. */
     readonly deliveredAfterMs: number;
     readonly receipt: PeerReceipt;
@@ -60,9 +61,9 @@ export interface PeerBulkOutcome {
 export interface RelayedPeerPair {
     readonly relay: NetworkImpairmentDatagramRelay;
     readonly endpoints: RelayedPeerEndpoints;
-    /** The page that made the offer and created both channels; its endpoints are named `alice/...`. */
+    /** The page that made the offer and created both channels; `alice` owns its ports. */
     readonly alice: JSHandle<RelayedPeer>;
-    /** Its endpoints are named `bob/...`. */
+    /** The page that answered; `bob` owns its ports. */
     readonly bob: JSHandle<RelayedPeer>;
     close(): Promise<void>;
 }
@@ -82,6 +83,11 @@ export const PEER_BULK_BYTE_MODULUS = 251;
  * Opens the pair and waits until both channels are open on both pages. The pages are blank and load no product
  * code. The test carries each description and candidate from one page to the other as data, and each page hands
  * them to its own `RTCPeerConnection`, as a signalling client would.
+ *
+ * The offer is sent once the offering page has gathered a candidate, so the answering page holds one before it
+ * gathers its own, as the product's answering side does when candidates queued for it are flushed. Chromium then
+ * sends the answerer's first connectivity check before the page has heard of the port it leaves from, which is the
+ * order a relay must take: packet first, owner second.
  */
 export async function openRelayedPeerPair(
     browser: Browser,
@@ -121,6 +127,7 @@ export async function openRelayedPeerPair(
         bob: bobConnected,
         close: async () => {
             await Promise.all(contexts.map((context) => context.close()));
+            endpoints.close();
             await relay.close();
         }
     };
@@ -135,14 +142,17 @@ function createSignalDelivery(receiver: JSHandle<ConnectingPeer>): (signal: Peer
     };
 }
 
-export function readSelectedCandidatePair(peer: JSHandle<RelayedPeer>): Promise<SelectedCandidatePair> {
+/** The pair the peer connection's transport has settled on, or none while its statistics name none yet. */
+export function readSelectedCandidatePair(peer: JSHandle<RelayedPeer>): Promise<SelectedCandidatePair | undefined> {
     return peer.evaluate(async ({ connection }) => {
         const reports = [...(await connection.getStats()).values()];
         const transport = reports.find((report) => report.type === 'transport');
-        const pair = reports.find((report) => report.id === transport.selectedCandidatePairId);
-        const local = reports.find((report) => report.id === pair.localCandidateId);
-        const remote = reports.find((report) => report.id === pair.remoteCandidateId);
-        return { localPort: local.port, remoteAddress: remote.address, remotePort: remote.port };
+        const pair = reports.find((report) => report.id === transport?.selectedCandidatePairId);
+        const local = reports.find((report) => report.id === pair?.localCandidateId);
+        const remote = reports.find((report) => report.id === pair?.remoteCandidateId);
+        return local === undefined || remote === undefined
+            ? undefined
+            : { localPort: local.port, remoteAddress: remote.address, remotePort: remote.port };
     });
 }
 
@@ -157,8 +167,8 @@ export function measurePeerRoundTripMs(peer: JSHandle<RelayedPeer>): Promise<num
 
 /**
  * Sends the numbers below `count` on one channel and answers what the peer then holds. The question follows the
- * last number onto the path, and the relay keeps a path's order when it adds no jitter, so every number that was
- * not lost is in the receipt.
+ * last number onto the path. A relay that adds no jitter keeps a path's order, so every number that was not lost is
+ * in the receipt; under jitter the question may overtake numbers, which are then missing from it.
  */
 export function sendPeerNumbers(
     peer: JSHandle<RelayedPeer>,
@@ -182,23 +192,23 @@ export function sendPeerNumbers(
     }, { lane, count });
 }
 
-/** Sends `totalBytes` on the reliable channel in one turn and watches the sender's own `bufferedAmount` drain. */
+/** Sends `totalBytes` on the reliable channel in one turn and waits for the receiver's receipt of them. */
 export function sendPeerBulk(peer: JSHandle<RelayedPeer>, totalBytes: number): Promise<PeerBulkOutcome> {
     return peer.evaluate(async ({ reliable, ask }, bulk) => {
         const chunk = new Uint8Array(bulk.chunkBytes).map((_byte, index) => index % bulk.byteModulus);
-        const drained = new Promise((resolve) => {
-            reliable.addEventListener('bufferedamountlow', resolve, { once: true });
-        });
         const startedAtMs = performance.now();
         for (let sentBytes = 0; sentBytes < bulk.totalBytes; sentBytes += chunk.length) {
             reliable.send(chunk);
         }
         const peakBufferedAmount = reliable.bufferedAmount;
-        await drained;
-        const bufferedForMs = performance.now() - startedAtMs;
         const receipt = await ask();
-        return { peakBufferedAmount, bufferedForMs, deliveredAfterMs: performance.now() - startedAtMs, receipt };
+        return { peakBufferedAmount, deliveredAfterMs: performance.now() - startedAtMs, receipt };
     }, { totalBytes, chunkBytes: PEER_BULK_CHUNK_BYTES, byteModulus: PEER_BULK_BYTE_MODULUS });
+}
+
+/** What the page's reliable channel still holds of what it was given to send. */
+export function readPeerBufferedAmount(peer: JSHandle<RelayedPeer>): Promise<number> {
+    return peer.evaluate(({ reliable }) => reliable.bufferedAmount);
 }
 
 /** Serialized by Playwright into a page of the pair, as every function below; none can use anything imported. */
@@ -222,16 +232,23 @@ function startConnectingPeer(isOfferer: boolean): ConnectingPeer {
             adopt(connection.createDataChannel('unreliable', { ordered: false, maxRetransmits: 0 }));
         }
     });
+    const peer: ConnectingPeer = { connection, opened, sendsCandidates: !isOfferer };
     connection.addEventListener('icecandidate', (event) => {
-        if (event.candidate !== null) {
+        if (event.candidate !== null && peer.sendsCandidates) {
             void window.sendSignalToPeer?.({ candidate: event.candidate.toJSON() });
         }
     });
-    return { connection, opened };
+    return peer;
 }
 
-async function sendPeerOffer({ connection }: ConnectingPeer): Promise<void> {
+async function sendPeerOffer(peer: ConnectingPeer): Promise<void> {
+    const { connection } = peer;
+    const gatheredFirstCandidate = new Promise((resolve) => {
+        connection.addEventListener('icecandidate', resolve, { once: true });
+    });
     await connection.setLocalDescription();
+    await gatheredFirstCandidate;
+    peer.sendsCandidates = true;
     if (connection.localDescription !== null) {
         await window.sendSignalToPeer?.({ description: connection.localDescription.toJSON() });
     }

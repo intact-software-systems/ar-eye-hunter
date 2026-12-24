@@ -193,6 +193,54 @@ describe('network impairment link', () => {
         expect(leastSurvivorDelay).toBeLessThan(31);
     });
 
+    it('decides the first units of a seed as mulberry32 gives them: a loss draw, then a jitter draw, for every unit', () => {
+        // Computed outside this repository, by mulberry32 written in 64-bit integers reduced modulo 2^32 by hand:
+        // state += 0x6D2B79F5; t = state; t = (t ^ t >> 15) * (t | 1); t ^= t + (t ^ t >> 7) * (t | 61);
+        // draw = (t ^ t >> 14) / 2^32. From seed 7 its draws are 0.0117…, 0.0619…, 0.9769…, 0.6990…, and so on:
+        // unit n takes draw 2n as its loss draw and draw 2n + 1 as its jitter draw, lost or not. A unit is lost when
+        // its loss draw is below 0.25 (units 0 and 7: 0.0117… and 0.1971…), else released at
+        // 10n + 20 + 10 × its jitter draw.
+        const link = createValidLink({
+            kind: 'datagram',
+            impairment: { ...UNIMPAIRED, latencyMs: 20, jitterMs: 10, lossRatio: 0.25, seed: 7 }
+        });
+
+        const decisions = Array.from({ length: 10 }, (_unused, unit) => link.scheduleUnit({ sizeBytes: 100, arrivalMs: unit * 10 }));
+
+        expect(decisions).toEqual([
+            { kind: 'drop', reason: 'loss' },
+            { kind: 'release', releaseAtMs: 36.99028705712408 },
+            { kind: 'release', releaseAtMs: 44.05521688051522 },
+            { kind: 'release', releaseAtMs: 52.39925185916945 },
+            { kind: 'release', releaseAtMs: 67.29822089895606 },
+            { kind: 'release', releaseAtMs: 71.55948363943025 },
+            { kind: 'release', releaseAtMs: 85.18402545712888 },
+            { kind: 'drop', reason: 'loss' },
+            { kind: 'release', releaseAtMs: 105.34739525523037 },
+            { kind: 'release', releaseAtMs: 119.77946104481816 }
+        ]);
+    });
+
+    it('gives no unit a jitter that is the loss draw of a later unit', () => {
+        // The generator is a counter, so a second generator from another seed reads the same sequence from another
+        // place. With this seed, one seeded from `seed ^ 0x9E3779B9` is 7,179 draws behind the first.
+        const seed = 2_516_662_297;
+        const unitsApart = 7179;
+        const comparedUnits = 400;
+        const impairment = { ...UNIMPAIRED, jitterMs: 1, seed };
+        const units = toSteadyUnits(unitsApart + comparedUnits, 1).map((unit) => ({ ...unit, arrivalMs: 0 }));
+
+        const jitters = scheduleUnits({ kind: 'datagram', impairment }, units)
+            .map((decision) => decision.kind === 'release' ? decision.releaseAtMs : Number.NaN);
+        const lostIndexes = new Set(toDroppedIndexes(scheduleUnits({ kind: 'datagram', impairment: { ...impairment, lossRatio: 0.5 } }, units)));
+        const predictedUnits = Array.from({ length: comparedUnits }, (_unused, unit) => unit)
+            .filter((unit) => ((jitters[unit] ?? 0) < 0.5) === lostIndexes.has(unit + unitsApart));
+
+        // Independent draws agree for half of the units, with a standard deviation of 10.
+        expect(predictedUnits.length).toBeGreaterThan(100);
+        expect(predictedUnits.length).toBeLessThan(300);
+    });
+
     it('never lets a stream unit overtake an earlier one, where the same jitter reorders datagrams', () => {
         const impairment = { ...UNIMPAIRED, jitterMs: 50 };
         const units = toSteadyUnits(500, 100);

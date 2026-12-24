@@ -69,7 +69,6 @@ interface NetworkImpairmentLinkStep {
 }
 
 const NO_UNITS: NetworkImpairmentUnitCount = { units: 0, bytes: 0 };
-const JITTER_STREAM_SEED_MASK = 0x9E3779B9;
 
 /**
  * Every issue of a link definition, each starting with the field it is about. A stream cannot lose or drop a
@@ -99,9 +98,10 @@ export function createNetworkImpairmentLink(
     if (issues.length > 0) {
         return Either.ofLeft(issues);
     }
-    // Loss and jitter read separate sequences, so changing the loss ratio leaves every unit's jitter as it was.
-    const drawLoss = createSeededRandom(definition.impairment.seed);
-    const drawJitter = createSeededRandom(definition.impairment.seed ^ JITTER_STREAM_SEED_MASK);
+    // One sequence, of which every unit takes two numbers whatever is decided for it, so changing the loss ratio
+    // leaves every unit's jitter as it was. A second generator from another seed would read the same sequence from
+    // another place: the generator is a counter.
+    const draw = createSeededRandom(definition.impairment.seed);
     let state: NetworkImpairmentLinkState = {
         linkFreeAtMs: -Infinity,
         lastReleaseAtMs: -Infinity,
@@ -111,7 +111,7 @@ export function createNetworkImpairmentLink(
     return Either.ofRight({
         scheduleUnit(unit) {
             assertNetworkImpairmentUnit(unit);
-            const draws = { loss: drawLoss(), jitter: drawJitter() };
+            const draws = { loss: draw(), jitter: draw() };
             const step = computeNetworkImpairmentLinkStep({ definition, state, unit, draws });
             state = step.state;
             return step.decision;

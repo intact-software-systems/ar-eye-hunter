@@ -19,7 +19,10 @@ export namespace NetworkImpairmentStreamDirection {
     export interface CreateInput {
         readonly source: Socket;
         readonly destination: Socket;
+        /** The name the link is counted under, which is this direction's alone. */
         readonly linkName: string;
+        /** The name of the sequence the link follows, which it may share with the same direction of other connections. */
+        readonly sequenceName: string;
         readonly links: NetworkImpairmentRelayLinks;
         readonly timers: Timers;
         readonly config: Config;
@@ -38,10 +41,17 @@ type HeldStreamUnit = Buffer | 'end' | 'close';
  * holds its bound it does not read the source, so a slow link fills the sender's own buffers instead of this
  * process. The source's end is held behind its last byte: its half-close ends the destination, and its close, with
  * or without an error, closes the destination, each only after every byte held before it was written.
+ *
+ * While stalled the direction writes nothing: it holds what it reads up to its bound and then stops reading, so
+ * the sender meets the backpressure of a path that carries nothing.
  */
 export class NetworkImpairmentStreamDirection {
     readonly #input: NetworkImpairmentStreamDirection.CreateInput;
-    readonly #heldUnits: NetworkImpairmentHeldUnits<HeldStreamUnit>;
+    /** What the link gave a time, in order. */
+    readonly #scheduledUnits: NetworkImpairmentHeldUnits<HeldStreamUnit>;
+    /** What a stall holds back from the link, in order. */
+    readonly #stalledUnits: HeldStreamUnit[] = [];
+    #stalled = false;
     #heldBytes = 0;
     #lastReleaseAtMs = -Infinity;
     #sourceClosed = false;
@@ -49,7 +59,7 @@ export class NetworkImpairmentStreamDirection {
 
     constructor(input: NetworkImpairmentStreamDirection.CreateInput) {
         this.#input = input;
-        this.#heldUnits = new NetworkImpairmentHeldUnits(input.timers, (unit) => this.#writeUnit(unit));
+        this.#scheduledUnits = new NetworkImpairmentHeldUnits(input.timers, (unit) => this.#writeUnit(unit));
         input.source.on('data', (read: Buffer) => this.#holdRead(read));
         input.source.once('end', () => this.#holdSourceEnd('end'));
         input.source.once('close', () => this.#holdSourceEnd('close'));
@@ -59,11 +69,32 @@ export class NetworkImpairmentStreamDirection {
         return this.#heldBytes;
     }
 
+    /** Holds back what has no time to be written at yet, and what is read from now on, until `reofferHeldUnits`. */
+    stall(): void {
+        this.#stalled = true;
+        this.#stalledUnits.push(...this.#scheduledUnits.takeAll());
+    }
+
+    /**
+     * Offers everything held to the link again, in order and as if it arrived now, and ends a stall. The relay
+     * calls it once its links have a new impairment, so nothing keeps a time the replaced impairment gave it.
+     */
+    reofferHeldUnits(): void {
+        const units = [...this.#scheduledUnits.takeAll(), ...this.#stalledUnits.splice(0)];
+        this.#stalled = false;
+        this.#lastReleaseAtMs = -Infinity;
+        const arrivalMs = this.#input.timers.nowMs();
+        for (const unit of units) {
+            this.#offerUnit(unit, arrivalMs);
+        }
+    }
+
     /** Forgets what is held and ignores what the source still sends: the destination can take no more. */
     discard(): void {
         this.#discarded = true;
         this.#heldBytes = 0;
-        this.#heldUnits.discard();
+        this.#scheduledUnits.discard();
+        this.#stalledUnits.length = 0;
         this.#input.source.resume();
     }
 
@@ -71,19 +102,11 @@ export class NetworkImpairmentStreamDirection {
         if (this.#discarded) {
             return;
         }
-        const { links, linkName, config, timers, source } = this.#input;
+        const { config, timers, source } = this.#input;
         const arrivalMs = timers.nowMs();
         this.#heldBytes += read.length;
         for (let offset = 0; offset < read.length; offset += config.segmentBytes) {
-            const segment = read.subarray(offset, offset + config.segmentBytes);
-            const decision = links.getLink(linkName).scheduleUnit({ sizeBytes: segment.length, arrivalMs });
-            if (decision.kind !== 'release') {
-                throw new Error(`The stream link ${linkName} dropped a segment (${decision.reason}).`);
-            }
-            // A link that began after a replaced impairment knows nothing of the bytes held before it, so the
-            // direction keeps a later byte from being written before an earlier one.
-            this.#lastReleaseAtMs = Math.max(this.#lastReleaseAtMs, decision.releaseAtMs);
-            this.#heldUnits.hold(segment, this.#lastReleaseAtMs);
+            this.#offerUnit(read.subarray(offset, offset + config.segmentBytes), arrivalMs);
         }
         if (this.#heldBytes >= config.maxHeldBytes) {
             source.pause();
@@ -93,8 +116,25 @@ export class NetworkImpairmentStreamDirection {
     #holdSourceEnd(sourceEnd: 'end' | 'close'): void {
         this.#sourceClosed ||= sourceEnd === 'close';
         if (!this.#discarded) {
-            this.#heldUnits.hold(sourceEnd, this.#lastReleaseAtMs);
+            this.#offerUnit(sourceEnd, this.#input.timers.nowMs());
         }
+    }
+
+    /** A segment takes its time from the link; an end takes the time of the last segment before it. */
+    #offerUnit(unit: HeldStreamUnit, arrivalMs: number): void {
+        if (this.#stalled) {
+            this.#stalledUnits.push(unit);
+            return;
+        }
+        if (typeof unit !== 'string') {
+            const { links, linkName, sequenceName } = this.#input;
+            const decision = links.getLink(linkName, sequenceName).scheduleUnit({ sizeBytes: unit.length, arrivalMs });
+            if (decision.kind !== 'release') {
+                throw new Error(`The stream link ${linkName} dropped a segment (${decision.reason}).`);
+            }
+            this.#lastReleaseAtMs = decision.releaseAtMs;
+        }
+        this.#scheduledUnits.hold(unit, this.#lastReleaseAtMs);
     }
 
     #writeUnit(unit: HeldStreamUnit): void {

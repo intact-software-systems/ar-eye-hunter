@@ -54,7 +54,7 @@ export interface CreateAgentRunInput {
     /** Every role of the family; the sender's and the receiver's agents are the two-agent run's own. */
     readonly roles: readonly AlmConformanceRole[];
     /** As `CreateTwoAgentRunInput.relayedPeerEndpoints`, for the context of every role. */
-    readonly relayedPeerEndpoints?: RelayedPeerEndpoints;
+    readonly relayedPeerEndpoints: RelayedPeerEndpoints | undefined;
 }
 
 export async function createAgentRun(input: CreateAgentRunInput): Promise<AgentRun> {

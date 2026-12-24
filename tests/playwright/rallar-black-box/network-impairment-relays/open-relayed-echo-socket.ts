@@ -11,19 +11,27 @@ export interface RelayedEchoSocket {
     close(): Promise<void>;
 }
 
-export interface BufferedAmountSample {
-    /** Since the send. */
-    readonly atMs: number;
-    readonly bufferedAmount: number;
+/** How a page fills its WebSocket: chunk after chunk until the socket takes no more. */
+export interface EchoFillInput {
+    readonly chunkBytes: number;
+    /** The fill ends once `bufferedAmount` has stayed above zero this long: the buffers below the page are full. */
+    readonly settledMs: number;
+    /** The fill ends here whatever the socket still takes, on a machine whose buffers hold this much. */
+    readonly maxBytes: number;
 }
 
-export interface EchoBulkOutcome {
-    /** The page's `WebSocket.bufferedAmount`, read every few milliseconds from the send until it was zero. */
-    readonly bufferedSamples: readonly BufferedAmountSample[];
-    /** From the send until the whole echo was back at the page. */
-    readonly echoedAfterMs: number;
+/** What a page sent to fill its socket; the echo of it is checked in the page as it arrives. */
+export interface EchoFill {
+    readonly sentBytes: number;
+    /** The page's `WebSocket.bufferedAmount` when the fill ended. */
+    readonly bufferedAmount: number;
+    /** Settles once every sent chunk has come back. */
+    readonly echoed: Promise<EchoFillEcho>;
+}
+
+export interface EchoFillEcho {
     readonly echoedBytes: number;
-    /** Whether every byte of the echo is the byte that was sent at its place. */
+    /** Whether every echoed message is the chunk that was sent at its place, byte for byte. */
     readonly echoedIntact: boolean;
 }
 
@@ -81,32 +89,46 @@ export function measureEchoRoundTripMs(socket: JSHandle<WebSocket>): Promise<num
     });
 }
 
-/** Sends one binary message of `totalBytes` and watches the page's own `bufferedAmount` until the echo is back. */
-export function sendEchoBulk(socket: JSHandle<WebSocket>, totalBytes: number): Promise<EchoBulkOutcome> {
-    return socket.evaluate(async (echoSocket, byteCount) => {
-        const sent = new Uint8Array(byteCount);
-        for (let index = 0; index < byteCount; index += 1) {
-            sent[index] = index % 251;
-        }
-        const echoed = new Promise<MessageEvent<ArrayBuffer>>((resolve) => {
-            echoSocket.addEventListener('message', resolve, { once: true });
+/**
+ * Sends binary chunks, each with bytes of its own, until the page's `bufferedAmount` has stayed above zero for
+ * `settledMs` or `maxBytes` were sent. Resolves with a handle to what was sent and to the echo still to come.
+ */
+export function fillEchoSocket(socket: JSHandle<WebSocket>, fill: EchoFillInput): Promise<JSHandle<EchoFill>> {
+    return socket.evaluateHandle(async (echoSocket, { chunkBytes, settledMs, maxBytes }) => {
+        const toChunk = (chunkIndex: number): Uint8Array<ArrayBuffer> =>
+            new Uint8Array(chunkBytes).map((_byte, index) => (chunkIndex * 31 + index) % 251);
+        let sentChunks = 0;
+        let echoedChunks = 0;
+        let echoedBytes = 0;
+        let echoedIntact = true;
+        let filled = false;
+        const echoed = new Promise<EchoFillEcho>((resolve) => {
+            const resolveOnceEchoed = (): void => {
+                if (filled && echoedChunks === sentChunks) {
+                    resolve({ echoedBytes, echoedIntact });
+                }
+            };
+            echoSocket.addEventListener('message', (event: MessageEvent<ArrayBuffer>) => {
+                const echo = new Uint8Array(event.data);
+                const sent = toChunk(echoedChunks);
+                echoedIntact &&= echo.length === sent.length && echo.every((byte, index) => byte === sent[index]);
+                echoedChunks += 1;
+                echoedBytes += echo.length;
+                resolveOnceEchoed();
+            });
+            echoSocket.addEventListener('fill-ended', resolveOnceEchoed);
         });
-        const bufferedSamples: BufferedAmountSample[] = [];
-        const startedAtMs = performance.now();
-        echoSocket.send(sent);
-        const sampleUntilSent = (): void => {
-            bufferedSamples.push({ atMs: performance.now() - startedAtMs, bufferedAmount: echoSocket.bufferedAmount });
-            if (echoSocket.bufferedAmount > 0) {
-                setTimeout(sampleUntilSent, 5);
+        let bufferedSinceMs = performance.now();
+        while (sentChunks * chunkBytes < maxBytes && performance.now() - bufferedSinceMs < settledMs) {
+            if (echoSocket.bufferedAmount === 0) {
+                echoSocket.send(toChunk(sentChunks));
+                sentChunks += 1;
+                bufferedSinceMs = performance.now();
             }
-        };
-        sampleUntilSent();
-        const echo = new Uint8Array((await echoed).data);
-        return {
-            bufferedSamples,
-            echoedAfterMs: performance.now() - startedAtMs,
-            echoedBytes: echo.length,
-            echoedIntact: echo.length === byteCount && echo.every((byte, index) => byte === sent[index])
-        };
-    }, totalBytes);
+            await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        filled = true;
+        echoSocket.dispatchEvent(new Event('fill-ended'));
+        return { sentBytes: sentChunks * chunkBytes, bufferedAmount: echoSocket.bufferedAmount, echoed };
+    }, fill);
 }

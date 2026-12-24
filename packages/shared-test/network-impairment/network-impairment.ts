@@ -12,12 +12,15 @@ export interface NetworkImpairment {
     readonly bytesPerSecond: number | 'uncapped';
     /** The backlog behind the cap the path holds before it drops a unit that can be dropped. */
     readonly queueLimitMs: number | 'unbounded';
+    /** An integer from 0 to 4,294,967,295. */
     readonly seed: number;
 }
 
 /** An impairment as it arrives from outside the program: any field may be missing or hold another JSON value. */
 export type NetworkImpairmentCandidate = Partial<Record<keyof NetworkImpairment, ApiJsonValue>>;
 
+/** The seeded generator reads a seed's low 32 bits, so a seed beyond them would repeat another seed's schedule. */
+const SEED_COUNT = 2 ** 32;
 const NETWORK_IMPAIRMENT_FIELDS = ['latencyMs', 'jitterMs', 'lossRatio', 'bytesPerSecond', 'queueLimitMs', 'seed'];
 
 /** Every issue of a candidate impairment, each starting with the field it is about; none when it can be applied. */
@@ -28,7 +31,9 @@ export function validateNetworkImpairment(candidate: NetworkImpairmentCandidate)
         ...(isNumberWithin(candidate.lossRatio, 0, 1) ? [] : ['lossRatio must be a number from 0 to below 1']),
         ...validateLimit(candidate.bytesPerSecond, 'bytesPerSecond', 'uncapped'),
         ...validateLimit(candidate.queueLimitMs, 'queueLimitMs', 'unbounded'),
-        ...(Number.isSafeInteger(candidate.seed) ? [] : ['seed must be an integer']),
+        ...(Number.isInteger(candidate.seed) && isNumberWithin(candidate.seed, 0, SEED_COUNT)
+            ? []
+            : [`seed must be an integer from 0 to ${SEED_COUNT - 1}`]),
         ...Object.keys(candidate)
             .filter((field) => !NETWORK_IMPAIRMENT_FIELDS.includes(field))
             .map((field) => `${field} is unknown`)

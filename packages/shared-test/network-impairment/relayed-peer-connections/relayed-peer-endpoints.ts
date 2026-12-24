@@ -23,19 +23,17 @@ export namespace RelayedPeerEndpoints {
     export interface LocalCandidate {
         /** The test's name for the page, the same in every run. */
         readonly pageLabel: string;
-        /** Any text that tells this peer connection from every other one of pages with that label. */
-        readonly peerConnectionId: string;
         readonly candidate: string;
     }
 
-    /** An endpoint as the relay was given it, and the port on the loopback address that stands in for it. */
+    /** A real port, the owner label the relay holds for it and the port on the loopback address that stands in for it. */
     export interface StandIn extends NetworkImpairmentDatagramRelay.Endpoint {
         readonly standInPort: number;
     }
 }
 
-/** A port whose remote candidate arrived before its registration; naming it ends the wait. */
-type NameAwaitedEndpoint = (endpoint: NetworkImpairmentDatagramRelay.Endpoint) => void;
+/** A port whose remote candidate arrived before its registration; naming it, or closing, ends the wait. */
+type EndRegistrationWait = (endpoint: NetworkImpairmentDatagramRelay.Endpoint | 'closed') => void;
 
 /**
  * A page registers a candidate before its own code can send it on, and no candidate was seen to arrive before its
@@ -48,24 +46,19 @@ const DEFAULT_REGISTRATION_WAIT_MS = 5000;
  * The stand-ins of the UDP ports that the peer connections of a test's pages gathered, and the candidates and
  * session descriptions rewritten to name them, so that the pages send to each other through the relay alone.
  *
- * A link's seed comes from its endpoints' names, so each port is named by what stays the same from run to run and
- * not by its number: `<page label>/pc<n>/c<m>`, where n counts the peer connections of the pages with that label
- * in the order each first gathered a UDP host candidate, and m counts that connection's UDP host candidates in the
- * order it gathered them. The page that gathers a candidate registers it, and a page that is handed it as a remote
- * candidate gets its stand-in, waiting for a registration that is still on its way.
+ * The relay names a link by the owners of its two ports, so each port is given its page's label as its owner. The
+ * page that gathers a candidate registers it, and a page that is handed it as a remote candidate gets its
+ * stand-in, waiting for a registration that is still on its way. A remote port no page registers in time is given
+ * to the relay as `unregistered-<n>`, in the order such ports are first asked for. The relay answers the owner
+ * label in force for a port, which is what `getStandIns` holds: a port the relay had already named, because its
+ * packets arrived first and nobody named it, keeps that name.
  *
- * What is not stable: a page that opens several peer connections at once numbers them in the order their first
- * candidates appear, which the browser decides. A remote port no page registers in time is named
- * `unregistered-<n>` in the order such ports are first asked for, so its links repeat only when that order does.
- * A port number the machine gives to a second socket keeps the name of the first.
+ * Only IPv4 UDP host candidates have a stand-in; every other candidate is removed.
  */
 export class RelayedPeerEndpoints {
     readonly #input: RelayedPeerEndpoints.CreateInput;
     readonly #standInPortByRealPort = new Map<number, Promise<number | undefined>>();
-    readonly #nameAwaitedEndpointByRealPort = new Map<number, NameAwaitedEndpoint>();
-    readonly #peerConnectionNameById = new Map<string, string>();
-    readonly #peerConnectionCountByPageLabel = new Map<string, number>();
-    readonly #candidateCountByPeerConnectionName = new Map<string, number>();
+    readonly #endRegistrationWaitByRealPort = new Map<number, EndRegistrationWait>();
     readonly #standIns: RelayedPeerEndpoints.StandIn[] = [];
     readonly #standInFailures: NetworkImpairmentDatagramRelay.StandInFailure[] = [];
     #unregisteredEndpointCount = 0;
@@ -86,7 +79,7 @@ export class RelayedPeerEndpoints {
     /** What a page's installed peer connections ask through their binding; the answer is theirs alone to read. */
     async answerPageRequest(pageLabel: string, request: RelayedPeerConnectionRequest): Promise<string | null> {
         if (request.kind === 'local-candidate') {
-            this.registerLocalCandidate({ pageLabel, ...request });
+            this.registerLocalCandidate({ pageLabel, candidate: request.candidate });
             return null;
         }
         return request.kind === 'remote-candidate'
@@ -94,22 +87,19 @@ export class RelayedPeerEndpoints {
             : await this.toStandInSdp(request.sdp);
     }
 
-    /** Names the port of a UDP host candidate and opens its stand-in; any other candidate has no port to name. */
+    /** Gives the port of a UDP host candidate its page as owner and opens its stand-in; no other candidate has one. */
     registerLocalCandidate(local: RelayedPeerEndpoints.LocalCandidate): void {
         const endpoint = resolveRelayableIceEndpoint(local.candidate);
         if (endpoint === undefined) {
             return;
         }
-        const nameAwaitedEndpoint = this.#nameAwaitedEndpointByRealPort.get(endpoint.realPort);
-        if (nameAwaitedEndpoint === undefined && this.#standInPortByRealPort.has(endpoint.realPort)) {
-            return;
+        const owned = { ...endpoint, ownerLabel: local.pageLabel };
+        const endRegistrationWait = this.#endRegistrationWaitByRealPort.get(endpoint.realPort);
+        if (endRegistrationWait !== undefined) {
+            endRegistrationWait(owned);
         }
-        const named = { ...endpoint, endpointName: this.#nameNextCandidate(local) };
-        if (nameAwaitedEndpoint === undefined) {
-            this.#standInPortByRealPort.set(endpoint.realPort, this.#openStandIn(named));
-        }
-        else {
-            nameAwaitedEndpoint(named);
+        else if (!this.#standInPortByRealPort.has(endpoint.realPort)) {
+            this.#standInPortByRealPort.set(endpoint.realPort, this.#openStandIn(owned));
         }
     }
 
@@ -136,12 +126,14 @@ export class RelayedPeerEndpoints {
         return [...this.#standInFailures];
     }
 
-    #nameNextCandidate(local: RelayedPeerEndpoints.LocalCandidate): string {
-        const peerConnectionKey = JSON.stringify([local.pageLabel, local.peerConnectionId]);
-        const peerConnectionName = this.#peerConnectionNameById.get(peerConnectionKey) ??
-            `${local.pageLabel}/pc${countNext(this.#peerConnectionCountByPageLabel, local.pageLabel)}`;
-        this.#peerConnectionNameById.set(peerConnectionKey, peerConnectionName);
-        return `${peerConnectionName}/c${countNext(this.#candidateCountByPeerConnectionName, peerConnectionName)}`;
+    /**
+     * Ends every wait for a registration, leaving no timer: the candidates that waited are answered without a
+     * stand-in. Close it with its relay, after which no port gets one.
+     */
+    close(): void {
+        for (const endRegistrationWait of [...this.#endRegistrationWaitByRealPort.values()]) {
+            endRegistrationWait('closed');
+        }
     }
 
     async #readStandInPorts(endpoints: readonly RelayableIceEndpoint[]): Promise<StandInPortByRealPort> {
@@ -157,23 +149,24 @@ export class RelayedPeerEndpoints {
         if (held !== undefined) {
             return held;
         }
-        const standInPort = this.#waitForRegistration(endpoint).then((named) => this.#openStandIn(named));
+        const standInPort = this.#waitForRegistration(endpoint)
+            .then((owned) => owned === 'closed' ? undefined : this.#openStandIn(owned));
         this.#standInPortByRealPort.set(endpoint.realPort, standInPort);
         return standInPort;
     }
 
-    /** The endpoint as its page registers it, or under a fallback name once the wait has passed. */
-    #waitForRegistration(endpoint: RelayableIceEndpoint): Promise<NetworkImpairmentDatagramRelay.Endpoint> {
+    /** The endpoint as its page registers it, or as `unregistered-<n>` once the wait has passed. */
+    #waitForRegistration(endpoint: RelayableIceEndpoint): Promise<NetworkImpairmentDatagramRelay.Endpoint | 'closed'> {
         return new Promise((resolve) => {
             const cancelWait = this.#input.timers.schedule(() => {
-                this.#nameAwaitedEndpointByRealPort.delete(endpoint.realPort);
+                this.#endRegistrationWaitByRealPort.delete(endpoint.realPort);
                 this.#unregisteredEndpointCount += 1;
-                resolve({ ...endpoint, endpointName: `unregistered-${this.#unregisteredEndpointCount}` });
+                resolve({ ...endpoint, ownerLabel: `unregistered-${this.#unregisteredEndpointCount}` });
             }, this.#input.registrationWaitMs);
-            this.#nameAwaitedEndpointByRealPort.set(endpoint.realPort, (named) => {
+            this.#endRegistrationWaitByRealPort.set(endpoint.realPort, (owned) => {
                 cancelWait();
-                this.#nameAwaitedEndpointByRealPort.delete(endpoint.realPort);
-                resolve(named);
+                this.#endRegistrationWaitByRealPort.delete(endpoint.realPort);
+                resolve(owned);
             });
         });
     }
@@ -185,17 +178,10 @@ export class RelayedPeerEndpoints {
                 this.#standInFailures.push(failure);
                 return undefined;
             },
-            (standInPort) => {
-                this.#standIns.push({ ...endpoint, standInPort });
+            ({ standInPort, ownerLabel }) => {
+                this.#standIns.push({ ...endpoint, ownerLabel, standInPort });
                 return standInPort;
             }
         );
     }
-}
-
-/** Adds one to the count held for a key and answers it; the first answer for a key is 1. */
-function countNext(countByKey: Map<string, number>, key: string): number {
-    const count = (countByKey.get(key) ?? 0) + 1;
-    countByKey.set(key, count);
-    return count;
 }
