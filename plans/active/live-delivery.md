@@ -1021,7 +1021,7 @@ heartbeat timeout.
 Three managed API processes on PostgreSQL with links configured, one machine, 2026-12-24
 (`npm run test:api-v1:black-box:postgres:replica-link`), read through the admin realtime read every
 25 ms. Twelve runs in a row on the tree that has no read on an unknown stream id, at a load average
-of 4 to 12:
+of 1.5 to 12.7:
 
 | Event                                                             | Measured                       | n   | Bound in the test |
 | ----------------------------------------------------------------- | ------------------------------ | --- | ----------------- |
