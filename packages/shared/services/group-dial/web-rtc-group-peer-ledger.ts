@@ -246,7 +246,6 @@ export class WebRtcGroupPeerLedger {
 
         return {
             groupsByPeerId: owners,
-            dialAllowedPeerIds: new Set(dialRoomByPeerId.keys()),
             dialRoomByPeerId,
             earlyDialPeerIds: selectEarlyOnlyDialPeerIds(selections),
             groupKeysByPeerId,
@@ -272,10 +271,10 @@ export class WebRtcGroupPeerLedger {
     }
 
     isPeerDialAllowedByAnyGroup(peerId: PeerId): boolean {
-        return this.readPeerOwnership().dialAllowedPeerIds.has(peerId);
+        return this.readPeerOwnership().dialRoomByPeerId.has(peerId);
     }
 
-    /** The room a signal to the peer names (D1256): one that allows dialing it. None when no room does. */
+    /** The room a signal to the peer names (D1256): the first room that allows dialing it. None when no room does. */
     resolveSignalRoomOfPeer(peerId: PeerId): GroupRef | undefined {
         return this.readPeerOwnership().dialRoomByPeerId.get(peerId);
     }
@@ -381,7 +380,7 @@ export class WebRtcGroupPeerLedger {
     ): readonly PeerId[] {
         const peerIdsWithNoReconnectableLanes = new Set(peers.peerIdsWithNoReconnectableLanes());
         return Array.from(ownership.groupsByPeerId.keys()).filter(
-            (peerId) => ownership.dialAllowedPeerIds.has(peerId) && !peerIdsWithNoReconnectableLanes.has(peerId)
+            (peerId) => ownership.dialRoomByPeerId.has(peerId) && !peerIdsWithNoReconnectableLanes.has(peerId)
         );
     }
 

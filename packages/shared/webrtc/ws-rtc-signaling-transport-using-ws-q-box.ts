@@ -29,8 +29,8 @@ export namespace WsRtcSignalingTransportUsingWsQBox {
     export interface Dependencies {
         readonly creationEpochMs: () => number;
         /**
-         * The room a signal to the peer names (D1256): one this session and the peer are both in. Undefined when
-         * there is none, and the signal is then not sent.
+         * The room a signal to the peer names (D1256): the first of this session's rooms that allows dialing the peer.
+         * Undefined when none does, and the signal is then not sent.
          */
         readonly resolveSignalRoom: (peerId: string) => GroupRef | undefined;
         /** Absent when nothing drains the outbox on a wake. */
@@ -118,12 +118,12 @@ export class WsRtcSignalingTransportUsingWsQBox implements QRtcSignalingTranspor
      * message id is idempotent, and a status that will never clear is thrown immediately instead.
      *
      * A signal names its room, and the server relays it only between current members of that room (D1256): a signal
-     * for a peer this session shares no room with is never admitted.
+     * for a peer none of this session's rooms allows dialing is never admitted.
      */
     async send(payload: QRtcSignalingMessage): Promise<void> {
         const room = this.dependencies.resolveSignalRoom(payload.toId);
         if (room === undefined) {
-            throw new Error(`RTC signal for ${payload.toId} names no room: this session shares none with that peer.`);
+            throw new Error(`RTC signal for ${payload.toId} names no room: no room of this session allows dialing it.`);
         }
         const message = newALUnicastMessage(
             {

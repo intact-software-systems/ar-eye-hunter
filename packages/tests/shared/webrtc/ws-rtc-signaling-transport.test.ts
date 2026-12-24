@@ -391,7 +391,7 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         }]);
     });
 
-    it('sends no signal for a peer it shares no room with, as a signal that was never admitted', async () => {
+    it('sends no signal for a peer none of its rooms allows dialing, as a signal that was never admitted', async () => {
         const service = createSignalingQueueBox();
         const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
             creationEpochMs: Date.now,

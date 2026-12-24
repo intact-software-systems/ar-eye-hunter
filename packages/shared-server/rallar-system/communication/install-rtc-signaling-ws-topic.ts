@@ -156,15 +156,7 @@ async function relayRtcSignalingMessage(relay: RelayRtcSignalingMessageInput): P
     }
 }
 
-/**
- * A signal names its room, and it is relayed only between current members of that room (D1256): the room is read once
- * on this process, the sender's, before the route is asked, and a signal that fails is neither written nor published.
- * The session route then decides before anything is written (D1254) and reads nothing. A recipient whose connection is
- * here is sent the signal at once and nothing is published. One with no connection here, or whose socket here did not
- * take the signal, has it published for the other instances, whose subscribers skip this publisher's own notices and
- * ask their own route. A signal for a connection held here is neither written nor published while this process's lease
- * is not valid; one for a recipient with no connection here is published also then.
- */
+/** Reads the room the signal names, once, and answers whether its sender and its recipient are current members. */
 async function readRtcSignalBetweenRoomMembers(relay: RelayRtcSignalingMessageInput): Promise<boolean> {
     return isRtcSignalBetweenRoomMembers({
         room: relay.room,
@@ -175,6 +167,15 @@ async function readRtcSignalBetweenRoomMembers(relay: RelayRtcSignalingMessageIn
     });
 }
 
+/**
+ * A signal names its room, and it is relayed only between current members of that room (D1256): the room is read once
+ * on this process, the sender's, before the route is asked, and a signal that fails is neither written nor published.
+ * The session route then decides before anything is written (D1254) and reads nothing. A recipient whose connection is
+ * here is sent the signal at once and nothing is published. One with no connection here, or whose socket here did not
+ * take the signal, has it published for the other instances, whose subscribers skip this publisher's own notices and
+ * ask their own route. A signal for a connection held here is neither written nor published while this process's lease
+ * is not valid; one for a recipient with no connection here is published also then.
+ */
 async function relayRtcSignalingAttempt(attempt: RtcSignalingRelayAttempt, scope: StateScope): Promise<void> {
     const { relay } = attempt;
     const expiresAtMs = relay.entry.audit.expiryTs.epochMilliseconds;

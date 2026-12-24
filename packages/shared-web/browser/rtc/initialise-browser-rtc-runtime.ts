@@ -218,7 +218,7 @@ export interface InitialiseRtcConnectionServiceInput {
     readonly dataChannelLanes?: readonly RtcDataChannelLaneConfig[];
     readonly maxPeerConnections?: number;
     readonly peerAdmission: WebRtcConnectionService.PeerAdmission;
-    /** The room a signal to the peer names (D1256); undefined when this session shares none with it. */
+    /** The room a signal to the peer names (D1256): the first that allows dialing it; undefined when none does. */
     readonly resolveSignalRoom: (peerId: string) => GroupRef | undefined;
 }
 

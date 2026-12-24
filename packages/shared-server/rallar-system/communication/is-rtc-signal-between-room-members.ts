@@ -31,8 +31,9 @@ export function isRtcSignalBetweenRoomMembers(input: RtcSignalRoomMembership): b
     }
     const members = toAuthorizedRoomAudience(
         snapshot,
-        { targets: { mode: 'unicast', toPeerId: input.recipientSessionId, groupRef: input.room } },
+        { targets: { mode: 'multicast', groupRef: input.room } },
         nowEpochMs
-    ).sessions.map((session) => session.sessionId);
+    )
+        .sessions.map((session) => session.sessionId);
     return members.includes(input.senderSessionId) && members.includes(input.recipientSessionId);
 }
