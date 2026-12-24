@@ -11955,6 +11955,9 @@ Card G, a dead tab's message, asked on its own after the six:
   server process refuses a record with a field it does not know.
 - After the change: 3,744 layouts, rooms of 2 to 40 players growing and shrinking, degree limits 2, 3, 5 and 8, with and
   without RTT measurements: none refused.
+- Not repaired here: with a degree limit of 2, a tree built from RTT measurements can be refused as `disconnected`. Of
+  600 first layouts of 12 players with random RTT values, 142 were refused in a room set to `tree` and 141 in one set to
+  `star`; with limits 3 and 5 none. The defect is older than this change, and a star that large was refused every time.
 - In the same star room of 8 real browsers, run by the same session on bb3196454, each of the 4 later players received
   120 of 120 updates over `rtc` (two runs), 130 of 130 over `rtc-with-ws-fallback` and 130 of 130 over `ws` (one run
   each). A room that grew from 6 to 7 while one player sent lost no update at the five receivers (one run). A room that
