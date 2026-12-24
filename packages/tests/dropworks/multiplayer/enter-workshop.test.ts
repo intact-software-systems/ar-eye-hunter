@@ -6,8 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
-import type { RoomGuestAccess } from '@shared/api/room-guests/invitation.ts';
+import type { RoomGuestAccess, RoomGuestRedemption } from '@shared/api/room-guests/invitation.ts';
 
 import { enterWorkshop } from '../../../../apps/dropworks/src/multiplayer/enter-workshop.ts';
 
@@ -69,6 +70,8 @@ function refuseSeat(): void {
 
 let page: AbortController;
 let room: string;
+/** The invitations the page spent, in order. */
+let redeemed: string[];
 
 /** Opens the invitation link as a page load does, and answers the seat it took. */
 async function openInvitation(invite: string): Promise<string | undefined> {
@@ -82,7 +85,11 @@ async function openInvitation(invite: string): Promise<string | undefined> {
 beforeEach(() => {
     page = new AbortController();
     room = `workshop-${crypto.randomUUID()}`;
-    mocks.redeem.mockImplementation(async () => createAccess());
+    redeemed = [];
+    mocks.redeem.mockImplementation(async (_room: GroupRef, { invitationSecret }: RoomGuestRedemption) => {
+        redeemed.push(invitationSecret);
+        return createAccess();
+    });
     mocks.setup.mockResolvedValue(undefined);
     mocks.activateGuest.mockImplementation(async (input: { access: RoomGuestAccess; username: string; room: AuthSession['guestRoom']; }) => {
         const session: AuthSession = { ...input.access, username: input.username, guestRoom: input.room };
@@ -112,7 +119,7 @@ describe('a guest who is told that the seat has ended takes a new one with a fre
         const second = await openInvitation('fresh');
         expect(second).toBeDefined();
         expect(second).not.toBe(first);
-        expect(mocks.redeem.mock.calls.map(([, proof]) => proof.invitationSecret)).toEqual(['first', 'fresh']);
+        expect(redeemed).toEqual(['first', 'fresh']);
         expect(await openInvitation('fresh')).toBe(second);
     });
 
@@ -128,7 +135,7 @@ it('keeps the seat and the fresh invitation when the connection fails', async ()
     mocks.setup.mockRejectedValueOnce(new TypeError('No network'));
     await expect(openInvitation('fresh')).rejects.toThrow('No network');
     expect(await openInvitation('fresh')).toBe(first);
-    expect(mocks.redeem.mock.calls.map(([, proof]) => proof.invitationSecret)).toEqual(['first']);
+    expect(redeemed).toEqual(['first']);
 });
 
 it('keeps the seat for a reload, and after a connection that failed', async () => {

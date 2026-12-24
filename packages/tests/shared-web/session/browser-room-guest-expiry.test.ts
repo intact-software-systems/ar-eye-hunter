@@ -352,7 +352,10 @@ describe('a guest is told that the seat has ended', () => {
     it('when the socket closed while the page was still connecting, so that it heard no close', async () => {
         const connect = mocks.initialiseMiddleware.getMockImplementation();
         mocks.initialiseMiddleware.mockImplementationOnce(async (...input) => {
-            const connection = await connect?.(...input);
+            if (!connect) {
+                throw new Error('The page has no middleware to connect.');
+            }
+            const connection = await connect(...input);
             closeSocket(1008);
             return connection;
         });
