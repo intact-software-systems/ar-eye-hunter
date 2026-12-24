@@ -11,7 +11,7 @@ import type { RallarRoomStateStorePort } from './room-state-store.ts';
 
 export interface SubscribeRoomTransportTargetInput {
     readonly room: string | GroupRef;
-    readonly stateStore: Pick<RallarRoomStateStorePort, 'onCacheChange' | 'resolveRoomRef'>;
+    readonly stateStore: Pick<RallarRoomStateStorePort, 'onCacheChange' | 'onRoomLeft' | 'resolveRoomRef'>;
     readonly slots: Pick<RallarRoomLayoutSlotsPort, 'onAcceptedChange'>;
 }
 
@@ -19,7 +19,7 @@ interface RoomTransportStateChange {
     readonly groups: readonly Readonly<{ group: GroupRef; }>[];
 }
 
-/** Wakes when authoritative membership or the accepted layout changes for one room. */
+/** Wakes when authoritative membership or the accepted layout changes for one room, or the page leaves a room. */
 export function subscribeRoomTransportTarget(
     input: SubscribeRoomTransportTargetInput,
     listener: () => void | Promise<void>
@@ -34,7 +34,9 @@ export function subscribeRoomTransportTarget(
             return listener();
         }
     });
+    const unsubscribeLeft = input.stateStore.onRoomLeft(() => void listener());
     return () => {
+        unsubscribeLeft();
         unsubscribeAccepted();
         unsubscribeState();
     };
