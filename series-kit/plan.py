@@ -2,7 +2,7 @@
 # A block is a list of units. A unit is a pair (or three) that must stay together: ours and main, or ours with and without reports, one run after the other on one machine. The build that goes first changes from round to round.
 import sys,os,collections
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); from rows import read,whole
-AFTER={'none':70,'cut':70,'cut-one':70,'silent':75,'silent-long':200,'server-stop':60,'server-stop-close':60,'server-kill':60,'two-relays':125,'liar':175,'cost':235,'leave-dark':150,'rebuild':275}
+AFTER={'none':70,'cut':70,'cut-one':70,'silent':75,'silent-long':200,'server-stop':60,'server-stop-close':60,'server-stop-stay':60,'server-stop-close-early':65,'server-stop-close-late':65,'server-kill':60,'two-relays':125,'liar':175,'cost':235,'leave-dark':150,'rebuild':275}
 LONG=('cut','cut-one','silent','server-kill','two-relays')   # without reports these are watched for 150 s
 over=lambda n: 50 if n<=8 else 60 if n<=15 else 75            # calm, start, settle, 30 s before the event, the end; measured
 WAYS=['away,close,away,kill','kill,away,close,away','away,kill,away,close','close,away,kill,away']; EXTRA=3   # repeats for one kind of run
@@ -30,6 +30,9 @@ BLOCKS=collections.OrderedDict([
  ('gone',('a device goes dark',rounds([('leave-dark',15,T,'main')]))),
  ('leave',('ordinary leave, four in a run',leaves(WAYS,205))),
  ('stop',('a server stops cleanly',rounds([('server-stop',15,T,'all'),('server-stop-close',15,T,'main'),('server-stop',8,T,'on'),('server-stop-close',8,T,'on')]))),
+ ('stop-stay',('a server stops cleanly and nobody leaves',rounds([('server-stop-stay',15,T,'main')]))),
+ ('stop-shift',('the relay closes 5 s before or after a clean stop',rounds([('server-stop-close-early',15,T,'main'),('server-stop-close-late',15,T,'main')]))),
+ ('30-stop',('30 players: clean stop, main against ours',rounds([('server-stop',30,T,'main'),('server-stop-close',30,T,'main')]))),
  ('lobby',('full Relic lobby when servers stop',lobbies())),
  ('30-crash',('30 players: killed server, two neighbours, clean stop',rounds([('server-kill',30,T,'on'),('two-relays',30,T,'reports'),('server-stop',30,T,'on'),('server-stop-close',30,T,'on')]))),
  ('30-cuts',('30 players: cuts',rounds([('silent',30,T,'reports'),('silent-long',30,T,'on'),('cut',30,T,'reports')]))),
