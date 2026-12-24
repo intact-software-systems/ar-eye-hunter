@@ -21,11 +21,12 @@ export namespace SessionRouteView {
     }
 
     /**
-     * `uncertain`: an older connection may still be served elsewhere, or this process's own lease ran out and a newer
-     * one may be. A live message is never redirected, so a connection held here is not answered `elsewhere`. No
-     * delivery asks for the route yet.
+     * For a connection this process holds, two answers say it may not be the only one served. `awaiting-holders`: an
+     * older connection may still be served elsewhere, while this process's lease is valid. `lease-lapsed`: this
+     * process's own lease ran out and a newer connection may be served elsewhere, whether or not a holder is awaited
+     * too. A live message is never redirected, so a connection held here is not answered `elsewhere`.
      */
-    export type Route = 'here' | 'elsewhere' | 'uncertain';
+    export type Route = 'here' | 'elsewhere' | 'awaiting-holders' | 'lease-lapsed';
 
     /** A connect of this process whose transaction committed. */
     export interface Connect {
@@ -195,7 +196,10 @@ export class SessionRouteView {
         if (claiming?.generationId !== generationId) {
             return 'elsewhere';
         }
-        return claiming.awaitedHolderIds.size === 0 && this.#dependencies.isOwnLeaseValid() ? 'here' : 'uncertain';
+        if (!this.#dependencies.isOwnLeaseValid()) {
+            return 'lease-lapsed';
+        }
+        return claiming.awaitedHolderIds.size === 0 ? 'here' : 'awaiting-holders';
     }
 
     getUnansweredClaims(): readonly SessionRouteClaim[] {

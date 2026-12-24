@@ -24,6 +24,7 @@ import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resourc
 import { CircuitBreakerPolicy } from '@shared/resilience/circuit-breaker.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { SimulatedWebSocket } from '../../../shared/native-websocket-fixture.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
 import { createRallarMiddlewareTestRuntime } from './rallar-middleware-test-runtime.ts';
@@ -85,7 +86,7 @@ describe('middleware pre-admission', () => {
             installRtcSignalingWsTopic({
                 service: runtime.wsQBoxServerService,
                 publication: undefined,
-                readConnectionCurrentness: async () => true,
+                decideDelivery: deliverToOpenSocket,
                 nowEpochMs: Date.now,
                 timing: undefined
             });
