@@ -22,23 +22,23 @@ test('a lost creation response keeps the original host, game and tables visible 
         expect(response.ok()).toBe(true);
         await route.abort();
     });
-    await createGameNight(page, 2, 'battleship');
+    await createGameNight(page, 'mixed', 'battleship');
     const original = await first;
     const pending = page.getByRole('alert');
-    await expect(pending).toContainText(/Battleship.*Alex.*two tables/i);
+    await expect(pending).toContainText(/Battleship.*Alex.*two tables with a computer at Table 2/i);
 
     await page.reload();
     await page.getByRole('button', { name: 'Host Game Night' }).click();
     await page.getByLabel('Display name').fill('Bea');
     await expect(page.getByRole('checkbox', { name: 'Two tables' })).not.toBeChecked();
     await page.getByRole('button', { name: /^Create/ }).click();
-    await expect(pending).toContainText(/Battleship.*Alex.*two tables/i);
+    await expect(pending).toContainText(/Battleship.*Alex.*two tables with a computer at Table 2/i);
     expect(attempts).toBe(1);
     const replay = page.waitForRequest(creation);
     await page.getByRole('button', { name: /Retry/ }).click();
     const retried = await replay;
     expect(retried.url() === original.url() && retried.postData() === original.postData()).toBe(true);
-    await expect(page.getByText(/Table 2.*Battleship/)).toBeVisible();
+    await expect(page.getByText(/Table 2.*Battleship.*Computer/)).toBeVisible();
 
     const visitor = await browser.newPage();
     await openInvitation(visitor, await copyInvitation(page));

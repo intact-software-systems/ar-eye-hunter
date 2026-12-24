@@ -4,9 +4,9 @@ import { isApiMutationRequestId } from '@shared/api/mutation/api-mutation-reques
 import { isGuestInvitationVerifier, isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 
 import { readNightTitle, type NightGame } from './round.ts';
+import { readLayout, type tableLayouts } from './table-layout.ts';
 
 export const gameNightCapacity = 6;
-
 export interface PendingGameNight {
     readonly kind: 'pending';
     readonly requestId: string;
@@ -16,7 +16,7 @@ export interface PendingGameNight {
 export interface GameNightChoices {
     readonly game: NightGame;
     readonly displayName: string;
-    readonly twoTables: boolean;
+    readonly layout: keyof typeof tableLayouts;
 }
 
 export interface InvalidCreation {
@@ -68,19 +68,18 @@ function toPendingGameNight(raw: string): PendingGameNight | undefined {
         !isApiJsonObject(saved) || !isApiMutationRequestId(saved.requestId) ||
         !isGuestInvitationVerifier(saved.guestSecret) || !isGuestInvitationVerifier(saved.invitationSecret) ||
         saved.capacity !== gameNightCapacity || saved.lifetimeMs !== undefined ||
-        !isRoomGuestDisplayName(saved.displayName) ||
-        !Array.isArray(saved.courtCapacities) || ![1, 2].includes(saved.courtCapacities.length) ||
-        !saved.courtCapacities.every((capacity) => capacity === 2)
+        !isRoomGuestDisplayName(saved.displayName)
     ) {
         return;
     }
     const title = readNightTitle(saved.displayName);
-    if (!title || !isRoomGuestDisplayName(title.host)) {
+    const layout = readLayout(saved.courtCapacities);
+    if (!layout || !title || !isRoomGuestDisplayName(title.host)) {
         return;
     }
     return {
         kind: 'pending',
         requestId: saved.requestId,
-        choices: { game: title.game, displayName: title.host, twoTables: saved.courtCapacities.length === 2 }
+        choices: { game: title.game, displayName: title.host, layout }
     };
 }

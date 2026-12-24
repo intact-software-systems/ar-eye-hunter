@@ -35,6 +35,7 @@ export function attachTables(server: HttpServer | null, target: string) {
     const courts = new EventCourts({
         target,
         timers: createDefaultBackgroundTimers(),
+        random: Math.random,
         newMatchId: () => crypto.randomUUID()
     });
     const services = { target, rooms, offers, courts };

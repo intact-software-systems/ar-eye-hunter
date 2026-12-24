@@ -185,3 +185,11 @@ hand over hosting first, and a seated player must finish the round and queue aga
 Keep the code private. **Cancel transfer** revokes an unused code. If a reply is
 lost, retry on the same device with the same code. After a successful move the old
 device loses the place. Choose notifications again on the receiving device.
+
+## A computer at the second table
+
+Select **Two tables** and **Computer at Table 2** when hosting. Rallar offers
+the two human places at Table 1 first. A third player can choose **Play against
+computer** or decline before play begins. The computer uses Easy difficulty.
+It sees only its own Battleship view. Later guests can watch or wait for a
+place. Releasing either table leaves the other game alone.

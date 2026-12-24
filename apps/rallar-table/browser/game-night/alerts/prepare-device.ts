@@ -2,10 +2,10 @@ import type { Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { generateVAPIDKeys } from 'web-push';
 
-// Only the browser provider is simulated. Consent is recorded by the local API.
-// Never queue a subscribed fixture, so no provider delivery can be scheduled.
+export const testPushPrefix = 'https://web.push.apple.com/table-test-';
+
 export async function prepareDevice(page: Page, permission: NotificationPermission) {
-    await page.addInitScript(({ permission, keys }) => {
+    await page.addInitScript(({ permission, keys, testPushPrefix }) => {
         if (!location.origin.startsWith('http')) {
             return;
         }
@@ -41,7 +41,7 @@ export async function prepareDevice(page: Page, permission: NotificationPermissi
                     if (!(key instanceof Uint8Array) || key.length !== 65 || !options.userVisibleOnly) {
                         throw new Error('Invalid subscription request');
                     }
-                    const endpoint = 'https://web.push.apple.com/table-test-' + crypto.randomUUID();
+                    const endpoint = testPushPrefix + crypto.randomUUID();
                     sessionStorage.setItem('test-push-device', JSON.stringify({ endpoint, key: [...key] }));
                     return toDevice(endpoint, key);
                 }
@@ -49,6 +49,7 @@ export async function prepareDevice(page: Page, permission: NotificationPermissi
         });
     }, {
         permission,
+        testPushPrefix,
         keys: { p256dh: generateVAPIDKeys().publicKey, auth: randomBytes(16).toString('base64url') }
     });
 }

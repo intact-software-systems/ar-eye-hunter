@@ -213,7 +213,7 @@ function Court({ view, game, event, index, selection, select, ...actions }: Cour
     return (
         <section className="night-court" aria-label={'Table ' + (index + 1)}>
             <div className="night-table">
-                <span>Table {index + 1} · {nightGames[game]}</span>
+                <span>Table {index + 1} · {nightGames[game]}{capacity === 1 && ' · Computer'}</span>
                 <span>{occupied} of {capacity} seats taken</span>
             </div>
             {visible && (

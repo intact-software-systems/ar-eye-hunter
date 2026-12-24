@@ -9,6 +9,7 @@ import {
     readNightTitle,
     type NightGame
 } from '../src/game-night/round.ts';
+import { readLayout } from '../src/game-night/table-layout.ts';
 import { scope } from '../src/table-participants.ts';
 import {
     readActivePlayer,
@@ -33,6 +34,7 @@ export interface RoundAccess extends EventAccess {
     readonly principalId: string;
     readonly groupId: string;
     readonly occurrence: number;
+    readonly capacity: number;
     readonly offerRevision: number | null;
 }
 
@@ -97,7 +99,7 @@ async function readRoundAccess(
     if (event.principalId !== principalId || !isSameGroupRef(event.lobby, { ...scope, groupId: lobbyId })) {
         return 4001;
     }
-    if (event.closed || event.closesAt <= Date.now()) {
+    if (event.closed) {
         return 4004;
     }
     if (!requested) {
@@ -117,7 +119,7 @@ async function readCourtAccess(
     { groupId, occurrence, watch, game }: CourtRequest
 ): Promise<RoundAccess | 4001 | 4004> {
     const court = event.courts.find((candidate) => candidate.groupId === groupId);
-    if (court?.occurrence !== occurrence || court.capacity !== 2) {
+    if (court?.occurrence !== occurrence || !readLayout(event.courts.map((candidate) => candidate.capacity))) {
         return 4004;
     }
     const access = {
@@ -126,6 +128,7 @@ async function readCourtAccess(
         lobbyId,
         groupId,
         occurrence,
+        capacity: court.capacity,
         principalId: credentials.principalId,
         closesAt: event.closesAt
     };

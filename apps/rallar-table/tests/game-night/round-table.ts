@@ -35,6 +35,7 @@ class GuestEvent {
     closesAt = Date.now() + 60000;
     occurrence = 1;
     availableSeats = 2;
+    mixed = false;
     title: string;
     inactive: string | undefined;
     players = ['player-a', 'player-b'];
@@ -78,7 +79,12 @@ class GuestEvent {
             revision: 10 * occurrence,
             closesAt,
             closed: false,
-            courts: [{ groupId: 'court', capacity: 2, occurrence, availableSeats: this.availableSeats }],
+            courts: this.mixed
+                ? [
+                    { groupId: 'human', capacity: 2, occurrence: 1, availableSeats: 0 },
+                    { groupId: 'court', capacity: 1, occurrence, availableSeats: this.availableSeats }
+                ]
+                : [{ groupId: 'court', capacity: 2, occurrence, availableSeats: this.availableSeats }],
             queue: null,
             proposals: [],
             handover: null,

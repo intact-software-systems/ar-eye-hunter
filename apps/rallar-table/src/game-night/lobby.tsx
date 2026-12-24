@@ -12,6 +12,7 @@ import {
 import { gameNightFailure } from './game-night-failure.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import { nightGames } from './round.ts';
+import { tableLayouts } from './table-layout.ts';
 import { Welcome } from './welcome.tsx';
 import './lobby.css';
 
@@ -138,7 +139,7 @@ function RetryCreation({ entry, signal, entered }: WelcomeProps<'pending'>) {
             <p role="alert">
                 A {nightGames[entry.choices.game]} Game Night is pending for <bdi>{entry.choices.displayName}</bdi> with
                 {' '}
-                {entry.choices.twoTables ? 'two tables' : 'one table'}. Retry to recover it with these settings.
+                {tableLayouts[entry.choices.layout].label}. Retry to recover it with these settings.
             </p>
             <button className="primary" disabled={busy} onClick={retry}>{busy ? 'Retrying…' : 'Retry'}</button>
         </>

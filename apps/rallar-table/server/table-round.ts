@@ -7,6 +7,7 @@ import type { Timers } from '../../../packages/shared/resilience/timers.ts';
 import { battleship } from '../src/battleship/battleship.ts';
 import type { NightGame, RoundView } from '../src/game-night/round.ts';
 import type { Seat } from '../src/table-match.ts';
+import { playComputerTurns } from './play-computer-turns.ts';
 import {
     computeRoundTurn,
     createRoundMatch,
@@ -28,6 +29,8 @@ export namespace TableRound {
         readonly target: string;
         readonly game: NightGame;
         readonly interrupted: boolean;
+        readonly capacity: number;
+        readonly random: () => number;
         readonly occurrence: number;
         readonly newMatchId: () => string;
         readonly timers: Pick<Timers, 'nowMs'>;
@@ -90,11 +93,11 @@ export class TableRound {
     private async publish(command?: TableRound.Command) {
         const current = await this.readPeers();
         const players = current.filter((peer) => peer.access.offerRevision !== null);
-        if (!this.play && !this.interrupted && players.length === 2) {
+        if (!this.play && !this.interrupted && players.length === this.config.capacity) {
             this.roster = players.map((peer) => peer.access).sort(compareSeats);
             this.play = createRoundMatch(this.config.game, this.config.newMatchId());
         }
-        const ready = players.length;
+        const ready = players.length + Number(this.config.capacity === 1 && !!this.play);
         if (command && players.includes(command.sender)) {
             this.accept(command, ready);
         }
@@ -120,6 +123,7 @@ export class TableRound {
             const access = verified[index];
             if (
                 typeof access === 'number' || access.kind !== 'court' ||
+                access.capacity !== this.config.capacity ||
                 access.offerRevision !== peer.access.offerRevision ||
                 access.closesAt <= this.config.timers.nowMs() ||
                 this.play && access.offerRevision !== null && this.resolveSeat(access) === null
@@ -166,6 +170,9 @@ export class TableRound {
         }
         else if (ready === 2 && kind === 'turn' && typeof id === 'string' && typeof revision === 'number') {
             this.play = computeRoundTurn(play, { id, revision, seat, action: action.action });
+            if (this.config.capacity === 1) {
+                this.play = playComputerTurns(this.play, this.config.random);
+            }
         }
     }
 }

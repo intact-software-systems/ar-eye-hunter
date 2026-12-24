@@ -2,7 +2,7 @@ import { expect, type Page, type Request } from '@playwright/test';
 
 import type { NightGame, nightGames } from '../../src/game-night/round.ts';
 
-export async function createGameNight(page: Page, tables: 1 | 2 = 1, game: NightGame = 'checkers') {
+export async function createGameNight(page: Page, tables: 1 | 2 | 'mixed' = 1, game: NightGame = 'checkers') {
     await page.goto('/');
     const host = page.getByRole('button', { name: 'Host Game Night' });
     await expect(host).toBeVisible();
@@ -13,11 +13,16 @@ export async function createGameNight(page: Page, tables: 1 | 2 = 1, game: Night
     if (game !== 'checkers') {
         await selector.selectOption(game);
     }
-    if (tables === 2) {
+    if (tables !== 1) {
         const choice = page.getByRole('checkbox', { name: 'Two tables' });
         await expect(choice).toBeVisible();
         await expect(choice).not.toBeChecked();
         await choice.check();
+        if (tables === 'mixed') {
+            const computer = page.getByRole('checkbox', { name: 'Computer at Table 2' });
+            await expect(computer).not.toBeChecked();
+            await computer.check();
+        }
     }
     await page.getByRole('button', { name: /^Create/ }).click();
 }

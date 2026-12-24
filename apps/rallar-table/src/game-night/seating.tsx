@@ -176,9 +176,13 @@ function SeatOffer({ view, game, offer, deadline, event, takeSeat, act, disabled
     }, [deadline, event]);
     const { groupId, occurrence, partyId, offerRevision } = offer;
     const table = view.courts.findIndex((c) => c.groupId === groupId) + 1;
+    const computer = view.courts[table - 1]?.capacity === 1;
     return (
         <div className="night-offer">
-            <span role="status">Your seat is ready at Table {table} · {nightGames[game]}</span>
+            <span role="status">
+                Your seat is ready at Table {table} · {nightGames[game]}
+                {computer && ' · Computer'}
+            </span>
             <span role="timer">
                 {now === undefined
                     ? 'Waiting for server time'
@@ -190,7 +194,7 @@ function SeatOffer({ view, game, offer, deadline, event, takeSeat, act, disabled
                     disabled={disabled || now === undefined || now >= deadline}
                     onClick={takeSeat}
                 >
-                    Take seat
+                    {computer ? 'Play against computer' : 'Take seat'}
                 </button>
                 <button
                     disabled={disabled}

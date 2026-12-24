@@ -50,8 +50,9 @@ function useAdmission({ entry, signal, entered }: WelcomeProps<'host' | 'join'>)
             return;
         }
         setBusy(true);
+        const layout = form.has('computer') ? 'mixed' : form.has('twoTables') ? 'double' : 'single';
         const admission = entry.kind === 'host'
-            ? hostGameNight({ game, displayName, twoTables: form.has('twoTables') }, signal)
+            ? hostGameNight({ game, displayName, layout }, signal)
             : enterGameNight({ ...entry.invitation, displayName }, signal);
         const next = await admission.catch((error) => gameNightFailure(toError(error)));
         if (signal.aborted) {
@@ -122,6 +123,7 @@ interface AdmissionFieldsProps {
 }
 
 function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
+    const [twoTables, setTwoTables] = useState(false);
     return (
         <>
             {entry.kind === 'host' && (
@@ -136,9 +138,24 @@ function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
             </label>
             {entry.kind === 'host' && (
                 <label className="night-size">
-                    <input type="checkbox" name="twoTables" disabled={busy} />
+                    <input
+                        type="checkbox"
+                        name="twoTables"
+                        disabled={busy}
+                        checked={twoTables}
+                        onChange={(event) => setTwoTables(event.target.checked)}
+                    />
                     Two tables · up to four playing at once
                 </label>
+            )}
+            {twoTables && (
+                <>
+                    <label className="night-size">
+                        <input type="checkbox" name="computer" disabled={busy} />
+                        Computer at Table 2
+                    </label>
+                    <p>Table 1 fills first. With a computer at Table 2, a third player can choose a solo game.</p>
+                </>
             )}
         </>
     );

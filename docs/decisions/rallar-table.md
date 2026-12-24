@@ -554,3 +554,18 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 - Code and tests: `apps/rallar-table/server/round-match.ts`,
   `apps/rallar-table/src/game-night/round-table.tsx`, `apps/rallar-table/browser/game-night/titles.spec.ts`
 - Source: [Connected Game Night, more games](https://github.com/intact-software-systems/ar-eye-hunter/blob/9eec9904af514dc9152c8954443a1b210aa2f397/plans/active/rallar-table-connected-game-night.md#remaining-phase-6-outcomes)
+
+### RT34
+
+- Date: 2026-12-24
+- Status: In force
+- Question: How can a third guest play without displacing a human pair?
+- Options: Add a fake participant or dedicate one table to a single guest and a referee-controlled opponent.
+- Decision: Use Rallar's ordered court capacities of two and one. Offer the human pair first.
+  The guest explicitly accepts a computer game. Use existing Easy move selection with the
+  same referee turn checks and only the computer's own view of a hidden board.
+- Reason: The computer needs no identity, admission or seat claim. A late guest cannot
+  replace it during play. The normal two-table setup remains available for four people.
+- Code and tests: `apps/rallar-table/src/game-night/table-layout.ts`,
+  `apps/rallar-table/server/play-computer-turns.ts`, `apps/rallar-table/browser/game-night/mixed.spec.ts`
+- Source: [Connected Game Night, mixed tables](https://github.com/intact-software-systems/ar-eye-hunter/blob/9eec9904af514dc9152c8954443a1b210aa2f397/plans/active/rallar-table-connected-game-night.md#remaining-phase-6-outcomes)

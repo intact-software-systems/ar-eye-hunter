@@ -36,6 +36,7 @@ import {
     readNightTitle,
     type NightGame
 } from './round.ts';
+import { tableLayouts } from './table-layout.ts';
 import { movedGuest, movedMessage } from './transfer/moved-guest.ts';
 
 export type GameNightEntry =
@@ -133,7 +134,7 @@ export async function hostGameNight(
             recovery = attempt.entry;
             if (
                 recovery.choices.game !== choices.game || recovery.choices.displayName !== choices.displayName ||
-                recovery.choices.twoTables !== choices.twoTables
+                recovery.choices.layout !== choices.layout
             ) {
                 throw new DOMException('Confirm the pending Game Night before replaying it.', 'AbortError');
             }
@@ -149,7 +150,7 @@ export async function hostGameNight(
         created = await creation.startEvent({
             displayName: nightTitle(choices.game, choices.displayName),
             capacity: gameNightCapacity,
-            courtCapacities: choices.twoTables ? [2, 2] : [2]
+            courtCapacities: tableLayouts[choices.layout].capacities
         }, signal);
     }
     catch (error) {

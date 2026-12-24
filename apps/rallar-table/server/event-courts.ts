@@ -11,6 +11,7 @@ export namespace EventCourts {
     export interface Dependencies {
         readonly target: string;
         readonly timers: Timers;
+        readonly random: () => number;
         readonly newMatchId: () => string;
     }
     export interface Lobby {
@@ -31,7 +32,7 @@ export class EventCourts {
     }
 
     async connect(socket: WebSocket, ticket: ApiJsonValue) {
-        const { target, timers, newMatchId } = this.dependencies;
+        const { target, timers } = this.dependencies;
         const access = await verifyRound(target, ticket);
         if (socket.readyState !== WebSocket.OPEN) {
             return;
@@ -57,12 +58,12 @@ export class EventCourts {
 
         const { groupId, occurrence } = access;
         let round = lobby?.courts.get(groupId);
-        if (!lobby || !round || round.config.occurrence > occurrence) {
+        if (!lobby || !round || round.config.occurrence > occurrence || round.config.capacity !== access.capacity) {
             return socket.close(4004);
         }
         if (round.config.occurrence < occurrence) {
             round.end();
-            round = new TableRound({ target, timers, occurrence, newMatchId, game, interrupted: false });
+            round = new TableRound({ ...round.config, occurrence, interrupted: false });
             lobby.courts.set(groupId, round);
         }
         round.connect({ socket, ticket, access });
@@ -76,13 +77,19 @@ export class EventCourts {
     }
 
     private startLobby({ lobbyId, game, closesAt, courts }: LobbyAccess) {
-        const { target, newMatchId, timers } = this.dependencies;
+        const { timers } = this.dependencies;
         const rounds = new Map<string, TableRound>();
         for (const { groupId, occurrence, availableSeats, capacity } of courts) {
             // An occupied court seen before this referee has any state may have lost a position.
             rounds.set(
                 groupId,
-                new TableRound({ target, timers, newMatchId, game, occurrence, interrupted: availableSeats < capacity })
+                new TableRound({
+                    ...this.dependencies,
+                    game,
+                    capacity,
+                    occurrence,
+                    interrupted: availableSeats < capacity
+                })
             );
         }
         const cancelExpiry = timers.schedule(() => this.endLobby(lobbyId), closesAt - timers.nowMs());

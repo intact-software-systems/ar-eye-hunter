@@ -1,5 +1,4 @@
 import { defineConfig } from '@playwright/test';
-import { generateVAPIDKeys } from 'web-push';
 
 // Failed invitation flows can leave private links in browser snapshots.
 process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1';
@@ -24,15 +23,12 @@ export default defineConfig({
         }
     },
     webServer: [{
-        command: 'npm run dev:api',
+        command:
+            'bun run --no-env-file --preload ./browser/game-night/alerts/test-push-provider.ts ../api-v1/src/main.ts',
         url: upstream + '/api/config',
         env: {
             TABLE_ORIGIN: baseURL,
-            TABLE_API_PORT: '18281',
-            RALLAR_WEB_PUSH_VAPID_JSON: JSON.stringify({
-                ...generateVAPIDKeys(),
-                subject: 'mailto:table-tests@example.com'
-            })
+            TABLE_API_PORT: '18281'
         }
     }, {
         command: 'npm run dev -- --host 127.0.0.1 --port 5281',
