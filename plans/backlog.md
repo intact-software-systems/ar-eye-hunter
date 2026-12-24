@@ -1775,3 +1775,9 @@ and it has no status list.
   part (3 of 3 runs, 2026-12-23). The controller serves it and answers a missing file with 404. Keep the
   older builds' files there too, or load the parts with the page. `scripts/keep-older-page-files` reads
   the older files from a live site and is not tied to Cloudflare.
+- Six cases of `packages/tests/shared/services/ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts`
+  ("delivers the copies released after one that expires before its dispatch") let chat-2 reach the server
+  4 to 20 ms before chat-4 expires. On a loaded machine it arrives after the expiry: 439 of 1,152 cases
+  with 16 processes at once, none of 24 on a quiet one (2026-12-24). Such a case passes without testing
+  its point. The arrival is timed by the real clock; a server clock the test holds, as it now holds the
+  origin's, would make it certain, but the server's service reads `Date.now` itself in places.
