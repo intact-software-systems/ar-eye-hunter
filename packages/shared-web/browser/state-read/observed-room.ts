@@ -4,15 +4,16 @@ import { readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import type { GroupRef, GroupStatus } from '@shared/api/group-types.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import { assertValidRallarGroupRef, assertValidRallarRouteId } from '@shared/api/rallar-validation.ts';
 import type { CreateBrowserRallarRoomsInput } from '../rooms/browser-rallar-rooms.ts';
+import type { GroupSnapshot } from '../rooms/room-group-state-translation.ts';
 import { captureRoomSession } from '../rooms/room-session-fence.ts';
 import { parseGroupStateDeltaEnvelope } from '../state-cache/group-state-delta-application.ts';
 import { readStateGroupSnapshot } from './point-read.ts';
 
 export interface ObservedRoomMetadata {
-    readonly status: GroupStatus;
+    readonly status: GroupSnapshot['group']['status'];
     readonly snapshotVersion: number;
     readonly purgeAfterEpochMs: number | null;
     readonly metadata: ApiJsonObject;
