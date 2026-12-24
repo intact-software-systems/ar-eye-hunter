@@ -583,6 +583,10 @@ peers over RTC. The
 with its proof. Ruled 2026-11-27: the by-design differences are confirmed as written, and a unit
 test or a documented limit may prove a cell the lane cannot stage.
 
+- **Open: changed by #1268.** A browser session connects only when the server's clock answer comes back within 500 ms. `rallar.connect()` asks up to four times, waiting 0.5, 1 and 2 s in between, and then fails with `Remote clock request exceeds the allowed round-trip time.`; a session that is already connected keeps its last good answer for 30 s and is then disconnected if no later answer was in time. So a player whose round trip to the server is always longer cannot get in, and a connected player whose network turns that slow loses the connection and cannot come back until it is faster. Show the refusal as a slow connection, and let the player try again. #1268 raises the longest accepted round trip to about 0.87 s and lets a connected page outlast slow answers for longer.
+  - Applies to: Every carrier, `rtc` included, because every session connects to the server first; browser sessions.
+  - Removed by: Nothing planned removes the limit; #1268 moves it.
+  - Source: `BROWSER_SERVER_CLOCK_DEFAULTS` in [`start-default-browser-server-clock-session.ts`](../packages/shared-web/browser/connection/server-clock/start-default-browser-server-clock-session.ts); the check in [`remote-clock.ts`](../packages/shared/resilience/remote-clock.ts), which counts 4 ms of clock error into the 500 ms; "bounds startup recovery after %s samples" in `browser-server-clock-session.test.ts`. Runs reported in #1268, 2026-12-24: at a round trip of 0.85 s nobody got into a game on `main`, 18 of 18. Ruled 2026-12-24, asked whether to add the 500 ms connection limit to this page as a stated 1.0 limit: "yes, add the 500 ms limit to the limits page".
 - **Stated limit for 1.0.** A page that is hidden, frozen or left is disconnected at once, a background browser tab included, and leaves its room's live presence. It receives nothing, and nothing it starts while hidden can connect. The `disconnected` event's reason starts with `server-clock-ended:`. When the page is visible again Rallar does not reconnect it: call `rallar.connect()` and enter the room again before you send. `startRejoinAfterSuspension` is the standard way to do that ([API reference, "Returning After Suspension"](rallar-api-reference.md#returning-after-suspension)). A room send made first connects the page but is not delivered, because the page is not in its room, and ends `expired` or `rejected`. A page that stayed visible and lost its connection to a network outage is different: its next connection restores every room it was in ([D1177](decisions/alm/d962-onwards.md#d1177)).
   - Applies to: Every carrier; browser sessions.
   - Removed by: Nothing planned.
@@ -1107,6 +1111,9 @@ Each line names the open pull request and the entries on this page it changes. N
   and read nothing ([D1254](decisions/alm/d962-onwards.md#d1254)). It also rewords the entry under
   [Delivery and repeats](#delivery-and-repeats) on what the server publishes itself, and the #1000 and #1236 lines under
   [Closed](#closed).
+- #1268 rewrites the entry under [Carriers](#carriers) on the 500 ms round trip a session needs to
+  connect: the longest accepted round trip and how long a connected page outlasts slow answers
+  (D1199).
 
 Merged and changing no entry here: #999, the `message-end-stored` outbound diagnostic (D790),
 which the `durable-takeover` owner waits on after its cancel, #998 (lane recipes wait on
