@@ -185,19 +185,24 @@ describe('a page whose device clock is wrong', () => {
         const roomRef = { ...ARENA_ROOM_SCOPE, groupId: arenaRoomRef.groupId };
         const snapshot = createPlayingTournament(page.serverEpochMs, roomRef);
         const applied = { status: 'applied', roomRef, reason: null, simulatedAtEpochMs: page.serverEpochMs, complete: false };
-        const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, options) =>
-            Response.json(options?.method === 'POST' ? applied : snapshot)
-        );
+        const receivedPitches: number[] = [];
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, options) => {
+            if (options?.method !== 'POST') {
+                return Response.json(snapshot);
+            }
+            receivedPitches.push(JSON.parse(String(options.body)).pitch);
+            return Response.json(applied);
+        });
         const client = ArenaTournamentClient.createBrowser(roomRef.groupId);
         await client.start();
-        for (const deviceAheadMs of [0, -10_000]) {
+        for (const [deviceAheadMs, pitch] of [[0, 0.25], [-10_000, 0.5]]) {
             page.deviceAheadMs = deviceAheadMs;
-            client.sendControls({ controls: EMPTY_INPUT, yaw: 0, pitch: 0 });
+            client.sendControls({ controls: EMPTY_INPUT, yaw: 0, pitch });
             await vi.waitFor(() => expect(client.getState().busy).toBe(false));
             advance(POSE_INTERVAL_MS);
         }
         client.stop();
-        expect(request.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(2);
+        expect(receivedPitches).toEqual([0.25, 0.5]);
     });
 
     // The page reads the server for the first time as it connects; until then its match clock shows the device's time.
