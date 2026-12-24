@@ -662,7 +662,7 @@ describe('arena match lifecycle delivery', () => {
             isWebSocketDown: () => false
         });
 
-        await relay.sendOutputEnvelope({
+        await relay.sendRoomEnvelope({
             channel: new BrowserDirectorOutputChannels({ messages: facade.messages })
                 .open<typeof started>({ topicId: GAME_DIRECTOR_TOPIC_ID, typeId: `${GAME_DIRECTOR_TOPIC_ID}.event.v1` }),
             current: { ...freshDirectorStatus(), roomRef: arenaRoomRef },

@@ -23,13 +23,11 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { isRallarValidationError } from '@shared/api/rallar-validation.ts';
 
-type DirectorCarrier = 'ws' | 'rtc';
-
 export const RALLAR_DIRECTOR_RELAY_PROTOCOL = 'rallar.director.relay.v1';
 
 const DIRECTOR_COMMAND_UNCONFIRMED_REASON = 'The director did not confirm the command before its deadline.';
 
-/** How long a send nothing retries lives: an unreceipted output, a heartbeat or a snapshot. */
+/** How long a send that asks for no receipt lives: an unreceipted output, a snapshot or a heartbeat. */
 const DIRECTOR_BEST_EFFORT_TTL_MS = 5_000;
 
 export namespace BrowserDirectorRelayTransport {
@@ -56,13 +54,9 @@ export namespace BrowserDirectorRelayTransport {
         readonly claim: RallarDirectorRelayClaim | undefined;
     }
 
-    /** A heartbeat or a snapshot: best effort over one carrier, then the other. */
-    export interface SendBestEffortRoomEnvelopeInput<T> extends EnvelopeInput<T> {
-        readonly bestEffortFirst?: DirectorCarrier;
-    }
-
-    export interface SendOutputEnvelopeInput<T> extends EnvelopeInput<T> {
-        /** The relay's edge-ordered output channel. */
+    /** An output or a snapshot: one message to the room, over RTC or, when RTC has no ready lane, over WS. */
+    export interface SendRoomEnvelopeInput<T> extends EnvelopeInput<T> {
+        /** The relay's own channel for the type it sends. */
         readonly channel: RallarTypedMessageChannel<RallarDirectorRelayEnvelope<T>>;
         /** Undefined sends best effort; a stated ack asks the frozen room audience for a logical receipt. */
         readonly ack: RallarDirectorOutputOptions['ack'] | undefined;
@@ -113,70 +107,54 @@ export class BrowserDirectorRelayTransport {
         }
     }
 
-    public async sendOutputEnvelope<T>(
-        input: BrowserDirectorRelayTransport.SendOutputEnvelopeInput<T>
+    public async sendRoomEnvelope<T>(
+        input: BrowserDirectorRelayTransport.SendRoomEnvelopeInput<T>
     ): Promise<RallarDirectorRelaySendResult> {
         const rejection = this.readRoomSendRejection(input.current);
         if (rejection) {
             return rejection;
         }
-        const delivery = toOutputDelivery(input.ack);
+        const delivery = toRoomDelivery(input.ack);
         const receipt = await input.channel.send(createEnvelope(input), {
             roomRef: requireRoomRef(input.current),
             strategy: 'rtc-with-ws-fallback',
             ...delivery
         });
-        const outcome = await receipt.wait({ until: AL_DELIVERY_ADMITTED_STATES, timeoutMs: delivery.ttlMs });
-        return isSuccessfulDirectorDelivery(outcome.lifecycle)
-            ? { status: 'sent', receipt }
-            : { status: 'failed', receipt, reason: outcome.lifecycle.evidence.reason };
+        return { ...await readRoomSendAdmission(receipt, delivery.ttlMs), receipt };
     }
 
-    public async sendBestEffortRoomEnvelope<T>(
-        input: BrowserDirectorRelayTransport.SendBestEffortRoomEnvelopeInput<T>
+    /**
+     * A heartbeat goes over WS, and over RTC when WS does not admit it. While the socket is down it goes over RTC alone:
+     * a frame queued for the socket would reach no member now.
+     */
+    public async sendHeartbeat<T>(
+        input: BrowserDirectorRelayTransport.EnvelopeInput<T>
     ): Promise<RallarDirectorRelaySendResult> {
         const rejection = this.readRoomSendRejection(input.current);
-        return rejection ?? await this.sendOverCarriers(input, requireRoomRef(input.current));
-    }
-
-    private async sendOverCarriers<T>(
-        input: BrowserDirectorRelayTransport.SendBestEffortRoomEnvelopeInput<T>,
-        roomRef: GroupRef
-    ): Promise<RallarDirectorRelaySendResult> {
+        if (rejection) {
+            return rejection;
+        }
         const message = {
-            roomRef,
+            roomRef: requireRoomRef(input.current),
             topicId: input.topicId,
             typeId: input.typeId,
             payload: createEnvelope(input),
-            reliability: 'best-effort' as const,
-            ack: 'none' as const,
-            ttlMs: DIRECTOR_BEST_EFFORT_TTL_MS
+            ...toRoomDelivery(undefined)
         };
-        const wait = { until: AL_DELIVERY_ADMITTED_STATES, timeoutMs: message.ttlMs };
-        const sends: Partial<Record<DirectorCarrier, RallarMessageHandle>> = {};
-        let reason: string | undefined;
-        for (const carrier of this.resolveBestEffortCarriers(input.bestEffortFirst)) {
-            const send = await this.input.messages[carrier].send(message);
-            sends[carrier] = send;
-            const outcome = (await send.wait(wait)).lifecycle;
-            if (isSuccessfulDirectorDelivery(outcome)) {
-                return { status: 'sent', ...sends };
-            }
-            reason = outcome.evidence.reason ?? reason;
-            // An explicit room refusal cannot be bypassed on the peer connection.
-            if (carrier === 'ws' && isRoomRefusal(outcome)) {
-                return { status: 'failed', ...sends, reason };
-            }
+        const { messages } = this.input;
+        if (this.input.isWebSocketDown()) {
+            const rtc = await messages.rtc.send(message);
+            return { ...await readRoomSendAdmission(rtc, message.ttlMs), rtc };
         }
-        return { status: 'failed', ...sends, reason };
-    }
-
-    /** A WS-first send whose socket is down goes over RTC alone: its queued WS frame would reach no member now. */
-    private resolveBestEffortCarriers(first: DirectorCarrier | undefined): readonly DirectorCarrier[] {
-        if (first !== 'ws') {
-            return ['rtc', 'ws'];
+        const ws = await messages.ws.send(message);
+        const admission = await readRoomSendAdmission(ws, message.ttlMs);
+        // An explicit room refusal cannot be bypassed on the peer connection.
+        if (admission.status === 'sent' || isRoomRefusal(ws.lifecycle())) {
+            return { ...admission, ws };
         }
-        return this.input.isWebSocketDown() ? ['rtc'] : ['ws', 'rtc'];
+        const rtc = await messages.rtc.send(message);
+        const fallback = await readRoomSendAdmission(rtc, message.ttlMs);
+        return { ...fallback, ws, rtc };
     }
 
     private readCommandRejection(
@@ -221,6 +199,17 @@ export class BrowserDirectorRelayTransport {
                 reason: 'Only the appointed local director can send director output.'
             };
     }
+}
+
+async function readRoomSendAdmission(
+    send: RallarMessageHandle,
+    timeoutMs: number
+): Promise<Pick<RallarDirectorRelaySendResult, 'status' | 'reason'>> {
+    const { lifecycle } = await send.wait({ until: AL_DELIVERY_ADMITTED_STATES, timeoutMs });
+    // A superseded send was replaced by a newer one, so nothing is lost.
+    return isALDeliveryAdmitted(lifecycle) || lifecycle.state === 'superseded'
+        ? { status: 'sent' }
+        : { status: 'failed', reason: lifecycle.evidence.reason };
 }
 
 /** A claiming intent lives no longer than its claim, so its confirmation is awaited no longer either. */
@@ -287,8 +276,8 @@ function requireRoomRef(current: RallarDirectorStatus): GroupRef {
     return current.roomRef;
 }
 
-/** A receipted output is retried for the default message lifetime; an unreceipted one is sent once, best effort. */
-function toOutputDelivery(ack: RallarDirectorOutputOptions['ack'] | undefined) {
+/** A receipted send is retried for the default message lifetime; an unreceipted one is sent once, best effort. */
+function toRoomDelivery(ack: RallarDirectorOutputOptions['ack'] | undefined) {
     return ack === undefined
         ? { reliability: 'best-effort' as const, ack: 'none' as const, ttlMs: DIRECTOR_BEST_EFFORT_TTL_MS }
         : { reliability: 'at-least-once' as const, ack, ttlMs: BrowserRallarMessageSender.DEFAULT_MESSAGE_TTL_MS };
@@ -297,9 +286,4 @@ function toOutputDelivery(ack: RallarDirectorOutputOptions['ack'] | undefined) {
 function isRoomRefusal(lifecycle: ALDeliveryLifecycle): boolean {
     const kind = lifecycle.evidence.failure?.kind;
     return kind === 'refused' || kind === 'relay-rejected';
-}
-
-function isSuccessfulDirectorDelivery(lifecycle: ALDeliveryLifecycle): boolean {
-    // A newer intent replaced it; falling back over WS would resend stale state.
-    return isALDeliveryAdmitted(lifecycle) || lifecycle.state === 'superseded';
 }
