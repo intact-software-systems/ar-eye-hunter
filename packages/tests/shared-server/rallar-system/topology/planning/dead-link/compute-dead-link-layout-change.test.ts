@@ -57,6 +57,16 @@ describe('computeDeadLinkLayoutChange', () => {
         })).toEqual({ started: false, ended: false });
     });
 
+    it('starts with the mesh that joins the parts which the replaced mesh fell into, and with no other', () => {
+        const mesh = { ...BOB_IN_THE_MIDDLE, topology: 'mesh' as const };
+        const joined = { ...BOB_ON_CAROL, topology: 'mesh' as const };
+        const compute = (planned: typeof mesh) =>
+            computeDeadLinkLayoutChange({ replaced: mesh, planned, deadLinkReports: [REPORT], deadLinkEndSessionIds: [] });
+
+        expect(compute(joined)).toEqual({ started: true, ended: false });
+        expect(compute(mesh)).toEqual({ started: false, ended: false });
+    });
+
     it('only ends when the end of one report lets the layout follow another one', () => {
         expect(computeDeadLinkLayoutChange({
             replaced: BOB_ON_ALICE,

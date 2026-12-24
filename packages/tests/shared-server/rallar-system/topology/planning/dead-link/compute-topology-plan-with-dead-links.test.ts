@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { RtcDeadLinkReport } from '@shared-server/rallar-system/topology/planning/dead-link/rtc-dead-link-report.ts';
+import type { RtcDeadLinkReportInForce } from '@shared-server/rallar-system/topology/planning/dead-link/rtc-dead-link-report.ts';
 import { RtcTopologyPlanner } from '@shared-server/rallar-system/topology/planning/rtc-topology-planner.ts';
 import type { GroupTopologyConfigPatch } from '@shared/api/graph-topology-management-types.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
@@ -466,7 +466,7 @@ describe('one lying player with three reports in force', () => {
         for (const memberCount of memberCounts) {
             const group = createDeadLinkFixtureRoom(memberCount);
             let previous = formRoom(group, config);
-            let lies: readonly RtcDeadLinkReport[] = [];
+            let lies: readonly RtcDeadLinkReportInForce[] = [];
             // It reports every neighbour it is given, one after another, for more rounds than the room has players.
             for (let round = 0; round < memberCount + 5; round += 1) {
                 lies = toNextLies(previous, lies, round);
@@ -483,9 +483,9 @@ describe('one lying player with three reports in force', () => {
 
     function toNextLies(
         layout: RallarOverlayTopologySnapshot,
-        lies: readonly RtcDeadLinkReport[],
+        lies: readonly RtcDeadLinkReportInForce[],
         round: number
-    ): readonly RtcDeadLinkReport[] {
+    ): readonly RtcDeadLinkReportInForce[] {
         const reported = new Set(lies.map((lie) => lie.reportedSessionId));
         const next = readNextHops(layout, LIAR).find((neighbour) => !reported.has(neighbour)) ??
             layout.activeSessionIds.find((sessionId) => sessionId !== LIAR && !reported.has(sessionId));
@@ -498,7 +498,7 @@ describe('one lying player with three reports in force', () => {
     function countLostRoles(
         layout: RallarOverlayTopologySnapshot,
         group: GroupSnapshot,
-        lies: readonly RtcDeadLinkReport[]
+        lies: readonly RtcDeadLinkReportInForce[]
     ): number {
         const reported = new Set(lies.map((lie) => lie.reportedSessionId));
         const honest = group.activeSessions.map((session) => session.sessionId).filter((sessionId) => !reported.has(sessionId));

@@ -29,12 +29,27 @@ const IN_FORCE = {
     reporterSessionId: 'alice',
     reporterPrincipalId: 'user-alice',
     reportedSessionId: 'bob',
-    acceptedAtEpochMs: 100_000
+    acceptedAtEpochMs: 100_000,
+    answered: false
 };
 
 describe('resolveDeadLinkReportsInForce', () => {
     it('gives the planner the facts of a report that still counts', () => {
         expect(resolve({})).toEqual([IN_FORCE]);
+    });
+
+    it.each([
+        { answer: 'the same link, also before the report', reportedSessionId: 'alice', acceptedAtEpochMs: 99_999, answered: true },
+        { answer: 'another link after the report', reportedSessionId: 'carol', acceptedAtEpochMs: 100_001, answered: true },
+        { answer: 'another link before the report', reportedSessionId: 'carol', acceptedAtEpochMs: 99_999, answered: false }
+    ])('says that the reported player answered when it reports $answer: $answered', ({ reportedSessionId, acceptedAtEpochMs, answered }) => {
+        const fromBob = toStoredReport('bob', reportedSessionId, acceptedAtEpochMs);
+        const fromCarol = toStoredReport('carol', 'bob', 100_000);
+
+        const aboutBob = resolve({ reports: [STORED, fromCarol, fromBob] })
+            .filter((report) => report.reporterSessionId === 'alice');
+
+        expect(aboutBob).toEqual([{ ...IN_FORCE, answered }]);
     });
 
     it('drops a report from the moment it ends', () => {
@@ -129,6 +144,18 @@ function resolve(overrides: Partial<Parameters<typeof resolveDeadLinkReportsInFo
         atEpochMs: AT_EPOCH_MS,
         ...overrides
     });
+}
+
+function toStoredReport(reporter: string, reported: string, acceptedAtEpochMs: number): StoredRtcDeadLinkReport {
+    return {
+        ...STORED,
+        reporterSessionId: reporter,
+        reporterPrincipalId: `user-${reporter}`,
+        reportedSessionId: reported,
+        reporterPresence: readPresence(reporter),
+        reportedPresence: readPresence(reported),
+        acceptedAtEpochMs
+    };
 }
 
 function readPresence(sessionId: string): DeadLinkPlayerPresence {

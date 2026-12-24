@@ -11,12 +11,13 @@ import {
     type RtcTopologyPlanner
 } from '../rtc-topology-planner.ts';
 import { attachReceivingSessions } from './attach-receiving-sessions.ts';
-import type { RtcDeadLinkReport } from './rtc-dead-link-report.ts';
+import { joinMeshParts } from './join-mesh-parts.ts';
+import type { RtcDeadLinkReport, RtcDeadLinkReportInForce } from './rtc-dead-link-report.ts';
 
 export interface ComputeTopologyPlanWithDeadLinksInput {
     readonly serviceOptions: RallarRtcTopologyServiceOptions;
     readonly plan: RtcTopologyPlanner.PlanInput;
-    readonly deadLinkReports: readonly RtcDeadLinkReport[];
+    readonly deadLinkReports: readonly RtcDeadLinkReportInForce[];
 }
 
 type ReportsBySessionId = ReadonlyMap<string, readonly RtcDeadLinkReport[]>;
@@ -26,14 +27,18 @@ type ReportsBySessionId = ReadonlyMap<string, readonly RtcDeadLinkReport[]>;
  * the reported players get their role back, those with the oldest reports, and the room is planned again. With every
  * role back the plan is the one without reports, so a report never leaves a player out.
  *
- * Only a tree follows the reports. Every player of a star is linked to every other, so no layout can add a way. In a mesh
- * they cost more layouts than they saved updates in browser runs; what a mesh loses by it is a stated limit
- * (`docs/rallar-alm-limits.md`). A report still counts there, so the next tree of the room follows it.
+ * That is how a tree follows the reports. A mesh has other ways, so it follows them only when it would fall apart
+ * otherwise, and gets the missing links alone: no player loses its role. With the default `meshParamK` of 2 it keeps them
+ * when the reports end; with 1, the next plan with new delay measurements takes them away again. Every player of a star is
+ * linked to every other, so no layout can add a way.
  */
 export function computeTopologyPlanWithDeadLinks(
     input: ComputeTopologyPlanWithDeadLinksInput
 ): ComputedRtcTopologyPlan {
     const planWithoutReports = computeRtcTopologyPlan(input.serviceOptions, input.plan);
+    if (planWithoutReports.snapshot.topology === 'mesh') {
+        return computeMeshPlanWithDeadLinks(input, planWithoutReports);
+    }
     if (planWithoutReports.snapshot.topology !== 'tree') {
         return planWithoutReports;
     }
@@ -46,6 +51,15 @@ export function computeTopologyPlanWithDeadLinks(
         receivers = receivers.slice(Math.max(1, Math.floor(receivers.length / 2)));
     }
     return planWithoutReports;
+}
+
+function computeMeshPlanWithDeadLinks(
+    input: ComputeTopologyPlanWithDeadLinksInput,
+    planWithoutReports: ComputedRtcTopologyPlan
+): ComputedRtcTopologyPlan {
+    const { nextHopsBySessionId, degreeLimit } = planWithoutReports.snapshot;
+    const joined = joinMeshParts({ nextHopsBySessionId, deadLinkReports: input.deadLinkReports, degreeLimit });
+    return joined === nextHopsBySessionId ? planWithoutReports : toWholeRoomPlan(input, planWithoutReports, joined);
 }
 
 /** The reported players of the plan with their reports, in the order they get their role back. */
@@ -91,25 +105,25 @@ function computePlanWithReceivers(
     return nextHopsBySessionId === undefined ? undefined : toWholeRoomPlan(input, relayPlan, nextHopsBySessionId);
 }
 
-/** The plan of a part of the room as the whole room's against the previous layout. */
+/** The plan with other next hops, or the plan of a part of the room, as the whole room's against the previous layout. */
 function toWholeRoomPlan(
     input: ComputeTopologyPlanWithDeadLinksInput,
-    partPlan: ComputedRtcTopologyPlan,
+    basePlan: ComputedRtcTopologyPlan,
     nextHopsBySessionId: RallarOverlayTopologySnapshot['nextHopsBySessionId']
 ): ComputedRtcTopologyPlan {
     const { group, previous, nowEpochMs } = input.plan;
-    const { topology, degreeLimit } = partPlan.snapshot;
+    const { topology, degreeLimit } = basePlan.snapshot;
     const plan = planRallarRtcTopologySnapshot({
         group,
         previous,
         topology,
         nextHopsBySessionId,
-        derivation: partPlan.derivation,
-        heldReshapeReasons: partPlan.heldReshapeReasons,
+        derivation: basePlan.derivation,
+        heldReshapeReasons: basePlan.heldReshapeReasons,
         degreeLimit,
         nowEpochMs
     });
-    return { ...plan, planningObservation: { ...partPlan.planningObservation, resultChanged: plan.changed } };
+    return { ...plan, planningObservation: { ...basePlan.planningObservation, resultChanged: plan.changed } };
 }
 
 /**

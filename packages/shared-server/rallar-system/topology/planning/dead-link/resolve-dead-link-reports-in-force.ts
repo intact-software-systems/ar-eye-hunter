@@ -5,7 +5,7 @@ import { compareRtcTopologyIdentifiers } from '../../persistence/rtc-topology-id
 import { toTopologyPlanningGroup } from '../canonical-topology-planning-input.ts';
 import { holdsLayoutAgainstAutomaticWork, type GroupTopologyReplanningRead } from '../resolve-topology-plan-action.ts';
 import { resolveDeadLinkReportsOfOneEnd } from './resolve-dead-link-reports-of-one-end.ts';
-import type { RtcDeadLinkReport } from './rtc-dead-link-report.ts';
+import type { RtcDeadLinkReport, RtcDeadLinkReportInForce } from './rtc-dead-link-report.ts';
 
 /** One stay of a session in the room: a session that left and came back under its id has another. */
 export interface DeadLinkPlayerPresence {
@@ -49,13 +49,18 @@ export interface ResolveDeadLinkEndSessionIdsInput extends ResolveDeadLinkReport
  */
 export function resolveDeadLinkReportsInForce(
     input: ResolveDeadLinkReportsInForceInput
-): readonly RtcDeadLinkReport[] {
-    return resolveDeadLinkReportsOfOneEnd(resolveFollowableDeadLinkReports(input))
+): readonly RtcDeadLinkReportInForce[] {
+    const reports = resolveFollowableDeadLinkReports(input);
+    return resolveDeadLinkReportsOfOneEnd(reports)
         .map(({ reporterSessionId, reporterPrincipalId, reportedSessionId, acceptedAtEpochMs }) => ({
             reporterSessionId,
             reporterPrincipalId,
             reportedSessionId,
-            acceptedAtEpochMs
+            acceptedAtEpochMs,
+            answered: reports.some((answer) =>
+                answer.reporterSessionId === reportedSessionId &&
+                (answer.reportedSessionId === reporterSessionId || answer.acceptedAtEpochMs > acceptedAtEpochMs)
+            )
         }));
 }
 

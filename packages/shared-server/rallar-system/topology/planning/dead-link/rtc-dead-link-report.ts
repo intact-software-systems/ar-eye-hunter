@@ -6,3 +6,12 @@ export interface RtcDeadLinkReport {
     readonly reportedSessionId: string;
     readonly acceptedAtEpochMs: number;
 }
+
+/** A report that a plan follows. */
+export interface RtcDeadLinkReportInForce extends RtcDeadLinkReport {
+    /**
+     * Whether the reported player is known to have been there after its link died: it reported the same link, or another
+     * one later. A player who vanished does neither.
+     */
+    readonly answered: boolean;
+}

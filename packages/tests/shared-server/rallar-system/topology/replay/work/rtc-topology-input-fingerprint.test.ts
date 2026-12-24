@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { groupStateGroupStorageKey } from '@shared-server/rallar-system/group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
 import { RtcTopologyRepositoryInvariantCorruptionError } from '@shared-server/rallar-system/topology/persistence/rtc-topology-errors.ts';
-import type { RtcDeadLinkReport } from '@shared-server/rallar-system/topology/planning/dead-link/rtc-dead-link-report.ts';
+import type { RtcDeadLinkReportInForce } from '@shared-server/rallar-system/topology/planning/dead-link/rtc-dead-link-report.ts';
 import {
     computeRtcTopologyInputFingerprint,
     computeRtcTopologyInputFingerprintWrite,
@@ -36,11 +36,12 @@ const GROUP_REF = {
     groupId: 'room-1'
 } as const;
 const FINGERPRINT = `sha256:${'a'.repeat(64)}`;
-const REPORT: RtcDeadLinkReport = {
+const REPORT: RtcDeadLinkReportInForce = {
     reporterSessionId: 'peer-1',
     reporterPrincipalId: 'user-1',
     reportedSessionId: 'peer-2',
-    acceptedAtEpochMs: 1_000
+    acceptedAtEpochMs: 1_000,
+    answered: false
 };
 
 describe('RTC topology input fingerprint persistence', () => {
@@ -235,9 +236,11 @@ describe('RTC topology input fingerprint inputs', () => {
         { field: 'reporter', changed: { reporterSessionId: 'peer-3' } },
         { field: 'reporter\'s user', changed: { reporterPrincipalId: 'user-3' } },
         { field: 'reported player', changed: { reportedSessionId: 'peer-3' } },
-        { field: 'time', changed: { acceptedAtEpochMs: 1_001 } }
+        { field: 'time', changed: { acceptedAtEpochMs: 1_001 } },
+        { field: 'answer', changed: { answered: true } }
     ])('changes when a dead-link report starts, ends, or has another $field', ({ changed }) => {
-        const digestOf = (deadLinkReports: readonly RtcDeadLinkReport[]) => computeRtcTopologyInputFingerprint({ ...fingerprintFacts({}), deadLinkReports });
+        const digestOf = (deadLinkReports: readonly RtcDeadLinkReportInForce[]) =>
+            computeRtcTopologyInputFingerprint({ ...fingerprintFacts({}), deadLinkReports });
 
         expect(new Set([digestOf([]), digestOf([REPORT]), digestOf([{ ...REPORT, ...changed }])]).size).toBe(3);
     });
@@ -246,9 +249,16 @@ describe('RTC topology input fingerprint inputs', () => {
         { reports: 'two players', second: { ...REPORT, reporterSessionId: 'peer-3', reporterPrincipalId: 'user-3' } },
         { reports: 'one player at two times', second: { ...REPORT, acceptedAtEpochMs: 2_000 } }
     ])('is the same whatever order the dead-link reports of $reports are read in', ({ second }) => {
-        const digestOf = (deadLinkReports: readonly RtcDeadLinkReport[]) => computeRtcTopologyInputFingerprint({ ...fingerprintFacts({}), deadLinkReports });
+        const digestOf = (deadLinkReports: readonly RtcDeadLinkReportInForce[]) =>
+            computeRtcTopologyInputFingerprint({ ...fingerprintFacts({}), deadLinkReports });
 
         expect(digestOf([REPORT, second])).toBe(digestOf([second, REPORT]));
+    });
+
+    it('keeps the digest that a room with an unanswered report stored before answers entered it', () => {
+        expect(computeRtcTopologyInputFingerprint({ ...fingerprintFacts({}), deadLinkReports: [REPORT] })).toBe(
+            'sha256:f5d84c6d1f62f55e97515de395024d360fa46d0ee1420e717744c8475adc1b1d'
+        );
     });
 
     it('changes when the RTT reporting limit changes', () => {
