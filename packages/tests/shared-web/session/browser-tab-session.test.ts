@@ -65,12 +65,12 @@ describe('the session a tab runs as (D1135)', () => {
 
     describe('while the browser blocks the storage', () => {
         let isBlocked: boolean;
-        let reported: unknown[];
+        let reported: string[];
 
         beforeEach(() => {
             isBlocked = true;
             reported = [];
-            vi.spyOn(console, 'error').mockImplementation((message) => void reported.push(message));
+            vi.spyOn(console, 'error').mockImplementation((message: string) => void reported.push(message));
         });
 
         afterEach(() => vi.restoreAllMocks());
