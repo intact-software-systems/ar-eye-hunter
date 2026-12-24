@@ -139,6 +139,18 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         expect(readDiagnostic('WS ticket')).toBe('cooldown 3000ms');
     });
 
+    it.each([
+        { refusals: {}, label: 'none' },
+        { refusals: { 'missed-player': 2, 'stale-hit': 3 }, label: 'missed-player 2, stale-hit 3' }
+    ])('shows the hits this page refused as $label, and copies them with the diagnostics', async ({ refusals, label }) => {
+        mockArena.current = createArenaConnection({ playerHitRefusals: refusals });
+        root = createRoot(container);
+        await act(async () => root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint(), clock: TRUE_DEVICE_CLOCK })));
+        await act(async () => findButton('Diag').click());
+        expect(readDiagnostic('Hits refused here')).toBe(label);
+        expect(JSON.parse(container.querySelector('.diagnostics-json pre')!.textContent!).playerHitRefusals).toEqual(refusals);
+    });
+
     it('shows the host\'s waiting start in the status strip', async () => {
         mockArena.current = createArenaConnection({ matchStart: { status: 'starting' } });
         root = createRoot(container);
@@ -650,6 +662,7 @@ const arenaConnectionDefaults: Omit<ArenaConnection, 'session' | 'rooms' | 'conn
         apiConfig: { status: 'idle' },
         ice: { status: 'idle' }
     },
+    playerHitRefusals: {},
     linkState: {
         label: 'solo',
         tone: 'live',

@@ -46,7 +46,8 @@ export function DiagnosticsDrawer({ arena, onClose, clock }: DiagnosticsDrawerPr
                 ['Remote players', String(arena.remotePlayers.size)],
                 ['Remote events', String(arena.remoteEvents.length)],
                 ['Shots', String(arena.remoteShots.length)],
-                ['Hits', String(arena.remotePlayerHits.length)]
+                ['Hits', String(arena.remotePlayerHits.length)],
+                ['Hits refused here', toPlayerHitRefusalsLabel(arena.playerHitRefusals)]
             ]
         } satisfies DiagnosticsSectionView
     ];
@@ -150,6 +151,10 @@ function DiagnosticsJson({ arena }: DiagnosticsJsonProps) {
     );
 }
 
+function toPlayerHitRefusalsLabel(refusals: ArenaConnection['playerHitRefusals']): string {
+    return Object.entries(refusals).map(([reason, count]) => `${reason} ${count}`).join(', ') || 'none';
+}
+
 function toDiagnosticsJson(arena: ArenaConnection): string {
     return JSON.stringify(
         {
@@ -159,6 +164,7 @@ function toDiagnosticsJson(arena: ArenaConnection): string {
             match: arena.gameDiagnostics,
             transport: arena.transportDiagnostics,
             http: arena.httpDiagnostics,
+            playerHitRefusals: arena.playerHitRefusals,
             link: arena.linkState,
             lanes: arena.rtcLanes,
             lifecycle: {

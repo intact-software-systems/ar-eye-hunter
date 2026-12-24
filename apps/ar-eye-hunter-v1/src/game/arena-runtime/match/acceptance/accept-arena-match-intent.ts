@@ -168,6 +168,7 @@ async function acceptArenaPlayerHitIntent(owner: ArenaIntentOwner, intent: Playe
         nowEpochMs
     );
     if (!result.accepted) {
+        input.countPlayerHitRefusal(result.reason);
         return;
     }
     const snapshot = toArenaSnapshot(

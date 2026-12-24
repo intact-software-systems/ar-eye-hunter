@@ -84,26 +84,10 @@ describe('a page whose device clock is wrong', () => {
     it.each(DEVICE_AHEAD_MS)('counts a hit another player dated by the server while it directs %d ms ahead', async (deviceAheadMs) => {
         page.deviceAheadMs = deviceAheadMs;
         const config = await mountDirector();
-        const target = readPlayer(TARGET)!;
-        const [x, y, z] = target.position;
-        const shot = {
-            sessionId: ATTACKER,
-            username: ATTACKER,
-            color: '#00ffaa',
-            origin: [x, y, z - 2],
-            direction: [0, 0, 1],
-            weaponKind: 'pulse-rifle',
-            seq: 1,
-            sentAtEpochMs: page.serverEpochMs
-        } as const;
-        await act(async () =>
-            config.onIntent?.(toEnvelope('intent', {
-                protocol: 'ar-eye-hunter.v1',
-                kind: 'player-hit-intent',
-                intent: { shot, targetSessionId: TARGET, predictedImpact: target.position, sentAtEpochMs: page.serverEpochMs }
-            }))
-        );
-        expect(readPlayer(TARGET)?.vitals.health).toBeLessThan(target.vitals.health);
+        const health = readPlayer(TARGET)!.vitals.health;
+        await receiveHit(config, { seq: 1, ageMs: 0 });
+        expect(readPlayer(TARGET)?.vitals.health).toBeLessThan(health);
+        expect(arena.current?.playerHitRefusals).toEqual({});
     });
 
     it.each(DEVICE_AHEAD_MS)('starts a match of its minute by the server while its device is %d ms ahead', async (deviceAheadMs) => {
@@ -320,6 +304,31 @@ describe('a tab that reloads in a match and whose device clock was corrected mea
         const counted = upsertPlayerPose(match, { ...sent.pose, recentTotals: sent.recentTotals }, page.serverEpochMs);
         expect(sent.pose.score).toBe(130);
         expect(counted.match?.baseline[session.sessionId]).toMatchObject({ score: 100 });
+
+describe('the hits a director refuses', () => {
+    it('counts them by reason, and changes nobody\'s health', async () => {
+        const config = await mountDirector();
+        const health = readPlayer(TARGET)!.vitals.health;
+        await receiveHit(config, { seq: 1, ageMs: 1_501 });
+        await receiveHit(config, { seq: 2, ageMs: 4_000 });
+        await receiveHit(config, { seq: 3, ageMs: 0, direction: [0, 0, -1] });
+        expect(readPlayer(TARGET)?.vitals.health).toBe(health);
+        expect(arena.current?.playerHitRefusals).toEqual({ 'stale-hit': 2, 'missed-player': 1 });
+
+        await receiveHit(config, { seq: 4, ageMs: 1_500 });
+        expect(readPlayer(TARGET)?.vitals.health).toBeLessThan(health);
+        expect(arena.current?.playerHitRefusals).toEqual({ 'stale-hit': 2, 'missed-player': 1 });
+    });
+
+    it('starts from none in the next room', async () => {
+        const config = await mountDirector();
+        await receiveHit(config, { seq: 1, ageMs: 4_000 });
+        expect(arena.current?.playerHitRefusals).toEqual({ 'stale-hit': 1 });
+        mockRallar.rooms.createAndSwitch.mockResolvedValue({ group: { ...arenaRoomRef, groupId: 'arena-2' } });
+        mockRallar.rooms.refresh.mockResolvedValue({ rooms: [], currentRoomId: 'arena-2' });
+        await act(async () => arena.current?.createArenaRoom());
+        expect(arena.current?.roomId).toBe('arena-2');
+        expect(arena.current?.playerHitRefusals).toEqual({});
     });
 });
 
@@ -560,6 +569,33 @@ async function mountDirector(held?: ArenaSimulationState): Promise<ArenaMatchCon
 
 function readPlayer(sessionId: string) {
     return arena.current?.getArenaSnapshot()?.players.find((player) => player.sessionId === sessionId);
+}
+
+/** Another player's hit on the target, straight ahead of the shooter, as it reaches the director `ageMs` later. */
+async function receiveHit(
+    config: ArenaMatchConfig,
+    hit: Readonly<{ seq: number; ageMs: number; direction?: Vec3Tuple; }>
+): Promise<void> {
+    const { position } = readPlayer(TARGET)!;
+    const [x, y, z] = position;
+    const sentAtEpochMs = page.serverEpochMs - hit.ageMs;
+    const shot = {
+        sessionId: ATTACKER,
+        username: ATTACKER,
+        color: '#00ffaa',
+        origin: [x, y, z - 2],
+        direction: hit.direction ?? [0, 0, 1],
+        weaponKind: 'pulse-rifle',
+        seq: hit.seq,
+        sentAtEpochMs
+    } as const;
+    await act(async () =>
+        config.onIntent?.(toEnvelope('intent', {
+            protocol: 'ar-eye-hunter.v1',
+            kind: 'player-hit-intent',
+            intent: { shot, targetSessionId: TARGET, predictedImpact: position, sentAtEpochMs }
+        }))
+    );
 }
 
 function toEnvelope<TPayload extends GameRealtimeMessage | ArenaSnapshot>(

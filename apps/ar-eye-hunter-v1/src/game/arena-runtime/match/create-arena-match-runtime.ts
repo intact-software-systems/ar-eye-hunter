@@ -9,6 +9,7 @@ import type {
 import { rallar } from '@shared-web/browser/rallar.ts';
 
 import { GAME_PROTOCOL, type ArenaEvent, type ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
+import type { PlayerHitRefusalReason } from '@ar-eye-hunter/simulation.ts';
 import type { GameRealtimeMessage } from '../../arena-contracts.ts';
 import { createArenaRallarGameMatch, type ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
 import { isCurrentArenaSpectator, keepsArenaPlayerSession } from '../arena-participation.ts';
@@ -38,6 +39,7 @@ export interface ArenaMatchRuntimeInput
     readonly stateRecovery: Pick<ArenaDirectorStateRecovery, 'attach' | 'observe' | 'holds' | 'waitForRelease'>;
     readonly isCurrentNetworkGeneration: (generation: number) => boolean;
     readonly roomIdRef: RefObject<string | undefined>;
+    readonly countPlayerHitRefusal: (reason: PlayerHitRefusalReason) => void;
     readonly setActiveEvent: Dispatch<SetStateAction<ArenaEvent | undefined>>;
     readonly setArenaSnapshot: (snapshot: ArenaSnapshot | undefined) => void;
     readonly setRemoteEvents: Dispatch<SetStateAction<readonly ArenaEvent[]>>;

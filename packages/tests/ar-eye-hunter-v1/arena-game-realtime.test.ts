@@ -937,6 +937,7 @@ describe('arena game realtime acceptance and egress', () => {
             acceptMotionMessage: () => {},
             acceptPickup: () => {},
             acceptPlayerHit: () => {},
+            countPlayerHitRefusal: () => {},
             setActiveEvent: () => {},
             setRemoteEvents: () => {}
         };
@@ -1005,6 +1006,7 @@ describe('arena game realtime acceptance and egress', () => {
             acceptMotionMessage: () => {},
             acceptPickup: () => {},
             acceptPlayerHit: () => {},
+            countPlayerHitRefusal: () => {},
             setActiveEvent: () => {},
             setRemoteEvents: () => {}
         };
@@ -1054,6 +1056,7 @@ describe('arena game realtime acceptance and egress', () => {
             acceptMotionMessage: () => {},
             acceptPickup: () => {},
             acceptPlayerHit: () => {},
+            countPlayerHitRefusal: () => {},
             setActiveEvent: (update) => pendingActiveEvents.push(update),
             setRemoteEvents: (update) => pendingEvents.push(update)
         };
