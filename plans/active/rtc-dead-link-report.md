@@ -200,6 +200,23 @@ neighbour. On its return:
 - **A server that had not answered the page's question** when the connection was lost may have been out of reach for
   longer. Then every link starts anew with 10 s.
 
+**Where it helps: all processes are stopped for 6 s, as in the hosted rollout, and the largest relay goes to another page
+during that time.** Every page loses its connection, so nobody can report the relay before the pages are back, 7 to
+11 s after the stop. Five runs each with 15 players, the last update that a player missed, after the stop:
+
+| Run                 | 1      | 2      | 3      | 4      | 5      | Middle |
+| ------------------- | ------ | ------ | ------ | ------ | ------ | ------ |
+| With the kept times | 12.0 s | 19.5 s | 20.5 s | 12.5 s | 11.5 s | 12.5 s |
+| Without them        | 18.0 s | 21.0 s | 20.9 s | 18.0 s | 21.0 s | 20.9 s |
+
+With them, the first report came at 8.8 s in three runs, and at 19.7 s in the other two, where it was no help. The end of
+the stopped server's 20 s ends the gap at the latest. These runs show the use of the second rule above. The first rule
+needs a lane that is dead already when the connection is lost, in the 1.5 s before its report or while it has not
+opened; only tests show it, a report 1.5 s after the return instead of 10 s. **It does not help when one page alone loses
+its connection:** a relay vanished silently and one of its neighbours lost its own connection for 1 s after 14 s. The
+last update was missed after 19.0 and 19.5 s with the kept times, and after 19.5 and 19.5 s without, as the other
+neighbours reported the relay.
+
 The danger is a report about a healthy player after a page's own short loss, when its server is alive and ends its
 session at once. 24 such losses of 0.3 to 3 s in two real runs with 15 players gave no report. The page dropped all
 its old links within 0.1 s of its return, in one case before it, because the room had dropped it, so no old lane was
@@ -440,21 +457,27 @@ always had a due time.
   waits in the memory of one process, and only that connection's opening, its end or its time limit ends the wait.
 
 Measured with 15 players in a tree and three API processes, one of them stopped with five players on it, two updates a
-second. "Before" for the first row is `main`, for the others the first form of this slice, which left the sessions to
-the lapse of the stopped process's lease:
+second. One figure per run. "Without this slice" is this branch before it, whose server stops as `main`'s does; no relay
+run was made on `main` itself. "First form" left the sessions to the lapse of the stopped process's lease:
 
-| Case                                                                           | Before                              | Now                                   |
-| ------------------------------------------------------------------------------ | ----------------------------------- | ------------------------------------- |
-| All five come back: missed updates of all players                              | 41, 41, 23, the last after 1.5 s    | 0, 0, 0                               |
-| The largest relay goes to another page: missed updates                         | 39, 16, the last after 1.4, 1.9 s   | 20, 16, the last after 1.9 s          |
-| The largest relay's browser is closed: missed updates                          | 33, 516, the last after 5.4, 21.5 s | 126, 533, the last after 20.9, 20.4 s |
-| The relay leaves the room list                                                 | after 88, 97 s (two earlier runs)   | after 20.2 to 20.5 s                  |
-| The host of a full Relic lobby does not come back: another player has the role | after 85.6 s                        | after 21.9, 21.9 s                    |
-| The same, all processes stopped and back after 6 s                             | after 90.0 s                        | after 20.4 s                          |
+| Case                                                   | Without this slice                | First form                                                | Now                                   |
+| ------------------------------------------------------ | --------------------------------- | --------------------------------------------------------- | ------------------------------------- |
+| All five come back: missed updates of all players      | 41, 41, 23, the last after 1.5 s  | 0, 0, 0                                                   | 0, 0, 0                               |
+| The largest relay goes to another page: missed updates | no run                            | 39, 16, the last after 1.4, 1.9 s                         | 20, 16, the last after 1.9 s          |
+| The largest relay's browser is closed: missed updates  | 39, 36, the last after 1.5, 1.4 s | 105, 123, 33, 516, the last after 17.4, 14.9, 5.4, 21.5 s | 126, 533, the last after 20.9, 20.4 s |
+| The relay leaves the room list                         | after 1.0, 0.7 s                  | after 97, 88 s                                            | after 20.2 to 20.5 s (4 runs)         |
 
-On `main` the host role moved after 0.7 and 0.9 s, and after 16.1 and 16.4 s when all processes were stopped: that long
-the pages took to come back. How many updates are missed depends on how many players were behind the relay: 3 and 12
-before, 3 and 13 now, for the closed browser.
+The host of a full Relic lobby does not come back, and another player gets the role:
+
+| Case                                     | `main`                | First form   | Now                |
+| ---------------------------------------- | --------------------- | ------------ | ------------------ |
+| One process stopped                      | after 0.7, 0.9, 0.9 s | after 85.6 s | after 21.9, 21.9 s |
+| All processes stopped and back after 6 s | after 16.1, 16.4 s    | after 90.0 s | after 20.4 s       |
+
+Three of the five runs on `main` had other work on the machine. When all processes were stopped, the role moved there
+when the pages came back. How many updates are missed depends on how many players were behind the relay. **So a relay
+whose browser is closed around the stop costs more than without this slice:** up to 20 s instead of 1.5 s. That is the
+price for the players who come back and miss nothing.
 
 **A silent leave is noticed only by the browser's own time.** A page that goes to another page closes its links, its
 neighbours hear it and report it after 1.5 s. A browser that is closed says nothing: its neighbours close their lanes
@@ -465,7 +488,8 @@ In the one run before that was over after 5.4 s, another change of the layout ha
 What reads presence sees a player who does not come back for the 20 s:
 
 - room lists, quick join and matchmaking count the player as there;
-- a send with a receipt expects the player and ends `timed-out`;
+- a send with a receipt expects the player and ends `timed-out`. A room unicast without one is lost and
+  nobody is told, where `main` refuses it once the close has run. To a player who came back it is written at once;
 - the host role moves on only after the 20 s and the game's own reconnect time. A host who comes back keeps the role,
   and before could lose it;
 - the lifetime of an empty temporary room counts from the stop, of any other from the end of the 20 s. Tournaments read
