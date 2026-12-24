@@ -10,17 +10,17 @@ export function resolveDeadLinkReportsOfOneEnd<Report extends RtcDeadLinkReport>
     reports: readonly Report[]
 ): readonly Report[] {
     return reports.filter(({ reporterSessionId, reportedSessionId }) => {
-        const answers = readReportsOfLink(reports, reportedSessionId, reporterSessionId);
+        const answers = resolveReportsOfLink(reports, reportedSessionId, reporterSessionId);
         const precedence = countReportingUsers(reports, reportedSessionId) -
                 countReportingUsers(reports, reporterSessionId) ||
-            readFirstAcceptance(answers) -
-                readFirstAcceptance(readReportsOfLink(reports, reporterSessionId, reportedSessionId)) ||
+            computeFirstAcceptance(answers) -
+                computeFirstAcceptance(resolveReportsOfLink(reports, reporterSessionId, reportedSessionId)) ||
             compareRtcTopologyIdentifiers(reportedSessionId, reporterSessionId);
         return answers.length === 0 || precedence > 0;
     });
 }
 
-function readReportsOfLink(
+function resolveReportsOfLink(
     reports: readonly RtcDeadLinkReport[],
     reporterSessionId: string,
     reportedSessionId: string
@@ -38,6 +38,6 @@ function countReportingUsers(reports: readonly RtcDeadLinkReport[], reportedSess
     ).size;
 }
 
-function readFirstAcceptance(reports: readonly RtcDeadLinkReport[]): number {
+function computeFirstAcceptance(reports: readonly RtcDeadLinkReport[]): number {
     return Math.min(...reports.map((report) => report.acceptedAtEpochMs));
 }
