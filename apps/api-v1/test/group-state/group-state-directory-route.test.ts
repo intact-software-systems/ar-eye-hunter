@@ -128,19 +128,14 @@ test('group directory lists open groups the caller is not a member of as entries
 
 test('managed room directory counts held seats independently of membership and never returns their identities', async () => {
     const snapshot = openSnapshot('courts', ['owner', 'released']);
-    const group = {
-        ...snapshot.group,
-        maxMembers: 2,
-        metadata: { ...snapshot.group.metadata, rallarRoomLobby: { returnWindowMs: 120000, claimWindowMs: 60000 } }
-    };
-    const page = await readPage(
-        await readDirectory([{ ...snapshot, group }], {
-            readLobbyOccupancy: async (rooms) => {
-                assert.deepEqual(rooms.map((room) => room.group.groupId), ['courts']);
-                return new Map([['courts', { playerCount: 1, onlinePlayerCount: 0 }]]);
-            }
-        })
-    );
+    const group = { ...snapshot.group, maxMembers: 2, metadata: { ...snapshot.group.metadata,
+        rallarRoomLobby: { returnWindowMs: 120000, claimWindowMs: 60000 } } };
+    const page = await readPage(await readDirectory([{ ...snapshot, group }], {
+        readLobbyOccupancy: async (rooms) => {
+            assert.deepEqual(rooms.map(room => room.group.groupId), ['courts']);
+            return new Map([['courts', { playerCount: 1, onlinePlayerCount: 0 }]]);
+        }
+    }));
     const [room] = page.entries;
     assert.equal(room.memberCount, 2);
     assert.equal(room.playerCount, 1);

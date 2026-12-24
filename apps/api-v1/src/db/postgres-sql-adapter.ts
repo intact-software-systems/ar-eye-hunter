@@ -117,14 +117,8 @@ async function deliverPostgresNotification(
     }
     catch (error) {
         // Database errors may carry complete queries and their bound parameters.
-        const code = error instanceof Error && 'code' in error && typeof error.code === 'string'
-            ? error.code
-            : undefined;
-        console.error('PostgreSQL notification handler failed', {
-            channel,
-            name: error instanceof Error ? error.name : 'Error',
-            code
-        });
+        const code = error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : undefined;
+        console.error('PostgreSQL notification handler failed', { channel, name: error instanceof Error ? error.name : 'Error', code });
     }
 }
 

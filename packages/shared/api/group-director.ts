@@ -1,8 +1,8 @@
+import { readGroupSessionSchedule } from './group-sessions/group-session-schedule.ts';
+import { readRoomDirectorSuccession } from './room-directors/room-director-succession-record.ts';
 import type { AuthSession } from './api-config.ts';
 import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from './api-json-value.ts';
-import { readGroupSessionSchedule } from './group-sessions/group-session-schedule.ts';
 import type { GroupMember, GroupMemberStatus, GroupRef, GroupRole, GroupSnapshot } from './group-types.ts';
-import { readRoomDirectorSuccession } from './room-directors/room-director-succession-record.ts';
 
 export const RALLAR_GROUP_DIRECTOR_METADATA_KEY = 'rallarDirector';
 export const RALLAR_GROUP_DIRECTOR_VERSION = 1;
@@ -133,18 +133,10 @@ export function isRallarGroupDirectorSessionActive(
     const succession = readRoomDirectorSuccession(snapshot.group.metadata);
     if (succession) {
         const current = readRallarGroupDirectorFromSnapshot(snapshot);
-        if (
-            current?.epoch !== appointment.epoch || current.sessionId !== appointment.sessionId ||
-            current.principalId !== appointment.principalId || succession.loss?.directorEpoch === appointment.epoch
-        ) {
-            return false;
-        }
-        if (
-            nowEpochMs !== undefined && succession.directorLeaseExpiresAtEpochMs !== null &&
-            succession.directorLeaseExpiresAtEpochMs <= nowEpochMs
-        ) {
-            return false;
-        }
+        if (current?.epoch !== appointment.epoch || current.sessionId !== appointment.sessionId ||
+            current.principalId !== appointment.principalId || succession.loss?.directorEpoch === appointment.epoch) return false;
+        if (nowEpochMs !== undefined && succession.directorLeaseExpiresAtEpochMs !== null &&
+            succession.directorLeaseExpiresAtEpochMs <= nowEpochMs) return false;
     }
     if (
         !snapshot.members.some((member) =>
@@ -227,15 +219,9 @@ export function resolveRallarGroupDirectorAppointmentEligibility(
     const schedule = readGroupSessionSchedule(snapshot.group.metadata);
     if (schedule?.seriesId) {
         const allowed = (schedule.seriesHostId ?? snapshot.group.ownerPrincipalId) === localPrincipalId;
-        return {
-            allowed,
-            status: allowed ? 'allowed' : 'not-authorized',
+        return { allowed, status: allowed ? 'allowed' : 'not-authorized',
             ...(allowed ? {} : { reason: 'Only the host of this occurrence may direct play.' }),
-            localPrincipalId,
-            localPeerId,
-            localRole: member.role,
-            localMemberStatus: member.status
-        };
+            localPrincipalId, localPeerId, localRole: member.role, localMemberStatus: member.status };
     }
     if (isOwnerOrAdmin(member)) {
         return {

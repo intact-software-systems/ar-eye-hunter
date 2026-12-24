@@ -37,24 +37,19 @@ test('a PostgreSQL notification handler can lose its database connection without
         fake.client.listen = async (_channel, deliver) => {
             for (const payload of ['in-flight', 'after-reconnect']) {
                 const returned = deliver(payload);
-                if (returned) {
-                    await returned.catch(() => {});
-                }
+                if (returned) await returned.catch(() => {});
                 assert.equal(returned, undefined);
             }
         };
         const sql = createPostgresSqlClient(fake.client, undefined);
         await sql.listen('ws-channel', async (payload) => {
             deliveries.push(payload);
-            if (payload === 'in-flight') {
-                throw disconnected;
-            }
+            if (payload === 'in-flight') throw disconnected;
         });
         await Promise.resolve();
         assert.deepEqual(deliveries, ['in-flight', 'after-reconnect']);
         assert.deepEqual(errors.mock.calls, [[
-            'PostgreSQL notification handler failed',
-            { channel: 'ws-channel', name: 'Error', code: '57P01' }
+            'PostgreSQL notification handler failed', { channel: 'ws-channel', name: 'Error', code: '57P01' }
         ]]);
     }
     finally {

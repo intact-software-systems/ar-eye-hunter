@@ -16,20 +16,13 @@ test('a guest can read only its room and only while its current durable seat rem
     const runtime = createGroupStateRouteTestRuntime({
         installStateAuthentication: false,
         strictReadAuthorization: true,
-        requireApiAuthSession: async () => {
-            throw new Error('Guest cannot use account authentication');
-        },
+        requireApiAuthSession: async () => { throw new Error('Guest cannot use account authentication'); },
         nowEpochMs: () => now,
         readGroupSnapshot: async (_ref, opts) => ({
             source: opts.strictMode ? 'durable' : 'cache',
-            status: 'found',
-            snapshot: {
-                ...snapshot,
-                members: revoked ? [] : [{
-                    ...original,
-                    guestLease: { admittedAtEpochMs: 100, expiresAtEpochMs: 150 }
-                }]
-            }
+            status: 'found', snapshot: { ...snapshot, members: revoked ? [] : [{
+                ...original, guestLease: { admittedAtEpochMs: 100, expiresAtEpochMs: 150 }
+            }] }
         })
     });
     assert.equal((await runtime.app.request(path, { headers })).status, 200);

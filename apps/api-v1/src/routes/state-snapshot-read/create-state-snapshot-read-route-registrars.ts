@@ -18,10 +18,7 @@ import type { Either } from '@shared/resilience/Either.ts';
 
 import type { ApiV1Runtime } from '../../composition/api-v1-runtime.ts';
 import type { ApiV1GroupAdmissionConfiguration } from '../../configuration/api-v1-configuration.ts';
-import type {
-    GroupStateRouteAuthSession,
-    GroupStateRouteDependencies
-} from '../../group-state/group-state-route-contracts.ts';
+import type { GroupStateRouteAuthSession, GroupStateRouteDependencies } from '../../group-state/group-state-route-contracts.ts';
 import * as groupStateRoutes from '../../group-state/register-group-state-routes.ts';
 import { createGroupAdmissionQuota } from '../../services/group-admission-rate-limit.ts';
 import { toApiMutationRouteFailure } from '../api-mutation-route-failure.ts';
@@ -112,12 +109,7 @@ export function createStateSnapshotReadRouteRegistrars<Runtime extends ApiV1Stat
         client: (app: Hono) =>
             clientStateRoutes.registerClientStateRoutes(app, {
                 clientStateService: runtime.clientStateService,
-                readGuestRoom: async (ref) =>
-                    availableGuestSnapshot(
-                        await runtime.groupStateService.readCurrentSnapshot(ref),
-                        policy.nowEpochMs(),
-                        operations.isTemporaryGroupAvailable
-                    ),
+                readGuestRoom: async ref => availableGuestSnapshot(await runtime.groupStateService.readCurrentSnapshot(ref), policy.nowEpochMs(), operations.isTemporaryGroupAvailable),
                 nowEpochMs: policy.nowEpochMs,
                 strictReadAuthorization: policy.strictReadAuthorization,
                 requireApiAuthSession: (request) =>
@@ -154,11 +146,9 @@ export function createStateSnapshotReadRouteRegistrars<Runtime extends ApiV1Stat
                 guestEventPolicies: policy.guestEventPolicies,
                 createGuestEvent: operations.createGuestEvent,
                 temporaryRoomPolicies: policy.temporaryRoomPolicies,
-                writeGuestBooking: (input) => runtime.groupStateInboxService.writeGuestBookingUntilCompletion(input),
-                writeTemporaryRoomCreation: (input) =>
-                    runtime.groupStateInboxService.writeTemporaryGroupCreationUntilCompletion(input),
-                writeGuestAdmission: (input) =>
-                    runtime.groupStateInboxService.writeGuestAdmissionUntilCompletion(input),
+                writeGuestBooking: input => runtime.groupStateInboxService.writeGuestBookingUntilCompletion(input),
+                writeTemporaryRoomCreation: input => runtime.groupStateInboxService.writeTemporaryGroupCreationUntilCompletion(input),
+                writeGuestAdmission: input => runtime.groupStateInboxService.writeGuestAdmissionUntilCompletion(input),
                 writeQuickJoin: (input, authority) =>
                     runtime.groupStateInboxService.writeQuickJoinUntilCompletion(input, authority),
                 writeGroupAppInbox: (authority, enqueue) => writeGroupAppInbox(runtime, authority, enqueue),

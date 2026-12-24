@@ -1,6 +1,6 @@
-import { matchesRoomAccessEffect } from '@shared-test/black-box-runner/state-write-evidence/room-access-effect-evidence.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
+import { matchesRoomAccessEffect } from '@shared-test/black-box-runner/state-write-evidence/room-access-effect-evidence.ts';
 import { decodeStateSnapshotPage } from '@shared/api/state-snapshot-page.ts';
 import { toAppQueueKey } from '@shared/queuebox/AppQueueIdentity.ts';
 import { Either } from '@shared/resilience/Either.ts';

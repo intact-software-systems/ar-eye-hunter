@@ -246,15 +246,11 @@ function createGroupSetupApp(mutation: ApiV1MutationRuntime, groupInbox: GroupSt
         guestTransferWindowMsByApplication: {},
         guestBookingByApplication: {},
         guestEventPolicies: {},
-        createGuestEvent: {
-            submit: async () => {
-                throw new Error('Unexpected guest event creation');
-            }
-        },
+        createGuestEvent: { submit: async () => { throw new Error('Unexpected guest event creation'); } },
         temporaryRoomPolicies: {},
-        writeGuestBooking: (input) => groupInbox.writeGuestBookingUntilCompletion(input),
-        writeTemporaryRoomCreation: (input) => groupInbox.writeTemporaryGroupCreationUntilCompletion(input),
-        writeGuestAdmission: (input) => groupInbox.writeGuestAdmissionUntilCompletion(input),
+        writeGuestBooking: input => groupInbox.writeGuestBookingUntilCompletion(input),
+        writeTemporaryRoomCreation: input => groupInbox.writeTemporaryGroupCreationUntilCompletion(input),
+        writeGuestAdmission: input => groupInbox.writeGuestAdmissionUntilCompletion(input),
         writeQuickJoin: (input, authority) => groupInbox.writeQuickJoinUntilCompletion(input, authority),
         groupAdmissionQuota: createGroupAdmissionQuota(defaults.group.admission),
         strictReadAuthorization: true,

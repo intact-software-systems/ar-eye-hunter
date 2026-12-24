@@ -1,3 +1,6 @@
+import type { RoomCheckpoint } from './room-directors/room-checkpoint.ts';
+import type { RoomDirectorSuccession } from './room-directors/room-director-succession-record.ts';
+import type { RoomLobby } from './room-lobbies/room-lobby.ts';
 import type { ApiJsonObject } from './api-json-value.ts';
 import type {
     ClientInstanceStatus,
@@ -7,8 +10,6 @@ import type {
     ClientTransport
 } from './client-types.ts';
 import { requireExactKeys, requireRecord, requireString } from './exact-object-decoding.ts';
-import type { RoomClockMutation } from './group-deadlines/room-clock.ts';
-import type { RoomDeadlineChange } from './group-deadlines/room-deadline.ts';
 import type { GroupDirectoryListing } from './group-directory/group-directory-listing.ts';
 import type { GroupLayoutIdentity } from './group-lifecycle/group-layout-identity.ts';
 import type { GroupLifecyclePolicyInput } from './group-lifecycle/group-lifecycle-policy.ts';
@@ -24,10 +25,9 @@ import type {
     GroupSnapshot,
     GroupStatus
 } from './group-types.ts';
+import type { RoomClockMutation } from './group-deadlines/room-clock.ts';
+import type { RoomDeadlineChange } from './group-deadlines/room-deadline.ts';
 import { assertValidRallarRouteId } from './rallar-validation.ts';
-import type { RoomCheckpoint } from './room-directors/room-checkpoint.ts';
-import type { RoomDirectorSuccession } from './room-directors/room-director-succession-record.ts';
-import type { RoomLobby } from './room-lobbies/room-lobby.ts';
 
 export const DEFAULT_STATE_APPLICATION_ID = 'rallar-server';
 export const DEFAULT_STATE_WORKSPACE_ID = 'default';

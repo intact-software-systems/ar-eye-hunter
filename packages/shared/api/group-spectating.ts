@@ -1,7 +1,7 @@
+import { hasOffCourtOrganizer } from './room-events/room-event-binding.ts';
 import type { ApiJsonObject } from './api-json-value.ts';
 import { isLiveRoomSession } from './group-presence/is-live-room-session.ts';
 import type { GroupMember, GroupRole, GroupSnapshot } from './group-types.ts';
-import { hasOffCourtOrganizer } from './room-events/room-event-binding.ts';
 
 export const GROUP_SPECTATOR_CAPACITY_METADATA_KEY = 'rallarSpectatorCapacity';
 

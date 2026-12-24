@@ -1,5 +1,5 @@
-import type { RoomLobbyAccountView } from '@shared/api/room-lobbies/room-lobby.ts';
 import { decodeStateScope, type StateScope } from '@shared/api/state-types.ts';
+import type { RoomLobbyAccountView } from '@shared/api/room-lobbies/room-lobby.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import type { Hono } from 'hono';
 import { toApiMutationFailureResponse } from '../routes/api-mutation-route-failure.ts';
@@ -10,7 +10,7 @@ export interface RoomLobbyReadDependencies {
 }
 
 export function registerRoomLobbyReadRoute(app: Hono, dependencies: RoomLobbyReadDependencies): void {
-    app.get('/api/room-lobbies/apps/:applicationId/workspaces/:workspaceId', async (context) => {
+    app.get('/api/room-lobbies/apps/:applicationId/workspaces/:workspaceId', async context => {
         try {
             const session = await dependencies.requireSession(context.req);
             const scope = decodeStateScope(context.req.param());

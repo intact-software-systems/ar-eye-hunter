@@ -49,9 +49,7 @@ export function toInitialGroupRetentionState(
         : {
             mode: 'temporary',
             reconnectGraceMs: intent.reconnectGraceMs ?? 600_000,
-            ...(intent.pausedTimelineRetentionMs === undefined
-                ? {}
-                : { pausedTimelineRetentionMs: intent.pausedTimelineRetentionMs }),
+            ...(intent.pausedTimelineRetentionMs === undefined ? {} : { pausedTimelineRetentionMs: intent.pausedTimelineRetentionMs }),
             emptyPresenceFingerprint: null
         };
 }
