@@ -121,3 +121,24 @@ function runOpenssl(args: readonly string[]): void {
         throw new Error(`openssl ${args[0]} failed: ${result.stderr.toString()}`);
     }
 }
+
+export interface TestTlsFiles {
+    readonly certificatePath: string;
+    readonly privateKeyPath: string;
+    readonly certificateAuthorityPath: string;
+    remove(): void;
+}
+
+/** The material as three files, as the `RALLAR_REPLICA_LINK_*_PATH` settings name them. */
+export function writeTestTlsFiles(tls: ReplicaLinkTlsMaterial): TestTlsFiles {
+    const directory = mkdtempSync(join(tmpdir(), 'replica-link-files-'));
+    const files = {
+        certificatePath: join(directory, 'link.crt'),
+        privateKeyPath: join(directory, 'link.key'),
+        certificateAuthorityPath: join(directory, 'link-ca.crt')
+    };
+    writeFileSync(files.certificatePath, tls.certificate);
+    writeFileSync(files.privateKeyPath, tls.privateKey);
+    writeFileSync(files.certificateAuthorityPath, tls.certificateAuthority);
+    return { ...files, remove: () => rmSync(directory, { recursive: true, force: true }) };
+}
