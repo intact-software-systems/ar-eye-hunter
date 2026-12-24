@@ -11966,7 +11966,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1199
 
 - Date: 2026-12-23
-- Status: Taken on the maintainer's behalf; #1268 is not merged before the maintainer has confirmed it
+- Status: In force, on the condition the maintainer set in the ruling below: the repeated runs must confirm it
 - Other entries: reopens the choice taken under the overnight instruction of 2026-12-02 for G2 (#1028), "bounds
   unchanged", which `plans/active/alm-v1-production-readiness.md` lists as to be confirmed. Adds to D1186 and D1166.
   Leaves D1168 unchanged.
@@ -11978,6 +11978,19 @@ Card G, a dead tab's message, asked on its own after the six:
 - Decision: the coordinating session on the maintainer's behalf: one limit on the total uncertainty, with the lifetime of a
   message counted from the latest possible server time. It also ruled that the fix "may not make an outage look better to
   the code and worse to the player".
+- Question to the maintainer, 2026-12-24: "Should #1268 go in with the 0.88-second limit, if those repeated runs confirm
+  it?"
+- Options, word for word, in the order shown:
+  - "Yes, with the limit (recommended): players whose answers take longer than about 0.88 seconds are refused at the start
+    with an error text. Anyone who gets that slow mid-game can't get back in after losing the connection."
+  - "Yes, without the limit: players at 0.9 seconds get in too, but then AR Eye lost the connection in 5 of 6 runs, and
+    Grumpy Town paused for the healthy player in 3 of 6."
+  - "No, leave it as it is: slow players keep being thrown out, and #1252, which builds on this, needs a new plan."
+- Ruling, the maintainer, 2026-12-24: "Yes, with the limit, if the new runs confirm it".
+- What counts as confirmed, set by the coordinating session before the runs: #1268's final head against `main`, in turn,
+  three runs each. Every row goes in the same direction as before with no overlap between the two builds, and a player at
+  0.85 s gets in and stays connected where one at 0.9 s is refused. A row that does not hold goes back to the maintainer.
+  The table stands in #1268.
 - As built:
   - A reading's uncertainty is its round trip, the drift since (2 ms a second) and any time the device slept unmeasured.
     The page uses what its two tightest readings both allow. Its clock ends when that is wider than 1 s. After a 40 ms
@@ -12028,8 +12041,7 @@ Card G, a dead tab's message, asked on its own after the six:
   outage the hunter returned in 1.7 to 3.0 s and the plan counted in its own round in 10 of 10; on `main` 0 of 10 returned
   by themselves. The page says "Returning to your expedition" after about 7.5 s. A plan pressed during a long outage lapses
   after 30 s and goes out at the end of the round; the page does not say that it was not sent.
-- Entry limit: a new connection's first reading may be at most 875 ms wide; a connected page keeps the 1 s limit. Recommended
-  and built, not decided: the maintainer chooses between it, no entry limit and leaving `main` as it is. At 875 ms, 0.85 s gets in in 17 of 18 and all 17 stay connected, with one pause of
+- Entry limit: a new connection's first reading may be at most 875 ms wide; a connected page keeps the 1 s limit. At 875 ms, 0.85 s gets in in 17 of 18 and all 17 stay connected, with one pause of
   about 3 s for a healthy Grumpy Town player; 0.9 s is refused in 18 of 18; the poor network gets in 12 of 12. Not 800 ms,
   which refuses a steady 0.8 s 18 of 18, where without a limit all got in and 17 stayed connected. Simulated, 3,000 uneven
   connections each, usual round trip 700 and 800 ms: 800 ms refuses 1.5 and 9 %, 875 ms 0.3 and 3 %, `main` 71 and 90 %.
@@ -12069,7 +12081,8 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared-web/connection/silent-socket.test.ts`,
   `packages/tests/shared-web/messages/browser-message-wide-clock-deadline.test.ts`,
   `packages/tests/shared-react/disconnection/use-long-reconnect.test.ts`.
-- Source: the coordinating session, 2026-12-22 and 2026-12-23; #1268.
+- Source: the coordinating session, 2026-12-22 and 2026-12-23; the maintainer, 2026-12-24, by a question card of the
+  coordinating session, relayed by it; #1268.
 
 ### D1154
 
