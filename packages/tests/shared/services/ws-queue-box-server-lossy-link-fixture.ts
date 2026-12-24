@@ -1,4 +1,5 @@
-import { expect } from 'vitest';
+import { Temporal } from '@js-temporal/polyfill';
+import { expect, onTestFinished } from 'vitest';
 
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALControlMessage, type ALParsedControlMessage } from '@shared/al-contracts/al-control.ts';
@@ -38,6 +39,8 @@ export const LOSSY_LINK_ORIGIN = 'origin';
 /** The room's other member, whose socket the link reads. */
 export const LOSSY_LINK_PEER = 'peer';
 
+const CONFIRMATION_TIMEOUT_MS = 8_000;
+
 /** The WS server the link writes to, with both members' sockets open on it. */
 export interface LossyLinkServer {
     readonly instance: Pick<ClusterInstance, 'service'>;
@@ -53,8 +56,15 @@ export interface SendSpec {
 
 export interface LossyLink {
     send(seq: number, spec?: SendSpec): Promise<void>;
+    /**
+     * Runs `steps` while the origin's clock stands still, so no message ends between them, however slow the machine is.
+     * The clock then goes on from the real time.
+     */
+    withStoppedClock(steps: () => Promise<void>): Promise<void>;
     /** Runs the origin's due work and hands it the server's controls for `ms`. */
     run(ms: number): Promise<void>;
+    /** Runs until the origin has the server's receipt for the message. */
+    runUntilConfirmed(msgId: string): Promise<void>;
     /** Each message's carrier prior as its first copy on the wire stated it. */
     carrierPriorSeqs(): Readonly<Record<string, number | undefined>>;
     /** Runs the link once, then the chat messages the room's other member received, in order. */
@@ -75,15 +85,27 @@ export interface LossyLink {
 
 /**
  * The origin's WS pair beside its RTC carrier, writing to the WS server; each named message loses that many frames, and
- * the server's receipts for each message in `lostReceiptsOf` never reach the origin. The origin orders its sends on
- * `orderingKey`.
+ * the server's receipts for each message in `lostReceiptsOf` never reach the origin.
  */
 export async function createLossyLink(
     losses: Readonly<Record<string, number>>,
     lostReceiptsOf: readonly string[],
-    orderingKey = 'chat'
+    options: LossyLinkOptions = {}
 ): Promise<LossyLink> {
-    return createLossyLinkTo(await createInMemoryLossyLinkServer(), { losses, lostReceiptsOf, orderingKey });
+    const { orderingKey = 'chat' } = options;
+    return createLossyLinkTo(await createInMemoryLossyLinkServer(options), {
+        losses,
+        lostReceiptsOf,
+        orderingKey,
+        onTestFinished: options.onTestFinished
+    });
+}
+
+export interface LossyLinkOptions {
+    /** The key the origin orders its sends on; `chat` when absent. */
+    readonly orderingKey?: string;
+    /** Where the link's end is registered: a concurrent case passes its own context's. The running case's when absent. */
+    readonly onTestFinished?: typeof onTestFinished;
 }
 
 /** What a link loses, and the ordering key the origin sends under. */
@@ -91,6 +113,7 @@ export interface LossyLinkInput {
     readonly losses: Readonly<Record<string, number>>;
     readonly lostReceiptsOf: readonly string[];
     readonly orderingKey: string;
+    readonly onTestFinished?: typeof onTestFinished;
 }
 
 /** `createLossyLink` over a server the caller built, on whichever stores it chose. */
@@ -101,18 +124,29 @@ export function createLossyLinkTo(server: LossyLinkServer, input: LossyLinkInput
     const remainingLosses = new Map(Object.entries(losses));
     const carrierPriorSeqs: Record<string, number | undefined> = {};
     const firstCopies = new Map<string, ALMessage>();
+    const confirmed = new Set<string>();
+    let stoppedAtMs: number | undefined;
+    const originNowMs = () => stoppedAtMs ?? Date.now();
     const stores = createSharedHeadCarrierStores(
         LOSSY_LINK_ORIGIN,
-        new InMemoryAdmissionBackend(createInMemoryALAdmissionState(new InMemoryQueueBox(new Map())), Date.now)
+        new InMemoryAdmissionBackend(
+            createInMemoryALAdmissionState(
+                new InMemoryQueueBox(new Map(), () => Temporal.Instant.fromEpochMilliseconds(originNowMs()))
+            ),
+            originNowMs
+        ),
+        originNowMs
     );
     const runtime = createOutboundTestRuntimeFor({
         stores: stores.ws,
         volatileStores: createVolatileALOutboundRuntimeStores(
-            { decodePrepared: decodeALOutboundTransportMessage },
-            createVolatileALOutboundMemory({}, undefined)
+            { nowMs: originNowMs, decodePrepared: decodeALOutboundTransportMessage },
+            createVolatileALOutboundMemory({ nowMs: originNowMs }, undefined)
         ),
+        nowMs: originNowMs,
+        onTestFinished: input.onTestFinished,
         decodePreparedMessage: decodeALOutboundTransportMessage,
-        planOutgoingMessage: createWsClientMintingPlanner(LOSSY_LINK_ORIGIN),
+        planOutgoingMessage: createWsClientMintingPlanner(LOSSY_LINK_ORIGIN, new Set(), originNowMs),
         planRepairMessage: undefined,
         hopPeerIds: ['server'],
         sendPreparedMessage: async (_prepared, _phase, lifecycle) => {
@@ -140,9 +174,12 @@ export function createLossyLinkTo(server: LossyLinkServer, input: LossyLinkInput
             const control = decodeALControlMessage(message).right;
             if (control !== undefined && !lostReceiptsOf.some((msgId) => isReceiptFor(control, msgId))) {
                 await acceptWsQueueBoxClientControlMessage(runtime, message);
+                if (control.type === 'receipt') {
+                    confirmed.add(control.payload.msgId);
+                }
             }
         }
-        await drainOutboundWorkDueNow(runtime, stores.ws);
+        await drainOutboundWorkDueNow(runtime, stores.ws, originNowMs);
     };
     const run = async (ms: number) => {
         for (const until = Date.now() + ms; Date.now() < until;) {
@@ -150,13 +187,32 @@ export function createLossyLinkTo(server: LossyLinkServer, input: LossyLinkInput
             await new Promise((resolve) => setTimeout(resolve, 50));
         }
     };
+    const send = async (seq: number, spec: SendSpec = {}) => {
+        const admitted = await runtime.enqueueIfAbsent(createChatMessage({ seq, spec, orderingKey, createdAtEpochMs: originNowMs() }));
+        expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
+        await runOnce();
+    };
     return {
-        send: async (seq, spec = {}) => {
-            const admitted = await runtime.enqueueIfAbsent(createChatMessage(seq, spec, orderingKey));
-            expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
-            await runOnce();
+        send,
+        withStoppedClock: async (steps) => {
+            stoppedAtMs = Date.now();
+            try {
+                await steps();
+            }
+            finally {
+                stoppedAtMs = undefined;
+            }
         },
         run,
+        runUntilConfirmed: async (msgId) => {
+            // Not `expect.poll`: it belongs to the case running at that moment, which another concurrent case may be.
+            for (const until = Date.now() + CONFIRMATION_TIMEOUT_MS; !confirmed.has(msgId);) {
+                if (Date.now() > until) {
+                    throw new Error(`The origin got no receipt for ${msgId}`);
+                }
+                await run(50);
+            }
+        },
         heal: (msgId) => {
             remainingLosses.set(msgId, 0);
         },
@@ -192,7 +248,7 @@ function toReceivedChatIds(peer: SimulatedWebSocket): readonly string[] {
     return [...new Set(msgIds.filter((msgId) => msgId.startsWith('chat-')))];
 }
 
-async function createInMemoryLossyLinkServer(): Promise<LossyLinkServer> {
+async function createInMemoryLossyLinkServer(options: LossyLinkOptions): Promise<LossyLinkServer> {
     const engine = new InboxOutboxEngine();
     const instance = await createClusterInstance({
         name: 'server',
@@ -204,7 +260,8 @@ async function createInMemoryLossyLinkServer(): Promise<LossyLinkServer> {
         bus: createBridgeBus(),
         publisherId: 'server',
         engine,
-        roomPeerIds: [LOSSY_LINK_ORIGIN, LOSSY_LINK_PEER]
+        roomPeerIds: [LOSSY_LINK_ORIGIN, LOSSY_LINK_PEER],
+        onTestFinished: options.onTestFinished
     });
     const originSocket = await connect(instance, LOSSY_LINK_ORIGIN);
     const peer = await connect(instance, LOSSY_LINK_PEER);
@@ -212,11 +269,19 @@ async function createInMemoryLossyLinkServer(): Promise<LossyLinkServer> {
     return { instance, originSocket, peer };
 }
 
+interface ChatMessageInput {
+    readonly seq: number;
+    readonly spec: SendSpec;
+    readonly orderingKey: string;
+    readonly createdAtEpochMs: number;
+}
+
 /** The origin's ordered chat send in the room, at the browser's lane-send defaults unless `spec` says: `ack: 'none'`, 30 s. */
-function createChatMessage(seq: number, spec: SendSpec, orderingKey: string): ALMessage {
+function createChatMessage(input: ChatMessageInput): ALMessage {
+    const { seq, spec, orderingKey, createdAtEpochMs } = input;
     const { supersedenceKey } = spec;
     const message = newALBroadcastMessage({
-        createdAtEpochMs: Date.now(),
+        createdAtEpochMs,
         senderId: LOSSY_LINK_ORIGIN,
         route: newALRoute('room.chat', ROOM.groupId, 'chat'),
         scope: 'room',

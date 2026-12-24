@@ -39,3 +39,37 @@ roomBrowserTest(
         await expect(documentRoot).toHaveAttribute('data-test-webgl-contexts', '1');
     }
 );
+
+roomBrowserTest(
+    'a room link opened while its player is leaving that arena brings them back in',
+    async ({ page, guest }) => {
+        roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the local server and built SPA.');
+        await signInRoomPlayer(page, 'alice', 'arena');
+        await page.getByRole('button', { name: 'New Arena', exact: true }).click();
+        const link = new URL(await page.getByLabel('Room link', { exact: true }).inputValue());
+        const arenaId = new URLSearchParams(link.hash.split('?')[1]).get('groupId');
+        await signInRoomPlayer(guest, 'bob', 'arena');
+        await guest.getByRole('button', { name: 'Quick Join', exact: true }).click();
+        await expect(guest.getByText(`Entered ${arenaId}.`)).toBeVisible();
+
+        const left = guest.waitForResponse((response) =>
+            response.request().method() === 'PUT' && response.url().includes(`/groups/${arenaId}/members/bob/`)
+        );
+        await guest.getByRole('button', { name: 'Leave arena', exact: true }).evaluate(leaveAndOpenLink, link.hash);
+        // Until the server has answered the leave, the page can still show the arena it is leaving.
+        await left;
+
+        await expect(guest.getByText(`Entered ${arenaId}.`)).toBeVisible();
+        await expect(guest.locator('.room-row.active')).toHaveAttribute('data-room-id', arenaId!);
+    }
+);
+
+/** Timed in the page, whose slow frames would delay a step of the test; the address holds no link before, so it changes. */
+async function leaveAndOpenLink(leaveArena: HTMLElement | SVGElement, hash: string): Promise<void> {
+    leaveArena.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    // Shorter than a leave: its two requests alone took 0.4 s on a local server.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const heard = new Promise((resolve) => window.addEventListener('hashchange', resolve, { once: true }));
+    window.location.hash = hash;
+    await heard;
+}
