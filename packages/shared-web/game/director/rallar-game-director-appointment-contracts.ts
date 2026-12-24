@@ -36,7 +36,7 @@ export interface RallarGameDirectorAppointmentContext {
 }
 
 export interface RallarGameHostAppointResult {
-    /** `refused`: the server judged the room and said no; `failed`: the same appointment may still succeed. */
+    /** `refused`: the server judged the room and said no; `failed`: the request got no such answer. */
     readonly status:
         | 'appointed'
         | 'not-elected'

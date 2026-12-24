@@ -16,6 +16,7 @@ import {
 import type { RallarGameHostAppointResult } from '@shared-web/game/director/rallar-game-director-appointment-contracts.ts';
 import type { RallarGameDiagnostics } from '@shared-web/game/mod.ts';
 import type { ALDeliveryLifecycle } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { readRoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
@@ -63,6 +64,8 @@ interface DirectorAppointmentAttempt {
     readonly generation: number;
     readonly roomId: string | undefined;
     readonly match: ArenaRallarGameMatchHandle | undefined;
+    /** The room as the page held it when the attempt started. */
+    readonly room: GroupSnapshot | undefined;
     readonly startedAtEpochMs: number;
     readonly signal: AbortSignal;
 }
@@ -125,6 +128,7 @@ class ArenaDirectorAppointment {
             if (!this.isCurrent(attempt)) {
                 return;
             }
+            this.recordAutomaticResult(attempt, result.status);
             const directorStatus = result.directorStatus ?? rallar.director.status(attempt.roomId);
             const diagnostics = attempt.match.diagnostics();
             this.input.setDirectorStatus((previous) => this.isCurrent(attempt) ? directorStatus : previous);
@@ -186,7 +190,7 @@ class ArenaDirectorAppointment {
             this.automaticRetry.reset();
             return false;
         }
-        return this.automaticRetry.isDue(match);
+        return this.automaticRetry.isDue();
     }
 
     /** The page's own appointment renews its seat; any other page attempts only while the room has no director. */
@@ -235,27 +239,20 @@ class ArenaDirectorAppointment {
             !session || !currentRoom || !currentRoomRef || currentRoomRef.groupId !== attempt.roomId ||
             readRoomDirectorSuccession(currentRoom.group.metadata) === null
         ) {
-            const result = await match.appointIfElected();
-            if (result.status === 'refused' && currentRoom) {
-                this.automaticRetry.recordRefusal(match, currentRoom);
-            }
-            this.recordAutomaticResult(attempt, result.status);
-            return result;
+            return await match.appointIfElected();
         }
-        const result = await this.succession.attempt({
+        return await this.succession.attempt({
             source: attempt.source,
             room: currentRoom,
             roomRef: currentRoomRef,
             session,
             signal: attempt.signal
         });
-        this.recordAutomaticResult(attempt, result.status);
-        return result;
     }
 
     private recordAutomaticResult(attempt: DirectorAppointmentAttempt, status: ArenaAppointResult['status']): void {
         if (attempt.source === 'auto') {
-            this.automaticRetry.recordResult(status);
+            this.automaticRetry.recordResult(status, attempt.room);
         }
     }
 
@@ -266,6 +263,7 @@ class ArenaDirectorAppointment {
             generation: this.input.networkGenerationRef.current,
             roomId: this.input.roomIdRef.current,
             match: this.input.arenaMatchRef.current,
+            room: rallar.rooms.state().currentRoom,
             startedAtEpochMs: this.input.nowDeviceEpochMs(),
             signal: this.input.currentNetworkSignal()
         };

@@ -36,9 +36,11 @@ are grouped by the owner that makes each runtime decision:
    `nowEpochMs`, the time its pages share, so pages with wrong device clocks
    elect the same host.
 4. `appointIfElected()` passes that election to the completed appointment
-   runtime, then refreshes status from the appointment result. `refused` is the
-   server's final answer for the room as it is, so ask again only once the room
-   changed; `failed` may be tried again.
+   runtime, then refreshes status from the appointment result. `refused` says
+   that the server judged the room's members and the presence leases that had not
+   ended, and said no. Ask again once the room changed, and also slowly while it
+   did not: a lease can end with no new revision of the room. `failed` may be
+   tried again soon.
 5. `stop` marks the status stopped, releases the subscription scope, and stops
    the relay once through the lifecycle owner.
 

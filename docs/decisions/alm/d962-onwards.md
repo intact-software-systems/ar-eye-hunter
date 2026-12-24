@@ -7715,11 +7715,18 @@ option texts were the drafted options with their costs. The shortened wording sh
   place the sender, and hears the page's next one.
 - Known limit: a page that has not yet heard another page's report still elects itself. Just after a
   director has left, that is usual: in 2 of 2 browser runs, the devices 20 s apart, both pages asked within
-  0.2 s of each other and the server refused the second, which then showed the text below and asked no more.
+  0.2 s of each other and the server refused the second, which then showed the text below.
 - As built, that refusal is an answer of its own (`refused`), shown in the server's words and not as the
-  request with its JSON. The page then asks by itself no more until its room changes: the server judges
-  the room's members and who is present, and either change gives the room a new revision. The player's own
-  click always asks. A failure that is no refusal is tried again as before, 1 s apart, doubling to 8 s.
+  request with its JSON, and it stays on screen while the page waits. The page asks again by itself at its
+  next read of the director, once a second, when its room has a new revision, and otherwise after 15 s. The
+  server judges the room's members and the presence leases that have not ended when it answers. Most changes
+  of these give the room a new revision, but not all: a lease may end, or an owner come and go before the
+  room's presence is summed up again, with none. A page that waited for a revision alone could so leave
+  its room without a director.
+- As built, the player's own click skips every such wait. It still sends no appointment when the page is not
+  the elected host or may not appoint. A failure that is no refusal is tried again as before, 1 s apart,
+  doubling to 8 s. So is a claim refused in a room on director succession: that room keeps its own retry,
+  without the 15 s.
 - Measured without the match clock, in unit tests with two directors whose devices are 10 s to either side:
   a returning player who had 100 points at the start was measured from 80 or from 160, and D1245's 20 s
   kept a player who left 25 s before the end or dropped one who left 15 s before it. A tab whose device
@@ -7765,7 +7772,9 @@ option texts were the drafted options with their costs. The shortened wording sh
 - As built, a refused hit is counted by its reason on the page that refuses it: "Hits refused here" in the
   diagnostics drawer, and `playerHitRefusals` in the JSON it copies. Each room starts from none. The
   shooter is not told.
-- Code and tests: the two files above, `apps/ar-eye-hunter-v1/src/game/arena-runtime/use-rallar-arena.ts`
+- Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-page-clock.ts`,
+  `apps/ar-eye-hunter-v1/src/game/scene/to-arena-scene-clock.ts`,
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/use-rallar-arena.ts`
   and `apps/ar-eye-hunter-v1/src/game/scene/arena-scene-step.ts`,
   `packages/shared-web/game/director/rallar-game-host-election-runtime.ts` and
   `rallar-game-director-appointment-runtime.ts` beside it, and

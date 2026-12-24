@@ -4,6 +4,7 @@ import {
     arenaRoomRef,
     ArenaRuntimeTestHarness,
     arenaSnapshot,
+    emitSocketLifecycle,
     freshDirectorStatus,
     mockMatch,
     mockRallar,
@@ -42,6 +43,8 @@ import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/g
 const HEARTBEAT_TTL_MS = 10_000;
 /** The page reads the director's status once a second (`registerArenaSessionTimers`). */
 const DIRECTOR_POLL_MS = 1_000;
+/** How long a page the server refused waits before it asks an unchanged room again (D1207). */
+const REFUSED_RETRY_MS = 15_000;
 /** A player-hosted room's reconnect window (`PLAYER_HOSTED_ROOM_DIRECTOR_POLICY`). */
 const RECONNECT_WINDOW_MS = 5_000;
 /** The director's whole hand-over lasts two heartbeat TTLs (`handOverArenaDirector`). */
@@ -146,6 +149,19 @@ function setCurrentRoom(currentRoom: GroupSnapshot): void {
     mockRallar.rooms.state.mockReturnValue({ ...mockRallar.rooms.state(), currentRoom });
 }
 
+/** The room after `changes` more changes of who is present. */
+function toChangedRoom(room: GroupSnapshot, changes: number): GroupSnapshot {
+    const { presenceRevision } = room.causalRevision;
+    return { ...room, causalRevision: { ...room.causalRevision, presenceRevision: presenceRevision + changes } };
+}
+
+/** Mounts a page whose first attempt the server refuses; answers when that attempt started. */
+async function renderRefused(arena: ArenaRuntimeTestHarness): Promise<number> {
+    await arena.render();
+    await waitForState(() => arena.current?.directorAttempt.status === 'refused');
+    return arena.current!.directorAttempt.startedAtEpochMs!;
+}
+
 /** The attempt as the page's Ops panel shows it. */
 async function readAttemptNote(arena: ArenaRuntimeTestHarness): Promise<string | undefined> {
     const container = document.createElement('div');
@@ -227,21 +243,68 @@ describe('an AR Eye room whose director tab closes', () => {
         expect(mockMatch.appointIfElected.mock.calls.length).toBeLessThanOrEqual(5);
     });
 
-    it('shows the server\'s refusal in plain text, and attempts again only once the room changed', async () => {
+    // The server judges presence leases by their end, so it may appoint the page later though its room did not change.
+    it('keeps the server\'s refusal on screen in plain text, and asks an unchanged room again after 15 s', async () => {
+        mockRallar.director.status.mockImplementation(directorInactive);
+        mockMatch.appointIfElected.mockResolvedValue(REFUSED);
+        setDirectedRoom({ directorPresent: false, role: 'member' });
+        const refusedAtEpochMs = await renderRefused(arena);
+
+        await advance(REFUSED_RETRY_MS - DIRECTOR_POLL_MS);
+        expect(arena.current?.directorAttempt.startedAtEpochMs).toBe(refusedAtEpochMs);
+        expect(await readAttemptNote(arena)).toBe('auto refused: Cannot appoint a fallback director while another director is active.');
+
+        await advance(2 * DIRECTOR_POLL_MS);
+        expect(arena.current?.directorAttempt.startedAtEpochMs).toBeGreaterThan(refusedAtEpochMs);
+    });
+
+    it('asks again at the next status read each time its room changed after a refusal', async () => {
         mockRallar.director.status.mockImplementation(directorInactive);
         mockMatch.appointIfElected.mockResolvedValue(REFUSED);
         const room = setDirectedRoom({ directorPresent: false, role: 'member' });
-        await arena.render();
-        await waitForState(() => arena.current?.directorAttempt.status === 'refused');
-        const refusedAtEpochMs = arena.current!.directorAttempt.startedAtEpochMs!;
-        expect(await readAttemptNote(arena)).toBe('auto refused: Cannot appoint a fallback director while another director is active.');
+        let askedAtEpochMs = await renderRefused(arena);
 
-        await advance(16 * DIRECTOR_POLL_MS);
-        expect(arena.current?.directorAttempt.startedAtEpochMs).toBe(refusedAtEpochMs);
+        for (const changes of [1, 2, 3]) {
+            setCurrentRoom(toChangedRoom(room, changes));
+            await advance(DIRECTOR_POLL_MS);
+            expect(arena.current?.directorAttempt.startedAtEpochMs).toBeGreaterThan(askedAtEpochMs);
+            askedAtEpochMs = arena.current!.directorAttempt.startedAtEpochMs!;
+        }
+    });
 
-        setCurrentRoom({ ...room, causalRevision: { ...room.causalRevision, presenceRevision: room.causalRevision.presenceRevision + 1 } });
+    it('asks again at the next status read when its room changed while the server was refusing', async () => {
+        mockRallar.director.status.mockImplementation(directorInactive);
+        const room = setDirectedRoom({ directorPresent: false, role: 'member' });
+        mockMatch.appointIfElected.mockImplementation(async () => {
+            setCurrentRoom(toChangedRoom(room, 1));
+            return REFUSED;
+        });
+        const refusedAtEpochMs = await renderRefused(arena);
+
         await advance(DIRECTOR_POLL_MS);
+
         expect(arena.current?.directorAttempt.startedAtEpochMs).toBeGreaterThan(refusedAtEpochMs);
+    });
+
+    it.each([
+        ['the server refused it', () => mockMatch.appointIfElected.mockResolvedValue(REFUSED)],
+        ['its attempts failed', () => mockMatch.appointIfElected.mockRejectedValue(new TypeError('Failed to fetch'))]
+    ])('asks at once on a new connection though it was waiting because %s', async (_name, answer) => {
+        mockRallar.director.status.mockImplementation(directorInactive);
+        answer();
+        setDirectedRoom({ directorPresent: false, role: 'member' });
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        // The attempts that fail run at 0, 1, 3 and 7 s, so the next one is due at 15 s, as after a refusal.
+        await advance(8 * DIRECTOR_POLL_MS);
+        const reconnectedAtEpochMs = Date.now();
+        expect(arena.current?.directorAttempt.startedAtEpochMs).toBeLessThan(reconnectedAtEpochMs);
+
+        await emitSocketLifecycle({ kind: 'disconnected', reason: 'server-clock-ended: test' });
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        await advance(DIRECTOR_POLL_MS);
+
+        expect(arena.current?.directorAttempt.startedAtEpochMs).toBeGreaterThanOrEqual(reconnectedAtEpochMs);
     });
 
     it('has the player\'s own click ask again after the server refused the page', async () => {
