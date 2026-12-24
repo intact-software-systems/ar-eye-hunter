@@ -13,9 +13,9 @@ export interface RunObservedFamilyInput {
     /** Runs the family's cells. */
     readonly body: () => Promise<void>;
     /**
-     * Records the family's observation; it reads the run's pages, so it runs while they are open. Today's only caller
-     * never throws (the observation is a non-blocking diagnostic), so the failing-observation outcomes are for any
-     * `observe` that does.
+     * Records the family's observation; it reads the run's pages, so it runs while they are open. The lane's regime
+     * record never throws (it is a non-blocking diagnostic); its relay traffic record throws when the family's traffic
+     * did not go through the lane's relays, which is what the failing-observation outcomes report.
      */
     readonly observe: (cellOutcome: ALMObservationCellOutcome) => Promise<void>;
 }
