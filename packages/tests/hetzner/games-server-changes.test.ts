@@ -20,8 +20,10 @@ interface GamesWorkflow {
 
 interface MainHistory {
     readonly directory: string;
-    /** Commits a file on `main` and returns the commit. */
+    /** Merges a file to `main` on GitHub and returns the commit. */
     readonly commit: (file: string) => Promise<string>;
+    /** Leaves the clone as `actions/checkout` does: `origin/main` is the run's own commit, also when `main` went on. */
+    readonly checkOut: (commit: string) => Promise<void>;
 }
 
 interface RunningBuilds {
@@ -59,7 +61,9 @@ esac
         });
         return result.stdout.trim();
     };
+    await git('init', '--quiet', '--bare', path.join(directory, 'github'));
     await git('init', '--quiet', '--initial-branch=main');
+    await git('remote', 'add', 'origin', path.join(directory, 'github'));
     let revision = 0;
     const commit = async (file: string) => {
         revision += 1;
@@ -67,10 +71,13 @@ esac
         await writeFile(path.join(source, file), String(revision));
         await git('add', '.');
         await git('commit', '--quiet', '-m', file);
-        await git('update-ref', 'refs/remotes/origin/main', 'main');
+        await git('push', '--quiet', 'origin', 'main');
         return await git('rev-parse', 'HEAD');
     };
-    return { directory, commit };
+    const checkOut = async (deployed: string) => {
+        await git('update-ref', 'refs/remotes/origin/main', deployed);
+    };
+    return { directory, commit, checkOut };
 }
 
 /** Runs the workflow's own decision and returns whether it asks for a rollout, with the summary it wrote. */
@@ -81,6 +88,7 @@ async function readDecision(
     running: RunningBuilds
 ): Promise<{ readonly outputs: string; readonly summary: string; }> {
     const at = (name: string) => path.join(history.directory, name);
+    await history.checkOut(deployed);
     await writeFile(at('outputs'), '');
     await writeFile(at('summary'), '');
     await runWorkflowSteps(context, {

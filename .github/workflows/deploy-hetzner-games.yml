@@ -67,6 +67,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # The checkout leaves origin/main at this run's commit, so a newer running build would not count as on main.
+          git fetch --quiet origin '+refs/heads/main:refs/remotes/origin/main'
           mapfile -t server_paths <<< "${GAMES_SERVER_PATHS%$'\n'}"
           run_rollout=false
           reason='No code the game servers run changed.'

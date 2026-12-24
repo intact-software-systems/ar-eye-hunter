@@ -11690,14 +11690,16 @@ Card G, a dead tab's message, asked on its own after the six:
   - `deploy.yml` calls `deploy-hetzner-games.yml` with its own commit after every page of the deployment is live.
   - The range starts at the build each game server states in `/api/time`, not at the last merge.
   - "Changed" is a list of folders, not the exact files the servers load.
-  - It only goes forward. The repository variable `GAMES_SERVER_AUTOMATIC_UPDATE` = `off` stops it.
+  - It never replaces a newer build that a server states. When neither server answers, it rolls its own commit out. The
+    repository variable `GAMES_SERVER_AUTOMATIC_UPDATE` = `off` stops it.
 - Reason:
   - A waiting or failed deployment never runs its own update, so a range from the last merge would lose its change.
   - Replayed over the 68 successful deployments of 2026-12-17 to 2026-12-24, the folder list gives 47 updates and the
     exact files 44. The list needs no installed dependencies, and a test fails when a server loads a file outside it.
   - Without the variable, the next deployment would undo a manual run that went back.
 - What it costs: both game servers stop for 10 to 12 seconds per update (the two manual runs on the real server). The
-  busiest day of that replay, 2026-12-23, has 18 updates. The card of D1247 said 2 to 5 seconds and several short pauses.
+  busiest day of that replay, 2026-12-23, has 18 updates. The card of D1247 said 2 to 5 seconds and several short
+  pauses. A deployment that updates the servers also holds the deployment queue about 2 minutes longer.
 - Database writes outside AppInbox: none.
 - Code and tests: `.github/workflows/deploy.yml`, `.github/workflows/deploy-hetzner-games.yml`,
   `packages/tests/hetzner/games-server-changes.test.ts`, `packages/tests/hetzner/deploy-release-gate.test.ts`.

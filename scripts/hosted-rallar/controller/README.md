@@ -1065,14 +1065,17 @@ changed; run that commit's `01-install-runtime.sh` on the server first.
 The `games-server` job of **Deploy Web + API** updates the games server to the
 commit whose pages it has just put live (D1319). It does nothing when:
 
-- a page deployment failed. Run its failed jobs again, or fix it with a new merge.
+- a page deployment failed, also when it is another game's page and the Relic page
+  is live. Run the failed jobs again, or fix it with a new merge.
 - no code the game servers run changed since the commit they state in
   `/api/time`. `GAMES_SERVER_PATHS` in the workflow lists that code.
-- a game server already runs a newer commit. It never goes back by itself.
+- a game server states a newer commit. The update never takes it back. When neither
+  server answers, it cannot tell and rolls its own commit out.
 - it is switched off.
 
 The summary of the run says which commit the servers ran and what was decided. A
-failed update makes the run red; the next deployment tries again.
+failed update makes the run red. Run its failed jobs again; the next deployment
+only tries again when a server does not answer or states an older build.
 
 **After going back by hand**, the next deployment updates the servers forward
 again. To stay on the older commit, switch the automatic update off first: in
