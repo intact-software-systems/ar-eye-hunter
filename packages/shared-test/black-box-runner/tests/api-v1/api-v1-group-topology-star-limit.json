@@ -1,0 +1,661 @@
+{
+  "variables": {
+    "rallarApiBaseUrl": {
+      "env": "RALLAR_API_BASE_URL",
+      "default": "http://127.0.0.1:18080"
+    },
+    "applicationId": {
+      "env": "RALLAR_BB_STARLIMIT_APPLICATION_ID",
+      "default": "api-v1-black-box-{runId}-starlimit"
+    },
+    "workspaceId": {
+      "env": "RALLAR_BB_STARLIMIT_WORKSPACE_ID",
+      "default": "workspace-starlimit-{runId}"
+    },
+    "groupId": {
+      "env": "RALLAR_BB_STARLIMIT_GROUP_ID",
+      "default": "starlimit-group-{runId}"
+    },
+    "clientPassword": {
+      "env": "RALLAR_BB_STARLIMIT_PASSWORD",
+      "default": "api-v1-starlimit-password",
+      "secret": true
+    },
+    "runId": {
+      "env": "RALLAR_BB_RUN_ID",
+      "default": "local"
+    }
+  },
+  "execution": {
+    "correlation": {
+      "injectHeaders": true,
+      "injectPayloads": false
+    }
+  },
+  "connections": {
+    "api": {
+      "type": "http",
+      "baseUrl": "{rallarApiBaseUrl}",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "timeoutMs": 10000
+    }
+  },
+  "steps": [
+    {
+      "name": "registerOwner",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/bb-star-register-owner-{runId}",
+        "body": {
+          "username": "starlimit-owner-{runId}",
+          "password": "{clientPassword}",
+          "displayName": "owner player"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "clientId": "string"
+        }
+      }
+    },
+    {
+      "name": "loginOwner",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-star-login-owner-{runId}",
+        "body": {
+          "username": "starlimit-owner-{runId}",
+          "password": "{clientPassword}"
+        },
+        "outputs": {
+          "ownerClientId": "body.clientId",
+          "ownerAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          },
+          "ownerSessionId": "body.sessionId"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "deriveOwnerAuthHeader",
+      "type": "set",
+      "output": "ownerAuthHeader",
+      "secret": true,
+      "redactAs": "ownerAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.ownerAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "registerSecond",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/bb-star-register-second-{runId}",
+        "body": {
+          "username": "starlimit-second-{runId}",
+          "password": "{clientPassword}",
+          "displayName": "second player"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "clientId": "string"
+        }
+      }
+    },
+    {
+      "name": "loginSecond",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-star-login-second-{runId}",
+        "body": {
+          "username": "starlimit-second-{runId}",
+          "password": "{clientPassword}"
+        },
+        "outputs": {
+          "secondClientId": "body.clientId",
+          "secondAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          },
+          "secondSessionId": "body.sessionId"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "deriveSecondAuthHeader",
+      "type": "set",
+      "output": "secondAuthHeader",
+      "secret": true,
+      "redactAs": "secondAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.secondAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "registerThird",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/bb-star-register-third-{runId}",
+        "body": {
+          "username": "starlimit-third-{runId}",
+          "password": "{clientPassword}",
+          "displayName": "third player"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "clientId": "string"
+        }
+      }
+    },
+    {
+      "name": "loginThird",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-star-login-third-{runId}",
+        "body": {
+          "username": "starlimit-third-{runId}",
+          "password": "{clientPassword}"
+        },
+        "outputs": {
+          "thirdClientId": "body.clientId",
+          "thirdAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          },
+          "thirdSessionId": "body.sessionId"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "deriveThirdAuthHeader",
+      "type": "set",
+      "output": "thirdAuthHeader",
+      "secret": true,
+      "redactAs": "thirdAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.thirdAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "registerFourth",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/bb-star-register-fourth-{runId}",
+        "body": {
+          "username": "starlimit-fourth-{runId}",
+          "password": "{clientPassword}",
+          "displayName": "fourth player"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "clientId": "string"
+        }
+      }
+    },
+    {
+      "name": "loginFourth",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-star-login-fourth-{runId}",
+        "body": {
+          "username": "starlimit-fourth-{runId}",
+          "password": "{clientPassword}"
+        },
+        "outputs": {
+          "fourthClientId": "body.clientId",
+          "fourthAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          },
+          "fourthSessionId": "body.sessionId"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "deriveFourthAuthHeader",
+      "type": "set",
+      "output": "fourthAuthHeader",
+      "secret": true,
+      "redactAs": "fourthAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.fourthAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "createGroup",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/requests/create-starlimit-{runId}",
+        "headers": {
+          "Authorization": "{ownerAuthHeader}",
+          "x-client-id": "{ownerClientId}"
+        },
+        "body": {
+          "groupId": "{groupId}",
+          "displayName": "Star room {runId}",
+          "kind": "room",
+          "joinMode": "open",
+          "createdByPrincipalId": "{ownerClientId}"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "joinOwner",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/members/{ownerClientId}/requests/join-starlimit-owner-{runId}",
+        "headers": {
+          "Authorization": "{ownerAuthHeader}",
+          "x-client-id": "{ownerClientId}"
+        },
+        "body": {
+          "status": "active"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "connectOwnerPresence",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{ownerSessionId}/requests/presence-starlimit-owner-{runId}",
+        "headers": {
+          "Authorization": "{ownerAuthHeader}",
+          "x-client-id": "{ownerClientId}"
+        },
+        "body": {
+          "generationId": "generation-starlimit-owner-{runId}",
+          "publicationKey": null,
+          "connectionGenerationId": "connection-generation-starlimit-owner-{runId}",
+          "principalId": "{ownerClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "setTheRoomToAStarOfTwoLinks",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology/config/requests/starlimit-config-{runId}",
+        "headers": {
+          "Authorization": "{ownerAuthHeader}",
+          "x-client-id": "{ownerClientId}"
+        },
+        "body": {
+          "config": {
+            "topologyKind": "star",
+            "degreeLimit": 2,
+            "meshParamK": 1
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "config": {
+            "config": {
+              "topologyKind": "star",
+              "degreeLimit": 2,
+              "meshParamK": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "joinSecond",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/members/{secondClientId}/requests/join-starlimit-second-{runId}",
+        "headers": {
+          "Authorization": "{secondAuthHeader}",
+          "x-client-id": "{secondClientId}"
+        },
+        "body": {
+          "status": "active"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "connectSecondPresence",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{secondSessionId}/requests/presence-starlimit-second-{runId}",
+        "headers": {
+          "Authorization": "{secondAuthHeader}",
+          "x-client-id": "{secondClientId}"
+        },
+        "body": {
+          "generationId": "generation-starlimit-second-{runId}",
+          "publicationKey": null,
+          "connectionGenerationId": "connection-generation-starlimit-second-{runId}",
+          "principalId": "{secondClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "joinThird",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/members/{thirdClientId}/requests/join-starlimit-third-{runId}",
+        "headers": {
+          "Authorization": "{thirdAuthHeader}",
+          "x-client-id": "{thirdClientId}"
+        },
+        "body": {
+          "status": "active"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "connectThirdPresence",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{thirdSessionId}/requests/presence-starlimit-third-{runId}",
+        "headers": {
+          "Authorization": "{thirdAuthHeader}",
+          "x-client-id": "{thirdClientId}"
+        },
+        "body": {
+          "generationId": "generation-starlimit-third-{runId}",
+          "publicationKey": null,
+          "connectionGenerationId": "connection-generation-starlimit-third-{runId}",
+          "principalId": "{thirdClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "readTheStarThatFitsThreePlayers",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology",
+        "headers": {
+          "Authorization": "{ownerAuthHeader}",
+          "x-client-id": "{ownerClientId}"
+        },
+        "poll": {
+          "maxAttempts": 30,
+          "maxDurationMs": 25000,
+          "backoffMs": 150,
+          "backoffMultiplier": 1.3
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "groupRef": {
+            "groupId": "{groupId}"
+          },
+          "snapshot": {
+            "state": "active",
+            "topology": "star",
+            "degreeLimit": 2,
+            "activeSessionIds": [
+              "{ownerSessionId}",
+              "{secondSessionId}",
+              "{thirdSessionId}"
+            ]
+          },
+          "config": {
+            "effective": {
+              "topologyKind": "star",
+              "degreeLimit": 2
+            }
+          },
+          "kindFallback": null
+        }
+      }
+    },
+    {
+      "name": "joinFourth",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/members/{fourthClientId}/requests/join-starlimit-fourth-{runId}",
+        "headers": {
+          "Authorization": "{fourthAuthHeader}",
+          "x-client-id": "{fourthClientId}"
+        },
+        "body": {
+          "status": "active"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "connectFourthPresence",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{fourthSessionId}/requests/presence-starlimit-fourth-{runId}",
+        "headers": {
+          "Authorization": "{fourthAuthHeader}",
+          "x-client-id": "{fourthClientId}"
+        },
+        "body": {
+          "generationId": "generation-starlimit-fourth-{runId}",
+          "publicationKey": null,
+          "connectionGenerationId": "connection-generation-starlimit-fourth-{runId}",
+          "principalId": "{fourthClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "readATreeForAllFourPlayersWithItsReason",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology",
+        "headers": {
+          "Authorization": "{fourthAuthHeader}",
+          "x-client-id": "{fourthClientId}"
+        },
+        "poll": {
+          "maxAttempts": 30,
+          "maxDurationMs": 25000,
+          "backoffMs": 150,
+          "backoffMultiplier": 1.3
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "groupRef": {
+            "groupId": "{groupId}"
+          },
+          "snapshot": {
+            "state": "active",
+            "topology": "tree",
+            "degreeLimit": 2,
+            "activeSessionIds": [
+              "{ownerSessionId}",
+              "{secondSessionId}",
+              "{thirdSessionId}",
+              "{fourthSessionId}"
+            ]
+          },
+          "config": {
+            "effective": {
+              "topologyKind": "star",
+              "degreeLimit": 2
+            }
+          },
+          "kindFallback": {
+            "reason": "star-exceeds-degree-limit",
+            "plannedKind": "tree"
+          }
+        }
+      }
+    }
+  ]
+}

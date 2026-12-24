@@ -55,7 +55,7 @@ describe('the hosted publication workload manifest', () => {
         expect(outcome.left).toEqual({
             kind: 'validation',
             message: 'The manifest needs the principals of agents controller-02, controller-03, controller-04 (--principals); ' +
-                'the runner\'s step that reads each agent\'s principal is not built yet.'
+                'write-hetzner-run-manifest-principals.ts writes that file.'
         });
         expect([...writtenTextByPath.keys()]).toEqual([]);
     });

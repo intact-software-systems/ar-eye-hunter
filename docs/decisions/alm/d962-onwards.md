@@ -9580,6 +9580,37 @@ option texts were the drafted options with their costs. The shortened wording sh
   `plans/active/alm-hosted-chain-preparation.md`. No hosted run was made.
 - Source: #1233.
 
+### D1230
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: confirms the relay case printed beside D907 (R11) as a limit, and corrects its text: a second fault is
+  not needed. Leaves D645 and D648 as they are.
+- Question: "When a room's connection plan changes twice within a second, some live updates on their way are lost.
+  Should this be a stated limit for 1.0? How often it happens (15 players, local runs without the fix): never in 30
+  minutes of steady play, and 4 times in 262 plan changes over 24 minutes in which up to 8 players kept leaving and
+  rejoining. No update was lost in the 3 of those 4 cases that were checked. What a finished fix gives: when such
+  changes were forced every 6 seconds, losses fell from 52 to 2 of 10,080 updates, for 23% more copies sent. In the
+  rooms where 8 players kept leaving, it made no difference: 74 lost without it and 78 with it, of 6,480. Not run: page
+  reloads, and new players joining during play."
+- Options: as shown, in the order shown.
+  1. "State it as a limit (Recommended)": "Nothing is built. The limits page gives these figures, and the finished fix
+     is kept for later."
+  2. "Build it for 1.0": "Own pull request, redone on today's main. Fewer losses when plans change in quick succession,
+     for more traffic just after each change."
+- Decision: the maintainer, 2026-12-23: "State it as a limit (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- What ran: 15 Chromium pages on one machine, in-memory API, `rtc`, two updates a second, on 683485b4a. The 52 and 2 are
+  sums of 8 runs each (0, 14, 12, 2, 13, 10, 1, 0 and 0, 1, 0, 0, 0, 1, 0, 0); the first half of the fix alone lost 20.
+  With the first half alone, and with both, one more update reached nobody because it never left the publisher. The fix has two halves: a page
+  keeps the record of the layout it replaced when a newer layout than the named one arrives, and it forwards over every
+  replaced layout still inside the first half of its overlap.
+- Where the fix is kept: branch `claude/rtc-replaced-layout-overlap`, commits 809bb7d1f and 23d5beb23 with their
+  tests, on `main` of 2026-12-23 (c5968f0bb). It must be redone on a newer `main`.
+- Code and tests: none changed. The [limits page](../../rallar-alm-limits.md#delivery-and-repeats) states it.
+- Source: the maintainer, 2026-12-23, by a question card of the coordinating session, relayed by it; the traces are in
+  section 11.9 of `plans/active/alm-hosted-chain-preparation.md`; #1282.
+
 ### D1192
 
 - Date: 2026-12-23
@@ -9863,6 +9894,59 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: the `grumpy-town` lane of `.github/workflows/games-release-gate.yml`;
   `packages/tests/repo/games-release-gate-lanes.test.ts`.
 - Source: the Grumpy Town session's messages of 2026-12-23, which name the orchestrator; #1235.
+
+### D1297
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
+  overturned by the maintainer.
+- Other entries: D463 (group-state deltas are receiver-receipted; stands)
+- Question: the group delta cluster proof failed once in a gate. It required the delta's
+  `resultingCausalRevision` to equal the revision the update was answered with. Which of the two is wrong,
+  the proof or the delta?
+- Finding: the proof. `resultingCausalRevision` labels the snapshot the delta was built from, which
+  `packages/shared/api/group-state-delta.ts` says since #811. A layout publication that commits before that
+  snapshot is read makes it later than the answer. The update's own revision is on the delta's event.
+- Options:
+  - Repair the proof, so that it states what the delta promises.
+  - Give the delta the revision of the write it reports. The delta carries the group as it was read, so the
+    label would not match its content: relabelled that way, both captured late forms were refused by the
+    browser's decoder, which drops such a delta. #811 repaired pages that held the wrong room state after
+    deltas whose label and rows did not match.
+- Decision: the coordinating session, 2026-12-24: change the delta only if the later revision can mislead a
+  client, otherwise only the proof. It misled none in what ran, so only the proof changed.
+- What the proof requires of the delta now: its event carries the answered revision, and its state holds the
+  written description, is not older than the answer, and is not ahead of the room as read afterwards.
+- Captured, on `main` at `62fd5f90e` with three processes on PostgreSQL. The update was answered with group
+  revision 2 and the layout publication wrote revision 3. The late delta came in two forms:
+
+  | Form                                   | Predecessor | Resulting | What a page that holds revision 1 does |
+  | -------------------------------------- | ----------- | --------- | -------------------------------------- |
+  | Both writes in one batch               | 1           | 3         | Applies it                             |
+  | The batch did not hold the other write | 3           | 3         | Pulls the snapshot                     |
+
+- Whether the later revision can mislead a client: the frames of 20 runs, 3 of them late, went through the
+  browser's reconciliation, from the snapshot before and the one after the update, in the order sent and
+  reversed. All 80 ended with the server's revision, group record and members. Sessions and grants were not
+  compared, and the update was a description, whose value travels whole in the group record.
+- Found beside it, not caused by the later revision and not changed here: two deltas of one batch claim the
+  same range, but only the first carries the rows of all its writes. A page that gets the second one first
+  applies it, drops the first as already applied, and lacks the first write's rows without a pull. Reproduced
+  with the server's and the browser's code in one test process. On a live server 0 of 39 such batches came
+  out of order.
+- Runs of the proof. To make the two writes meet, the update was started 260, 300 or 340 ms later, ten runs
+  each; no server code was changed:
+
+  | Proof    | Shifted                               | Not shifted    |
+  | -------- | ------------------------------------- | -------------- |
+  | Before   | 7 of 30 failed, all with a late delta | 0 of 30 failed |
+  | Repaired | 0 of 30 failed, 9 had a late delta    | 0 of 30 failed |
+
+- The repaired proof failed, one run each, against a server changed to send no delta, one without the
+  description, one ahead of the room, or one whose event has another revision.
+- Database writes outside AppInbox: none.
+- Code: `packages/shared-test/black-box-runner/cluster-proofs/api-v1-group-delta-cluster-proof.mts`.
+- Source: the coordinating session, 2026-12-24; the first trace is in #1301.
 
 ### D1294
 
@@ -12078,3 +12162,55 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer, relayed by the orchestrating session on 2026-12-23. The scripts that ran the figures
   stood in a scratch tree and are not in the repository. #1320, #1322.
+
+### D1300
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided by the orchestrating session under delegation, and open to
+  being overturned by the maintainer.
+- Other entries: D661 and D662 refuse configurations that can never be planned; they stand
+- Question: What layout does a room get when a star is asked for and the room has more players than a star can hold? A
+  star links every player to every other, so each needs one link less than there are players. Past `degreeLimit + 1`
+  players every check refuses such a layout. The room then kept its last valid one, and the players who came later had
+  none.
+- Evidence, on `main` 29efe8329:
+
+  | Room                                          | Largest star that was stored | Refused (`degree-limit-exceeded`) |
+  | --------------------------------------------- | ---------------------------- | --------------------------------- |
+  | `star`, degree limit 5 (the default)          | 6 players                    | 7, 8 and 20 players               |
+  | `auto`, `RALLAR_RTC_TOPOLOGY_TREE_MIN_SIZE` 8 | 6 players                    | 7 players                         |
+  | `auto`, degree limit 2, `meshParamK` 1        | 3 players                    | 4 players                         |
+
+  In a star room of 8 real browsers, run by another session on 62fd5f90, the 4 later players received 0 of 120 updates
+  over `rtc`, 0 of 130 over `rtc-with-ws-fallback` and 129 of 129 over `ws`. The sender got no error.
+- Reach: no app or game in the repository chooses a star. A room's owner or admin can, by the topology configuration or
+  a temporary override, and so can the server's configuration. With the server's defaults `auto` never reaches it.
+- Options: plan another layout that fits; or refuse the setting when it is made, and plan another layout when the room
+  grows. The second needs the first as well: a room's configuration is written before its players come.
+- Decision: a star is planned only while the room has at most `degreeLimit + 1` sessions. A larger room gets the kind
+  `auto` selects for its size, a tree at least. The setting is accepted as before.
+- The way back: a room set to `star` gets its star as soon as it fits, because nothing holds back a kind that the
+  configuration names. A room that goes back and forth between 6 and 7 players therefore changes its layout each time.
+  Under `auto` the usual hysteresis and the reshape gate apply.
+- Reason, as the orchestrating session gives it: "a room never stays without a layout for its members".
+- The degree limit stands as the documents promise it: the most links a player may hold. It is not raised for a star.
+- The reason is visible in the room's topology read: `kindFallback` is `star-exceeds-degree-limit` with the kind that was
+  planned, and null otherwise. It explains the stored configuration, not the options of a single reconfigure. It is
+  computed at the read. The stored plan record keeps its shape, because an older
+  server process refuses a record with a field it does not know.
+- After the change: 3,744 layouts, rooms of 2 to 40 players growing and shrinking, degree limits 2, 3, 5 and 8, with and
+  without RTT measurements: none refused.
+- Not repaired here: with a degree limit of 2, a tree built from RTT measurements can be refused as `disconnected`. Of
+  600 first layouts of 12 players with random RTT values, 142 were refused in a room set to `tree` and 141 in one set to
+  `star`; with limits 3 and 5 none. The defect is older than this change, and a star that large was refused every time.
+- In the same star room of 8 real browsers, run by the same session on bb3196454, each of the 4 later players received
+  120 of 120 updates over `rtc` (two runs), 130 of 130 over `rtc-with-ws-fallback` and 130 of 130 over `ws` (one run
+  each). A room that grew from 6 to 7 while one player sent lost no update at the five receivers (one run). A room that
+  shrinks was not run in browsers.
+- Code and tests: `resolveConfiguredTopologyKind` in
+  `packages/shared-server/rallar-system/topology/planning/topology-kind-hysteresis.ts`,
+  `packages/shared-server/rallar-system/topology/config/resolve-topology-kind-fallback.ts`;
+  `packages/tests/shared-server/rallar-system/topology/planning/rtc-topology-star-degree-limit.test.ts`; the recipe
+  `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-topology-star-limit.json`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's task of 2026-12-24.
