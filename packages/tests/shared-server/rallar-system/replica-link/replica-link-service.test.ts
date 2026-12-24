@@ -135,6 +135,21 @@ describe('the round trip a replica link reports', () => {
 
         expect(roundTripMs()).toBe(TIMING.heartbeatIntervalMs);
     });
+
+    it('is not set by a pong later than the heartbeat timeout, from a peer whose pings alone kept the link up', async () => {
+        const { cluster, a, raw, roundTripMs, pingsSeen } = await startUpWithRawPeer();
+        for (let elapsedMs = 0; elapsedMs < TIMING.heartbeatTimeoutMs * 2; elapsedMs += TIMING.heartbeatIntervalMs) {
+            await a.timers.advance(TIMING.heartbeatIntervalMs);
+            raw.socket.send(encodeReplicaLinkFrame({ kind: 'ping', sentAtMs: elapsedMs }));
+            await cluster.sockets.settle();
+        }
+        expect(linkTo(a, B)).toEqual({ status: 'up' });
+
+        raw.socket.send(encodeReplicaLinkFrame({ kind: 'pong', sentAtMs: pingsSeen()[0].sentAtMs }));
+        await cluster.sockets.settle();
+
+        expect(roundTripMs()).toBeUndefined();
+    });
 });
 
 describe('the identity a replica link accepts', () => {
