@@ -339,6 +339,7 @@ class DeliveryLane {
             readStorageCounters: async () => ({ total: 0, byOwner: { 'al-admission': 0, 'al-work': 0 }, byKind: {} }),
             readAlmUsage: async () => undefined,
             readCongestionCounters: async () => undefined,
+            readRtcPaths: async () => undefined,
             refreshRoom: async () => undefined,
             waitForRoom: async () => {
                 throw new Error('WS pair has no RTC readiness wait.');

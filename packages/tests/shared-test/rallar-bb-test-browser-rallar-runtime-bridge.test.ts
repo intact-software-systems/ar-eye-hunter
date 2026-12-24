@@ -99,6 +99,16 @@ describe('browser Rallar runtime bridge', () => {
         expect(await createSpaBrowserRallarRuntime().readCongestionCounters()).toBe(counters);
     });
 
+    it('reads the RTC paths of an installed runtime, and none of a page that never used Rallar', async () => {
+        const paths = { sessionId: 'session-1', peers: [] };
+        vi.stubGlobal('window', { __blackBoxRallar: { readRtcPaths: async () => paths } });
+        expect(await createSpaBrowserRallarRuntime().readRtcPaths()).toBe(paths);
+
+        vi.stubGlobal('window', {});
+        expect(await createSpaBrowserRallarRuntime().readRtcPaths()).toBeUndefined();
+        expect(runtimeModuleLoads.count).toBe(0);
+    });
+
     it('propagates a coordinated send refusal through the installed browser runtime', async () => {
         const send: RallarBlackBoxBrowserRallarRuntime['send'] = async (_, deadline, signal, waitForLayout) => {
             if (!waitForLayout || !signal || !deadline) {
