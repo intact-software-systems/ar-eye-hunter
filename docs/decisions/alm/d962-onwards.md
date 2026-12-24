@@ -5463,9 +5463,9 @@ The question and its options, word for word as put to the maintainer:
     access has not ended, in a room that is neither archived, deleted nor expired: the audience a room message
     reaches. A member that left, was removed or was banned is none; neither is a session outside the room's presence
     or one whose presence has expired.
-  - The sender's process reads the room's current snapshot once for each hand-over of a signal, before it asks the
-    session route. While the read fails, the signal is neither written nor published, and the relay lane hands the
-    copy again. The read is `readCurrentSnapshot`: one statement that probes the room's version, and a second that
+  - The sender's process reads the room's current snapshot at most once for each hand-over of a signal, before it asks
+    the session route. While the read fails or is overdue (below), the signal is neither written nor published, and the
+    relay lane hands the copy again. The read is `readCurrentSnapshot`: one statement that probes the room's version, and a second that
     reads the room again when its row changed since the cached copy, so the first signal after a presence heartbeat
     costs two statements.
   - A signal sets a connection up and is no application data: a spectator's signal passes, and so does a signal in a
@@ -5491,6 +5491,25 @@ The question and its options, word for word as put to the maintainer:
   presence has its signals refused until presence is back, and dials again: 18 of 212 signals, all in outages of 17 s
   and 18.5 s. In an outage of 5 s the connections did not drop and no signal was sent; from about 20 s the browser
   SDK ends the page's connection, and the next connect restores presence before a signal is sent.
+- Chosen by the session on the maintainer's standing instruction ("choose recommended option for me if it is based on
+  evidence and clearly the correct way"), 2026-12-24: a room read has a deadline of 1 s. A signal whose read has not
+  answered by then is not delivered, and the relay lane hands the copy again until the signal expires, 30 s after it
+  was sent. Until the overdue read ends, each signal of its room goes back to the lane without a read, so the lane goes
+  on with the other rooms. A signal is relayed on an answered read alone: neither a kept snapshot nor the late answer of
+  an overdue read stands in for one.
+  - Options, summarized by the session: a read without a deadline; a deadline after which the signal is dropped; the
+    read outside the lane; a deadline after which a kept snapshot answers; a deadline and the lane's retry (chosen).
+  - The deadline, from the durations of single reads in local runs of three API processes on one 4-core machine: at 16
+    signals a second the longest of 1,038 reads took 33 ms, and 199 ms beside 8 processes that kept the processors
+    busy; at 192 signals a second the longest of 12,434 took 224 ms. With both, a load at which the machine no longer
+    kept up with the signals, 24 of 2,115 took over 500 ms, 7 over 1 s and 2 over 2 s. A longer deadline holds the
+    other rooms longer, and a shorter one sends more signals to the retry.
+  - An overdue read ends by itself. The statements of a current-room read end at the application pool's statement
+    timeout (D1114, 20 s; 20 s as well where it is disabled) also while the server is silent: the driver cancels the statement, and when no answer comes
+    within its 5 s it closes the connection and the pool opens another. The end is not at the 1 s deadline, because the
+    next signal of the room would then start the next read and hold the lane again.
+  - A signal handed again can arrive after a later one of the same pair, as one can after a failed read or a failed
+    notice. A browser holds an ICE candidate that comes before its description, the newest 64 for each connection.
 - Not answered here: a rule that asks for membership without live presence. The room read holds presence rows of live
   sessions only, so the relay would need another source for the member a session belongs to.
 - Stated by the session, not said by the maintainer:
@@ -5503,7 +5522,8 @@ The question and its options, word for word as put to the maintainer:
   `packages/shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts`;
   `packages/shared/services/group-dial/web-rtc-group-peer-ledger.ts`;
   `packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-membership.test.ts`,
-  `decode-rtc-signaling-route.test.ts`; `packages/tests/shared/webrtc/ws-rtc-signaling-transport.test.ts`;
+  `rtc-signaling-room-read-deadline.test.ts`, `decode-rtc-signaling-route.test.ts`;
+  `packages/tests/shared/webrtc/ws-rtc-signaling-transport.test.ts`;
   `packages/tests/shared/webrtc-group-manager.test.ts`.
 - Source: the live delivery orchestrating session, 2026-12-24; `plans/active/live-delivery.md`, slice 1.
 

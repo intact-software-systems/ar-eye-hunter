@@ -97,6 +97,21 @@ test('database lifecycle constructs PostgreSQL application and listener pools ex
     assert.deepEqual(events.slice(-2), ['postgres:close:2', 'postgres:close:7']);
 });
 
+test('a current-room read ends after 20 seconds where PostgreSQL is given no statement timeout', async () => {
+    const clients: ApiV1PostgresClient[] = [];
+    const configuration = postgresConfiguration();
+    const lifecycle = await createApiV1DatabaseLifecycle(
+        toApiV1DatabaseLifecycleInput(
+            { ...configuration, applicationPool: { ...configuration.applicationPool, statementTimeoutMs: 0 } },
+            { mode: 'disabled', pollIntervalMs: 25 }
+        ),
+        fakeOperations({ events: [], clients })
+    );
+
+    assert.equal(lifecycle.endingReadDatabase, clients[0].endingStatementsAfter(20_000));
+    await lifecycle.close();
+});
+
 for (const mode of ['pglite-memory', 'pglite-file'] as const) {
     test(`database lifecycle owns ${mode} readiness, bootstrap, evidence, and close`, async () => {
         const events: string[] = [];

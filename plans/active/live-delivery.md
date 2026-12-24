@@ -739,7 +739,8 @@ To be decided before code. Each is named here, not decided:
   relayed only between current members of the room it names, and the relay reads that room once for
   each signal: one statement, two when the room's row changed. (a) The read stays, and slice 2's
   condition reads "one room read and no other database operation". The candidate is then written
-  after an `await`, and it waits while the database does. (b) The rule is answered from the room
+  after an `await`, and it waits while the database does: 1 s at most before the relay goes on with the
+  other signals, and longer for its own room. (b) The rule is answered from the room
   list the process holds in memory, which notices refresh. That needs no read, and the list can lack
   a session that joined and can name one that left until a lease ends (D1235, D1243), so D1256 would
   be amended.
