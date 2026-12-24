@@ -4,6 +4,7 @@ import { act, createElement, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { expect, vi } from 'vitest';
 
+import type { RallarBrowserAiFacade } from '@shared-web/browser/rallar-ai.ts';
 import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
 import type {
     RallarAuthState,
@@ -30,7 +31,7 @@ import {
 } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 import { TRUE_DEVICE_CLOCK } from './page-clock-fixture.ts';
 
-export { mockMatch, mockRallar };
+export { mockAi, mockMatch, mockRallar };
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean; }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -111,6 +112,7 @@ const mockRallar = vi.hoisted(() => ({
     rooms: {
         state: vi.fn(),
         onChange: vi.fn(),
+        onPresenceRestore: () => () => undefined,
         refresh: vi.fn(),
         leave: vi.fn(() => Promise.resolve()),
         directory: vi.fn(),
@@ -173,13 +175,13 @@ vi.mock('@shared-web/browser/auth/websocket-ticket-http-api.ts', () => ({
     readWebSocketTicketBackoffState: vi.fn(() => ({ status: 'idle' }))
 }));
 
-vi.mock('@shared-web/browser/rallar-ai.ts', () => ({
-    createRallarBrowserAi: () => ({
-        generateJson: vi.fn(async () => {
-            throw new Error('Avatar AI is unavailable in this runtime fixture');
-        })
-    })
+/** Refuses the page's avatar and its director's events unless a test answers. */
+const mockAi = vi.hoisted(() => ({
+    generateJson: vi.fn<RallarBrowserAiFacade['generateJson']>(),
+    broadcastJson: vi.fn<RallarBrowserAiFacade['broadcastJson']>()
 }));
+
+vi.mock('@shared-web/browser/rallar-ai.ts', () => ({ createRallarBrowserAi: () => mockAi }));
 
 vi.mock(
     '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts',
@@ -472,6 +474,8 @@ function resetArenaDiagnosticsFixture(): void {
 }
 
 function resetArenaMatchFixture(): void {
+    mockAi.generateJson.mockReset().mockRejectedValue(new Error('AI is unavailable in this runtime fixture'));
+    mockAi.broadcastJson.mockReset().mockResolvedValue({ transport: 'realtime' });
     mockMatch.stop.mockClear();
     mockMatch.status.mockReset().mockImplementation(emptyArenaMatchStatus);
     mockMatch.diagnostics.mockClear();

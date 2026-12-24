@@ -1,15 +1,19 @@
 import type { ArenaTournamentSnapshot } from '@ar-eye-hunter/arena-tournament-snapshot.ts';
 import { createTournamentArena, type TournamentArena } from '@ar-eye-hunter/tournament-arena.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 
 import { arenaRoomRef, session } from './arena-runtime-test-harness.ts';
 
 /** The harness's page and `peer-1` in a tournament match of a minute that starts now. */
-export function createPlayingTournament(nowEpochMs: number): ArenaTournamentSnapshot & { readonly state: TournamentArena; } {
+export function createPlayingTournament(
+    nowEpochMs: number,
+    roomRef: GroupRef = arenaRoomRef
+): ArenaTournamentSnapshot & { readonly state: TournamentArena; } {
     const principalIds = [session.sessionId, 'peer-1'] as const;
     return {
         binding: {
-            tournamentRef: { applicationId: 'arena', workspaceId: 'test', tournamentId: 'cup' },
-            roomRef: arenaRoomRef,
+            tournamentRef: { applicationId: roomRef.applicationId, workspaceId: roomRef.workspaceId, tournamentId: 'cup' },
+            roomRef,
             slot: 'semifinal-1',
             attemptId: 'attempt',
             gameId: 'game',

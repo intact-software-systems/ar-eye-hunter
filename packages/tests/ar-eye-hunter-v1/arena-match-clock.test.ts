@@ -2,20 +2,34 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { arenaRoomRef, ArenaRuntimeTestHarness, freshDirectorStatus, mockMatch, mockRallar, session, waitForState } from './arena-runtime-test-harness.ts';
+import {
+    arenaRoomRef,
+    ArenaRuntimeTestHarness,
+    freshDirectorStatus,
+    mockAi,
+    mockMatch,
+    mockRallar,
+    session,
+    waitForState
+} from './arena-runtime-test-harness.ts';
 
-import { createInitialArenaState, spawnWeaponPickup, toArenaSnapshot, upsertPlayerPose } from '@ar-eye-hunter/simulation.ts';
+import type { ArenaSnapshot, Vec3Tuple } from '@ar-eye-hunter/arena-contracts.ts';
+import { EMPTY_INPUT } from '@ar-eye-hunter/arena-player-state.ts';
+import { createInitialArenaState, PICKUP_TTL_MS, spawnWeaponPickup, toArenaSnapshot, upsertPlayerPose } from '@ar-eye-hunter/simulation.ts';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
 import { createRallarGameEnvelope } from '@shared-web/game/mod.ts';
+import { createAiDirectorMockProvider } from '../../../apps/ar-eye-hunter-v1/src/game/ai-director.ts';
 import { createDefaultArenaAudioSettings } from '../../../apps/ar-eye-hunter-v1/src/game/arena-audio.ts';
 import type { GameRealtimeMessage, PlayerPose } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import { createDefaultArenaPageClock } from '../../../apps/ar-eye-hunter-v1/src/game/arena-page-clock.ts';
+import { ARENA_ROOM_SCOPE } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts';
 import { createDefaultMobileControlSettings } from '../../../apps/ar-eye-hunter-v1/src/game/mobile-input.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 import type { ArenaSceneClock, BabylonArenaProps } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-contracts.ts';
 import { ArenaSceneRuntime } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-runtime.ts';
 import { runFrame } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-step.ts';
 import { toArenaSceneClock } from '../../../apps/ar-eye-hunter-v1/src/game/scene/to-arena-scene-clock.ts';
+import { ArenaTournamentClient } from '../../../apps/ar-eye-hunter-v1/src/game/tournament/arena-tournament-client.ts';
 import { compareTestDeadline } from '../shared-web/compare-test-deadline.ts';
 import { createPlayerPoseFixture } from './player-pose-fixture.ts';
 import { createPlayingTournament } from './playing-tournament-fixture.ts';
@@ -96,19 +110,93 @@ describe('a page whose device clock is wrong', () => {
         });
     });
 
-    it.each([20_000, -20_000])('shows a tournament the pickups that are there by the server, %d ms ahead', async (deviceAheadMs) => {
+    it.each(DEVICE_AHEAD_MS)('dates by the server everything it sends of its player, %d ms ahead', async (deviceAheadMs) => {
+        page.deviceAheadMs = deviceAheadMs;
+        mockMatch.status.mockReturnValue({ ...mockMatch.status(), directorPeerId: 'director-session', directorIsFresh: true });
+        const config = await mountGuest();
+        const initial = createInitialArenaState(44, page.serverEpochMs);
+        const spawn: Vec3Tuple = initial.layout.spawnPoints[0];
+        const [pickup] = spawnWeaponPickup(initial, page.serverEpochMs).pickups;
+        const snapshot = toArenaSnapshot({ ...initial, pickups: [{ ...pickup, position: spawn }] }, 'arena-1', page.serverEpochMs);
+        await act(async () => config.onSnapshot?.(toEnvelope('snapshot', snapshot, 'director-session')));
+        const { sendPose, sendShot, sendPlayerHit, sendPickupIntent, getArenaSnapshot } = arena.current!;
+        const inFront = { ...createPlayerPoseFixture(ATTACKER, 1, page.serverEpochMs), position: [spawn[0], spawn[1], spawn[2] + 2] } as const;
+        playFrame(createScene('arena-1'), { fire: true }, {
+            networkEnabled: true,
+            remotePlayers: new Map([[ATTACKER, { pose: inFront, lastSeenMonotonicMs: page.monotonicMs }]]),
+            getArenaSnapshot,
+            onLocalPose: sendPose,
+            onLocalShot: sendShot,
+            onPlayerHitIntent: sendPlayerHit,
+            onPickupIntent: sendPickupIntent
+        });
+        await waitForState(() => mockMatch.sendInput.mock.calls.length === 1 && mockMatch.sendIntent.mock.calls.length === 3);
+        const sentAtEpochMs = page.serverEpochMs;
+        expect(mockMatch.sendInput.mock.calls[0][0]).toMatchObject({ kind: 'player-pose-intent', pose: { sentAtEpochMs } });
+        expect(mockMatch.sendIntent.mock.calls.map(([message]) => message)).toMatchObject([
+            { kind: 'player-hit-intent', intent: { sentAtEpochMs, shot: { sentAtEpochMs } } },
+            { kind: 'director-shot-accepted', accepted: { shot: { sentAtEpochMs } } },
+            { kind: 'pickup-intent', intent: { sentAtEpochMs } }
+        ]);
+    });
+
+    it.each(DEVICE_AHEAD_MS)('dates by the server what it hears of a player, %d ms ahead', async (deviceAheadMs) => {
+        page.deviceAheadMs = deviceAheadMs;
+        const config = await mountGuest();
+        const snapshot = toArenaSnapshot(createInitialArenaState(44, page.serverEpochMs), 'arena-1', page.serverEpochMs);
+        await act(async () => config.onSnapshot?.(toEnvelope('snapshot', snapshot, 'director-session')));
+        await receivePoseFrame(config, createPlayerPoseFixture(ATTACKER, 2, page.serverEpochMs));
+        expect(readPlayer(ATTACKER)?.updatedAtEpochMs).toBe(page.serverEpochMs);
+    });
+
+    it.each(DEVICE_AHEAD_MS)('starts an event of its director by the server, %d ms ahead', async (deviceAheadMs) => {
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+        page.deviceAheadMs = deviceAheadMs;
+        await mountDirector();
+        const director = createAiDirectorMockProvider();
+        mockAi.generateJson.mockImplementation((request) => director.generateJson(request));
+        await act(async () => void vi.advanceTimersByTime(10_500));
+        await waitForState(() => arena.current?.activeEvent?.source === 'ai');
+        expect(arena.current?.activeEvent?.startsAtEpochMs).toBe(page.serverEpochMs);
+    });
+
+    it.each(DEVICE_AHEAD_MS)('shows a pickup for as long as it lies there by the server, %d ms ahead', async (deviceAheadMs) => {
         page.deviceAheadMs = deviceAheadMs;
         await mountGuest();
-        const { state, ...tournament } = createPlayingTournament(page.serverEpochMs - 20_000);
-        const pickup = spawnWeaponPickup(state.arena, page.serverEpochMs).pickups[0];
-        const pickups = [
-            { ...pickup, id: 'live', expiresAtEpochMs: page.serverEpochMs + 10_000 },
-            { ...pickup, id: 'expired', expiresAtEpochMs: page.serverEpochMs - 1 }
-        ];
-        const snapshot = { ...tournament, state: { ...state, arena: { ...state.arena, pickups } } };
-        const runtime = createScene('arena-1');
-        playFrame(runtime, {}, { tournament: { snapshot, sendControls: () => {} } });
-        expect([...runtime.pickups.keys()]).toEqual(['live']);
+        const { state, ...tournament } = createPlayingTournament(page.serverEpochMs);
+        const arenaState = spawnWeaponPickup(state.arena, page.serverEpochMs);
+        const watched = {
+            tournament: { tournament: { snapshot: { ...tournament, state: { ...state, arena: arenaState } }, sendControls: () => {} } },
+            casual: { spectating: true, getArenaSnapshot: () => toArenaSnapshot(arenaState, 'arena-1', page.serverEpochMs) }
+        };
+        const scenes = Object.entries(watched).map(([mode, changed]) => ({ mode, changed, runtime: createScene('arena-1') }));
+        for (const [elapsedMs, shown] of [[0, 1], [PICKUP_TTL_MS - 100, 1], [100, 0]]) {
+            advance(elapsedMs);
+            for (const { mode, changed, runtime } of scenes) {
+                runFrame({ ...getSceneProps(runtime), ...changed, runtime });
+                expect([mode, runtime.pickups.size]).toEqual([mode, shown]);
+            }
+        }
+    });
+
+    it('spaces its tournament controls by elapsed time when its device clock is set back', async () => {
+        mockRallar.session.mockReturnValue({ ...session, clientId: session.sessionId });
+        const roomRef = { ...ARENA_ROOM_SCOPE, groupId: arenaRoomRef.groupId };
+        const snapshot = createPlayingTournament(page.serverEpochMs, roomRef);
+        const applied = { status: 'applied', roomRef, reason: null, simulatedAtEpochMs: page.serverEpochMs, complete: false };
+        const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, options) =>
+            Response.json(options?.method === 'POST' ? applied : snapshot)
+        );
+        const client = ArenaTournamentClient.createBrowser(roomRef.groupId);
+        await client.start();
+        for (const deviceAheadMs of [0, -10_000]) {
+            page.deviceAheadMs = deviceAheadMs;
+            client.sendControls({ controls: EMPTY_INPUT, yaw: 0, pitch: 0 });
+            await vi.waitFor(() => expect(client.getState().busy).toBe(false));
+            advance(POSE_INTERVAL_MS);
+        }
+        client.stop();
+        expect(request.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(2);
     });
 
     // The page reads the server for the first time as it connects; until then its match clock shows the device's time.
@@ -152,34 +240,40 @@ describe('a match clock that stands still', () => {
     it.each(STAND_MS)('sends a pose every 50 ms all the same, for %d ms', async (standMs) => {
         await arena.render();
         await waitForState(() => arena.current?.connectionState === 'connected');
+        const { sessionId: _, username: _name, color: _color, ...pose } = createPlayerPoseFixture(session.sessionId, 1, page.serverEpochMs);
+        arena.current!.sendPose(pose);
         const heldEpochMs = setServerBehind(standMs);
         for (let elapsedMs = 0; elapsedMs < standMs; elapsedMs += POSE_INTERVAL_MS / 2) {
-            const { sessionId: _, username: _name, color: _color, ...pose } = createPlayerPoseFixture(session.sessionId, elapsedMs, heldEpochMs);
-            arena.current!.sendPose(pose);
             advance(POSE_INTERVAL_MS / 2);
+            arena.current!.sendPose(pose);
         }
         expect(arena.clock.nowMatchEpochMs()).toBe(heldEpochMs);
         await waitForState(() => mockMatch.sendPresence.mock.calls.length > 0);
-        expect(mockMatch.sendPresence).toHaveBeenCalledTimes(standMs / POSE_INTERVAL_MS);
+        expect(mockMatch.sendPresence).toHaveBeenCalledTimes(1 + standMs / POSE_INTERVAL_MS);
     });
 
     it('publishes a player whose scene began again a second after their last pose, and nobody who fell silent', async () => {
         const config = await mountDirector();
-        const heldEpochMs = setServerBehind(20_000);
-        await receivePose(config, createPlayerPoseFixture(TARGET, 7, heldEpochMs));
-        await receivePose(config, createPlayerPoseFixture(ATTACKER, 500, heldEpochMs));
+        await receivePose(config, createPlayerPoseFixture(TARGET, 7, page.serverEpochMs));
+        await receivePose(config, createPlayerPoseFixture(ATTACKER, 500, page.serverEpochMs));
         expect(getPublishedPoses()).toEqual([[TARGET, 7], [ATTACKER, 500]]);
+        const heldEpochMs = setServerBehind(20_000);
         advance(1_001);
         await receivePose(config, createPlayerPoseFixture(ATTACKER, 1, heldEpochMs));
         expect(arena.clock.nowMatchEpochMs()).toBe(heldEpochMs);
         expect(getPublishedPoses()).toEqual([[ATTACKER, 1]]);
     });
 
-    it('drops a player it has heard nothing of for ten seconds', async () => {
+    it.each(['director', 'player'] as const)('drops a player it has heard nothing of for ten seconds, last by a pose from the %s', async (from) => {
         vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
         const config = await mountGuest();
         const heldEpochMs = setServerBehind(20_000);
-        await receivePoseFrame(config, createPlayerPoseFixture(ATTACKER, 1, heldEpochMs));
+        const pose = createPlayerPoseFixture(ATTACKER, 1, heldEpochMs);
+        await act(async () =>
+            from === 'director'
+                ? config.onLive?.(toEnvelope('live', { protocol: 'ar-eye-hunter.v1', kind: 'director-pose-frame', poses: [pose] }))
+                : config.onPresence?.(toEnvelope('presence', { protocol: 'ar-eye-hunter.v1', kind: 'player-pose', pose }))
+        );
         for (const [elapsedMs, isListed] of [[10_000, true], [2_000, false]] as const) {
             advance(elapsedMs);
             await act(async () => void vi.advanceTimersByTime(2_000));
@@ -226,7 +320,10 @@ function advance(elapsedMs: number): void {
     page.monotonicMs += elapsedMs;
 }
 
-/** The server's clock is set back, so the match clock stands still for as long; returns the time it holds. */
+/**
+ * The server's clock is set back and the device's with it, so the match clock stands still for as long; returns the
+ * time it holds.
+ */
 function setServerBehind(byMs: number): number {
     const heldEpochMs = arena.clock.nowMatchEpochMs();
     page.serverEpochMs -= byMs;
@@ -272,7 +369,11 @@ function readPlayer(sessionId: string) {
     return arena.current?.getArenaSnapshot()?.players.find((player) => player.sessionId === sessionId);
 }
 
-function toEnvelope<TPayload extends GameRealtimeMessage>(kind: 'input' | 'intent' | 'live', payload: TPayload, senderId = ATTACKER) {
+function toEnvelope<TPayload extends GameRealtimeMessage | ArenaSnapshot>(
+    kind: 'input' | 'intent' | 'live' | 'presence' | 'snapshot',
+    payload: TPayload,
+    senderId = ATTACKER
+) {
     return createRallarGameEnvelope({
         protocol: 'ar-eye-hunter.v1',
         kind,
