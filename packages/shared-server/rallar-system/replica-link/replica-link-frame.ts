@@ -1,3 +1,6 @@
+import { decodeJsonWireText, type JsonWireObject, type JsonWireValue } from '../protocol/json-wire-identity.ts';
+import { isNonEmptyNoticeWireString, isNoticeWireRecord } from '../queue-pubsub/is-notice-wire-record.ts';
+
 /**
  * Stated in every hello. During a rollout that restarts the API processes one after another (D1261), a process
  * refuses a peer that speaks another version instead of guessing what its frames mean.
@@ -35,37 +38,34 @@ export function encodeReplicaLinkFrame(frame: ReplicaLinkFrame): string {
 
 /** `undefined` for text that is not a frame of this protocol. */
 export function decodeReplicaLinkFrame(text: string): ReplicaLinkFrame | undefined {
-    const value = parseJsonObject(text);
-    if (value === undefined) {
+    const wire = readJsonWireText(text);
+    if (wire === undefined || !isNoticeWireRecord(wire)) {
         return undefined;
     }
-    if (value.kind === 'hello') {
-        return toHelloFrame(value);
+    if (wire.kind === 'hello') {
+        return toHelloFrame(wire);
     }
-    if ((value.kind === 'ping' || value.kind === 'pong') && Number.isFinite(value.sentAtMs)) {
-        return { kind: value.kind, sentAtMs: value.sentAtMs as number };
+    const { sentAtMs } = wire;
+    if ((wire.kind === 'ping' || wire.kind === 'pong') && typeof sentAtMs === 'number') {
+        return { kind: wire.kind, sentAtMs };
     }
     return undefined;
 }
 
-function toHelloFrame(value: Record<string, unknown>): ReplicaLinkHelloFrame | undefined {
-    const { protocolVersion, streamId, peerStreamId } = value;
-    if (!Number.isInteger(protocolVersion) || !isNonEmptyString(streamId) || !isNonEmptyString(peerStreamId)) {
+function toHelloFrame(wire: JsonWireObject): ReplicaLinkHelloFrame | undefined {
+    const { protocolVersion, streamId, peerStreamId } = wire;
+    if (
+        typeof protocolVersion !== 'number' || !Number.isInteger(protocolVersion) ||
+        !isNonEmptyNoticeWireString(streamId) || !isNonEmptyNoticeWireString(peerStreamId)
+    ) {
         return undefined;
     }
-    return { kind: 'hello', protocolVersion: protocolVersion as number, streamId, peerStreamId };
+    return { kind: 'hello', protocolVersion, streamId, peerStreamId };
 }
 
-function isNonEmptyString(value: unknown): value is string {
-    return typeof value === 'string' && value.length > 0;
-}
-
-function parseJsonObject(text: string): Record<string, unknown> | undefined {
+function readJsonWireText(text: string): JsonWireValue | undefined {
     try {
-        const value: unknown = JSON.parse(text);
-        return typeof value === 'object' && value !== null && !Array.isArray(value)
-            ? value as Record<string, unknown>
-            : undefined;
+        return decodeJsonWireText(text, 'Replica link frame');
     }
     catch {
         return undefined;

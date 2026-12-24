@@ -12,12 +12,11 @@ interface AcceptedSocketData {
     events: ReplicaLinkSocketEvents | undefined;
 }
 
-/**
- * Bun's `WebSocket` takes connection options, TLS among them, as its second argument. This project compiles
- * against the DOM declaration, which knows only protocols there.
- */
-interface BunWebSocketConstructor {
-    new(url: string, options: Bun.WebSocketOptions): WebSocket;
+/** The names Bun's TLS options give the material of a link. */
+interface BunTlsMaterial {
+    readonly key: string;
+    readonly cert: string;
+    readonly ca: string;
 }
 
 /** Replica links on the native Bun WebSocket (D1123): `Bun.serve` accepts, the global `WebSocket` dials. */
@@ -58,9 +57,7 @@ function listenForReplicaLinks(input: ReplicaLinkListenInput): Promise<ReplicaLi
 }
 
 function dialReplicaLink(input: ReplicaLinkDialInput): ReplicaLinkSocket {
-    const socket = input.tls === undefined
-        ? new WebSocket(input.address)
-        : new (WebSocket as unknown as BunWebSocketConstructor)(input.address, { tls: toBunTls(input.tls) });
+    const socket = input.tls === undefined ? new WebSocket(input.address) : dialWithTls(input.address, input.tls);
     socket.addEventListener('open', input.onOpen);
     socket.addEventListener('message', (event) => {
         if (typeof event.data === 'string') {
@@ -74,6 +71,15 @@ function dialReplicaLink(input: ReplicaLinkDialInput): ReplicaLinkSocket {
     };
 }
 
-function toBunTls(tls: ReplicaLinkTlsMaterial): { key: string; cert: string; ca: string; } {
+/**
+ * Bun's `WebSocket` takes connection options, TLS among them, as its second argument. This project compiles
+ * against the DOM declaration, which knows only protocols there, so the constructor is called by reflection.
+ */
+function dialWithTls(address: string, tls: ReplicaLinkTlsMaterial): WebSocket {
+    const options: Bun.WebSocketOptions = { tls: toBunTls(tls) };
+    return Reflect.construct(WebSocket, [address, options]);
+}
+
+function toBunTls(tls: ReplicaLinkTlsMaterial): BunTlsMaterial {
     return { key: tls.privateKey, cert: tls.certificate, ca: tls.certificateAuthority };
 }
