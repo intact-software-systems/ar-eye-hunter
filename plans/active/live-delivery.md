@@ -1086,6 +1086,11 @@ of 1.5 to 12.7:
   ms without the cap, 1,505 and 1,665 ms with it. A second model, written apart from it, gave 2,556
   and 2,709 ms, 1,466 and 1,626 ms, and no start over 2,000 ms with the cap (51 and 77 of 6,000
   without).
+- Measured again with the cap, twelve runs in a row at a load average of 1.9 to 5.8: 58 to 1,373 ms,
+  median 657 ms (n = 144). The longest of each run: 1,044, 1,232, 1,085, 1,268, 1,208, 1,173, 1,373,
+  1,117, 1,154, 1,133, 1,258 and 977 ms. All passed; the smallest margin to the bound was 627 ms. A
+  killed process was listed down after 2 to 15 ms and gone after 118.9 to 120.1 s (n = 12). The only
+  refusals were of a stream id the refusing process had not read yet.
 - Its cost: a row whose process died before this one was ever linked to it is dialed about 318 times
   in its 120 s, against 84 (the second model: 322). A refused connect costs under 1 ms.
 - Who chose it: the orchestrating session, on the maintainer's standing instruction ("choose
