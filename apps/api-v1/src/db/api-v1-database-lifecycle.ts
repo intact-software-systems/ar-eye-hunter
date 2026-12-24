@@ -22,6 +22,11 @@ import { PostgresStatementCensus, startPostgresStatementCensusTiming } from './p
 
 export interface ApiV1DatabaseLifecycle {
     readonly database: PSqlSql;
+    /**
+     * The same pool for a read that must end: a statement outside a transaction ends at the statement timeout also
+     * while the server is silent, when nothing else ends it. A PGlite database is never silent.
+     */
+    readonly endingReadDatabase: PSqlSql;
     readonly notification: ApiV1DatabaseNotificationPort | null;
     readonly readiness: Promise<void>;
     close(): Promise<void>;
@@ -42,6 +47,7 @@ export interface ApiV1PGliteResource {
 }
 
 export interface ApiV1PostgresClient extends PSqlSql {
+    endingStatementsAfter(timeoutMs: number): PSqlSql;
     notify(channel: string, payload: string): Promise<void | object>;
     listen(
         channel: string,
@@ -146,6 +152,7 @@ async function createPostgresLifecycle(
     let closing: Promise<void> | undefined;
     return {
         database: application,
+        endingReadDatabase: application.endingStatementsAfter(configuration.applicationPool.statementTimeoutMs),
         notification: createPostgresNotificationPort(application, listener),
         readiness: Promise.resolve(),
         close: () => {
@@ -232,6 +239,7 @@ async function createPGliteLifecycle(
         let closing: Promise<void> | undefined;
         return {
             database,
+            endingReadDatabase: database,
             notification: null,
             readiness: Promise.resolve(),
             close: () => {

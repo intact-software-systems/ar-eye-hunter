@@ -99,6 +99,11 @@ export interface ApiV1MutationRuntimeResilience {
 export interface CreateApiV1MutationRuntimeInput {
     readonly roomOwnedAppDataBindings: readonly RoomOwnedAppData.Binding[];
     readonly database: PSqlSql;
+    /**
+     * The database for the reads of a current room, whose statements end also while the server is silent: the RTC
+     * signaling relay reads a room again only once its last read has ended (D1256).
+     */
+    readonly endingReadDatabase: PSqlSql;
     readonly serviceId: string;
     readonly wsOutboundAdmissionNamespace: string;
     readonly authCredentialSecret: string;
@@ -344,7 +349,7 @@ function createApiV1MutationResources(
         groupSnapshotCache: new GroupStateSnapshotReadThroughCache({ groupsRepository }),
         groupCurrentSnapshotCache: new GroupStateCurrentSnapshotCache({
             repository: groupsRepository,
-            versionReader: runtimeStateRepository,
+            versionReader: new PSqlRuntimeStateRepository(input.endingReadDatabase),
             nowEpochMs,
             maxEntries: input.groupCurrentSnapshotCacheMaxEntries
         }),

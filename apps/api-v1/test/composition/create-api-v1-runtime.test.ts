@@ -609,6 +609,7 @@ function createInput(
     const identity = crypto.randomUUID();
     return {
         database,
+        endingReadDatabase: database,
         backgroundTasks,
         serviceId: `api-${identity}`,
         publisherStreamId: crypto.randomUUID(),

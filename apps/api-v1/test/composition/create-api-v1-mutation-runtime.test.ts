@@ -48,6 +48,16 @@ test('mutation runtime keeps one database identity and performs no construction 
     assert.equal(databaseProbe.transactionCount(), 0);
 });
 
+test('mutation runtime reads a current room through the database whose statements end, and through no other', async () => {
+    const database = createDatabaseProbe();
+    const endingReads = createDatabaseProbe();
+    const mutation = createProbedMutationRuntime(database.database, endingReads.database);
+
+    await assert.rejects(mutation.groupStateService.readCurrentSnapshot(AUDIENCE_REF), /query not expected/u);
+
+    assert.deepEqual({ ending: endingReads.queryCount(), other: database.queryCount() }, { ending: 1, other: 0 });
+});
+
 /** One status batch per tick covers every waiter of the process only while they all read through one entries repository. */
 test('mutation runtime gives every AppInbox service it composes the one entries repository of its queue', () => {
     const mutation = createProbedMutationRuntime(createDatabaseProbe().database);
@@ -105,9 +115,10 @@ test('the client inbox service reads audience groups through the runtime\'s memb
     }
 });
 
-function createProbedMutationRuntime(database: PSqlSql): ApiV1MutationRuntime {
+function createProbedMutationRuntime(database: PSqlSql, endingReadDatabase = database): ApiV1MutationRuntime {
     return createApiV1MutationRuntime({
         database,
+        endingReadDatabase,
         serviceId: 'api-test',
         wsOutboundAdmissionNamespace: API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
         authCredentialSecret: 'a'.repeat(32),

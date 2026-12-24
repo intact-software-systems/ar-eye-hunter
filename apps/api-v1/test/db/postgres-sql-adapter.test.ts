@@ -7,6 +7,7 @@ import type { PSqlParameter, PSqlSql } from '@shared-server/postgres/p-sql-sql.t
 
 import {
     createPostgresSqlClient,
+    type PostgresPendingQuery,
     type PostgresSqlClientSource,
     type PostgresSqlSource,
     type PostgresTransactionSqlSource
@@ -19,6 +20,8 @@ interface RecordedCall {
     readonly values: readonly PSqlParameter[];
     /** Present on a statement sent as text: the options it was sent with. */
     readonly options?: object;
+    /** Present on a statement that ends when it aborts. */
+    signal?: AbortSignal;
 }
 
 interface FakePostgresClient {
@@ -37,19 +40,24 @@ test('a PostgreSQL notification handler can lose its database connection without
         fake.client.listen = async (_channel, deliver) => {
             for (const payload of ['in-flight', 'after-reconnect']) {
                 const returned = deliver(payload);
-                if (returned) await returned.catch(() => {});
+                if (returned) {
+                    await returned.catch(() => {});
+                }
                 assert.equal(returned, undefined);
             }
         };
         const sql = createPostgresSqlClient(fake.client, undefined);
         await sql.listen('ws-channel', async (payload) => {
             deliveries.push(payload);
-            if (payload === 'in-flight') throw disconnected;
+            if (payload === 'in-flight') {
+                throw disconnected;
+            }
         });
         await Promise.resolve();
         assert.deepEqual(deliveries, ['in-flight', 'after-reconnect']);
         assert.deepEqual(errors.mock.calls, [[
-            'PostgreSQL notification handler failed', { channel: 'ws-channel', name: 'Error', code: '57P01' }
+            'PostgreSQL notification handler failed',
+            { channel: 'ws-channel', name: 'Error', code: '57P01' }
         ]]);
     }
     finally {
@@ -194,6 +202,29 @@ test('in a transaction a statement planned per execution goes out between two pl
     assert.deepEqual(census.takeShapes().map(({ shape, count }) => [shape, count]), [['select * from rows where id = ?', 2]]);
 });
 
+test('through a handle that ends its statements, each root statement carries a signal of its own that aborts after the given time', async () => {
+    const fake = createFakePostgresClient();
+    const census = new PostgresStatementCensus();
+    const sql = createPostgresSqlClient(fake.client, census);
+    const ending = sql.endingStatementsAfter(20);
+    const planned = PSqlFragment.of`select * from rows where id = ${7}`.toPlannedPerExecution();
+
+    assert.deepEqual(await ending<readonly Record<string, number>[]>`select ${1} as one`, [{ one: 1 }]);
+    await ending(...planned.toStatement());
+    await ending.begin(async (transaction) => await transaction`select ${2} as two`);
+    await sql`select ${3} as three`;
+
+    const signals = fake.calls.map((call) => call.signal);
+    assert.deepEqual(signals.map((signal) => signal !== undefined), [true, true, false, false]);
+    assert.notEqual(signals[0], signals[1]);
+    assert.deepEqual(ending([1, 2]), { helper: [1, 2] });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.deepEqual(signals.map((signal) => signal?.aborted), [true, true, undefined, undefined]);
+    assert.equal(sql.getExecutorCounters().statements, 4, 'both handles count on the one executor');
+    assert.equal(ending.getExecutorCounters?.()?.statements, 4);
+    assert.equal(census.takeShapes().length, 4);
+});
+
 test('without a census the client records nothing beside its counters', async () => {
     const fake = createFakePostgresClient();
     const sql = createPostgresSqlClient(fake.client, undefined);
@@ -238,23 +269,35 @@ function createFakeTransactionHandle(
 }
 
 function createFakeHandle(handle: RecordedCall['handle'], calls: RecordedCall[]): PostgresSqlSource {
-    function sql<Result>(strings: TemplateStringsArray, ...values: readonly PSqlParameter[]): PromiseLike<Result>;
+    function sql<Result>(strings: TemplateStringsArray, ...values: readonly PSqlParameter[]): PostgresPendingQuery<Result>;
     function sql(values: readonly PSqlParameter[]): object;
     function sql<Result>(
         stringsOrValues: TemplateStringsArray | readonly PSqlParameter[],
         ...values: readonly PSqlParameter[]
-    ): PromiseLike<Result> | object {
+    ): PostgresPendingQuery<Result> | object {
         if (!Object.hasOwn(stringsOrValues, 'raw')) {
             return { helper: stringsOrValues };
         }
         const text = (stringsOrValues as TemplateStringsArray).join('?');
-        calls.push({ handle, text, values });
-        return Promise.resolve((handle === 'root' ? [{ one: 1 }] : [{ answered: text }]) as Result);
+        const call: RecordedCall = { handle, text, values };
+        calls.push(call);
+        return createFakeQuery(call, (handle === 'root' ? [{ one: 1 }] : [{ answered: text }]) as Result);
     }
     return Object.assign(sql, {
         unsafe: <Result>(text: string, values: readonly PSqlParameter[], options: { readonly prepare: false; }) => {
-            calls.push({ handle, text, values, options });
-            return Promise.resolve([] as Result);
+            const call: RecordedCall = { handle, text, values, options };
+            calls.push(call);
+            return createFakeQuery(call, [] as Result);
         }
     });
+}
+
+function createFakeQuery<Result>(call: RecordedCall, result: Result): PostgresPendingQuery<Result> {
+    const query: PostgresPendingQuery<Result> = Object.assign(Promise.resolve(result), {
+        signal: (signal: AbortSignal) => {
+            call.signal = signal;
+            return query;
+        }
+    });
+    return query;
 }

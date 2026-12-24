@@ -73,6 +73,7 @@ test('database lifecycle constructs PostgreSQL application and listener pools ex
         }
     ]);
     assert.equal(lifecycle.database, clients[0]);
+    assert.equal(lifecycle.endingReadDatabase, clients[0].endingStatementsAfter(12_345));
     assert.ok(lifecycle.notification);
     await lifecycle.readiness;
 
@@ -112,6 +113,7 @@ for (const mode of ['pglite-memory', 'pglite-file'] as const) {
         );
 
         assert.equal(lifecycle.database, database);
+        assert.equal(lifecycle.endingReadDatabase, database);
         assert.equal(lifecycle.notification, null);
         assert.deepEqual(
             events,
@@ -305,7 +307,13 @@ function fakePGliteResource(events: string[]): ApiV1PGliteResource {
 }
 
 function fakePostgresClient(max: number, events: string[]): ApiV1PostgresClient {
+    const endingHandles = new Map<number, PSqlSql>();
     return Object.assign(fakeDatabase(), {
+        endingStatementsAfter: (timeoutMs: number) => {
+            const handle = endingHandles.get(timeoutMs) ?? fakeDatabase();
+            endingHandles.set(timeoutMs, handle);
+            return handle;
+        },
         notify: (channel: string, payload: string) => {
             events.push(`postgres:notify:${channel}:${payload}`);
             return Promise.resolve();

@@ -157,6 +157,7 @@ import {
 export interface CreateApiV1RuntimeInput {
     readonly roomOwnedAppDataBindings: readonly RoomOwnedAppData.Binding[];
     readonly database: PSqlSql;
+    readonly endingReadDatabase: CreateApiV1MutationRuntimeInput['endingReadDatabase'];
     readonly serviceId: string;
     readonly publisherStreamId: string;
     readonly queuePubSubPublisherId: string;
@@ -574,6 +575,7 @@ function toMutationRuntimeInput(
     return {
         appInboxCompletionNotices,
         database: input.database,
+        endingReadDatabase: input.endingReadDatabase,
         serviceId: input.serviceId,
         wsOutboundAdmissionNamespace: toServerWsQBoxALOutboundAdmissionNamespace(input.wsRuntimeName),
         authCredentialSecret: input.authCredentialSecret,
