@@ -1592,6 +1592,11 @@ and it has no status list.
   shots at 2.4 and 6.2 to 6.7 s were dropped, the one at 9.9 s was sent; without
   it, 7.0 s dropped and 10.0 s sent (2026-12-23). The test tries a shot about
   every 3.5 s. The cause was not looked for.
+- Grumpy Town goes on reading a room that is gone about once a second, for all of the 240 s watched
+  (2026-12-24, on `main` and with D1202). `OnlineMatch.reconcile` stops the match only when
+  `rooms.selected()` is empty, and that still names an archived room after `rooms.current()` is empty.
+- No game tells a registered player why the room went away. The page shows its start view 1 to 2 s after an
+  archive or a deletion, also in the middle of a round; only a guest and a removed player get a reason.
 - Relic Hunters does not come back by itself after a longer server failure. With
   the page offline for 2 s and then every API answer 503 for 20 s, it shows
   "This tab was disconnected" with a button to reconnect: 3 of 3 runs with D1296,
