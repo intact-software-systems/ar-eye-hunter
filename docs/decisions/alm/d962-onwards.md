@@ -9337,8 +9337,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   - No game says that the guest was removed. Dropworks says on its board, and Relic Hunters and AR Eye Hunter in a
     dialog they share, that the seat has ended. Grumpy Town's end screen keeps its words: "Guest access has
     ended. Ask the owner for a fresh invitation." Its own room reads, after code 1008 and after a connect that
-    failed, go, and so does its own ending of access when the recovery of a lost clock is refused: the server
-    closes the socket of an ended seat, and the browser SDK then says so.
+    failed, go, and so do its `rooms.watchAccess` and its own ending of access when the recovery of a lost clock
+    is refused: the server closes the socket of an ended seat, and the browser SDK then says so.
   - Relic Hunters and AR Eye Hunter keep the results of a finished round on the screen beside the dialog until
     the guest closes them or a player signs in. An unfinished round goes, and so does everything a registered
     player's sign-out cleared.

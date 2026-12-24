@@ -37,7 +37,6 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
         <dialog id="town-management" aria-label="Manage town"><form method="dialog"><button>Back to match</button></form></dialog>`;
     const status = root.querySelector<HTMLElement>('#guest-connection')!;
     const retry = root.querySelector('button')!;
-    let stopRoomAccess: (() => void) | undefined;
     root.querySelector('a')!.href = import.meta.env.BASE_URL;
     root.querySelector('output')!.value = visit.nickname;
     const management = new TemporaryTownManagement({
@@ -93,7 +92,6 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
     signal.addEventListener('abort', () => {
         unsubscribe();
         stopSocket();
-        stopRoomAccess?.();
         stopAuth();
         match.stop();
         void closeGuestSession(lifetime.signal.aborted);
@@ -150,11 +148,6 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
         status.textContent = '';
         retry.hidden = true;
         match.reconcile();
-        stopRoomAccess ??= rallar.rooms.watchAccess(roomRef, (access) => {
-            if (access.status === 'denied') {
-                endAccess();
-            }
-        }, { signal });
     }
 
     function showRetry(): void {
