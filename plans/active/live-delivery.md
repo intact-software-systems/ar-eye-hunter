@@ -354,10 +354,10 @@ Still to be asked, each when its slice has the evidence:
      milliseconds, so that count cannot be measured that way again. The `lost-notices` scenario of the
      session ownership proof stands for it: there the old socket stays open about 14 s because its
      process is not told, and the session renames its principal six times through that process. Only
-     the rows that process takes from the queue itself can reach the old socket, and the scenario reads
-     their number from its log. With the refusal switched off the old socket took a frame for each of
-     the 10 rows the process sent; with it, none of the 2 to 14 it sent in each of 12 runs. Every rename
-     reached the new socket each time.
+     the rows that process takes from the queue itself can reach the old socket, so the two other
+     processes are paused for the renames and the scenario reads from its log how many rows it sent.
+     With the refusal switched off the old socket took a frame for each of the 12 rows; with it, none.
+     Every rename reached the new socket before the old one closed.
   2. **Room presence learns the number (step 3, first release).** Group presence accepts an optional
      connection number on its session rows, and nothing writes it. It is not presence's own
      `generationVersion`, which is a connect time. Done when old and new rows both decode.
