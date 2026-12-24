@@ -4368,8 +4368,9 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 - Decision, the maintainer, 2026-12-24: "Yes, all of it (Recommended)".
 - Reason, as the question or the chosen option gives it: open pages find out in "less than 1 second" instead of "about 57
   seconds", and "All apps get it without extra work."
-- Form on the server: the change that archives a room, by its owner or by the close of its event, writes the `room-access`
-  notice for every active member in its own AppInbox transaction, as the change that deletes a room does.
+- Form on the server: the change that archives a room, by its owner, by the close of its event or by the server itself after
+  ten minutes with nobody present, writes the `room-access` notice for every active member in its own AppInbox
+  transaction, as the change that deletes a room does.
 - Form in the browser: on that notice the page reads every room it entered again. A room that is gone, not active, or no
   longer lists the player as an active member is left, and `rooms.onPresenceRestore` reports `ended`. The check writes
   nothing. `rooms.watchAccess` reports a room that is not active as `denied`, `unavailable`, though members may still read
@@ -4383,12 +4384,12 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   server also sends the notice for the player's own join. Measured with the trial, 32 players joining at once on
   PostgreSQL, five runs each, medians without and with the change: ready after 918 and 965 ms, the slowest after 1,283 and
   1,354 ms. The extra read takes 10 to 18 ms, at most 119 ms. The medium-scale black-box gate passed.
-- Limit: a temporary room that the server archives by itself, after ten minutes with nobody present, sends no notice. Its
-  deletion does.
 - Database writes outside AppInbox: none.
-- Code and tests: `packages/shared-server/rallar-system/group-state/schedule/compute-group-observation-publication.ts`;
+- Code and tests: `schedule/compute-group-observation-publication.ts` and `retention/compute-group-retention-write.ts` in
+  `packages/shared-server/rallar-system/group-state`;
   `rooms/entry/entered-room-recovery.ts`, `rooms/entry/entered-room-restore.ts` and `state-read/watch-room-access.ts` in
-  `packages/shared-web/browser`; `rallar-system/group-state/mutation/room-access-notices.test.ts` and
+  `packages/shared-web/browser`; `rallar-system/group-state/mutation/room-access-notices.test.ts`,
+  `rallar-system/group-state/retention/group-retention-view-publication.test.ts` and
   `rallar-system/room-events/event-room-access-effects.test.ts` in `packages/tests/shared-server`;
   `entry/entered-rooms-restore.test.ts`, `entry/entered-room-recovery.test.ts` and `room-access-archived.test.ts` in
   `packages/tests/shared-web/rooms`;

@@ -76,3 +76,30 @@ it('archives a temporary lobby with its exclusive seat release and private notic
         await fixture.storage.close();
     }
 });
+
+it('tells every active member when a temporary room is archived, and nobody when it is only seen empty', async () => {
+    const fixture = await createRetentionDatabaseFixture();
+    const readAccessNotices = async () => {
+        const rows = await fixture.storage.sql<
+            readonly { ri_resource: string; }[]
+        >`select ri_resource from resource_inbox where ri_topic_id = 'view.invalidated'`;
+        return rows.map((row) => decodeViewInvalidationMessage(decodePersistedALMessageValue(JSON.parse(row.ri_resource))))
+            .filter((notice) => notice.resource === 'room-access');
+    };
+    try {
+        await seedRetentionRoom(fixture);
+        const before = await readAccessNotices();
+        await commitRetention(fixture, (await prepareRetention(fixture, 'observe-empty')).computed);
+        expect(await readAccessNotices()).toEqual(before);
+        fixture.nowEpochMs += 1001;
+        const { ingress, computed } = await prepareRetention(fixture, 'archive');
+        await commitRetention(fixture, computed);
+        expect((await fixture.repository.findGroup(RETENTION_REF))?.status).toBe('archived');
+        expect((await readAccessNotices()).filter((notice) => notice.changeId === ingress.commandHash)).toEqual([
+            expect.objectContaining({ principalId: 'owner', groupId: RETENTION_REF.groupId })
+        ]);
+    }
+    finally {
+        await fixture.storage.close();
+    }
+});
