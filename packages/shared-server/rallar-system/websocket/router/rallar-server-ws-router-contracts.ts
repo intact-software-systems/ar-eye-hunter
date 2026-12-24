@@ -18,11 +18,11 @@ import type {
     WsServerResolvedRecipient
 } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import type { WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
-import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { LiveWsNoticeTransport } from '../../queue-pubsub/live-ws-notice.ts';
 import type { RoomPublicationAdmission } from '../room-publication/compute-room-publication-admission.ts';
 import type { WsGrantedTopicSet } from '../room-publication/ws-granted-topic-set.ts';
+import type { DecideSessionRouteDelivery } from '../session-route/session-route-delivery.ts';
 
 export interface RallarServerWsPublishInputDto {
     readonly message: ALMessage;
@@ -242,11 +242,11 @@ export interface RallarServerWsRouterOptions {
             principalRef: ClientPrincipalRef
         ) => Promise<readonly string[] | undefined>;
         /**
-         * Whether a socket here is its session's current connection generation. With it, a server or handler unicast
-         * is written here first and is published only when it reached no current connection here; without it, every
-         * unicast is published before it is written here.
+         * Asked for a unicast's addressee, with its socket here, before the unicast is written or published (D1254).
+         * A server or handler unicast is written here first and is published only when its addressee has no
+         * connection here.
          */
-        readonly readConnectionCurrentness?: (connection: ConnectionContext) => Promise<boolean>;
+        readonly decideDelivery: DecideSessionRouteDelivery;
         /** The server's WS delivery diagnostics; a composition that keeps none passes none, as to its WS service. */
         readonly deliveryDiagnostics?: WsDeliveryDiagnosticsSink;
     };

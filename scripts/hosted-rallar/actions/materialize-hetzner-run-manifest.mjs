@@ -329,8 +329,8 @@ function computeMaterializedManifest(input, source, resolution) {
 }
 
 /**
- * A manifest that names no principal comes back as it is. One that does needs the run's principals file, which the
- * runner cannot write yet.
+ * A manifest that names no principal comes back as it is. One that does needs the run's principals file, which
+ * `write-hetzner-run-manifest-principals.ts` writes.
  */
 function resolveMaterializerPrincipals(manifest, principalIdsByAgentId) {
     const agentIds = toHetznerRunManifestPrincipalAgentIds(manifest);
@@ -341,7 +341,7 @@ function resolveMaterializerPrincipals(manifest, principalIdsByAgentId) {
         return Either.ofLeft({
             kind: 'validation',
             message: `The manifest needs the principals of agents ${agentIds.join(', ')} (--principals); ` +
-                'the runner\'s step that reads each agent\'s principal is not built yet.'
+                'write-hetzner-run-manifest-principals.ts writes that file.'
         });
     }
     return resolveHetznerRunManifestPrincipals(manifest, principalIdsByAgentId).mapBoth(

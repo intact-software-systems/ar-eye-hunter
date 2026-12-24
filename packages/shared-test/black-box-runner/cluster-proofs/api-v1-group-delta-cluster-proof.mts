@@ -9,6 +9,9 @@ import {
     type WsOutboxProvenance
 } from '@shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { isGroupCausalRevisionAtOrAfter } from '@shared/api/group-client-views.ts';
+import { validateGroupStateDeltaEnvelope } from '@shared/api/group-state-delta.ts';
+import type { GroupStateCausalRevision } from '@shared/api/group-types.ts';
 import { API_CREATE_WS_PATH, toApiWsUrl } from '@shared/websocket/to-api-ws-url.ts';
 
 import {
@@ -218,7 +221,6 @@ async function writeGroupDeltaAndAssertDelivery(
         payload: {
             resource: {
                 event: { requestId },
-                resultingCausalRevision: revision,
                 audienceSessionIds: [actors.recipient.sessionId]
             }
         }
@@ -228,7 +230,7 @@ async function writeGroupDeltaAndAssertDelivery(
         response: { withinMs: 10_000, decodeJsonPaths: ['payload.resource'], message: expected }
     };
     const delivery = await waitForWsMessage({ interaction, config: { interaction }, context });
-    assert.deepEqual(delivery.status, 'SUCCESS', 'Process B must receive the exact delta caused by the mutation on A');
+    assert.deepEqual(delivery.status, 'SUCCESS', 'Process B must receive the delta caused by the mutation on A');
     const proof = await readGroupDeltaProof(scenario.databaseUrl, requestId);
     assert.deepEqual(proof.target, {
         kind: 'scoped-room-broadcast',
@@ -237,7 +239,12 @@ async function writeGroupDeltaAndAssertDelivery(
     });
     const received = context.wsMessages[actors.recipient.label]!.map((frame) => decodeALMessageValue(frame.data))
         .find((message) => message.right?.id.msgId === proof.messageId)?.right;
-    assert.deepEqual(received?.id.msgId, proof.messageId, 'The received frame must be the committed proved row');
+    assert.ok(received, 'The received frame must be the committed proved row');
+    assertGroupDeltaReportsUpdate(
+        received.payload.resource,
+        revision,
+        await actors.api.readGroupCausalRevision(actors.group, actors.recipient)
+    );
     const excluded: WsInteraction = {
         request: { connection: actors.outsider.label },
         response: { withinMs: 500, decodeJsonPaths: ['payload.resource'], absent: expected }
@@ -256,6 +263,28 @@ async function writeGroupDeltaAndAssertDelivery(
         target: proof.target,
         ports: scenario.plans.map((plan) => plan.port)
     };
+}
+
+/**
+ * The event carries the revision the update was answered with. The resulting revision labels the snapshot the delta
+ * was built from, which a layout publication can move past that answer (D1297), but never past the room's own revision.
+ */
+function assertGroupDeltaReportsUpdate(
+    resource: string,
+    answered: GroupStateCausalRevision,
+    current: GroupStateCausalRevision
+): void {
+    const delta = JSON.parse(resource);
+    validateGroupStateDeltaEnvelope(delta);
+    const { event, group, resultingCausalRevision: resulting } = delta;
+    assert.deepEqual(
+        event.causalRevision,
+        answered,
+        'The delta event must carry the revision the update was answered with'
+    );
+    assert.ok(isGroupCausalRevisionAtOrAfter(resulting, answered), 'The delta state must not be older than the update');
+    assert.ok(isGroupCausalRevisionAtOrAfter(current, resulting), 'The delta state must not be ahead of the room');
+    assert.deepEqual(group.description, 'RTC topology replay live-a', 'The delta state must hold the update');
 }
 
 async function openGroupDeltaSocket(

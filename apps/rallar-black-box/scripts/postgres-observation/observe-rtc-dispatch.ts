@@ -5,7 +5,6 @@ import type {
 import type { ALPersistedInboundEffect } from '../../../../packages/shared/alm/inbound/al-inbound-work-entry.ts';
 import { resolveALInboundStoreDurability } from '../../../../packages/shared/alm/inbound/lane/resolve-al-inbound-store-durability.ts';
 import { AppTopics } from '../../../../packages/shared/api/api-config.ts';
-import { rtcDelivery } from './rtc-pool-reservation.ts';
 
 // #1194, first 129 successive RTC dequeue gaps on replica A in the natural 45/15/15 incident.
 // These include inter-batch gaps. They approximate occupancy rather than measuring handler time.
@@ -196,7 +195,6 @@ export function readRtcDispatchFloors(env: NodeJS.ProcessEnv, apiUrl: string): r
     const incompatible = [
         'ANSWER_DELAY',
         'RETRY_REPLAY',
-        'RTC_RESERVE',
         'RENEWAL_RESERVE',
         'FORMATION_PRESSURE',
         'GROUP_READ_REPLAY',
@@ -250,7 +248,7 @@ export function observeRtcDispatch(
         // Status distinguishes returned (including retry) from thrown. Receipt requires separate evidence.
         let status = 'error';
         try {
-            const result = await rtcDelivery.run(true, () => deliver.call(this, effect, observed, claim));
+            const result = await deliver.call(this, effect, observed, claim);
             status = 'ok';
             return result;
         }

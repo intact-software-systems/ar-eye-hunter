@@ -3,8 +3,8 @@
 // limit, and the same bytes to the same session as a room broadcast.
 import { describe, expect, it } from 'vitest';
 
+import type { DecideSessionRouteDelivery } from '@shared-server/rallar-system/websocket/session-route/session-route-delivery.ts';
 import { newALBroadcastMessage, newALRoute, type ALMessage, type ALTargets } from '@shared/al-contracts/al-contract.ts';
-import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 import {
     advanceLiveRoomClock,
@@ -127,16 +127,16 @@ describe('a room unicast on an undeclared topic, live-only across two instances'
 });
 
 describe('a server unicast with no stored row, live-only across two instances', () => {
-    it('reaches its session\'s current socket on instance b when instance a still holds the session\'s stale socket', async () => {
-        const current = new Set<ConnectionContext>();
+    it('reaches its session\'s connection on instance b alone when instance a still holds the session\'s old socket', async () => {
+        const current = new Set<Parameters<DecideSessionRouteDelivery>[0]>();
         const fixture = await createLiveRoomClusterFixture({
             room: new LiveRoom(LIVE_ROOM_SESSION_IDS),
             volatileInbound: false,
             livePublication: true,
-            readConnectionCurrentness: async (connection) => current.has(connection)
+            decideDelivery: (connection) => current.has(connection) ? 'write' : 'not-here'
         });
         const { a, b } = fixture.instances;
-        // The session reconnected to instance b; its old socket on instance a is not yet reaped.
+        // The session reconnected to instance b; instance a has heard, and its old socket there is not yet closed.
         const stale = await connectLiveRoomSession(a, 'r1', undefined);
         const live = await connectLiveRoomSession(b, 'r1', undefined);
         current.add(b.server.connections.get('r1')!);
@@ -145,7 +145,7 @@ describe('a server unicast with no stored row, live-only across two instances', 
         const result = await a.router.publish({ message, fanout: 'live-only', scope: LIVE_ROOM_SCOPE });
 
         expect(result.status).toBe('cluster-published');
-        expect([readMessageCopies(live), readMessageCopies(stale)]).toEqual([['s-1'], ['s-1']]);
+        expect([readMessageCopies(live), readMessageCopies(stale)]).toEqual([['s-1'], []]);
         expect(fixture.bus.notices.map((notice) => notice.delivery)).toEqual(['inline']);
     });
 });
