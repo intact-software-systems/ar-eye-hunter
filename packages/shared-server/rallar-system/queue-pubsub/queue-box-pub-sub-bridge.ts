@@ -576,7 +576,7 @@ async function readCapturedPublicationPolicy(
 /** A row with failed sends is retried, and its redelivery reaches the awaited session; only a settled row is held. */
 function deferAwaitedCapturedRecipients(
     input: SendToCapturedLocalTargetsInput,
-    result: Pick<WsServerLiveSendResult, 'failedCount'>,
+    result: Pick<WsServerLiveSendResult, 'failedCount' | 'supersededPeerIds'>,
     options: Pick<
         QueueBoxOutboxPublicationOptions,
         'wsQBoxServerService' | 'capturedRecipientEligibilityFilters' | 'timers' | 'roomSendReceivers' | 'heldSends'
@@ -591,6 +591,8 @@ function deferAwaitedCapturedRecipients(
         policy.admittedAudience ?? [],
         {
             expiresAtEpochMs: input.entry.audit.expiryTs.epochMilliseconds,
+            refusedIds: result.supersededPeerIds,
+            isRefused: (sessionId) => options.wsQBoxServerService.resolveSupersededPeerIds(policy).includes(sessionId),
             send: async (sessionId) => {
                 await sendToCapturedLocalTargets(
                     {

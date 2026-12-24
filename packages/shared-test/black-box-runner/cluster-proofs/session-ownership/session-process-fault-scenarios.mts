@@ -8,7 +8,11 @@ import {
     type SessionResumeObservations
 } from './compute-session-resume-violations.mts';
 import { readSessionGeneration } from './read-session-generation.mts';
-import { computeFrameCountsByTopic, type SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
+import {
+    computeFrameCountsByTopic,
+    resolveClientStateFramesNaming,
+    type SessionOwnershipProofSocket
+} from './session-ownership-proof-socket.mts';
 import { SESSION_RETIREMENT_BOUND_MS, type SessionOwnershipScenario } from './session-ownership-scenario.mts';
 import type { SessionOwnershipTrial } from './session-ownership-trial.mts';
 import { pauseFor, waitForOutcome } from './wait-for-outcome.mts';
@@ -178,9 +182,7 @@ function computeLapsedSenderViolations(
  * resumed B would show nothing.
  */
 function assertDurableFramesCommitted(successor: SessionOwnershipProofSocket, successorGeneration: string): void {
-    const committed = successor.getFramesSince(0).filter((frame) =>
-        frame.route.topicId.startsWith('client-state.') && JSON.stringify(frame).includes(successorGeneration)
-    );
+    const committed = resolveClientStateFramesNaming(successor.getFramesSince(0), [successorGeneration]);
     assert.ok(committed.length > 0, 'Client-state frames of the new generation were committed while B was paused');
 }
 

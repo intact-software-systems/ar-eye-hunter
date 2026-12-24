@@ -18,6 +18,7 @@ export interface AuthorisedWsConnectionEligibility {
     readonly scope: ClientAuthorisedWsSessionConnectAppInboxPayload['scope'];
     readonly principalId: string;
     readonly expiresAtEpochMs: number;
+    readonly generationVersion: number;
 }
 
 export function rememberAuthorisedWsConnection(
@@ -26,11 +27,6 @@ export function rememberAuthorisedWsConnection(
     record: AuthorisedWsConnectionRecord
 ): void {
     AUTHORISED_CONNECTIONS.set(toAuthorisedConnectionKey(sessionId, generationId), record);
-}
-
-/** The generation version of a socket registered here, or undefined when this process registered no such socket. */
-export function readAuthorisedWsConnectionGenerationVersion(connection: ConnectionContext): number | undefined {
-    return readRegisteredConnection(connection)?.generationVersion;
 }
 
 function readRegisteredConnection(connection: ConnectionContext): AuthorisedWsConnectionRecord | undefined {
@@ -53,14 +49,16 @@ export function readAuthorisedWsConnectionIdentity(
 export function readAuthorisedWsConnectionEligibility(
     connection: ConnectionContext
 ): AuthorisedWsConnectionEligibility | undefined {
-    const authorised = readRegisteredConnection(connection)?.connection;
-    if (!authorised || authorised.generationId !== connection.generationId) {
+    const record = readRegisteredConnection(connection);
+    if (record?.connection.generationId !== connection.generationId) {
         return undefined;
     }
+    const authorised = record.connection;
     return {
         scope: authorised.scope,
         principalId: authorised.principalId,
-        expiresAtEpochMs: authorised.expiresAtEpochMs
+        expiresAtEpochMs: authorised.expiresAtEpochMs,
+        generationVersion: record.generationVersion
     };
 }
 

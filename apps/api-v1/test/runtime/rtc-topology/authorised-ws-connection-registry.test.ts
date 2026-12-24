@@ -6,7 +6,7 @@ import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 import { TestWebSocket } from '../../../../../packages/tests/shared/websocket/test-web-socket.ts';
 import {
-    readAuthorisedWsConnectionGenerationVersion,
+    readAuthorisedWsConnectionEligibility,
     releaseAuthorisedWsCloseFacts,
     rememberAuthorisedWsConnection
 } from '../../../src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
@@ -28,13 +28,14 @@ test('the registry keeps the generation version a socket was registered with', (
         reason: 'test'
     };
     try {
-        assert.equal(readAuthorisedWsConnectionGenerationVersion(connection), 41);
-        assert.equal(readAuthorisedWsConnectionGenerationVersion(restarted), undefined);
+        assert.equal(readAuthorisedWsConnectionEligibility(connection)?.generationVersion, 41);
+        assert.equal(readAuthorisedWsConnectionEligibility(connection)?.generationVersion, 41);
+        assert.equal(readAuthorisedWsConnectionEligibility(restarted)?.generationVersion, undefined);
     }
     finally {
         releaseAuthorisedWsCloseFacts(closeFacts);
     }
-    assert.equal(readAuthorisedWsConnectionGenerationVersion(connection), undefined);
+    assert.equal(readAuthorisedWsConnectionEligibility(connection)?.generationVersion, undefined);
 });
 
 function rememberConnection(sessionId: string, generationId: string, generationVersion = 1): ConnectionContext {

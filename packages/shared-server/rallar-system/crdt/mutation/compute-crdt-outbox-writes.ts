@@ -1,5 +1,6 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { toALOutboundAdmittedConnectionsWithin } from '@shared/alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { DEFAULT_STATE_WORKSPACE_ID, type StateScope } from '@shared/api/state-types.ts';
@@ -39,14 +40,19 @@ export function computeCrdtOutboxWrites(input: ComputeCrdtOutboxWritesInput): re
             throw new TypeError('Only a CRDT append publishes over WS');
         }
         const message = decodePersistedALMessage(entry.resource);
+        const target = toCrdtOutboxProvenanceTarget(command, message, read.publicationAuthority);
         return computeWsOutboxInsert({
             entry,
             admissionNamespace: null,
             provenance: {
                 message,
                 producerKind: 'crdt',
-                target: toCrdtOutboxProvenanceTarget(command, message, read.publicationAuthority),
-                expiresAtMs: entry.audit.expiryTs.epochMilliseconds
+                target,
+                expiresAtMs: entry.audit.expiryTs.epochMilliseconds,
+                ...toALOutboundAdmittedConnectionsWithin(
+                    read.publicationAuthority?.admittedConnections,
+                    'admittedAudience' in target ? target.admittedAudience : undefined
+                )
             }
         });
     });
