@@ -4,8 +4,8 @@ import { RtcDeadLinkReportInboxService } from '@shared-server/rallar-system/topo
 import { RtcDeadLinkReportRepository } from '@shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-repository.ts';
 import type { RtcTopologyPublicationRepository } from '@shared-server/rallar-system/topology/publication/rtc-topology-publication-repository.ts';
 
-import type { ApiV1MutationRuntime } from './create-api-v1-mutation-runtime.ts';
-import type { ApiV1TopologyServices } from './create-api-v1-topology-services.ts';
+import type { ApiV1MutationRuntime } from '../../composition/create-api-v1-mutation-runtime.ts';
+import type { ApiV1TopologyServices } from '../../composition/create-api-v1-topology-services.ts';
 
 export interface CreateRtcDeadLinkReportInboxServiceInput {
     readonly runtime: Pick<RallarMiddlewareRuntime, 'inboxQueueReader' | 'wakeQueueEngine'>;
