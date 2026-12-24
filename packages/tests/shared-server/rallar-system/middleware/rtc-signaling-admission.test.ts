@@ -36,6 +36,7 @@ const invalidIngressCases = [
     'topic',
     'payload-type',
     'page',
+    'no-room',
     'room-frame-route',
     'room-frame-type',
     AppTopics.viewInvalidated,
@@ -161,6 +162,8 @@ function invalidMessage(message: ALMessage, corruption: InvalidIngressCase): ALM
         };
     }
     switch (corruption) {
+        case 'no-room':
+            return { ...message, targets: { mode: 'unicast', toPeerId: 'receiver' } };
         case 'room-frame-route':
             return { ...message, route: { ...message.route, topicId: AppTopics.serverRoomSnapshot } };
         case 'room-frame-type':

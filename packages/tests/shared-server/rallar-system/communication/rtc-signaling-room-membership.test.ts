@@ -131,19 +131,75 @@ describe('the RTC signaling relay and the room a signal names', () => {
 
     it('refuses a signal when the room read answers another room than the one it names', async () => {
         const other = { ...RTC_SIGNALING_ROOM, groupId: 'another-room' };
-        const { receiver, bus } = await relayWithRoom(async () => {
+        const { receiver, bus, timing } = await relayWithRoom(async () => {
             const room = createRtcSignalingRoom();
             return { ...room, group: { ...room.group, groupId: other.groupId } };
         });
 
+        expect(timing[0]).toMatchObject({ operation: 'undelivered', status: 'ok' });
         expect(receiver.sent).toEqual([]);
         expect(bus.published).toEqual([]);
     });
 
     it.each(['archived', 'deleted'] as const)('refuses a signal that names an %s room', async (status) => {
         const room = createRtcSignalingRoom();
-        const { receiver, bus } = await relayWithRoom(async () => ({ ...room, group: withGroupStatus(room.group, status) }));
+        const { receiver, bus, timing } = await relayWithRoom(async () => ({ ...room, group: withGroupStatus(room.group, status) }));
 
+        expect(timing[0]).toMatchObject({ operation: 'undelivered', status: 'ok' });
+        expect(receiver.sent).toEqual([]);
+        expect(bus.published).toEqual([]);
+    });
+
+    it('refuses a signal that names a room past its expiry', async () => {
+        const room = createRtcSignalingRoom();
+        const { receiver, bus, timing } = await relayWithRoom(async () => ({
+            ...room,
+            group: { ...room.group, expiresAtEpochMs: Date.now() - 1 }
+        }));
+
+        expect(timing[0]).toMatchObject({ operation: 'undelivered', status: 'ok' });
+        expect(receiver.sent).toEqual([]);
+        expect(bus.published).toEqual([]);
+    });
+
+    it('relays a guest\'s signal while the guest\'s access lasts, and refuses it once that access has ended', async () => {
+        const now = Date.now();
+        const asGuest = (expiresAtEpochMs: number) => (member: GroupMember): GroupMember => ({
+            ...member,
+            guestLease: { admittedAtEpochMs: now - 60_000, expiresAtEpochMs }
+        });
+        const room = createRtcSignalingRoom(['receiver', 'sender']);
+
+        const admitted = await relayWithRoom(async () => withMember(room, 'sender', asGuest(now + 60_000)));
+        const ended = await relayWithRoom(async () => withMember(room, 'sender', asGuest(now - 1)));
+
+        expect(admitted.receiver.sent).toEqual([JSON.stringify(admitted.message)]);
+        expect(ended.timing[0]).toMatchObject({ operation: 'undelivered', status: 'ok' });
+        expect(ended.receiver.sent).toEqual([]);
+        expect(ended.bus.published).toEqual([]);
+    });
+
+    it('neither writes nor publishes a signal while its room read fails, on each hand-over of the copy', async () => {
+        const fixture = await createRtcSignalingServer('sender');
+        const receiver = await connectRtcSignalingReceiver(fixture);
+        const bus = createLiveWsNoticeBus();
+        const timing: RallarTimingEvent[] = [];
+        installRtcSignalingWsTopic({
+            service: fixture.service,
+            publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
+            decideDelivery: deliverToOpenSocket,
+            readRoom: async () => {
+                throw new Error('the room store is not reachable');
+            },
+            nowEpochMs: Date.now,
+            timing: (event) => timing.push(event)
+        });
+
+        await fixture.service.acceptIncomingMessage(createRtcSignalingMessage('offer-1'), 'sender');
+
+        await expect.poll(() => timing.length, { timeout: 5_000 }).toBeGreaterThanOrEqual(2);
+        expect(timing.map(({ operation, status }) => ({ operation, status })))
+            .toEqual(timing.map(() => ({ operation: 'undelivered', status: 'error' })));
         expect(receiver.sent).toEqual([]);
         expect(bus.published).toEqual([]);
     });
