@@ -8125,7 +8125,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1299
 
 - Date: 2026-12-24
-- Status: In force
+- Status: In force; amended by D1302
 - Other entries: amends D1207, whose known limit of about one counted hit a second it ends, and gives the cause
   of its other one.
 - Question: without a direct connection (RTC), only about one player hit a second counted in AR Eye Hunter.
@@ -8196,13 +8196,73 @@ Record, the question as it was put and the answer, word for word:
   after this change. The director relay tries plain `rtc` before the WebSocket for the once-a-second snapshot. A lane that is
   closed or connecting answers `queued`, which counts as sent, and the message then expires. Only without any
   connection object does it go on to the WebSocket. Answers to a sync request and the snapshots of a rematch and a
-  hand-over take the same way. The guest still gets positions and announced hits.
+  hand-over take the same way. The guest still gets positions and announced hits. D1302 ends this.
 - Other games, from reading: Relic Hunters, Dropworks and Grumpy Town do not wait for a lane while they take a message.
   The shared send is unchanged: its wait for a lane is what a caller asks for.
 - Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/acceptance/accept-arena-match-intent.ts` and
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-state-acceptance.ts`;
   `packages/tests/ar-eye-hunter-v1/arena-hit-delivery.test.ts`, which sends through the shared realtime send, and
   `arena-incoming-publication.test.ts` beside it.
+- Database writes outside AppInbox: none.
+- Source: the coordinating session's order of 2026-12-24. The scripts that ran the figures are not in the
+  repository.
+
+### D1302
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: amends D1299, whose third known limit it ends. The gap it leaves is the one D1295 describes.
+- Question: without a direct connection (RTC), a director's reliable snapshot reached nobody. How does it get to
+  the players?
+- Finding: the director relay sent a snapshot over RTC and turned to the WebSocket only when RTC did not take it.
+  RTC takes a message while a connection exists, even if its lane is closed or still connecting. That counted as
+  sent, and the message ran out after 5 s. Only with no connection at all did the snapshot go over the WebSocket.
+- Options: none were put to the maintainer. The repair is the way the relay already sends its outputs.
+- Decision: a snapshot is one `rtc-with-ws-fallback` message to the room, as an output is.
+- As built, `sendRoomEnvelope` sends outputs and snapshots. The relay's own order of carriers is left for the
+  heartbeat alone, which goes over the WebSocket first. No server code, stored row or payload format changes.
+- What changes for a snapshot:
+  - It is still best effort, without a receipt, and lives 5 s. A send over the WebSocket keeps the message id and
+    the deadline of the first try; before, it was a second message with 5 s of its own.
+  - The send result carries it as `receipt`, no longer as `rtc` or `ws`. No product code read those.
+  - Over the WebSocket it names the room's members of that moment, as an output does.
+  - It is 41 bytes larger, because it states that it is not stored. The limit is 64 KiB on every carrier; an AR
+    Eye Hunter snapshot is 8.8 to 29.7 KB for 2 to 16 players.
+  - It turns to the WebSocket when no lane is open, when RTC refuses it for its rate, a full buffer or a message it
+    cannot carry, and when an open lane is not ready three times in a row. When RTC fails in another way, or gives
+    no answer for 5 s, it no longer does.
+- Order: a snapshot that comes late over the WebSocket does not replace a newer one in a Rallar Game match, which
+  takes only a higher sequence. A test covers it. A relay used without a match hands over both, as it already
+  could; its `onSnapshot` compares `sentAtEpochMs` or a revision.
+- Users: AR Eye Hunter is the only game that sends snapshots over the relay. Grumpy Town uses the relay without a
+  snapshot. Relic Hunters and Dropworks do not use it. The black-box director controller and an application's own
+  relay get the change too.
+- Measured with two pages in Chromium, 25 s of fire at 5 hits a second, no added delay. "Out" and "in" are the
+  once-a-second snapshots the director sent and the guest got. The machine had other work; "idle" is its free
+  processor time:
+
+  | Case        | Build  | Idle | Out | In | Median age | Snapshots over WS | All WS messages of the director |
+  | ----------- | ------ | ---- | --- | -- | ---------- | ----------------- | ------------------------------- |
+  | RTC cut off | before | 24%  | 23  | 0  | -          | 0                 | 738                             |
+  | RTC cut off | after  | 26%  | 23  | 23 | 98 ms      | 23                | 767                             |
+  | RTC cut off | before | 1%   | 20  | 3  | 250 ms     | 5                 | 619                             |
+  | RTC cut off | after  | 7%   | 23  | 23 | 132 ms     | 23                | 752                             |
+  | RTC on      | before | 50%  | 22  | 22 | 14 ms      | 1                 | 9                               |
+  | RTC on      | after  | 50%  | 23  | 23 | 15 ms      | 0                 | 8                               |
+  | RTC on      | before | 20%  | 23  | 23 | 18 ms      | 0                 | 7                               |
+  | RTC on      | after  | 49%  | 23  | 23 | 15 ms      | 0                 | 12                              |
+
+  In the busy run three got through before the change, all within 2 s. The likely cause, not traced, is that the
+  page held no connection at all for that time.
+- WebSocket messages: one more a second for the director, about 15 KB with two players. The server allows a sender
+  20 sends a second in general, and each kind of message 2 a second of its own before that. A snapshot a second
+  stays within the latter, and no refusal for rate was seen in these runs.
+- Known limit: with one lane open and another closed, the snapshot goes over the open one alone and the other
+  player misses it, as before. A test shows the same outcome on both builds. Handing a message over for one
+  recipient is what D1295 is about.
+- Code and tests: `packages/shared-web/browser/director/browser-director-relay-transport.ts` and
+  `browser-director-relay-session.ts` beside it; `packages/tests/shared-web/director/director-snapshot-carriers.test.ts`
+  and `packages/tests/shared-web/rallar-game-order-across-carriers.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the coordinating session's order of 2026-12-24. The scripts that ran the figures are not in the
   repository.
