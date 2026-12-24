@@ -7,7 +7,11 @@ import {
     vi
 } from 'vitest';
 
+import { newALEventRoute, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
+import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
+import { toALOutboundMessage } from '@shared/alm/outbound/to-al-outbound-message.ts';
 import {
+    decodeRtcSignalingEnvelope,
     decodeRtcSignalingMessage
 } from '@shared/webrtc/decode-rtc-signaling-message.ts';
 import { QRtcPeerConnection } from '@shared/webrtc/qrtc-peer-connection.ts';
@@ -19,6 +23,7 @@ import {
     QRtcSignalingType
 } from '@shared/webrtc/qrtc-signaling-contracts.ts';
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
+import { WsRtcSignalingTransportUsingWsQBox } from '@shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts';
 
 import {
     installNativeRtcRuntime,
@@ -32,7 +37,15 @@ import {
     SimulatedRtcTrackEvent,
     SimulatedRtcTransceiver
 } from './native-rtc-media-fixture.ts';
+import { runTurnsUntil } from './run-turns-until.ts';
 import { DeterministicRtcOfferIds } from './webrtc/deterministic-rtc-offer-ids.ts';
+import { createSignalingQueueBox, openSignalingConnection } from './webrtc/ws-rtc-signaling-fixture.ts';
+import { TestWebSocket } from './websocket/test-web-socket.ts';
+
+/** Ample for a free inbound worker to hand on a received candidate, and to run again one whose claim was not renewed. */
+const INBOUND_WORKER_TURN_MS = 5_000;
+/** The remote connection generation the receiving peer has applied an offer of. */
+const REMOTE_GENERATION = 20;
 
 describe('QRtcPeerConnection', () => {
     afterEach(() => {
@@ -489,6 +502,106 @@ describe('QRtcPeerConnection', () => {
             outboundOfferCount: 0,
             outboundIceCandidateCount: 0
         });
+    });
+
+    // Slice 2 step 2 of the live delivery plan takes a candidate off this chain and deletes this test.
+    it('baseline of the shared chain: starts an ICE candidate send only after an earlier offer\'s 250 ms admission retry pause', async () => {
+        vi.useFakeTimers();
+        const service = createSignalingQueueBox('self');
+        const admissions: string[] = [];
+        vi.spyOn(service, 'enqueueOutboxIfAbsent').mockImplementation(async (message) => {
+            admissions.push(decodeRtcSignalingMessage(message.payload.resource).signalType);
+            return {
+                // The server is not routable for the offer's first admission only, so the adapter pauses and re-admits it.
+                verdict: admissions.length === 1
+                    ? { kind: 'unroutable', reason: 'rate-limited', detail: 'admission-under-test' }
+                    : { kind: 'admitted', durable: true, queuedAttempts: 1 },
+                message,
+                entries: [],
+                reason: 'admission-under-test',
+                trackedReceiptAlgo: 'none'
+            };
+        });
+        const signaler = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
+        const { native } = createPeerFixture(true, {}, new DeterministicRtcOfferIds(), signaler);
+
+        const offer = native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(admissions).toEqual(['Offer']);
+        const candidate = native.onicecandidate?.call(native, new NativeIceCandidateEvent('ice-1'));
+        await vi.advanceTimersByTimeAsync(249);
+
+        expect(admissions).toEqual(['Offer']);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(admissions).toEqual(['Offer', 'Offer', 'IceCandidate']);
+        await Promise.all([offer, candidate]);
+    });
+
+    // Slice 2 step 3 hands a candidate to the peer in the socket's turn and deletes this test and the two rows after it.
+    it('baseline of the inbound worker path: applies a received candidate after the socket message turn, before any timer', async () => {
+        // Timers are held and never advanced: whatever is applied below was applied without one.
+        vi.useFakeTimers();
+        const { native, socket, handed } = await connectReceivingPeer();
+
+        socket.receive(createCandidateFrame('candidate-1'));
+
+        expect(handed).toEqual([]);
+        expect(native.receivedCandidates).toEqual([]);
+        await runTurnsUntil(() => native.receivedCandidates.length === 1);
+        expect(handed).toEqual(['candidate-1']);
+        expect(native.receivedCandidates).toEqual([{ candidate: 'candidate-1' }]);
+    });
+
+    // A claim is renewed until its row is within 15 s of its end (a 10 s lease and half a lease): a message that lives
+    // 30 s and is still being handled 15 s after its receipt loses its claim and runs again once the handler returns.
+    // Delivery is at-least-once, a stated limit (the ALM limits page, "Delivery and repeats"; D1117 rulings 9
+    // and 10). `al-work-claim-leases.test.ts` pins the renewal; these rows record what the recipient sees.
+    it.each([
+        {
+            outcome:
+                'applies it once the earlier one returns within its lifetime, and the earlier one, still being applied within 15 s of its end, a second time',
+            waitMs: 20_000,
+            appliedOnReturn: ['held', 'behind'],
+            appliedInAll: ['held', 'behind', 'held', 'later']
+        },
+        {
+            outcome: 'never applies it when the earlier one returns after its lifetime',
+            waitMs: 35_000,
+            appliedOnReturn: ['held'],
+            appliedInAll: ['held', 'later']
+        }
+    ])('baseline of the inbound worker path: hands the receiver no later candidate while an earlier one is being applied, and $outcome', async (
+        { waitMs, appliedOnReturn, appliedInAll }
+    ) => {
+        vi.useFakeTimers();
+        const { native, socket, handed } = await connectReceivingPeer();
+        const applied = Promise.withResolvers<void>();
+        const addIceCandidate = native.addIceCandidate.bind(native);
+        vi.spyOn(native, 'addIceCandidate').mockImplementation(async (candidate) => {
+            if (candidate?.candidate === 'held' && native.receivedCandidates.length === 0) {
+                await applied.promise;
+            }
+            await addIceCandidate(candidate);
+        });
+        const readApplied = () => native.receivedCandidates.map((candidate) => candidate?.candidate);
+        socket.receive(createCandidateFrame('held'));
+        await runTurnsUntil(() => handed.length === 1);
+
+        // Each candidate lives 30 s from its creation.
+        socket.receive(createCandidateFrame('behind'));
+        await vi.advanceTimersByTimeAsync(waitMs);
+
+        expect(handed).toEqual(['held']);
+        expect(readApplied()).toEqual([]);
+        applied.resolve();
+        await runTurnsUntil(() => native.receivedCandidates.length === appliedOnReturn.length);
+        expect(readApplied()).toEqual(appliedOnReturn);
+        // The worker is free again: a candidate received now is applied, so one still unapplied was dropped, not held.
+        await vi.advanceTimersByTimeAsync(INBOUND_WORKER_TURN_MS);
+        socket.receive(createCandidateFrame('later'));
+        await vi.advanceTimersByTimeAsync(INBOUND_WORKER_TURN_MS);
+        expect(readApplied()).toEqual(appliedInAll);
+        expect(handed).toEqual(appliedInAll);
     });
 
     it('queues ice candidates until a remote description exists and answers remote offers', async () => {
@@ -1333,11 +1446,13 @@ interface PeerConnectionFixture {
 function createPeerFixture(
     isPolite: boolean,
     callbacks: QRtcPeerConnection.StateCallbacks = {},
-    dependencies: QRtcPeerConnection.Dependencies = new DeterministicRtcOfferIds()
+    dependencies: QRtcPeerConnection.Dependencies = new DeterministicRtcOfferIds(),
+    /** The signaling the peer sends through; one that records each signal in `sentSignals` when absent. */
+    ownSignaler?: QRtcSignalingSender
 ): PeerConnectionFixture {
     const runtime = installNativeRtcRuntime();
     const sentSignals: QRtcSignalingMessage[] = [];
-    const signaler: QRtcSignalingSender = {
+    const signaler: QRtcSignalingSender = ownSignaler ?? {
         send: async (message) => {
             sentSignals.push(decodeRtcSignalingMessage(JSON.stringify(message)));
         }
@@ -1357,6 +1472,67 @@ function createPeerFixture(
         throw new Error('Expected a native connection after connect');
     }
     return { peer, native, sentSignals };
+}
+
+interface ReceivingPeerFixture extends PeerConnectionFixture {
+    readonly socket: TestWebSocket;
+    /** The candidate of each signal the adapter's receiver was handed, in order. */
+    readonly handed: readonly (string | undefined)[];
+}
+
+/**
+ * A peer that receives its signals as a browser does: from an open WS socket through the queue box's inbound worker
+ * and the signaling adapter's receiver. It has applied the remote offer, so a candidate is applied on arrival.
+ */
+async function connectReceivingPeer(): Promise<ReceivingPeerFixture> {
+    vi.stubGlobal('WebSocket', TestWebSocket);
+    onTestFinished(() => {
+        TestWebSocket.instances.length = 0;
+    });
+    const signaler = new WsRtcSignalingTransportUsingWsQBox(createSignalingQueueBox('self'), 'rtc', Date.now);
+    const fixture = createPeerFixture(true, {}, new DeterministicRtcOfferIds(), signaler);
+    const handed: (string | undefined)[] = [];
+    const socket = await openSignalingConnection(
+        signaler,
+        {
+            onOpen: async () => {},
+            onClose: async () => {},
+            onError: async () => {},
+            onMessage: async (_sessionId, _token, message) => {
+                const signal = decodeRtcSignalingEnvelope(message).right;
+                if (!signal) {
+                    throw new Error('Expected an RTC signal');
+                }
+                handed.push(signal.payload.candidate?.candidate);
+                await fixture.peer.receiveSignal(signal);
+            }
+        },
+        { sessionId: 'self' }
+    );
+    await fixture.peer.receiveSignal(createRemoteOffer('offer-1', REMOTE_GENERATION, 'offer-sdp'));
+    return { ...fixture, socket, handed };
+}
+
+/** One ICE candidate of the remote peer as the server writes it to this session's socket. */
+function createCandidateFrame(candidate: string): string {
+    const message = newALUnicastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'peer-1',
+        route: newALEventRoute('rtc', 'self'),
+        toPeerId: 'self',
+        typeId: 'rtc',
+        resource: {
+            channel: 'RtcSignal',
+            type: 'Signal',
+            fromId: 'peer-1',
+            toId: 'self',
+            sessionId: 'peer-1',
+            token: 'token-1',
+            ...createRemoteCandidate(candidate, REMOTE_GENERATION)
+        }
+    });
+    // The sender's carrier stamps the deadline its outbound admission keeps the signal for: 30 s from its creation.
+    return JSON.stringify(toALOutboundMessage(message, normalizeALQosPolicy(message).effective));
 }
 
 function createRecordingDependencies(events: RtcSignalingDiagnostics.Event[]): QRtcPeerConnection.Dependencies {

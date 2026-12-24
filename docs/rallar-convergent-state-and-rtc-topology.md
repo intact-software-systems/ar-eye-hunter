@@ -622,12 +622,16 @@ out of order. Every Offer, Answer and IceCandidate signal therefore carries a
 required `connectionGeneration`, a non-negative integer that identifies the
 sending peer connection instance; the shared decoder used by the browser and
 the server route refuses a signal without it. Each runtime gives each new peer
-connection instance it opens the generation `max(now, last + 1)` from its epoch
-clock, so a redial outranks the connection it replaced even when the clock
-repeats or steps back, and calls `connect()` once per instance; every signal
-the instance sends, an ICE restart's included, carries its generation.
-Generations from the two sides' clocks are never compared with each other: a
-receiver compares only generations the same remote runtime assigned.
+connection instance it opens a generation one above its last one, so a redial
+outranks the connection it replaced, and calls `connect()` once per instance;
+every signal the instance sends, an ICE restart's included, carries its
+generation. A page that reconnects or reloads keeps its session id and starts a
+new runtime, whose generations must be above the former one's. In a browser a
+runtime therefore starts at the earliest the server's time can be when the page
+connects, not at the device's clock, which can go back between two connects
+([D1298](decisions/alm/d962-onwards.md#d1298)). The two sides' generations are
+never compared with each other: a receiver compares only generations that
+runtimes of the same remote session assigned.
 
 A connection keeps one mark, the highest remote generation whose Offer or
 Answer it has applied, for the lifetime of the instance, and refuses every
@@ -647,9 +651,10 @@ below the mark is refused unapplied and the connection reports itself closed
 with the termination issuer `superseded-answer`, so the connection service
 removes the peer as it does a natively closed one. Only a new instance
 recovers: the remote runtime that answered is older than one this instance
-applied, which happens when that runtime's clock stepped back or a second
-runtime shares its session id, so every later signal it sends would stay below
-the mark this instance keeps for its lifetime, and a rollback would only
+applied, which happens when a second runtime shares its session id, or in the
+cases D1298 states: server clocks that differ or go back, and a page that
+changed version between two connects. Every later signal it sends would stay
+below the mark this instance keeps for its lifetime, and a rollback would only
 re-offer into the same refusal. A new instance starts without a mark and
 accepts that runtime's generation. The rule is the same for an established
 connection and one still establishing; waiting for the establishment timeout
@@ -662,7 +667,7 @@ cooldown, so the replacements are bounded.
 An offer below the mark stays refused rather than replacing the instance:
 replacing would tear down the instance negotiating with the newest remote
 connection and bring back the reordering defect the offer generation exists to
-prevent. After a remote restart with a stepped-back clock the local native
+prevent. After a remote restart with a lower generation the local native
 connection dies with the old association, and the next inbound signal reaches
 a replacement instance, at worst after one establishment timeout. The refusal
 persists only while two live runtimes share one session id.

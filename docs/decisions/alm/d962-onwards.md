@@ -7068,7 +7068,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1121
 
 - Date: 2026-12-19
-- Status: In force
+- Status: In force; amended by D1251
 - Question: What is the live delivery contract?
 - Options: recorded below, selected option first unless the answer supplies a separate ruling.
 - Decision: ALM offers immediate events and paced latest values. After any sender pacing, attempt delivery once end to end. Drop on pressure, return the local result without waiting for a queue, a worker or the network (over RTC after signing, as ruled below) and never infer receipt. Enforce topic permission, bounded capacity, duplicate suppression and expiry. WebSocket unicast and ICE candidates come first. Offers and answers require separate evidence.
@@ -7525,6 +7525,164 @@ option texts were the drafted options with their costs. The shortened wording sh
 > Answer: “Use existing Rallar separation of concerns. Use existing Rallar libraries. Do not duplicate implementations. Do not retain legacy. Do not migrate, clean cut off. Keep repo consistent. Delete unused code. Follow repo code guidelines.”
 >
 > Options: “Adopt this separation within the existing Rallar packages.” / “Introduce a separate reusable replica networking package.” / “Keep replica networking inside `apps/api-v1` initially.”
+
+### D1251
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: amends D1121 ("Invoke immediately without awaiting completion (recommended)"): it
+  extends that answer, given for application code, to a server-side handler on a topic that allows
+  immediate delivery. This line and D1121's `amended by D1251` were set on 2026-12-24 by the session
+  that corrected this entry, under the status rule of `docs/decisions/README.md` ("change, narrow,
+  extend or retire a part of it"). They were not ruled separately.
+- Question: Live delivery, slice 2 (`plans/active/live-delivery.md`): on a topic that allows
+  immediate delivery, what happens to a server-side handler, which today runs and is awaited before
+  the message is written to the recipient's socket?
+- Options: three, quoted below word for word, in the order shown.
+- Decision: the maintainer, 2026-12-23, in their own words: "yes, write first then run the handler,
+  continue". That is option 1. Worded by the session that asked, not said by the maintainer:
+  - On a topic that allows immediate delivery the server writes first and then runs the topic's
+    handlers without waiting for them. A handler that rejects or throws there is observed, never
+    awaited, and cannot stop or repeat the delivery; the plan's words for application code are
+    "handle synchronous throws and observe asynchronous rejection without awaiting completion".
+  - A topic is not eligible for immediate delivery when it has a proxy rule or an asynchronous
+    `validate` or `authorize`. The question states this under every option, so it is taken as
+    accepted with the answer.
+  - Ordinary topics keep today's order: handlers, then proxy rules, then the topic's fan-out.
+- Reason, as the question and the chosen option give it: the immediate path "must write before the
+  originating callback yields", which cannot hold beside a handler that is awaited first. "None of
+  the five loses anything. The cost is a documented difference between immediate and ordinary
+  topics." Not measured: how long today's handlers hold a message back.
+- What the code shows, read on 2026-12-23 at `b8d21852b`:
+  - Today's order is in `RallarServerWsRouter.route`
+    (`packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts:259-293`):
+    it awaits `notifyListeners` (270), then `dispatchProxyRules` (272), then `publishDefaultFanout`
+    (286). `notifyListeners` awaits each matching listener in turn
+    (`packages/shared-server/rallar-system/websocket/router/rallar-server-ws-topic-registry.ts:156-166`).
+  - Five calls register a handler outside tests and examples, each with a function that returns a
+    promise:
+    `packages/shared-server/rallar-system/crdt/realtime/install-rallar-crdt-ws-topics.ts:85`
+    (CRDT), `apps/relic-hunter-server-v1/src/relic-game-service.ts:129` (the Relic command),
+    `packages/shared-server/rallar-ai/install-rallar-server-ai-websocket-topic.ts:115` (the AI
+    request, which Relic's planning reaches through
+    `apps/relic-hunter-server-v1/src/relic-planning-ai-topic.ts:95`), and
+    `packages/shared-server/game/install-rallar-game-authority-server.ts:224` and `:230` (the game
+    authority's command and sync request).
+  - The proxy rules are the three `createPrincipalPeerRelayRule` rules, one per peer envelope kind
+    (`install-rallar-crdt-ws-topics.ts:61,80,150`); the rule's `targets` awaits
+    `readSenderPrincipalId` (160).
+  - The baseline that records today's order: "an application event behind a topic handler that has
+    not returned" is written once the handler returns within the event's lifetime and never after
+    it (`packages/tests/shared-server/rallar-system/middleware/rtc-signaling-relay-lane.test.ts`, the
+    rows titled "an application event behind a topic handler that has not returned").
+    The event that is never written is dropped by the work queue at its end; the router is not handed it.
+- Corrected on 2026-12-24, read on #1229's code: the question's sentence "None checks or changes
+  the message. They observe, enqueue or reply." is wrong as worded. None of the five changes the
+  message, but three check it before their own work: the game authority's command handler checks
+  the room, decodes the command and accepts the envelope
+  (`packages/shared-server/game/install-rallar-game-authority-server.ts`, `receiveCommandMessage`),
+  the Relic command handler checks the room and reads the sender's session
+  (`apps/relic-hunter-server-v1/src/relic-game-service.ts`), and Relic's planning wrapper awaits a
+  permission read (`apps/relic-hunter-server-v1/src/relic-planning-ai-topic.ts`). Each check gates
+  only the handler's own work, never the topic's fan-out. None of the five topics would be
+  immediate: four declare `fanout: 'none'` and the CRDT topics have proxy rules. So, as the
+  session that made this correction reads it, "none of the five loses anything" still holds and the
+  ruling needs no change. That reading is the session's, not the maintainer's: the maintainer
+  answered the question with the wrong sentence in it and has not yet confirmed the ruling against
+  the corrected one.
+- Code and tests: none beyond that baseline; the immediate path is built in slice 2.
+  `plans/active/live-delivery.md`.
+- Source: the maintainer's answer of 2026-12-23 to the live delivery orchestrating session, in that
+  session's own conversation. The question was not written down in the repository before this
+  entry, so it is quoted here with every option. The id was given by that session.
+
+Record, the question as it was put and the answer, word for word:
+
+> On a topic that allows immediate delivery, what happens to a server-side handler?
+>
+> Today the server runs a topic's handler, and waits for it, before it writes the message to the
+> recipient's socket. A slow handler delays its own message. A handler that throws stops that
+> attempt, and the message is retried. Slice 2's immediate path must write before the originating
+> callback yields, so both cannot hold.
+>
+> What exists today, from reading `main`:
+>
+> - 5 places register handlers in production code, all asynchronous: CRDT, the Relic command, the
+>   Relic AI planning request and the game authority. None checks or changes the message. They
+>   observe, enqueue or reply.
+> - Checks do not need a handler. A topic's own `validate` and `authorize` run before the write and
+>   can refuse.
+> - No application sends a best-effort message to one peer today. The best-effort room sends in
+>   Dropworks and Grumpy Town are on topics with no handler.
+> - No public document promises that a handler runs before delivery or can stop it.
+> - D1121, your answer on application code: "Invoke immediately without awaiting completion
+>   (recommended)". It does not say whether that covers server-side handlers or only the receiving
+>   page's callback.
+>
+> Options:
+>
+> 1. Write first, then run the handler without waiting for it (recommended). A handler can no
+>    longer delay or stop its message. None of the five loses anything. The cost is a documented
+>    difference between immediate and ordinary topics.
+> 2. A topic with a handler cannot be immediate. It excludes nothing that exists today and keeps
+>    one ordering rule everywhere. The cost is that a server can never observe an immediate topic.
+> 3. Handlers on immediate topics must be synchronous. All five would have to be rewritten, and a
+>    synchronous handler can still block or throw before the write.
+>
+> Under every option, a topic would also be ineligible for immediate delivery when it has a proxy
+> rule or an asynchronous `validate` or `authorize`. The three proxy rules that exist redirect CRDT
+> frames and read the database to do it, so they cannot run after the write. The plan already
+> forbids an unawaited authorizer.
+>
+> Not measured: how long today's handlers hold a message back.
+>
+> Answer: "yes, write first then run the handler, continue"
+
+### D1252
+
+- Date: 2026-12-23
+- Status: In force. Decided by the live delivery orchestrating session under delegation, not by the
+  maintainer.
+- Other entries: follows D1121 (the local result of a live send); amends nothing.
+- Question: Live delivery, slice 2 (`plans/active/live-delivery.md`, "Still to be asked", item 2:
+  "Slice 2: the public result names, after the fit check against the existing send results"): does
+  an immediate send need a new public result name?
+- Options: not recorded. No question was put to the maintainer.
+- Decision: no new public result name. An immediate send returns the `RallarMessageHandle` every
+  `rallar.messages` send returns, and its outcome is read from states and reasons that exist:
+
+  | The plan's local result | The handle's state   | Reason                             |
+  | ----------------------- | -------------------- | ---------------------------------- |
+  | `accepted`              | `transport-accepted` | none                               |
+  | `expired`               | `expired`            | none                               |
+  | `rejected`              | `rejected`           | a refusal reason that exists       |
+  | `dropped`, no route     | `failed`             | unroutable, `no-route`             |
+  | `dropped`, no capacity  | `rejected`           | refused, `capacity` or `congested` |
+
+  The plan's word `accepted` is not used for the result: the handle's `accepted` is the state an
+  admission gives a message before any carrier has sent it.
+- Not decided here, and still to be asked: how an application asks for an immediate send (a new
+  channel purpose, an option on `live`, or nothing public yet).
+- Basis: the maintainer's instruction to the session, 2026-12-23: "When there are questions for me
+  I want to choose recommended when the evidence is clear and points to recommended." The
+  maintainer was told this choice in the session and can overrule it.
+- Reason, as the plan states it: "One vocabulary is kept; the maintainer is asked before a new
+  public name is added".
+- What the code shows, read on 2026-12-23 at `b8d21852b`:
+  - Every lane's `send` resolves a `RallarMessageHandle`, whose `lifecycle()` returns an
+    `ALDeliveryLifecycle` (`packages/shared-web/browser/messages/rallar-message-contracts.ts:202,212,226`)
+    with a `state` of type `ALDeliveryState`
+    (`packages/shared/alm/delivery/al-delivery-lifecycle.ts:441`).
+  - `ALDeliveryState` holds `rejected`, `accepted`, `transport-accepted`, `expired` and `failed`
+    (`al-delivery-lifecycle.ts:15-28`). `no-route` is an unroutable reason (64); `capacity` and
+    `congested` are refusal reasons (69-78).
+  - A failure of kind `refused` reads `rejected`, `unroutable` reads `failed` and `expired` reads
+    `expired` (`packages/shared/alm/delivery/compute-al-delivery-lifecycle.ts:306-316`); the
+    failure carries its reason (`packages/shared/alm/delivery/al-delivery-failure.ts:30-44`).
+  - An admitted message with no queued attempt reads `accepted`
+    (`compute-al-delivery-lifecycle.ts:366-382`).
+- Code and tests: none; the immediate send is built in slice 2. `plans/active/live-delivery.md`.
+- Source: the live delivery orchestrating session, 2026-12-23, which gave the id.
 
 ### D1126
 
@@ -9517,6 +9675,67 @@ option texts were the drafted options with their costs. The shortened wording sh
   names were read from a run: a page whose API process stopped got `close`, then `open` about 0.5 s later.
 - Source: the maintainer, 2026-12-23, by a question card of the coordinating session, relayed by it; #1233.
 
+### D1296
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided by the session that built it, under the
+  coordinating session's task, and open to being overturned by the maintainer.
+- Other entries: D1135 (a guest visit is a login in its tab, kept in memory; stands)
+- Question, in short: when a guest's seat ends before the session's own expiry, the server closes the guest's
+  socket with code 1008. The page kept asking for socket tickets, heartbeats and the room, and Dropworks showed
+  "Waiting for the host to reconnect…" for good. How is a guest told that the seat has ended?
+- Finding: the server names no cause to a guest. It closes the socket with "Guest membership ended" or "Guest
+  room access ended", and refuses the room, the ticket and the heartbeat with "Guest access to this room has
+  ended.", for a removal, a departure, an expired link, a finished visit and a closed room alike. A typed
+  revocation (`member-removed`, `member-banned`) reaches registered members only.
+- Options: not recorded.
+- Decision:
+  - The browser SDK follows the seat for the whole connection, no longer only from the session's own expiry.
+    While the socket is closed it asks the room: at once after code 1008 or a ticket refused with 403, otherwise
+    after 2 s, then with waits that grow to 30 s. An open socket ends the asking.
+  - 401, 403 or 404 ends the guest session with the existing reason `expired`, which stops the tickets, the
+    heartbeat and the room reads. Any other failure ends nothing and is tried again.
+  - A connect refused with 403 asks the room once, since it leaves no socket to follow.
+  - At the session's own expiry the same asking finds how long the seat may finish its round. Until the server
+    answers, the guest stays connected: a failed read disconnected the guest before, and nothing asked again.
+    Only a durable read begun after the expiry grants the window; the answer to an earlier one grants none, so a
+    round that starts after an earlier close is played to its end.
+  - The guest of an event court keeps the session when the court seat ends and only the court's connection stops:
+    the way back to the lobby starts from that session. A session kept this way does not end at its own expiry:
+    the server clock that tells the expiry goes with the connection. A court seat that ends once the session's
+    own time is over ends the session as `expired`, whether the close or the clock comes first.
+  - A guest's own `rooms.leave` of the room signs the guest out as `logout`, so no game tells a guest who left
+    that the seat has ended. The guest of an event court is not signed out by it.
+  - No game says that the guest was removed. Dropworks says on its board, and Relic Hunters and AR Eye Hunter in a
+    dialog they share, that the seat has ended. Grumpy Town's end screen keeps its words: "Guest access has
+    ended. Ask the owner for a fresh invitation." Its own room reads, after code 1008 and after a connect that
+    failed, go, and so do its `rooms.watchAccess` and its own ending of access when the recovery of a lost clock
+    is refused: the server closes the socket of an ended seat, and the browser SDK then says so.
+  - Relic Hunters and AR Eye Hunter keep the results of a finished round on the screen beside the dialog until
+    the guest closes them or a player signs in. An unfinished round goes, and so does everything a registered
+    player's sign-out cleared.
+  - Dropworks forgets a seat that has ended, so a fresh invitation to the same workshop takes a new one, in the
+    same entry when the workshop refuses the stored seat. A connection that fails changes neither.
+- Reason, as the task states it: only claim a removal when the server says so, otherwise a neutral text.
+- Code and tests: `packages/shared-web/browser/session/guest-seat-observer.ts`,
+  `packages/shared-web/browser/session/session-auth-lifecycle.ts`,
+  `packages/shared-web/browser/session/is-guest-seat-end.ts`,
+  `packages/shared-web/browser/rooms/events/rallar-room-event.ts`,
+  `packages/shared-react/disconnection/guest-seat-ended-notice.tsx`,
+  `apps/dropworks/src/multiplayer/workshop-connection.ts`, `apps/dropworks/src/multiplayer/enter-workshop.ts`,
+  `apps/grumpy-town/src/online/open-guest-match.ts`,
+  `apps/relic-hunters-v1/src/game/runtime/to-signed-out-relic-connection.ts`,
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-runtime-state.ts`;
+  `packages/tests/shared-web/session/browser-room-guest-expiry.test.ts`,
+  `packages/tests/shared-web/session/browser-room-guest-leave.test.ts`,
+  `packages/tests/dropworks/multiplayer/workshop-connection.test.ts`,
+  `packages/tests/dropworks/multiplayer/enter-workshop.test.ts`,
+  `packages/tests/relic-hunters/use-relic-hunters-auth-lifecycle.test.ts`,
+  `packages/tests/ar-eye-hunter-v1/arena-guest-seat-ended-results.test.ts`,
+  `packages/tests/grumpy-town/open-guest-match-session.test.ts`,
+  `packages/tests/shared-react/guest-seat-ended-notice.test.ts`.
+- Source: the coordinating session's task of 2026-12-24.
+
 ### D1178
 
 - Date: 2026-12-22
@@ -9734,12 +9953,85 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/repo/games-release-gate-lanes.test.ts`.
 - Source: the Grumpy Town session's messages of 2026-12-23, which name the orchestrator; #1235.
 
+### D1301
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
+  overturned by the maintainer.
+- Other entries: D245 (stands: the first delta of a batch carries the batch's rows, and a delta at a revision
+  the page holds is a no-op; this entry changes the range the later deltas claimed), D1297 (found beside it)
+- Question: two deltas of one batch claimed the same revision range, but only the first carries the rows of
+  all its writes. A page that gets a later one first takes the new revision without the first write's rows,
+  and drops the first as already applied. Does that happen on a live server, and what repairs it?
+- Finding: it happens under ordinary load, without a failed delivery. The receiving process answers each
+  notice on its own, so the reads of two notices can finish in either order. A failed delivery, which
+  requeues one row, can do it too.
+- Options:
+  - Every delta of a batch carries all the batch's rows. No order matters, but a batch of n deltas then
+    carries its rows n times to every session.
+  - A new field says whether the delta carries its range. A page loaded before the deployment refuses
+    every delta with an unknown field, and until it reloads learns of room changes only from its heartbeat or
+    another snapshot read.
+  - A later delta claims no range, as a delta whose batch misses a write already does since #811. A page
+    behind it pulls the snapshot; a page that has the first delta drops it.
+- Decision: the last one. The coordinating session, 2026-12-24: repair only if it happens, in the form with
+  the smallest cost, and measure the extra reads.
+- The page's rule for a delta at the revision it already holds became simpler: it drops it. The old rule
+  pulled for some of them, because a delta could claim writes it did not carry. #811 ended that for the
+  first delta, and this entry ends it for the later ones.
+- Measured with three processes on PostgreSQL, three writes at a time to one room, 8 runs before and 8
+  after. Two of each 8 failed 5% of the deliveries on the receiving process, and one had queue workers on all
+  three processes. The received deltas went through a model of the page's rule, which compares the roles it
+  holds with those the server wrote:
+
+  | Server and page | Deltas | Revisions shared by several deltas | A later delta first in a batch that claims a range | Page held wrong roles | Snapshot reads |
+  | --------------- | ------ | ---------------------------------- | -------------------------------------------------- | --------------------- | -------------- |
+  | Before          | 1806   | 277                                | 5                                                  | 4                     | 144            |
+  | After           | 1864   | 260                                | 6                                                  | 0                     | 137            |
+
+  Three of the four wrong cases came without a failed delivery.
+- Limits of those runs: they hold role changes, room updates and joins, not connects or grants. The model takes
+  a snapshot read as instant, and sees only rows some delta carried.
+- How long a page stayed wrong: 186 to 261 ms in those runs, because the next write came soon. In a quiet room,
+  one browser run on the in-memory API with the second delta delivered first: the page showed a wrong role for
+  45 s and sent no request, until its first heartbeat, about 45 s after it connected. Later heartbeats came
+  every 20 s. The same run after the repair: one snapshot read, and the right role within 0.3 s.
+- What it costs in snapshot reads, like for like: each recording of deltas and write moments was played to the
+  old form and to the new one, in the same order with the same gaps. The two forms differ only in the range the
+  later deltas claim and in the page's rule.
+
+  | Recordings                               | Batches with a later delta first | Reads, old form | Reads, new form | Wrong applies, old | Wrong applies, new |
+  | ---------------------------------------- | -------------------------------- | --------------- | --------------- | ------------------ | ------------------ |
+  | 16 with three writers and one page       | 11                               | 284             | 270             | 9                  | 0                  |
+  | 12 with a room of 32 pages, reads a page | 5                                | 86              | 84              | 3                  | 0                  |
+
+  No recording cost more than one extra read a page for each reordered batch, and none without a reordered
+  batch cost any. The total is lower, because the old page rule also read again when it held the revision of a
+  batch that claims nothing. Most reads have that cause: a newer write landed before the batch's read (#811),
+  which this entry does not change. The slowest read with 32 pages took 188 ms.
+- A page loaded before the deployment keeps the old rule and is repaired too, checked in the same browser run. It
+  reads more often: 146 times in the 8 runs after, and at most once for each later delta of a batch.
+- Found in review: an event court's organizer who leaves its seat keeps the member row, so the delta did not say
+  that its publication grant had gone. The old page rule could hide that by an extra read. The event now names
+  the principal, and the delta carries the removal.
+- Database writes outside AppInbox: none.
+- Code: `computeGroupStateDeltaEnvelope` in
+  `packages/shared-server/rallar-system/group-state/presence/group-presence-summary-effects.ts`;
+  `resolveGroupStateDeltaDisposition` in
+  `packages/shared-web/browser/state-cache/group-state-delta-application.ts`; `toGroupMutationEvent` in
+  `packages/shared-server/rallar-system/group-state/mutation/to-group-mutation-event.ts`.
+- Tests: `group-presence-summary-coalesced-slices.test.ts` (server and page together, also a page that joined
+  between the two writes), `event-organizer-seat-release.test.ts`, `group-presence-summary-coalescing.test.ts`,
+  `group-state-delta-reconciliation.test.ts`.
+- Source: the coordinating session, 2026-12-24, after the review of D1297.
+
 ### D1297
 
 - Date: 2026-12-24
 - Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
   overturned by the maintainer.
-- Other entries: D463 (group-state deltas are receiver-receipted; stands)
+- Other entries: D463 (group-state deltas are receiver-receipted; stands), D1301 (repairs the second fault named
+  below, and saw it on a live server)
 - Question: the group delta cluster proof failed once in a gate. It required the delta's
   `resultingCausalRevision` to equal the revision the update was answered with. Which of the two is wrong,
   the proof or the delta?
@@ -11925,6 +12217,48 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the implementing session's runs and the orchestrator's messages of 2026-12-23; #1296.
 
+### D1298
+
+- Date: 2026-12-24
+- Status: In force; the task and the condition "no server change" were given by the orchestrating session under the
+  maintainer's delegation, the form was chosen by the implementing session; the maintainer can change it
+- Fault: a page that connected again after its device's clock had gone back could have its new direct connection refused
+  by the page that stayed. The number that tells a newer connection from an older one (`connectionGeneration`) came
+  from the device's clock, and each connect starts a new count. After a step back the new number was below the old one,
+  so the page that stayed took the new offer for a late one and did not answer it. Recorded in Chromium with three pages
+  that connect again while their clocks move: an offer numbered 4.9 s below the one before it was refused, and the pair
+  was connected again after 30.8 s.
+- Question: from what should a page number its direct connections, so that a new connect always counts above the one
+  before it?
+- Options:
+  - The server's time, which every connect of a page already measures.
+  - A number kept in the tab's storage across a reload. It is a second memory for the same order, and a tab that denies
+    its storage has none.
+  - A number the server gives with the connect. It needs a server change, which this task excluded.
+- Decision: the server's time, as D1166 uses it for a message's deadline. A connect reads it once and numbers its
+  connections upwards from there, one by one.
+  - Once, not for every connection: of two pages that share a session, the one that connected last then counts above the
+    other, whichever of them opens a connection last.
+  - The earliest that time can be, not the latest: with the latest, a page that returns within the measurement's
+    uncertainty could be numbered below itself. The test has that case.
+- What stays: the rule that refuses an older number, the shape of the signals, and the server.
+- Pages of an older version, during a deployment:
+  - The page that stays may be old or new. It only compares numbers of one other page, so it needs no change.
+  - A page that changes version between two connects can still be refused, when its device's clock is ahead of the server
+    by more than the time since the old version opened its last connection to that page (behind the server, for a page
+    that goes back to an older version). It is refused until the page that stayed drops the old direct connection. A
+    reload usually closes an established one at once; one that was still being set up, or that a crashed page held, ends
+    by its timeout.
+- Limit: a server whose own clock goes back, or two API servers whose clocks differ by more than the time between two
+  connects of a page, can still give a lower number. So can two pages of one session that connect within about 500 ms
+  of each other, the longest a reading of the server's time may take.
+- Code and tests: `initialiseRtcConnectionService` in `packages/shared-web/browser/rtc/initialise-browser-rtc-runtime.ts`,
+  `firstConnectionGeneration` in `packages/shared/services/web-rtc-connection-service.ts`;
+  `packages/tests/shared-web/rtc/rtc-reconnect-after-clock-step.test.ts`,
+  `packages/tests/shared-web/connection/initialise-browser-middleware.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's task of 2026-12-24, which gave the id. #1327.
+
 ### D1291
 
 - Date: 2026-12-23
@@ -12039,9 +12373,10 @@ Card G, a dead tab's message, asked on its own after the six:
   server process refuses a record with a field it does not know.
 - After the change: 3,744 layouts, rooms of 2 to 40 players growing and shrinking, degree limits 2, 3, 5 and 8, with and
   without RTT measurements: none refused.
-- Not repaired here: with a degree limit of 2, a tree built from RTT measurements can be refused as `disconnected`. Of
-  600 first layouts of 12 players with random RTT values, 142 were refused in a room set to `tree` and 141 in one set to
-  `star`; with limits 3 and 5 none. The defect is older than this change, and a star that large was refused every time.
+- Not repaired here, but by D1303: with a degree limit of 2, a tree built from RTT measurements can be refused as
+  `disconnected`. Of 600 first layouts of 12 players with random RTT values, 142 were refused in a room set to `tree`
+  and 141 in one set to `star`; with limits 3 and 5 none (D1303 found rare ones at 3 and 4). The defect is older than
+  this change, and a star that large was refused every time.
 - In the same star room of 8 real browsers, run by the same session on bb3196454, each of the 4 later players received
   120 of 120 updates over `rtc` (two runs), 130 of 130 over `rtc-with-ws-fallback` and 130 of 130 over `ws` (one run
   each). A room that grew from 6 to 7 while one player sent lost no update at the five receivers (one run). A room that
@@ -12053,6 +12388,52 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-topology-star-limit.json`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's task of 2026-12-24.
+
+### D1303
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided by the orchestrating session under delegation, and open to
+  being overturned by the maintainer.
+- Other entries: D660 gave the mesh rebuild the graph of all pairs and left the tree on the measured graph; that stands
+  for every tree the measured graph can complete. D1300 found this fault
+- Question: What does a room get when the tree built from its RTT measurements does not reach every player?
+- Cause: the measured graph holds only some of the pairs. The tree takes one player at a time, and with few links each
+  it can use up its free links before it has reached everyone. `createGroupTree` reports that; the planner did not read
+  it, and passed on the unfinished tree. Every check then refused it as `disconnected`, and a new room had no layout.
+- Evidence, on `main` 20e0f57c7, with repeatable random RTT values: 7,200 plans in a room set to `tree`, of 4 to 24
+  players, a third each for first layouts, refresh plans and joins:
+
+  | Degree limit | Refused on `main`                            | Refused after the change |
+  | ------------ | -------------------------------------------- | ------------------------ |
+  | 2            | 129 of 600 first layouts, 139 of 600 refresh | none                     |
+  | 3, 4 and 5   | none                                         | none                     |
+
+  A second run, 4,000 plans at each limit in rooms of 12 and 24 players, refused 1,947 at limit 2, 7 at limit 3 and 1 at
+  limit 4 on `main`, and none after the change.
+- When it happens: only when the RTT reporting limit is above the degree limit. A player who is left out has a
+  neighbour in the measured graph whose links are all used, so that neighbour has more pairs there than its degree limit,
+  and the reporting limit caps those pairs. With both at the default of 5 it cannot happen. A server with
+  `RALLAR_RTC_RTT_REPORTING_DEGREE_LIMIT` above 5 could meet it at a degree limit of 5 or more: the review of this change
+  saw 2 of 2,500 first layouts refused on `main` at limits 5 and 8, with every RTT at 1 ms. With equal limits of 2, 3, 4
+  and 5, none of 8,000 first layouts was refused on `main`.
+- The smallest room it was seen in here has 7 players; the review saw one of 6. It grows with the room: at limit 2, all
+  12 first layouts of 50 players were refused, and all 12 of 100.
+- Reach: the smallest degree limit a room may be given is 2; the default is 5. No app or game in the repository sets 2.
+  The ALM conformance lane does, for a room of three.
+- Options: D660's way, all pairs for every tree rebuild; or all pairs only when the measured tree is unfinished. The
+  first refuses nothing either, but it changed 1,642 of the 6,932 layouts that were already valid.
+- Decision: the second. The tree is built from the measured graph as before. Only when it does not reach every player is
+  it built again from the graph of all pairs, where a player with a free link can always take the next one.
+- After the change none of the 7,200 plans is refused, and all 6,932 layouts that were valid are the same. A refresh
+  compares the running tree with the rebuilt one, so it may now adopt a rebuilt tree that was unfinished before.
+- Cost, only for a tree that is built again: at limit 2 the median plan took 59 ms instead of 29 ms for 100 players, and
+  489 ms instead of 231 ms for 200 (12 plans each). The measured plan duration includes the second graph; the graph
+  count and the graph duration hold it too.
+- Code and tests: `createRebuiltTree` in
+  `packages/shared-server/rallar-system/topology/planning/rtc-topology-planner.ts`;
+  `packages/tests/shared-server/rallar-system/topology/planning/rtc-topology-measured-tree-reach.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's answer of 2026-12-24.
 
 ### D1314
 

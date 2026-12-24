@@ -29,7 +29,7 @@ roomBrowserTest(
 );
 
 roomBrowserTest(
-    'a guest recovers a booking after a lost response and enters while a forwarded link starts a separate visit',
+    'a guest recovers a booking after a lost response and enters while a forwarded link starts a separate visit, until told that the seat has ended',
     async ({ page, guest, browser }) => {
         roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the actual API and built SPA.');
         roomBrowserTest.setTimeout(180_000);
@@ -113,6 +113,10 @@ roomBrowserTest(
             await assertIdleViewReads(receivingPage, 'guest-booking');
             await source.getByRole('button', { name: 'Claim my lobby seat' }).click();
             await expect(guest.getByText(`Entered ${session.groupId}.`, { exact: true })).toBeVisible();
+            // A guest who leaves is signed out without being told that the seat has ended.
+            await guest.getByRole('button', { name: 'Leave arena', exact: true }).click();
+            await expect(guest.getByLabel('Username', { exact: true })).toBeVisible({ timeout: 30_000 });
+            await expect(guest.getByRole('alertdialog')).toHaveCount(0);
         }
         finally {
             await receivingPage.close();
