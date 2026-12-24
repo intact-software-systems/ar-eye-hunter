@@ -12558,7 +12558,9 @@ Card G, a dead tab's message, asked on its own after the six:
   - A reading's uncertainty is its round trip, the drift since (2 ms a second) and any time the device slept unmeasured.
     The page uses what its two tightest readings both allow. Its clock ends when that is wider than 1 s. After a 40 ms
     reading that takes about 8 minutes of answers that are all too slow.
-  - The first reading of a new connection may be at most 875 ms wide; see "Entry limit" below.
+  - The first reading of a new connection may be at most 875 ms wide; see "Entry limit" below. A player refused by it
+    reads "Your connection is too slow to play. Try again." The coordinating session decided on 2026-12-24, under
+    delegation, that this text belongs here. Answers that take over 2 s still give the request's own time-out text.
   - A message is dated at the earliest possible server time and its lifetime starts at the latest possible one. No check
     of a deadline changed. A deadline can lie later than before, by the sender's uncertainty.
   - An open socket whose clock requests keep failing ends the connection 50 s after the first failure since its last good

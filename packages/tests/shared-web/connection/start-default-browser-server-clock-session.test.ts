@@ -1,5 +1,6 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { TransientClockError } from '@shared-web/browser/connection/server-clock/read-server-clock-sample.ts';
 import { startDefaultBrowserServerClockSession } from '@shared-web/browser/connection/server-clock/start-default-browser-server-clock-session.ts';
 import type { PlatformBuild } from '@shared/api/api-config.ts';
 import { replyToSocketClockRequest } from '@shared/websocket/socket-clock.ts';
@@ -66,6 +67,43 @@ describe('default browser clock acquisition', () => {
         await entered.promise;
         controller.abort(reason);
         await rejection;
+    });
+
+    it.each([
+        {
+            name: 'every answer takes 900 ms',
+            answer: async () => {
+                await new Promise((resolve) => setTimeout(resolve, 900));
+                return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now(), build: null });
+            },
+            message: 'Your connection is too slow to play. Try again.',
+            cause: new TransientClockError('Remote clock request exceeds the allowed round-trip time.')
+        },
+        {
+            name: 'the server answers with HTTP 503',
+            answer: async () => new Response(null, { status: 503 }),
+            message: 'Server clock request returned HTTP 503.',
+            cause: undefined
+        }
+    ])('tells the player why the connection was refused when $name', async ({ answer, message, cause }) => {
+        useFakeClock();
+        vi.stubGlobal('fetch', answer);
+        const refusal = startDefaultBrowserServerClockSession({
+            baseUrl: 'https://test',
+            readSocket: () => undefined,
+            dropSilentSocket: () => {},
+            serverPeerId: 'server',
+            signal: undefined,
+            renewalDiagnostics: () => {},
+            serverBuildSink: () => {}
+        }).then(() => undefined, (error: unknown) => error);
+
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        const error = await refusal;
+        expect(error).toBeInstanceOf(TransientClockError);
+        expect(error).toMatchObject({ message });
+        expect((error as Error).cause).toEqual(cause);
     });
 });
 

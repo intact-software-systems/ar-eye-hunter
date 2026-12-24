@@ -1715,9 +1715,12 @@ and it has no status list.
 - Dropworks shows "Waiting for the host to reconnect…" also when the player's own
   connection is the lost one. It should name the player's own connection. Seen in
   slow-network browser runs on 2026-12-23 (D1199, #1268).
-- A player whose network is too slow to connect reads "Remote clock request
-  exceeds the allowed round-trip time." in Dropworks. It should say that the
-  connection is too slow, in the player's words (D1199, #1268).
+- Judge a clock answer by when it reached the browser, not by when a busy page
+  read it. At a round trip of 0.85 s, AR Eye Hunter's slow guest was refused in
+  1 of 60 entries with a prototype and in 3 of 60 without it, which can be
+  chance. Missing: enough entries to tell them apart, and two of three planned
+  rounds of the three-game runs. The prototype read the browser's resource
+  timing: four files in `shared-web`, no server change (D1199, #1268).
 - `connect()` and `start()` ignore, without a word, options that differ from
   those of the connection they join (`session-connection-lifecycle.ts`): custom
   `dataChannelLanes` are lost when another operation connected first (D1213).

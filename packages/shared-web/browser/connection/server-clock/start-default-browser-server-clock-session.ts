@@ -5,6 +5,7 @@ import { toError } from '@shared/resilience/to-error.ts';
 import { BrowserServerClockSession } from './browser-server-clock-session.ts';
 import { BrowserServerClock } from './browser-server-clock.ts';
 
+import { TransientClockError } from './read-server-clock-sample.ts';
 import { readSocketClockSample, type ReadSocketClockSampleInput } from './read-socket-clock-sample.ts';
 import { SocketClockWatch } from './socket-clock-watch.ts';
 
@@ -46,6 +47,12 @@ export async function startDefaultBrowserServerClockSession(
     }
     try {
         const acquired = await session.start();
+        // A first observation is refused only for its width, so for a slow answer. Players read this error.
+        if (acquired.left?.code === 'invalid-observation') {
+            throw new TransientClockError('Your connection is too slow to play. Try again.', {
+                cause: acquired.left.cause
+            });
+        }
         session.signal.throwIfAborted();
         if (acquired.left !== undefined) {
             throw acquired.left.cause;

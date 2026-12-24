@@ -303,7 +303,7 @@ describe('scheduled-session browser ownership', () => {
             expect(test.owner.getState()).toMatchObject({
                 sessions: [directoryEntry],
                 selected: null,
-                error: connection === 'slow clock' ? 'Remote clock request exceeds the allowed round-trip time.' : expect.any(String)
+                error: connection === 'slow clock' ? 'Your connection is too slow to play. Try again.' : expect.any(String)
             });
             await vi.advanceTimersByTimeAsync(24_000);
         }
@@ -314,7 +314,7 @@ describe('scheduled-session browser ownership', () => {
     });
 
     it.each([
-        { delayMs: 1_995, error: 'Remote clock request exceeds the allowed round-trip time.' },
+        { delayMs: 1_995, error: 'Your connection is too slow to play. Try again.' },
         { delayMs: 2_500, error: 'Command timed out after 2000 ms' }
     ])('identifies the current room for read-only attendance while a $delayMs ms clock sample blocks the preview', async ({ delayMs, error }) => {
         vi.useFakeTimers();
