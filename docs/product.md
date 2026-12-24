@@ -253,8 +253,9 @@ rooms. It checks the authorized room snapshot on startup, private access notific
 Idle observation makes no periodic access requests. For a room with a storage expiry time, the SDK
 rechecks access when the earliest calibrated server time reaches the cutoff. If storage still reports the same cutoff,
 the SDK rechecks with backoff until storage confirms expiry or supplies a new cutoff. A disconnect marks the observation stale.
-An authoritative refusal distinguishes a ban, removal or unavailable access. Relic's existing Keeper
-takeover and round timeout preserve ongoing play; accepted plans and saved expedition progress remain.
+An authoritative refusal distinguishes a ban, removal or unavailable access. Archiving or deleting a room, or closing its
+event, notifies every active member. An archived room counts as unavailable, although members may still read it. Relic's
+existing Keeper takeover and round timeout preserve ongoing play; accepted plans and saved expedition progress remain.
 
 Both games refresh public room discovery automatically while signed in, visible, and online.
 They refresh on returning to the foreground and then wait 30 seconds after each completed refresh.

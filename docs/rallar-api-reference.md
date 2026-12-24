@@ -482,10 +482,24 @@ removed, and any other value replaces the key's value, except the reserved listi
 
 `rooms.archive(room, options?)` marks a room archived through the group update
 policy. Archived groups reject joins, presence, room messaging, invites, and
-member governance mutations.
+member governance mutations. Members may still read an archived room.
 
 `rooms.delete(room, options?)` marks a room deleted through the group update
 policy. Deleted groups are treated as non-active by group policy.
+
+Archiving or deleting a room, or closing its event, sends every active member a notice over their connection. On it a page
+reads that room again if it entered it (see `rooms.onPresenceRestore`), and so does each `rooms.watchAccess` of that room.
+When notices may have been lost, a page reads every room it entered again.
+
+`rooms.watchAccess(room, listener, options?)` tells whether the player still has access to one room, entered or not. It
+returns a function that stops it; `options.signal` does too. It reads the room at the start, on a notice, and after the
+page or its connection comes back, and not periodically. The listener gets a `status`:
+
+- `current`: the server let the player read the room, and the room is active.
+- `stale`: not known: before the first answer, from a notice until the next answer, while the page is hidden or offline,
+  and while a failed read is repeated.
+- `denied`: access is lost, with a `reason`. `banned` and `removed` are the server's refusals of this player.
+  `unavailable` is any other loss, such as a room that is archived, deleted or gone.
 
 `rooms.invite(room, principalId, options?)` creates an invited member record for
 another principal. `rooms.acceptInvite(room, options?)` lets the invited
@@ -553,9 +567,10 @@ failing (`retrying`) the room stays named. It is no longer named as soon as the 
 player left or was removed, that the room is archived or deleted, that the server refused the return
 (a 403 or 404: `ended` for the room itself, `failed` for the presence write), or that the session
 signed out. `rooms.current()` is then empty, or, unless the refused room is still to be returned to,
-another room this page is present in. After `failed` the room is named again once a later return
-succeeds or the player enters it again. A return that `failed` for another reason, such as a reply the
-page could not read, leaves the room named.
+another room this page is present in. A page that stays connected learns of a removal, an archive or a
+deletion from a notice of the server, on which it reads the room again. After `failed` the room is
+named again once a later return succeeds or the player enters it again. A return that `failed` for
+another reason, such as a reply the page could not read, leaves the room named.
 
 After a leave that failed, the room is no longer named once a snapshot shows this page's presence gone,
 whatever ended it, until the page is back in the room.
@@ -574,7 +589,12 @@ write. It is tried again when the socket is next replaced and, with
 a `groupPresence` policy, after the same backoff on this one; join the room to try
 sooner.
 `ended`: the room no longer lists this member, or is gone, and the page does not
-return to it. `error` is set for `retrying` and `failed`. Each room costs about
+return to it. A page that stays connected hears `ended` too: when the server says that the
+player's access to a room changed, the page reads that room again, and reports only this
+outcome. While that read fails, the room stays named: a failure that may pass is tried again
+with the same backoff, an answer the page cannot use at most three times more, and a rejected
+session (401) not at all. The notice of the player's own join costs one such read.
+`error` is set for `retrying` and `failed`. Each room to return to costs about
 four to nine requests, so at the default 300 state requests a minute a page in
 about 50 rooms meets `429` and finishes through the retries.
 

@@ -54,7 +54,7 @@ export function computeGroupRetentionWrite(
     }
     const event = toRetentionEvent(read, group);
     const publication = computeRetentionViewPublication(read, group);
-    const access = group.status === 'deleted'
+    const access = group.status !== 'active' && group.status !== stored.value.status
         ? computeViewInvalidationPublication({
             resource: 'room-access',
             groupId: group.groupId,

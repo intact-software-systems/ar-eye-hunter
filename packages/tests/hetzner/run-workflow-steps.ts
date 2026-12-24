@@ -22,12 +22,18 @@ interface WorkflowJob {
     readonly steps: readonly WorkflowStep[];
 }
 
+interface Workflow {
+    readonly env?: WorkflowValues;
+    readonly jobs: Readonly<Record<string, WorkflowJob>>;
+}
+
 interface CompositeAction {
     readonly runs: { readonly steps: readonly WorkflowStep[]; };
 }
 
 export interface WorkflowStepsRun {
     readonly workflow: string;
+    readonly job: string;
     /** The steps to run, in the order given; every step of the job when absent. */
     readonly stepNames?: readonly string[];
     /** The value of each `${{ }}` expression the steps use, by its text. An expression without one fails the run. */
@@ -46,28 +52,17 @@ const stepsSchema = {
         properties: { name: { type: 'string' }, uses: { type: 'string' }, run: { type: 'string' }, env: stringMap, with: stringMap }
     }
 };
-const workflowSchema = {
-    type: 'object',
-    required: ['jobs'],
-    properties: {
-        jobs: {
-            type: 'object',
-            required: ['deploy'],
-            properties: { deploy: { type: 'object', required: ['steps'], properties: { env: stringMap, steps: stepsSchema } } }
-        }
-    }
-};
 const actionSchema = {
     type: 'object',
     required: ['runs'],
     properties: { runs: { type: 'object', required: ['steps'], properties: { steps: stepsSchema } } }
 };
 
-/** Runs the `deploy` job's own shell, and that of the repository actions it uses, step by step until one fails. */
+/** Runs one job's own shell, and that of the repository actions it uses, step by step until one fails. */
 export async function runWorkflowSteps(context: TestContext, input: WorkflowStepsRun): Promise<string> {
-    const workflow = await readYaml<{ readonly jobs: { readonly deploy: WorkflowJob; }; }>(path.join('.github/workflows', input.workflow), workflowSchema);
-    const job = workflow.jobs.deploy;
-    const jobEnvironment = resolveValues(job.env ?? {}, input.expressions);
+    const workflow = await readYaml<Workflow>(path.join('.github/workflows', input.workflow), toWorkflowSchema(input.job));
+    const job = workflow.jobs[input.job];
+    const jobEnvironment = resolveValues({ ...workflow.env, ...job.env }, input.expressions);
     const steps = input.stepNames?.map((name) => job.steps.find((step) => step.name === name) ?? failMissingStep(name)) ?? job.steps;
     let output = '';
     for (const step of steps) {
@@ -130,6 +125,21 @@ function resolveValues(values: Readonly<Record<string, string | number | boolean
             })
         ])
     );
+}
+
+function toWorkflowSchema(job: string): object {
+    return {
+        type: 'object',
+        required: ['jobs'],
+        properties: {
+            env: stringMap,
+            jobs: {
+                type: 'object',
+                required: [job],
+                properties: { [job]: { type: 'object', required: ['steps'], properties: { env: stringMap, steps: stepsSchema } } }
+            }
+        }
+    };
 }
 
 async function readYaml<T>(file: string, schema: object): Promise<T> {
