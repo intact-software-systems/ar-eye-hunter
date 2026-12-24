@@ -15,7 +15,7 @@ import { createDefaultBackgroundTimers, createDefaultElapsedTimers } from '@shar
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { createBunReplicaLinkSocketPort } from '../create-bun-replica-link-socket-port.ts';
+import { createBunReplicaLinkSocketPort } from './create-bun-replica-link-socket-port.ts';
 
 /** How often a process reads which other processes hold a valid lease and an address. */
 export const API_REPLICA_LINK_PEER_READ_INTERVAL_MS = 1_000;
@@ -173,7 +173,8 @@ export function startApiReplicaLinks(input: StartApiReplicaLinksInput): ApiRepli
     return {
         advertisedAddress: listening.then(() => settings.advertisedAddress),
         // Neither failure is dropped: the listener's rejects `advertisedAddress`, the registration's its own promise.
-        followRegistration: (registered) => void Promise.all([listening, registered]).then(startPeerReads, () => undefined),
+        followRegistration: (registered) =>
+            void Promise.all([listening, registered]).then(startPeerReads, () => undefined),
         read: () => ({
             mode: 'mutual-tls',
             links: service.getLinkStates().map((state) => ({

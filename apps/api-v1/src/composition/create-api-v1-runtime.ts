@@ -115,11 +115,6 @@ import {
 import { createApiV1AppInboxCompletionNotices } from '../db/create-postgres-app-inbox-completion-notice-transport.ts';
 import type { LocalQueuePubSubBus } from '../db/local-queue-pubsub-bridge.ts';
 import {
-    startApiReplicaLinks,
-    type ApiReplicaLinks,
-    type ApiReplicaLinkSettings
-} from '../runtime/replica-link/start-api-replica-links.ts';
-import {
     readAuthorisedWsConnectionEligibility,
     readAuthorisedWsConnectionIdentity
 } from '../runtime/rtc-topology/authorised-ws-connection-registry.ts';
@@ -130,6 +125,11 @@ import {
     createApiRtcTopologyRuntime,
     type ApiRtcTopologyRuntime
 } from '../runtime/rtc-topology/create-api-rtc-topology-runtime.ts';
+import {
+    startApiReplicaLinks,
+    type ApiReplicaLinks,
+    type ApiReplicaLinkSettings
+} from '../runtime/start-api-replica-links.ts';
 import {
     createApiStateSnapshotReadSelectors,
     type ApiStateSnapshotReadSelectors

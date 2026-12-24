@@ -929,7 +929,7 @@ the API never starts a link in the clear.
 
 Built so far, steps 1 to 3: [the replica link](../../packages/shared-server/rallar-system/replica-link/replica-link-service.ts)
 with [its socket port for Bun](../../apps/api-v1/src/runtime/create-bun-replica-link-socket-port.ts),
-over mutual TLS only, and [its start in the API](../../apps/api-v1/src/runtime/replica-link/start-api-replica-links.ts).
+over mutual TLS only, and [its start in the API](../../apps/api-v1/src/runtime/start-api-replica-links.ts).
 The links carry no traffic.
 
 - **In the API.** Six settings turn the links on (`RALLAR_REPLICA_LINK_*` in

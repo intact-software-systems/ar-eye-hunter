@@ -3,12 +3,12 @@ import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { PSqlRtcTopologyDeliveryRepository } from '@shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-delivery-repository.ts';
 
+import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
 import {
     API_REPLICA_LINK_PEER_READ_INTERVAL_MS,
     startApiReplicaLinks,
     type ApiReplicaLinks
-} from '../../src/runtime/replica-link/start-api-replica-links.ts';
-import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
+} from '../../src/runtime/start-api-replica-links.ts';
 import { createApiV1TestPGliteDatabaseLifecycle } from '../db/api-v1-test-pglite-database.ts';
 import { waitFor } from '../db/pglite-traced-rallar-test-runtime.ts';
 import { readFreePort } from './read-free-port.ts';
@@ -139,8 +139,10 @@ describe('the replica links of an API process, when configured', () => {
         expect(links.read().links).toEqual([]);
 
         registered.resolve();
-        const down = await waitFor('the link to the peer nobody listens for', () =>
-            Promise.resolve(links.read().links.find((link) => link.reason === 'connect-failed')));
+        const down = await waitFor(
+            'the link to the peer nobody listens for',
+            () => Promise.resolve(links.read().links.find((link) => link.reason === 'connect-failed'))
+        );
         expect(down).toMatchObject({ peerStreamId: PEER, status: 'down', reason: 'connect-failed' });
         expect(down.forMs).toBeGreaterThanOrEqual(0);
         expect(links.read()).toMatchObject({ mode: 'mutual-tls', refusals: NONE, proofRefusals: NO_PROOF_REFUSALS, processLocal: true });
@@ -156,8 +158,7 @@ describe('the replica links of an API process, when configured', () => {
         accepting.links.followRegistration(Promise.resolve());
         dialing.links.followRegistration(Promise.resolve());
 
-        await waitFor('the dialing end to be refused', () =>
-            Promise.resolve(dialing.links.read().links.find((link) => link.reason === 'refused-by-peer')));
+        await waitFor('the dialing end to be refused', () => Promise.resolve(dialing.links.read().links.find((link) => link.reason === 'refused-by-peer')));
         await accepting.links.stop();
 
         const { refusals, proofRefusals } = accepting.links.read();
