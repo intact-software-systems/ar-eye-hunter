@@ -20,6 +20,7 @@ const { policy: POLICY } = BROWSER_SERVER_CLOCK_DEFAULTS;
 const SLOWEST_ROUND_TRIP_MS = POLICY.maxRoundTripMs - 2 * POLICY.maxMonotonicErrorMs;
 const QUICK_ROUND_TRIP_MS = SLOWEST_ROUND_TRIP_MS / 10;
 const SLOW_ROUND_TRIP_MS = SLOWEST_ROUND_TRIP_MS * 0.8;
+const SLEEP_MS = 60_000;
 const OUTAGE_MS = 2 * POLICY.maxAgeMs;
 /** How far a page's clock can run from the server's between two readings that far apart. */
 const OUTAGE_DRIFT_MS = OUTAGE_MS * POLICY.maxRelativeDriftPpm / 1_000_000;
@@ -120,16 +121,18 @@ describe('createRallarGameMatchClock', () => {
         expect(page.errorMs()).toBeLessThanOrEqual(toWidestErrorMs(QUICK_ROUND_TRIP_MS) + 1);
     });
 
-    it('catches up in one step after a sleep that stopped the monotonic clock', () => {
+    // The facade alone says how long it answers from a reading taken before the sleep; until then nothing shows the sleep.
+    it('is behind by a sleep that stopped the monotonic clock until the next reading, which puts it right at once', () => {
         const page = createPage({ deviceAheadMs: 0 });
         page.observe({ roundTripMs: QUICK_ROUND_TRIP_MS });
-        expect(page.errorMs()).toBeLessThanOrEqual(toWidestErrorMs(QUICK_ROUND_TRIP_MS));
+        const before = page.errorMs();
+
+        page.sleep(SLEEP_MS);
+        expect(page.errorMs()).toBe(before - SLEEP_MS);
         page.loseServerTime();
-        page.sleep(300_000);
-        expect(page.errorMs()).toBeLessThan(-299_000);
+        expect(page.errorMs()).toBe(before - SLEEP_MS);
 
         page.observe({ roundTripMs: QUICK_ROUND_TRIP_MS });
-
         expect(page.errorMs()).toBeGreaterThanOrEqual(0);
         expect(page.errorMs()).toBeLessThanOrEqual(toWidestErrorMs(QUICK_ROUND_TRIP_MS));
     });
