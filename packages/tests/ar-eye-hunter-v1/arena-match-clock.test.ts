@@ -304,6 +304,8 @@ describe('a tab that reloads in a match and whose device clock was corrected mea
         const counted = upsertPlayerPose(match, { ...sent.pose, recentTotals: sent.recentTotals }, page.serverEpochMs);
         expect(sent.pose.score).toBe(130);
         expect(counted.match?.baseline[session.sessionId]).toMatchObject({ score: 100 });
+    });
+});
 
 describe('the hits a director refuses', () => {
     it('counts them by reason, and changes nobody\'s health', async () => {
