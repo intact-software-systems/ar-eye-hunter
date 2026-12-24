@@ -487,7 +487,8 @@ member governance mutations. Members may still read an archived room.
 policy. Deleted groups are treated as non-active by group policy.
 
 Archiving or deleting a room, or closing its event, sends every active member a notice over their connection. On it a page
-reads each room it entered again (see `rooms.onPresenceRestore`), and so does each `rooms.watchAccess`.
+reads that room again if it entered it (see `rooms.onPresenceRestore`), and so does each `rooms.watchAccess` of that room.
+When notices may have been lost, a page reads every room it entered again.
 
 `rooms.watchAccess(room, listener, options?)` tells whether the player still has access to one room, entered or not. It
 returns a function that stops it; `options.signal` does too. It reads the room at the start, on a notice, and after the

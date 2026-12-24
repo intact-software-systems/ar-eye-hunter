@@ -4371,9 +4371,10 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 - Form on the server: the change that archives a room, by its owner, by the close of its event or by the server itself after
   ten minutes with nobody present, writes the `room-access` notice for every active member in its own AppInbox
   transaction, as the change that deletes a room does.
-- Form in the browser: on that notice the page reads every room it entered again. A room that is gone, not active, or no
-  longer lists the player as an active member is left, and `rooms.onPresenceRestore` reports `ended`. The check writes
-  nothing. `rooms.watchAccess` reports a room that is not active as `denied`, `unavailable`, though members may still read
+- Form in the browser: on that notice the page reads the room it names again, if it entered that room. It reads every room
+  it entered again only when notices may have been lost, which the server says with `view.resync`. A room that is gone,
+  not active, or no longer lists the player as an active member is left, and `rooms.onPresenceRestore` reports `ended`.
+  The check writes nothing, so leaving, switching or joining again does not wait for it. `rooms.watchAccess` reports a room that is not active as `denied`, `unavailable`, though members may still read
   an archived room.
 - Decided by the coordinating session under delegation, not by the maintainer:
   - The page does not sweep its room snapshots when they lapse. The trial had tried it.
