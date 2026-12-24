@@ -5397,9 +5397,10 @@ The question and its options, word for word as put to the maintainer:
     reaches. A member that left, was removed or was banned is none; neither is a session outside the room's presence
     or one whose presence has expired.
   - The sender's process reads the room's current snapshot once for each hand-over of a signal, before it asks the
-    session route. A read that fails delivers nothing. The read is `readCurrentSnapshot`: one statement that probes
-    the room's version, and a second that reads the room again when its row changed since the cached copy, as after a
-    presence heartbeat.
+    session route. While the read fails, the signal is neither written nor published, and the relay lane hands the
+    copy again. The read is `readCurrentSnapshot`: one statement that probes the room's version, and a second that
+    reads the room again when its row changed since the cached copy, so the first signal after a presence heartbeat
+    costs two statements.
   - A signal sets a connection up and is no application data: a spectator's signal passes, and so does a signal in a
     room that is forming, planned, connecting or reconnecting. The rules a room's application data passes (the
     pre-activation policy, a halted transport, a spectator's role) are not asked.
