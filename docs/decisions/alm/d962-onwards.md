@@ -13161,7 +13161,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1317
 
 - Date: 2026-12-24
-- Status: In force. Amends RTC1.
+- Status: In force. Amends RTC1. Its last word on the one renewal is replaced by [D1321](#d1321).
 - Question: What does a page do with an offer of a new remote connection when its own native connection has already taken
   an offer of an earlier one?
 - Evidence. A page that stays drops its unfinished dial when the other page leaves the room, and dials again when that
@@ -13196,6 +13196,59 @@ Card G, a dead tab's message, asked on its own after the six:
 - Decided by the orchestrating session under delegation.
 - Code and tests: `packages/shared/webrtc/qrtc-peer-connection.ts`, `packages/tests/shared/qrtc-peer-connection.test.ts`,
   `packages/tests/shared/webrtc-retained-peer-redial.test.ts`, `packages/tests/shared/webrtc/rtc-refused-answer.test.ts`
+
+### D1321
+
+- Date: 2026-12-24
+- Status: In force. Amends RTC1 and D1317, both on the single renewal of the establishment watch.
+- Question: Two players' direct link is cut for minutes and then the network is healthy again. Why does the link come back
+  late, or not at all, and what is changed?
+- Cause. Both pages give an unfinished connection 30 s, and after a cut their windows run in step.
+  - The offering page's next offer reaches the answering page just before that page's window ends, 9 to 24 ms before in the
+    runs. The answer is made, the answering page closes the connection, and the offering page waits 30 s for nothing. The
+    next offer meets the same moment. RTC1 renewed the window only once, and never for a first offer.
+  - A page that has used its attempt budget refuses every offer for the 30 s of its cooldown. The offering page's window is
+    as long, so its offer is lost too.
+- Evidence. Rooms of two pages in Chromium with the real server. All packets between the two pages dropped for 180 s, the
+  WebSocket untouched, then watched for 150 s; 24 links each.
+
+  | Build                       | Back after, mean | Median | Later than 60 s | Not back after 150 s | Offers refused in a cooldown after the cut |
+  | --------------------------- | ---------------- | ------ | --------------- | -------------------- | ------------------------------------------ |
+  | `main` 601df0aeb            | at least 41 s    | 42 s   | 7               | 1                    | 8                                          |
+  | The window renewed, no hold | 37 s             | 18 s   | 10              | 0                    | 16                                         |
+  | Both parts, as decided      | 16 s             | 5 s    | 1               | 0                    | 3, each kept                               |
+
+  The one that stayed away was answered and closed about 1 ms later, every 30 s, on a healthy network.
+- Options: spread the timers at random; renew the window for each new remote connection; also keep an offer that meets a
+  cooldown. Random timers make the collision rarer and do not end it. The renewal alone moves the loss to the cooldown.
+- Decision:
+  - The first offer of each new remote connection gives the answering peer one full window from its arrival, as long as the
+    total duration of the page's own attempt budget (180 s) has not passed. The number of attempts used does not count: the
+    running attempt is prolonged, no new one starts.
+  - An offer or candidate refused by the attempt budget is kept on the answering page, as one refused by the room's layout is,
+    and comes due when the next peer for that player starts. RTC2's wake starts that peer when the cooldown ends.
+  - The offering page keeps none. An outdated offer taken there first would tie its connection to a remote connection that is
+    gone, the fault of D1317.
+  - Attempts, total duration, cooldown and window lengths stay.
+- Bound. RTC1's reason for one renewal was that offers without end must not keep an unfinished peer alive without end. The
+  budget now sets that bound. Simulated for 30 minutes with a page that offers every second or every 29.9 s and never
+  connects: a peer lives 210 s at most, and none starts for 30 s after it. With a page that keeps to the budget each attempt
+  lives 30 s, as before. An unfinished peer holds one native connection and one place of the connection limit. Without an
+  attempt budget there is no bound; the browser runtime always has one.
+- Limits:
+  - A window that ends after the 180 s have passed is not renewed, so an offer can still be lost at that one moment. It cost
+    3 of the 24 links another 30 s.
+  - When only answers are lost, a link can take up to 30 s longer to return than before, because the two budgets no longer
+    end together (simulated; mean 27 s against 22 s).
+  - `retry-replay-report.ts` takes 30 s from the answering peer's start as its end. A peer that existed before the offer now
+    ends later, and such a sample is counted as unverified.
+- Database writes outside AppInbox: none.
+- Decided by the orchestrating session under delegation.
+- Code and tests: `packages/shared/services/web-rtc-connection-service.ts`,
+  `packages/shared/services/rtc-peer-connection-attempt-budget.ts`, `packages/shared/webrtc/qrtc-peer-connection.ts`,
+  `packages/tests/shared/services/rtc-answering-window.test.ts`,
+  `packages/tests/shared/services/rtc-retry-establishment.test.ts`,
+  `packages/tests/shared/webrtc/rtc-staggered-answer.test.ts`
 
 ### D1300
 

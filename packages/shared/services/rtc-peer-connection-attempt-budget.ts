@@ -71,6 +71,14 @@ export class RtcPeerConnectionAttemptBudget {
         return standing.kind === 'cooling-down' || standing.kind === 'exhausted';
     }
 
+    /** Whether the attempt that runs may still be prolonged: the total duration bounds it, not the attempts already made. */
+    hasTimeLeft(peerId: PeerId): boolean {
+        const policy = this.input.readPolicy();
+        const state = this.peerConnectionAttemptStateByPeerId.get(peerId);
+        return !policy.enabled || state === undefined ||
+            this.isWithinTotalDuration(state, policy, this.input.nowEpochMs());
+    }
+
     consume(
         peerId: PeerId
     ): WebRtcConnectionService.PeerConnectionAttemptExhaustedEvent | undefined {
@@ -140,8 +148,15 @@ export class RtcPeerConnectionAttemptBudget {
         policy: WebRtcConnectionService.PeerConnectionAttemptBudgetPolicy,
         now: number
     ): boolean {
-        return state.attempts >= policy.maxAttempts ||
-            now - state.firstAttemptAtEpochMs >= policy.maxTotalDurationMs;
+        return state.attempts >= policy.maxAttempts || !this.isWithinTotalDuration(state, policy, now);
+    }
+
+    private isWithinTotalDuration(
+        state: PeerConnectionAttemptState,
+        policy: WebRtcConnectionService.PeerConnectionAttemptBudgetPolicy,
+        now: number
+    ): boolean {
+        return now - state.firstAttemptAtEpochMs < policy.maxTotalDurationMs;
     }
 
     private markPeerConnectionAttemptExhausted(
