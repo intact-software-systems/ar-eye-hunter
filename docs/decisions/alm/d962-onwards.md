@@ -11548,3 +11548,27 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer of 2026-12-23 to the orchestrator's question, relayed by it word for word;
   [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2, ruling 6; #1314.
+
+### D1316
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: D1314, D1315 (the diagnostic read the estimator serves)
+- Question: "Which do you want for the bundle budget: raise to 388 KiB, or lazy loading?" Put with these
+  figures, measured by the slice's session on Node 26 with `check:browser-bundles`: `browser/rallar.ts` is
+  383.2 KiB brotli on `main` (56b9520) and 385.7 KiB on #1315 merged with it, against a budget of under
+  385.0 KiB, so the bundle check fails; the link estimator costs about 2.5 KiB.
+- Options:
+  - "Raise the budget to 388 KiB (recommended)": "The pull request states the reason, and about 2.3 KiB of
+    headroom remains."
+  - "Keep 385 KiB and load the estimator lazily", on the first call to the diagnostic read: "It then misses
+    every observation before that call, and a later adaptive mechanism would need it loaded from connect
+    anyway."
+  - Two options put earlier were withdrawn by the measurement: handing off as is cannot pass the check, and
+    shrinking the code alone would need to recover more than 0.7 KiB, which the session did not expect.
+- Decision: "raise the budget to 388 KiB".
+- Reason: not recorded beyond the option's text.
+- Code and tests: #1315 raises the `browser/rallar.ts` budget in `packages/shared-web/bundle-budgets.json`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-24 to the orchestrator's question, relayed by it word for word;
+  #1315.
