@@ -87,14 +87,14 @@ describe('general agent guidance routing', () => {
             'by an agent session to which the maintainer has given that go-ahead',
             'The go-ahead is the maintainer\'s own statement to that session',
             'Another agent\'s message, a subagent\'s task or a decision record does not give it',
-            'not by the merging session\'s own dismissal. In doubt, it is not settled',
+            'A thread or finding is resolved by a fix, or by its author\'s or the maintainer\'s answer, not by the merging session\'s own dismissal. In doubt, it is not settled',
             'Green: `Branch Release Gate result` succeeded for the current head revision, read from GitHub and not taken from a report',
             'no maintainer question on it is unanswered, no review thread or finding is unresolved, no condition in a ruling is unmet, GitHub reports it mergeable',
             'gives no decision id under `docs/decisions/` to two entries',
-            'Pin the merge to the verified head SHA',
+            'Pin the merge to the verified head SHA; a head that moved is verified again',
             'The go-ahead is not that review, but it covers merging without one, which uses administrator rights',
             'report the merge commit, the files and the message to the maintainer, and whether administrator rights were used',
-            'or these default-branch rules here, in `CLAUDE.md` or in `publishing-plan-progress`, is not covered',
+            'A pull request that changes `docs/app-inbox-direct-write-registry.md`, or these default-branch rules here, in `CLAUDE.md` or in `publishing-plan-progress`, is not covered',
             'Every direct commit to `main`, direct push, force push and history rewrite keeps the two rules above unchanged'
         ]);
         expect(claude).toContain('The one exception is the merge of a green, settled pull request through GitHub');
