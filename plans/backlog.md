@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-24 the 161 marked points were 69 with a recorded run, 7 with a run not recorded and 85 read only. A point
+behind it. On 2026-12-24 the 161 marked points were 70 with a recorded run, 7 with a run not recorded and 84 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -60,8 +60,9 @@ fault that was only read before building its repair.
   wait. For a tournament the server already does it (`relic-tournament-deadline.ts`): start there, but
   leave time after the deadline. A page sends its plan by itself only when the round is certainly
   over, and a plan that arrives after the server ended the round is refused. A tournament has that
-  race today; how often a plan is lost in it is not measured.
-  [run: #1264, D1209; its tournament race is read in code, not run]
+  race on `main` 0c00cf4e8: 38 of 40 plans that were chosen but not submitted were lost (Chromium, four players,
+  in-memory server, 2026-12-24). #1335 (D1308, open) is built to repair it.
+  [run: #1264, D1209; the tournament race by the session of #1335]
 - No CI job type-checks `apps/relic-hunters-v1/tests`. A check finds 29 real errors in 12 files (counted
   2026-12-23): `relic-planning-ai` 7, `relic-hunters-runtime` 5, `send-relic-ws-command` 3,
   `subscribe-relic-hunter-events` 3, `send-relic-planning-request` 2,
@@ -709,12 +710,15 @@ fault that was only read before building its repair.
   page after a hold, since the receiver refuses a duplicate (D691). Part C's
   cell statement reads commits for that reason (D687). The lane needs a
   frame-written signal to say more.
-- A retained WS send the server loses in a restart, before it admits it, is not recovered by the client, and its
-  handle reads `expired` at its deadline: the server's `not-yet-in-sync` ends the first-hop wait (D694), and the
-  send reads its receipt only once the server admits it (D697). Ruled a stated limit for 1.0 on 2026-11-27. (A
-  duplicate of an admitted send is answered from the receipt record on any instance, its terminal receipt
-  included, so the rest of D678's case is closed on a server with a shared record; a memory-only server's
-  restart loses the record, so a duplicate there is still answered nothing.) [read in code, not run]
+- A retained WS send is lost when the server loses its store in a restart, before it admits it (a memory-only
+  server): the client does not recover it, and its handle reads `expired` at its deadline, by reading, since the
+  server's `not-yet-in-sync` ends the first-hop wait (D694) and the send reads its receipt only once the server
+  admits it (D697). On one PostgreSQL store the next server delivered it, once to each of two recipients, in 10 of
+  10 orderly stops and 10 of 10 killed processes, mostly within 0.4 s, once after 10 s (cause not established);
+  with a new, empty store it was lost in 10 of 10. Run at the server's service, not in a browser. Ruled a stated
+  limit for 1.0 on 2026-11-27. (A duplicate of an admitted send is answered from the receipt record on any
+  instance, its terminal receipt included; a memory-only server's restart loses the record, so a duplicate there
+  is still answered nothing.) [run: 2026-12-24, local, by the session of #1335; not a committed test]
 - The WS server does not report to its sender a retained send that reaches its
   deadline still kept: the handle reads `expired` at the deadline. It stays so
   by the maintainer's ruling of 2026-11-20 ("No, the handle's own deadline",
