@@ -409,11 +409,17 @@ export class OrderingClusterScenario {
 
     async #upsertPrincipal(session: ProofSession, displayName: string): Promise<string> {
         const requestId = this.#newRequestId();
-        await this.#mutate(session, toApiMutationRequestPath(`/clients/${session.clientId}/principal`, requestId), {
-            method: 'PUT',
-            requestId,
-            body: { username: session.principal, displayName }
+        const response = await this.#api.writePrincipalDisplayName({
+            session,
+            scope: this.#scope,
+            displayName,
+            requestId
         });
+        assert.deepEqual(
+            response.status,
+            200,
+            `The principal's rename applies through AppInbox: ${await response.text()}`
+        );
         return requestId;
     }
 

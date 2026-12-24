@@ -8,7 +8,11 @@ import {
     type SessionResumeObservations
 } from './compute-session-resume-violations.mts';
 import { readSessionGeneration } from './read-session-generation.mts';
-import { computeFrameCountsByTopic, type SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
+import {
+    computeFrameCountsByTopic,
+    resolveClientStateFramesNaming,
+    type SessionOwnershipProofSocket
+} from './session-ownership-proof-socket.mts';
 import { SESSION_RETIREMENT_BOUND_MS, type SessionOwnershipScenario } from './session-ownership-scenario.mts';
 import type { SessionOwnershipTrial } from './session-ownership-trial.mts';
 import { pauseFor, waitForOutcome } from './wait-for-outcome.mts';
@@ -19,9 +23,6 @@ const UNCERTAIN_DELIVERY_TIMEOUT_MS = 5_000;
 const LOSS_BOUND_MARGIN_MS = 2_000;
 /** How long a crashed process's socket has to reach the proof as a close event. */
 const CRASH_CLOSE_TIMEOUT_MS = 5_000;
-/** What a socket receives for its own connect. */
-const CONNECT_FRAME_TOPICS = ['client-state.snapshot', 'client-state.event'];
-const CONNECT_FRAMES_TIMEOUT_MS = 10_000;
 /** How long a socket is watched after its process resumed and closed it, for a frame that still follows. */
 const RESUME_QUIET_MS = 1_000;
 
@@ -92,7 +93,7 @@ async function provePausePastExpiry(trial: SessionOwnershipTrial): Promise<reado
         earlierGeneration: null,
         deadlineEpochMs: Date.now() + SESSION_RETIREMENT_BOUND_MS
     });
-    await assertConnectFramesArrived(predecessor);
+    await trial.settleConnectFrames(predecessor);
     await trial.faults.suspend('B');
     const pausedAtEpochMs = Date.now();
     const move = await moveSession(trial, parties, pausedAtEpochMs);
@@ -124,23 +125,13 @@ async function provePausePastExpiry(trial: SessionOwnershipTrial): Promise<reado
     ];
 }
 
-async function assertConnectFramesArrived(socket: SessionOwnershipProofSocket): Promise<void> {
-    const arrived = await waitForOutcome(
-        () => CONNECT_FRAME_TOPICS.every((topicId) => socket.getFramePositions(topicId).length > 0),
-        CONNECT_FRAMES_TIMEOUT_MS
-    );
-    assert.ok(arrived, 'The socket on B received the snapshot and event of its own connect before the pause');
-}
-
 /**
  * The positive control of the pause: while B was frozen, durable frames addressed to the session were committed,
  * shown by the snapshot or event of the new generation the socket on C received. Without them a silent socket on
  * resumed B would show nothing.
  */
 function assertDurableFramesCommitted(successor: SessionOwnershipProofSocket, successorGeneration: string): void {
-    const committed = successor.getFramesSince(0).filter((frame) =>
-        frame.route.topicId.startsWith('client-state.') && JSON.stringify(frame).includes(successorGeneration)
-    );
+    const committed = resolveClientStateFramesNaming(successor.getFramesSince(0), [successorGeneration]);
     assert.ok(committed.length > 0, 'Client-state frames of the new generation were committed while B was paused');
 }
 
