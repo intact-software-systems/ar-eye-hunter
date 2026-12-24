@@ -103,12 +103,8 @@ export function toGroupSnapshotFromDeltaEnvelope(
 }
 
 /**
- * A cached snapshot that strictly dominates the envelope is a no-op. At an
- * equal resulting tuple, a delta that wrote (predecessor below resulting) is
- * already reflected: the cache reached that revision through the batch's
- * first delta or a snapshot. A write-nothing envelope for an older group
- * event still requires a refresh: a newer event may have advanced the cached
- * revision without carrying the older event's affected member slice.
+ * A cached snapshot at or after the resulting tuple already holds the delta: a page reaches a revision only through a
+ * snapshot or a delta that carries every row of the range it claims.
  */
 function resolveGroupStateDeltaDisposition(
     cached: GroupSnapshot | undefined,
@@ -121,28 +117,14 @@ function resolveGroupStateDeltaDisposition(
         cached.causalRevision,
         envelope.resultingCausalRevision
     );
-    if (againstResulting === 'dominates') {
+    if (againstResulting === 'dominates' || againstResulting === 'equal') {
         return 'no-op';
-    }
-    if (againstResulting === 'equal') {
-        return isWriteNothingEnvelope(envelope) &&
-                envelope.event.causalRevision.groupRevision !==
-                    envelope.resultingCausalRevision.groupRevision
-            ? 'causal-gap'
-            : 'no-op';
     }
     const againstPredecessor = compareGroupCausalRevision(
         cached.causalRevision,
         envelope.predecessorCausalRevision
     );
     return againstPredecessor === 'equal' ? 'apply' : 'causal-gap';
-}
-
-function isWriteNothingEnvelope(envelope: GroupStateDeltaEnvelope): boolean {
-    return compareGroupCausalRevision(
-        envelope.predecessorCausalRevision,
-        envelope.resultingCausalRevision
-    ) === 'equal';
 }
 
 /**

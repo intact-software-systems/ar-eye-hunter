@@ -748,7 +748,9 @@ permissions. The group-state delta carries `publicationGrants`, the rows of the
 principals its events wrote, and `removedPublicationGrantPrincipalIds`, those
 of them left with no row. Leave, remove, ban and any membership write out of
 `active` delete the principal's row in the same write, so a rejoin starts with
-no grant; an archived, expired or deleted group keeps its rows and grants
+no grant. An event court's organizer who leaves its seat stays an active member
+and loses the row too, as a `group-updated` event whose payload is
+`{ principalId }`; an archived, expired or deleted group keeps its rows and grants
 nothing. `CreateGroupRequest.publicationGrants` declares the creator's own
 initial grant, `{ [topicId]: { publish, subscribe } }`; absent, the creator
 holds none. The browser room facade grants and revokes through
@@ -4336,7 +4338,10 @@ state scope used by clients and groups:
   reads the latest diagnostic graph for one scoped group.
 - `GET /api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/topology`
   reads the effective topology view, including the current overlay snapshot
-  when one exists.
+  when one exists. `kindFallback` is `{ "reason": "star-exceeds-degree-limit", "plannedKind" }`
+  when the configuration asks for a star and the room has too many sessions for
+  one, and null otherwise. It explains the stored configuration, not the options
+  of a single reconfigure.
 - `GET /api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/topology/config`
   reads durable group topology config.
   `PUT|DELETE .../topology/config/requests/:requestId` writes or deletes it.

@@ -173,6 +173,7 @@ function toTopologyView(activeSessionIds: readonly string[], version: number): G
             requestOptions: null,
             effective: { topologyKind: 'auto', degreeLimit: 32, treeMinSize: 3, meshMinSize: 8, meshParamK: 2 }
         },
+        kindFallback: null,
         pending: { reconfigureQueued: version === 2, dueAtEpochMs: version === 2 ? 100 : null, generation: version === 2 ? 4 : null }
     };
 }

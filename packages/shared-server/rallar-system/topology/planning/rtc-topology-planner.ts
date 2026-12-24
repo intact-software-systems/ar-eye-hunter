@@ -5,7 +5,6 @@ import { createGroupTree } from '@shared-graph/graphs-tree-service.ts';
 import { DynamicMeshAlgo } from '@shared-graph/mesh/group-dynamics-mesh-types.ts';
 import { insertToMesh } from '@shared-graph/mesh/insert-mesh-algs.ts';
 import type { RttMeasurementInfo } from '@shared/api/api-config.ts';
-import type { GroupTopologyKindSetting } from '@shared/api/graph-topology-management-types.ts';
 import { readGroupMemberSessionIds } from '@shared/api/group-client-views.ts';
 import { resolveRallarGroupLeaderSessionId } from '@shared/api/group-director.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
@@ -54,7 +53,7 @@ import { resolveRttRefinementNextHops } from './resolve-rtt-refinement-next-hops
 import {
     DEFAULT_MESH_EXIT_WIDTH,
     DEFAULT_TREE_EXIT_WIDTH,
-    resolveTopologyKindWithHysteresis
+    resolveConfiguredTopologyKind
 } from './topology-kind-hysteresis.ts';
 
 const DEFAULT_DEGREE_LIMIT = 5;
@@ -259,10 +258,9 @@ export class RtcTopologyPlanner {
         options: RallarRtcTopologyServiceOptions,
         previousKind?: RallarRtcTopologyKind
     ): RallarRtcTopologyKind {
-        if (isExplicitTopologyKind(options.topologyKind)) {
-            return options.topologyKind;
-        }
-        return resolveTopologyKindWithHysteresis({
+        return resolveConfiguredTopologyKind({
+            configuredKind: options.topologyKind,
+            degreeLimit: this.readDegreeLimit(options),
             activeSize: new Set(readGroupMemberSessionIds(group)).size,
             treeMinSize: this.readTreeMinSize(options),
             meshMinSize: this.readMeshMinSize(options),
@@ -350,7 +348,7 @@ export class RtcTopologyPlanner {
             reshape: input.reshape,
             previousKind,
             selectedKind: topology,
-            explicitKind: isExplicitTopologyKind(input.topologyOptions.topologyKind),
+            explicitKind: topology === input.topologyOptions.topologyKind,
             activeSize: input.activeSessionIds.length,
             degreeLimit: this.readDegreeLimit(input.topologyOptions)
         });
@@ -659,12 +657,6 @@ function filterRttMeasurementsForActiveSessions(
     return rttMeasurements.filter(
         (rtt) => activeSessionIdSet.has(rtt.sessionIdFrom) && activeSessionIdSet.has(rtt.sessionIdTo)
     );
-}
-
-function isExplicitTopologyKind(
-    topologyKind: GroupTopologyKindSetting | undefined
-): topologyKind is RallarRtcTopologyKind {
-    return topologyKind === 'star' || topologyKind === 'tree' || topologyKind === 'mesh';
 }
 
 interface RtcTopologyPlanningProjection {
