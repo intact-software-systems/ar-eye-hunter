@@ -12970,9 +12970,15 @@ Card G, a dead tab's message, asked on its own after the six:
   stored form changes.
   - A new page with an old server: a guest gets 401, as before.
   - An old page, or a tab opened before the update, with a new server: a guest can join, because Join was REST already,
-    but its start and its plans are dropped. As Keeper it blocks the start while it is present, because nobody can take
-    over (`keeper-present`). As another hunter it makes each round last until its timer ends. The guest can reload the
-    page or leave, and the host can remove it.
+    but its start and its plans are dropped, and it says so after about 30 s. Nothing renews an open page (D1291).
+    Run in the browser, two runs a case:
+    - As Keeper it blocks the start while it is present, because nobody can take over (`keeper-present`). The host gets
+      out by Reset (11 to 14 s to the next start), or by removing the guest and taking over (5 to 6 s). The guest frees
+      the start by leaving or closing the page (4 to 5 s).
+    - As another hunter it makes each round last until somebody presses "Resolve Timed-Out Round", offered after 65 s.
+      The next round then goes on.
+    - The guest plays by opening the booking link again: in the room after about a second, still Keeper. A reload alone
+      signs the guest out, because the page keeps a guest's session in memory only; that is so for every page.
 - A reload more than 10 minutes after the start needed no change: the page claims again under the request id it kept,
   and the server answers with the seat the guest has.
 - Code and tests: `packages/shared-server/http/room-guest-request.ts`,
