@@ -8821,7 +8821,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1250
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; confirmed by D1267
 - Other entries: follows D1123 ("Automatic discovery through PostgreSQL") and D1132 (the lease
   fencing relies on); changes neither.
 - Question: Live delivery, slice 3 (`plans/active/live-delivery.md`), put as "This writes outside
@@ -9223,6 +9223,70 @@ Record, the question as it was put and the answer, word for word:
 > Options: "Not yet, ask again at step 3" / "Yes, run it now" / "No hosted run for this track"
 >
 > Answer: "Not yet, ask again at step 3"
+
+### D1267
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: confirms D1250, whose answer was free text. The direct-write register cannot record
+  a free-text answer as an approval ("the question is asked again with that answer among its
+  options"), so the question was put again with options.
+- Question: This writes outside AppInbox. Live delivery, slice 3: may the row each API process
+  inserts into `rtc_topology_delivery_stream` when it starts also carry that process's link address,
+  in one new column?
+- Options: four, quoted below word for word, in the order shown.
+- Decision: the maintainer, 2026-12-24, in their own words: "Yes, one column on the lease row
+  (Recommended)". Worded by the session that asked, not said by the maintainer:
+  - One nullable column, `link_address`, written only by the insert that registers the stream at
+    process start, from the process's own configuration. It is never updated.
+  - Nothing else is approved: no update of the address, no other write, no write on a path a
+    message can start.
+- The disclosure put with the question:
+  - The rule it departs from: "AppInbox is mandatory for every incoming database mutation".
+  - The write is not on an incoming path. It is asked because it widens a write that exists outside
+    AppInbox.
+  - Rows: one row per API process in `rtc_topology_delivery_stream`, keyed by the process's stream
+    id. Path: process start, `RtcTopologyDeliveryStreamService.start`, `registerStream`; one
+    `insert ... on conflict (stream_id) do nothing`.
+  - What AppInbox would cost instead: not measured.
+  - What the check sees: nothing. `npm run check:direct-writes` computes a statement's table and
+    kind, not its columns; with the insert widened it reports "+0 -0 ~0".
+- Where it is recorded: here. The register's approval form holds `transport-direct` stores and their
+  exceptions; this surface is of class `downstream-work`, whose entry is "a record that the write
+  exists, not an approval", so the register has no place for this question and is unchanged.
+- Code and tests:
+  `packages/shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-delivery-repository.ts`.
+- Source: the maintainer's answer of 2026-12-24 to the live delivery orchestrating session, in that
+  session's own conversation, relayed by it. The session added a passage to the first option's
+  description when it put the question and relayed that passage with an omission mark; the passage
+  is quoted below as relayed, after the description it was added to.
+
+Record, the question as it was put and the answer, word for word:
+
+> This writes outside AppInbox. It departs from the rule "AppInbox is mandatory for every incoming
+> database mutation". Live delivery slice 3: may the row each API server inserts into
+> `rtc_topology_delivery_stream` when it starts also carry that server's link address, in one new
+> column, so that the servers find each other through it?
+>
+> Options:
+>
+> 1. "Yes, one column on the lease row (Recommended)". One new nullable text column. It is written
+>    only by the insert that registers the server at start. Peers read it with the read of the lease
+>    rows they already make every second. The lease decides liveness and removal. Added when put:
+>    "(once per server start, value from the server's own configuration, never from a message; not
+>    on an incoming path) … Not covered by a yes: any update of the address, any other write. Note:
+>    the direct-write check does not see a widened insert, so the pull request states the write in
+>    words."
+> 2. "Through AppInbox". The address is written by an AppInbox command the server sends itself at
+>    start, into a row of its own. Cost: not measured. No AppInbox command runs at server start
+>    today, so this adds one, and a second lifetime to keep in step with the lease.
+> 3. "No write: addresses in configuration". Every server is given the addresses of the others. No
+>    database write. It departs from D1123, "Automatic discovery through PostgreSQL", and a server
+>    added or moved needs a new configuration on all of them.
+> 4. "No write: announce by notification". Each server announces its address with a database
+>    notice. No row. A lost notice delays a link until the next announcement.
+>
+> Answer: "Yes, one column on the lease row (Recommended)"
 
 ### D1133
 

@@ -448,7 +448,7 @@ Still to be asked, each when its slice has the evidence:
   publication and deletes its cases. The memory and the later-handler case stay for as long as the
   lane can hand the relay a copy it already wrote.
 - **Decision numbers.** D1118 is #1207's, D1119 #1204's and D1120 #1195's. This plan holds D1121
-  to D1124, D1132, D1136, D1140, D1149, D1154, D1250 to D1252, D1254, D1255 and D1257 to D1266. D1253 is reserved for the record of the
+  to D1124, D1132, D1136, D1140, D1149, D1154, D1250 to D1252, D1254, D1255 and D1257 to D1267. D1253 is reserved for the record of the
   maintainer's "Promise no order" ruling on inbound arrival order, which the ALM 1.0 track writes
   (unmerged when this was written).
   D1142 is #1236's.
@@ -775,7 +775,7 @@ for these experiments.
 ## Slice 3: send between API processes
 
 Built before slice 2's product code ([D1257](../../docs/decisions/alm/d962-onwards.md#d1257)). The
-rulings are D1123, D1250 and D1257 to D1266, listed under "Ruled on review, and still to be asked".
+rulings are D1123, D1250 and D1257 to D1267, listed under "Ruled on review, and still to be asked".
 
 ### What the code does today
 
@@ -956,10 +956,10 @@ and a real network are not measured.
 
 ### Still open
 
-1. The address on the lease row (D1250) is asked again in the form the direct-write register
-   requires: D1250's answer was free text, which the register cannot record as an approval. The
-   column is not built until it is answered. Peers cannot come from configuration meanwhile: a
-   process's stream id is new at every start, and only its lease row names it.
+1. Peers come from the lease rows, with the address column (D1250, confirmed by
+   [D1267](../../docs/decisions/alm/d962-onwards.md#d1267) in the form the direct-write register
+   asks for). They cannot come from configuration: a process's stream id is new at every start, and
+   only its lease row names it.
 2. What binds the dialing process to its stream id on the accepting end, where Bun shows no client
    certificate: the address the connection came from compared with the host the lease row names, a
    proof inside the hello signed with the host's certificate key, or neither (any host of the fleet
