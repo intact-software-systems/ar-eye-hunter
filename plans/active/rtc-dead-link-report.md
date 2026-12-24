@@ -451,8 +451,8 @@ as the later one, which matters only for reports of the same millisecond or cloc
   still report it. The rule gives it no more than it had: its report already took the role from the player it names.
 
 **Between a tree and a mesh, the role comes back by itself only in a mesh.** There the plan for the end of the report
-gives the player new links. In a tree without a leader that plan changes nothing: the player keeps its one link and passes nothing on until a later change of the
-layout, as when someone joins or leaves, gives it a second one. How long that takes nobody can say.
+gives the player new links. In a tree without a leader that plan changes nothing: the player keeps its one link and
+passes nothing on until a later change of the layout, as when someone joins or leaves, gives it a second one. How long that takes nobody can say.
 
 **What players notice at the end.** In a mesh the player gets links like one that joins, so a few neighbours open a
 new connection. In a tree usually nothing: one link is what a player that joins a tree gets. A star links everyone
@@ -506,6 +506,10 @@ always had a due time.
   126 s later. So does one that had already lost its lease, which stores nothing.
 - **Who leaves on purpose** while the process serves is removed at once, as before. Who closes the page or logs out
   between the stop and the reconnect is removed after the 20 s.
+- **The lease must be longer than the 20 s.** `topology.delivery.leaseDurationMs` is 120 s by default, but the
+  configuration accepts any value from 2 ms that is longer than the heartbeat. With one below about 30 s, another process
+  can take the stopped one for lost before the 20 s are over. It then removes the players who are not back yet, as
+  `main` did at the stop: they lose their place until they return. Those who are back are on a new connection and keep it.
 - **One case is left to the presence's own end:** a page that still renews its presence over HTTP after the stop, but
   never opens a new connection.
 - **Rows that name a connection** (D1154) are not touched by the late commands: a player who came back is still named
@@ -679,8 +683,9 @@ Settled while building it:
   publication of that version, which is kept for 24 hours, and only when the stored layout does not name the pair. A
   layout that was stored without being published is not found, and then the report is refused.
 - **The receipt** is the result AppInbox keeps: at least one hour, 24 hours by default.
-- **A second report of the same link under a new id, while the first still counts**, takes a place of its own, with
-  its own 150 s, and the first one keeps its end. So a page that repeats too early only uses up its user's places.
+- **A second report of the same link under a new id, while the first still counts**, takes a place of its own.
+  It has its own 150 s, or ends with the other end's report if that one counts. The first one keeps its end. So a page
+  that repeats too early only uses up its user's places.
 - **A report of the same link by its other end** takes a place of that end's user. It writes the same rows as any
   accepted report. Its work for the start mostly changes nothing. It changes the layout if more users now report that
   player than the other one.

@@ -27,6 +27,12 @@ describe('resolveDeadLinkReportsOfOneEnd', () => {
         }
     });
 
+    it('goes by the first report of an end that reported the link twice', () => {
+        const ofFirstEnd = [report('peer-1', 'peer-2', 100), report('peer-1', 'peer-2', 200)];
+
+        expect(resolveDeadLinkReportsOfOneEnd([report('peer-2', 'peer-1', 150), ...ofFirstEnd])).toEqual(ofFirstEnd);
+    });
+
     it('keeps the same one of two reports that two servers accepted in the same millisecond', () => {
         const reports = [report('peer-1', 'peer-2', 100), report('peer-2', 'peer-1', 100)];
 

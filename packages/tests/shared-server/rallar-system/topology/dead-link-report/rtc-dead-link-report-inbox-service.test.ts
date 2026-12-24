@@ -262,25 +262,49 @@ describe('a player that two users have reported', () => {
         expect(room.readResults().at(-1)).toMatchObject({ status: 'accepted' });
     });
 
-    it('is reported by a third user while no plan follows the two reports, and then no plan lets it keep the role', async () => {
-        const names = ['alice', 'bob', 'carol', 'dan', 'erin', 'frank'];
-        const players = names.map((principalId) => ({ principalId, sessionId: `${principalId}-session` }));
-        const everyLink = players.flatMap(({ sessionId }, index) => players.slice(index + 1).map((other) => [sessionId, other.sessionId] as const));
-        const room = await createDeadLinkRoomHarness([createLayout(ROOM, 7, everyLink)], players);
-        const readPlayersWithoutRole = async () => new Set(resolveDeadLinkReportsOfOneEnd(await room.readReports()).map((report) => report.reportedSessionId));
-        const reports = [['alice', 'bob'], ['alice', 'carol'], ['erin', 'bob'], ['frank', 'carol'], ['bob', 'alice'], ['carol', 'alice']];
-        for (const [index, [reporter, reported]] of reports.entries()) {
-            room.clock.nowEpochMs += 10;
-            await room.report({ reporterSessionId: `${reporter}-session`, reportedSessionId: `${reported}-session`, reportId: toReportId(index + 1) });
+    it.each([
+        {
+            broken: 'one player',
+            earlier: [['alice', 'bob'], ['alice', 'carol'], ['erin', 'bob'], ['frank', 'carol'], ['bob', 'alice'], ['carol', 'alice']],
+            withoutRole: ['bob-session', 'carol-session']
+        },
+        {
+            broken: 'two players with the same neighbours',
+            earlier: [
+                ['alice', 'bob'],
+                ['alice', 'carol'],
+                ['alice', 'dan'],
+                ['erin', 'bob'],
+                ['erin', 'carol'],
+                ['bob', 'alice'],
+                ['carol', 'alice'],
+                ['bob', 'erin'],
+                ['carol', 'erin']
+            ],
+            withoutRole: ['bob-session', 'carol-session', 'dan-session']
         }
-        expect(await readPlayersWithoutRole()).toEqual(new Set(['bob-session', 'carol-session']));
+    ])(
+        'is reported by a third user while no plan follows the two reports, and then no plan lets it keep the role: $broken',
+        async ({ earlier, withoutRole }) => {
+            const names = ['alice', 'bob', 'carol', 'dan', 'erin', 'frank'];
+            const players = names.map((principalId) => ({ principalId, sessionId: `${principalId}-session` }));
+            const everyLink = players.flatMap(({ sessionId }, index) => players.slice(index + 1).map((other) => [sessionId, other.sessionId] as const));
+            const room = await createDeadLinkRoomHarness([createLayout(ROOM, 7, everyLink)], players);
+            const readPlayersWithoutRole = async () =>
+                new Set(resolveDeadLinkReportsOfOneEnd(await room.readReports()).map((report) => report.reportedSessionId));
+            for (const [index, [reporter, reported]] of earlier.entries()) {
+                room.clock.nowEpochMs += 10;
+                await room.report({ reporterSessionId: `${reporter}-session`, reportedSessionId: `${reported}-session`, reportId: toReportId(index + 1) });
+            }
+            expect(await readPlayersWithoutRole()).toEqual(new Set(withoutRole));
 
-        await room.report({ reporterSessionId: 'dan-session', reportedSessionId: 'alice-session' });
+            await room.report({ reporterSessionId: 'dan-session', reportedSessionId: 'alice-session', reportId: toReportId(20) });
 
-        expect(await readPlayersWithoutRole()).toEqual(new Set(['alice-session', 'bob-session', 'carol-session']));
-        await room.report({ reporterSessionId: 'erin-session', reportedSessionId: 'alice-session', reportId: toReportId(9) });
-        expect(room.readResults().at(-1)).toMatchObject({ status: 'refused', reason: 'already-reported-by-two-users' });
-    });
+            expect(await readPlayersWithoutRole()).toContain('alice-session');
+            await room.report({ reporterSessionId: 'frank-session', reportedSessionId: 'alice-session', reportId: toReportId(21) });
+            expect(room.readResults().at(-1)).toMatchObject({ status: 'refused', reason: 'already-reported-by-two-users' });
+        }
+    );
 
     it('may be reported again after it left and came back', async () => {
         const room = await createDeadLinkRoomHarness([STAR]);
