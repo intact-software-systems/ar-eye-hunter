@@ -3,7 +3,7 @@ import {
     computeRetirementViolations,
     computeSessionOwnershipViolations
 } from './compute-session-ownership-violations.mts';
-import { readOwnClientStateSends } from './read-own-client-state-sends.mts';
+import { readOwnClientStateSends, type OwnClientStateSend } from './read-own-client-state-sends.mts';
 import {
     computeFrameCountsByTopic,
     resolveClientStateFramesNaming,
@@ -27,16 +27,19 @@ const ROUTE_RECOVERY_BOUND_MS = 10_000;
 const CLAIM_SILENCE_MS = 18_000;
 
 /**
- * How many times the moved session renames its principal through B while B still holds its older socket: fewer than
- * ten, so no rename's name begins another's.
+ * The moved session renames its principal through B while B still holds its older socket, this many times in quick
+ * succession a round. Any of the three processes takes a stored row from the queue, and a row stored within about
+ * 3.2 s of the session's last dispatch waited and then went to A or C in every run read, B hearing no notice. A
+ * round starts after that time, and B took 2 to 10 of the 12 rows of the first round in each of seven runs.
  */
-const UNTOLD_RENAMES = 6;
+const UNTOLD_RENAMES_A_ROUND = 6;
+/** A second round follows when B's log shows no row it sent itself; a third would not reach C before B's close. */
+const UNTOLD_RENAME_ROUNDS_AT_MOST = 2;
+const UNTOLD_ROUND_PAUSE_MS = 3_500;
 /** Begins each of those display names, which the snapshot of a rename carries to the socket that takes it. */
 const UNTOLD_RENAME_MARKER = 'untold-rename-';
-const UNTOLD_RENAME_NAMES = Array.from(
-    { length: UNTOLD_RENAMES },
-    (_name, index) => `${UNTOLD_RENAME_MARKER}${index + 1}`
-);
+/** How long a round's snapshots have to reach the socket on C: the later ones wait out the first one's 3.2 s. */
+const RENAME_DELIVERY_TIMEOUT_MS = 6_000;
 
 /** The sender is on A; B, behind the database relay, holds the recipient's socket, and C takes the session over. */
 const PLACEMENT: SessionOwnershipTrial.Placement = { recipientOn: 'B', senderOn: 'A' };
@@ -100,8 +103,8 @@ async function provePlannedRestart(trial: SessionOwnershipTrial): Promise<readon
  * holds is the session's older one. The session renames its principal through B meanwhile. Those client-state rows name
  * the connection on C, and whichever process takes one from the queue sends it: B hears no notice, so only the rows B
  * takes itself can reach the socket it holds, and of those it must write none to it (D1154). How many B took is read
- * from B's log, and a run in which it took none, or in which the renames did not all reach C while B held the socket,
- * judged nothing and is a setup failure.
+ * from B's log, and a second round of renames follows when it took none of the first. A run in which it took none before it closed the socket, or
+ * in which a rename did not reach C while B held the socket, judged nothing and is a setup failure.
  */
 async function proveLostNotices(trial: SessionOwnershipTrial): Promise<readonly string[]> {
     await trial.faults.routeThroughDatabaseRelay('B');
@@ -110,17 +113,14 @@ async function proveLostNotices(trial: SessionOwnershipTrial): Promise<readonly 
     trial.faults.loseNotices();
     const successor = await trial.openSocket(parties.recipient, 'C');
     const handoverAtEpochMs = trial.setHandover();
-    const renamesStartedAtEpochMs = Date.now();
-    for (const name of UNTOLD_RENAME_NAMES) {
-        await trial.writePrincipalDisplayName(parties.recipient, 'B', name);
-    }
+    const renames = await writeRenamesUntilHolderSends(trial, { ...parties, successor, handoverAtEpochMs });
     await waitForOutcome(() => parties.predecessor.closedByServer, UNTOLD_RETIREMENT_BOUND_MS);
     setUntoldCloseReadings(trial, parties.predecessor, handoverAtEpochMs);
     const staleViolations = await readStaleClientStateViolations(trial, {
         predecessor: parties.predecessor,
         successor,
         handoverAtEpochMs,
-        renamesStartedAtEpochMs
+        renames
     });
     const recovered = await trial.sendUntilWhole(parties, { survivors: [successor], retired: [parties.predecessor] });
     return [
@@ -194,46 +194,99 @@ interface UntoldSocketObservations {
     readonly predecessor: SessionOwnershipProofSocket;
     readonly successor: SessionOwnershipProofSocket;
     readonly handoverAtEpochMs: number;
-    readonly renamesStartedAtEpochMs: number;
+    /** The display names of the renames whose snapshot reached C's socket while B's was still open. */
+    readonly renames: readonly string[];
+}
+
+interface UntoldRenameInput extends SessionOwnershipTrial.Parties {
+    readonly successor: SessionOwnershipProofSocket;
+    readonly handoverAtEpochMs: number;
+}
+
+/**
+ * Renames the recipient's principal through B in rounds, each awaited on C's socket, until B's log shows a
+ * client-state row B sent itself since the handover. A round B's close overtook is not among those answered.
+ */
+async function writeRenamesUntilHolderSends(
+    trial: SessionOwnershipTrial,
+    input: UntoldRenameInput
+): Promise<readonly string[]> {
+    const renames: string[] = [];
+    for (let round = 1; round <= UNTOLD_RENAME_ROUNDS_AT_MOST && input.predecessor.open; round += 1) {
+        const names = Array.from(
+            { length: UNTOLD_RENAMES_A_ROUND },
+            (_name, index) => `${UNTOLD_RENAME_MARKER}${round}-${index + 1}`
+        );
+        for (const name of names) {
+            await trial.writePrincipalDisplayName(input.recipient, 'B', name);
+        }
+        await waitForOutcome(
+            () =>
+                names.every((name) =>
+                    resolveClientStateFramesNaming(input.successor.getFramesSince(0), [name]).length > 0
+                ),
+            RENAME_DELIVERY_TIMEOUT_MS
+        );
+        if (!input.predecessor.open) {
+            break;
+        }
+        renames.push(...names);
+        if ((await readHolderSends(trial, input.handoverAtEpochMs, Date.now())).length > 0) {
+            break;
+        }
+        await pauseFor(UNTOLD_ROUND_PAUSE_MS);
+    }
+    return renames;
+}
+
+/** The client-state rows B dispatched itself in a time, by its log: B's own since the scenario started it. */
+async function readHolderSends(
+    trial: SessionOwnershipTrial,
+    sinceEpochMs: number,
+    beforeEpochMs: number
+): Promise<readonly OwnClientStateSend[]> {
+    return (await readOwnClientStateSends(trial.faults.getLogPath('B'))).filter((send) =>
+        send.atEpochMs >= sinceEpochMs && send.atEpochMs < beforeEpochMs
+    );
 }
 
 /**
  * The client-state frames the socket B held took after the session had its connection on C. The socket had the frames
  * of its own connect before, and every client-state row stored for the session since names the connection on C, so
- * each such frame is one it must not take. Two controls keep a silent socket from passing for a refusal. A frame of
- * every rename reached C's socket between the first rename and B's close, so the rows were stored and sent while B
- * held the socket. And B's log times at least one client-state row B dispatched itself after the handover and
- * before the close: the log is B's own since the scenario started it, and the session's are the only client-state
- * rows written then.
+ * each such frame is one it must not take. Two controls keep a silent socket from passing for a refusal. Enough
+ * renames were made, and a frame of each reached C's socket before B's close, so the rows were stored and sent while
+ * B held the socket. And B's log times at least one client-state row B dispatched itself after the handover and
+ * before the close; the session's are the only client-state rows written then.
  */
 async function readStaleClientStateViolations(
     trial: SessionOwnershipTrial,
     observed: UntoldSocketObservations
 ): Promise<readonly string[]> {
-    const { predecessor, successor, handoverAtEpochMs, renamesStartedAtEpochMs } = observed;
+    const { predecessor, successor, handoverAtEpochMs, renames } = observed;
     const closedAtEpochMs = predecessor.closes[0]?.closedAtEpochMs;
     assert.ok(closedAtEpochMs !== undefined, 'B closed the socket it held, so the time it held it is known');
     const stale = predecessor.getFramesSince(handoverAtEpochMs).filter((frame) =>
         frame.route.topicId.startsWith('client-state.')
     );
     const afterClose = new Set(successor.getFramesSince(closedAtEpochMs));
-    const whileHeld = successor.getFramesSince(renamesStartedAtEpochMs).filter((frame) => !afterClose.has(frame));
-    const renamesWhileHeld =
-        UNTOLD_RENAME_NAMES.filter((name) => resolveClientStateFramesNaming(whileHeld, [name]).length > 0)
-            .length;
-    const sentByHolder = (await readOwnClientStateSends(trial.faults.getLogPath('B'))).filter((send) =>
-        send.atEpochMs >= handoverAtEpochMs && send.atEpochMs < closedAtEpochMs
-    );
+    const whileHeld = successor.getFramesSince(handoverAtEpochMs).filter((frame) => !afterClose.has(frame));
+    const renamesWhileHeld = renames.filter((name) => resolveClientStateFramesNaming(whileHeld, [name]).length > 0);
+    const sentByHolder = await readHolderSends(trial, handoverAtEpochMs, closedAtEpochMs);
     trial.setReadings({
         staleClientStateFrames: stale.length,
         staleClientStateFramesByTopic: computeFrameCountsByTopic(stale),
-        successorRenamesWhileHeld: renamesWhileHeld,
+        renames: renames.length,
+        successorRenamesWhileHeld: renamesWhileHeld.length,
         clientStateRowsSentByHolder: sentByHolder.length,
         clientStateRowsHolderSentLive: sentByHolder.filter((send) => send.deliveryStatus === 'sent-live').length
     });
+    assert.ok(
+        renames.length >= UNTOLD_RENAMES_A_ROUND,
+        `B held the older socket through a round of ${UNTOLD_RENAMES_A_ROUND} renames: through ${renames.length}`
+    );
     assert.deepEqual(
         renamesWhileHeld,
-        UNTOLD_RENAME_NAMES.length,
+        renames,
         'C\'s socket took a client-state frame of every rename while B held the older socket'
     );
     assert.ok(
