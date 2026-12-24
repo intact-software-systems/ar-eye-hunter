@@ -70,8 +70,9 @@ export interface ApiV1Runtime extends
     /** The parks the WS server's inbound runtime lost in this process, which its admin read reports. */
     readonly almParkLosses: ALInboundParkLosses;
     /** The unexpired delivered markers the WS server's shared inbound store holds, read from the store. */
-    readonly readReplicaLinks: () => AdminOperationsReplicaLinks;
     readonly readAlmDeliveredMarkers: () => Promise<number>;
+    /** This process's links to the other API processes, and what it refused, which its admin read reports. */
+    readonly readReplicaLinks: () => AdminOperationsReplicaLinks;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
     readonly groupMembershipCache: GroupStateMembershipCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
