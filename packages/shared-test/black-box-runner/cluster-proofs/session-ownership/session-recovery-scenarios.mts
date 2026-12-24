@@ -132,6 +132,9 @@ async function proveLostNotices(trial: SessionOwnershipTrial): Promise<readonly 
     // The client-state rows of the second sender's own connect are sent before B stops hearing, so none is B's to
     // send in the window.
     await trial.settleConnectFrames(local.sender);
+    // Each sender's connect also stores a co-member view for the recipient, which names the connection on B: the
+    // socket B holds is owed both, and has them before the session moves, so none is taken for a row of the move.
+    await trial.settleCoMemberViews(parties.predecessor, 2);
     trial.faults.loseNotices();
     const movedAtEpochMs = Date.now();
     const successor = await trial.openSocket(parties.recipient, 'C');

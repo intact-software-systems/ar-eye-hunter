@@ -22,6 +22,8 @@ const RECOVERY_BATCH_LIMIT = 3;
 /** What a socket receives for its own connect. */
 const CONNECT_FRAME_TOPICS = ['client-state.snapshot', 'client-state.event'];
 const CONNECT_FRAMES_TIMEOUT_MS = 10_000;
+/** What a connect sends to each session of a room co-member of its principal. */
+const CO_MEMBER_VIEW_TOPIC = 'client-state.co-member-view';
 /** How long a rename may stay unanswered: a scenario makes it while it has processes paused, so it must not hang. */
 const PRINCIPAL_WRITE_TIMEOUT_MS = 5_000;
 /** How long a held or refused connect waits before it is made again. */
@@ -231,6 +233,19 @@ export class SessionOwnershipTrial {
             CONNECT_FRAMES_TIMEOUT_MS
         );
         assert.ok(arrived, 'The socket received the snapshot and event of its own connect');
+    }
+
+    /**
+     * Waits for the co-member views a socket is owed: a connect of a room co-member's session stores one for each
+     * session of the room's other principals, naming the connection that session then has. Until they arrived, a
+     * client-state frame the socket takes may be one of them and not a row stored after the scenario's next step.
+     */
+    async settleCoMemberViews(socket: SessionOwnershipProofSocket, coMemberConnects: number): Promise<void> {
+        const arrived = await waitForOutcome(
+            () => socket.getFramePositions(CO_MEMBER_VIEW_TOPIC).length >= coMemberConnects,
+            CONNECT_FRAMES_TIMEOUT_MS
+        );
+        assert.ok(arrived, `The socket received the co-member view of each of ${coMemberConnects} co-member connects`);
     }
 
     /** Upgrades that race for one session: each ends open or refused, and only one that times out throws. */
