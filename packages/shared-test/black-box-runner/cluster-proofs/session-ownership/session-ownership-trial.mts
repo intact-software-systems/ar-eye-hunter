@@ -18,6 +18,11 @@ const SIGNAL_DELIVERY_TIMEOUT_MS = 5_000;
 const QUIET_WINDOW_MS = 1_000;
 /** How many settled batches a recovery may take before one arrives whole on a socket that stayed open. */
 const RECOVERY_BATCH_LIMIT = 3;
+/** What a socket receives for its own connect. */
+const CONNECT_FRAME_TOPICS = ['client-state.snapshot', 'client-state.event'];
+const CONNECT_FRAMES_TIMEOUT_MS = 10_000;
+/** How long a rename may stay unanswered: a scenario makes it while it has processes paused, so it must not hang. */
+const PRINCIPAL_WRITE_TIMEOUT_MS = 5_000;
 /** How long a held or refused connect waits before it is made again. */
 const OPEN_RETRY_MS = 1_000;
 
@@ -199,6 +204,15 @@ export class SessionOwnershipTrial {
         }
     }
 
+    /** Waits for the frames of the socket's own connect, so a client-state frame it takes later is not one of them. */
+    async settleConnectFrames(socket: SessionOwnershipProofSocket): Promise<void> {
+        const arrived = await waitForOutcome(
+            () => CONNECT_FRAME_TOPICS.every((topicId) => socket.getFramePositions(topicId).length > 0),
+            CONNECT_FRAMES_TIMEOUT_MS
+        );
+        assert.ok(arrived, 'The socket received the snapshot and event of its own connect');
+    }
+
     /** Upgrades that race for one session: each ends open or refused, and only one that times out throws. */
     async openSimultaneously(
         session: ProofSession,
@@ -239,6 +253,29 @@ export class SessionOwnershipTrial {
             candidate.sessionId === session.sessionId && candidate.status === 'active'
         );
         return active?.generationId ?? null;
+    }
+
+    /**
+     * Renames the session's principal through one process: a client-state write stored for the session itself. A
+     * request the process does not answer in time is thrown, as a setup failure of the scenario.
+     */
+    async writePrincipalDisplayName(
+        session: ProofSession,
+        apiProcess: SessionOwnershipProofSocket.Process,
+        displayName: string
+    ): Promise<void> {
+        const response = await this.#input.api.writePrincipalDisplayName({
+            session,
+            scope: this.scope,
+            displayName,
+            requestId: `session-ownership-${crypto.randomUUID()}`,
+            apiBaseUrl: this.#toPlan(apiProcess).baseUrl,
+            signal: AbortSignal.timeout(PRINCIPAL_WRITE_TIMEOUT_MS)
+        }).catch((cause) => {
+            throw new Error(`${apiProcess} did not answer the rename of the principal of ${session.label}`, { cause });
+        });
+        assert.deepEqual(response.status, 200, `The server renames the principal of ${session.label} on ${apiProcess}`);
+        await response.body?.cancel();
     }
 
     /** Logs the session out on A, as the auth logout proof does; answers when the server reported it effective. */

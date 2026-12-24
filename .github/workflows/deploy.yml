@@ -13,6 +13,11 @@ on:
         required: false
         default: false
         type: boolean
+      drop_older_files:
+        description: 'Remove every older build''s files from the game pages, for example an unsafe one'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   actions: read
@@ -88,6 +93,15 @@ jobs:
             RALLAR_BUILD_ID="${build_id}" \
             RALLAR_BUILD_COMMITTED_AT_EPOCH_MS="$((build_committed_at_seconds * 1000))" \
             npm run build
+
+      # Pages opened on an older build still load its files (D1291). Reads the live site and may fail: the new build ships.
+      - name: Keep the files of older builds
+        timeout-minutes: 5
+        continue-on-error: true
+        run: >-
+          node scripts/keep-older-page-files/main.ts apps/${{ matrix.app }}/dist
+          https://${{ matrix.worker }}.intact-software-systems.workers.dev
+          ${{ inputs.drop_older_files == true && '--drop-older-files' || '' }}
 
       - name: Deploy
         working-directory: apps/${{ matrix.app }}

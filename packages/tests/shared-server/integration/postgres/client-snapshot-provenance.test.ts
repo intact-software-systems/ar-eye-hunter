@@ -132,7 +132,8 @@ describe('Postgres client snapshot provenance transaction', () => {
                 });
                 expect(await reader.readProducerProvenance(decodePersistedALMessage(entry.resource), entry)).toEqual({
                     admittedAudience: [sessionId],
-                    recipientScope: scope
+                    recipientScope: scope,
+                    admittedConnections: { [sessionId]: { generationId: 'proof-generation', generationVersion: 1 } }
                 });
             }
             finally {

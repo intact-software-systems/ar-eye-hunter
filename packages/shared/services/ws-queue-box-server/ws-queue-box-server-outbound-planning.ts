@@ -113,6 +113,8 @@ export namespace WsQueueBoxServerOutboundPlanning {
         readonly admittedConnectionGenerationIds: Readonly<Record<string, string>> | undefined;
         /** The connections a producer's proof admitted the audience on; absent when it named none. */
         readonly admittedConnections?: Readonly<Record<string, ALOutboundAdmittedConnection>>;
+        /** The sessions whose open socket here is older than the connection the row names: no recipients of this send. */
+        readonly supersededPeerIds?: readonly string[];
         /**
          * Whether this attempt's dequeue re-checked `admittedAudience`. Not read at `immediate`: that audience is the
          * one the admission just captured.
@@ -128,6 +130,8 @@ export namespace WsQueueBoxServerOutboundPlanning {
     /** A repair's request with the answer of the re-check its caller ran for it. */
     export interface RepairRequest extends ALOutboundRepairRequest {
         readonly audienceJudged: boolean;
+        /** As a dispatch's `Request.supersededPeerIds`. */
+        readonly supersededPeerIds?: readonly string[];
     }
 
     export interface RecipientResolution {
@@ -142,6 +146,7 @@ export namespace WsQueueBoxServerOutboundPlanning {
         /** The audience the message was admitted or frozen to: never a session that joined after it (D24, D43). */
         readonly audience: readonly string[] | undefined;
         readonly capturedSessions: boolean;
+        readonly supersededPeerIds: readonly string[];
         /**
          * A frozen-audience row this dequeue would send its captured audience though no re-check judged it (D498): it
          * resolves nobody and is reported as `no-current-recipient`. The row completes having sent nobody and opens no
@@ -258,6 +263,7 @@ export class WsQueueBoxServerOutboundPlanning {
                 (hasClusterPublisher || request.admittedAudience !== undefined || unjudgedFrozenAudience),
             audience,
             capturedSessions: this.readsCapturedSessions(message, request),
+            supersededPeerIds: request.supersededPeerIds ?? [],
             unjudgedFrozenAudience
         };
     }
@@ -343,9 +349,10 @@ export class WsQueueBoxServerOutboundPlanning {
             return [];
         }
         const requested = request.requestedByPeerId ? [request.requestedByPeerId] : request.failedPeerIds;
-        const eligible = request.admittedAudience === undefined
-            ? requested
-            : requested.filter((peerId) => request.admittedAudience?.includes(peerId));
+        const eligible = requested.filter((peerId) =>
+            (request.admittedAudience === undefined || request.admittedAudience.includes(peerId)) &&
+            request.supersededPeerIds?.includes(peerId) !== true
+        );
         return this.readsCapturedSessions(message, request)
             ? this.#targetResolution.resolveJudgedSessionRecipients(
                 message,
@@ -385,9 +392,10 @@ export class WsQueueBoxServerOutboundPlanning {
             )
             : this.#targetResolution.resolveOutboundRecipients(message);
         const audience = resolution.audience;
-        const recipients = audience === undefined
-            ? resolved
-            : resolved.filter((recipient) => audience.includes(recipient.peerId));
+        const recipients = resolved.filter((recipient) =>
+            (audience === undefined || audience.includes(recipient.peerId)) &&
+            !resolution.supersededPeerIds.includes(recipient.peerId)
+        );
         if (recipients.length > 0) {
             return Either.ofRight(recipients);
         }
