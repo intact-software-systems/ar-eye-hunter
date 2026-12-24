@@ -350,7 +350,12 @@ function recordRtcSignalingRelayTiming(
             traceId: relay.message.id.traceId,
             details: {
                 ...readRelayQueryDetails(relay.queryTiming),
-                ...(roomRead === undefined ? {} : toRoomReadDetails(roomRead)),
+                ...(roomRead === undefined
+                    ? {}
+                    : {
+                        roomReadQueryCount: roomRead.queryCount,
+                        roomReadMs: roomRead.queryPreSendMs + roomRead.queryResponseMs + roomRead.queryCompletionMs
+                    }),
                 msgId: relay.message.id.msgId,
                 senderId: relay.message.id.senderId,
                 recipientCount: sent.recipientCount,
@@ -367,14 +372,6 @@ function recordRtcSignalingRelayTiming(
         durationMs: Math.max(0, end - dispatchedAtMs),
         ...(publicationError === undefined ? {} : { error: publicationError })
     });
-}
-
-/** The queries of the room read, and the time from asking to completion they took together. */
-function toRoomReadDetails(roomRead: RtcSignalingQueryDetails) {
-    return {
-        roomReadQueryCount: roomRead.queryCount,
-        roomReadMs: roomRead.queryPreSendMs + roomRead.queryResponseMs + roomRead.queryCompletionMs
-    };
 }
 
 function readRelayQueryDetails(queryTiming: RtcSignalingQueryTiming | undefined): RtcSignalingQueryDetails | undefined {
