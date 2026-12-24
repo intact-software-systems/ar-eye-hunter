@@ -569,6 +569,7 @@ function createEmptyTopology(): GroupTopologyManagementView {
         snapshot: null,
         acceptedSnapshot: null,
         config: { serverDefaults: defaults, durable: null, temporary: null, requestOptions: null, effective: defaults },
+        kindFallback: null,
         pending: null
     };
 }
