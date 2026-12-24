@@ -64,6 +64,13 @@ const NO_REFUSALS: AdminOperationsReplicaLinks['refusals'] = {
     'out-of-turn': 0,
     'frame-too-large': 0
 };
+const NO_PROOF_REFUSALS: AdminOperationsReplicaLinks['proofRefusals'] = {
+    'not-a-certificate': 0,
+    'wrong-authority': 0,
+    'not-yet-valid': 0,
+    expired: 0,
+    'bad-signature': 0
+};
 
 /**
  * This API process's links to the others (live delivery, slice 3). They carry no traffic yet: the process keeps
@@ -86,7 +93,13 @@ export function startApiReplicaLinks(input: StartApiReplicaLinksInput): ApiRepli
         return {
             advertisedAddress: Promise.resolve(undefined),
             followRegistration: () => {},
-            read: () => ({ mode: 'disabled', links: [], refusals: NO_REFUSALS, processLocal: true }),
+            read: () => ({
+                mode: 'disabled',
+                links: [],
+                refusals: NO_REFUSALS,
+                proofRefusals: NO_PROOF_REFUSALS,
+                processLocal: true
+            }),
             stop: () => Promise.resolve()
         };
     }
@@ -114,6 +127,9 @@ export function startApiReplicaLinks(input: StartApiReplicaLinksInput): ApiRepli
             verifyPeer: createReplicaLinkPeerVerifier(async (streamId) =>
                 (await readPeers()).find((peer) => peer.streamId === streamId)?.address
             ),
+            // The stream id and the cause only: nothing of the certificate a stranger sent goes to the log.
+            onProofRefused: ({ peerStreamId, cause }) =>
+                input.log(JSON.stringify({ event: 'api-v1.replica-link-proof-refused', peerStreamId, cause })),
             onLinkStateChanged: (state) => input.log(JSON.stringify({ event: 'api-v1.replica-link', ...state }))
         }
     );
@@ -168,6 +184,7 @@ export function startApiReplicaLinks(input: StartApiReplicaLinksInput): ApiRepli
                 ...(state.status === 'up' && state.roundTripMs !== undefined ? { roundTripMs: state.roundTripMs } : {})
             })),
             refusals: service.getRefusalCounts(),
+            proofRefusals: service.getProofRefusalCounts(),
             processLocal: true
         }),
         stop: async () => {

@@ -4519,7 +4519,10 @@ Read routes:
   (`peerStreamId`, `status` `up` or `down`, `forMs`, and `reason` while down or `roundTripMs` while up);
   `refusals` counts the inbound connections the process closed without making them a link, by cause (`busy`,
   `silent`, `hello-refused`, `unknown-peer`, `proof-refused`, `verifier-refused`, `out-of-turn`,
-  `frame-too-large`), since it started. A connection that TLS itself refused is not counted. A process that
+  `frame-too-large`), since it started; `proofRefusals` splits the `proof-refused` count by what was wrong
+  (`not-a-certificate`, `wrong-authority`, `not-yet-valid`, `expired`, `bad-signature`), and the process logs
+  one line per refused proof (`api-v1.replica-link-proof-refused`, with the stream id claimed and the cause).
+  A connection that TLS itself refused is not counted. A process that
   stopped without retiring its lease stays listed, `down`, until the lease expires.
 - `GET /api/admin/operations/state` and
   `GET /api/admin/operations/state/apps/:applicationId/workspaces/:workspaceId`

@@ -68,6 +68,7 @@ async function startAcceptor() {
             random: Math.random,
             identity: createReplicaLinkCertificateIdentity(hostTls, () => Date.now() + clock.offsetMs),
             verifyPeer: createReplicaLinkPeerVerifier((streamId) => Promise.resolve(streamId === DIALER ? 'wss://127.0.0.1:1' : undefined)),
+            onProofRefused: () => {},
             onLinkStateChanged: () => {}
         }
     );

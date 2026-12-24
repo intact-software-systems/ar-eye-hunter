@@ -8,7 +8,7 @@ import {
     REPLICA_LINK_PROTOCOL_VERSION,
     type ReplicaLinkFrame
 } from './replica-link-frame.ts';
-import type { ReplicaLinkIdentityPort } from './replica-link-identity-port.ts';
+import type { ReplicaLinkIdentityPort, ReplicaLinkProofRefusal } from './replica-link-identity-port.ts';
 import type {
     ReplicaLinkListener,
     ReplicaLinkPeerClaim,
@@ -82,8 +82,18 @@ export namespace ReplicaLinkService {
          * end the names are those of the certificate whose key the peer proved. A rejection counts as a refusal.
          */
         readonly verifyPeer: (claim: ReplicaLinkPeerClaim) => Promise<boolean>;
+        /**
+         * Called once per proof this end refused, with the stream id the hello claimed and what was wrong: the
+         * dialing end is told only that it was refused, so this is where an operator reads why.
+         */
+        readonly onProofRefused: (refusal: ReplicaLinkService.ProofRefusal) => void;
         /** Called once per change of a link's status or of the reason it is down. */
         readonly onLinkStateChanged: (state: ReplicaLinkState) => void;
+    }
+
+    export interface ProofRefusal {
+        readonly peerStreamId: string;
+        readonly cause: ReplicaLinkProofRefusal;
     }
 
     export interface Peer {
@@ -125,6 +135,13 @@ export class ReplicaLinkService {
         'verifier-refused': 0,
         'out-of-turn': 0,
         'frame-too-large': 0
+    };
+    private readonly proofRefusalCounts: Record<ReplicaLinkProofRefusal, number> = {
+        'not-a-certificate': 0,
+        'wrong-authority': 0,
+        'not-yet-valid': 0,
+        expired: 0,
+        'bad-signature': 0
     };
     private listener: ReplicaLinkListener | undefined;
     private stopped = false;
@@ -174,6 +191,11 @@ export class ReplicaLinkService {
     /** How many inbound connections this service refused since it started, by cause. */
     getRefusalCounts(): Readonly<Record<ReplicaLinkRefusalCause, number>> {
         return { ...this.refusalCounts };
+    }
+
+    /** Of the refusals counted as `proof-refused`: how many for each thing that was wrong with the proof. */
+    getProofRefusalCounts(): Readonly<Record<ReplicaLinkProofRefusal, number>> {
+        return { ...this.proofRefusalCounts };
     }
 
     /** Closes every link and connection and stops listening; the links stay readable as stopped. */
@@ -326,8 +348,10 @@ export class ReplicaLinkService {
             { certificate, signature }
         );
         if (proof.status === 'refused') {
+            this.proofRefusalCounts[proof.cause] += 1;
             this.refuseUnadmitted(socket, 'proof-refused');
             link?.refuse();
+            this.dependencies.onProofRefused({ peerStreamId: claim.streamId, cause: proof.cause });
             return;
         }
         const transport = { remoteAddress: identity.remoteAddress, certificateNames: proof.certificateNames };

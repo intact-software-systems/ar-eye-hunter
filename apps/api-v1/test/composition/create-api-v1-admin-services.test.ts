@@ -156,6 +156,13 @@ function createInput(
                 'out-of-turn': 0,
                 'frame-too-large': 0
             },
+            proofRefusals: {
+                'not-a-certificate': 0,
+                'wrong-authority': 0,
+                'not-yet-valid': 0,
+                expired: 0,
+                'bad-signature': 0
+            },
             processLocal: true
         }),
         crdtAdminRepository: new InMemoryRallarCrdtLogRepository({
