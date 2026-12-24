@@ -6,7 +6,7 @@ import type {
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupRef, isSameGroupScope, toGroupRefFromScope } from '@shared/api/api-type-utils.ts';
 import type { ClientCoMemberView } from '@shared/api/client-types.ts';
-import { isGroupActive, readGroupVersion } from '@shared/api/group-client-views.ts';
+import { readGroupVersion } from '@shared/api/group-client-views.ts';
 import { readConfiguredValue } from '@shared/cache/RepositoryManager.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 
@@ -175,7 +175,6 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         const currentRoomSnapshot = this.findGroupSnapshot(this.input.runtime.currentRoomRef() ?? returningRoom);
         if (
             currentRoomSnapshot &&
-            isGroupActive(currentRoomSnapshot) &&
             this.absences.isInRoom(currentRoomSnapshot, session, returningRoom)
         ) {
             return currentRoomSnapshot.group;
@@ -190,16 +189,9 @@ export class RoomStateStore implements RallarRoomStateStorePort {
 
     isInRoom(room: string | GroupRef): boolean {
         const session = this.input.readSession();
-        const roomRef = this.resolveRoomRef(room);
-        if (!session || !roomRef) {
-            return false;
-        }
-        const snapshot = this.findGroupSnapshot(roomRef);
-        const isEntered = this.isEntered(roomRef);
-        // An expired snapshot says nothing of a room the page has not left.
-        return snapshot
-            ? isGroupActive(snapshot) && this.absences.isInRoom(snapshot, session, isEntered ? roomRef : undefined)
-            : isEntered;
+        const snapshot = this.findGroupSnapshot(room);
+        return session !== undefined && snapshot !== undefined &&
+            this.absences.isInRoom(snapshot, session, this.isEntered(snapshot.group) ? snapshot.group : undefined);
     }
 
     readGroupSnapshots(): GroupSnapshot[] {

@@ -12376,7 +12376,10 @@ Card G, a dead tab's message, asked on its own after the six:
 - A page that returns after a dropped connection has not left its room: the server drops its presence with the socket, and
   the wait goes on, by the rule of D1200. The room store answers that for each room the page entered
   (`RoomStateStore.isInRoom`). The first version of this change ended the wait there; a review found it.
-- The wait learns that the page left, or was refused, with the next change of the room, the layout or a connection.
+- A room without a snapshot counts as left, as in D1200: a deleted room, or one the player was removed from, can go that
+  way. So does one the page heard nothing of for 60 s, which ends a longer wait.
+- The wait learns that the page left, or was refused, with the next change of the room, the layout or a connection. When
+  the last such change comes before the page counts as having left, the wait lasts its budget.
 - The reason says "timeout" only when the budget is used up.
 - The other waits on the same path, when the connection is replaced:
   - `waitForLane`, `waitForOpen` and `waitForRoomLane` with `connect: true` go on, as does a call's wait.
