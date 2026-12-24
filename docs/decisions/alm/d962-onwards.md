@@ -9521,6 +9521,59 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/repo/games-release-gate-lanes.test.ts`.
 - Source: the Grumpy Town session's messages of 2026-12-23, which name the orchestrator; #1235.
 
+### D1297
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
+  overturned by the maintainer.
+- Other entries: D463 (group-state deltas are receiver-receipted; stands)
+- Question: the group delta cluster proof failed once in a gate. It required the delta's
+  `resultingCausalRevision` to equal the revision the update was answered with. Which of the two is wrong,
+  the proof or the delta?
+- Finding: the proof. `resultingCausalRevision` labels the snapshot the delta was built from, which
+  `packages/shared/api/group-state-delta.ts` says since #811. A layout publication that commits before that
+  snapshot is read makes it later than the answer. The update's own revision is on the delta's event.
+- Options:
+  - Repair the proof, so that it states what the delta promises.
+  - Give the delta the revision of the write it reports. The delta carries the group as it was read, so the
+    label would not match its content: relabelled that way, both captured late forms were refused by the
+    browser's decoder, which drops such a delta. #811 repaired pages that held the wrong room state after
+    deltas whose label and rows did not match.
+- Decision: the coordinating session, 2026-12-24: change the delta only if the later revision can mislead a
+  client, otherwise only the proof. It misled none in what ran, so only the proof changed.
+- What the proof requires of the delta now: its event carries the answered revision, and its state holds the
+  written description, is not older than the answer, and is not ahead of the room as read afterwards.
+- Captured, on `main` at `62fd5f90e` with three processes on PostgreSQL. The update was answered with group
+  revision 2 and the layout publication wrote revision 3. The late delta came in two forms:
+
+  | Form                                   | Predecessor | Resulting | What a page that holds revision 1 does |
+  | -------------------------------------- | ----------- | --------- | -------------------------------------- |
+  | Both writes in one batch               | 1           | 3         | Applies it                             |
+  | The batch did not hold the other write | 3           | 3         | Pulls the snapshot                     |
+
+- Whether the later revision can mislead a client: the frames of 20 runs, 3 of them late, went through the
+  browser's reconciliation, from the snapshot before and the one after the update, in the order sent and
+  reversed. All 80 ended with the server's revision, group record and members. Sessions and grants were not
+  compared, and the update was a description, whose value travels whole in the group record.
+- Found beside it, not caused by the later revision and not changed here: two deltas of one batch claim the
+  same range, but only the first carries the rows of all its writes. A page that gets the second one first
+  applies it, drops the first as already applied, and lacks the first write's rows without a pull. Reproduced
+  with the server's and the browser's code in one test process. On a live server 0 of 39 such batches came
+  out of order.
+- Runs of the proof. To make the two writes meet, the update was started 260, 300 or 340 ms later, ten runs
+  each; no server code was changed:
+
+  | Proof    | Shifted                               | Not shifted    |
+  | -------- | ------------------------------------- | -------------- |
+  | Before   | 7 of 30 failed, all with a late delta | 0 of 30 failed |
+  | Repaired | 0 of 30 failed, 9 had a late delta    | 0 of 30 failed |
+
+- The repaired proof failed, one run each, against a server changed to send no delta, one without the
+  description, one ahead of the room, or one whose event has another revision.
+- Database writes outside AppInbox: none.
+- Code: `packages/shared-test/black-box-runner/cluster-proofs/api-v1-group-delta-cluster-proof.mts`.
+- Source: the coordinating session, 2026-12-24; the first trace is in #1301.
+
 ### D1294
 
 - Date: 2026-12-23
