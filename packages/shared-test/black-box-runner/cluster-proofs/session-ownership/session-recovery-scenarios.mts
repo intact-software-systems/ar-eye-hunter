@@ -1,4 +1,5 @@
 import { AppTopics } from '@shared/api/api-config.ts';
+import { INBOX_OUTBOX_ENGINE_MAX_IDLE_MS } from '@shared/services/inbox-outbox-engine.ts';
 import assert from 'node:assert/strict';
 import {
     computeRetirementViolations,
@@ -51,8 +52,11 @@ const UNTOLD_CO_MEMBER_RENAMES = 1;
 const ROWS_A_RENAME = 3;
 /** The co-member has two sessions, the sender on A and the sender on B. */
 const ROWS_A_CO_MEMBER_RENAME = 4;
-/** How long B has to send the rows of one principal's renames: it took under 150 ms after the last 200. */
-const HOLDER_SEND_TIMEOUT_MS = 3_000;
+/**
+ * How long B has to send the rows of one principal's renames. It hears no notice of them, and after an idle time its
+ * queue looks for work no more often than the idle ceiling; the rest is for the renames and a loaded machine.
+ */
+const HOLDER_SEND_TIMEOUT_MS = INBOX_OUTBOX_ENGINE_MAX_IDLE_MS + 3_000;
 /** Every row the co-member's renames store. */
 const CO_MEMBER_RENAME_ROWS = UNTOLD_CO_MEMBER_RENAMES * ROWS_A_CO_MEMBER_RENAME;
 /** Begins each display name of the moved session, which the snapshot of a rename carries to the socket that takes it. */
