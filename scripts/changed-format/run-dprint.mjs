@@ -7,9 +7,19 @@ const dprintEntry = createRequire(import.meta.url).resolve('dprint/bin.cjs');
 
 /** Runs the installed dprint on exactly these files, named on stdin so that no path is read as a pattern. */
 export function runDprintOnFiles(repoRoot, command, files) {
-    return spawnSync(
-        process.execPath,
-        [dprintEntry, ...command, '--allow-no-files', '--stdin-files'],
-        { cwd: repoRoot, encoding: 'utf8', input: `${files.join('\n')}\n`, maxBuffer: commandOutputMaxBuffer }
-    );
+    return runDprint(repoRoot, [...command, '--allow-no-files', '--stdin-files'], `${files.join('\n')}\n`);
+}
+
+/** Runs the installed dprint on one content as if it were the file at this path; prints the formatted content. */
+export function runDprintOnContent(repoRoot, file, content) {
+    return runDprint(repoRoot, ['fmt', '--stdin', file], content);
+}
+
+function runDprint(repoRoot, args, input) {
+    return spawnSync(process.execPath, [dprintEntry, ...args], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        input,
+        maxBuffer: commandOutputMaxBuffer
+    });
 }

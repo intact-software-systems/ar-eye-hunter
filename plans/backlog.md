@@ -275,11 +275,9 @@ and it has no status list.
   fail on a macOS run of `npm run test:rallar:recipe-console` by 1–4 % of
   pixels against a 1 % limit. Refresh them on the controlled platform, or give
   the comparison a platform a gate runs.
-- `npm run format:check` (`dprint check`) reports 25 unformatted files on
-  `main`, among them `CLAUDE.md`, `apps/api-v1/src/middleware-resilience.ts`
-  and `scripts/hosted-rallar/controller/rallar-controller-lock.sh`, and no
-  workflow under `.github/workflows` runs it. Format them in a commit listed in
-  `.git-blame-ignore-revs` and give the check a lane.
+- `npm run format:check` (`dprint check`) reports 494 unformatted files on
+  `main` (2026-12-24). `npm run check:changed-format` stops new ones and only
+  lists these (TOOL2). Format them in a commit listed in `.git-blame-ignore-revs`.
 - A logically receipted RTC unicast that names no room (S8-i, D585) is refused
   `unsupported`, since no presence row can key its addressee; before Slice 8
   it was admitted. No product caller sends one; one that did degrades to WS
