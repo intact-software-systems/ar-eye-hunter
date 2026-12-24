@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { GroupMutationAuthorizationError } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
+import { resolveDeadLinkReportsOfOneEnd } from '@shared-server/rallar-system/topology/planning/dead-link/resolve-dead-link-reports-of-one-end.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 import { readRtcTopologyWorkEntry } from '@shared/queuebox/rtc-topology-work-entry-contract.ts';
 
@@ -259,6 +260,26 @@ describe('a player that two users have reported', () => {
         await room.report({ reporterSessionId: 'alice-second-session' });
 
         expect(room.readResults().at(-1)).toMatchObject({ status: 'accepted' });
+    });
+
+    it('is reported by a third user while no plan follows the two reports, and then no plan lets it keep the role', async () => {
+        const names = ['alice', 'bob', 'carol', 'dan', 'erin', 'frank'];
+        const players = names.map((principalId) => ({ principalId, sessionId: `${principalId}-session` }));
+        const everyLink = players.flatMap(({ sessionId }, index) => players.slice(index + 1).map((other) => [sessionId, other.sessionId] as const));
+        const room = await createDeadLinkRoomHarness([createLayout(ROOM, 7, everyLink)], players);
+        const readPlayersWithoutRole = async () => new Set(resolveDeadLinkReportsOfOneEnd(await room.readReports()).map((report) => report.reportedSessionId));
+        const reports = [['alice', 'bob'], ['alice', 'carol'], ['erin', 'bob'], ['frank', 'carol'], ['bob', 'alice'], ['carol', 'alice']];
+        for (const [index, [reporter, reported]] of reports.entries()) {
+            room.clock.nowEpochMs += 10;
+            await room.report({ reporterSessionId: `${reporter}-session`, reportedSessionId: `${reported}-session`, reportId: toReportId(index + 1) });
+        }
+        expect(await readPlayersWithoutRole()).toEqual(new Set(['bob-session', 'carol-session']));
+
+        await room.report({ reporterSessionId: 'dan-session', reportedSessionId: 'alice-session' });
+
+        expect(await readPlayersWithoutRole()).toEqual(new Set(['alice-session', 'bob-session', 'carol-session']));
+        await room.report({ reporterSessionId: 'erin-session', reportedSessionId: 'alice-session', reportId: toReportId(9) });
+        expect(room.readResults().at(-1)).toMatchObject({ status: 'refused', reason: 'already-reported-by-two-users' });
     });
 
     it('may be reported again after it left and came back', async () => {

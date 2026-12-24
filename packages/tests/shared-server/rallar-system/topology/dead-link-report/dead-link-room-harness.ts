@@ -41,13 +41,14 @@ import {
     createReportRepository,
     seedDeadLinkRoom,
     seedLayouts,
-    toReportId
+    toReportId,
+    type DeadLinkRoomPlayer
 } from './rtc-dead-link-report-test-fixtures.ts';
 
 export const DEAD_LINK_ROOM = { ...SCOPE, groupId: 'dead-link-room' };
 export const DEAD_LINK_SESSION_LIFETIME_MS = 3_600_000;
 
-const PLAYERS = [
+const PLAYERS: readonly DeadLinkRoomPlayer[] = [
     { principalId: 'alice', sessionId: 'alice-session' },
     { principalId: 'alice', sessionId: 'alice-second-session' },
     { principalId: 'bob', sessionId: 'bob-session' },
@@ -94,18 +95,21 @@ export interface DeadLinkRoomHarness {
     readResults(): readonly RtcDeadLinkReportResult[];
 }
 
-export async function createDeadLinkRoomHarness(layouts: readonly RallarOverlayTopologySnapshot[]): Promise<DeadLinkRoomHarness> {
+export async function createDeadLinkRoomHarness(
+    layouts: readonly RallarOverlayTopologySnapshot[],
+    players: readonly DeadLinkRoomPlayer[] = PLAYERS
+): Promise<DeadLinkRoomHarness> {
     const clock = { nowEpochMs: Date.now() };
-    const harness = await createAuthorityHarness(['alice', 'bob', 'carol']);
+    const harness = await createAuthorityHarness([...new Set(players.map((player) => player.principalId))]);
     harness.runtimeRepository.nowEpochMs = () => clock.nowEpochMs;
     const issueSession: DeadLinkRoomHarness['issueSession'] = async (principalId, session) => {
         const issued = authSession({ clientId: principalId, ...session, nowEpochMs: clock.nowEpochMs });
         await harness.authSessions.putSession({ ...issued, expiresAtEpochMs: clock.nowEpochMs + DEAD_LINK_SESSION_LIFETIME_MS });
     };
-    for (const { principalId, sessionId } of PLAYERS) {
+    for (const { principalId, sessionId } of players) {
         await issueSession(principalId, { sessionId, accessToken: `${sessionId}-token` });
     }
-    await seedDeadLinkRoom({ groups: harness.repository, groupRef: DEAD_LINK_ROOM, players: PLAYERS, nowEpochMs: clock.nowEpochMs });
+    await seedDeadLinkRoom({ groups: harness.repository, groupRef: DEAD_LINK_ROOM, players, nowEpochMs: clock.nowEpochMs });
     await seedLayouts(harness.runtimeRepository, layouts);
     let wakes = 0;
     const service = createReportService(harness, clock, () => {

@@ -19,6 +19,7 @@ import {
     resolveCountingDeadLinkReports,
     type DeadLinkPlayerPresence
 } from '../planning/dead-link/resolve-dead-link-reports-in-force.ts';
+import { resolveDeadLinkReportsOfOneEnd } from '../planning/dead-link/resolve-dead-link-reports-of-one-end.ts';
 import { toRtcDeadLinkReportQueueIdentity, type RtcDeadLinkReportCommand } from './rtc-dead-link-report-command.ts';
 import type { RtcDeadLinkReportRead, RtcDeadLinkReportRoomRead } from './rtc-dead-link-report-repository.ts';
 import {
@@ -29,9 +30,10 @@ import {
 } from './stored-rtc-dead-link-report.ts';
 
 /**
- * A reported player already passes nothing on. A player who vanished is hung on one page after another, and without a
- * limit its reports take the places that those pages need for another link. Users are counted, not reports, so that one
- * liar cannot keep everyone else from reporting a player.
+ * A player about whom plans follow a report passes nothing on. A player who vanished is hung on one page after another,
+ * and without a limit its reports take the places that those pages need for another link. Users are counted, not
+ * reports, so that one liar cannot keep everyone else from reporting a player. A report that no plan follows, because
+ * the other end's is followed, does not count: its player still passes messages on, and one more user can change that.
  */
 const MAX_USERS_REPORTING_ONE_PLAYER = 2;
 
@@ -127,7 +129,7 @@ export function resolveRtcDeadLinkReportPlace(
     }
     const { group, reports } = read;
     const usersReportingPlayer = new Set(
-        resolveCountingDeadLinkReports({ reports, group, atEpochMs })
+        resolveDeadLinkReportsOfOneEnd(resolveCountingDeadLinkReports({ reports, group, atEpochMs }))
             .filter((report) => report.reportedSessionId === command.reportedSessionId)
             .map((report) => report.reporterPrincipalId)
     );
