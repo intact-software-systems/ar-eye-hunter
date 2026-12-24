@@ -27,6 +27,25 @@ import { resolveReplicaLinkDialer } from './resolve-replica-link-dialer.ts';
  */
 export const REPLICA_LINK_MAX_UNADMITTED_CONNECTIONS = 16;
 
+/**
+ * Why this end closed an inbound connection that never became a link. A peer that closed its own connection, and
+ * a connection closed because the service stopped, are not refusals. A connection TLS refused never reaches the
+ * service and is not counted here.
+ */
+export type ReplicaLinkRefusalCause =
+    /** More connections were waiting to be admitted than the bound allows. */
+    | 'busy'
+    /** No hello, or no answer of the verifier, within the heartbeat timeout. */
+    | 'silent'
+    /** The first frame was over the size bound or not a hello of this version for this process from its dialing end. */
+    | 'hello-refused'
+    /** The hello claimed a stream id this process was not told about: with peers read from lease rows, one without a valid lease. */
+    | 'unknown-peer'
+    /** The verifier refused the claim, or failed. */
+    | 'verifier-refused'
+    /** A frame arrived while the verifier was asked. */
+    | 'out-of-turn';
+
 export namespace ReplicaLinkService {
     export interface Config {
         /** This process's incarnation: the id of its topology delivery stream. */
@@ -78,6 +97,14 @@ export class ReplicaLinkService {
     private readonly dependencies: ReplicaLinkService.Dependencies;
     private readonly links = new Map<string, ReplicaLink>();
     private readonly unadmitted = new Map<ReplicaLinkSocket, UnadmittedConnection>();
+    private readonly refusalCounts: Record<ReplicaLinkRefusalCause, number> = {
+        busy: 0,
+        silent: 0,
+        'hello-refused': 0,
+        'unknown-peer': 0,
+        'verifier-refused': 0,
+        'out-of-turn': 0
+    };
     private listener: ReplicaLinkListener | undefined;
     private stopped = false;
 
@@ -123,6 +150,11 @@ export class ReplicaLinkService {
         return [...this.links.values()].map((link) => link.getState());
     }
 
+    /** How many inbound connections this service refused since it started, by cause. */
+    getRefusalCounts(): Readonly<Record<ReplicaLinkRefusalCause, number>> {
+        return { ...this.refusalCounts };
+    }
+
     /** Closes every link and connection and stops listening; the links stay readable as stopped. */
     async stop(): Promise<void> {
         this.stopped = true;
@@ -160,6 +192,7 @@ export class ReplicaLinkService {
     /** An accepted connection belongs to no link until its first frame is a hello this end admits. */
     private awaitHello(socket: ReplicaLinkSocket, identity: ReplicaLinkTransportIdentity): ReplicaLinkSocketEvents {
         if (this.stopped || this.unadmitted.size >= REPLICA_LINK_MAX_UNADMITTED_CONNECTIONS) {
+            this.refusalCounts.busy += this.stopped ? 0 : 1;
             socket.close(this.stopped ? REPLICA_LINK_CLOSE.stopped : REPLICA_LINK_CLOSE.busy, '');
             return { onText: () => {}, onClose: () => {} };
         }
@@ -167,7 +200,7 @@ export class ReplicaLinkService {
             phase: 'awaiting-hello',
             events: undefined,
             cancelTimeout: this.dependencies.timers.schedule(
-                () => this.endUnadmitted(socket, REPLICA_LINK_CLOSE.silent),
+                () => this.refuseUnadmitted(socket, 'silent'),
                 this.config.timing.heartbeatTimeoutMs
             )
         };
@@ -196,7 +229,7 @@ export class ReplicaLinkService {
             void this.admit(socket, connection, identity, text);
         }
         else {
-            this.endUnadmitted(socket, REPLICA_LINK_CLOSE.refused);
+            this.refuseUnadmitted(socket, 'out-of-turn');
         }
     }
 
@@ -225,7 +258,7 @@ export class ReplicaLinkService {
             connection.events = link.acceptSocket(socket);
             return;
         }
-        this.endUnadmitted(socket, REPLICA_LINK_CLOSE.refused);
+        this.refuseUnadmitted(socket, toAdmissionRefusal(peerStreamId, link));
         link?.refuse();
     }
 
@@ -238,6 +271,13 @@ export class ReplicaLinkService {
                 resolveReplicaLinkDialer(this.config.streamId, hello.streamId) === hello.streamId
             ? hello.streamId
             : undefined;
+    }
+
+    private refuseUnadmitted(socket: ReplicaLinkSocket, cause: ReplicaLinkRefusalCause): void {
+        if (this.unadmitted.has(socket)) {
+            this.refusalCounts[cause] += 1;
+            this.endUnadmitted(socket, cause === 'silent' ? REPLICA_LINK_CLOSE.silent : REPLICA_LINK_CLOSE.refused);
+        }
     }
 
     /** Forgets a connection that is not a link's, closing it when a code is given. */
@@ -253,4 +293,11 @@ export class ReplicaLinkService {
             socket.close(closeCode, '');
         }
     }
+}
+
+function toAdmissionRefusal(peerStreamId: string | undefined, link: ReplicaLink | undefined): ReplicaLinkRefusalCause {
+    if (peerStreamId === undefined) {
+        return 'hello-refused';
+    }
+    return link === undefined ? 'unknown-peer' : 'verifier-refused';
 }
