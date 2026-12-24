@@ -569,3 +569,19 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 - Code and tests: `apps/rallar-table/src/game-night/table-layout.ts`,
   `apps/rallar-table/server/play-computer-turns.ts`, `apps/rallar-table/browser/game-night/mixed.spec.ts`
 - Source: [Connected Game Night, mixed tables](https://github.com/intact-software-systems/ar-eye-hunter/blob/9eec9904af514dc9152c8954443a1b210aa2f397/plans/active/rallar-table-connected-game-night.md#remaining-phase-6-outcomes)
+
+### RT35
+
+- Date: 2026-12-24
+- Status: In force
+- Question: How can one display follow two games and count each result once?
+- Options: Infer winners from displayed snapshots or count accepted terminal turns in the Table referee.
+- Decision: Accumulate scores in the evening, separate human and computer results and
+  return public participant codes. Use the lobby membership and spectator views for TV.
+  An unseated viewer takes one lobby place. Do not add a public broadcast URL.
+- Reason: Reconnecting or changing hosts can replay a position. Only the referee can
+  distinguish a new result from a repeated view. Interrupted games score nothing.
+  Restarting this in-memory referee loses the standings.
+- Code and tests: `apps/rallar-table/server/evening-scores.ts`,
+  `apps/rallar-table/src/game-night/scoreboard.tsx`, `apps/rallar-table/browser/game-night/standings.spec.ts`
+- Source: [Connected Game Night, evening standings and TV](https://github.com/intact-software-systems/ar-eye-hunter/blob/9eec9904af514dc9152c8954443a1b210aa2f397/plans/active/rallar-table-connected-game-night.md#remaining-phase-6-outcomes)

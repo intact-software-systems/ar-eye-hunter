@@ -193,3 +193,15 @@ the two human places at Table 1 first. A third player can choose **Play against
 computer** or decline before play begins. The computer uses Easy difficulty.
 It sees only its own Battleship view. Later guests can watch or wait for a
 place. Releasing either table leaves the other game alone.
+
+## Standings and TV view
+
+In the lobby choose **Evening standings** for wins, draws and losses by participant
+code. Human and computer games have separate tables. Only completed rounds count.
+The referee keeps these scores in memory. Restarting it clears the scores.
+
+For a shared screen, join the invitation as a guest and choose **TV view** before
+queueing. This uses one of the six lobby places and no playing seat. Both boards
+follow the current pair through releases. The screen uses spectator views and
+omits guest names, invitations and hosting controls. Select **Exit TV view** to
+return to the lobby.

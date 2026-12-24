@@ -1,8 +1,9 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 
 import { playComputerTurns } from '../../server/play-computer-turns.ts';
+import { toParticipantCode } from '../../src/game-night/participant-code.ts';
 import type { NightGame } from '../../src/game-night/round.ts';
 import { openTable, startTable } from './round-table.ts';
 
@@ -78,6 +79,25 @@ it('requires a claim, keeps a computer round through reconnect and resets on rel
     const view = await next.read();
     expect(view).toMatchObject({ seat: 0, match: { revision: 0 } });
     expect(view.match).not.toEqual(match);
+});
+
+it('records a computer win separately as a loss for the human, without a synthetic participant', async () => {
+    using random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    const table = await startMixed('four-in-a-row');
+    const player = await table.connect('player-a', false);
+    const { match } = await player.read();
+    if (!isApiJsonObject(match)) {
+        throw new Error('Missing match');
+    }
+    for (const [turn, action] of [0, 1, 0, 1].entries()) {
+        player.send({ kind: 'turn', id: match.id, revision: turn * 2, action });
+        expect(await player.read()).toMatchObject({ match: { revision: turn * 2 + 2 } });
+    }
+    const visitor = await table.lobby('visitor', { kind: 'standings' });
+    expect(await visitor.read()).toEqual({
+        people: [],
+        computer: [{ player: toParticipantCode('player-a'), wins: 0, draws: 0, losses: 1 }]
+    });
 });
 
 it('ignores a computer mode requested by the ticket on a human table', async () => {

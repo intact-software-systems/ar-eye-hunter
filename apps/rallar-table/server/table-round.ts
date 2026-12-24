@@ -7,6 +7,7 @@ import type { Timers } from '../../../packages/shared/resilience/timers.ts';
 import { battleship } from '../src/battleship/battleship.ts';
 import type { NightGame, RoundView } from '../src/game-night/round.ts';
 import type { Seat } from '../src/table-match.ts';
+import type { EveningScores } from './evening-scores.ts';
 import { playComputerTurns } from './play-computer-turns.ts';
 import {
     computeRoundTurn,
@@ -28,6 +29,7 @@ export namespace TableRound {
     export interface Config {
         readonly target: string;
         readonly game: NightGame;
+        readonly scores: EveningScores;
         readonly interrupted: boolean;
         readonly capacity: number;
         readonly random: () => number;
@@ -161,18 +163,23 @@ export class TableRound {
     private accept({ sender, action }: TableRound.Command, ready: number) {
         const seat = this.resolveSeat(sender.access);
         const play = this.play;
-        if (seat === null || !play || this.interrupted || !isApiJsonObject(action)) {
+        if (seat === null || !play || play.match.result || this.interrupted || !isApiJsonObject(action)) {
             return;
         }
         const { id, revision, kind } = action;
         if (kind === 'interrupt') {
-            this.interrupted = !play.match.result && id === play.match.id && revision === play.match.revision;
+            this.interrupted = id === play.match.id && revision === play.match.revision;
+            return;
         }
-        else if (ready === 2 && kind === 'turn' && typeof id === 'string' && typeof revision === 'number') {
-            this.play = computeRoundTurn(play, { id, revision, seat, action: action.action });
-            if (this.config.capacity === 1) {
-                this.play = playComputerTurns(this.play, this.config.random);
-            }
+        if (ready !== 2 || kind !== 'turn' || typeof id !== 'string' || typeof revision !== 'number') {
+            return;
+        }
+        this.play = computeRoundTurn(play, { id, revision, seat, action: action.action });
+        if (this.config.capacity === 1) {
+            this.play = playComputerTurns(this.play, this.config.random);
+        }
+        if (this.play.match.result) {
+            this.config.scores.record(this.roster, this.play.match.result);
         }
     }
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { BattleshipBoard, PublicWaters } from '../battleship/battleship-board.tsx';
 import { battleship } from '../battleship/battleship.ts';
@@ -89,6 +89,27 @@ function RoundStatus({ round, mode }: RoundStatusProps) {
                 <button onClick={retry}>{mode === 'summary' ? 'Reconnect table status' : 'Reconnect'}</button>
             )}
         </>
+    );
+}
+
+export function Broadcast(props: Omit<RoundConnection, 'watch' | 'setInterrupted'> & { finished(): void; }) {
+    const { finished } = props;
+    const round = useRound({ ...props, watch: true });
+    const result = round.view?.match?.result;
+    useEffect(() => {
+        if (result) {
+            finished();
+        }
+    }, [result, finished]);
+    return (
+        <div data-game={props.game} className="night-round">
+            <RoundStatus round={round} mode="watch" />
+            {round.view?.match && (
+                <div className="play">
+                    <PlayingSurface round={round} ended={!!result || round.view.interrupted} />
+                </div>
+            )}
+        </div>
     );
 }
 

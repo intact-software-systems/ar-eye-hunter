@@ -22,7 +22,7 @@ export interface RoundConnection extends RoundSelection {
     readonly lobbyId: string;
     readonly game: NightGame;
     readonly event: RallarRoomEvent;
-    setInterrupted(interrupted: boolean): void;
+    setInterrupted?(interrupted: boolean): void;
 }
 
 type RoundStatus = 'joining' | 'online' | 'pending' | 'offline' | 'denied' | 'gone';
@@ -85,7 +85,7 @@ function connectRound(
             return;
         }
         update(next);
-        setInterrupted(next.interrupted);
+        setInterrupted?.(next.interrupted);
         setStatus('online');
     };
     ws.onclose = ({ code }) => {

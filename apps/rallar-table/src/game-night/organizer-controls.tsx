@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
-import { fnv1a64 } from '@shared/queuebox/AppQueueIdentity.ts';
 
 import { toGameNightLink } from '../read-invitation.ts';
 import { GameNightShare } from '../table-invitation.tsx';
 import { followMembers, type GameNightVisit } from './event.ts';
+import { toParticipantCode } from './participant-code.ts';
 import type { EventActions } from './seating.tsx';
 
 interface HostingProps extends EventActions {
@@ -16,10 +16,6 @@ interface HostingProps extends EventActions {
 interface OrganizerControlsProps extends HostingProps {
     readonly event: RallarRoomEvent;
     readonly visit: GameNightVisit;
-}
-
-export function toParticipantCode(principalId: string) {
-    return '#' + fnv1a64(principalId).slice(-7).toUpperCase();
 }
 
 export function OrganizerControls({ event, visit, act, disabled, view }: OrganizerControlsProps) {

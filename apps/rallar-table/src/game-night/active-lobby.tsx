@@ -7,17 +7,13 @@ import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { NightDiagnostics, useNightDiagnostics } from '../diagnostics/night.ts';
 import { toGameNightReference, useTableAlert } from './alerts/table-alerts-opened.tsx';
 import { TableAlerts } from './alerts/table-alerts.tsx';
+import { Court } from './court.tsx';
 import type { GameNightEntry } from './event.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
+import { HostingOffer, OrganizerControls } from './organizer-controls.tsx';
+import { toParticipantCode } from './participant-code.ts';
+import { Scoreboard, TvView } from './scoreboard.tsx';
 import {
-    HostingOffer,
-    OrganizerControls,
-    toParticipantCode
-} from './organizer-controls.tsx';
-import { OtherTableStatus, RoundTable } from './round-table.tsx';
-import { nightGames, type NightGame } from './round.ts';
-import {
-    ReleaseTable,
     Seating,
     type EventActions
 } from './seating.tsx';
@@ -119,12 +115,22 @@ function courtOrder(view: RoomEvent.View, selection?: RoundSelection) {
 
 export function ActiveLobby({ event, visit, game }: Extract<GameNightEntry, { kind: 'active'; }>) {
     const courts = useCourts(event);
+    const [tv, setTv] = useState(false);
+    const [scores, setScores] = useState(false);
     const { state, actions, pending, failure, select, takeSeat } = courts;
     const { view, busy, error, retryPending } = state;
     if (!view || view.closed) {
         return <UnavailableLobby visit={visit} closed={!!view?.closed} />;
     }
     const selection = visibleRound(view, courts.selection);
+    const canWatch = !view.queue && !view.offer;
+    if (tv && canWatch) {
+        return (
+            <NightDiagnostics value={courts.night}>
+                <TvView view={view} game={game} event={event} exit={() => setTv(false)} />
+            </NightDiagnostics>
+        );
+    }
     const waitingParty = view.queue?.id ?? (view.offer?.deadline === null ? undefined : view.offer?.partyId);
     return (
         <NightDiagnostics value={courts.night}>
@@ -155,6 +161,11 @@ export function ActiveLobby({ event, visit, game }: Extract<GameNightEntry, { ki
                 />
             ))}
             <p>{toGameNightReference(view.lobby.groupId)}</p>
+            <div className="night-actions">
+                {canWatch && <button disabled={actions.disabled} onClick={() => setTv(true)}>TV view</button>}
+                <button aria-expanded={scores} onClick={() => setScores(!scores)}>Evening standings</button>
+            </div>
+            {scores && <Scoreboard view={view} />}
             <TableAlerts
                 key={view.principalId}
                 event={event}
@@ -191,50 +202,4 @@ function RetryAction({ event, pending, busy, view }: RetryActionProps) {
         return <button disabled={busy} onClick={() => location.reload()}>Reopen lobby to check current access</button>;
     }
     return <button disabled={busy} onClick={() => event.retry()}>Retry {pending.description}</button>;
-}
-
-interface CourtProps extends EventActions {
-    readonly game: NightGame;
-    readonly view: RoomEvent.View;
-    readonly event: RallarRoomEvent;
-    readonly index: number;
-    readonly selection?: RoundSelection;
-    select(round?: RoundSelection): void;
-}
-
-function Court({ view, game, event, index, selection, select, ...actions }: CourtProps) {
-    const [interrupted, setInterrupted] = useState(false);
-    const court = view.courts[index];
-    const { groupId, occurrence, capacity, availableSeats } = court;
-    const occupied = capacity - availableSeats;
-    const visible = selection?.groupId === groupId && selection.occurrence === occurrence;
-    const seated = view.offer?.deadline === null;
-    const connection = { game, event, lobbyId: view.lobby.groupId, groupId, occurrence, setInterrupted };
-    return (
-        <section className="night-court" aria-label={'Table ' + (index + 1)}>
-            <div className="night-table">
-                <span>Table {index + 1} · {nightGames[game]}{capacity === 1 && ' · Computer'}</span>
-                <span>{occupied} of {capacity} seats taken</span>
-            </div>
-            {visible && (
-                <RoundTable
-                    key={selection.watch ? 'watch' : 'play'}
-                    {...connection}
-                    watch={selection.watch}
-                    onBack={() => select()}
-                />
-            )}
-            {occupied > 0 && view.isOrganizer && seated && view.offer.groupId !== groupId && (
-                <OtherTableStatus {...connection} />
-            )}
-            {occupied > 0 && (
-                <div className="night-actions">
-                    {!seated && !visible && (
-                        <button onClick={() => select({ groupId, occurrence, watch: true })}>Watch</button>
-                    )}
-                    {view.isOrganizer && <ReleaseTable court={court} interrupted={interrupted} {...actions} />}
-                </div>
-            )}
-        </section>
-    );
 }

@@ -4,6 +4,7 @@ import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.t
 import type { Timers } from '../../../packages/shared/resilience/timers.ts';
 
 import type { NightGame } from '../src/game-night/round.ts';
+import { EveningScores } from './evening-scores.ts';
 import { TableRound } from './table-round.ts';
 import { verifyRound, type LobbyAccess } from './verify-round.ts';
 
@@ -18,6 +19,7 @@ export namespace EventCourts {
         readonly game: NightGame;
         readonly closesAt: number;
         readonly courts: Map<string, TableRound>;
+        readonly scores: EveningScores;
         readonly cancelExpiry: () => void;
     }
 }
@@ -48,11 +50,9 @@ export class EventCourts {
         if (lobby && (lobby.game !== game || lobby.closesAt !== closesAt)) {
             return socket.close(4001);
         }
-        if (access.kind === 'lobby') {
-            if (!lobby) {
-                this.startLobby(access);
-            }
-            socket.send(JSON.stringify({ game }));
+        if (access.kind !== 'court') {
+            const active = lobby ?? this.startLobby(access);
+            socket.send(JSON.stringify(access.kind === 'standings' ? active.scores.toStandings() : { game }));
             return socket.close(1000);
         }
 
@@ -79,12 +79,14 @@ export class EventCourts {
     private startLobby({ lobbyId, game, closesAt, courts }: LobbyAccess) {
         const { timers } = this.dependencies;
         const rounds = new Map<string, TableRound>();
+        const scores = new EveningScores();
         for (const { groupId, occurrence, availableSeats, capacity } of courts) {
             // An occupied court seen before this referee has any state may have lost a position.
             rounds.set(
                 groupId,
                 new TableRound({
                     ...this.dependencies,
+                    scores,
                     game,
                     capacity,
                     occurrence,
@@ -93,7 +95,9 @@ export class EventCourts {
             );
         }
         const cancelExpiry = timers.schedule(() => this.endLobby(lobbyId), closesAt - timers.nowMs());
-        this.lobbies.set(lobbyId, { game, closesAt, courts: rounds, cancelExpiry });
+        const lobby = { game, closesAt, courts: rounds, scores, cancelExpiry };
+        this.lobbies.set(lobbyId, lobby);
+        return lobby;
     }
 
     private endLobby(lobbyId: string) {

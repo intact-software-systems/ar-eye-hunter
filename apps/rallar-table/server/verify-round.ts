@@ -26,7 +26,7 @@ interface EventAccess {
     readonly closesAt: number;
 }
 export interface LobbyAccess extends EventAccess {
-    readonly kind: 'lobby';
+    readonly kind: 'lobby' | 'standings';
     readonly courts: RoomEvent.View['courts'];
 }
 export interface RoundAccess extends EventAccess {
@@ -66,8 +66,9 @@ export async function verifyRound(
     const groups = target + '/api/state' + workspace + '/groups/';
     const request = { groups, lobbyId, credentials };
     try {
-        if (ticket.kind === 'lobby') {
-            return await verification.run(() => readRoundAccess(request));
+        const { kind } = ticket;
+        if (kind === 'lobby' || kind === 'standings') {
+            return await verification.run(() => readRoundAccess(request, kind));
         }
         if (
             !isNightGame(game) || typeof groupId !== 'string' || !validateRallarRouteId(groupId).ok ||
@@ -85,7 +86,7 @@ export async function verifyRound(
 
 async function readRoundAccess(
     request: EventRequest,
-    requested?: CourtRequest
+    requested: CourtRequest | LobbyAccess['kind']
 ): Promise<LobbyAccess | RoundAccess | 4001 | 4004> {
     const { groups, lobbyId, credentials } = request;
     const path = groups + encodeURIComponent(lobbyId);
@@ -102,13 +103,13 @@ async function readRoundAccess(
     if (event.closed) {
         return 4004;
     }
-    if (!requested) {
+    if (typeof requested === 'string') {
         const snapshot = await readActivePlayer(path, lobbyId, credentials);
         const title = snapshot && readNightTitle(snapshot.group.displayName);
         if (!title) {
             return 4001;
         }
-        return { kind: 'lobby', lobbyId, game: title.game, closesAt: event.closesAt, courts: event.courts };
+        return { kind: requested, lobbyId, game: title.game, closesAt: event.closesAt, courts: event.courts };
     }
     return readCourtAccess(event, request, requested);
 }
