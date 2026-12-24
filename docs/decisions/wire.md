@@ -3,16 +3,21 @@
 Rallar Wire is the platform's promise about what its products cost in bytes: the wire rules, the
 meter and the two budgets.
 
-| Id          | Decision                                                           | Status   |
-| ----------- | ------------------------------------------------------------------ | -------- |
-| [RW1](#rw1) | Two budgets: bytes on the wire and bytes before compression        | In force |
-| [RW2](#rw2) | Rallar is the subject; application protocols are outside           | In force |
-| [RW3](#rw3) | The wire meter and the budgets are black-box capabilities          | In force |
-| [RW4](#rw4) | The ALM envelope changes as planned work, with no migration        | In force |
-| [RW5](#rw5) | The Grumpy Town budget is what the platform alone reaches          | In force |
-| [RW6](#rw6) | A byte-counting proxy measures compressed bytes                    | In force |
-| [RW7](#rw7) | The envelope version lands after ALM 1.0                           | In force |
-| [RW8](#rw8) | The `audit.createdBy` check goes with `audit`, with no replacement | In force |
+| Id            | Decision                                                            | Status   |
+| ------------- | ------------------------------------------------------------------- | -------- |
+| [RW1](#rw1)   | Two budgets: bytes on the wire and bytes before compression         | In force |
+| [RW2](#rw2)   | Rallar is the subject; application protocols are outside            | In force |
+| [RW3](#rw3)   | The wire meter and the budgets are black-box capabilities           | In force |
+| [RW4](#rw4)   | The ALM envelope changes as planned work, with no migration         | In force |
+| [RW5](#rw5)   | The Grumpy Town budget is what the platform alone reaches           | In force |
+| [RW6](#rw6)   | A byte-counting proxy measures compressed bytes                     | In force |
+| [RW7](#rw7)   | The envelope version lands after ALM 1.0                            | In force |
+| [RW8](#rw8)   | The `audit.createdBy` check goes with `audit`, with no replacement  | In force |
+| [RW9](#rw9)   | Envelope and payload budgets confirmed; traffic budgets provisional | In force |
+| [RW10](#rw10) | One compression context per connection, Bun's `dedicated` mode      | In force |
+| [RW11](#rw11) | Director liveness derives from the session lease                    | In force |
+| [RW12](#rw12) | A recipient copy keeps `targets.groupRef`                           | In force |
+| [RW13](#rw13) | The game-free workload is a new two-member room recipe              | In force |
 
 ### RW1
 
@@ -139,5 +144,65 @@ meter and the two budgets.
 - Code and tests: `packages/shared/api/state-snapshot-page.ts`,
   `packages/shared-web/browser/state-cache/is-rtc-topology-current-state-message.ts`,
   `packages/shared/al-contracts/publication-proof/al-publication-proof.ts`
+- Source: [PR #1313](https://github.com/intact-software-systems/ar-eye-hunter/pull/1313); the maintainer's answer
+  in the session that reviewed the plan
+
+### RW9
+
+- Date: 2026-12-24
+- Status: In force
+- Question: "The budget numbers above, after slice 1 reruns the workloads."
+- Options: not put as options. The session recommended: "Confirm the envelope and payload rows now; leave the traffic rows provisional until slice 1".
+- Decision: "Record all five". The envelope around a small room message (≤ 300 B) and a payload of N bytes of JSON (≤ N + envelope), both before compression, are confirmed. Each traffic budget is set from the meter's figures, and none fails a run before then.
+- Reason, as the recommendation gives it: The first two are design targets that new measurements do not change. The traffic rows depend on the workload.
+- Code and tests: `plans/active/rallar-wire.md`
+- Source: [PR #1313](https://github.com/intact-software-systems/ar-eye-hunter/pull/1313); the maintainer's answer
+  in the session that reviewed the plan
+
+### RW10
+
+- Date: 2026-12-24
+- Status: In force
+- Question: "Whether compression keeps a shared context per connection (best ratio, more memory per socket) or resets per message."
+- Options: the two the question names. The session recommended: "One context per connection, using Bun's `dedicated` mode, with reset per message as the per-deployment fallback".
+- Decision: "Record all five". API-v1 keeps one compression context per connection with Bun's `dedicated` compressor. Reset per message (Bun's `shared` compressor) is the per-deployment fallback. The medium-scale run confirms CPU and memory before `dedicated` becomes the default.
+- Reason, as the recommendation gives it: With synthetic frames on Bun 1.4.5, one run per mode, `dedicated` left 8% of the bytes at about 236 KiB per connection, and `shared` left 25% at about 7 KiB. At 25% the Grumpy Town guest would land near 15 KiB/s and miss the 6 KiB/s target.
+- Code and tests: `plans/active/rallar-wire.md`, `apps/api-v1/src/runtime/to-api-bun-serve-options.ts`
+- Source: [PR #1313](https://github.com/intact-software-systems/ar-eye-hunter/pull/1313); the maintainer's answer
+  in the session that reviewed the plan
+
+### RW11
+
+- Date: 2026-12-24
+- Status: In force
+- Question: "Whether director liveness may be derived from the session lease alone, or the director needs its own published lease."
+- Options: the two the question names. The session recommended: "Derive it from the session lease; keep a loss anchor on the server only".
+- Decision: "Record all five". Members derive director liveness from the director's session lease. The copy in group metadata is no longer published. The server keeps the director's last lease end, unpublished, to date a loss.
+- Reason, as the recommendation gives it: The liveness check already requires the director's session lease to be live, so the metadata copy is redundant for members, who learn renewed leases from their own heartbeat's HTTP response. A loss never starts after the lease the director last held, so the server still needs that value.
+- Code and tests: `packages/shared/api/group-director.ts`, `packages/shared/api/room-directors/room-director-succession-presence.ts`, `packages/shared-web/browser/director/room-director-operations.ts`, `packages/shared-web/game/director/room-director-succession-runtime.ts`
+- Source: [PR #1313](https://github.com/intact-software-systems/ar-eye-hunter/pull/1313); the maintainer's answer
+  in the session that reviewed the plan
+
+### RW12
+
+- Date: 2026-12-24
+- Status: In force
+- Question: "Whether a recipient copy may omit `targets.groupRef` when the route already names the room."
+- Options: omit it, or keep it. The session recommended: "No, keep it".
+- Decision: "Record all five". A recipient copy keeps `targets.groupRef`.
+- Reason, as the recommendation gives it: The route's `contextId` holds only the `groupId`, and the same `groupId` can exist in several applications or workspaces. Recipients also check snapshot pages and topology messages against `groupRef`. It is about 100 B and repeats in every frame, so a per-connection context should compress most of it away.
+- Code and tests: `packages/shared/services/ws-queue-box-server/scope/to-ws-queue-box-server-recipient-copy.ts`, `packages/shared/api/state-snapshot-page.ts`, `packages/shared-web/browser/state-cache/is-rtc-topology-current-state-message.ts`
+- Source: [PR #1313](https://github.com/intact-software-systems/ar-eye-hunter/pull/1313); the maintainer's answer
+  in the session that reviewed the plan
+
+### RW13
+
+- Date: 2026-12-24
+- Status: In force
+- Question: "Which platform example with no game in it is the second standing workload."
+- Options: not put as options. The session recommended: "A new two-member idle room recipe, then the same room with small messages".
+- Decision: "Record all five". Two browser agents share a room with no director on the default 20 s heartbeat: idle first, then sending small room messages.
+- Reason, as the recommendation gives it: The idle part fills the idle budget at the default heartbeat, which was not measured, and the messages test the envelope budget. The existing room scoreboard test brings a director and a clock whose traffic would be counted too.
+- Code and tests: `plans/active/rallar-wire.md`
 - Source: [PR #1313](https://github.com/intact-software-systems/ar-eye-hunter/pull/1313); the maintainer's answer
   in the session that reviewed the plan

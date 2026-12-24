@@ -47,6 +47,22 @@ this plan ("record all four recommendations as rulings in the plan"; RW5 to RW8)
   not read in the review. If one does rely on it, that intent gets an explicit field and the
   maintainer is asked again.
 
+The maintainer ruled the following on 2026-12-24, accepting five more recommendations ("Record all
+five"; RW9 to RW13):
+
+- **Two budget rows are confirmed, the traffic rows are provisional.** The envelope (≤ 300 B) and
+  payload (≤ N + envelope) rows stand. Each traffic row is set from slice 1's figures, and none
+  fails a run before then.
+- **One compression context per connection.** API-v1 uses Bun's `dedicated` compressor. Resetting
+  per message is the per-deployment fallback. The medium-scale run confirms CPU and memory before
+  `dedicated` becomes the default.
+- **Director liveness derives from the session lease.** The published copy in group metadata goes.
+  The server keeps the director's last lease end, unpublished, to date a loss.
+- **A recipient copy keeps `targets.groupRef`.** The route's `contextId` holds a bare `groupId`,
+  which can exist in several applications and workspaces.
+- **The second workload is a new two-member room recipe** with no director and no game, on the
+  default 20 s heartbeat: idle first, then sending small room messages.
+
 ## Evidence
 
 Each figure below carries one label. **Measured**: captured from a running system. **Derived**:
@@ -147,12 +163,31 @@ Two rows need care before a budget rests on them:
   (estimated from finding 2's sizes, not derived from the capture). Slice 1 derives this row twice:
   platform levels only, which sets the budget, and all four levels.
 - **Both deflate rows use one shared context for the connection.** A context reset per message
-  compresses small frames far less. Open decision 2 chooses between them, so slice 1 derives both.
+  compresses small frames far less. The shared context is the ruled choice (RW10) and the reset is
+  the fallback, so slice 1 derives both.
+
+### Compression modes in Bun (Measured, synthetic frames)
+
+Bun 1.4.5 sent 120 mixed frames, averaging 3.3 KB and shaped like the capture's, to a raw socket
+that counted bytes. Memory is resident growth over 1,000 idle connections that each received one
+frame. One run per mode, on 2026-12-24; the probe is not in the repository.
+
+| `compress` mode              | Bytes left | Memory per connection |
+| ---------------------------- | ---------- | --------------------- |
+| off                          | 100%       | ~7 KiB                |
+| `shared` (reset per message) | 25%        | ~7 KiB                |
+| `64KB`                       | 16%        | ~184 KiB              |
+| `dedicated`                  | 8%         | ~236 KiB              |
+
+Setting `perMessageDeflate` is not enough: every mode left the frames uncompressed until each `send`
+call also passed its compress argument.
 
 ### Not measured
 
 - RTC data-channel frames, including the envelope a realtime room send carries.
-- HTTP requests and responses, including the heartbeat that runs every second in this workload.
+- HTTP requests and responses, including the heartbeat that runs every second in this workload. Its
+  response returns room snapshots, and it is how a member learns the leases others renewed
+  (`packages/shared-web/browser/state-cache/group-heartbeat-snapshot-adoption.ts`).
 - Receipts (this workload sends with `ack: 'none'`), NACKs, and steady-state topology pushes (two
   frames of ~4,600 B appeared during setup only).
 - Rooms larger than two, Postgres-backed delivery, more than one API instance, and real networks.
@@ -187,12 +222,12 @@ budget.
 
 | Product and owner                                                                           | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Rules      |
 | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| **API-v1 shell** (`apps/api-v1`)                                                            | Negotiates `permessage-deflate` on every WebSocket, with the option visible in the serve options and a threshold below which small frames are sent as they are. Reports compression CPU and per-socket memory at medium scale before it becomes the default. Considers the same for large HTTP responses once they are measured.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | 7          |
+| **API-v1 shell** (`apps/api-v1`)                                                            | Negotiates `permessage-deflate` on every WebSocket with one context per connection (RW10), with the option visible in the serve options and a threshold below which small frames are sent as they are. Every `send` above the threshold passes the compress argument. Reports compression CPU and per-socket memory at medium scale before it becomes the default. Considers the same for large HTTP responses once they are measured.                                                                                                                                                                                                                                                                                                                                                                                                                          | 7          |
 | **ALM envelope** (`packages/shared/al-contracts`)                                           | Ships one new envelope version. `payload.resource` carries a JSON value, not a string. `contentType` goes. `audit` goes once each reader has another source: most read `audit.createdTs` and already fall back to `id.ts`, but `state-snapshot-page.ts` and `is-rtc-topology-current-state-message.ts` compare `audit.createdBy` with `id.senderId` as a check, and that check goes with `audit` once no producer is found to rely on the two differing (ruled 2026-12-23). Expiry is stated once. The publication proof's field classes (`publication-proof/al-publication-proof.ts`) are restated for the new shape, since the proof signs `payload`, `constraints` and `qos`. The proof signs `resource` as a string today; signing a JSON value needs one canonical serialization that every signer and verifier shares, which is a design step of its own. | 3, 6       |
-| **WS delivery** (`packages/shared/services/ws-queue-box-server`)                            | The recipient copy already drops `proof` (`to-ws-queue-box-server-recipient-copy.ts`). It also drops `recipientPeerIds` and other audience-selection fields the recipient does not use. Counts every outbound frame in real bytes: live, outbox, receipts, NACKs, hydration and guest sockets.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | 5, 6, 8    |
+| **WS delivery** (`packages/shared/services/ws-queue-box-server`)                            | The recipient copy already drops `proof` (`to-ws-queue-box-server-recipient-copy.ts`). It also drops `recipientPeerIds` and other audience-selection fields the recipient does not use, and keeps `targets.groupRef` (RW12). Counts every outbound frame in real bytes: live, outbox, receipts, NACKs, hydration and guest sockets.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | 5, 6, 8    |
 | **Client state sync** (`packages/shared-server/rallar-system/client-state`, `state-sync`)   | A heartbeat renewal stops publishing a snapshot and an event. A principal's own sessions get one copy of a page. Snapshot pages carry the snapshot as a value, one level.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | 1, 2, 3, 5 |
 | **Group state and presence** (`packages/shared-server/rallar-system/group-state`)           | `group-state.event` carries the changed members and sessions plus revisions. The `group` record travels only when its own version changes. A session's publication key travels when the session appears. Lease-only renewals stay silent, as pure presence heartbeats already do.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | 1, 2, 4    |
-| **Director** (`packages/shared/api/room-directors`, `packages/shared-web/browser/director`) | The director's lease expiry stops changing group metadata on each heartbeat; members derive director liveness from the session lease they already hold. The relay heartbeat is reviewed against rule 2.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | 2, 4       |
+| **Director** (`packages/shared/api/room-directors`, `packages/shared-web/browser/director`) | The director's lease expiry stops changing group metadata on each heartbeat; members derive director liveness from the session lease they already hold (RW11). The server keeps the last lease end unpublished, to date a loss. `watchDirector`, which publishes lease changes, and the succession runtime, which reads the lease from the group record, change with it. The relay heartbeat is reviewed against rule 2.                                                                                                                                                                                                                                                                                                                                                                                                                                        | 2, 4       |
 | **Topology** (`packages/shared-server/rallar-system/topology`)                              | Measured first. If a steady room receives repeated full topology snapshots, a recipient gets its own next hops and the changes, not every session's.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | 1, 6       |
 | **Receipts and controls** (`packages/shared/al-contracts/al-control.ts`)                    | Measured first with a receipt-bearing workload. Peer-id lists in receipt controls are a candidate for rule 6.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | 6          |
 | **Browser facade** (`packages/shared-web/browser/messages`, `realtime`)                     | Typed channels send values, so an app never stringifies a payload itself. Exposes per-topic byte counters for both directions so an app developer can see what a room costs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | 3, 8       |
@@ -205,8 +240,8 @@ channel, the byte counters and these rules as guidance in `docs/`.
 
 ## Budgets
 
-These are proposed. Slice 1 fixes the workloads and the maintainer confirms the numbers before any
-budget gates a run. Each budget is stated twice: bytes before compression, and bytes on the wire.
+The envelope and payload rows are confirmed (RW9). The traffic rows are provisional: slice 1 fixes the
+workloads and the maintainer confirms the numbers before any of them gates a run. Each budget is stated twice: bytes before compression, and bytes on the wire.
 
 | Budget                                                   | Now (Measured) | Proposed before compression | Proposed on the wire |
 | -------------------------------------------------------- | -------------- | --------------------------- | -------------------- |
@@ -225,12 +260,14 @@ gone.
 ## Next two slices
 
 1. **The wire meter.** Make the measurement repeatable and owned by the black box.
-   - Browser agents count WebSocket bytes by topic, type and direction; RTC and HTTP counts follow
-     in the same shape once the first is trusted.
+   - Browser agents count WebSocket bytes by topic, type and direction; RTC counts and the
+     rest of HTTP follow in the same shape once the first is trusted.
    - Server egress counts every frame in real bytes, including the paths finding 7 lists.
    - A recipe or manual suite runs the Grumpy Town two-player round and one platform example with
      no game in it, on the default session heartbeat, and writes the tables of this plan under
-     `tmp/perf/`.
+     `tmp/perf/`. The platform example is a new two-member room recipe with no director: idle, then
+     sending small room messages (RW13).
+   - Heartbeat HTTP responses are counted for both workloads, since silent liveness rests on them.
    - The meter names how it measures compressed bytes. A browser's WebSocket API and Playwright's
      frame events report a payload after decompression, and the server's counter measures the text
      before it, so neither sees the wire. A byte-counting pass-through proxy between agent and API
@@ -240,12 +277,14 @@ gone.
      deflate rows for both context choices.
    - Acceptance: two runs agree within 10%; server egress and browser ingress for the same run
      agree within 5% before compression; the run reproduces the Measured tables above or replaces
-     them; the proxy reports a figure for the uncompressed run that
-     matches the frame bytes plus framing.
+     them; the proxy reports a figure for the uncompressed run that matches the frame bytes plus
+     framing.
 2. **Compression and the duplicate page.**
    - API-v1 negotiates `permessage-deflate`. A session receives one copy of a client-state page.
-   - Open decision 2 is answered first. The 6 KiB/s below assumes a shared context for the
-     connection; with a reset per message the target is restated from slice 1's figures.
+   - One context per connection, Bun's `dedicated` mode (RW10). The 6 KiB/s below rests on it; a
+     deployment that falls back to a reset per message would land near 15 KiB/s (estimated from the
+     synthetic frames).
+   - Every outbound `send` passes the compress argument above the size threshold.
    - Acceptance: the meter shows the guest at or below 6 KiB/s on the wire with the app unchanged;
      server CPU and resident memory per connection are reported from a medium-scale run with
      compression on and off; `npm run test:api-v1:black-box:postgres:medium-scale` passes with its
@@ -257,7 +296,8 @@ Ordered by measured value, not yet sliced. Each becomes concrete when the meter 
 slice's evidence select it.
 
 - **Silent liveness.** Heartbeat renewal publishes no client snapshot or event; the director lease
-  leaves group metadata. Target: the idle-member budget.
+  leaves group metadata. Target: the idle-member budget. A member then learns renewed leases only
+  from its own heartbeat's HTTP response, so the HTTP bytes are measured before and after.
 - **Room deltas.** `group-state.event` carries the change; keys and the group record travel when
   they change.
 - **The envelope version.** One change across `packages/shared`, `packages/shared-web`,
@@ -293,16 +333,10 @@ slice's evidence select it.
   together, so a frame's size can reveal whether content a sender controls repeats a secret in the
   same stream. Slice 2 lists what secrets travel over the WebSocket and states whether any shares a
   context with content another principal chooses.
-- **Rulings are recorded.** The rulings so far are RW1 to RW8 in `docs/decisions/wire.md`. Each
-  open decision the maintainer answers becomes the next `RW` entry, in the pull request that first
+- **Rulings are recorded.** The rulings so far are RW1 to RW13 in `docs/decisions/wire.md`. Each
+  further ruling becomes the next `RW` entry, in the pull request that first
   acts on it.
 
 ## Decisions still open
 
-1. The budget numbers above, after slice 1 reruns the workloads.
-2. Whether compression keeps a shared context per connection (best ratio, more memory per socket)
-   or resets per message.
-3. Whether director liveness may be derived from the session lease alone, or the director needs
-   its own published lease.
-4. Whether a recipient copy may omit `targets.groupRef` when the route already names the room.
-5. Which platform example with no game in it is the second standing workload.
+1. The traffic budget numbers, once slice 1 has run the workloads (RW9).
