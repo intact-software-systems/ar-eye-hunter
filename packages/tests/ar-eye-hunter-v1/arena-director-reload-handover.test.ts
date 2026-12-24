@@ -1016,6 +1016,7 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
             isCurrentNetworkGeneration: () => true,
             roomIdRef,
             setActiveEvent: ignore,
+            runBestEffortNetworkTask: (task) => void task(),
             countPlayerHitRefusal: ignore,
             setRemoteEvents: ignore
         },

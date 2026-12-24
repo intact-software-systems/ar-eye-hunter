@@ -20,6 +20,7 @@ import { acceptArenaMatchInput } from './acceptance/accept-arena-match-input.ts'
 import { acceptArenaMatchIntent } from './acceptance/accept-arena-match-intent.ts';
 import type { ArenaDirectorOfferAnswers } from './arena-director-offer-answers.ts';
 import type { ArenaDirectorStateRecovery } from './arena-director-state-recovery.ts';
+import { ArenaLaneSnapshotPublisher } from './arena-lane-snapshot-publisher.ts';
 import type { ArenaAcceptedPose } from './to-arena-director-pose-frame.ts';
 
 export interface ArenaMatchRuntimeInput
@@ -39,6 +40,10 @@ export interface ArenaMatchRuntimeInput
     readonly stateRecovery: Pick<ArenaDirectorStateRecovery, 'attach' | 'observe' | 'holds' | 'waitForRelease'>;
     readonly isCurrentNetworkGeneration: (generation: number) => boolean;
     readonly roomIdRef: RefObject<string | undefined>;
+    readonly runBestEffortNetworkTask: <T>(
+        task: () => Promise<T> | undefined,
+        generation?: number
+    ) => void;
     readonly countPlayerHitRefusal: (reason: PlayerHitRefusalReason) => void;
     readonly setActiveEvent: Dispatch<SetStateAction<ArenaEvent | undefined>>;
     readonly setArenaSnapshot: (snapshot: ArenaSnapshot | undefined) => void;
@@ -52,19 +57,28 @@ export function createArenaMatchRuntime(
 ): ArenaRallarGameMatchHandle {
     const isCurrent = () => input.isCurrentNetworkGeneration(generation);
     const acceptedPoses = new Map<string, ArenaAcceptedPose>();
+    // A director that is recovering its players' arena sends none of its own.
+    const readSnapshot = () => input.stateRecovery.holds() ? undefined : input.arenaSnapshotRef.current;
+    const laneSnapshots = new ArenaLaneSnapshotPublisher({
+        generation,
+        readSnapshot,
+        sendSnapshot: async (snapshot) => {
+            await input.arenaMatchRef.current?.publishSnapshot(snapshot, { reliable: false });
+        },
+        runBestEffortNetworkTask: input.runBestEffortNetworkTask
+    });
     const match = createArenaRallarGameMatch({
         rallar,
         nowEpochMs: input.nowMs,
         roomId,
-        // A director that is recovering its players' arena answers no sync with its own.
-        readSnapshot: () => input.stateRecovery.holds() ? undefined : input.arenaSnapshotRef.current,
+        readSnapshot,
         onPresence: (envelope) => {
             if (isCurrent()) {
                 input.acceptMotionMessage(envelope.senderId, envelope.payload, isCurrent);
             }
         },
         onInput: (envelope) => acceptArenaMatchInput({ input, generation, acceptedPoses }, envelope),
-        onIntent: (envelope) => acceptArenaMatchIntent(input, generation, envelope),
+        onIntent: (envelope) => acceptArenaMatchIntent({ input, generation, laneSnapshots }, envelope),
         onEvent: (envelope) => {
             if (isCurrent() && envelope.payload.kind === 'director-hand-over-offer') {
                 answerArenaHandOverOffer(input, envelope.payload.offerId);
@@ -84,8 +98,8 @@ export function createArenaMatchRuntime(
             acceptArenaSnapshot(input, isCurrent, envelope.payload);
         },
         onSyncRequest: async () => {
-            const snapshot = input.arenaSnapshotRef.current;
-            if (isCurrent() && snapshot && !input.stateRecovery.holds()) {
+            const snapshot = readSnapshot();
+            if (isCurrent() && snapshot) {
                 await input.arenaMatchRef.current?.publishSnapshot(snapshot, { reliable: true });
             }
         }

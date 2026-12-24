@@ -265,6 +265,39 @@ describe('accepted match-start lifetime', () => {
         }
     });
 
+    it('sends the arena a hit moved on while the start was sent, not the older one of the start', async () => {
+        const messages = incomingMessages();
+        const fixture = incomingFixture(messages.snapshot);
+        const eventStarted = Promise.withResolvers<void>();
+        const eventDone = Promise.withResolvers<void>();
+        const snapshots: ArenaSnapshot[] = [];
+        fixture.matchRef.current = {
+            status: () => {
+                throw new Error('No rematch authority is configured in this incoming-publication fixture.');
+            },
+            publishEvent: async () => {
+                eventStarted.resolve();
+                await eventDone.promise;
+                return { status: 'sent' };
+            },
+            publishSnapshot: async (snapshot) => {
+                snapshots.push(snapshot);
+                return { status: 'sent' };
+            }
+        };
+        mounted = await mountIncoming(fixture);
+        const completion = mounted.acceptance.acceptMatchStartIntent(
+            { matchId: 'start-before-hit', directorSessionId: 'attacker', durationMs: 60000, sentAtEpochMs: 1000 },
+            () => true
+        );
+        await eventStarted.promise;
+        const started = fixture.live.arenaSnapshotRef.current!;
+        fixture.live.setArenaSnapshot({ ...started, revision: started.revision + 1 });
+        eventDone.resolve();
+        await completion;
+        expect(snapshots.map((snapshot) => [snapshot.match?.matchId, snapshot.revision])).toEqual([['start-before-hit', started.revision + 1]]);
+    });
+
     it('binds an unscoped bootstrap snapshot to the current room', async () => {
         const fixture = incomingFixture({ ...incomingMessages().snapshot, roomId: undefined });
         const snapshots: ArenaSnapshot[] = [];

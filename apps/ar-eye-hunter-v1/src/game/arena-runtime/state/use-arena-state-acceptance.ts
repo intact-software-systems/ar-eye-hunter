@@ -196,7 +196,7 @@ async function acceptArenaMatchStart(
         accepted: result.acceptedMatch
     });
     if (isCurrent()) {
-        await match.publishSnapshot(snapshot, { reliable: false });
+        await publishHeldArenaSnapshot(input, match, { reliable: false });
     }
 }
 
@@ -314,7 +314,19 @@ async function acceptArenaRematch(
         });
     }
     if (isCurrentOwner()) {
-        await match.publishSnapshot(snapshot, { reliable: true });
+        await publishHeldArenaSnapshot(input, match, { reliable: true });
+    }
+}
+
+/** A hit or pickup can move the arena on while a match's start is sent, so what follows is the arena held then. */
+async function publishHeldArenaSnapshot(
+    input: ArenaStateAcceptanceInput,
+    match: Pick<ArenaRallarGameMatchHandle, 'publishSnapshot'>,
+    options: Readonly<{ reliable: boolean; }>
+): Promise<void> {
+    const held = input.arenaSnapshotRef.current;
+    if (held) {
+        await match.publishSnapshot(held, options);
     }
 }
 

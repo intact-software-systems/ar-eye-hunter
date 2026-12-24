@@ -25,11 +25,16 @@ import {
     type ArenaRallarGameMatchHandle
 } from '../../../rallar-game-match-adapter.ts';
 import { isCurrentArenaPlayerSession } from '../../arena-participation.ts';
+import type { ArenaLaneSnapshotPublisher } from '../arena-lane-snapshot-publisher.ts';
 import type { ArenaMatchRuntimeInput } from '../create-arena-match-runtime.ts';
 
-interface ArenaIntentOwner {
+export interface ArenaMatchIntentOwner {
     readonly input: ArenaMatchRuntimeInput;
     readonly generation: number;
+    readonly laneSnapshots: Pick<ArenaLaneSnapshotPublisher, 'publish'>;
+}
+
+interface ArenaIntentOwner extends ArenaMatchIntentOwner {
     readonly roomId: string;
     readonly match: ArenaRallarGameMatchHandle;
 }
@@ -37,10 +42,10 @@ interface ArenaIntentOwner {
 type ArenaShotEvent = Extract<GameRealtimeMessage, { kind: 'director-shot-event' | 'director-shot-accepted'; }>;
 
 export async function acceptArenaMatchIntent(
-    input: ArenaMatchRuntimeInput,
-    generation: number,
+    matchOwner: ArenaMatchIntentOwner,
     envelope: RallarGameEnvelope<GameRealtimeMessage>
 ): Promise<void> {
+    const { input, generation } = matchOwner;
     if (
         !input.isCurrentNetworkGeneration(generation) || !isCurrentArenaPlayerSession(envelope.senderId)
     ) {
@@ -52,7 +57,7 @@ export async function acceptArenaMatchIntent(
     if (!match || !roomId || !roomRef || !isSameGroupRef(envelope.roomRef, roomRef)) {
         return;
     }
-    const owner: ArenaIntentOwner = { input, generation, roomId, match };
+    const owner: ArenaIntentOwner = { ...matchOwner, roomId, match };
     const message = envelope.payload;
     if (message.protocol === GAME_PROTOCOL && message.kind === 'player-hand-over-answer') {
         if (message.sessionId === envelope.senderId) {
@@ -184,7 +189,7 @@ async function acceptArenaPlayerHitIntent(owner: ArenaIntentOwner, intent: Playe
         accepted: result.acceptedHit
     });
     if (isCurrentArenaIntentOwner(owner)) {
-        await match.publishSnapshot(snapshot, { reliable: false });
+        owner.laneSnapshots.publish();
     }
 }
 
@@ -216,7 +221,7 @@ async function acceptArenaPickupIntent(owner: ArenaIntentOwner, intent: PickupIn
         accepted: result.acceptedPickup
     });
     if (isCurrentArenaIntentOwner(owner)) {
-        await match.publishSnapshot(snapshot, { reliable: false });
+        owner.laneSnapshots.publish();
     }
 }
 
