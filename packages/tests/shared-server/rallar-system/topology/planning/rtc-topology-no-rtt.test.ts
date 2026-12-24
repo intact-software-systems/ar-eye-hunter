@@ -19,6 +19,7 @@ describe('RTC topology planning without RTT measurements', () => {
         const service = new RallarRtcTopologyService({
             rttReplanMinimumLayoutAgeMs: 15_000,
             now: () => 100,
+            degreeLimit: 7,
             treeMinSize: 9,
             meshMinSize: 10
         });
