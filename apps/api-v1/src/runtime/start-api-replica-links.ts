@@ -7,9 +7,12 @@ import {
 } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
 import { ReplicaLinkService } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
 import type { ReplicaLinkTlsMaterial } from '@shared-server/rallar-system/replica-link/replica-link-socket-port.ts';
-import { readRtcTopologyDeliveryStreamLinkPeers } from '@shared-server/rallar-system/topology/replay/postgres/read-rtc-topology-delivery-stream-link-peers.ts';
+import {
+    readRtcTopologyDeliveryStreamLinkPeers,
+    type RtcTopologyDeliveryStreamLinkPeer
+} from '@shared-server/rallar-system/topology/replay/postgres/read-rtc-topology-delivery-stream-link-peers.ts';
 import type { AdminOperationsReplicaLinks } from '@shared/api/admin-operations-types.ts';
-import { createDefaultBackgroundTimers, createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
+import { createDefaultBackgroundTimers, createDefaultElapsedTimers, type Timers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
@@ -43,8 +46,8 @@ export interface ApiReplicaLinks {
      */
     readonly advertisedAddress: Promise<string | undefined>;
     /**
-     * Reads the peers and dials them once `registered` resolved: a process that dials before its own lease row is
-     * written is refused as unknown. A registration that fails starts nothing here; its owner reports it.
+     * Reads the peers and dials them once `registered` resolved, which waits for `advertisedAddress`: a process
+     * that dials before its own lease row is written is refused as unknown. A registration that fails starts nothing here; its owner reports it.
      */
     followRegistration(registered: Promise<void>): void;
     read(): AdminOperationsReplicaLinks;
@@ -82,31 +85,72 @@ const NO_PROOF_REFUSALS: AdminOperationsReplicaLinks['proofRefusals'] = {
 export function startApiReplicaLinks(input: StartApiReplicaLinksInput): ApiReplicaLinks {
     const { settings } = input;
     if (settings === undefined) {
-        input.log(JSON.stringify({
-            event: 'api-v1.replica-links',
-            mode: 'disabled',
-            message:
-                'No replica link is started: none of the RALLAR_REPLICA_LINK_* settings is given. This process reaches the others through PostgreSQL only.'
-        }));
-        return {
-            advertisedAddress: Promise.resolve(undefined),
-            followRegistration: () => {},
-            read: () => ({
-                mode: 'disabled',
-                links: [],
-                refusals: NO_REFUSALS,
-                proofRefusals: NO_PROOF_REFUSALS,
-                processLocal: true
-            }),
-            stop: () => Promise.resolve()
-        };
+        return createDisabledReplicaLinks(input.log);
     }
     const timers = createDefaultElapsedTimers();
     const readPeers = async () =>
         await readRtcTopologyDeliveryStreamLinkPeers(input.database, { ownStreamId: input.streamId });
-    const service = new ReplicaLinkService(
+    const service = createReplicaLinkService({ links: input, settings, timers, readPeers });
+    let stopped = false;
+    let stopPeerReads: (() => void) | undefined;
+    const listening = startListening(service, settings, input.log);
+    const startPeerReads = (): void => {
+        if (!stopped) {
+            stopPeerReads = startReplicaLinkPeerReads({
+                readPeers,
+                onPeers: (peers) => service.setPeers(peers),
+                log: input.log
+            });
+        }
+    };
+    return {
+        advertisedAddress: listening.then(() => settings.advertisedAddress),
+        // A failed registration is not dropped here: its own promise rejects for its owner.
+        followRegistration: (registered) => void registered.then(startPeerReads, () => undefined),
+        read: () => toAdminReplicaLinks(service, timers.nowMs()),
+        stop: async () => {
+            stopped = true;
+            stopPeerReads?.();
+            await listening.catch(() => undefined);
+            await service.stop();
+        }
+    };
+}
+
+function createDisabledReplicaLinks(log: StartApiReplicaLinksInput['log']): ApiReplicaLinks {
+    log(JSON.stringify({
+        event: 'api-v1.replica-links',
+        mode: 'disabled',
+        message:
+            'No replica link is started: none of the RALLAR_REPLICA_LINK_* settings is given. This process reaches the others through PostgreSQL only.'
+    }));
+    return {
+        advertisedAddress: Promise.resolve(undefined),
+        followRegistration: () => {},
+        read: () => ({
+            mode: 'disabled',
+            links: [],
+            refusals: NO_REFUSALS,
+            proofRefusals: NO_PROOF_REFUSALS,
+            processLocal: true
+        }),
+        stop: () => Promise.resolve()
+    };
+}
+
+interface CreateReplicaLinkServiceInput {
+    readonly links: StartApiReplicaLinksInput;
+    readonly settings: ApiReplicaLinkSettings;
+    readonly timers: Timers;
+    readonly readPeers: () => Promise<readonly RtcTopologyDeliveryStreamLinkPeer[]>;
+}
+
+function createReplicaLinkService(input: CreateReplicaLinkServiceInput): ReplicaLinkService {
+    const { settings, timers, readPeers } = input;
+    const { streamId, wallClockEpochMs, log } = input.links;
+    return new ReplicaLinkService(
         {
-            streamId: input.streamId,
+            streamId,
             listen: { hostname: settings.listenHostname, port: settings.listenPort },
             tls: settings.tls,
             timing: REPLICA_LINK_DEFAULT_TIMING
@@ -118,78 +162,105 @@ export function startApiReplicaLinks(input: StartApiReplicaLinksInput): ApiRepli
             identity: createReplicaLinkCertificateIdentity({
                 tls: settings.tls,
                 advertisedAddress: settings.advertisedAddress,
-                wallClockEpochMs: input.wallClockEpochMs
+                wallClockEpochMs
             }),
             // Asked once per handshake: the lease is read then, not taken from the last peer read.
-            verifyPeer: createReplicaLinkPeerVerifier(async (streamId) =>
-                (await readPeers()).find((peer) => peer.streamId === streamId)?.address
+            verifyPeer: createReplicaLinkPeerVerifier(async (peerStreamId) =>
+                (await readPeers()).find((peer) => peer.streamId === peerStreamId)?.address
             ),
             // The stream id and the cause only: nothing of the certificate a stranger sent goes to the log.
             onProofRefused: ({ peerStreamId, cause }) =>
-                input.log(JSON.stringify({ event: 'api-v1.replica-link-proof-refused', peerStreamId, cause })),
-            onLinkStateChanged: (state) => input.log(JSON.stringify({ event: 'api-v1.replica-link', ...state }))
+                log(JSON.stringify({ event: 'api-v1.replica-link-proof-refused', peerStreamId, cause })),
+            onLinkStateChanged: (state) =>
+                log(JSON.stringify({
+                    event: 'api-v1.replica-link',
+                    peerStreamId: state.peerStreamId,
+                    status: state.status,
+                    ...(state.status === 'down' ? { reason: state.reason } : {})
+                }))
         }
     );
+}
+
+async function startListening(
+    service: ReplicaLinkService,
+    settings: ApiReplicaLinkSettings,
+    log: StartApiReplicaLinksInput['log']
+): Promise<void> {
+    const { listenHostname, listenPort } = settings;
+    try {
+        await service.start();
+    }
+    catch (error) {
+        throw new Error(
+            `The replica link listener could not listen on ${listenHostname}:${listenPort}: ${toError(error).message}`,
+            { cause: error }
+        );
+    }
+    log(JSON.stringify({ event: 'api-v1.replica-links', mode: 'mutual-tls', listenHostname, listenPort }));
+}
+
+interface ReplicaLinkPeerReadsInput {
+    readonly readPeers: () => Promise<readonly RtcTopologyDeliveryStreamLinkPeer[]>;
+    readonly onPeers: (peers: readonly RtcTopologyDeliveryStreamLinkPeer[]) => void;
+    readonly log: StartApiReplicaLinksInput['log'];
+}
+
+/**
+ * Reads the peers now and once per interval, sooner after a failure. While reads fail the links stay as the last
+ * read left them; the first failure of an outage and the read that ends it are logged, once each. After the stop
+ * it answers, a read in flight changes and logs nothing.
+ */
+function startReplicaLinkPeerReads(input: ReplicaLinkPeerReadsInput): () => void {
+    let failing = false;
     let stopped = false;
-    let stopPeerReads: (() => void) | undefined;
-    const listening = service.start().then(
-        () => {
-            input.log(JSON.stringify({
-                event: 'api-v1.replica-links',
-                mode: 'mutual-tls',
-                listenHostname: settings.listenHostname,
-                listenPort: settings.listenPort
-            }));
-        },
-        (error) => {
-            throw new Error(
-                `The replica link listener could not listen on ${settings.listenHostname}:${settings.listenPort}: ${
-                    toError(error).message
-                }`,
-                { cause: error }
-            );
-        }
-    );
-    const startPeerReads = (): void => {
-        if (stopped) {
-            return;
-        }
-        stopPeerReads = startRepeating({
-            timers: createDefaultBackgroundTimers(),
-            intervalMs: API_REPLICA_LINK_PEER_READ_INTERVAL_MS,
-            firstRun: 'now',
-            retryBackoff: REPLICA_LINK_RECONNECT_BACKOFF,
-            run: async () => {
-                const peers = await readPeers();
-                if (!stopped) {
-                    service.setPeers(peers);
-                }
+    const readAndFollow = async (): Promise<void> => {
+        try {
+            const peers = await input.readPeers();
+            if (stopped) {
+                return;
             }
-        });
-    };
-    return {
-        advertisedAddress: listening.then(() => settings.advertisedAddress),
-        // Neither failure is dropped: the listener's rejects `advertisedAddress`, the registration's its own promise.
-        followRegistration: (registered) =>
-            void Promise.all([listening, registered]).then(startPeerReads, () => undefined),
-        read: () => ({
-            mode: 'mutual-tls',
-            links: service.getLinkStates().map((state) => ({
-                peerStreamId: state.peerStreamId,
-                status: state.status,
-                forMs: Math.round(timers.nowMs() - state.sinceMs),
-                ...(state.status === 'down' ? { reason: state.reason } : {}),
-                ...(state.status === 'up' && state.roundTripMs !== undefined ? { roundTripMs: state.roundTripMs } : {})
-            })),
-            refusals: service.getRefusalCounts(),
-            proofRefusals: service.getProofRefusalCounts(),
-            processLocal: true
-        }),
-        stop: async () => {
-            stopped = true;
-            stopPeerReads?.();
-            await listening.catch(() => undefined);
-            await service.stop();
+            if (failing) {
+                failing = false;
+                input.log(JSON.stringify({ event: 'api-v1.replica-link-peer-read', status: 'recovered' }));
+            }
+            input.onPeers(peers);
         }
+        catch (error) {
+            if (!failing && !stopped) {
+                failing = true;
+                const { message } = toError(error);
+                input.log(JSON.stringify({ event: 'api-v1.replica-link-peer-read', status: 'failed', message }));
+            }
+            // The repetition owns the wait before the next read.
+            throw error;
+        }
+    };
+    const stopReads = startRepeating({
+        timers: createDefaultBackgroundTimers(),
+        intervalMs: API_REPLICA_LINK_PEER_READ_INTERVAL_MS,
+        firstRun: 'now',
+        retryBackoff: REPLICA_LINK_RECONNECT_BACKOFF,
+        run: readAndFollow
+    });
+    return () => {
+        stopped = true;
+        stopReads();
+    };
+}
+
+function toAdminReplicaLinks(service: ReplicaLinkService, nowMs: number): AdminOperationsReplicaLinks {
+    return {
+        mode: 'mutual-tls',
+        links: service.getLinkStates().map((state) => ({
+            peerStreamId: state.peerStreamId,
+            status: state.status,
+            forMs: Math.round(nowMs - state.sinceMs),
+            ...(state.status === 'down' ? { reason: state.reason } : {}),
+            ...(state.status === 'up' && state.roundTripMs !== undefined ? { roundTripMs: state.roundTripMs } : {})
+        })),
+        refusals: service.getRefusalCounts(),
+        proofRefusals: service.getProofRefusalCounts(),
+        processLocal: true
     };
 }

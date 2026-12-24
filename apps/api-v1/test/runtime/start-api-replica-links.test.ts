@@ -1,6 +1,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
+import {
+    REPLICA_LINK_HEARTBEAT_INTERVAL_MS,
+    REPLICA_LINK_HEARTBEAT_TIMEOUT_MS
+} from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
 import type { ReplicaLinkTlsMaterial } from '@shared-server/rallar-system/replica-link/replica-link-socket-port.ts';
 import { PSqlRtcTopologyDeliveryRepository } from '@shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-delivery-repository.ts';
 
@@ -44,8 +48,10 @@ interface Started {
     readonly links: ApiReplicaLinks;
     readonly port: number;
     readonly lines: string[];
-    /** How many statements the links sent to the database. */
-    readonly statements: () => number;
+    /** When, in ms of `performance.now()`, the links sent each statement to the database. */
+    readonly statementTimes: readonly number[];
+    /** Whether the database refuses the links' statements from now on. */
+    setDatabaseDown(down: boolean): void;
     /** Writes the lease row of another process that says it listens at `address`. */
     registerPeer(address: string): Promise<void>;
 }
@@ -62,13 +68,19 @@ interface StartOptions {
 
 /** The links of one process, with a port nothing else listens on unless a test takes it. */
 function start(options: StartOptions = {}): Started {
-    let statements = 0;
+    const statementTimes: number[] = [];
+    let databaseDown = false;
     const database: PSqlSql = new Proxy(lifecycle.database, {
         apply: (target, thisArgument, argumentList) => {
-            statements += 1;
-            return Reflect.apply(target, thisArgument, argumentList);
+            statementTimes.push(performance.now());
+            return databaseDown
+                ? Promise.reject(new Error('the database is down'))
+                : Reflect.apply(target, thisArgument, argumentList);
         }
     });
+    const setDatabaseDown = (down: boolean): void => {
+        databaseDown = down;
+    };
     const port = options.port ?? readFreePort();
     const lines: string[] = [];
     const links = startApiReplicaLinks({
@@ -89,7 +101,7 @@ function start(options: StartOptions = {}): Started {
     const registerPeer = async (address: string): Promise<void> => {
         await register(PEER, address);
     };
-    return { links, port, lines, statements: () => statements, registerPeer };
+    return { links, port, lines, statementTimes, setDatabaseDown, registerPeer };
 }
 
 async function register(streamId: string, linkAddress: string): Promise<void> {
@@ -134,14 +146,14 @@ describe('the replica links of an API process, when configured', () => {
     });
 
     test('read no peer and dial none before this process is registered, and do both once it is', async () => {
-        const { links, statements, registerPeer } = start();
+        const { links, statementTimes, registerPeer } = start();
         await registerPeer(`wss://127.0.0.1:${readFreePort()}`);
         const registered = Promise.withResolvers<void>();
         links.followRegistration(registered.promise);
         await links.advertisedAddress;
         await pause(API_REPLICA_LINK_PEER_READ_INTERVAL_MS + 300);
 
-        expect(statements()).toBe(0);
+        expect(statementTimes.length).toBe(0);
         expect(links.read().links).toEqual([]);
 
         registered.resolve();
@@ -185,22 +197,94 @@ describe('the replica links of an API process, when configured', () => {
     });
 
     test('read no peer after they stopped', async () => {
-        const { links, statements } = start();
+        const { links, statementTimes } = start();
         links.followRegistration(Promise.resolve());
-        await waitFor('the first read of the peers', () => Promise.resolve(statements() > 0 ? true : undefined));
+        await waitFor('the first read of the peers', () => Promise.resolve(statementTimes.length > 0 ? true : undefined));
         await links.stop();
-        const atStop = statements();
+        const atStop = statementTimes.length;
         await pause(API_REPLICA_LINK_PEER_READ_INTERVAL_MS + 300);
 
-        expect(statements()).toBe(atStop);
+        expect(statementTimes.length).toBe(atStop);
     });
 
     test('start no peer read when the registration failed: its owner reports that and the process stops', async () => {
-        const { links, statements } = start();
+        const { links, statementTimes } = start();
         links.followRegistration(Promise.reject(new Error('the stream is already registered')));
         await pause(API_REPLICA_LINK_PEER_READ_INTERVAL_MS + 300);
 
-        expect(statements()).toBe(0);
+        expect(statementTimes.length).toBe(0);
+    });
+});
+
+describe('the peer read of an API process whose database fails', () => {
+    const peerReadLines = (lines: readonly string[]) => lines.map((line) => JSON.parse(line)).filter((line) => line.event === 'api-v1.replica-link-peer-read');
+
+    test('is tried again after 100, 200 and 400 ms, not after the interval', async () => {
+        const { links, statementTimes, setDatabaseDown } = start();
+        setDatabaseDown(true);
+        links.followRegistration(Promise.resolve());
+        await waitFor('four reads', () => Promise.resolve(statementTimes.length >= 4 ? true : undefined));
+
+        const waits = statementTimes.slice(1, 4).map((time, index) => time - statementTimes[index]!);
+        for (const [index, backoffMs] of [100, 200, 400].entries()) {
+            expect(waits[index]).toBeGreaterThanOrEqual(backoffMs - 2);
+            expect(waits[index]).toBeLessThan(API_REPLICA_LINK_PEER_READ_INTERVAL_MS);
+        }
+    });
+
+    test('says so once per outage, and once that it works again', async () => {
+        const { links, lines, statementTimes, setDatabaseDown } = start();
+        const failed = { event: 'api-v1.replica-link-peer-read', status: 'failed', message: 'the database is down' };
+        const recovered = { event: 'api-v1.replica-link-peer-read', status: 'recovered' };
+        const readsUntil = async (count: number): Promise<void> => {
+            const target = statementTimes.length + count;
+            await waitFor(`${count} more reads`, () => Promise.resolve(statementTimes.length >= target ? true : undefined));
+        };
+        setDatabaseDown(true);
+        links.followRegistration(Promise.resolve());
+        await readsUntil(3);
+        expect(peerReadLines(lines)).toEqual([failed]);
+
+        setDatabaseDown(false);
+        await readsUntil(3);
+        expect(peerReadLines(lines)).toEqual([failed, recovered]);
+
+        setDatabaseDown(true);
+        await readsUntil(3);
+        expect(peerReadLines(lines)).toEqual([failed, recovered, failed]);
+    });
+
+    test('says nothing while every read works', async () => {
+        const { links, lines, statementTimes } = start();
+        links.followRegistration(Promise.resolve());
+        await waitFor('two reads', () => Promise.resolve(statementTimes.length >= 2 ? true : undefined));
+
+        expect(peerReadLines(lines)).toEqual([]);
+    });
+});
+
+describe('what an API process reports of a link that is up', () => {
+    test('how long it has been up and its last round trip in the admin read, and its state in one log line', async () => {
+        const accepting = start({ streamId: PEER });
+        const dialing = start();
+        await register(OWN, `wss://127.0.0.1:${dialing.port}`);
+        await register(PEER, `wss://127.0.0.1:${accepting.port}`);
+        const beforeUpMs = performance.now();
+        accepting.links.followRegistration(Promise.resolve());
+        dialing.links.followRegistration(Promise.resolve());
+        const isMeasured = () => dialing.links.read().links.find((link) => link.roundTripMs !== undefined);
+        await waitFor('the first round trip', () => Promise.resolve(isMeasured()));
+        await pause(300);
+        const [link] = dialing.links.read().links;
+
+        // The round trip is measured from the first ping, one heartbeat interval after the link came up.
+        expect(link).toMatchObject({ peerStreamId: PEER, status: 'up' });
+        expect(link!.forMs).toBeGreaterThanOrEqual(REPLICA_LINK_HEARTBEAT_INTERVAL_MS + 300 - 5);
+        expect(link!.forMs).toBeLessThanOrEqual(performance.now() - beforeUpMs + 1);
+        expect(link!.roundTripMs).toBeGreaterThan(0);
+        expect(link!.roundTripMs).toBeLessThan(REPLICA_LINK_HEARTBEAT_TIMEOUT_MS);
+        expect(dialing.lines.map((line) => JSON.parse(line)).filter((line) => line.event === 'api-v1.replica-link' && line.status === 'up'))
+            .toEqual([{ event: 'api-v1.replica-link', peerStreamId: PEER, status: 'up' }]);
     });
 });
 
