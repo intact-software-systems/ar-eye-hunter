@@ -206,8 +206,7 @@ async function readRoomSendAdmission(
     timeoutMs: number
 ): Promise<Pick<RallarDirectorRelaySendResult, 'status' | 'reason'>> {
     const { lifecycle } = await send.wait({ until: AL_DELIVERY_ADMITTED_STATES, timeoutMs });
-    // A superseded send was replaced by a newer one, so nothing is lost.
-    return isALDeliveryAdmitted(lifecycle) || lifecycle.state === 'superseded'
+    return isALDeliveryAdmitted(lifecycle)
         ? { status: 'sent' }
         : { status: 'failed', reason: lifecycle.evidence.reason };
 }
