@@ -708,7 +708,7 @@ Each starts with a failing test, and each is reviewed before the next.
    60 s. With it, 14 runs, when a closed lane still had 1 s: both ends reported after 1.0 s, the new layouts came
    after 1.3 to 1.9 s, and the last missed update was sent after 1.0 to 1.9 s. In 7 of the 14, players who were not
    behind the link also missed an update. One run with the 1.5 s: the report after 1.5 s, the last missed update
-   after 1.9 s. All of these were made before the server refused the second end's report. In 3 of the 14 runs one of
+   after 1.9 s. All of these were made before the plan followed one end's report of a link only. In 3 of the 14 runs one of
    the two cut players, and nobody else, missed updates until 9 s. There the two reports gave two layouts 0.2 to 0.4 s
    apart, and that player never took the first. The trace of one run shows the rest: a neighbour that it had only in
    the first layout still sends to it for the 7.5 s in which pages also forward by a replaced layout, and names it as
