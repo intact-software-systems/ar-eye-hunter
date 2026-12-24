@@ -12717,7 +12717,6 @@ Card G, a dead tab's message, asked on its own after the six:
 
   In the full app with one answer refused by force, both pages were ready 37 to 166 ms after the refusal in 25 of 25 runs.
   Without the repair the same test failed 4 of 4 times, 29 s after the refusal.
-
 - Options: release the peer as RTC2 does for an offer; or answer the same offer on a fresh native connection. A released
   answering page has nothing to dial with: the other page makes the offers, holds one that was sent, and would have to be
   told by a new message.
@@ -12730,10 +12729,10 @@ Card G, a dead tab's message, asked on its own after the six:
   - Only a connection that never had a local description is replaced, because the other page knows nothing of it; an own
     offer that was withdrawn counts as one. A connection on which this page created a data channel stays too, because the
     channel would be lost. The answering page creates none by default.
-- Limit: three fresh connections for one offer, one after another without a pause; one of the 27 refusals above came twice
-  in a row. Then, or when a fresh connection does
-  not take the offer, the application hears of it at once (`signaling-failed`, `answer`, on `rallar.rtc.onLifecycle`), as it does for an offer. The two pages still wait for
-  the establishment timeout: to end the offering page's wait sooner needs a message that does not exist.
+- Limit: three fresh connections for one offer, one after another without a pause; one of the 27 refusals above came
+  twice in a row. Then, or when a fresh connection does not take the offer, the application hears of it at once
+  (`signaling-failed`, `answer`, on `rallar.rtc.onLifecycle`), as it does for an offer. The two pages still wait for the
+  establishment timeout: to end the offering page's wait sooner needs a message that does not exist.
 - Accepted: when the offer carries media, a listener for remote streams can get the refused connection's stream before
   the working one, with the same id. Changing camera or microphone during the swap can fail, as it can when a peer is
   removed.
