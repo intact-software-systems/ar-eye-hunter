@@ -144,8 +144,8 @@ where applicable. Scope bounded in-memory markers by authenticated sender and me
 within the correct tenant and recipient domain. Reject conflicting reuse. Suppress duplicates
 within the retained window. Do not promise exactly-once delivery across restarts. In the browser
 the retained window is the per-tab at-most-once record that
-the ordered delivery plan adds in #1195 (`AtMostOnceRuns`, used by
-`BrowserMessageHandOvers`): reuse it once it is on `main`, and add no second record.
+the ordered delivery plan added in #1195 (`AtMostOnceRuns`, used by
+`BrowserMessageHandOvers`), on `main` since `e8f724671`: reuse it, and add no second record.
 
 Invoke the registered callback directly after validation. Reserve capacity before invoking,
 handle synchronous throws and observe asynchronous rejection without awaiting completion.
@@ -361,9 +361,9 @@ Still to be asked, each when its slice has the evidence:
 
 ## Where this meets other work
 
-- **#1195, ordered delivery in the browser.** It rewrites the browser send path
-  (`packages/shared-web/browser/messages/browser-rallar-message-dispatch.ts`) and adds the
-  at-most-once record. Slice 2 touches the same files and starts after #1195 is on `main`.
+- **#1195, ordered delivery in the browser.** It rewrote the browser send path
+  (`packages/shared-web/browser/messages/browser-rallar-message-dispatch.ts`) and added the
+  at-most-once record. It is on `main` (`e8f724671`), so slice 2, which touches the same files, may start.
   Slice 1 is server-side and does not wait for it.
 - **The sender's slow resend** (branch `claude/alm-sender-resend`). The ALM work loop runs its
   claims one at a time (`packages/shared/alm/work/al-work-loop.ts`), which is the same shape as the
@@ -562,8 +562,8 @@ view, the reconnect delay is measured in the three cases and its bound is ruled,
 
 ### 2. Prove immediate WebSocket unicast with ICE on one replica
 
-Starts after #1195 is on `main`. First the fit check of result names and handle, and the
-question it leads to.
+#1195 is on `main`, so this slice may start. The fit check of result names and handle is done
+(D1252); the question it leads to is in "Still to be asked".
 
 Trace one candidate from the [browser signaling adapter](../../packages/shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts)
 through [WS ingress](../../packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts)
@@ -593,27 +593,51 @@ bundle check and the new lane cell are in the same change.
 Read and run on #1229's code on 2026-12-24. #1229 removed the per-signal database read: for a
 recipient connected here the relay decides in memory and writes the socket without awaiting
 (`packages/shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts`). It did
-not remove the queue or the worker, and a client's application unicast still publishes its notice
-before it writes the addressee's connection here, at 23 SQL statements and one notice per event
-(`publishUnicastLiveWsNotice` in
+not remove the queue or the worker. A client's application unicast still publishes its notice
+before it writes the addressee's connection here (`publishUnicastLiveWsNotice` in
 `packages/shared-server/rallar-system/websocket/router/publish-rallar-server-live-ws-notice.ts`).
+Such an event costs the queue box 23 SQL statements on the shared store and one notice. That count
+leaves out what API-v1 adds: its three room authorization probes and the notice's `NOTIFY`.
 
-What still queues or awaits, with the cost the baselines record:
+What still queues or awaits, with what the baselines record. Each baseline names, in its file, the
+step that deletes it:
 
-| Hop               | What queues or awaits                                                              | Recorded today                                                                           |
-| ----------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Browser sender    | `QRtcPeerConnection`'s one outbound chain                                          | A candidate waits out an offer's 250 ms admission retry pause                            |
-| Browser sender    | The signaling adapter's `send`, through the outbox admission                       | 3 outbox rows; the socket is written 14 turns after the call                             |
-| Server ingress    | Socket admission, the inbound store, the admitted receipt                          | Part of the next row                                                                     |
-| Server worker     | One serial work loop, then the relay or the router                                 | 23 turns for a first signal, 51 after; a signal waits behind a relay's unanswered notice |
-| Server, app event | The shared store, three room authorizations, the topic's handlers, then the notice | 23 SQL statements and one notice; waits behind a handler, dropped after its 30 s         |
-| Recipient browser | Inbound admission and work loop, then the peer's signaling chain                   | 111 turns; a later message waits behind a running handler                                |
+| Hop               | What queues or awaits                                                              | Recorded today                                                                                                   | Deleted by |
+| ----------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------- |
+| Browser sender    | `QRtcPeerConnection`'s one outbound chain                                          | A candidate waits out an offer's 250 ms admission retry pause                                                    | Step 2     |
+| Browser sender    | The signaling adapter's `send`, through the outbox admission                       | 3 outbox rows; the socket is written after the send has returned, before any timer                               | Step 2     |
+| Server ingress    | Socket admission, the inbound store, the receipt of the admission                  | Part of the next row                                                                                             | Step 1     |
+| Server worker     | One serial work loop, then the relay or the router                                 | A candidate is written after its ingress has returned, before any timer, and waits behind an unanswered notice   | Step 1     |
+| Server worker     | The same loop, for an offer behind a notice to another process                     | Written once the notice is published within the offer's 30 s, never after; offers keep this path through slice 2 | Slice 3    |
+| Server, app event | The shared store, three room authorizations, the topic's handlers, then the notice | 23 SQL statements and one notice; waits behind a handler, dropped by the work queue at the end of its 30 s       | Steps 4, 5 |
+| Recipient browser | Inbound admission and work loop, then the peer's signaling chain                   | Handed on after the socket's message turn, before any timer; a later message waits behind a running handler      | Steps 3, 4 |
 
-Three facts the build must respect:
+No baseline records a number of microtask turns. The count differs from one message to the next on
+the same path (on the server it alternates between about 22 and about 50 after the ingress has
+returned; at the recipient between 110 and 144 from the socket's message), and it changes with
+where the count starts. The baselines assert the two things that hold: the call returns before the
+write, and the write happens before any timer runs. After slice 2 the claim is a different one and
+is asserted as such: the frame is in the socket when the call returns, with no `await` between.
 
-- With the socket closed, a send does not read `failed` today. Its admission answers `admitted`,
-  its attempt waits for readiness and its rows are gone when its 30 s end. `no-route` is answered
-  only when the plan holds no prepared message
+The statement baseline tells its statements apart by the start of their SQL
+(`toStatementKind` in
+`packages/tests/shared-server/rallar-system/middleware/rtc-signaling-relay-lane.test.ts`), so
+unrelated work on the store's statements can break it. Step 5 deletes it once the comparison is
+recorded.
+
+A message still being handled within 15 s of its end is handed over a second time (the stated
+at-least-once limit, `docs/rallar-alm-limits.md`, "Delivery and repeats"). The browser baselines
+and the relay's notice baseline show it. The server's application event baseline does not: its
+handler runs once.
+
+Facts the build must respect:
+
+- With the socket closed, a send does not read `failed` today. A candidate's send is accepted,
+  nothing is written, its rows wait and are gone when its 30 s end
+  (`packages/tests/shared/webrtc/ws-rtc-signaling-transport.test.ts`). `no-route` is answered in
+  three places, none of which a closed socket reaches: a fresh dispatch that is not durable, does
+  not complete its receipt at admission and whose plan holds no prepared message; a repair with no
+  prepared recipient attempt; and a plan that carries `no-route` as its own drop reason
   (`packages/shared/alm/outbound/compute-al-outbound-dispatch.ts`). An immediate send has no
   fallback, so it must read the socket in the calling turn, as `sendLive` does
   (`packages/shared/services/ws-queue-box-client-service.ts`), and end `failed` with `no-route`
@@ -629,34 +653,81 @@ Three facts the build must respect:
   room event may be authorized from it is a question for the maintainer, not yet asked.
 - A candidate that overtakes its offer is kept when its peer is admitted: it creates the
   connection, waits in it and is applied to the offer. From a peer the creation policy holds, the
-  hand-over answers `retry` and leaves the candidate to its queue. An immediate hand-over has no
-  queue, so the recipient step must keep such a candidate itself or it is lost
+  hand-over answers `retry` for any signal and leaves it to its queue. An immediate hand-over has
+  no queue, so the recipient step must keep such a candidate itself or it is lost
   (`packages/tests/shared/services/web-rtc-connection-service-held-signals.test.ts`).
+- Among messages that wait behind a running claim, the work queue hands on by key, not by arrival.
+  No baseline asserts arrival order among queued messages.
 
 Steps, each its own pull request, a test red first:
 
 1. Server: an eligible ICE candidate whose recipient is connected here is written in the ingress
-   turn, with no admission and no work row. `not-here` is dropped and counted. Behind a
-   composition switch that is off on a cluster until slice 3.
+   turn, with no stored admission and no work row. The checks socket admission makes today stay,
+   before the write: the origin (an open, authenticated connection whose peer is the sender), the
+   scope, the protocol authorization, the application's own authorization and the installed
+   authorizer (`readSocketAdmission` and `readScopedSocketOrigin` in
+   `packages/shared/services/ws-queue-box-server/ws-queue-box-server-inbound-authority.ts`). Two of
+   them are awaited today; the step's first red test shows which of them settle without a read for
+   a candidate, and the plan's rule ("without an asynchronous authority read") decides the rest.
+   The per-session rate and byte budget of "Boundaries and pressure" applies at this ingress. The
+   frame and send admissions that exist (`packages/shared/services/ws-queue-box-server/capacity/`)
+   are read first; whether they are that budget is not established. `not-here` is dropped and
+   counted.
 2. Browser sender: an ICE candidate goes straight to the socket, past the outbox and the outbound
    chain. A closed socket reads `failed`, `no-route`, in the calling turn. Offers and answers keep
    today's path.
 3. Recipient browser: an immediate frame is validated and handed to its callback in the socket's
    turn. Duplicates are suppressed by the at-most-once record that exists. A candidate whose peer
    is held is kept until the peer is admitted or the candidate ends.
-4. The application event, once the two questions below are answered: on an immediate topic the
+4. The application event, once its questions below are answered: on an immediate topic the
    router writes first and runs the handler without awaiting it (D1251).
-5. The composed proof and the measurement.
+5. The composed proof and the measurement. This step owns what "Done when" and Scope ask for in
+   the same change: the new lane cell, the public API snapshot, the browser bundle check, the
+   carrier matrix row, and the entries of the limits page and the developer guide. Steps 2 to 4 run
+   the snapshot and the bundle check whenever they touch `packages/shared-web`. The fault list
+   above (unknown ownership, expiry, invalid scope, duplicate IDs, unauthorized topics, oversize
+   envelopes, slow consumers, full buffers, thrown or rejected callbacks, a rejected send with zero
+   later attempts) is owned by the step whose hop meets the fault: ownership, scope, topics, size
+   and expiry at ingress by step 1; the sender's refusals and the rejected send by step 2;
+   duplicates, expiry at receipt, slow consumers and callbacks by step 3; the handler's throws and
+   rejections by step 4. Step 5 checks that none is left unowned.
 
-What slice 2 can be measured by here, without PostgreSQL 17 or the 75-agent rig: the turns between
-a call and its socket write (14, 23 or 51, and 111 today; 0 after), the statements of the
-application event (23 today), the outbox rows (3), the wait behind a blocked worker and behind the
-offer's pause, and repeated hand-overs. The queue age of the paired 75-agent runs is measured on
-three processes, where the publication is most of the worker's time, so slice 2 alone is not read
-against it. Queue age and time to connected on one replica need the rig.
+To be decided before code. Each is named here, not decided:
 
-To be asked before step 4: how an application asks for an immediate send (see "Still to be asked"),
-and whether an immediate room event may be authorized from the room list a process holds in memory.
+- **Where step 1 runs before slice 3.** This slice says a recipient on another replica "is dropped
+  and counted until slice 3", that "nothing falls back to the old path for it", and that slice 2
+  "does not replace the production signaling path on a cluster". Cutover says "No migration,
+  compatibility shim, temporary switch or parallel live implementation". Read together they leave
+  no way stated for step 1's code to be on `main` and not run on a cluster. Three readings, for the
+  maintainer: (a) the immediate path is composed only where the relay has no publication, which is
+  a server that runs alone; that is an input the composition already has, but the old and the new
+  path are then both live until slice 3; (b) step 1's code and tests merge, and API-v1 composes the
+  path only in slice 3; (c) the path applies wherever the recipient is connected here and
+  `not-here` keeps today's path until slice 3, which the sentence "nothing falls back to the old
+  path" rules out as written.
+- **How a frame is known to be immediate.** By its topic and signal type, read from the envelope
+  that exists, or by a new envelope field. A new field is a message-format change and a question
+  for the maintainer.
+- **Where "dropped and counted" is read.** Slice 1 added its counter to the admin realtime read. A
+  new counter there changes a public read surface and is named in the step that adds it.
+- **How an application asks for an immediate send** (see "Still to be asked"), before step 4.
+- **Whether an immediate room event may be authorized from the room list a process holds in
+  memory**, before step 4.
+- **`dropped` for uncertain authority.** D1252's table maps `dropped` with no route and with no
+  capacity to the handle's states. It does not map `dropped` for uncertain authority. Since D1254 a
+  unicast is dropped for that reason only on the server, where the process's own lease is not
+  valid, so no sender's handle reads it in slice 2; the table is completed before one can.
+
+No step of slice 2 as listed adds, moves or widens a database write: steps 1 to 4 each remove
+writes from a path (the stored admission, the work row, the outbox rows) and add none. A step that
+finds it needs one stops and puts the question as the mutation doctrine requires.
+
+What slice 2 can be measured by here, without PostgreSQL 17 or the 75-agent rig: whether the frame
+is in the socket when the call returns, the statements of the application event (23 today), the
+outbox rows (3 today), the wait behind a blocked worker and behind the offer's pause, and repeated
+hand-overs. The queue age of the paired 75-agent runs is measured on three processes, where the
+publication is most of the worker's time, so slice 2 alone is not read against it. Queue age and
+time to connected on one replica need the rig.
 
 For every slice use strict red/green tests for fixes, observed baselines for new behavior,
 independent review and focused package tests and type checks before broad gates. Run the

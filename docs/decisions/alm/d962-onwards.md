@@ -7570,7 +7570,9 @@ option texts were the drafted options with their costs. The shortened wording sh
     `readSenderPrincipalId` (160).
   - The baseline that records today's order: "an application event behind a topic handler that has
     not returned" is written once the handler returns within the event's lifetime and never after
-    it (`packages/tests/shared-server/rallar-system/middleware/rtc-signaling-relay-lane.test.ts:206`).
+    it (`packages/tests/shared-server/rallar-system/middleware/rtc-signaling-relay-lane.test.ts`, the
+    rows titled "an application event behind a topic handler that has not returned").
+    The event that is never written is dropped by the work queue at its end; the router is not handed it.
 - Corrected on 2026-12-24, read on #1229's code: the question's sentence "None checks or changes
   the message. They observe, enqueue or reply." is wrong as worded. None of the five changes the
   message, but three check it before their own work: the game authority's command handler checks
@@ -7580,8 +7582,11 @@ option texts were the drafted options with their costs. The shortened wording sh
   (`apps/relic-hunter-server-v1/src/relic-game-service.ts`), and Relic's planning wrapper awaits a
   permission read (`apps/relic-hunter-server-v1/src/relic-planning-ai-topic.ts`). Each check gates
   only the handler's own work, never the topic's fan-out. None of the five topics would be
-  immediate: four declare `fanout: 'none'` and the CRDT topics have proxy rules. So "none of the
-  five loses anything" stands, and the ruling is not changed.
+  immediate: four declare `fanout: 'none'` and the CRDT topics have proxy rules. So, as the
+  session that made this correction reads it, "none of the five loses anything" still holds and the
+  ruling needs no change. That reading is the session's, not the maintainer's: the maintainer
+  answered the question with the wrong sentence in it and has not yet confirmed the ruling against
+  the corrected one.
 - Code and tests: none beyond that baseline; the immediate path is built in slice 2.
   `plans/active/live-delivery.md`.
 - Source: the maintainer's answer of 2026-12-23 to the live delivery orchestrating session, in that
