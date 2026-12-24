@@ -187,48 +187,26 @@ the replacement, about a healthy player.
 
 ### A page that loses its connection to the server
 
-While a page has no connection to the server, the others may close their lanes to it for a good reason. So it reports
-nothing then. It still notes which lanes open and close, and its links keep their times over the gap, by room and
-neighbour. On its return:
+While a page has no connection to the server, the others close their lanes to it for a good reason. So it watches nothing
+then, and when it is back every lane that is not open counts as just named: it has the 10 s to open. The price is that a
+link that is really dead is reported up to 10 s after the return instead of after 1.5 s.
 
-- **A link that was dead already at the loss** keeps its time, and gets at least 1.5 s to open. Then a page that loses
-  its connection every 9 s no longer hides it. The room may name the link again only a moment after the return, so the
-  time is kept for 10 s.
-- **A lane that closed during the gap** gets 10 s, as a link that was just named. It gets only its own 1.5 s (5 s when
-  this page replaced the connection) if another lane of the page in the same room was open before it closed and is
-  still open when the time is up. Then the room did not drop the page, and the closed lane has no good reason.
-- **A server that had not answered the page's question** when the connection was lost may have been out of reach for
-  longer. Then every link starts anew with 10 s.
+**The stays of both players in the room are part of a link.** The server ends a report for good when either player's stay
+ends, and a page that comes back gets a new one: every new connection to the server has an id of its own, and the page
+enters its room again under a new id unless the room already names that connection. So after a return the page reports a
+link that is still dead under a new id. The same holds when the neighbour comes back: the page reports it 10 s later, not
+after 165 s. While both stays last, a short loss gives no second report. No message is ever sent twice, so a report that
+was lost with the connection is replaced by the one after the return.
 
-**Where it helps: all processes are stopped for 6 s, as in the hosted rollout, and the largest relay goes to another page
-during that time.** Every page loses its connection, so nobody can report the relay before the pages are back, 7 to
-11 s after the stop. Five runs each with 15 players, the last update that a player missed, after the stop:
+In two real runs, relays with players behind them lost their server connection seven times, for 0.5 to 18 s. No page
+reported anything at the drop or at the return. The only reports, two in one run and four in the other, came 33 and 45 s
+after a return and were about the slow lanes above.
 
-| Run                 | 1      | 2      | 3      | 4      | 5      | Middle |
-| ------------------- | ------ | ------ | ------ | ------ | ------ | ------ |
-| With the kept times | 12.0 s | 19.5 s | 20.5 s | 12.5 s | 11.5 s | 12.5 s |
-| Without them        | 18.0 s | 21.0 s | 20.9 s | 18.0 s | 21.0 s | 20.9 s |
+Twelve more losses of 0.3 to 3 s, in one real run with 15 players whose server stayed alive, gave no report either.
 
-With them, the first report came at 8.8 s in three runs, and at 19.7 s in the other two, where it was no help. The end of
-the stopped server's 20 s ends the gap at the latest. These runs show the use of the second rule above. The first rule
-needs a lane that is dead already when the connection is lost, in the 1.5 s before its report or while it has not
-opened; only tests show it, a report 1.5 s after the return instead of 10 s. **It does not help when one page alone loses
-its connection:** a relay vanished silently and one of its neighbours lost its own connection for 1 s after 14 s. The
-last update was missed after 19.0 and 19.5 s with the kept times, and after 19.5 and 19.5 s without, as the other
-neighbours reported the relay.
-
-The danger is a report about a healthy player after a page's own short loss, when its server is alive and ends its
-session at once. 24 such losses of 0.3 to 3 s in two real runs with 15 players gave no report. The page dropped all
-its old links within 0.1 s of its return, in one case before it, because the room had dropped it, so no old lane was
-left that could shorten a time. The room then named one link, about a second later. The same 12 losses without the
-change gave no report either.
-
-**The stays of both players in the room are part of a report.** The server ends a report for good when either player's
-stay ends, and a page that comes back gets a new one: every new connection to the server has an id of its own, and the
-page enters its room again under a new id unless the room already names that connection. So after a return the page
-reports a link that is still dead under a new id, at once if its time is up. A neighbour that comes back is a new link
-with 10 s of its own. While both stays last, a short loss gives no second report. No message is ever sent twice, so a
-report that was lost with the connection is replaced by the one after the return.
+**Keeping a link's time over the page's own loss was built, tried and removed.** It shortened the gap only when every
+server was stopped for 6 s and a relay left in that time: the last missed update came after 11.5 to 20.5 s with it and
+18.0 to 21.0 s without, five runs each. With one failure alone it gained nothing, and it was about 150 lines.
 
 ### What a page does while the link stays dead
 
@@ -516,7 +494,7 @@ price for the players who come back and miss nothing.
 **A silent leave is noticed only by the browser's own time.** A page that goes to another page closes its links, its
 neighbours hear it and report it after 1.5 s. A browser that is closed says nothing: its neighbours close their lanes
 after 15 to 21 s, as after "A link that is lost silently", and in both runs now the end of the 20 s came before a
-report. So the shorter times after a return did not help in that case, and the new layout came after 20.8 and 21.1 s.
+report. The new layout came after 20.8 and 21.1 s.
 In the one run before that was over after 5.4 s, another change of the layout had moved the players.
 
 What reads presence sees a player who does not come back for the 20 s:
@@ -722,7 +700,7 @@ Each starts with a failing test, and each is reviewed before the next.
 2. **The planning rule**, pure functions: one link for a reported player, the last resort, the return of the role when
    places run out, the kind and the leader.
 3. **The report on the server**, done: command, row, places, admission, receipt, with a black-box recipe
-   (`api-v1-rtc-dead-link-report`). What it writes is below.
+   (`api-v1-rtc-dead-link-report`). What it writes is under "What the server writes for a report".
 4. **The report in the plan**, done: the work at a report's start and end, the planning read, the fingerprint, the plan's
    reason, and the links that come back. Two servers at once are tested on PostgreSQL. The recipe shows the start from
    outside. The end is tested below the API, because 150 s are too long for a recipe; its new layout was seen once through the real
@@ -738,7 +716,7 @@ Each starts with a failing test, and each is reviewed before the next.
    the first layout still sends to it for the 7.5 s in which pages also forward by a replaced layout, and names it as
    served. So its real neighbour skips it, while nothing arrives. The fault is in the forwarding, not in the report.
 6. **The stopping server**, done: above. Tested with two processes on PostgreSQL, one that survives and none, and with a
-   black-box recipe (`api-v1-cluster-subscriber-server-stop`). What a page keeps over a reconnect is built too, above.
+   black-box recipe (`api-v1-cluster-subscriber-server-stop`).
 7. **The figures**, in the final form and before the merge (D1227), three runs each:
    - recovery times in rooms of 8, 15 and 30 players, tree, and mesh and star where they apply: a link closed at both
      ends, a link lost silently (all packets between two healthy players dropped), a clean stop, a killed server, two
