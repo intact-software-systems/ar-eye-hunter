@@ -105,6 +105,23 @@ describe('Relic controls judged by server time', () => {
         expect(container.textContent).toContain('Resolve Timed-Out Round');
     });
 
+    it('says that the time is up only while it sends the plan the hunter did not submit', async () => {
+        const snapshot = createPlanningSnapshot();
+        const endsAtEpochMs = 1_000 + snapshot.roundTimeLimitMs;
+        const readTimer = async (serverEpochMs: number, submittedPlayerIds: readonly string[]) => {
+            await render(createElement(RoundPlan, {
+                serverClock: serverTime(serverEpochMs),
+                snapshot: { ...snapshot, submittedPlayerIds }
+            }));
+            await act(async () => vi.advanceTimersByTime(250));
+            return container.querySelector('.round-timer')?.textContent;
+        };
+
+        expect(await readTimer(endsAtEpochMs - 1, [])).toBe('Time left0:01');
+        expect(await readTimer(endsAtEpochMs, [])).toBe('Time is up — submitting your plan…');
+        expect(await readTimer(endsAtEpochMs, ['alice'])).toBe('Time left0:00');
+    });
+
     it('offers no resolving while a plan sent at the round\'s end can still be on its way', async () => {
         const closesAtEpochMs = 1_000 + createPlanningSnapshot().roundTimeLimitMs + RELIC_LATE_PLAN_MS;
 
