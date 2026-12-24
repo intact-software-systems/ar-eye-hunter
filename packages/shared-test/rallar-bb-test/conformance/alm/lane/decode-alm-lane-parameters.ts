@@ -8,6 +8,11 @@ import {
     type AlmConformanceTag
 } from '../alm-conformance-scenario-definition.ts';
 import type { AlmConformanceScenario } from '../create-alm-conformance-recipes.ts';
+import {
+    decodeAlmLaneNetworkRelayParameters,
+    type AlmLaneNetworkRelayParameters,
+    type AlmLaneNetworkRelayValues
+} from '../lane-network-relays/decode-alm-lane-network-relay-parameters.ts';
 import { isAlmLaneCellSelected, isAlmLaneFamilySelected } from './is-alm-lane-cell-selected.ts';
 
 const ALM_LANE_ORDERS = ['declared', 'shuffled'] as const;
@@ -19,7 +24,7 @@ const ALM_LANE_ROOMS = ['family', 'cell'] as const;
 export type AlmLaneRooms = typeof ALM_LANE_ROOMS[number];
 
 /** The lane's environment as read; an absent or empty value takes the parameter's default. */
-export interface AlmLaneParameterValues {
+export interface AlmLaneParameterValues extends AlmLaneNetworkRelayValues {
     readonly scope: string | undefined;
     readonly carriers: string | undefined;
     readonly families: string | undefined;
@@ -44,6 +49,8 @@ export interface AlmLaneParameters {
     readonly only: readonly string[];
     /** The scenario ids withheld by a recorded ruling. */
     readonly skip: readonly string[];
+    /** The relays below the run's pages and their impairment; `unrelayed` runs the lane without them. */
+    readonly networkRelays: AlmLaneNetworkRelayParameters | 'unrelayed';
 }
 
 /** One cell of the catalog on one carrier. */
@@ -77,7 +84,7 @@ const MAX_SEED = 0xFFFF_FFFF;
  * compose in one way: `RALLAR_BLACK_BOX_ALM_SKIP` withholds a scenario id even when `_ONLY` names its key; `_ONLY`
  * keeps cells within `_SCOPE`, `_CARRIERS` and `_FAMILIES`, and a key it names must run in at least one of them or the
  * run is refused with the reason, judged only once those three are accepted; `_SEED` is accepted only with
- * `_ORDER=shuffled`.
+ * `_ORDER=shuffled`; `_NETWORK_IMPAIRMENT` is accepted only with `_RELAYED_API_PORT`.
  */
 export function decodeAlmLaneParameters(
     input: DecodeAlmLaneParametersInput
@@ -90,6 +97,7 @@ export function decodeAlmLaneParameters(
     const rooms = toPresent(values.rooms) ?? 'family';
     const only = toListEntries(values.only);
     const skip = toListEntries(values.skip);
+    const networkRelays = decodeAlmLaneNetworkRelayParameters(values);
     const issues = [
         ...selection.fold((selectionIssues) => selectionIssues, () => []),
         ...(isAlmLaneOrder(order) ? [] : [
@@ -100,12 +108,24 @@ export function decodeAlmLaneParameters(
             `RALLAR_BLACK_BOX_ALM_ROOMS=${rooms} is not accepted; accepted values: ${ALM_LANE_ROOMS.join(', ')}.`
         ]),
         ...validateSkip(skip, input.catalog),
-        ...(selected === undefined ? [] : validateOnly({ only, skip, catalog: input.catalog, selection: selected }))
+        ...(selected === undefined ? [] : validateOnly({ only, skip, catalog: input.catalog, selection: selected })),
+        ...(networkRelays.left ?? [])
     ];
-    if (issues.length > 0 || selected === undefined || !isAlmLaneOrder(order) || !isAlmLaneRooms(rooms)) {
+    if (
+        issues.length > 0 || selected === undefined || !isAlmLaneOrder(order) || !isAlmLaneRooms(rooms) ||
+        networkRelays.right === undefined
+    ) {
         return Either.ofLeft(issues);
     }
-    return Either.ofRight({ ...selected, order, seed: seed === undefined ? null : Number(seed), rooms, only, skip });
+    return Either.ofRight({
+        ...selected,
+        order,
+        seed: seed === undefined ? null : Number(seed),
+        rooms,
+        only,
+        skip,
+        networkRelays: networkRelays.right
+    });
 }
 
 function decodeSelection(values: AlmLaneParameterValues): Either<readonly string[], AlmLaneSelection> {
