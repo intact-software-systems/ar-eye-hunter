@@ -42,8 +42,8 @@ The trial also showed what must not be copied from it:
 
 A page reports the player at the other end of a dead link, for one room, through its own AppInbox command into its own
 row. RTT measurements keep their own row and their own count, so one end's report no longer replaces the other's, and
-no measurement is refused because of a report. When both ends report a cut link, the second report is mostly refused and
-the room gets one new layout; when it is not refused, there are one or two ("A report counts for 150 seconds").
+no measurement is refused because of a report. When both ends report a cut link, the plans follow one of the two reports
+and the room gets one new layout ("A report counts for 150 seconds").
 
 This is a new kind of row. The maintainer approved it on 2026-12-23 (D1227): "Yes, own rows (Recommended)". The
 conditions are in slices 3 and 7.
@@ -313,9 +313,10 @@ player can have ended one of its own for it.
 
 ### A report counts for 150 seconds
 
-It counts from acceptance until 150 s have passed or either player has left. It then has ended for good: a player who
-comes back under the same session id, as after a reload or a lost server connection, starts without it. If the link is
-still dead, the page has to report it again. The report keeps its place until its 150 s are over. A page that vanished
+It counts from acceptance until 150 s have passed or either player has left. Only the second report of a link that both
+ends report is shorter: it ends with the first. A report that ended has ended for good: a player who comes back
+under the same session id, as after a reload or a lost server connection, starts without it. If the link is still dead,
+the page has to report it again. The report keeps its place until it ends by its time. A page that vanished
 with its server is closed by another server after about 126 s, so the report outlasts it. A heartbeat does not end it,
 and no page clock is compared with another. Both the start and the end plan the room again: the acceptance writes the
 work for the end in the same transaction, and the reports in force are part of the fingerprint that lets unchanged
@@ -348,26 +349,52 @@ If it cannot, as a guest cannot, it waits until the reports of one of the two en
 Two servers that judge at the same moment can each accept a report too many. That does no harm, so nothing prevents
 it.
 
-**A link that both ends report takes the role from one player.** When Y's report about X counts and the stored layout is
-already without their link, X's report about Y is refused: `reported-by-other-end`. Both ends of a cut link notice it,
-0.01 to 0.5 s apart. Two reports gave two layouts and took the role from two healthy players, and in some runs the
-lower one missed updates for up to 9 s. In a simulation of the planning step, one link cut in rooms of 3 to 30
-players, tree and mesh, the rule gives one layout instead of up to two, and one player without the role instead of two.
-With a third of the players gone as well, 200 rooms for each size of 8, 15 and 30, it gives about 0.8 layouts less, and
-no more rooms with a player cut off.
+**A link that both ends report takes the role from one player.** The planner follows one of the two reports: the one about
+the player that more users report, and if the numbers are equal the one accepted first. One player without the role is
+enough to take the link out of the layout. The other report is accepted, takes a place and is stored, but no plan
+follows it while the first one counts. So it does not matter whether a plan has followed the first report before the
+second one is judged, or which server judges it.
 
-- **Why the layout is asked too.** In a small room Y can be the only one X can hang on, also after Y's report. The layout
-  then still has the dead link, and X may report it. Without this condition every room of 3 or 4 whose first reporter
-  had lost all its links stayed split, 500 of 500.
-- **When X lost all its links,** its other neighbours still report it. Rooms of 3, 4, 6 and more were cut off no more
-  often than without the rule. In rooms of 5 with at most 3 links it is worse for as long as the first report counts: a
-  player was cut off in 141 instead of 70 of 500 trees and in 147 instead of 114 of 500 meshes. With 5 links, the
-  default, it was none.
-- **A dishonest player who reports first** keeps its role, and the other end cannot answer in kind. The others can still
-  report it. The rule gives it no more than it had: its report already took the role from the player it names.
-- **What remains:** the second report is accepted when the first one is not planned yet, or when two servers judge at
-  the same moment. That gives one or two layouts as before, and both players are without the role. When the first
-  report has ended, the other end can report again.
+The rule was in the acceptance at first: the second report was refused once the layout was without the link. But both
+ends notice a cut link 0 to 59 ms apart (29 real runs; up to 0.5 s on a loaded machine), and the first layout is stored
+36 to 82 ms after the first report arrived (8 runs). In 5 of these 8 runs the second report was judged before that. Each
+gave two layouts, 66 to 188 ms apart. A page that gets two layouts within about a second can lose the record of the one
+before and then refuses copies that its old neighbours still send, for 6.5 s in one run (D1230).
+
+- **Why the player that more users report.** A player can lose all its links and still reach the server. It reports its
+  neighbours too, and if it is first, the rule by time alone would keep it passing messages on.
+- **Both reports end together.** The second one gets the end of the first when it is accepted. Else it would take the role
+  from the player at the other end for the moment between the two ends.
+
+Simulation of the planning step with the measured times between the reports: 300 rooms for each of 3, 4, 5, 8, 15 and 30
+players, tree and mesh, 5 links and for 5 and 8 players also 3. "Two" is the share of rooms that got two layouts within a
+second when the reports started. "Without role" counts healthy players that had passed messages on:
+
+| Event                                              | Layouts | Two  | Without role | A player cut off |
+| -------------------------------------------------- | ------- | ---- | ------------ | ---------------- |
+| One link cut, refused by the acceptance, as before | 1.26    | 26 % | 1.55         | 0                |
+| One link cut, now                                  | 1.00    | 0    | 0.99         | 0                |
+| A player loses all links but the server's: before  | 2.52    | 60 % | 1.77         | 6.8 %            |
+| The same, now                                      | 2.06    | 35 % | 0.99         | 0                |
+| A player gone: before and now                      | 1.54    | 5 %  | 0            | 0                |
+| A third gone: before and now                       | 8.0     | 98 % | 0            | 0.2 %            |
+
+When the reports of one cut link end, a tree got no new layout and a mesh one, before and now, and no player lost the role
+in between. In a mesh of three both ends lose it, because without their link both hang on the third.
+
+- **What remains: several neighbours of one player.** Each new report can move the reported player away from the neighbour
+  that it was just given. When a player is gone, that is seldom within a second: either its neighbours notice it within
+  67 ms and a plan sees both reports, or 1 s or more apart. When a player loses all its links, it is a third of the rooms.
+- **A short delay before the plan was compared and not chosen.** If the work for the start were due 75 ms later, the 35 %
+  would be 0 and the 5 % 0.6 %. Every recovery would wait about 0.1 s longer, the queue's next look. The wait would also
+  grow by as much as the accepting server's clock is ahead of the database's, because the database judges when a
+  delayed row is due. Today nothing about the start of a report depends on a clock.
+- **Two servers that judge at the same moment** do not see each other's report, so the second one ends some milliseconds
+  after the first. If a plan runs just then, the role changes sides for that moment. It did not happen in the simulation.
+- **A player that lost its role to a player who is then found to be the broken one** has its role back in a mesh only when
+  the reports end. In a tree it can pass messages on again as soon as a change gives it a second link.
+- **A dishonest player who reports first** keeps its role, and the other end alone cannot answer in kind. The others can
+  still report it. The rule gives it no more than it had: its report already took the role from the player it names.
 
 **What players notice at the end.** In a mesh the player gets links like one that joins, so a few neighbours open a new
 connection. In a tree usually nothing: the player keeps its one link, which is what a player that joins a tree gets, and
@@ -476,15 +503,15 @@ reported all others, nobody else is left, and all of them hang on the liar itsel
 
 ## Not known yet
 
-- Both ends of a cut link are healthy, and both can lose the role for 150 s. What that costs is not measured.
+- Both ends of a cut link are healthy, and one loses the role for 150 s. What that costs is not measured.
 - Room sizes 8 and 30, mesh and star, a killed server in the final form, two neighbours lost at once and the end of a
   report are not measured. 30 players may be too many for one machine; then the page will say so.
 - The simulation covers the planning step only, not the time the reports take.
 - `leaseMs` can be configured above 150 s. Then a report can end before the vanished page does.
 - Hosted machines are not covered, and neither are opening times over a real network or a relay server.
 - Why lanes to a player who lost its server connection for 10 s take 15 s to open later.
-- Whether one of the two cut players still has the 7.5 s gap (slice 5, 3 of 14 runs) now that the second report is mostly
-  refused. The fault in the forwarding is not repaired.
+- The fault behind the 7.5 s gap of one of the two cut players (slice 5, 3 of 14 runs) is not repaired in the page
+  (D1230). One cut link now gives one layout, but any other two layouts within a second can still cause it.
 - Why a third of the connections that one page closes take 4 to 14 s to come back ("How long a closed lane takes to come
   back").
 
@@ -575,6 +602,8 @@ Settled while building it:
 - **The receipt** is the result AppInbox keeps: at least one hour, 24 hours by default.
 - **A second report of the same link under a new id, while the first still counts**, takes a place of its own, with
   its own 150 s, and the first one keeps its end. So a page that repeats too early only uses up its user's places.
+- **A report of the same link by its other end** takes a place of that end's user. It writes the same rows as any accepted
+  report, but its work for the start changes nothing.
 - **The three places are three keys per user and room.** Two servers that both see the last place free write the same
   key, as an insert or over the version of the ended report that both read. One is a conflict, reads again and is
   refused.
