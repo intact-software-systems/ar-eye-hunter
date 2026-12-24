@@ -755,7 +755,7 @@
       }
     },
     {
-      "name": "aSurvivorDropsBobWithinTheLossBound",
+      "name": "theStoppedServersCloseDropsBob",
       "type": "http.poll-until",
       "connection": "primary",
       "request": {
@@ -766,8 +766,8 @@
           "x-client-id": "{aliceClientId}"
         },
         "poll": {
-          "maxAttempts": 127,
-          "maxDurationMs": 126000,
+          "maxAttempts": 40,
+          "maxDurationMs": 40000,
           "backoffMs": 1000,
           "backoffMultiplier": 1
         }
@@ -788,7 +788,7 @@
       }
     },
     {
-      "name": "bobsClientEventsHoldOneServerLostDisconnect",
+      "name": "bobsClientEventsHoldOneSocketClosedDisconnect",
       "type": "http.poll-until",
       "connection": "primary",
       "request": {
@@ -813,7 +813,7 @@
             {
               "eventType": "session-disconnected",
               "sessionId": "{bobSessionId}",
-              "reason": "server-lost",
+              "reason": "socket-closed",
               "requestId": "authorised-ws:disconnect:{bobSessionId}:{bobSocketGenerationId}"
             }
           ],
@@ -859,7 +859,7 @@
           "payload": {
             "typeId": "chat.message.v1",
             "contentType": "application/json",
-            "resource": "{\"text\":\"after a survivor closed a stopped server's subscriber\",\"runId\":\"{runId}\"}"
+            "resource": "{\"text\":\"after a stopped server's subscriber left\",\"runId\":\"{runId}\"}"
           }
         }
       }

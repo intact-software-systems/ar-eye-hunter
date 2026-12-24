@@ -591,9 +591,9 @@ Examples: `tests/api-v1/api-v1-cluster-instance-loss.json`,
 server that holds a subscriber's socket, reads how the receipt ends, and reads a
 survivor drop the subscriber from the roster within the loss bound,
 `tests/api-v1/api-v1-cluster-subscriber-server-stop.json`, which stops that
-server with `mode: graceful`, reads the subscriber stay in the roster until a
-survivor drops it within the loss bound, and reads the next receipt complete
-without it,
+server with `mode: graceful`, reads the subscriber stay in the
+roster until the stopped server's delayed close runs, and reads the next receipt
+complete without it,
 `tests/api-v1/api-v1-cluster-lost-server-presence-bound.json`, which records the
 roster poll's `pollElapsedMs` until a survivor closes the lost server's socket,
 reads the room's disconnect event name `server-lost`, and reads a client

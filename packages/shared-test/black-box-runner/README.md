@@ -136,8 +136,7 @@ processes and release the run database.
     and the session moves to C. The relay knows the connection B listens on by its `LISTEN` and refuses it, or holds
     it back, while B's queries and lease renewals go on. Lost-notices: B hears nothing, closes the socket within 20 s
     all the same, and C stops awaiting B within 10 s of that close. Unclaimed-stale-socket: C is killed before B hears
-    of it. Planned-restart: B answers nothing and is stopped with SIGTERM; the session is served on C at once, and C
-    awaits B until B's lease lapses, as after a kill, which the scenario does not wait for. Late-notices: the session
+    of it. Planned-restart: B answers nothing and is stopped with SIGTERM; the session is served on C at once, and C stops awaiting it within 30 s, long before its lease lapses: B's close of the socket runs 20 s after the stop. Late-notices: the session
     returns to B before the claim of C reaches it, which must then close nothing. How long C awaits B is read from its
     claims on the notice channel, which it repeats while it does: no delivery consults the session route yet.
     Lost-notices and unclaimed-stale-socket were red before the claimant read holder records and each process compared

@@ -1,4 +1,4 @@
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { createWsConnectionHolderRecordReader } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record-reader.ts';
 import { initWsLifecycle, type RallarWsLifecycleCloseInput } from '@shared-server/rallar-system/websocket/ws-lifecycle-service.ts';
@@ -8,19 +8,22 @@ import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts
 import { createApiV1WsConnectionHolderLeases } from '../../../../../apps/api-v1/src/composition/create-api-v1-ws-connection-holder-leases.ts';
 import {
     expectHeldSocketsUntouched,
-    expectPresenceClosedAtLapse,
+    expectPresenceClosed,
+    expectPresentUnder,
     expectReconnectedUnder,
-    expectSessionsClosedAtLapse,
-    readServerLostCommandCounts,
-    waitForServerLostCloses
+    expectSessionsClosed,
+    readCloseCommandCounts,
+    readServerLostCommandCounts
 } from './test-support/lost-ws-connection-holder-close-expectations.ts';
 import {
     createLostHolderPolls,
     loseHolder,
+    POLL_INTERVAL_MS,
     readDatabaseEpochMs,
     readFirstLapse,
     registerHolderStream,
     waitForDatabaseClock,
+    waitMs,
     withLostHolderCluster,
     type LostHolderCluster,
     type LostHolderInstance,
@@ -35,48 +38,69 @@ const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.ski
 /** The sockets the stopping instance A holds: the first two players come back through B, the others never do. */
 const STOPPED_HOLDER_SESSIONS = 6;
 const RETURNING_SESSIONS = 2;
-/** How long past A's lapse, on the database clock, the replacement starts where no instance survives the stop. */
-const REPLACEMENT_AFTER_LAPSE_MS = 3_000;
+/** Enough for B's worker to pass over the closes that wait and for the first players to come back through it. */
+const CLOSE_DELAY_MS = 4_000;
+const SOCKET_CLOSED = 'socket-closed';
 
 type OrderedStopCluster = LostHolderCluster<'a' | 'b'>;
 
-interface OrderedStop {
-    readonly stopped: readonly HeldSocket[];
-    readonly lapsedAtEpochMs: number;
-}
-
 describe('An API process that stops in order on PostgreSQL', () => {
-    postgresIt('leaves its players in their rooms; a survivor closes only those who do not come back', async () => {
+    postgresIt('leaves its players in their rooms; its own closes, run by a survivor, end only those who do not come back', async () => {
         await withLostHolderCluster({ applicationId: 'ordered-stop-survivor-test', instanceNames: ['a', 'b'] }, async (cluster) => {
             const { a, b } = cluster.instances;
             await registerHolderStream(cluster, a);
             await registerHolderStream(cluster, b);
             const stopped = await connectPlayers(cluster);
-            await stopInOrder(cluster, a, stopped);
-            await expectHeldSocketsUntouched(cluster, { holders: [a], sockets: stopped });
+            const stoppedAtEpochMs = await stopInOrder(cluster, a, stopped);
+
+            const returned = await returnThrough(cluster, b, stopped);
+            await b.runtime.dequeueUntilSettled(waitMs(500));
+            await expectHeldSocketsUntouched(cluster, { holders: [a], sockets: stopped.slice(RETURNING_SESSIONS) });
+            expect(await readCloseCommandCounts(cluster, SOCKET_CLOSED)).toMatchObject({ disconnects: 0, cleanups: 0 });
+
+            await b.runtime.dequeueUntilSettled(waitForStoppedCloses(cluster));
+            expect(await readDatabaseEpochMs(cluster.setupSql)).toBeGreaterThanOrEqual(stoppedAtEpochMs + CLOSE_DELAY_MS);
+            await expectOnlyTheMissingClosed(cluster, { stopped, returned, stoppedAtEpochMs });
 
             await loseHolder(cluster, a);
-            const returned = await returnThrough(cluster, b, stopped);
-            await expectHeldSocketsUntouched(cluster, { holders: [a], sockets: stopped.slice(RETURNING_SESSIONS) });
-            const lapsedAtEpochMs = await readFirstLapse(cluster, a);
-            await expectOnlyTheMissingClosed(cluster, { stopped, lapsedAtEpochMs }, returned);
+            await readFirstLapse(cluster, a);
+            await expectNothingLeftToClose(cluster);
         });
     }, 60_000);
 
-    postgresIt('with no survivor, the process started after the lapse keeps the players who return and closes the others', async () => {
+    postgresIt('with no survivor, the process started within the delay keeps the players who come back before it ends', async () => {
+        await withLostHolderCluster({ applicationId: 'ordered-stop-restart-test', instanceNames: ['a', 'b'] }, async (cluster) => {
+            const { a, b } = cluster.instances;
+            await registerHolderStream(cluster, a);
+            const stopped = await connectPlayers(cluster);
+            const stoppedAtEpochMs = await stopInOrder(cluster, a, stopped);
+            await waitMs(1_000);
+
+            await registerHolderStream(cluster, b);
+            const returned = await returnThrough(cluster, b, stopped);
+            await b.runtime.dequeueUntilSettled(waitForStoppedCloses(cluster));
+
+            await expectOnlyTheMissingClosed(cluster, { stopped, returned, stoppedAtEpochMs });
+        });
+    }, 60_000);
+
+    postgresIt('with no survivor until after the delay, the next process ends all, and who comes back is present again', async () => {
         await withLostHolderCluster({ applicationId: 'ordered-stop-alone-test', instanceNames: ['a', 'b'] }, async (cluster) => {
             const { a, b } = cluster.instances;
             await registerHolderStream(cluster, a);
             const stopped = await connectPlayers(cluster);
-            await stopInOrder(cluster, a, stopped);
-            await loseHolder(cluster, a);
-            const lapsedAtEpochMs = await readFirstLapse(cluster, a);
-            await waitForDatabaseClock(cluster.setupSql, lapsedAtEpochMs + REPLACEMENT_AFTER_LAPSE_MS);
+            const stoppedAtEpochMs = await stopInOrder(cluster, a, stopped);
+            await waitForDatabaseClock(cluster.setupSql, stoppedAtEpochMs + CLOSE_DELAY_MS + 500);
             await expectHeldSocketsUntouched(cluster, { holders: [a], sockets: stopped });
 
             await registerHolderStream(cluster, b);
+            await b.runtime.dequeueUntilSettled(waitForStoppedCloses(cluster));
+            await expectPresenceClosed(cluster, stopped, { atEpochMs: stoppedAtEpochMs, reason: SOCKET_CLOSED });
             const returned = await returnThrough(cluster, b, stopped);
-            await expectOnlyTheMissingClosed(cluster, { stopped, lapsedAtEpochMs }, returned);
+
+            for (const player of returned) {
+                await expectPresentUnder(cluster, b, player);
+            }
         });
     }, 60_000);
 });
@@ -91,14 +115,19 @@ async function connectPlayers(cluster: OrderedStopCluster): Promise<readonly Hel
 
 /**
  * The instance's sockets close as its process stops in order, with its lease live and its queue worker still running.
- * What the lifecycle enqueues for them is completed before this resolves.
+ * Resolves at the instant every close is dated, once both commands of each are stored.
  */
-async function stopInOrder(run: LostHolderRun, instance: LostHolderInstance, sockets: readonly HeldSocket[]): Promise<void> {
+async function stopInOrder(run: LostHolderRun, instance: LostHolderInstance, sockets: readonly HeldSocket[]): Promise<number> {
     const server = new JsonWebSocketServer();
-    const closed: string[] = [];
-    const lifecycle = await startLifecycle(instance, server, closed);
+    const stoppedAtEpochMs = await readDatabaseEpochMs(run.setupSql);
+    const lifecycle = await startLifecycle(instance, server, stoppedAtEpochMs);
     for (const { authSession, generationId } of sockets) {
-        const connection = server.createConnectionContext({ id: authSession.sessionId, socket: OPEN_SOCKET, generationId });
+        const connection = server.createConnectionContext({
+            id: authSession.sessionId,
+            socket: OPEN_SOCKET,
+            generationId,
+            observedAtEpochMs: stoppedAtEpochMs - 100
+        });
         server.registerConnection(connection, 1);
     }
     const closing = [...server.connections.values()];
@@ -107,17 +136,20 @@ async function stopInOrder(run: LostHolderRun, instance: LostHolderInstance, soc
         server.dispatchConnectionClose(connection, 1001, 'server-shutting-down');
     }
     await instance.runtime.dequeueUntilSettled(lifecycle.stop());
-    expect(closed).toEqual([]);
-    expect(await readServerLostCommandCounts(run)).toMatchObject({ disconnectsOfAnyStatus: 0, cleanupsOfAnyStatus: 0 });
+    expect(await readCloseCommandCounts(run, SOCKET_CLOSED)).toMatchObject({
+        disconnects: 0,
+        cleanups: 0,
+        disconnectsOfAnyStatus: sockets.length,
+        cleanupsOfAnyStatus: sockets.length
+    });
+    await expectHeldSocketsUntouched(run, { holders: [instance], sockets });
+    return stoppedAtEpochMs;
 }
 
 const OPEN_SOCKET = { readyState: WebSocket.OPEN, close: () => undefined, send: () => 1 };
 
-/**
- * The lifecycle of the API's composition: its lease read and its two enqueues are the instance's own. `closed` names
- * the generation of each close it enqueues.
- */
-async function startLifecycle(instance: LostHolderInstance, server: JsonWebSocketServer, closed: string[]) {
+/** The lifecycle of the API's composition: its lease read and its two enqueues are the instance's own. */
+async function startLifecycle(instance: LostHolderInstance, server: JsonWebSocketServer, nowEpochMs: number) {
     const leases = createApiV1WsConnectionHolderLeases(instance.sql);
     const records = createWsConnectionHolderRecordReader({ repository: new PSqlRuntimeStateRepository(instance.sql), nowMs: Date.now });
     const page = await records.readHolderPage({ holderId: instance.holderId, afterKey: null, limit: STOPPED_HOLDER_SESSIONS });
@@ -129,13 +161,13 @@ async function startLifecycle(instance: LostHolderInstance, server: JsonWebSocke
         return { connection: held.record.connection, disconnectedAtEpochMs, reason };
     };
     const lifecycle = initWsLifecycle({ socket: server }, {
-        now: Date.now,
+        now: () => nowEpochMs,
+        stoppedSocketCloseDelayMs: CLOSE_DELAY_MS,
         enqueueGroupSessionCleanup: async (close) => {
-            closed.push(close.generationId);
-            await instance.runtime.group.enqueueGroupSessionCleanup(toClose(close));
+            await instance.runtime.group.enqueueGroupSessionCleanup(toClose(close), close.dueAtEpochMs);
         },
         enqueueClientSessionDisconnect: async (close) => {
-            await instance.runtime.client.enqueueAuthorisedWsClientDisconnect(toClose(close));
+            await instance.runtime.client.enqueueAuthorisedWsClientDisconnect(toClose(close), close.dueAtEpochMs);
         },
         hasCloseFacts: () => true,
         releaseCloseFacts: () => undefined,
@@ -159,28 +191,45 @@ async function returnThrough(
     return returned;
 }
 
-/** B's poll closes every generation A held once, dated at A's lapse, and no player who came back leaves a room. */
+interface OrderedStop {
+    readonly stopped: readonly HeldSocket[];
+    readonly returned: readonly HeldSocket[];
+    readonly stoppedAtEpochMs: number;
+}
+
+async function waitForStoppedCloses(cluster: OrderedStopCluster): Promise<void> {
+    await vi.waitFor(async () => {
+        expect(await readCloseCommandCounts(cluster, SOCKET_CLOSED)).toMatchObject({
+            disconnects: STOPPED_HOLDER_SESSIONS,
+            cleanups: STOPPED_HOLDER_SESSIONS
+        });
+    }, { timeout: 30_000, interval: 20 });
+}
+
+/** Each generation A held is closed once, dated at the stop, and no player who came back leaves a room. */
 async function expectOnlyTheMissingClosed(
     cluster: OrderedStopCluster,
-    { stopped, lapsedAtEpochMs }: OrderedStop,
-    returned: readonly HeldSocket[]
+    { stopped, returned, stoppedAtEpochMs }: OrderedStop
 ): Promise<void> {
     const { a, b } = cluster.instances;
-    const observations: LostHolderPollObservations = { failures: [], absentHolderIds: [] };
-    const polls = createLostHolderPolls([b], observations);
-    polls.start();
-    try {
-        await b.runtime.dequeueUntilSettled(waitForServerLostCloses(cluster, { lost: a, closes: stopped.length }));
-    }
-    finally {
-        await polls.stop();
-    }
     const missing = stopped.slice(RETURNING_SESSIONS);
-    await expectSessionsClosedAtLapse(cluster, missing, lapsedAtEpochMs);
-    await expectPresenceClosedAtLapse(cluster, missing, lapsedAtEpochMs);
+    const end = { atEpochMs: stoppedAtEpochMs, reason: SOCKET_CLOSED };
+    await expectSessionsClosed(cluster, missing, end);
+    await expectPresenceClosed(cluster, missing, end);
     for (const player of returned) {
         await expectReconnectedUnder(cluster, b, player);
     }
     expect(await readPostgresHeldGenerations(cluster.setupSql, a.holderId)).toEqual([]);
+}
+
+/** B's poll runs after A's lapse and finds no record that A left. */
+async function expectNothingLeftToClose(cluster: OrderedStopCluster): Promise<void> {
+    const { b } = cluster.instances;
+    const observations: LostHolderPollObservations = { failures: [], absentHolderIds: [] };
+    const polls = createLostHolderPolls([b], observations);
+    polls.start();
+    await b.runtime.dequeueUntilSettled(waitMs(3 * POLL_INTERVAL_MS));
+    await polls.stop();
+    expect(await readServerLostCommandCounts(cluster)).toMatchObject({ disconnectsOfAnyStatus: 0, cleanupsOfAnyStatus: 0 });
     expect(observations).toEqual({ failures: [], absentHolderIds: [] });
 }

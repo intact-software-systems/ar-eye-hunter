@@ -12,8 +12,8 @@ import { waitMs, type LostHolderInstance, type LostHolderRun } from './lost-ws-c
 import { ROOM_IDS, type HeldSocket } from './lost-ws-connection-holder-sockets.ts';
 import { readPostgresHeldGenerations } from './read-postgres-held-generations.ts';
 
-/** The run's server-lost commands: those completed, and every stored entry whatever its status. */
-export interface ServerLostCommandCounts {
+/** The run's close commands of one reason: those completed, and every stored entry whatever its status. */
+export interface CloseCommandCounts {
     readonly disconnects: number;
     readonly cleanups: number;
     readonly disconnectsOfAnyStatus: number;
@@ -23,6 +23,12 @@ export interface ServerLostCommandCounts {
 
 export const CLOSE_COMPLETION_TIMEOUT_MS = 90_000;
 const SERVER_LOST = 'server-lost';
+
+/** How a session or a presence row ended: when and why. */
+export interface RecordedEnd {
+    readonly atEpochMs: number;
+    readonly reason: string;
+}
 
 type ClosedState = Pick<ClientSession, 'status' | 'disconnectedAtEpochMs' | 'disconnectReason'>;
 
@@ -53,9 +59,13 @@ export async function waitForServerLostCloses(
     throw new Error(`The ${closes} server-lost closes did not complete: ${JSON.stringify(completed)}`);
 }
 
+export async function readServerLostCommandCounts(run: LostHolderRun): Promise<CloseCommandCounts> {
+    return await readCloseCommandCounts(run, SERVER_LOST);
+}
+
 /** A long key is stored as a sanitised prefix and a hash, so a command is found by the type and ids its message names. */
-export async function readServerLostCommandCounts(run: LostHolderRun): Promise<ServerLostCommandCounts> {
-    const [row] = await run.setupSql<ServerLostCommandCounts[]>`
+export async function readCloseCommandCounts(run: LostHolderRun, reason: string): Promise<CloseCommandCounts> {
+    const [row] = await run.setupSql<CloseCommandCounts[]>`
         select count(*) filter (where ri_resource like '%CLIENT_AUTHORISED_WS_DISCONNECT%' and ri_status = 'COMPLETED')::int
                  as disconnects,
                count(*) filter (where ri_resource like '%GROUP_PRESENCE_SESSION_CLEANUP%' and ri_status = 'COMPLETED')::int
@@ -65,42 +75,57 @@ export async function readServerLostCommandCounts(run: LostHolderRun): Promise<S
                floor(extract(epoch from clock_timestamp()) * 1000)::double precision as "atEpochMs"
         from resource_inbox
         where ri_type_id = 'APP_INBOX'
-          and ri_resource like ${`%${run.runId}%`} and ri_resource like ${`%:${SERVER_LOST}%`}
+          and ri_resource like ${`%${run.runId}%`} and ri_resource like ${`%:${reason}%`}
     `;
     if (row === undefined) {
-        throw new Error('The server-lost command count returned no row');
+        throw new Error('The close command count returned no row');
     }
     return row;
 }
 
-/** Each closed login's session ended once, as server-lost at the lapse, with one session-disconnected event. */
 export async function expectSessionsClosedAtLapse(
     run: LostHolderRun,
     closed: readonly HeldSocket[],
     lapsedAtEpochMs: number
 ): Promise<void> {
+    await expectSessionsClosed(run, closed, { atEpochMs: lapsedAtEpochMs, reason: SERVER_LOST });
+}
+
+/** Each closed login's session ended once, with one session-disconnected event. */
+export async function expectSessionsClosed(
+    run: LostHolderRun,
+    closed: readonly HeldSocket[],
+    end: RecordedEnd
+): Promise<void> {
     const sessionIds = closed.map((socket) => socket.authSession.sessionId);
     const sessions = await readClientSessions(run);
     expect(sessionIds.map((sessionId) => toClosedState(sessions.get(sessionId))))
-        .toEqual(sessionIds.map(() => toServerLostState(lapsedAtEpochMs)));
+        .toEqual(sessionIds.map((): ClosedState => ({ status: 'disconnected', disconnectedAtEpochMs: end.atEpochMs, disconnectReason: end.reason })));
     const events = await readClientDisconnectedEventCounts(run);
     expect(sessionIds.map((sessionId) => events.get(sessionId) ?? 0)).toEqual(sessionIds.map(() => 1));
 }
 
-/**
- * Each closed socket's presence in each room ended with it at the lapse, as server-lost. A cleanup's event names no
- * session, so each room's count of session-disconnected events, one per ended row, shows that each row ended once and
- * no other did.
- */
 export async function expectPresenceClosedAtLapse(
     run: LostHolderRun,
     closed: readonly HeldSocket[],
     lapsedAtEpochMs: number
 ): Promise<void> {
+    await expectPresenceClosed(run, closed, { atEpochMs: lapsedAtEpochMs, reason: SERVER_LOST });
+}
+
+/**
+ * Each closed socket's presence in each room ended with it. A cleanup's event names no session, so each room's count of session-disconnected events, one per ended row, shows that each row ended once and
+ * no other did.
+ */
+export async function expectPresenceClosed(
+    run: LostHolderRun,
+    closed: readonly HeldSocket[],
+    end: RecordedEnd
+): Promise<void> {
     const sessionIds = closed.map((socket) => socket.authSession.sessionId);
     const expected = ROOM_IDS.flatMap((groupId) =>
         sessionIds.map((sessionId) =>
-            toPresenceRow({ groupId, sessionId, status: 'disconnected', disconnectedAtEpochMs: lapsedAtEpochMs, disconnectReason: SERVER_LOST })
+            toPresenceRow({ groupId, sessionId, status: 'disconnected', disconnectedAtEpochMs: end.atEpochMs, disconnectReason: end.reason })
         )
     );
     const presence = await readPresenceSessions(run, sessionIds);
@@ -110,8 +135,18 @@ export async function expectPresenceClosedAtLapse(
     }
 }
 
-/** A login of the lost instance that reconnected through the holder keeps its new socket, the holder's record of it and its presence. */
+/** A login of the lost instance that reconnected through the holder keeps its new socket and its presence, and never ended. */
 export async function expectReconnectedUnder(
+    run: LostHolderRun,
+    holder: LostHolderInstance,
+    reconnected: HeldSocket
+): Promise<void> {
+    await expectPresentUnder(run, holder, reconnected);
+    expect((await readClientDisconnectedEventCounts(run)).get(reconnected.authSession.sessionId)).toBeUndefined();
+}
+
+/** The login's socket is the holder's, with the holder's record of it, and present in each room. */
+export async function expectPresentUnder(
     run: LostHolderRun,
     holder: LostHolderInstance,
     reconnected: HeldSocket
@@ -121,7 +156,6 @@ export async function expectReconnectedUnder(
     expect(await readPostgresHeldGenerations(run.setupSql, holder.holderId)).toContain(reconnected.generationId);
     expect((await readPresenceSessions(run, [sessionId])).map((session) => [session.groupId, session.status, session.connectionGenerationId]))
         .toEqual(expect.arrayContaining(ROOM_IDS.map((groupId) => [groupId, 'active', reconnected.generationId])));
-    expect((await readClientDisconnectedEventCounts(run)).get(sessionId)).toBeUndefined();
 }
 
 /** The live holders' own sockets are still open, held and present. */
@@ -138,10 +172,6 @@ export async function expectHeldSocketsUntouched(
     expect(held).toEqual(expect.arrayContaining(sockets.map((socket) => socket.generationId)));
     const presence = await readPresenceSessions(run, sockets.map((socket) => socket.authSession.sessionId));
     expect(presence.map((session) => session.status)).toEqual(sockets.flatMap(() => ROOM_IDS.map(() => 'active')));
-}
-
-function toServerLostState(lapsedAtEpochMs: number): ClosedState {
-    return { status: 'disconnected', disconnectedAtEpochMs: lapsedAtEpochMs, disconnectReason: SERVER_LOST };
 }
 
 /** One room's presence of one session, compared as a whole row. */
