@@ -120,8 +120,11 @@ describe('group presence summary coalescing', () => {
             coalesced.principalIds.map((principalId) => `connect-coalesced-room-${principalId}`)
         );
         const summaryAfter = await fixture.readSummary(coalesced.ref);
+        expect(envelopes.map((envelope) => envelope.predecessorCausalRevision)).toEqual([
+            summaryBefore.causalRevision,
+            ...coalesced.principalIds.slice(1).map(() => summaryAfter.causalRevision)
+        ]);
         for (const envelope of envelopes) {
-            expect(envelope.predecessorCausalRevision).toEqual(summaryBefore.causalRevision);
             expect(envelope.resultingCausalRevision).toEqual(summaryAfter.causalRevision);
             expect(envelope.audienceSessionIds).toHaveLength(10);
         }
