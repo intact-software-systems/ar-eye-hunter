@@ -1,5 +1,3 @@
-import { validatedRoomEventFields } from './room-events/room-event-binding.ts';
-import { assertRoomGuestManager, validatedRoomGuestFields, hasValidRoomGuestLease } from './room-guests/invitation.ts';
 import {
     validateAuthoritativeActiveGroupSession,
     validateAuthoritativeGroupEvent,
@@ -30,6 +28,8 @@ import {
     type GroupStateCausalRevision
 } from './group-types.ts';
 import { formatRallarValidation } from './rallar-validation.ts';
+import { validatedRoomEventFields } from './room-events/room-event-binding.ts';
+import { assertRoomGuestManager, hasValidRoomGuestLease, validatedRoomGuestFields } from './room-guests/invitation.ts';
 import type { StateScope } from './state-types.ts';
 
 /**
@@ -38,12 +38,13 @@ import type { StateScope } from './state-types.ts';
  * reapply the transition onto a cached snapshot whose revision equals
  * `predecessorCausalRevision`. `resultingCausalRevision` is the snapshot the
  * expansion read. An envelope claims the write from its predecessor only when
- * its expansion's batch carries that range; it is write-nothing
- * (`predecessorCausalRevision === resultingCausalRevision`) for a summary
- * no-op, and for a batch that does not cover the snapshot: a group revision
- * after the predecessor's that no event of the batch wrote, or an active
- * session another principal changed. A consumer behind a write-nothing
- * envelope pulls the snapshot.
+ * it carries that range, which only the first envelope of an expansion's batch
+ * can. It is write-nothing
+ * (`predecessorCausalRevision === resultingCausalRevision`) for every later
+ * envelope of a batch, for a summary no-op, and for a batch that does not
+ * cover the snapshot: a group revision after the predecessor's that no event
+ * of the batch wrote, or an active session another principal changed. A
+ * consumer behind a write-nothing envelope pulls the snapshot.
  * `activeSessionIds` is always the complete resulting identity set because
  * snapshot assembly TTL-filters sessions beyond the mutation's own slice.
  * `audienceSessionIds` is the persisted immutable delivery audience computed

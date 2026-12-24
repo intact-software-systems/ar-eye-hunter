@@ -42,6 +42,7 @@ beforeEach(async () => {
             requestOptions: null,
             effective: { topologyKind: 'auto', degreeLimit: 5, treeMinSize: 3, meshMinSize: 8, meshParamK: 2 }
         },
+        kindFallback: null,
         pending: null
     };
     vi.stubGlobal('fetch', async (url: RequestInfo | URL) =>

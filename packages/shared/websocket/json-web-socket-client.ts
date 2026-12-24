@@ -1,5 +1,6 @@
 import type { ALMessage } from '../al-contracts/al-contract.ts';
 import { validateJsonMessageSize, type JsonMessageRejection } from '../api/json-message-validation.ts';
+import { toError } from '../resilience/to-error.ts';
 import type {
     TransportFaultPort,
     WebSocketSubmissionReadinessFaultPort
@@ -13,6 +14,8 @@ export interface WebSocketClientCallbacks {
     onClose?: (ev: CloseEvent) => void;
     /** The client's owner gave up reconnecting; nothing tries again. */
     onReconnectExhausted?: () => void;
+    /** A connect got no URL, and so no ticket either, and opened no socket. */
+    onUrlFailed?: (error: Error) => void;
 }
 
 export interface OnWebSocketMessageCallback {
@@ -120,7 +123,14 @@ export class JsonWebSocketClient {
 
     private async openSocket(options: WebSocketConnectOptions): Promise<void> {
         const closeGeneration = this.closeGeneration;
-        const nextUrl = await this.urlProvider(options);
+        let nextUrl: string;
+        try {
+            nextUrl = await this.urlProvider(options);
+        }
+        catch (error) {
+            this.notifyLifecycle((callback) => callback.onUrlFailed?.(toError(error)));
+            throw error;
+        }
         // A socket opened for a closed client would take its session's place from the connection that followed it.
         if (this.closeGeneration !== closeGeneration) {
             throw new Error('WebSocket client was closed while connecting.');
@@ -295,7 +305,7 @@ export class JsonWebSocketClient {
 
     /** A delayed frame settles quietly if the socket closed while it was waiting. */
     private writeToSocketIfOpen(data: string): void {
-        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        if (this.ws?.readyState === WebSocket.OPEN) {
             this.ws.send(data);
         }
     }

@@ -29,6 +29,10 @@ export function startArenaSessionSubscriptions(input: ArenaSessionSubscriptionsI
     const subscriptions = rallar.subscriptions()
         .add(
             rallar.rooms.onChange((state) => {
+                // The end of the session takes its rooms along; what stays on the screen then is the auth change's.
+                if (!rallar.session()) {
+                    return;
+                }
                 const nextSpectating = isCurrentArenaSpectator();
                 if (input.roomIdRef.current !== state.currentRoomId || spectating !== nextSpectating) {
                     input.bumpNetworkGeneration();

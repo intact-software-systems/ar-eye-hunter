@@ -38,6 +38,20 @@ export class ApiHttpError extends Error {
     }
 }
 
+/** Whether the server refused with this status, also when the refusal is the cause of another error. */
+export function hasApiErrorStatus(error: Error, status: number): boolean {
+    const seen = new Set<Error>();
+    let cause: Error | undefined = error;
+    while (cause !== undefined && !seen.has(cause)) {
+        if (cause instanceof ApiHttpError && cause.status === status) {
+            return true;
+        }
+        seen.add(cause);
+        cause = cause.cause instanceof Error ? cause.cause : undefined;
+    }
+    return false;
+}
+
 export function readApiPolicyError<T>(
     error: T
 ): (StateErrorResponse & Readonly<{ code: string; }>) | undefined {

@@ -13,6 +13,8 @@ export class RecordedEvents implements WorkshopConnection.Events {
     readonly motions: WorldMotion[] = [];
     incompatibles = 0;
     waits = 0;
+    /** How many waits had been shown when each end was told: an end is the last word on the seat. */
+    readonly seatEnds: number[] = [];
 
     showRound(round: WorkshopConnection.Round): void {
         this.rounds.push(round);
@@ -38,6 +40,10 @@ export class RecordedEvents implements WorkshopConnection.Events {
 
     showWaitingForHost(): void {
         this.waits++;
+    }
+
+    showSeatEnded(): void {
+        this.seatEnds.push(this.waits);
     }
 }
 

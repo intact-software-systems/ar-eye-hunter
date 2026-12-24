@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 
+import { GuestSeatEndedNotice } from '@shared-react/disconnection/guest-seat-ended-notice.tsx';
 import { TabDisconnectionNotice } from '@shared-react/disconnection/tab-disconnection-notice.tsx';
 import { useLongReconnect } from '@shared-react/disconnection/use-long-reconnect.ts';
 import { usePageReloadAtSafePoint } from '@shared-react/page-reload/use-page-reload-at-safe-point.ts';
@@ -67,6 +68,7 @@ export default function App({ pageReload }: AppProps) {
                 <>
                     <RelicOverlays game={game} turn={turn} preferences={preferences} playback={playback} />
                     <RelicDisconnectionNotice game={game} />
+                    <GuestSeatEndedNotice auth={rallar.auth} roomNoun="expedition" />
                 </>
             }
         />

@@ -47,6 +47,8 @@ export namespace WorkshopConnection {
         showMotion(motion: WorldMotion): void;
         /** The seat lost its connection or its host: the board waits for the round again. */
         showWaitingForHost(): void;
+        /** The seat itself has ended, so the board waits for nothing more. */
+        showSeatEnded(): void;
     }
 
     export interface Problem {
@@ -91,8 +93,17 @@ export namespace WorkshopConnection {
         ): () => void;
     }
 
+    export interface Auth {
+        isLoggedIn(): boolean;
+        onChange(
+            listener: (state: { readonly authenticated: boolean; }) => void,
+            options: { readonly emitCurrent: false; }
+        ): () => void;
+    }
+
     export interface Rallar {
         readonly rooms: Rooms;
+        readonly auth: Auth;
         readonly ws: Socket;
         compareDeadline(deadlineEpochMs: number): RemoteClockDeadlineComparison;
         connect(options: { readonly signal: AbortSignal; }): Promise<ApiMiddleware>;
@@ -158,6 +169,7 @@ export class WorkshopConnection {
     private readonly edits: WorkshopEdits;
     private readonly receiver: WorkshopReceiver;
     private readonly events: WorkshopConnection.Events;
+    private readonly ended = new AbortController();
     private readonly signal: AbortSignal;
     private director: WorkshopDrawing.Director | undefined = undefined;
     private role: WorkshopHost | WorkshopGuest | undefined = undefined;
@@ -170,7 +182,7 @@ export class WorkshopConnection {
         this.own = own;
         this.principalId = principalId;
         this.events = dependencies.events;
-        this.signal = dependencies.signal;
+        this.signal = AbortSignal.any([dependencies.signal, this.ended.signal]);
         this.initialSeed = dependencies.initialInk.map((ink) => ({
             ...ink,
             owner: principalId,
@@ -230,6 +242,7 @@ export class WorkshopConnection {
                 }
             }, { emitCurrent: false }),
             rallar.ws.onStatus(({ isOpen }) => this.followSocket(isOpen)),
+            rallar.auth.onChange(({ authenticated }) => this.followSession(authenticated), { emitCurrent: false }),
             startRepeating({ timers, intervalMs: HEARTBEAT_MS, firstRun: 'after-interval', run: () => this.beat() })
         ];
         signal.addEventListener('abort', () => {
@@ -240,7 +253,13 @@ export class WorkshopConnection {
             void drafts.close();
             void rallar.disconnect().catch(() => {});
         }, { once: true });
-        await this.reconnect();
+        this.followSession(rallar.auth.isLoggedIn());
+        await this.reconnect().catch((error) => {
+            // The board already says that the seat has ended; nothing went wrong beside it.
+            if (!this.ended.signal.aborted) {
+                throw error;
+            }
+        });
     }
 
     act(action: WorkshopConnection.Action): Promise<void> {
@@ -343,6 +362,13 @@ export class WorkshopConnection {
             return;
         }
         await role.attach({ drawing, join });
+    }
+
+    private followSession(authenticated: boolean): void {
+        if (!authenticated) {
+            this.ended.abort();
+            this.events.showSeatEnded();
+        }
     }
 
     private pause(): void {

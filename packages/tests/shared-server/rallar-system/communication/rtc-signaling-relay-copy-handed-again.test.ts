@@ -1,11 +1,14 @@
 import {
     describe,
     expect,
-    it
+    it,
+    onTestFinished,
+    vi
 } from 'vitest';
 
 import { installRtcSignalingWsTopic } from '@shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
+import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 import { toSafeApiTimingRecord } from '../../../../../apps/rallar-black-box/scripts/to-safe-api-timing-record.ts';
@@ -27,6 +30,9 @@ import {
  * its five fast delays of 1, 2, 4, 8 and 16 ms, each within 20 %.
  */
 const FAST_HAND_OVERS = 6;
+
+/** Ample for a free worker to take an admitted signal: the engine's longest idle delay is 3 s. */
+const WORKER_TURN_MS = 5_000;
 
 describe('the RTC signaling relay whose publication fails', () => {
     it('writes a socket here that is not the session\'s connection nothing while its notice fails to publish, and publishes when the transport returns', async () => {
@@ -134,6 +140,71 @@ describe('the RTC signaling relay whose publication fails', () => {
 
         await expect.poll(() => publications, { timeout: 5_000 }).toBeGreaterThanOrEqual(FAST_HAND_OVERS);
         expect(stale.sent).toEqual([]);
+    });
+});
+
+// These signals are offers, which keep today's queued path through slice 2 of the live delivery plan. Slice 3,
+// which replaces the notice to another process, changes or deletes this baseline.
+describe('the RTC signaling relay behind a notice that is not yet published', () => {
+    it.each([
+        { outcome: 'is written once the notice is published within its lifetime', waitMs: 20_000, written: true, noticesInAll: 2 },
+        { outcome: 'is never written when the notice is published after its lifetime', waitMs: 35_000, written: false, noticesInAll: 1 }
+    ])('baseline of the worker path: behind an unanswered notice for a session not here, a signal for a recipient here $outcome', async (
+        { waitMs, written, noticesInAll }
+    ) => {
+        // The clocks and the timers of the server advance together, so the wait is counted on the signal's own clock.
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const fixture = await createServerIngressFixture(undefined, 'sender', {
+            inboundVolatileStores: createVolatileALInboundRuntimeStores({ namespace: 'rtc-serial-wait' }, undefined)
+        });
+        const receiver = await connectRtcSignalingReceiver(fixture);
+        const published = Promise.withResolvers<void>();
+        let publications = 0;
+        installRtcSignalingWsTopic({
+            service: fixture.service,
+            publication: {
+                transport: {
+                    publish: async () => {
+                        publications += 1;
+                        if (publications === 1) {
+                            await published.promise;
+                        }
+                    },
+                    subscribe: async () => {}
+                },
+                channel: RTC_SIGNALING_NOTICE_CHANNEL,
+                publisherId: 'publisher-a'
+            },
+            decideDelivery: deliverToOpenSocket,
+            nowEpochMs: Date.now,
+            timing: undefined
+        });
+        // Each signal lives 30 s from its creation, as the fixture stamps it.
+        const away = createRtcSignalingMessage('offer-1', { toId: 'session-not-here' });
+        const here = createRtcSignalingMessage('offer-2');
+        expect((await fixture.service.acceptIncomingMessage(away, 'sender')).right?.kind).toBe('admitted');
+        await vi.advanceTimersByTimeAsync(WORKER_TURN_MS);
+        expect(publications).toBe(1);
+
+        expect((await fixture.service.acceptIncomingMessage(here, 'sender')).right?.kind).toBe('admitted');
+        await vi.advanceTimersByTimeAsync(waitMs);
+
+        expect(receiver.sent).toEqual([]);
+        published.resolve();
+        await vi.advanceTimersByTimeAsync(WORKER_TURN_MS);
+        expect(receiver.sent).toEqual(written ? [JSON.stringify(here)] : []);
+        // The worker is free again: a signal admitted now is written, so one still unwritten was dropped, not held. The
+        // work queue drops it at its end: the relay is never handed it.
+        const later = createRtcSignalingMessage('offer-3');
+        expect((await fixture.service.acceptIncomingMessage(later, 'sender')).right?.kind).toBe('admitted');
+        await vi.advanceTimersByTimeAsync(WORKER_TURN_MS);
+        expect(receiver.sent).toEqual([...(written ? [here] : []), later].map((signal) => JSON.stringify(signal)));
+        // A relay still running within 15 s of its signal's end loses its claim and runs again once it returns: the
+        // stated at-least-once limit (the ALM limits page, "Delivery and repeats"). Here that is a second notice.
+        expect(publications).toBe(noticesInAll);
     });
 });
 

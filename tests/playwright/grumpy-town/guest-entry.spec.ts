@@ -191,6 +191,29 @@ test('removing a guest clears the sharing link and ends access on reload', async
     }
 });
 
+test('a guest whose seat ended while the phone was offline is told so once it is back', async ({ page, browser }) => {
+    await createTown(page);
+    await page.getByRole('button', { name: 'Invite guests' }).click();
+    const guest = await browser.newContext();
+    try {
+        const phone = await guest.newPage();
+        await phone.goto(await page.getByLabel('Guest invitation link').inputValue());
+        await phone.getByRole('button', { name: 'Join this town' }).click();
+        await expect(phone.getByRole('heading', { name: 'Your town lobby' })).toBeVisible();
+        await expect(phone.locator('#guest-connection')).toBeEmpty();
+        await guest.setOffline(true);
+        await page.getByRole('button', { name: 'Remove guest' }).click({ timeout: 5000 });
+        await expect(page.locator('#roster li')).toHaveCount(1);
+        await expect(phone.getByRole('heading', { name: 'Your town lobby' })).toBeVisible();
+        await guest.setOffline(false);
+        await expect(phone.getByRole('alert')).toContainText('fresh invitation', { timeout: 10000 });
+        await expect(phone.getByRole('heading', { name: 'Your town lobby' })).toHaveCount(0);
+    }
+    finally {
+        await guest.close();
+    }
+});
+
 test('losing the admission response lets the guest retry the same seat and nickname', async ({ page, browser }) => {
     await createTown(page);
     await page.getByRole('button', { name: 'Invite guests' }).click();

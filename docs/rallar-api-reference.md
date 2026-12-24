@@ -187,7 +187,7 @@ The logout API also ends the session's WebSocket on the server (D1141, [`docs/de
 
 `auth.isLoggedIn()` returns whether a stored session exists.
 
-`auth.onChange(listener, options?)` subscribes to `RallarAuthState` changes; the reason is `current`, `login`, `logout`, `expired`, or `unauthorized`.
+`auth.onChange(listener, options?)` subscribes to `RallarAuthState` changes; the reason is `current`, `login`, `logout`, `expired`, `unauthorized`, or `replaced`. A room guest whose seat has ended reads `expired`, whatever ended the seat, or `unauthorized` when another request was refused first; the guest of an event court reads neither while the session's own time lasts. A guest who left the room with `rooms.leave` reads `logout` (D1296).
 
 ```ts
 await rallar.auth.registerAndLogin({
@@ -422,6 +422,7 @@ for application traffic stays `rtc.waitForRoom(...)` and `realtime.room().wait()
 the accepted layout only.
 
 `rooms.leave(input?)` leaves a room. It can use explicit `roomId`, `roomRef`, the default room, or the current room.
+A guest's session is good for its one room, so leaving that room signs the guest out; the guest of an event court stays signed in (D1296).
 Both `rooms.leave(...)` and a bound room session's `leave(...)` return the authoritative leave snapshot,
 or `undefined` when no room is selected or the self-leave write is denied with `member-banned` or
 `member-removed` (HTTP 403). Those exact denials complete local departure without altering the server's
@@ -748,7 +749,9 @@ permissions. The group-state delta carries `publicationGrants`, the rows of the
 principals its events wrote, and `removedPublicationGrantPrincipalIds`, those
 of them left with no row. Leave, remove, ban and any membership write out of
 `active` delete the principal's row in the same write, so a rejoin starts with
-no grant; an archived, expired or deleted group keeps its rows and grants
+no grant. An event court's organizer who leaves its seat stays an active member
+and loses the row too, as a `group-updated` event whose payload is
+`{ principalId }`; an archived, expired or deleted group keeps its rows and grants
 nothing. `CreateGroupRequest.publicationGrants` declares the creator's own
 initial grant, `{ [topicId]: { publish, subscribe } }`; absent, the creator
 holds none. The browser room facade grants and revokes through
@@ -4337,7 +4340,10 @@ state scope used by clients and groups:
   reads the latest diagnostic graph for one scoped group.
 - `GET /api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/topology`
   reads the effective topology view, including the current overlay snapshot
-  when one exists.
+  when one exists. `kindFallback` is `{ "reason": "star-exceeds-degree-limit", "plannedKind" }`
+  when the configuration asks for a star and the room has too many sessions for
+  one, and null otherwise. It explains the stored configuration, not the options
+  of a single reconfigure.
 - `GET /api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/topology/config`
   reads durable group topology config.
   `PUT|DELETE .../topology/config/requests/:requestId` writes or deletes it.

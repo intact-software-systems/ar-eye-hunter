@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { GuestSeatEndedNotice } from '@shared-react/disconnection/guest-seat-ended-notice.tsx';
 import { TabDisconnectionNotice } from '@shared-react/disconnection/tab-disconnection-notice.tsx';
 import { useLongReconnect } from '@shared-react/disconnection/use-long-reconnect.ts';
 import { usePageReloadAtSafePoint } from '@shared-react/page-reload/use-page-reload-at-safe-point.ts';
@@ -99,6 +100,7 @@ export default function App({ pageReload }: AppProps) {
                         matchRemainingMs={presentation.matchRemainingMs}
                     />
                 )}
+            <GuestSeatEndedNotice auth={rallar.auth} roomNoun="arena" />
             <ArenaPeers arena={arena} />
             {diagnosticsOpen && (
                 <DiagnosticsDrawer
@@ -111,7 +113,7 @@ export default function App({ pageReload }: AppProps) {
                 outcome={outcome}
                 arena={arena}
                 pageReload={pageReload}
-                onReturnToBracket={() => {
+                onReturn={() => {
                     if (outcome) {
                         writeReturnedFrom(outcome.id);
                     }

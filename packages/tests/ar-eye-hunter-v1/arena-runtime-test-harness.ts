@@ -139,6 +139,7 @@ const mockRallar = vi.hoisted(() => ({
     },
     ws: {
         onLifecycle: vi.fn<RallarFacade['ws']['onLifecycle']>(),
+        onStatus: () => () => undefined,
         status: vi.fn()
     },
     subscriptions: vi.fn()
