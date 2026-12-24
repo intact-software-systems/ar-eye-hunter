@@ -14,7 +14,8 @@ import {
     getRoomWorkflowMocks,
     publishRoomSnapshots,
     resetRoomWorkflowTestRuntime,
-    seedRoomSnapshots
+    seedRoomSnapshots,
+    toArchivedRoomSnapshot
 } from '../room-workflow-test-runtime.ts';
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
@@ -1055,18 +1056,7 @@ class RoomServer {
             this.failures.set(id, 403);
             return;
         }
-        const { status: _active, archived: _archived, deleted: _deleted, ...group } = snapshot.group;
-        const groupRevision = snapshot.causalRevision.groupRevision + 1;
-        this.rooms.set(id, {
-            member: true,
-            snapshot: {
-                ...snapshot,
-                onlineMemberCount: 0,
-                activeSessions: [],
-                causalRevision: { ...snapshot.causalRevision, groupRevision },
-                group: { ...group, snapshotVersion: groupRevision, status: 'archived', archived: group.created, deleted: null }
-            }
-        });
+        this.rooms.set(id, { member: true, snapshot: toArchivedRoomSnapshot(snapshot) });
     }
 
     /** Tells the player, over the socket, to read their access to the room again. */
