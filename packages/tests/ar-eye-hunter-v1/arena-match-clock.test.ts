@@ -13,9 +13,17 @@ import {
     waitForState
 } from './arena-runtime-test-harness.ts';
 
-import type { ArenaSnapshot, Vec3Tuple } from '@ar-eye-hunter/arena-contracts.ts';
+import type { ArenaMatchState, ArenaRecentTotals, ArenaSimulationState, ArenaSnapshot, Vec3Tuple } from '@ar-eye-hunter/arena-contracts.ts';
+import { startArenaMatch } from '@ar-eye-hunter/arena-match.ts';
 import { EMPTY_INPUT } from '@ar-eye-hunter/arena-player-state.ts';
-import { createInitialArenaState, PICKUP_TTL_MS, spawnWeaponPickup, toArenaSnapshot, upsertPlayerPose } from '@ar-eye-hunter/simulation.ts';
+import {
+    createInitialArenaState,
+    hydrateArenaSnapshot,
+    PICKUP_TTL_MS,
+    spawnWeaponPickup,
+    toArenaSnapshot,
+    upsertPlayerPose
+} from '@ar-eye-hunter/simulation.ts';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
 import { createRallarGameEnvelope } from '@shared-web/game/mod.ts';
 import { createAiDirectorMockProvider } from '../../../apps/ar-eye-hunter-v1/src/game/ai-director.ts';
@@ -44,6 +52,8 @@ const FRAME_MS = 16;
 const POSE_INTERVAL_MS = 50;
 /** The stand a closer reading can cause, and one after the server's own clock was set back. */
 const STAND_MS = [450, 20_000];
+const MATCH_MS = 60_000;
+const DIRECTOR_DEVICES = [{ first: 0, second: 10_000 }, { first: 0, second: -10_000 }, { first: 10_000, second: -10_000 }];
 
 const arena = new ArenaRuntimeTestHarness();
 const page = { serverEpochMs: 0, monotonicMs: 0, deviceAheadMs: 0, readsServer: true };
@@ -63,6 +73,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+    sessionStorage.clear();
     engines.splice(0).forEach((engine) => engine.dispose());
     mockMatch.sendInput.mockReset();
     mockMatch.sendIntent.mockReset();
@@ -108,6 +119,12 @@ describe('a page whose device clock is wrong', () => {
             startedAtEpochMs: page.serverEpochMs,
             endsAtEpochMs: page.serverEpochMs + 60_000
         });
+    });
+
+    it.each(DEVICE_AHEAD_MS)('has the director\'s election read the server\'s time while its device is %d ms ahead', async (deviceAheadMs) => {
+        page.deviceAheadMs = deviceAheadMs;
+        const config = await mountDirector();
+        expect(config.nowEpochMs()).toBe(page.serverEpochMs);
     });
 
     it.each(DEVICE_AHEAD_MS)('dates by the server everything it sends of its player, %d ms ahead', async (deviceAheadMs) => {
@@ -236,6 +253,76 @@ describe('a page whose device clock is wrong', () => {
     });
 });
 
+describe('a match two pages direct in turn, their devices 10 s off the server to either side', () => {
+    it.each(DIRECTOR_DEVICES)('counts a returning player from their totals at its start: $first, then $second ms', async (devices) => {
+        await startMatchAwaitingTarget(devices.first);
+        advance(3_000);
+        const next = await takeOver(devices.second);
+        // The player had 100 points as the match started, and has scored twice since.
+        await receiveTargetPose(next.config, {
+            score: 160,
+            recentTotals: [[20_000, 80], [5_000, 100], [2_000, 130], [500, 160]].map(([agoMs, score]) => ({ agoMs, score, kills: 0, deaths: 0 }))
+        });
+        expect(readMatch().baseline[TARGET]).toMatchObject({ score: 100 });
+
+        advance(MATCH_MS);
+        await drawFrame(next.scene);
+        expect(readMatch().status).toBe('complete');
+        expect(readMatch().results).toContainEqual(expect.objectContaining({ sessionId: TARGET, scoreDelta: 60 }));
+    });
+
+    it.each(DIRECTOR_DEVICES.flatMap((devices) => [
+        { ...devices, leftBeforeEndMs: 15_000, scoreDelta: 60 },
+        { ...devices, leftBeforeEndMs: 25_000, scoreDelta: 0 }
+    ]))('keeps the score of a player who left $leftBeforeEndMs ms before its end as $scoreDelta: $first, then $second ms', async (run) => {
+        await startMatchAwaitingTarget(run.first);
+        const next = await takeOver(run.second);
+        advance(MATCH_MS - run.leftBeforeEndMs);
+        await receiveTargetPose(next.config, { score: 160, recentTotals: [{ agoMs: MATCH_MS, score: 100, kills: 0, deaths: 0 }] });
+        await drawFrame(next.scene);
+        const room = mockRallar.rooms.state();
+        const { currentRoom } = room;
+        const left = {
+            ...room,
+            currentRoom: { ...currentRoom, activeSessions: currentRoom.activeSessions.filter((seat: { sessionId: string; }) => seat.sessionId !== TARGET) }
+        };
+        mockRallar.rooms.state.mockReturnValue(left);
+        await act(async () => mockRallar.rooms.onChange.mock.calls.forEach(([listener]) => listener(left)));
+        expect(readPlayer(TARGET)).toBeUndefined();
+
+        advance(run.leftBeforeEndMs);
+        await drawFrame(next.scene);
+        expect(readMatch().status).toBe('complete');
+        expect(readMatch().results).toContainEqual(expect.objectContaining({ sessionId: TARGET, scoreDelta: run.scoreDelta }));
+    });
+});
+
+describe('a tab that reloads in a match and whose device clock was corrected meanwhile', () => {
+    it.each([20_000, -20_000])('is counted from its totals at the start, though its device was %d ms ahead before', async (deviceAheadMs) => {
+        page.deviceAheadMs = deviceAheadMs;
+        const before = await mountPlayer(undefined);
+        await showScore(before, 80);
+        advance(5_000);
+        await showScore(before, 100);
+        advance(5_000);
+        const match = createMatchAwaiting(session.sessionId);
+        advance(1_000);
+        await receiveArena(match);
+        await showScore(before, 130);
+
+        page.deviceAheadMs = 0;
+        advance(3_000);
+        await openNextPage();
+        const after = await mountPlayer(match);
+        await drawFrame(after);
+
+        const sent = mockMatch.sendInput.mock.calls.at(-1)![0];
+        const counted = upsertPlayerPose(match, { ...sent.pose, recentTotals: sent.recentTotals }, page.serverEpochMs);
+        expect(sent.pose.score).toBe(130);
+        expect(counted.match?.baseline[session.sessionId]).toMatchObject({ score: 100 });
+    });
+});
+
 describe('a match clock that stands still', () => {
     it.each(STAND_MS)('sends a pose every 50 ms all the same, for %d ms', async (standMs) => {
         await arena.render();
@@ -352,12 +439,118 @@ function getPublishedPoses() {
     return frame.kind === 'director-pose-frame' ? frame.poses.map((pose) => [pose.sessionId, pose.seq]) : [];
 }
 
-async function mountDirector(): Promise<ArenaMatchConfig> {
+/** The page that directs starts a match, which awaits the start values of a player whose page is reloading. */
+async function startMatchAwaitingTarget(deviceAheadMs: number): Promise<void> {
+    page.deviceAheadMs = deviceAheadMs;
+    const config = await mountDirector();
+    mockMatch.sendIntent.mockImplementation(async (payload) => {
+        await config.onIntent?.(toEnvelope('intent', payload, session.sessionId));
+        return { status: 'sent', transport: 'local' };
+    });
+    await act(async () => arena.current?.startArenaMatch(MATCH_MS));
+}
+
+/** Another player's page, on another device, holds the room's arena and becomes its director. */
+async function takeOver(deviceAheadMs: number): Promise<Readonly<{ config: ArenaMatchConfig; scene: ArenaSceneRuntime; }>> {
+    const held = hydrateArenaSnapshot(arena.current!.getArenaSnapshot()!);
+    const match = { ...held.match!, baseline: { [TARGET]: toAwaitedBaseline(TARGET) } };
+    page.deviceAheadMs = deviceAheadMs;
+    await openNextPage();
+    const config = await mountDirector({ ...held, players: held.players.filter(({ sessionId }) => sessionId === TARGET), match });
+    return { config, scene: createConnectedScene() };
+}
+
+async function openNextPage(): Promise<void> {
+    await arena.unmount();
+    arena.clock = createDefaultArenaPageClock(mockRallar);
+}
+
+/** A player's page in the room another one directs. */
+async function mountPlayer(held: ArenaSimulationState | undefined): Promise<ArenaSceneRuntime> {
+    mockMatch.status.mockReturnValue({ ...mockMatch.status(), directorPeerId: ATTACKER, directorIsFresh: true });
+    mockMatch.sendInput.mockResolvedValue({ status: 'sent' });
+    await arena.render();
+    await waitForState(() => arena.current?.connectionState === 'connected');
+    await receiveArena(held ?? createInitialArenaState(44, page.serverEpochMs));
+    return createConnectedScene();
+}
+
+async function receiveArena(state: ArenaSimulationState): Promise<void> {
+    const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)![0];
+    const snapshot = toArenaSnapshot(state, 'arena-1', page.serverEpochMs);
+    await act(async () => config.onSnapshot?.(toEnvelope('snapshot', snapshot)));
+}
+
+async function receiveTargetPose(config: ArenaMatchConfig, pose: Readonly<{ score: number; recentTotals: readonly ArenaRecentTotals[]; }>): Promise<void> {
+    await act(async () =>
+        config.onInput?.(toEnvelope('input', {
+            protocol: 'ar-eye-hunter.v1',
+            kind: 'player-pose-intent',
+            pose: { ...createPlayerPoseFixture(TARGET, 1, page.serverEpochMs), score: pose.score },
+            recentTotals: pose.recentTotals
+        }, TARGET))
+    );
+}
+
+function createMatchAwaiting(sessionId: string): ArenaSimulationState {
+    const arenaState = { ...createInitialArenaState(44, page.serverEpochMs), revision: 10 };
+    const started = startArenaMatch(arenaState, {
+        matchId: 'awaiting',
+        directorSessionId: ATTACKER,
+        durationMs: MATCH_MS,
+        sentAtEpochMs: page.serverEpochMs
+    }, page.serverEpochMs).state;
+    return { ...started, match: { ...started.match!, baseline: { [sessionId]: toAwaitedBaseline(sessionId) } } };
+}
+
+/** The start values of a player who was present and ready as the match started, but had sent no position. */
+function toAwaitedBaseline(sessionId: string) {
+    return { sessionId, username: sessionId, score: 0, kills: 0, deaths: 0, joinedOrder: 0, startValues: 'awaiting-page' as const };
+}
+
+function readMatch(): ArenaMatchState {
+    return arena.current!.getArenaSnapshot()!.match!;
+}
+
+/** The scene of the connected page, which sends the player's poses and publishes the arena while it directs. */
+function createConnectedScene(): ArenaSceneRuntime {
+    return createScene('arena-1', {}, connectedSceneProps());
+}
+
+async function drawFrame(runtime: ArenaSceneRuntime): Promise<void> {
+    const props = { ...getSceneProps(runtime), ...connectedSceneProps() };
+    await act(async () => runFrame({ ...props, runtime }));
+}
+
+async function showScore(runtime: ArenaSceneRuntime, score: number): Promise<void> {
+    runtime.localPlayer = { ...runtime.localPlayer, combat: { ...runtime.localPlayer.combat, score } };
+    await drawFrame(runtime);
+}
+
+function connectedSceneProps(): Partial<BabylonArenaProps> {
+    const current = arena.current!;
+    return {
+        networkEnabled: true,
+        authority: {
+            roomId: 'arena-1',
+            sessionId: session.sessionId,
+            epoch: 1,
+            local: current.directorStatus.isDirector,
+            fresh: true,
+            freshUntilEpochMs: Number.MAX_SAFE_INTEGER
+        },
+        getArenaSnapshot: current.getArenaSnapshot,
+        onLocalPose: current.sendPose,
+        onArenaSnapshot: current.publishArenaSnapshot
+    };
+}
+
+async function mountDirector(held?: ArenaSimulationState): Promise<ArenaMatchConfig> {
     mockRallar.director.status.mockReturnValue(freshDirectorStatus());
     mockMatch.status.mockReturnValue({ ...mockMatch.status(), directorPeerId: session.sessionId, directorIsFresh: true });
     await arena.render();
     await waitForState(() => arena.current?.connectionState === 'connected');
-    const initial = [ATTACKER, TARGET].reduce(
+    const initial = held ?? [ATTACKER, TARGET].reduce(
         (state, sessionId) => upsertPlayerPose(state, createPlayerPoseFixture(sessionId, 0, page.serverEpochMs), page.serverEpochMs),
         createInitialArenaState(44, page.serverEpochMs)
     );
