@@ -25,6 +25,7 @@ export interface CreateGroupTopologyRuntimeOwnersInput {
     readonly readRttMeasurements: (
         group: GroupSnapshot
     ) => readonly RttMeasurementInfo[] | Promise<readonly RttMeasurementInfo[]>;
+    readonly readDeadLinkReports: GroupTopologyPlanningService.Dependencies['readDeadLinkReports'];
     readonly configRepository?: GroupTopologyConfigRepository;
     readonly topologyService: RallarRtcTopologyService;
     readonly topologySnapshotRepository?: RtcTopologySnapshotRepository;
@@ -66,6 +67,7 @@ export function createGroupTopologyRuntimeOwners(
         topologyService: input.topologyService,
         readCurrentGroupSnapshot: input.readCurrentGroupSnapshot,
         readRttMeasurements: input.readRttMeasurements,
+        readDeadLinkReports: input.readDeadLinkReports,
         topologyMode: topologySnapshotRepository ? 'persistent' : 'local',
         readLifecyclePolicy: input.readLifecyclePolicy,
         publisher: input.publisher,

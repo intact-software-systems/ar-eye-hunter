@@ -154,6 +154,8 @@ export interface ArenaConnection {
     readonly connectionState: ArenaConnectionState;
     readonly error?: string;
     readonly roomId?: string;
+    /** A leave is running; the controls that enter or leave an arena at once are disabled meanwhile. */
+    readonly leaving: boolean;
     readonly rooms: readonly RallarRoomSummary[];
     readonly openRooms: readonly GroupDirectoryEntry[];
     readonly openRoomsStatus: 'idle' | 'loading' | 'ready' | 'error';
