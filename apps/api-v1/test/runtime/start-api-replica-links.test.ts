@@ -300,10 +300,17 @@ describe('the certificate an API process is configured with, against the address
             ],
             [
                 'names the host by a wildcard only',
-                'a.internal',
-                ['*.internal'],
+                'a.b.internal',
+                ['*.b.internal'],
                 undefined,
-                /names DNS:\*\.internal, not a\.internal, .* A wildcard name does not count\./u
+                /names DNS:\*\.b\.internal, not a\.b\.internal, .* A wildcard name does not count\./u
+            ],
+            [
+                'names a host below an advertised host that starts with a dot',
+                '.internal',
+                ['a.internal'],
+                undefined,
+                /names DNS:a\.internal, not \.internal, the host of this process's advertised address/u
             ],
             ['serves the listening end only', '127.0.0.1', ['127.0.0.1'], ['serverAuth'], /extended key usage/u],
             ['serves the dialing end only', '127.0.0.1', ['127.0.0.1'], ['clientAuth'], /extended key usage/u]

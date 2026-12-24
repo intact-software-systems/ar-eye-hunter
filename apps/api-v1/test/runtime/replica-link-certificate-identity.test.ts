@@ -288,7 +288,9 @@ describe('the verifier that holds a peer to the host its lease row names', () =>
         [
             ['another host', 'wss://a.internal:8443', ['b.internal']],
             ['another IPv6 address', 'wss://[::2]:8443', ['::1']],
-            ['a wildcard that covers the host', 'wss://a.internal:8443', ['*.internal']],
+            ['a wildcard that covers the host', 'wss://a.b.internal:8443', ['*.b.internal']],
+            ['a host that starts with a dot, which is no host but every host below it', 'wss://.internal:8443', ['a.internal']],
+            ['a host whose first dot is percent-encoded', 'wss://%2einternal:8443', ['a.internal']],
             ['an address that is no URL', 'a.internal', ['a.internal']],
             ['no address: a stream id without a valid lease', undefined, ['a.internal']]
         ] as const
