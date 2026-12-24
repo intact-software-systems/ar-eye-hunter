@@ -12,7 +12,7 @@ import {
     DEAD_LINK_SESSION_LIFETIME_MS,
     type DeadLinkRoomHarness
 } from './dead-link-room-harness.ts';
-import { createLayout, toReportId } from './rtc-dead-link-report-test-fixtures.ts';
+import { createLayout, toReportId, toTreeLayout } from './rtc-dead-link-report-test-fixtures.ts';
 
 const ROOM = DEAD_LINK_ROOM;
 /** Bob is everybody's neighbour; Alice's sessions and Carol are nobody else's. */
@@ -21,6 +21,18 @@ const STAR = createLayout(ROOM, 7, [
     ['bob-session', 'alice-second-session'],
     ['bob-session', 'carol-session']
 ]);
+const TREE = toTreeLayout(STAR, 3);
+/** Alice's first session and Bob both pass messages on, over the link between them. */
+const TREE_OF_TWO_RELAYS = toTreeLayout(
+    createLayout(ROOM, 7, [
+        ['alice-session', 'bob-session'],
+        ['alice-session', 'dan-session'],
+        ['alice-session', 'erin-session'],
+        ['bob-session', 'alice-second-session'],
+        ['bob-session', 'carol-session']
+    ]),
+    3
+);
 /** Every two players are neighbours. */
 const MESH = createLayout(ROOM, 7, [
     ['alice-session', 'alice-second-session'],
@@ -318,7 +330,8 @@ describe('a player that two users have reported', () => {
     });
 
     it('can still report the dead link it hangs on itself, and is given another', async () => {
-        const room = await createDeadLinkRoomHarness([STAR]);
+        const room = await createDeadLinkRoomHarness([TREE]);
+        await room.useKind('tree');
         await room.report({});
         await room.report({ reporterSessionId: 'carol-session' });
         await room.runPlanWork();
@@ -338,8 +351,16 @@ describe('a dead link that both ends report', () => {
         { when: 'before a plan has followed the first report', planned: false },
         { when: 'after a plan has followed the first report', planned: true }
     ])('gives one layout when the reports start and one when they end, if the second is judged $when', async ({ planned }) => {
-        const room = await createDeadLinkRoomHarness([STAR]);
-        await room.useMesh();
+        const room = await createDeadLinkRoomHarness([TREE_OF_TWO_RELAYS], [
+            { principalId: 'alice', sessionId: 'alice-session' },
+            { principalId: 'alice', sessionId: 'alice-second-session' },
+            { principalId: 'bob', sessionId: 'bob-session' },
+            { principalId: 'carol', sessionId: 'carol-session' },
+            { principalId: 'dan', sessionId: 'dan-session' },
+            { principalId: 'erin', sessionId: 'erin-session' }
+        ]);
+        await room.useKind('tree');
+        await room.appointLeader({ principalId: 'bob', sessionId: 'bob-session' });
         const { version } = await room.readLayout();
         await room.report({});
         if (planned) {
@@ -362,7 +383,8 @@ describe('a dead link that both ends report', () => {
         const after = await room.readLayout();
         expect(after.version).toBe(version + 2);
         expect(after.nextHopsBySessionId['bob-session'].length).toBeGreaterThan(1);
-        expect(after.nextHopsBySessionId['alice-session'].length).toBeGreaterThan(1);
+        // Built around its leader again, the tree follows no report, so the second one has ended too.
+        expect((await room.readPlanRecords()).at(-1)).toMatchObject({ causes: ['leader-change', 'dead-link-end'] });
         room.clock.nowEpochMs += 200;
         await room.runPlanWork();
         expect(await room.readLayout()).toEqual(after);
@@ -382,8 +404,8 @@ describe('a dead link that both ends report', () => {
     });
 
     it('takes the role from the player that reported first, once two users report that player', async () => {
-        const room = await createDeadLinkRoomHarness([STAR]);
-        await room.useMesh();
+        const room = await createDeadLinkRoomHarness([TREE]);
+        await room.useKind('tree');
         await room.report({ reporterSessionId: 'bob-session', reportedSessionId: 'alice-session' });
         await room.runPlanWork();
         expect((await room.readLayout()).nextHopsBySessionId['alice-session']).toHaveLength(1);

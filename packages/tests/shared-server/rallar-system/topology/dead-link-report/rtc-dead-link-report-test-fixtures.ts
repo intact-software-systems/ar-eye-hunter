@@ -4,6 +4,7 @@ import { RtcTopologySnapshotRepository } from '@shared-server/rallar-system/topo
 import { RTC_TOPOLOGY_PUBLICATIONS_NAMESPACE } from '@shared-server/rallar-system/topology/publication/rtc-topology-publication-repository-contracts.ts';
 import { RtcTopologyPublicationRepository } from '@shared-server/rallar-system/topology/publication/rtc-topology-publication-repository.ts';
 import type { RuntimeStateRepositoryLike } from '@shared-server/runtime-state/runtime-state-repository.ts';
+import { createRallarGroupDirectorAppointment, mergeRallarGroupDirectorMetadata } from '@shared/api/group-director.ts';
 import type { GroupPresenceSession, GroupRef } from '@shared/api/group-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 
@@ -82,6 +83,20 @@ export async function seedDeadLinkRoom(input: SeedDeadLinkRoomInput): Promise<vo
     });
 }
 
+/** The session leads the room from now on, so its tree is built around it once no report counts. */
+export async function appointDeadLinkRoomLeader(
+    groups: GroupStateRepository,
+    groupRef: GroupRef,
+    { principalId, sessionId }: DeadLinkRoomPlayer
+): Promise<void> {
+    const group = await groups.findGroup(groupRef);
+    if (group === undefined) {
+        throw new Error('Expected the room to be seeded');
+    }
+    const appointment = createRallarGroupDirectorAppointment({ session: { clientId: principalId, sessionId }, now: 1 });
+    await groups.putGroup({ ...group, metadata: mergeRallarGroupDirectorMetadata(group.metadata, appointment) });
+}
+
 /** A layout in which every listed pair are neighbours. */
 export function createLayout(
     groupRef: GroupRef,
@@ -102,6 +117,11 @@ export function createLayout(
                 .sort()
         ]))
     };
+}
+
+/** The same layout as a tree, the kind that follows dead-link reports. */
+export function toTreeLayout(layout: RallarOverlayTopologySnapshot, degreeLimit: number): RallarOverlayTopologySnapshot {
+    return { ...layout, topology: 'tree', degreeLimit };
 }
 
 /** Publishes each layout and stores the last as the planned one, as planning does. */

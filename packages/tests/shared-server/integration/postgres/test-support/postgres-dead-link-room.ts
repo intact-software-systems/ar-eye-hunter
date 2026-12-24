@@ -19,12 +19,14 @@ import type { StoredRtcDeadLinkReport } from '@shared-server/rallar-system/topol
 import { computeRtcTopologyOutboxInsert } from '@shared-server/rallar-system/topology/mutation/rtc-topology-outbox-entry.ts';
 import { RtcTopologyExecutionRepository } from '@shared-server/rallar-system/topology/persistence/rtc-topology-execution-repository.ts';
 import { RtcTopologySnapshotRepository } from '@shared-server/rallar-system/topology/persistence/rtc-topology-snapshot-repository.ts';
+import { computeNoRttTopologyNextHops } from '@shared-server/rallar-system/topology/planning/compute-no-rtt-topology-next-hops.ts';
 import { createRtcTopologyWorkHandler } from '@shared-server/rallar-system/topology/replay/work/create-rtc-topology-work-handler.ts';
 import { computeCoalescedRtcTopologyGroupRevisionWork } from '@shared-server/rallar-system/topology/replay/work/rtc-topology-coalesced-group-revision-work.ts';
 import { createGroupTopologyRuntimeOwners } from '@shared-server/rallar-system/topology/runtime/create-group-topology-runtime-owners.ts';
 import { RallarRtcTopologyService } from '@shared-server/rallar-system/topology/runtime/rallar-rtc-topology-service.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
+import type { StoredGroupTopologyConfig } from '@shared/api/graph-topology-management-types.ts';
 import { toCanonicalGroupTopologyConfigPatch } from '@shared/api/group-topology-config-canonical.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
@@ -35,10 +37,12 @@ import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
 import { createAppInboxTestResilience } from '../../../rallar-system/app-inbox/test-support/app-inbox-resource-fixtures.ts';
 import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../../../rallar-system/app-inbox/test-support/test-app-inbox-finished-retention.ts';
 import {
+    appointDeadLinkRoomLeader,
     createLayout,
     createReportRepository,
     seedDeadLinkRoom,
-    seedLayouts
+    seedLayouts,
+    toTreeLayout
 } from '../../../rallar-system/topology/dead-link-report/rtc-dead-link-report-test-fixtures.ts';
 import { createRtcTopologyRttMeasurement } from '../../../rallar-system/topology/rtc-topology-test-fixtures.ts';
 import {
@@ -102,7 +106,7 @@ interface CreateDeadLinkServerInput {
     readonly clock: DeadLinkPostgresRoom['clock'];
 }
 
-/** Two servers, each with its own connections, over a room where Bob is the neighbour of both of Alice's devices and of Carol. */
+/** Two servers, each with its own connections, over a room whose tree is led by Bob, who is the neighbour of both of Alice's devices and of Carol. */
 export async function withDeadLinkPostgresRoom(nowEpochMs: number, run: (room: DeadLinkPostgresRoom) => Promise<void>): Promise<void> {
     const databaseUrl = requirePostgresDatabaseUrl();
     await withPostgresClients({
@@ -110,7 +114,7 @@ export async function withDeadLinkPostgresRoom(nowEpochMs: number, run: (room: D
         clientCount: 2,
         createClient: () => createRuntimeStatePostgresSql(databaseUrl, 4)
     }, async (clients) => {
-        const runId = `dead-link-${crypto.randomUUID()}`;
+        const runId = createRunIdOfTreeAroundBob();
         const groupRef = { applicationId: runId, workspaceId: 'workspace', groupId: 'room' };
         const log: PostgresStatementLog = { statements: [], transactions: 0 };
         const sql = recordPostgresStatements(requirePostgresClient(clients, 0), log, null);
@@ -118,8 +122,9 @@ export async function withDeadLinkPostgresRoom(nowEpochMs: number, run: (room: D
         const runtimeState = new PSqlRuntimeStateRepository(sql);
         const sessions = new AuthSessionRepository(runtimeState);
         try {
+            const groups = createTestGroupStateRepository(runtimeState, new PSqlGroupStateEventRepository(sql));
             await seedDeadLinkRoom({
-                groups: createTestGroupStateRepository(runtimeState, new PSqlGroupStateEventRepository(sql)),
+                groups,
                 groupRef,
                 nowEpochMs,
                 players: [
@@ -129,6 +134,18 @@ export async function withDeadLinkPostgresRoom(nowEpochMs: number, run: (room: D
                     { principalId: 'carol', sessionId: `carol-${runId}` }
                 ]
             });
+            await appointDeadLinkRoomLeader(groups, groupRef, { principalId: 'bob', sessionId: `bob-${runId}` });
+            const configs = new GroupTopologyConfigRepository(runtimeState);
+            const treeConfig: StoredGroupTopologyConfig = {
+                groupRef,
+                config: { topologyKind: 'tree', degreeLimit: 5, treeMinSize: 6, meshMinSize: 16, meshParamK: 2 },
+                version: 1,
+                createdAtEpochMs: nowEpochMs,
+                updatedAtEpochMs: nowEpochMs,
+                updatedByPrincipalId: 'alice',
+                requestId: `${runId}-config`
+            };
+            const committedConfig = await configs.commitConfig(treeConfig, null);
             for (const device of ['phone', 'laptop', 'bob']) {
                 const username = device === 'bob' ? 'bob' : 'alice';
                 await sessions.putSession({
@@ -138,7 +155,7 @@ export async function withDeadLinkPostgresRoom(nowEpochMs: number, run: (room: D
                 });
             }
             await seedLayouts(runtimeState, [
-                createLayout(groupRef, 7, ['phone', 'laptop', 'carol'].map((name) => [`bob-${runId}`, `${name}-${runId}`]))
+                toTreeLayout(createLayout(groupRef, 7, ['phone', 'laptop', 'carol'].map((name) => [`bob-${runId}`, `${name}-${runId}`])), 5)
             ]);
             const readLayout = async (): Promise<RallarOverlayTopologySnapshot> => {
                 const layout = await new RtcTopologySnapshotRepository(runtimeState).findSnapshot(groupRef);
@@ -158,7 +175,7 @@ export async function withDeadLinkPostgresRoom(nowEpochMs: number, run: (room: D
                 storeNextLayout: async (pairs) => {
                     const { version } = await readLayout();
                     await seedLayouts(runtimeState, [
-                        createLayout(groupRef, version + 1, pairs.map(([left, right]) => [`${left}-${runId}`, `${right}-${runId}`]))
+                        toTreeLayout(createLayout(groupRef, version + 1, pairs.map(([left, right]) => [`${left}-${runId}`, `${right}-${runId}`])), 5)
                     ]);
                 },
                 readReports: async () => await readRtcDeadLinkReportsOfRoom(runtimeState, groupRef),
@@ -175,15 +192,15 @@ export async function withDeadLinkPostgresRoom(nowEpochMs: number, run: (room: D
                 enqueueMembershipPlan: async () => await enqueueMembershipPlan({ sql, groupRef, runId, clock }),
                 enqueueRttRefresh: async () => await enqueueRttRefresh({ sql, groupRef, runId, clock }),
                 changeUnusedThreshold: async () => {
-                    await new GroupTopologyConfigRepository(runtimeState).commitConfig({
-                        groupRef,
-                        config: { topologyKind: 'auto', degreeLimit: 5, treeMinSize: 6, meshMinSize: 17, meshParamK: 2 },
-                        version: 1,
-                        createdAtEpochMs: nowEpochMs,
-                        updatedAtEpochMs: nowEpochMs,
-                        updatedByPrincipalId: 'alice',
-                        requestId: `${runId}-config`
-                    }, null);
+                    if (committedConfig.status !== 'accepted') {
+                        throw new Error('Expected the room to have a stored topology config');
+                    }
+                    await configs.commitConfig({
+                        ...treeConfig,
+                        config: { ...treeConfig.config, meshMinSize: 17 },
+                        version: 2,
+                        requestId: `${runId}-config-threshold`
+                    }, committedConfig.storageRevision);
                 },
                 session: (name) => `${name}-${runId}`
             });
@@ -192,6 +209,23 @@ export async function withDeadLinkPostgresRoom(nowEpochMs: number, run: (room: D
             await deletePostgresRunRows(sql, runId);
         }
     });
+}
+
+/** A tree without round-trip times follows the session ids, so ids are drawn until the one led by Bob has him beside everybody. */
+function createRunIdOfTreeAroundBob(): string {
+    for (;;) {
+        const runId = `dead-link-${crypto.randomUUID()}`;
+        const nextHopsBySessionId = computeNoRttTopologyNextHops({
+            topology: 'tree',
+            activeSessionIds: ['bob', 'carol', 'laptop', 'phone'].map((name) => `${name}-${runId}`),
+            preferredSourceSessionId: `bob-${runId}`,
+            degreeLimit: 5,
+            meshParamK: 2
+        });
+        if (nextHopsBySessionId[`bob-${runId}`].length === 3) {
+            return runId;
+        }
+    }
 }
 
 function createDeadLinkServer({ sql, groupRef, runId, clock }: CreateDeadLinkServerInput): DeadLinkServer {

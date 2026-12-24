@@ -38,6 +38,7 @@ import {
     type AuthorityHarness
 } from '../../group-state/inbox/group-state-inbox-test-runtime.ts';
 import {
+    appointDeadLinkRoomLeader,
     createReportRepository,
     seedDeadLinkRoom,
     seedLayouts,
@@ -77,8 +78,10 @@ export interface DeadLinkRoomHarness {
     rejoin(sessionId: string, connectedAtEpochMs: number): Promise<void>;
     /** The session is alive: its presence lasts longer, and is the same presence. */
     heartbeat(sessionId: string): Promise<void>;
-    /** Sets the room's configured topology to a mesh in which a player that joins gets two links. */
-    useMesh(): Promise<void>;
+    /** Configures the kind of the room's layout, with three links a player at most; a player that joins a mesh gets two. */
+    useKind(topologyKind: 'tree' | 'mesh'): Promise<void>;
+    /** The session leads the room from now on, so its tree is built around it once no report counts. */
+    appointLeader(player: DeadLinkRoomPlayer): Promise<void>;
     setLifecycle(lifecycleState: GroupLifecycleState, replanning: GroupTopologyReplanningMode): Promise<void>;
     readLayout(): Promise<RallarOverlayTopologySnapshot>;
     /** The plan records of the layouts that the room's work published, oldest first. */
@@ -159,17 +162,18 @@ export async function createDeadLinkRoomHarness(
                 expiresAtEpochMs: clock.nowEpochMs + DEAD_LINK_SESSION_LIFETIME_MS
             }));
         },
-        useMesh: async () => {
+        useKind: async (topologyKind) => {
             await new GroupTopologyConfigRepository(harness.runtimeRepository).commitConfig({
                 groupRef: DEAD_LINK_ROOM,
-                config: { topologyKind: 'mesh', degreeLimit: 3, treeMinSize: 6, meshMinSize: 16, meshParamK: 2 },
+                config: { topologyKind, degreeLimit: 3, treeMinSize: 6, meshMinSize: 16, meshParamK: 2 },
                 version: 1,
                 createdAtEpochMs: clock.nowEpochMs,
                 updatedAtEpochMs: clock.nowEpochMs,
                 updatedByPrincipalId: 'alice',
-                requestId: 'dead-link-mesh'
+                requestId: 'dead-link-kind'
             }, null);
         },
+        appointLeader: async (player) => await appointDeadLinkRoomLeader(harness.repository, DEAD_LINK_ROOM, player),
         setLifecycle: async (lifecycleState, replanning) => {
             const group = await harness.repository.findGroup(DEAD_LINK_ROOM);
             const policy = createDefaultGroupLifecyclePolicy();

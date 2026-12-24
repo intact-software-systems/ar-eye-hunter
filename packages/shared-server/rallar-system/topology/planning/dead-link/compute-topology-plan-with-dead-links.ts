@@ -17,8 +17,6 @@ export interface ComputeTopologyPlanWithDeadLinksInput {
     readonly serviceOptions: RallarRtcTopologyServiceOptions;
     readonly plan: RtcTopologyPlanner.PlanInput;
     readonly deadLinkReports: readonly RtcDeadLinkReport[];
-    /** The players about whom a report has ended that the previous layout may have been planned with. */
-    readonly deadLinkEndSessionIds: readonly string[];
 }
 
 type ReportsBySessionId = ReadonlyMap<string, readonly RtcDeadLinkReport[]>;
@@ -28,37 +26,25 @@ type ReportsBySessionId = ReadonlyMap<string, readonly RtcDeadLinkReport[]>;
  * the reported players get their role back, those with the oldest reports, and the room is planned again. With every
  * role back the plan is the one without reports, so a report never leaves a player out.
  *
- * A player whose report has ended goes through the same plan as one that joins: evolved from a layout where it has one
- * link, a mesh would leave it with that one. A room with neither kind of player is planned as if reports did not exist.
+ * Only a tree follows the reports: in a star or a mesh the players have other ways to one another. A report still
+ * counts there, so the next tree of the room follows it.
  */
 export function computeTopologyPlanWithDeadLinks(
     input: ComputeTopologyPlanWithDeadLinksInput
 ): ComputedRtcTopologyPlan {
-    const returning = computeRejoiningSessions(input);
+    const planWithoutReports = computeRtcTopologyPlan(input.serviceOptions, input.plan);
+    if (planWithoutReports.snapshot.topology !== 'tree') {
+        return planWithoutReports;
+    }
     let receivers = computeReportedSessions(input.plan.group, input.deadLinkReports);
     while (receivers.length > 0) {
-        const plan = computePlanWithReceivers(input, returning, new Map(receivers));
+        const plan = computePlanWithReceivers(input, new Map(receivers));
         if (plan !== undefined) {
             return plan;
         }
         receivers = receivers.slice(Math.max(1, Math.floor(receivers.length / 2)));
     }
-    if (returning.length === 0) {
-        return computeRtcTopologyPlan(input.serviceOptions, input.plan);
-    }
-    const plan = computeRtcTopologyPlan(input.serviceOptions, {
-        ...input.plan,
-        previous: withoutLinkEnds(input.plan.previous, new Set(returning))
-    });
-    return toWholeRoomPlan(input, plan, plan.snapshot.nextHopsBySessionId);
-}
-
-/** Only a mesh gives a player that joins more than the one link a reported player has. */
-function computeRejoiningSessions(input: ComputeTopologyPlanWithDeadLinksInput): readonly string[] {
-    const reportedSessionIds = new Set(input.deadLinkReports.map((report) => report.reportedSessionId));
-    return input.plan.previous?.topology === 'mesh'
-        ? input.deadLinkEndSessionIds.filter((sessionId) => !reportedSessionIds.has(sessionId))
-        : [];
+    return planWithoutReports;
 }
 
 /** The reported players of the plan with their reports, in the order they get their role back. */
@@ -84,7 +70,6 @@ function computeReportedSessions(
 
 function computePlanWithReceivers(
     input: ComputeTopologyPlanWithDeadLinksInput,
-    returning: readonly string[],
     reportsBySessionId: ReportsBySessionId
 ): ComputedRtcTopologyPlan | undefined {
     const { group, previous } = input.plan;
@@ -92,7 +77,7 @@ function computePlanWithReceivers(
     const relayPlan = computeRtcTopologyPlan(input.serviceOptions, {
         ...input.plan,
         group: { ...group, activeSessions: relays },
-        previous: withoutLinkEnds(previous, new Set([...returning, ...reportsBySessionId.keys()])),
+        previous: withoutLinkEnds(previous, new Set(reportsBySessionId.keys())),
         wholeRoom: group
     });
     const nextHopsBySessionId = attachReceivingSessions({
@@ -105,7 +90,7 @@ function computePlanWithReceivers(
     return nextHopsBySessionId === undefined ? undefined : toWholeRoomPlan(input, relayPlan, nextHopsBySessionId);
 }
 
-/** The plan of a part of the room, or from a part of the previous layout, as the whole room's against that layout. */
+/** The plan of a part of the room as the whole room's against the previous layout. */
 function toWholeRoomPlan(
     input: ComputeTopologyPlanWithDeadLinksInput,
     partPlan: ComputedRtcTopologyPlan,
@@ -128,8 +113,8 @@ function toWholeRoomPlan(
 
 /**
  * The previous layout without those of the given players that have one link: they pass nothing on, so they go without a
- * change for the others. One with more links stays: a reported player still passes messages on then and the plan repairs
- * the layout around it as for a leave, and a returning one needs nothing.
+ * change for the others. One with more links still passes messages on, and the plan repairs the layout around it as for a
+ * leave.
  */
 function withoutLinkEnds(
     previous: RallarOverlayTopologySnapshot | undefined,

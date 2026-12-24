@@ -9,6 +9,13 @@ Ruled by the maintainer on 2026-12-23 (D1225): "Build it for 1.0 (Recommended)".
 planning rule, 3, the report on the server, 4, the report in the plan, 5, the page, and 6, the stopping server, are
 done.
 
+## Final form: only a tree follows reports
+
+Series runs in the browser showed that reports gain nothing outside a tree. In a mesh of 15 or 30 players and in a star of 6 as many updates
+were missed with reports as without, after a silent link and after two neighbours lost power, and the reports cost one to six layouts more.
+So a plan whose layout is a star or a mesh ignores the reports. A report is still accepted and kept, so the next tree of the room follows it.
+What this page says below about reports in a mesh or a star is the way there, not what is built.
+
 ## What was measured
 
 Local trial, 15 players in a tree over `rtc`, three API processes on PostgreSQL, two updates a second, three runs a

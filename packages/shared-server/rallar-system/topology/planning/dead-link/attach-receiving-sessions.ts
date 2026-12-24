@@ -1,7 +1,6 @@
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 
 import { compareRtcTopologyIdentifiers } from '../../persistence/rtc-topology-identifiers.ts';
-import { computeTopologyHopLevels } from '../compute-topology-hop-levels.ts';
 import type { RtcDeadLinkReport } from './rtc-dead-link-report.ts';
 
 type NextHopsBySessionId = RallarOverlayTopologySnapshot['nextHopsBySessionId'];
@@ -52,17 +51,13 @@ function attachReceivingSession(
     nextHopsBySessionId: NextHopsBySessionId,
     sessionId: string
 ): NextHopsBySessionId | undefined {
-    for (const relay of computeRelaysInOrder(input, nextHopsBySessionId, sessionId)) {
-        const withPlace = computeNextHopsWithPlace(input, nextHopsBySessionId, relay);
-        if (withPlace !== undefined) {
-            return {
-                ...withPlace,
-                [relay]: [...withPlace[relay], sessionId].sort(compareRtcTopologyIdentifiers),
-                [sessionId]: [relay]
-            };
-        }
-    }
-    return undefined;
+    const relay = computeRelaysInOrder(input, nextHopsBySessionId, sessionId)
+        .find((candidate) => nextHopsBySessionId[candidate].length < input.degreeLimit);
+    return relay === undefined ? undefined : {
+        ...nextHopsBySessionId,
+        [relay]: [...nextHopsBySessionId[relay], sessionId].sort(compareRtcTopologyIdentifiers),
+        [sessionId]: [relay]
+    };
 }
 
 /**
@@ -90,37 +85,6 @@ function computeRelaysInOrder(
             compareRanks(left.rank, right.rank) || compareRtcTopologyIdentifiers(left.relay, right.relay)
         )
         .map(({ relay }) => relay);
-}
-
-/**
- * The layout with a free place at the relay. A full relay ends a link that the others stay connected without, first one
- * the repair has just made; undefined when it has none.
- */
-function computeNextHopsWithPlace(
-    input: AttachReceivingSessionsInput,
-    nextHopsBySessionId: NextHopsBySessionId,
-    relay: string
-): NextHopsBySessionId | undefined {
-    const neighbours = nextHopsBySessionId[relay];
-    if (neighbours.length < input.degreeLimit) {
-        return nextHopsBySessionId;
-    }
-    const previousNeighbours = input.previousNextHopsBySessionId[relay] ?? [];
-    const spare = [
-        ...neighbours.filter((neighbour) => !previousNeighbours.includes(neighbour)),
-        ...neighbours.filter((neighbour) => previousNeighbours.includes(neighbour))
-    ].find((neighbour) => isConnectedWithoutLink(nextHopsBySessionId, relay, neighbour));
-    return spare === undefined ? undefined : {
-        ...nextHopsBySessionId,
-        [relay]: neighbours.filter((neighbour) => neighbour !== spare),
-        [spare]: nextHopsBySessionId[spare].filter((neighbour) => neighbour !== relay)
-    };
-}
-
-function isConnectedWithoutLink(nextHopsBySessionId: NextHopsBySessionId, from: string, to: string): boolean {
-    const neighboursOf = (sessionId: string): readonly string[] =>
-        nextHopsBySessionId[sessionId].filter((neighbour) => sessionId !== from || neighbour !== to);
-    return computeTopologyHopLevels(neighboursOf, from).flat().includes(to);
 }
 
 function compareRanks(left: readonly number[], right: readonly number[]): number {

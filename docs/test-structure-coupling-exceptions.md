@@ -4565,7 +4565,7 @@ moved or changed test.
       "owner": "Rallar server maintainers",
       "summary": "Planning a room in which every player is reported makes a number of layouts that grows with the logarithm of the reported players, not with their number.",
       "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/planning/dead-link/compute-topology-plan-with-dead-links.test.ts#is planned a few times only, however many players are reported",
-      "coverageRelation": "The test plans a mesh of 200 players with three reports each through the real planning authority, checks that the layout is valid, and counts the layouts that RtcTopologyPlanner.plan made.",
+      "coverageRelation": "The test plans a tree of 200 players with three reports each through the real planning authority, checks that the layout is valid, and counts the layouts that RtcTopologyPlanner.plan made.",
       "interactionRequirement": {
         "interactionKind": "count",
         "ownedPort": "RtcTopologyPlanner.plan, the entry of every full layout calculation",

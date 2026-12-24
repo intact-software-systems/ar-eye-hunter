@@ -54,7 +54,6 @@ export function computeGroupTopologyFromAuthority(
             rttReportingDegreeLimit: authority.rttReportingDegreeLimit
         },
         deadLinkReports: authority.deadLinkReports,
-        deadLinkEndSessionIds: authority.deadLinkEndSessionIds,
         plan: {
             group,
             rttMeasurements: filterRtcRttMeasurementsForGroup({

@@ -14,7 +14,6 @@ import {
 } from './dead-link-planning-fixtures.ts';
 
 const TREE: GroupTopologyConfigPatch = { topologyKind: 'tree' };
-const MESH: GroupTopologyConfigPatch = { topologyKind: 'mesh' };
 
 describe('resolveDeadLinkReportsOfOneEnd', () => {
     it('keeps the first of two reports about one link, whichever end made it and whatever their order', () => {
@@ -64,11 +63,11 @@ describe('resolveDeadLinkReportsOfOneEnd', () => {
 });
 
 describe('a room planned with the reports of one end', () => {
-    it.each([TREE, MESH].flatMap((config) => [3, 4, 5, 8, 15, 30].map((memberCount) => ({ config, memberCount }))))(
-        'passes nothing through a player that lost all its links, although that player reported first: $config.topologyKind of $memberCount',
-        ({ config, memberCount }) => {
+    it.each([3, 4, 5, 8, 15, 30])(
+        'passes nothing through a player that lost all its links, although that player reported first: tree of %i',
+        (memberCount) => {
             const group = createDeadLinkFixtureRoom(memberCount);
-            const formed = computeDeadLinkFixturePlan({ group, previous: undefined, reports: [], config }).snapshot;
+            const formed = computeDeadLinkFixturePlan({ group, previous: undefined, reports: [], config: TREE }).snapshot;
             for (const lost of formed.activeSessionIds.filter((sessionId) => readNextHops(formed, sessionId).length > 1)) {
                 // The player reports its neighbours first, as many as it has places, and is planned; then they all report it.
                 const own = readNextHops(formed, lost).slice(0, 3).map((neighbour, index) => report(lost, neighbour, 100 + index));
@@ -86,7 +85,7 @@ describe('a room planned with the reports of one end', () => {
                 previous: RallarOverlayTopologySnapshot,
                 reports: readonly RtcDeadLinkReport[]
             ): RallarOverlayTopologySnapshot {
-                return computeDeadLinkFixturePlan({ group, previous, config, reports: resolveDeadLinkReportsOfOneEnd(reports) }).snapshot;
+                return computeDeadLinkFixturePlan({ group, previous, config: TREE, reports: resolveDeadLinkReportsOfOneEnd(reports) }).snapshot;
             }
         }
     );

@@ -116,7 +116,7 @@ describe('Postgres planning of a room with dead-link reports on two servers', ()
             const [first, second] = room.servers;
             await room.enqueueMembershipPlan();
             await planLater(room);
-            await room.storeNextLayout([['carol', 'phone'], ['carol', 'laptop'], ['carol', 'bob'], ['phone', 'laptop']]);
+            await room.storeNextLayout([['carol', 'phone'], ['carol', 'laptop'], ['carol', 'bob']]);
             const withoutDeadLink = await room.readLayout();
             await room.enqueueRttRefresh();
             const hold = second.holdBeforeNextPlanWrite();
