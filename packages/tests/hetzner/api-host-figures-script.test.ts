@@ -27,7 +27,7 @@ const queueAndEventRows = {
 const launchRecorder = 'echo "$$" >"${OWNED_DIRECTORY}/runner.pid"; bash "$@" & echo "$!" >"${OWNED_DIRECTORY}/recorder.pid"; wait "$!"';
 const launchRecipe = 'exec bash "$@"';
 // The recipe script under `timeout`, whose TERM goes to its whole process group.
-const launchRecipeUnderTimeout = 'echo "$$" >"${OWNED_DIRECTORY}/runner.pid"; exec timeout 60 bash "$@"';
+const launchRecipeUnderTimeout = 'timeout 60 bash "$@" & echo "$!" >"${OWNED_DIRECTORY}/runner.pid"; wait "$!"';
 // The recorder's output is a pipe whose reader has already left, as a dropped SSH session's is.
 const launchRecorderWithoutReader = `exec > >(:) 2>&1; wait "$!"; ${launchRecorder}`;
 
@@ -469,7 +469,8 @@ describe('Hetzner distributed recipe run with the api host figures recorder', { 
         await waitForRunnerEnd(fixture);
         await writeFile(path.join(fixture.directory, 'runner-ended'), '');
 
-        await expect(run).rejects.toMatchObject({ signal: 'SIGTERM' });
+        // The shell gives 143 for GNU's `timeout`, which ends by the signal, and for the one of Ubuntu 26.04, which exits with it.
+        await expect(run).rejects.toMatchObject({ code: 143 });
         expect(await readFigures(fixture)).toMatchObject({
             endedBy: 'runner-gone',
             storeRows: { before: { tableRows: { runtime_state_store: 101 } }, after: { tableRows: { runtime_state_store: 102 } } }
