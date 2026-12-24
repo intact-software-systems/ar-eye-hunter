@@ -201,6 +201,16 @@ Option C and the `fallback: 'per-recipient'` spelling on 2026-12-08 (section 11)
   - The settlement carries no `lane`, so the session channel never relays it.
   - Side finding: today a live send under `rtc-with-ws-fallback` skips a closed-lane recipient while other peers are
     ready. Its attempts to the ready hops settle `sent`, so no fallback fires. This is the gap slice 2 closes.
+  - Measured 2026-12-24 with a local trial (D1295): slice 2 as ruled does not reach a member behind a relay. The sender's
+    hop lists name only its own next hops, and a relay that drops the message for a closed lane does not tell the sender
+    (inferred from the results and the hop lists, not traced at the relay). The trial covered unordered sends without a
+    receipt only.
+    - Three pages, a member that never connected: the copy worked, 0 of 580 lost, median 25 ms.
+    - With the joiner's RTC held closed, the sender listed the joiner as a closed hop in 4 of 34 rounds at 8 pages and in
+      0 of 10 at 15 pages. In the 28 rounds with the trial copy on, no copy was sent and everything was lost.
+    - It does not help before the sender's page lists the hop as closed: 0.65 to 1.09 s after `joinRoom` in a held join,
+      about 7 s after a link dies. At a normal join of three pages 125 of 742 were still lost.
+    - So "the gap slice 2 closes" holds only where the sender is the member's direct neighbour and sees the lane closed.
   - Slice 2 hands the whole audience over when a refused hop relays other recipients. The lists name hops, and only
     under a mesh layout are those exactly recipients.
   - Tests:
