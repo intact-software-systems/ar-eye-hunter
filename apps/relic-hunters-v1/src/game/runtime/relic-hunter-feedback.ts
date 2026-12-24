@@ -4,6 +4,7 @@ import {
     type RelicHunterEvent,
     type RelicPublicSnapshot
 } from '@relic-hunters/mod.ts';
+import type { AuthSession } from '@shared/api/api-config.ts';
 
 import type { RelicCommandDraft } from './relic-command-draft.ts';
 
@@ -14,30 +15,6 @@ interface RelicHunterFeedback {
 
 interface RelicHunterFeedbackState extends RelicHunterFeedback {
     readonly snapshot: RelicPublicSnapshot | undefined;
-}
-
-interface RelicRestRefusal {
-    readonly roomId: string;
-    readonly principalId: string;
-    readonly playerId: string;
-    readonly command: Exclude<RelicCommandDraft, { readonly kind: 'reset-expedition'; }>;
-    readonly text: string;
-}
-
-/** A rule refusal in a REST answer, as the event the server sends for it, which a guest's page never receives. */
-export function toRelicCommandRefusedEvent(
-    { roomId, principalId, playerId, command, text }: RelicRestRefusal
-): RelicHunterEvent {
-    return {
-        protocolVersion: RELIC_PROTOCOL_VERSION,
-        gameId: roomId,
-        principalId,
-        playerId,
-        kind: 'command-refused',
-        completedGameId: 'completedGameId' in command ? command.completedGameId : null,
-        command: command.kind,
-        text
-    };
 }
 
 /** A command refusal belongs to the exact completed game that accepted the user's intent. */
@@ -65,6 +42,29 @@ export function acceptRelicHunterFeedback(
         lastHunterEvent: event,
         error: event.kind === 'command-refused' ? event.text : priorRefusalDisplayed ? undefined : state.error
     };
+}
+
+interface RelicRestRefusal {
+    readonly attempt: { readonly roomId: string; readonly session: AuthSession; };
+    readonly command: Exclude<RelicCommandDraft, { readonly kind: 'reset-expedition'; }>;
+    readonly text: string;
+}
+
+/** A rule refusal in a REST answer is taken as the event the server sends for it, which a guest's page never receives. */
+export function acceptRelicRestRefusal(
+    state: RelicHunterFeedbackState & { readonly playerId: string | undefined; },
+    { attempt: { roomId, session }, command, text }: RelicRestRefusal
+): RelicHunterFeedback | undefined {
+    return acceptRelicHunterFeedback(state, {
+        protocolVersion: RELIC_PROTOCOL_VERSION,
+        gameId: roomId,
+        principalId: session.clientId,
+        playerId: state.playerId ?? session.sessionId,
+        kind: 'command-refused',
+        completedGameId: 'completedGameId' in command ? command.completedGameId : null,
+        command: command.kind,
+        text
+    });
 }
 
 /** Clear obsolete refusal text when authoritative progress leaves the refused game phase. */
