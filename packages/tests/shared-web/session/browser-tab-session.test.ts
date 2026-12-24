@@ -65,10 +65,12 @@ describe('the session a tab runs as (D1135)', () => {
 
     describe('while the browser blocks the storage', () => {
         let isBlocked: boolean;
+        let reported: unknown[];
 
         beforeEach(() => {
             isBlocked = true;
-            vi.spyOn(console, 'error').mockImplementation(() => {});
+            reported = [];
+            vi.spyOn(console, 'error').mockImplementation((message) => void reported.push(message));
         });
 
         afterEach(() => vi.restoreAllMocks());
@@ -93,7 +95,7 @@ describe('the session a tab runs as (D1135)', () => {
 
             expect(() => tab.read()).toThrow('The storage is blocked.');
             expect([tab.readUnlessBlocked(), tab.readUnlessBlocked()]).toEqual([undefined, undefined]);
-            expect(console.error).toHaveBeenCalledOnce();
+            expect(reported).toEqual(['The stored Rallar session cannot be read']);
             expect({ pinned: tab.readPinned(), isReplaced: tab.isReplaced() }).toEqual({ pinned: OWN, isReplaced: false });
             isBlocked = false;
             expect(tab.readUnlessBlocked()).toEqual(OWN);
