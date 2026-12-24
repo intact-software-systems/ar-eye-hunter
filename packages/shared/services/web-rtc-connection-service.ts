@@ -111,8 +111,11 @@ export namespace WebRtcConnectionService {
         readonly nowEpochMs: () => number;
         /** The time its data channels judge a send's deadline by (`QRtcDataChannel.Clocks`). */
         readonly readServerExpiryEpochMs: QRtcDataChannel.Clocks['readServerExpiryEpochMs'];
-        /** The earliest the server's time can be, which numbers its connections; absent once that time is lost. */
-        readonly readServerCreationEpochMs: () => number | undefined;
+        /**
+         * The generation of its first connection; each later one is one higher. A later service of the same session must
+         * start above every generation this one gives, or the session's peers refuse its connections as older ones.
+         */
+        readonly firstConnectionGeneration: number;
         /** Times the backed-off release of a setup whose offer failed (decision RTC2), on the clock of `nowEpochMs`. */
         readonly timers: Timers;
         /** Brings the transport's retained delivery of each held signal due now; answers the envelopes it brought due. */
@@ -366,7 +369,7 @@ export class WebRtcConnectionService {
     private readonly peerEstablishmentWatchdog: AsyncCommand<PeerId, WebRtcConnectionService.Peer>;
     private readonly attemptBudget: RtcPeerConnectionAttemptBudget;
     private readonly failedOfferRelease: RtcFailedOfferRelease;
-    private lastConnectionGeneration = 0;
+    private nextConnectionGeneration: number;
 
     public readonly signaler: QRtcSignalingTransport;
     public readonly input: WebRtcConnectionService.InputDto;
@@ -380,6 +383,7 @@ export class WebRtcConnectionService {
         this.signaler = signaler;
         this.input = input;
         this.dependencies = dependencies;
+        this.nextConnectionGeneration = dependencies.firstConnectionGeneration;
         this.peerEstablishmentWatchdog = new AsyncCommand<PeerId, WebRtcConnectionService.Peer>();
         this.heldInboundSignals = new HeldInboundRtcSignals({
             nowEpochMs: dependencies.nowEpochMs,
@@ -957,10 +961,8 @@ export class WebRtcConnectionService {
     }
 
     private createPeerHandle(peerId: PeerId): WebRtcConnectionService.Peer {
-        this.lastConnectionGeneration = computeNextConnectionGeneration(
-            this.dependencies.readServerCreationEpochMs(),
-            this.lastConnectionGeneration
-        );
+        const connectionGeneration = this.nextConnectionGeneration;
+        this.nextConnectionGeneration += 1;
         const connection = new QRtcPeerConnection(
             this.signaler,
             {
@@ -969,7 +971,7 @@ export class WebRtcConnectionService {
                 peerSessionId: peerId,
                 iceCandidates: this.input.iceCandidates,
                 isPolite: this.isPolite(peerId),
-                connectionGeneration: this.lastConnectionGeneration
+                connectionGeneration
             },
             this.dependencies
         );
@@ -1257,17 +1259,4 @@ function resolveSetupOutcome(
     setup: WebRtcConnectionService.PeerSetup
 ): WebRtcConnectionService.PeerConnectionEnsureOutcome {
     return setup.phase === 'in-flight' ? 'setup-in-flight' : 'setup-established';
-}
-
-/**
- * On the server's time, so a rebuilt runtime's connections also outrank the ones it replaced when the device's clock
- * went back in between. The earliest reading, not the latest: a new connect reads the server after the connections it
- * replaces were opened, so its earliest time is past the time they were numbered by, however slow the network. The
- * increment keeps one runtime's connections rising when that time repeats, steps back or is lost.
- */
-function computeNextConnectionGeneration(
-    serverEpochMs: number | undefined,
-    lastConnectionGeneration: number
-): number {
-    return Math.max(Math.floor(serverEpochMs ?? 0), lastConnectionGeneration + 1);
 }

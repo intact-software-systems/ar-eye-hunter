@@ -120,7 +120,7 @@ export function createNativeRtcConnectionFixture(
         nowEpochMs: () => Date.now(),
         timers: createDefaultTimers(),
         readServerExpiryEpochMs: ports.readServerExpiryEpochMs ?? (() => Date.now()),
-        readServerCreationEpochMs: () => Date.now(),
+        firstConnectionGeneration: Date.now(),
         writeRetainedSignalsDueNow: async (envelopes: readonly ALMessage[]) => {
             broughtDueSenderIds.push(...envelopes.map((envelope) => envelope.id.senderId));
             return [];

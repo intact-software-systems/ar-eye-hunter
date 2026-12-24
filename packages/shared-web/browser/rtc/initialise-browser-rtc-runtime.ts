@@ -204,7 +204,6 @@ export function initialiseRtcRxStreamer(
 export interface InitialiseRtcConnectionServiceInput {
     readonly creationEpochMs: () => number;
     readonly readServerExpiryEpochMs: WebRtcConnectionService.Dependencies['readServerExpiryEpochMs'];
-    readonly readServerCreationEpochMs: WebRtcConnectionService.Dependencies['readServerCreationEpochMs'];
     readonly webSocketQueueBox: WsQueueBoxClientService;
     readonly qboxEngine: InboxOutboxEngine;
     readonly clientData: ClientInfo;
@@ -234,6 +233,9 @@ export async function initialiseRtcConnectionService(
         input.creationEpochMs,
         () => input.qboxEngine.wake()
     );
+    // The server's time, not the device's: a page's next connect must number above this one after the device's clock went
+    // back. The earliest that time can be: the next connect reads it later, so its earliest is above this one's.
+    const firstConnectionGeneration = Math.floor(input.creationEpochMs());
     const nowEpochMs = Date.now;
     const capture = createBrowserRtcCapture({
         configuration: input.rtcCaptureConfiguration,
@@ -246,7 +248,7 @@ export async function initialiseRtcConnectionService(
         createOfferId: () => crypto.randomUUID(),
         nowEpochMs,
         readServerExpiryEpochMs: input.readServerExpiryEpochMs,
-        readServerCreationEpochMs: input.readServerCreationEpochMs,
+        firstConnectionGeneration,
         timers: createDefaultTimers(),
         signalingDiagnostics: capture.diagnostics,
         writeRetainedSignalsDueNow: (envelopes) => input.webSocketQueueBox.writeRetainedInboxMessagesDueNow(envelopes),

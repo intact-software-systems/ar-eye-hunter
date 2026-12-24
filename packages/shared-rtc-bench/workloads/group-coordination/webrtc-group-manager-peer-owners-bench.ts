@@ -243,7 +243,7 @@ function createSimulatedConnections(sessionId: string): SimulatedConnections {
         nowEpochMs: () => Date.now(),
         timers: createDefaultTimers(),
         readServerExpiryEpochMs: () => Date.now(),
-        readServerCreationEpochMs: () => Date.now(),
+        firstConnectionGeneration: Date.now(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_RTC_BENCHMARK_PEER_ADMISSION
     });
