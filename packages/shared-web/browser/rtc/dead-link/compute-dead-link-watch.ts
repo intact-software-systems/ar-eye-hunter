@@ -27,6 +27,12 @@ export const LANE_OPENING_LIMIT_MS = 10_000;
  */
 const REPLACED_LANE_LIMIT_MS = 5_000;
 
+/**
+ * A page that holds no layout for longer than this counts every link as just named. Neighbours keep the
+ * connection of a link that a layout dropped for 15 s, so within this time none of them closes a lane for that reason.
+ */
+const LAYOUT_GAP_LIMIT_MS = 5_000;
+
 /** The latest a report can reach the server, counted from when it was sent. */
 export const DEAD_LINK_REPORT_TTL_MS = 15_000;
 
@@ -48,33 +54,64 @@ export interface LayoutLink {
 export interface WatchedLink extends LayoutLink {
     /** When the link counts as dead unless its lane opens; null while the lane is open. */
     readonly deadAtMs: number | null;
+    /** Since when this page has held no layout for the room; null while it holds one. */
+    readonly layoutGoneAtMs: number | null;
+}
+
+export interface LayoutLinks {
+    readonly links: readonly LayoutLink[];
+    /**
+     * The rooms this page holds no layout for. It gives its layout up when it hears of a newer one, which may arrive a
+     * moment later.
+     */
+    readonly groupKeysWithoutLayout: ReadonlySet<string>;
 }
 
 export function toLinkKey(link: Pick<LayoutLink, 'groupRef' | 'peerId' | 'stays'>): string {
     return JSON.stringify([toWebRtcGroupKey(link.groupRef), link.peerId, link.stays]);
 }
 
-/** A link that the layout stops naming is forgotten, so its time starts again when it is named again. */
+/**
+ * A link that the layout stops naming is forgotten, so its time starts again when it is named again. Without a layout no
+ * link is named or dropped, so the links of the last one stay, and their time stands still.
+ */
 export function computeWatchedLinks(
     watchedLinks: ReadonlyMap<string, WatchedLink>,
-    layoutLinks: readonly LayoutLink[],
+    { links, groupKeysWithoutLayout }: LayoutLinks,
     nowMs: number
 ): ReadonlyMap<string, WatchedLink> {
-    return new Map(layoutLinks.map((link) => {
-        const key = toLinkKey(link);
-        return [key, computeWatchedLink(watchedLinks.get(key), link, nowMs)];
-    }));
+    const waitingLinks = [...watchedLinks].filter(([, link]) =>
+        groupKeysWithoutLayout.has(toWebRtcGroupKey(link.groupRef))
+    );
+    return new Map([
+        ...waitingLinks.map(([key, link]) => [key, { ...link, layoutGoneAtMs: link.layoutGoneAtMs ?? nowMs }] as const),
+        ...links.map((link) => {
+            const key = toLinkKey(link);
+            return [key, computeWatchedLink(resumeWatchedLink(watchedLinks.get(key), nowMs), link, nowMs)] as const;
+        })
+    ]);
+}
+
+/** The link as it was when the page gave its layout up, with that time left out. */
+function resumeWatchedLink(link: WatchedLink | undefined, nowMs: number): WatchedLink | undefined {
+    if (link === undefined || link.layoutGoneAtMs === null) {
+        return link;
+    }
+    const gapMs = nowMs - link.layoutGoneAtMs;
+    return gapMs > LAYOUT_GAP_LIMIT_MS
+        ? undefined
+        : { ...link, deadAtMs: link.deadAtMs === null ? null : link.deadAtMs + gapMs };
 }
 
 function computeWatchedLink(previous: WatchedLink | undefined, link: LayoutLink, nowMs: number): WatchedLink {
     if (link.lane === 'open') {
-        return { ...link, deadAtMs: null };
+        return { ...link, deadAtMs: null, layoutGoneAtMs: null };
     }
     if (previous === undefined) {
-        return { ...link, deadAtMs: nowMs + LANE_OPENING_LIMIT_MS };
+        return { ...link, deadAtMs: nowMs + LANE_OPENING_LIMIT_MS, layoutGoneAtMs: null };
     }
     const limitMs = link.lane === 'fallen-back' ? FALLEN_BACK_LANE_LIMIT_MS : LANE_CLOSED_LIMIT_MS;
-    return { ...link, deadAtMs: previous.deadAtMs ?? nowMs + limitMs };
+    return { ...link, deadAtMs: previous.deadAtMs ?? nowMs + limitMs, layoutGoneAtMs: null };
 }
 
 /**
@@ -94,10 +131,15 @@ export function computeLinksAfterRemoval(
     );
 }
 
-/** When the link is to be reported, never before its last report has ended; null while its lane is open. */
+/**
+ * When the link is to be reported, never before its last report has ended; null while its lane is open or the page holds
+ * no layout.
+ */
 export function computeReportDueAtMs(link: WatchedLink, lastSentAtMs: number | undefined): number | null {
-    if (link.deadAtMs === null || lastSentAtMs === undefined) {
-        return link.deadAtMs;
+    if (link.deadAtMs === null || link.layoutGoneAtMs !== null) {
+        return null;
     }
-    return Math.max(link.deadAtMs, lastSentAtMs + REPORT_INTERVAL_MS);
+    return lastSentAtMs === undefined
+        ? link.deadAtMs
+        : Math.max(link.deadAtMs, lastSentAtMs + REPORT_INTERVAL_MS);
 }

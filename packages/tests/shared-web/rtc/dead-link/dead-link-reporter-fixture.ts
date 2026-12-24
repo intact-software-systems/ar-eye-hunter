@@ -194,6 +194,12 @@ export class DeadLinkReporterFixture {
         await this.manager.notifyOverlayTopologyChanged();
     }
 
+    /** The server names a newer layout than the page holds: the page gives its own up until the newer one arrives. */
+    async loseLayout(groupId = ROOM): Promise<void> {
+        this.#acceptedOverlays.delete(toScopedOverlayId(this.#groups.get(groupId)!.group));
+        await this.manager.notifyOverlayTopologyChanged();
+    }
+
     /** The room as the server states it next: who is in it, and what a test changes of it. */
     async acceptRoom(
         sessionIds: readonly string[],
@@ -211,6 +217,10 @@ export class DeadLinkReporterFixture {
     async startNewStay(sessionId: string): Promise<void> {
         this.#stayNumbers.set(sessionId, (this.#stayNumbers.get(sessionId) ?? 1) + 1);
         await this.acceptRoom(this.#groups.get(ROOM)!.activeSessions.map((session) => session.sessionId));
+    }
+
+    async leaveRoom(groupId = ROOM): Promise<void> {
+        await this.manager.delete(this.roomRefOf(groupId));
     }
 
     /** The page is in one more room, with these players as its neighbours. */

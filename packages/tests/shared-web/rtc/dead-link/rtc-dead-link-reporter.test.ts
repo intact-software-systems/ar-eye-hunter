@@ -7,6 +7,7 @@ const LANE_OPENING_LIMIT_MS = 10_000;
 /** The page that accepted a channel ends it when it still reads `connecting` after this time. */
 const FALLEN_BACK_LANE_SETTLE_MS = 1_000;
 const REPLACED_LANE_LIMIT_MS = 5_000;
+const LAYOUT_GAP_LIMIT_MS = 5_000;
 /** The latest a report can reach the server. */
 const REPORT_LIFETIME_MS = 15_000;
 /** From a report to the next one of the same player: its 150 s have ended, however late it arrived. */
@@ -163,6 +164,94 @@ describe('a lane that never opens', () => {
 
         await page.advance(LANE_OPENING_LIMIT_MS - 1);
         await page.adoptLayout([NEIGHBOUR, OTHER]);
+        await page.advance(1);
+
+        expect(page.reportedPeerIds()).toEqual([NEIGHBOUR]);
+    });
+});
+
+describe('a page that holds no layout for a moment, because it heard of the next one before it arrived', () => {
+    it('reports a lane that closed before, its time without a layout left out', async () => {
+        const page = await startWithOpenLane();
+        await page.closeLane(NEIGHBOUR);
+        await page.advance(LANE_CLOSED_LIMIT_MS - 100);
+
+        await page.loseLayout();
+        await page.advance(200);
+        expect(page.reports()).toEqual([]);
+        await page.adoptLayout([NEIGHBOUR, OTHER]);
+        await page.advance(99);
+        expect(page.reports()).toEqual([]);
+        await page.advance(1);
+
+        expect(page.reportedPeerIds()).toEqual([NEIGHBOUR]);
+    });
+
+    it('reports a lane that closed meanwhile once its limit has passed with the new layout', async () => {
+        const page = await startWithOpenLane();
+
+        await page.loseLayout();
+        await page.closeLane(NEIGHBOUR);
+        await page.advance(200);
+        await page.adoptLayout([NEIGHBOUR]);
+        await page.advance(LANE_CLOSED_LIMIT_MS - 1);
+        expect(page.reports()).toEqual([]);
+        await page.advance(1);
+
+        expect(page.reportedPeerIds()).toEqual([NEIGHBOUR]);
+    });
+
+    it('does not report a neighbour that the new layout no longer names', async () => {
+        const page = await startWithOpenLane();
+        await page.closeLane(NEIGHBOUR);
+
+        await page.loseLayout();
+        await page.adoptLayout([OTHER]);
+        await page.openLane(OTHER);
+        await page.advance(REPORT_INTERVAL_MS);
+
+        expect(page.reports()).toEqual([]);
+    });
+
+    it('gives a neighbour that the next layout dropped the time of a new one when a later layout names it', async () => {
+        const page = await startWithOpenLane();
+        await page.closeLane(NEIGHBOUR);
+        await page.loseLayout();
+        await page.adoptLayout([OTHER]);
+        await page.openLane(OTHER);
+
+        await page.adoptLayout([OTHER, NEIGHBOUR]);
+        await page.advance(LANE_OPENING_LIMIT_MS - 1);
+        expect(page.reports()).toEqual([]);
+        await page.advance(1);
+
+        expect(page.reportedPeerIds()).toEqual([NEIGHBOUR]);
+    });
+
+    it('forgets every link of a room that it left', async () => {
+        const page = await startWithOpenLane();
+        await page.closeLane(NEIGHBOUR);
+        await page.loseLayout();
+
+        await page.leaveRoom();
+        await page.acceptRoom([SELF, NEIGHBOUR, OTHER]);
+        await page.adoptLayout([NEIGHBOUR]);
+        await page.advance(LANE_OPENING_LIMIT_MS - 1);
+        expect(page.reports()).toEqual([]);
+        await page.advance(1);
+
+        expect(page.reportedPeerIds()).toEqual([NEIGHBOUR]);
+    });
+
+    it('gives every neighbour the time of a new one when it held no layout for longer than neighbours keep a link', async () => {
+        const page = await startWithOpenLane();
+        await page.closeLane(NEIGHBOUR);
+
+        await page.loseLayout();
+        await page.advance(LAYOUT_GAP_LIMIT_MS + 1);
+        await page.adoptLayout([NEIGHBOUR]);
+        await page.advance(LANE_OPENING_LIMIT_MS - 1);
+        expect(page.reports()).toEqual([]);
         await page.advance(1);
 
         expect(page.reportedPeerIds()).toEqual([NEIGHBOUR]);
