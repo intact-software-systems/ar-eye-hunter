@@ -11,6 +11,7 @@ import type {
     RallarDirectorStatus,
     RallarFacade
 } from '@shared-web/browser/rallar.ts';
+import type { RallarLeaveRoomOptions } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import type { RallarGameEnvelope, RallarGameMatchStatus, RallarGamePeerReadiness } from '@shared-web/game/mod.ts';
 
 import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
@@ -114,7 +115,7 @@ const mockRallar = vi.hoisted(() => ({
         onChange: vi.fn(),
         onPresenceRestore: () => () => undefined,
         refresh: vi.fn(),
-        leave: vi.fn(() => Promise.resolve()),
+        leave: vi.fn((_options: RallarLeaveRoomOptions) => Promise.resolve()),
         directory: vi.fn(),
         quickJoin: vi.fn<RallarFacade['rooms']['quickJoin']>(),
         create: vi.fn(),

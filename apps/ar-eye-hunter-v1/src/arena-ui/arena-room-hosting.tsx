@@ -17,7 +17,10 @@ import type { ArenaConnection } from '../game/arena-runtime/arena-connection-con
 import { ArenaRoomSharing, isCurrentArenaSession } from './arena-room-sharing.tsx';
 
 interface ArenaRoomHostingProps {
-    readonly arena: Pick<ArenaConnection, 'connectionState' | 'session' | 'rooms' | 'roomId' | 'createArenaRoom'>;
+    readonly arena: Pick<
+        ArenaConnection,
+        'connectionState' | 'session' | 'rooms' | 'roomId' | 'leaving' | 'createArenaRoom'
+    >;
 }
 
 interface ArenaHostingOperation
@@ -34,7 +37,7 @@ export function ArenaRoomHosting({ arena }: ArenaRoomHostingProps) {
         roomId: arena.roomId,
         snapshot
     });
-    const creationDisabled = busy || arena.connectionState !== 'connected';
+    const creationDisabled = busy || arena.leaving || arena.connectionState !== 'connected';
     const actions = { arena, snapshot, pendingOperation, setPending, setError, setCode };
     const create = (joinMode: GroupJoinMode, directoryListing?: GroupDirectoryListing) =>
         createArena(actions, joinMode, directoryListing);

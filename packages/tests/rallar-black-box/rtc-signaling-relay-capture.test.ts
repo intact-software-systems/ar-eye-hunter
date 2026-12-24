@@ -124,6 +124,15 @@ it('retains only committed recompute evidence for the scoped room and trace', ()
             { workKind: 'group-revision', decision: 'skipped-fingerprint', groupRevision: 1, presenceRevision: 0 },
             { workKind: 'reshape-due', decision: 'accepted', outcome: 'write', overlayVersion: 2, groupRevision: 3, presenceRevision: 1, planChange: 'attach' },
             {
+                workKind: 'dead-link-report',
+                decision: 'accepted',
+                outcome: 'write',
+                overlayVersion: 2,
+                groupRevision: 3,
+                presenceRevision: 1,
+                planChange: 'repair'
+            },
+            {
                 workKind: 'rtt-refresh',
                 decision: 'held-young-layout',
                 reason: 'layout-younger-than-minimum-age',

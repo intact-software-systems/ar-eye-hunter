@@ -170,6 +170,7 @@ function createPostgresAppInboxTopology(composition: CreatePostgresAppInboxTopol
     const topologyRuntimeOwners = createGroupTopologyRuntimeOwners({
         findGroupSnapshotByRef: (ref) => groupState.readSnapshot(ref),
         readCurrentGroupSnapshot: async (ref) => await topologyGroupStateRepository.readSnapshot(ref),
+        readDeadLinkReports: async () => [],
         readRttMeasurements: () => [],
         configRepository: topologyConfigRepository,
         topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000 })

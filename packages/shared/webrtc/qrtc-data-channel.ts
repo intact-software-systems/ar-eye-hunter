@@ -932,9 +932,12 @@ export class QRtcDataChannel {
 
     /** An opened lane whose channel fell back to `connecting` is not open to anyone who reads its health. */
     private getLaneState(): RtcSessionState {
-        return this.status.state === RtcSessionState.Open && this.status.dc?.readyState === 'connecting'
-            ? RtcSessionState.Connecting
-            : this.status.state;
+        return this.hasFallenBack() ? RtcSessionState.Connecting : this.status.state;
+    }
+
+    /** Whether the lane opened and its channel then fell back to `connecting`, without an event. */
+    hasFallenBack(): boolean {
+        return this.status.state === RtcSessionState.Open && this.status.dc?.readyState === 'connecting';
     }
 
     isReadyToConnect() {

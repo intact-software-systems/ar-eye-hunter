@@ -58,6 +58,12 @@ export class AppInboxQueueEntryWriter {
         return entry;
     }
 
+    /** Writes the command's entry for a worker to claim no sooner than the due time, by whichever process then runs one. */
+    async enqueueDueAt(enqueue: AppInboxEnqueueInput, dueAtEpochMs: number): Promise<ResourceEntry> {
+        const { entry } = await this.writeMessage(enqueue, dueAtEpochMs);
+        return entry;
+    }
+
     /**
      * Writes the command's entry without waking the owning queue: the waiter subscribes to its completion first and
      * wakes the queue only for an entry this write created.
@@ -67,13 +73,16 @@ export class AppInboxQueueEntryWriter {
         return { entry, winner: created };
     }
 
-    private async writeMessage(enqueue: AppInboxEnqueueInput): Promise<QueueBoxWrittenIfAbsent> {
+    private async writeMessage(
+        enqueue: AppInboxEnqueueInput,
+        dueAtEpochMs?: number
+    ): Promise<QueueBoxWrittenIfAbsent> {
         const key = this.createKey(enqueue);
         const receivedIdentity = serializeCanonicalMutationCommand(
             toLogicalAppInboxCommand(enqueue)
         );
         const message = this.createMessage({ key, enqueue, serviceId: this.serviceId });
-        const written = await this.inboxQueueReader.writeIfAbsent(message);
+        const written = await this.inboxQueueReader.writeIfAbsent(message, dueAtEpochMs);
         assertMatchingAppInboxCommand(written.entry, enqueue, receivedIdentity);
         return written;
     }

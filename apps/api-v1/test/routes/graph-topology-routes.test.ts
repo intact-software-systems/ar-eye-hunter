@@ -721,6 +721,8 @@ const readDefaultPlanningAuthority: graphTopologyRoutes.GraphTopologyRoutePlanni
     kindHysteresisWidths: { meshExitWidth: 0, treeExitWidth: 0 },
     rttReportingDegreeLimit: 5,
     rttMeasurements: [],
+    deadLinkReports: [],
+    deadLinkEndSessionIds: [],
     rttReplanMinimumLayoutAgeMs: 15_000,
     replanning: 'auto',
     reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),
@@ -1013,6 +1015,8 @@ function planningAuthorityWith(
                 kindHysteresisWidths: { meshExitWidth: 0, treeExitWidth: 0 },
                 rttReportingDegreeLimit: 5,
                 rttMeasurements,
+                deadLinkReports: [],
+                deadLinkEndSessionIds: [],
                 rttReplanMinimumLayoutAgeMs: 15_000,
                 replanning: 'auto' as const,
                 reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),
@@ -1059,7 +1063,8 @@ function authorityFingerprintFor(group: GroupSnapshot): string {
         group,
         effectiveConfig: createTopologyConfigView().effective,
         kindHysteresisWidths: { meshExitWidth: 0, treeExitWidth: 0 },
-        rttReportingDegreeLimit: 5
+        rttReportingDegreeLimit: 5,
+        deadLinkReports: []
     });
 }
 
@@ -1377,6 +1382,8 @@ test('formation view states the causal revision of the planning snapshot, not th
                     kindHysteresisWidths: { meshExitWidth: 0, treeExitWidth: 0 },
                     rttReportingDegreeLimit: 5,
                     rttMeasurements: [],
+                    deadLinkReports: [],
+                    deadLinkEndSessionIds: [],
                     rttReplanMinimumLayoutAgeMs: 15_000,
                     replanning: 'auto' as const,
                     reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),
@@ -1546,6 +1553,8 @@ test('formation view opens the gate by the bounds the planning authority read', 
                     kindHysteresisWidths: { meshExitWidth: 0, treeExitWidth: 0 },
                     rttReportingDegreeLimit: 5,
                     rttMeasurements: [],
+                    deadLinkReports: [],
+                    deadLinkEndSessionIds: [],
                     rttReplanMinimumLayoutAgeMs: 15_000,
                     replanning: 'auto' as const,
                     reshapeBounds: { minIntervalMs: 20_000, maxIntervalMs: 40_000 },

@@ -71,7 +71,7 @@ describe('Postgres RTT replan hold', () => {
                 await runRttRefresh(harness, group, 2);
                 await expect(harness.snapshots.findSnapshot(group.group)).resolves.toEqual(accepted);
                 await expect(harness.executionRepository.readTopologyInputFingerprint(group.group))
-                    .resolves.toBe(acceptedFingerprint);
+                    .resolves.toEqual(acceptedFingerprint);
 
                 harness.setNowEpochMs(acceptedAtEpochMs + MINIMUM_LAYOUT_AGE_MS);
                 await runRttRefresh(harness, group, 3);
@@ -109,6 +109,7 @@ function createHoldHarness(sql: PSqlSql, startEpochMs: number): HoldHarness {
     const topologyManagement = createGroupTopologyRuntimeOwners({
         findGroupSnapshotByRef: async () => undefined,
         readCurrentGroupSnapshot: async () => undefined,
+        readDeadLinkReports: async () => [],
         readRttMeasurements: () => rttMeasurements,
         topologyService: new RallarRtcTopologyService({ now, rttReplanMinimumLayoutAgeMs: MINIMUM_LAYOUT_AGE_MS }),
         topologySnapshotRepository: new RtcTopologySnapshotRepository(runtimeRepository)

@@ -275,7 +275,8 @@ node with `// dprint-ignore`, or a whole file with `// dprint-ignore-file`.
 `dprint.json` is the sole authority for indentation, line width, quotes, semicolons, trailing
 commas, brace position, and import ordering. Those values are deliberately not restated here: a
 second copy drifts, and the formatter is what actually decides. Run `npm run format` to apply it and
-`npm run format:check` to verify.
+`npm run format:check` to verify. CI runs `npm run check:changed-format`: a file that is new, or was
+formatted at the merge base, must be formatted; one that was already unformatted is only listed.
 
 Because the formatter decides line width, the checker no longer measures it — there is no
 `line.width` rule. Width is not a review topic; reach for the layout, cognitive-load, and

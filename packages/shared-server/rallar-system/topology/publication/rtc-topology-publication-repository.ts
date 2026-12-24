@@ -7,6 +7,7 @@ import type {
     RuntimeStateEntryPageOptions,
     RuntimeStateRepositoryLike
 } from '../../../runtime-state/runtime-state-repository.ts';
+import { toRtcTopologyPublicationIdVersionSuffix } from '../persistence/rtc-topology-identifiers.ts';
 import { rtcTopologySemanticEqual } from '../persistence/rtc-topology-semantic-equal.ts';
 import { decodeRtcTopologyPublication } from './decode-rtc-topology-publication.ts';
 import {
@@ -125,6 +126,24 @@ export class RtcTopologyPublicationRepository extends RuntimeStateJsonStore {
             afterKey = entries[entries.length - 1]!.key;
         }
         return live;
+    }
+
+    /** The newest live publication of one layout version; a version that no publication carried has none. */
+    async findLatestPublicationOfVersion(
+        groupRef: GroupRef,
+        overlayVersion: number
+    ): Promise<RtcTopologyPublication | undefined> {
+        const [selection] = await this.runtimeRepository.readRuntimeStateBatch([{
+            selectorId: 'publications-of-version',
+            kind: 'prefix-suffix',
+            namespace: RTC_TOPOLOGY_PUBLICATIONS_NAMESPACE,
+            keyPrefix: childKeyPrefix(groupRef, 'publication'),
+            keySuffix: encodeURIComponent(toRtcTopologyPublicationIdVersionSuffix(overlayVersion))
+        }]);
+        const reads = await Promise.all(selection.entries.map((entry) => this.toLivePublicationEntry(entry, groupRef)));
+        return reads
+            .flatMap((read) => read ? [read.value] : [])
+            .toSorted((left, right) => right.createdAtEpochMs - left.createdAtEpochMs)[0];
     }
 
     publicationKey(groupRef: GroupRef, publicationId: string): string {
