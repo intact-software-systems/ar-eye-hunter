@@ -12967,10 +12967,17 @@ Card G, a dead tab's message, asked on its own after the six:
 - Repaired with it, in shared-web: when the page's own lease in a room is renewed, room listeners are told, once per
   room and heartbeat. The change they get names no room, and RTC is not touched. Another member's renewal still
   tells nobody. An account's page was told by its own client heartbeat, which a guest does not send. So a guest's game
-  kept the leases from its entry, and about 108 s after it entered it counted everybody as gone: Relic offered the guest "Take over as
-  Keeper" while the Keeper was present, which the server refused, and neither Relic nor AR Eye let a guest press "Play
-  again". The AR Eye fault was there before this decision. Grumpy Town renews every second, so its "Manage town" roster is
-  now rebuilt only when it changed; else a guest who manages the town would lose the focused button each second.
+  kept the leases from its entry and counted everybody as gone when they ran out:
+  - Relic offered the guest "Take over as Keeper" about 108 s after its entry, while the Keeper was present; the server
+    refused it. With the repair the button stayed off for 286 s in both runs, and comes on about 2 s after the Keeper's
+    page is closed (4 runs).
+  - Neither Relic nor AR Eye let a guest press "Play again". In AR Eye that is so on `main` 939dd435b without this
+    decision: after a one-minute match the game's copy of the leases was 38 to 45 s past its end while the page's own
+    store had 113 to 119 s left (2 runs). With the repair the guest presses and the next match starts (2 runs).
+  - Cost: in a quiet Relic lobby the room listeners of an account's page are told 6 times a minute instead of 3, and
+    the lobby draws about 37 times instead of 34.
+  - Grumpy Town renews every second, so its roster of guests is now rebuilt only when it changed; else the host would
+    lose the focused button each second.
 - One function in shared server code answers "the guest's session, else the account's" for the game and for the two
   places in api-v1 that already did so.
 - Rollout: the page first, then the games server, which the deployment updates by itself (D1319). No message and no
