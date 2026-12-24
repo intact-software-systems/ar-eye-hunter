@@ -19,8 +19,8 @@ const GAME_LANE_LABELS = [
     'rtc-game-snapshot',
     'rtc-realtime'
 ];
-/** Any step back ends the page's server clock, and the match clock takes in one this short as soon as it reads again. */
-const CLOCK_STEP_BACK_MS = 1_000;
+/** Longer than a server clock reading stays valid: 30 s, or about 8 min under #1268, where drift alone ends it. */
+const CLOCK_OUTLIVED_MS = 10 * 60_000;
 /** The next use of the clock ends the connection, its renewal after 15 s at the latest; the return starts at once. */
 const RETURN_TIMEOUT_MS = 30_000;
 /** Software-rendered pages took 3 to 6 s after the new socket at 480x270, and 9 to 26 s after a return at full size. */
@@ -155,7 +155,7 @@ for (
                 60_000 + 2 * LANES_OPEN_TIMEOUT_MS + RETURN_TIMEOUT_MS + 2 * POSE_TIMEOUT_MS
             );
             const [player, other] = role === 'director' ? [alice, bob] : [bob, alice];
-            await player.addInitScript(installMonotonicStepBack, CLOCK_STEP_BACK_MS);
+            await player.addInitScript(installMonotonicSkip, CLOCK_OUTLIVED_MS);
             const observed = { player: await startArenaPlayCapture(player), other: await startArenaPlayCapture(other) };
             const readOpenLanes = (sinceEpochMs: number) => [
                 lanesOpenedSince(observed.player, sinceEpochMs),
@@ -175,18 +175,18 @@ for (
             await expect.poll(() => readOpenLanes(0), { timeout: LANES_OPEN_TIMEOUT_MS })
                 .toEqual([GAME_LANE_LABELS, GAME_LANE_LABELS]);
 
-            const steppedAt = Date.now();
+            const skippedAt = Date.now();
             // Read with every result below, so another close of either page shows as that and not as a lost pose.
             const readSockets = () => ({
-                player: roomSocketsSince(observed.player, steppedAt),
-                other: roomSocketsSince(observed.other, steppedAt)
+                player: roomSocketsSince(observed.player, skippedAt),
+                other: roomSocketsSince(observed.other, skippedAt)
             });
-            await player.evaluate(() => window.dispatchEvent(new Event('test-monotonic-step-back')));
+            await player.evaluate(() => window.dispatchEvent(new Event('test-monotonic-skip')));
             await expect.poll(readSockets, {
                 message: 'the server clock ends the connection of that page alone, which makes a new one',
                 timeout: RETURN_TIMEOUT_MS
             }).toEqual(RETURNED_ONCE);
-            const returnedAt = readReturnEpochMs(observed.player, steppedAt);
+            const returnedAt = readReturnEpochMs(observed.player, skippedAt);
             // The other page can offer lanes that the returned page does not use, so open lanes alone prove nothing.
             await expect.poll(() => ({ ...readSockets(), lanes: readOpenLanes(returnedAt) }), {
                 message: 'both pages open every game lane again',
@@ -288,17 +288,17 @@ function countRoomSockets(page: Page): { opened: number; } {
 }
 
 /**
- * Moves the page's monotonic clock back once. The server clock takes that for a broken clock and its next use ends the
- * connection, while the page stays visible and online. A step forward past a reading's age would end it too, but the
- * page's match time runs on that clock (D1233): with a server that did not sleep, it would date the page's messages
- * that far ahead and then stand still for as long.
+ * Moves the page's monotonic clock on at once, so its reading of the server's time is too old and the next use of it
+ * ends the connection, while the page stays visible and online. A computer's sleep does this where the page's clock runs
+ * on through it. The wall clock stays: the server did not sleep, so moving it would date the page's messages 10 minutes
+ * ahead of the server.
  */
-function installMonotonicStepBack(stepMs: number): void {
+function installMonotonicSkip(skipMs: number): void {
     const readNativeMs = performance.now.bind(performance);
-    let steppedMs = 0;
-    performance.now = () => readNativeMs() - steppedMs;
-    window.addEventListener('test-monotonic-step-back', () => {
-        steppedMs += stepMs;
+    let skippedMs = 0;
+    performance.now = () => readNativeMs() + skippedMs;
+    window.addEventListener('test-monotonic-skip', () => {
+        skippedMs += skipMs;
     });
 }
 
