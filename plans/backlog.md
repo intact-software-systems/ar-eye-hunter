@@ -1751,6 +1751,11 @@ and it has no status list.
   session, 2026-12-23): since #1307 (D1237) the host stays inside the server's
   send rate without it. Needs a decision number, because the checkpoint
   protocol changes.
+- Grumpy Town: on an overloaded machine, one of the two survivors of a silent
+  host loss can see "Round interrupted" and then play on in the same round once
+  the new host's agreement arrives (2 of 10 runs with 6 busy processes and other
+  heavy work beside them, play going on after 16.7 and 17.8 s; none in 10 runs
+  with only the 6 busy processes, 2026-12-24, D1294).
 - Grumpy Town: move its rejoin after a lost connection to the shared rejoin
   part of #1246, in place of its own
   (`apps/grumpy-town/src/online/watch-town-clock-loss.ts` and the rejoin it
