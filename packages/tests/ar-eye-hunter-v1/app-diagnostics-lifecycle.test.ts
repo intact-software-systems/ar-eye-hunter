@@ -697,6 +697,7 @@ const arenaConnectionDefaults: Omit<ArenaConnection, 'session' | 'rooms' | 'conn
     watchRoom: vi.fn(),
     joinAsPlayer: vi.fn(),
     leaveRoom: vi.fn(),
+    closeResults: vi.fn(),
     appointSelfAsDirector: vi.fn(),
     handOverDirector: vi.fn(),
     refreshDiagnostics: mockArena.refreshDiagnostics,

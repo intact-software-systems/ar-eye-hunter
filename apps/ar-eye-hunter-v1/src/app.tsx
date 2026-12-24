@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 
+import { GuestSeatEndedNotice } from '@shared-react/disconnection/guest-seat-ended-notice.tsx';
 import { TabDisconnectionNotice } from '@shared-react/disconnection/tab-disconnection-notice.tsx';
 import { usePageReloadAtSafePoint } from '@shared-react/page-reload/use-page-reload-at-safe-point.ts';
 import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
 
 import { toArenaMatchStartRefusal } from './arena-ui/arena-match-start.ts';
 import { ArenaOperations } from './arena-ui/arena-operations.tsx';
@@ -96,6 +98,7 @@ export default function App({ pageReload, clock }: AppProps) {
                         matchRemainingMs={presentation.matchRemainingMs}
                     />
                 )}
+            <GuestSeatEndedNotice auth={rallar.auth} roomNoun="arena" />
             <ArenaPeers arena={arena} />
             {diagnosticsOpen && (
                 <DiagnosticsDrawer
@@ -108,7 +111,7 @@ export default function App({ pageReload, clock }: AppProps) {
                 outcome={outcome}
                 arena={arena}
                 pageReload={pageReload}
-                onReturnToBracket={() => {
+                onReturn={() => {
                     if (outcome) {
                         writeReturnedFrom(outcome.id);
                     }

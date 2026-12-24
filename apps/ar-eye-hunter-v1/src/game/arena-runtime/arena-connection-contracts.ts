@@ -205,6 +205,8 @@ export interface ArenaConnection {
     watchRoom(roomId: string): Promise<void>;
     joinAsPlayer(): Promise<void>;
     leaveRoom(): Promise<void>;
+    /** Takes the results a guest still read after its seat had ended off the screen. */
+    closeResults(): void;
     appointSelfAsDirector(): Promise<void>;
     /**
      * The room's director hands the room over before its page reloads (`hand-over-arena-director.ts`); the signal's

@@ -187,7 +187,7 @@ The logout API also ends the session's WebSocket on the server (D1141, [`docs/de
 
 `auth.isLoggedIn()` returns whether a stored session exists.
 
-`auth.onChange(listener, options?)` subscribes to `RallarAuthState` changes; the reason is `current`, `login`, `logout`, `expired`, or `unauthorized`.
+`auth.onChange(listener, options?)` subscribes to `RallarAuthState` changes; the reason is `current`, `login`, `logout`, `expired`, `unauthorized`, or `replaced`. A room guest whose seat has ended reads `expired`, whatever ended the seat, or `unauthorized` when another request was refused first; the guest of an event court reads neither while the session's own time lasts. A guest who left the room with `rooms.leave` reads `logout` (D1296).
 
 ```ts
 await rallar.auth.registerAndLogin({
@@ -422,6 +422,7 @@ for application traffic stays `rtc.waitForRoom(...)` and `realtime.room().wait()
 the accepted layout only.
 
 `rooms.leave(input?)` leaves a room. It can use explicit `roomId`, `roomRef`, the default room, or the current room.
+A guest's session is good for its one room, so leaving that room signs the guest out; the guest of an event court stays signed in (D1296).
 Both `rooms.leave(...)` and a bound room session's `leave(...)` return the authoritative leave snapshot,
 or `undefined` when no room is selected or the self-leave write is denied with `member-banned` or
 `member-removed` (HTTP 403). Those exact denials complete local departure without altering the server's
