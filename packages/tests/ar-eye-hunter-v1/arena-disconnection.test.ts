@@ -400,10 +400,7 @@ describe('an arena tab the platform disconnected', () => {
         expect(entered).toEqual(['arena-1', 'arena-1']);
     });
 
-    it.each([
-        { outcome: 'finished', entries: 1 },
-        { outcome: 'refused', entries: 2 }
-    ])('returns to its arena only if the leave is not $outcome when another arena had refused its player', async ({ outcome, entries }) => {
+    it.each(['finished', 'refused'])('enters no arena after a leave that is %s when another arena had refused its player', async (outcome) => {
         const entered = await renderInArena();
         mockRallar.rooms.join.mockRejectedValueOnce(new ApiHttpError('PUT', '/groups/typo', 404, 'Group not found'));
         await act(async () => {
@@ -418,7 +415,20 @@ describe('an arena tab the platform disconnected', () => {
         await setVisibility('visible');
         await waitForState(() => arena.current?.connectionState === 'connected');
 
-        expect(entered.filter((groupId) => groupId === 'arena-1')).toHaveLength(entries);
+        expect(entered.filter((groupId) => groupId === 'arena-1')).toHaveLength(1);
+    });
+
+    it('stays out of an arena its player left while the page was still to enter it again', async () => {
+        const entered = await renderInArena();
+        mockRallar.rooms.join.mockReturnValueOnce(new Promise(() => {}));
+        await act(async () => chooseArena('arena-1'));
+        await hidePage();
+        expect(arenaRoomEntry.getState().status).toBe('pending');
+        await act(async () => arena.current?.leaveRoom());
+        await setVisibility('visible');
+        await waitForState(() => arena.current?.connectionState === 'connected');
+
+        expect(entered).toEqual(['arena-1']);
     });
 
     it('rejoins once a leave has run out of time, and connects no earlier', async () => {
@@ -438,20 +448,21 @@ describe('an arena tab the platform disconnected', () => {
         expect(entered).toEqual(['arena-1', 'arena-1']);
     });
 
-    it('does not connect after the leave when the page was hidden again while it waited', async () => {
-        await renderInArena();
+    it('enters no arena after a refused leave when the page was hidden again while it waited', async () => {
+        const entered = await renderInArena();
         const leaving = Promise.withResolvers<void>();
         mockRallar.rooms.leave.mockReturnValueOnce(leaving.promise);
         await act(async () => void arena.current?.leaveRoom());
         await hidePage();
         await setVisibility('visible');
         await hidePage();
-        const connects = mockRallar.start.mock.calls.length;
 
-        await act(async () => leaving.resolve());
+        vi.useFakeTimers();
+        await act(async () => leaving.reject(new Error('Refused')));
+        await act(async () => vi.advanceTimersByTimeAsync(ALL_ATTEMPTS_MS));
 
-        expect(mockRallar.start).toHaveBeenCalledTimes(connects);
         expect(arena.current?.connectionState).toBe('rejoining');
+        expect(entered).toEqual(['arena-1']);
     });
 
     it('says so when the arena its player was entering while hidden refused them', async () => {

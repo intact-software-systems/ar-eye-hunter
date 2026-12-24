@@ -365,7 +365,7 @@ async function leaveArenaRoom(
     input.setError(undefined);
     input.setLeaving(true);
     try {
-        await leaveArena(roomId, session.clientId).finally(() => input.setLeaving(false));
+        await leaveArena(roomId).finally(() => input.setLeaving(false));
         await refreshRooms();
     }
     catch (error) {

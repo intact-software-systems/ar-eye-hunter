@@ -33,27 +33,20 @@ export function waitForArenaLeave(): Promise<void> {
 }
 
 /** Leaves the arena; its controls allow one leave at a time. An arena chosen meanwhile is entered afterwards. */
-export function leaveArena(roomId: string, principalId: string): Promise<void> {
-    const leave = leaveAndForgetArena(roomId, principalId);
+export function leaveArena(roomId: string): Promise<void> {
+    const leave = leaveAndForgetArena(roomId);
     latestArenaLeave = leave.catch(() => undefined);
     return leave;
 }
 
-async function leaveAndForgetArena(roomId: string, principalId: string): Promise<void> {
-    // What room entry still tries, or failed at, ends here; whatever it holds afterwards was chosen since.
-    if (['pending', 'joining', 'failed'].includes(arenaRoomEntry.getState().status)) {
+async function leaveAndForgetArena(roomId: string): Promise<void> {
+    // Another arena that room entry still tries is the player's next one and stays.
+    const before = arenaRoomEntry.getState();
+    const triesArena = ['pending', 'joining'].includes(before.status) && before.destination?.roomRef.groupId === roomId;
+    if (before.status === 'failed' || triesArena) {
         arenaRoomEntry.cancel();
     }
-    try {
-        await leaveWithinLimit(roomId);
-    }
-    catch (error) {
-        // The player is still in the arena, so a hidden page returns to it unless they chose another.
-        if (arenaRoomEntry.getState().status === 'idle') {
-            arenaRoomEntry.returnTo({ ...ARENA_ROOM_SCOPE, groupId: roomId }, principalId);
-        }
-        throw error;
-    }
+    await leaveWithinLimit(roomId);
     // Room entry hears of no leave once the page was hidden, and would return its player to the arena.
     const { status, destination } = arenaRoomEntry.getState();
     if (status === 'entered' && destination?.roomRef.groupId === roomId) {

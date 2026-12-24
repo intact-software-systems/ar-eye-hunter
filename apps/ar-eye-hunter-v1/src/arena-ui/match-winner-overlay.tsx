@@ -119,7 +119,9 @@ export function MatchWinnerOverlay({
 function CasualArenaActions({ arena }: Pick<MatchWinnerOverlayProps, 'arena'>) {
     return (
         <div className="button-grid" aria-label="Arena actions">
-            <button type="button" disabled={arena.leaving} onClick={() => void arena.leaveRoom()}>Leave arena</button>
+            <button type="button" disabled={arena.leaving} onClick={() => void arena.leaveRoom()}>
+                {arena.leaving ? 'Leaving…' : 'Leave arena'}
+            </button>
             {arena.spectating
                 ? (
                     <button type="button" disabled={arena.leaving} onClick={() => void arena.joinAsPlayer()}>

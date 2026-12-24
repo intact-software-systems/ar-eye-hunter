@@ -12415,20 +12415,30 @@ Card G, a dead tab's message, asked on its own after the six:
   others are by reading only.
 - Controls that are disabled: Leave arena and Join as player, in the room list and after a match; Watch, and "Watch next
   match" after a match; every row in the room list; Quick Join; New Arena and the three other buttons that make an
-  arena; Move together, which says why.
-- Room entry that had failed or was still trying before the leave ends when the leave starts, and "Retry room entry" goes
-  with it. A reservation that is only shown stays.
+  arena; Move together, which says why. Both Leave buttons say "Leaving…" meanwhile.
+- When a leave starts, room entry ends if it had failed, or if it still tries for the arena being left. An entry that
+  still tries for another arena stays, so a link opened just before "Leave arena" still brings the player to its arena. A
+  reservation that is only shown stays too.
 - Time limit: a leave ends after 20 s at most (`ARENA_LEAVE_LIMIT_MS`). A player whose connection passes on other
   players' messages can need up to 12.5 s before the requests of the leave (by reading: 5 s for a new layout, and half
-  of the 15 s overlap of two layouts). One attempt to rejoin has 30 s. When the limit runs out, the player is shown "The
-  server did not confirm in time that you left the arena. Try again.", the controls work again, and an entry that waited
-  goes on. The message then stays on the page although the entry succeeded.
+  of the 15 s overlap of two layouts). One attempt to rejoin has 30 s. When the limit runs out, the
+  controls work again and an entry that waited goes on. If the page still shows the arena, it says "The server did not
+  confirm in time that you left the arena. Try again."; that message stays although a waiting entry succeeded.
+- A leave that is refused or runs out of time never enters an arena and saves none.
 - Still true: a leave that was running when the page was hidden stays a leave. A page shown again waits for it before it
-  reads its saved arena. If the leave was refused, the page returns to the arena the player is still in.
-- Ways that neither wait nor are disabled: a Quick Join, a new arena, a row or a move that was already running when the
-  player pressed Leave arena. Login, sign-out and the match controls enter no other arena.
-- Limits: the server can still carry out a leave after the limit ran out. If the player entered the same arena again
-  meanwhile, that leave removes them. This is by reading only.
+  reads its saved arena, and enters that arena again if the leave was refused.
+- Ways that neither wait nor are disabled: a Quick Join, a new arena, a row, Join as player or a move that was already
+  running when the player pressed Leave arena. Login, sign-out and the match controls enter no other arena.
+- Limits:
+  - The server can still carry out a leave after the limit ran out. If the player entered the same arena again
+    meanwhile, that leave removes them. This is by reading only.
+  - If a leave gets no answer and another account signs in on the same page within the 20 s, that account waits until the
+    limit ends. This is by reading only.
+  - If an entry had failed before the leave, the page is hidden during the leave, and the leave is refused, the page
+    does not return to the arena.
+  - The server refuses the leave of an arena's last owner, after it has ended their presence. In the browser the page then
+    still shows the arena, with the text of the refusal. It did so 5 of 5 times with this decision and 5 of 5 times
+    without it, so this is an older fault that this decision does not touch.
 - Database writes outside AppInbox: none.
 - Code: `arena-room-entry.ts` (the wait and the limit), `actions/use-arena-session-actions.ts` and
   `transport/use-arena-connection-session-lifecycle.ts` in `apps/ar-eye-hunter-v1/src/game/arena-runtime/`; the controls
