@@ -215,6 +215,10 @@ it (read, not run here). It leaves one case in which a send ends `expired`: a pa
 
 #1291 (D1154), on `main` since 2026-12-24 (`62fd5f90e`), counts under no criterion. It is the writer that D1148 calls "(d) state frames to a session's stale socket", and D1148 ruled "(c),(d) limits". D1154's question says of the fault: "so this is duplication, not loss".
 
+Also on `main` since 2026-12-24, and counted under no criterion: a star room above its degree limit gets a layout (D1300, #1328), later room changes of a
+batch are pulled (D1301, #1329), a room with a degree limit of 2 gets a tree that reaches every player (D1303, #1330), a page whose clock went back
+connects again at once (D1298, #1327), and a guest is told that the seat has ended (D1296, #1324).
+
 **The limits read as without a ruling under criterion 2 are ruled since 2026-12-23** (D1241, D1249, D1280, D1281, D1282, D1285, D1286). What was read and asked:
 
 - **D1241 is ruled a stated limit since then** (2026-12-23): an application that states its own `seq` and goes on past a refused send without a receipt loses the later messages over `ws`; with one they arrive late. The findings are in #1298, item A2. No game and no Rallar feature was found that numbers its own messages from a browser (source search).

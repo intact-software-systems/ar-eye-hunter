@@ -12632,8 +12632,11 @@ Card G, a dead tab's message, asked on its own after the six:
   this change, and a star that large was refused every time.
 - In the same star room of 8 real browsers, run by the same session on bb3196454, each of the 4 later players received
   120 of 120 updates over `rtc` (two runs), 130 of 130 over `rtc-with-ws-fallback` and 130 of 130 over `ws` (one run
-  each). A room that grew from 6 to 7 while one player sent lost no update at the five receivers (one run). A room that
-  shrinks was not run in browsers.
+  each). A room that grew from 6 to 7 while one player sent lost no update at the five receivers (one run). A room that shrinks was run
+  once in browsers, on ab583ac14, from 7 players to 6 with an update every 0.2 s: the star was back 0.63 s after the
+  leave, and all six pages used it within 0.96 s. `rtc-with-ws-fallback` and `ws` lost no update (475 of 475 at each of
+  five receivers). Plain `rtc` lost 4 of 450 at each, sent 0.24 to 0.80 s after the leave; the leaver was the sender's
+  only neighbour. Whether this change adds to that loss is not proven: before it, the same case had no layout at all.
 - Code and tests: `resolveConfiguredTopologyKind` in
   `packages/shared-server/rallar-system/topology/planning/topology-kind-hysteresis.ts`,
   `packages/shared-server/rallar-system/topology/config/resolve-topology-kind-fallback.ts`;
