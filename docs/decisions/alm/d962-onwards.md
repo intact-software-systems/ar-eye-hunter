@@ -5764,7 +5764,8 @@ The question and its options, word for word as put to the maintainer:
   failed. Dropworks has no lobby: a seat leaves the result when its host opens the
   next attempt, and a signalled seat reloads at that attempt's first showing, before it holds a stroke or a ready
   vote of the seat's. A page that holds the signal only after that moment waits for the next one.
-- Provisional (awaiting ruling), inside Q8, 2026-12-20: which reload of the tournament bracket hides the result its
+- Inside Q8, provisional from 2026-12-20, confirmed on 2026-12-24 by the coordinating session under the maintainer's
+  delegation (not the maintainer's own answer; the maintainer can change it): which reload of the tournament bracket hides the result its
   player left. The ar-eye-tournaments lane of run 50571076586 failed at `tournament-journey.ts:137`: after a return to
   the bracket and a reload, the journey waits 15 s for the final's result, which the remembered outcome hid; on `main`
   it shows again after a reload. The question as put to the maintainer's relay: "After a player returns to the bracket
