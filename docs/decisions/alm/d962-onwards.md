@@ -9251,7 +9251,14 @@ Record, the question as it was put and the answer, word for word:
     (`packages/shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-replay-rows.ts:95`).
   - The register's entry for the repository file lists `insert:rtc_topology_delivery_stream` under
     class `downstream-work` (`docs/app-inbox-direct-write-registry.md`).
-- Code and tests: none recorded
+- Code and tests:
+  `apps/api-v1/prisma/migrations/20261224120000_rtc_topology_delivery_stream_link_address/migration.sql`,
+  `packages/shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-delivery-repository.ts`,
+  `packages/shared-server/rallar-system/topology/replay/postgres/read-rtc-topology-delivery-stream-link-peers.ts`,
+  `packages/tests/shared-server/integration/postgres/rtc-topology-delivery-stream-link-address.test.ts`,
+  `packages/tests/shared-server/integration/postgres/rtc-topology-delivery-stream-link-peers.test.ts`.
+- As built, the address is read by a `select` of its own and not with the discovery read the question
+  names; D1267 says why.
 - Source: the maintainer's answer of 2026-12-23 to the live delivery orchestrating session, in that
   session's own conversation. The question was not written down in the repository before this
   entry, so it is quoted here with every option. The id was given by that session.
@@ -9615,8 +9622,17 @@ Record, the question as it was put and the answer, word for word:
 - Where it is recorded: here. The register's approval form holds `transport-direct` stores and their
   exceptions; this surface is of class `downstream-work`, whose entry is "a record that the write
   exists, not an approval", so the register has no place for this question and is unchanged.
+- Where the build differs from the question: the first option says peers read the address "with the
+  read of the lease rows they already make every second". As built they read it with a `select` of its
+  own, one per process per second and one on each end of each handshake. The existing read belongs to
+  the topology replay, inside a transaction that writes its cursors, and answers cursors, not leases.
+  The extra read writes nothing; the approved write is as approved.
 - Code and tests:
-  `packages/shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-delivery-repository.ts`.
+  `apps/api-v1/prisma/migrations/20261224120000_rtc_topology_delivery_stream_link_address/migration.sql`,
+  `packages/shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-delivery-repository.ts`,
+  `packages/shared-server/rallar-system/topology/replay/postgres/read-rtc-topology-delivery-stream-link-peers.ts`,
+  `packages/tests/shared-server/integration/postgres/rtc-topology-delivery-stream-link-address.test.ts`,
+  `packages/tests/shared-server/integration/postgres/rtc-topology-delivery-stream-link-peers.test.ts`.
 - Source: the maintainer's answer of 2026-12-24 to the live delivery orchestrating session, in that
   session's own conversation, relayed by it. The session added a passage to the first option's
   description when it put the question and relayed that passage with an omission mark; the passage
@@ -9698,7 +9714,13 @@ Record, the question as it was put and the answer, word for word:
     causes no database read; it is refused and counted.
   - A process checks its own identity once when it starts, with the check a peer makes: the key is
     the certificate's and can sign, the certificate is of a configured authority and within its
-    dates, and it fits one frame. If not, the process does not start and says which.
+    dates, and it fits one frame. It also holds the certificate to what its peers will ask of it: that
+    it names the host of the process's own advertised address, and that its extended key usage, when
+    given, holds both `serverAuth` and `clientAuth`. If not, the process does not start and says which.
+  - One function compares a certificate with an address, for that start, for the dialing end's TLS and
+    for the verifier of both ends. DNS names compare without regard to letter case and IP addresses by
+    value. A wildcard name and the common name do not count: a certificate here is one host's, and
+    refusing at start is the simplest rule that every end applies alike.
   - The authority file may hold more than one certificate, and a certificate of any of them is
     taken, by TLS and by the proof. A rollout can so trust the old and the new authority while the
     hosts' certificates are replaced (D1264).
@@ -9749,6 +9771,7 @@ Record, the question as it was put and the answer, word for word:
   `packages/shared-server/rallar-system/replica-link/replica-link-identity-port.ts`,
   `packages/shared-server/rallar-system/replica-link/create-replica-link-certificate-identity.ts`,
   `packages/shared-server/rallar-system/replica-link/create-replica-link-peer-verifier.ts`,
+  `packages/shared-server/rallar-system/replica-link/is-certificate-for-address.ts`,
   `packages/shared-server/rallar-system/replica-link/replica-link-service.ts`;
   `packages/tests/shared-server/rallar-system/replica-link/replica-link-proof.test.ts`,
   `apps/api-v1/test/runtime/replica-link-certificate-identity.test.ts`,
