@@ -27,7 +27,7 @@ import type {
     ArenaConnectionState,
     DirectorAttemptSource
 } from '../arena-connection-contracts.ts';
-import { ARENA_ROOM_SCOPE, arenaRoomEntry } from '../arena-room-entry.ts';
+import { ARENA_ROOM_SCOPE, arenaRoomEntry, leaveArena } from '../arena-room-entry.ts';
 import { ARENA_ROOM_NAME_THEME } from './arena-room-name-theme.ts';
 import {
     OPEN_ARENA_DIRECTORY_QUERY,
@@ -45,6 +45,7 @@ interface ArenaSessionActionsInput extends ArenaDirectoryActionsInput {
     readonly rooms: readonly RallarRoomSummary[];
     readonly setConnectionState: Dispatch<SetStateAction<ArenaConnectionState>>;
     readonly setError: Dispatch<SetStateAction<string | undefined>>;
+    readonly setLeaving: Dispatch<SetStateAction<boolean>>;
     readonly setSession: Dispatch<SetStateAction<AuthSession | undefined>>;
 }
 
@@ -362,12 +363,9 @@ async function leaveArenaRoom(
         return;
     }
     input.setError(undefined);
+    input.setLeaving(true);
     try {
-        await rallar.rooms.leave(roomId);
-        // Room entry hears of no leave once the page was hidden, and would return its player to the arena.
-        if (arenaRoomEntry.getState().destination?.roomRef.groupId === roomId) {
-            arenaRoomEntry.cancel();
-        }
+        await leaveArena(roomId).finally(() => input.setLeaving(false));
         await refreshRooms();
     }
     catch (error) {

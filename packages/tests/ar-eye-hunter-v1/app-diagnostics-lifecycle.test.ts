@@ -627,6 +627,7 @@ function createArenaRoomSnapshot(): GroupSnapshot {
 }
 
 const arenaConnectionDefaults: Omit<ArenaConnection, 'session' | 'rooms' | 'connectionState' | 'error' | 'roomId'> = {
+    leaving: false,
     tournament: { enabled: false, owner: null, mode: 'casual', snapshot: null, error: null },
     openRooms: [],
     openRoomsStatus: 'idle',
