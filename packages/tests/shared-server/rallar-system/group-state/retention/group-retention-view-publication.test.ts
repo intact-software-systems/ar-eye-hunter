@@ -1,9 +1,19 @@
 import { GROUP_SESSION_INTENTS_NAMESPACE, groupSessionIntentKey } from '@shared-server/rallar-system/group-state/schedule/group-session-intent-storage.ts';
+import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
 import { decodePersistedALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { decodeViewInvalidationMessage } from '@shared/api/views/view-invalidation.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import { expect, it } from 'vitest';
-import { commitRetention, createRetentionDatabaseFixture, prepareRetention, RETENTION_REF, seedRetentionRoom } from './group-retention-database-fixture.ts';
+import {
+    commitMutation,
+    commitRetention,
+    createRetentionDatabaseFixture,
+    prepareMutation,
+    prepareRetention,
+    requireMutationWrite,
+    RETENTION_REF,
+    seedRetentionRoom
+} from './group-retention-database-fixture.ts';
 
 it('archives and retires scheduled rooms with redacted notices to retained private intents in the same transaction', async () => {
     const fixture = await createRetentionDatabaseFixture();
@@ -71,6 +81,48 @@ it('archives a temporary lobby with its exclusive seat release and private notic
         const lobbyNotices = rows.map(row => decodeViewInvalidationMessage(decodePersistedALMessageValue(JSON.parse(row.ri_resource))))
             .filter(notice => notice.resource === 'room-lobby');
         expect(lobbyNotices.map(notice => notice.principalId)).toEqual(['owner', 'owner']);
+    }
+    finally {
+        await fixture.storage.close();
+    }
+});
+
+it('tells every active member when a temporary room is archived, and nobody when it is only seen empty', async () => {
+    const fixture = await createRetentionDatabaseFixture();
+    const readAccessNotices = async () => {
+        const rows = await fixture.storage.sql<
+            readonly { ri_resource: string; }[]
+        >`select ri_resource from resource_inbox where ri_topic_id = 'view.invalidated'`;
+        return rows.map((row) => decodeViewInvalidationMessage(decodePersistedALMessageValue(JSON.parse(row.ri_resource))))
+            .filter((notice) => notice.resource === 'room-access');
+    };
+    try {
+        await seedRetentionRoom(fixture);
+        for (const [targetPrincipalId, status] of [['staying', 'active'], ['gone', 'active'], ['gone', 'left']] as const) {
+            const { computed } = await prepareMutation(
+                fixture,
+                mutationDescriptor({
+                    operation: 'upsertMember',
+                    scope: RETENTION_REF,
+                    groupId: RETENTION_REF.groupId,
+                    targetPrincipalId,
+                    request: { requestId: `${targetPrincipalId}-${status}`, status, actorPrincipalId: 'owner' }
+                })
+            );
+            await commitMutation(fixture, requireMutationWrite(computed));
+        }
+        const before = await readAccessNotices();
+        await commitRetention(fixture, (await prepareRetention(fixture, 'observe-empty')).computed);
+        expect(await readAccessNotices()).toEqual(before);
+        fixture.nowEpochMs += 1001;
+        const { ingress, computed } = await prepareRetention(fixture, 'archive');
+        await commitRetention(fixture, computed);
+        expect((await fixture.repository.findGroup(RETENTION_REF))?.status).toBe('archived');
+        const notices = (await readAccessNotices()).filter((notice) => notice.changeId === ingress.commandHash);
+        expect(notices.map((notice) => [notice.principalId, notice.groupId]).sort()).toEqual([
+            ['owner', RETENTION_REF.groupId],
+            ['staying', RETENTION_REF.groupId]
+        ]);
     }
     finally {
         await fixture.storage.close();

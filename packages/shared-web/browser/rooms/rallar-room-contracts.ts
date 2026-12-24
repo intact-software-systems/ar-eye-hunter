@@ -75,7 +75,9 @@ export interface RallarRoomState {
  * How a restore of this page's presence in one entered room ended after its socket was replaced or its presence
  * expired: `restored`; `retrying`, after a failure that may pass; `failed`, until the socket is next replaced, or
  * for a page with a `groupPresence` policy until its next retry; or
- * `ended`, when the room no longer lists this member, so the page no longer returns to it.
+ * `ended`, when the room no longer lists this member, so the page no longer returns to it. `ended` also tells that a
+ * connected page lost the room, which it learns by reading the room again when the server says the player's access
+ * changed; such a read is no restore and reports nothing else.
  */
 export interface RallarRoomPresenceRestoreEvent {
     readonly roomRef: GroupRef;
