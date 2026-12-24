@@ -180,7 +180,9 @@ describe('a hello out of turn', () => {
         expect(linkTo(a, B)).toEqual({ status: 'down', reason: 'protocol-error' });
         expect(accepted[0]!.closeCode()).toBe(REPLICA_LINK_CLOSE.refused);
         await a.service.stop();
+        await a.timers.advance(verifierDelayMs);
         expect(a.timers.pendingCount()).toBe(0);
+        expect(statusesOf(a)).not.toContain('up');
     });
 
     it('ends the link when the dialing end says hello again while the link is up', async () => {

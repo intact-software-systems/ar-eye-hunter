@@ -18,3 +18,10 @@ export const REPLICA_LINK_HEARTBEAT_INTERVAL_MS = 250;
  * listens again, beside the 3 to 4 s an API process takes to start.
  */
 export const REPLICA_LINK_RECONNECT_BACKOFF: FailureBackoff.Config = { baseMs: 100, maxMs: 2_000 };
+
+/**
+ * A link that is lost before it has been up this long counts as one more failed attempt. It equals the longest
+ * wait, so a link that comes up and drops at once (a peer that refuses after the handshake, two processes
+ * replacing each other's connections) is dialed at most every 1 to 2 s, not every 50 to 100 ms.
+ */
+export const REPLICA_LINK_STABLE_AFTER_MS = 2_000;

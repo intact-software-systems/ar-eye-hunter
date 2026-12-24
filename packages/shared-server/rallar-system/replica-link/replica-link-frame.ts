@@ -7,12 +7,20 @@ import { isNonEmptyNoticeWireString, isNoticeWireRecord } from '../queue-pubsub/
  */
 export const REPLICA_LINK_PROTOCOL_VERSION = 1;
 
+/**
+ * The largest frame an end reads. The largest frame of this protocol is the hello, about 150 bytes with two UUIDs,
+ * so 1 KiB leaves room and keeps anything that reaches the port from making a process parse megabytes. The step
+ * that puts messages on a link raises it to what those need.
+ */
+export const REPLICA_LINK_MAX_FRAME_BYTES = 1_024;
+
 /** WebSocket close codes of a link, from the range the protocol leaves to applications. */
 export const REPLICA_LINK_CLOSE = {
     refused: 4401,
     silent: 4408,
     superseded: 4409,
-    stopped: 4410
+    stopped: 4410,
+    busy: 4429
 } as const;
 
 export interface ReplicaLinkHelloFrame {

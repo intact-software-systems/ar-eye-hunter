@@ -61,17 +61,20 @@ describe('the wait before a replica link dials again', () => {
         accepted[0]!.socket.send(hello(B, A));
         await cluster.sockets.settle();
         accepted[0]!.socket.close(1000, '');
+        await cluster.sockets.settle();
         await advance(cluster, TIMING.reconnectBackoff.baseMs);
         accepted[1]!.socket.send(hello(B, A));
+        await cluster.sockets.settle();
         for (let upMs = 0; upMs < TIMING.stableAfterMs; upMs += TIMING.heartbeatIntervalMs) {
             await advance(cluster, TIMING.heartbeatIntervalMs);
-            for (const text of accepted[1]!.texts.splice(0)) {
+            for (const text of accepted[1]!.texts.splice(0).filter((frame) => frame.includes('"ping"'))) {
                 accepted[1]!.socket.send(text.replace('"ping"', '"pong"'));
             }
         }
         expect(linkTo(a, B)).toEqual({ status: 'up' });
 
         accepted[1]!.socket.close(1000, '');
+        await cluster.sockets.settle();
         const dialsBefore = cluster.sockets.dials.length;
         await advance(cluster, TIMING.reconnectBackoff.baseMs);
 
@@ -164,6 +167,7 @@ describe('what a replica link reports of itself', () => {
         const accepted = cluster.sockets.listenRaw(addressOf(B));
         const { process: a } = await startAloneIn(cluster, A, B);
         accepted[0]!.socket.send(hello(B, A));
+        await cluster.sockets.settle();
         await advance(cluster, TIMING.heartbeatIntervalMs);
         const ping = accepted[0]!.texts.find((text) => text.includes('"ping"'));
 
