@@ -39,7 +39,7 @@ const VOID = 'void, to be run again: ';
 const NONE_DROPPED = `${VOID}no session is shown to have dropped between the stop and the replica being healthy again`;
 
 const FAILED_RUN = 'the distributed run ended failed, not passed';
-const DROP_UNKNOWN = 'no session is shown to have dropped after the stop, and this evidence cannot show that none did';
+const DROP_UNKNOWN = 'no session is shown to have been dropped by the stop, and this evidence cannot show that none was';
 const STOP_UNPLACED = 'no publisher left the times of its frames, so whether the stop was inside the window is not known';
 const COMPARE_ARTIFACTS = 'compare results.jsonl and events.jsonl with those on the API host: if these were cut, fetch them again and judge again';
 

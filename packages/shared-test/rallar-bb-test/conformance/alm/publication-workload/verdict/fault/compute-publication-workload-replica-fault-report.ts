@@ -60,7 +60,7 @@ export function validatePublicationWorkloadFaultEvidence(
             : []),
         ...toPublicationWorkloadUnplacedIssues(unplacedAgentIds),
         ...(droppedSessions.length === 0
-            ? ['no session is shown to have dropped after the stop, and this evidence cannot show that none did']
+            ? ['no session is shown to have been dropped by the stop, and this evidence cannot show that none was']
             : [])
     ];
     return gaps.length === 0 ? [] : [
