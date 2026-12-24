@@ -17,6 +17,7 @@ export interface GameNightChoices {
     readonly game: NightGame;
     readonly displayName: string;
     readonly layout: keyof typeof tableLayouts;
+    readonly timed: boolean;
 }
 
 export interface InvalidCreation {
@@ -80,6 +81,6 @@ function toPendingGameNight(raw: string): PendingGameNight | undefined {
     return {
         kind: 'pending',
         requestId: saved.requestId,
-        choices: { game: title.game, displayName: title.host, layout }
+        choices: { game: title.game, displayName: title.host, layout, timed: title.timed }
     };
 }

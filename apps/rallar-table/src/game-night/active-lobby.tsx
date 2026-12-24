@@ -12,11 +12,12 @@ import type { GameNightEntry } from './event.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import { HostingOffer, OrganizerControls } from './organizer-controls.tsx';
 import { toParticipantCode } from './participant-code.ts';
-import { Scoreboard, TvView } from './scoreboard.tsx';
+import type { NightGame } from './round.ts';
 import {
     Seating,
     type EventActions
 } from './seating.tsx';
+import { Scoreboard, TvView } from './standings/scoreboard.tsx';
 import { SendPlace } from './transfer/send-place.tsx';
 import { UnavailableLobby } from './unavailable-lobby.tsx';
 import type { RoundSelection } from './use-round.ts';
@@ -113,16 +114,41 @@ function courtOrder(view: RoomEvent.View, selection?: RoundSelection) {
     return active ? [active, ...tables.filter((table) => table !== active)] : tables;
 }
 
-export function ActiveLobby({ event, visit, game }: Extract<GameNightEntry, { kind: 'active'; }>) {
+interface LobbyCourtsProps {
+    readonly game: NightGame;
+    readonly view: RoomEvent.View;
+    readonly event: RallarRoomEvent;
+    readonly courts: ReturnType<typeof useCourts>;
+}
+
+function LobbyCourts({ game, view, event, courts }: LobbyCourtsProps) {
+    const selection = visibleRound(view, courts.selection);
+    const courtProps = { game, view, event, ...courts.actions };
+    return (
+        <>
+            <Seating {...courtProps} playing={selection?.watch === false} takeSeat={courts.takeSeat} />
+            {courtOrder(view, selection).map(({ court, index }) => (
+                <Court
+                    key={court.groupId + ':' + court.occurrence}
+                    {...courtProps}
+                    index={index}
+                    selection={selection}
+                    select={courts.select}
+                />
+            ))}
+        </>
+    );
+}
+
+export function ActiveLobby({ event, visit, game, turnSeconds }: Extract<GameNightEntry, { kind: 'active'; }>) {
     const courts = useCourts(event);
     const [tv, setTv] = useState(false);
     const [scores, setScores] = useState(false);
-    const { state, actions, pending, failure, select, takeSeat } = courts;
+    const { state, actions, pending, failure } = courts;
     const { view, busy, error, retryPending } = state;
     if (!view || view.closed) {
         return <UnavailableLobby visit={visit} closed={!!view?.closed} />;
     }
-    const selection = visibleRound(view, courts.selection);
     const canWatch = !view.queue && !view.offer;
     if (tv && canWatch) {
         return (
@@ -135,31 +161,13 @@ export function ActiveLobby({ event, visit, game }: Extract<GameNightEntry, { ki
     return (
         <NightDiagnostics value={courts.night}>
             <h1>Game Night lobby</h1>
+            {turnSeconds && <p>{turnSeconds} seconds per turn. The clock runs even if you disconnect.</p>}
             <p>
                 Welcome, <bdi>{visit.displayName}</bdi> <bdi>{toParticipantCode(view.principalId)}</bdi>.{' '}
                 {view.isOrganizer ? 'You are hosting.' : 'You joined as a guest.'}
             </p>
             {!view.isOrganizer && <HostingOffer view={view} {...actions} />}
-            <Seating
-                game={game}
-                view={view}
-                event={event}
-                {...actions}
-                playing={selection?.watch === false}
-                takeSeat={takeSeat}
-            />
-            {courtOrder(view, selection).map(({ court, index }) => (
-                <Court
-                    game={game}
-                    key={court.groupId + ':' + court.occurrence}
-                    view={view}
-                    event={event}
-                    index={index}
-                    selection={selection}
-                    select={select}
-                    {...actions}
-                />
-            ))}
+            <LobbyCourts game={game} view={view} event={event} courts={courts} />
             <p>{toGameNightReference(view.lobby.groupId)}</p>
             <div className="night-actions">
                 {canWatch && <button disabled={actions.disabled} onClick={() => setTv(true)}>TV view</button>}

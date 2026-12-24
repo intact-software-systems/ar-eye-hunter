@@ -1,6 +1,7 @@
 # Game Night on home Wi-Fi
 
-Allow about 15 minutes. Use six independent browser sessions, including Safari on a
+Allow about 15 minutes for **Run one Checkers evening** alone. Schedule the other
+exercises separately. Use six independent browser sessions, including Safari on a
 physical iPhone and Chrome on a physical Android phone. Label the sessions A to F.
 Use temporary names and keep the invitation private. Have a stopwatch ready.
 
@@ -119,10 +120,18 @@ does not establish a phone result.
 
 ## Record the outcome
 
-For each label record device, OS and browser versions and network type. For each
-exercise record successes over attempts, elapsed seconds where timed, interventions
-and any untested steps. Share only this summary. Exclude names, URLs, QR codes,
-screenshots, credentials, private boards and raw traces.
+Record the build revision for each run. For each temporary session label (A to F),
+record device, OS and browser versions, display mode and network type. Compare
+what the host and guest observed as the guest joined the queue, received an offer,
+took a seat or saw the offer expire. Note any disagreement. Repeat the comparison
+after host handoff and network interruption.
+
+Keep physical installation and notification delivery marked **pending** for each
+phone until observed on that device. Record delivered and missed notifications
+separately from timely and expired returns. For each exercise record successes
+over attempts, elapsed seconds where timed, interventions and any untested steps.
+Share only this summary. Exclude names, URLs, QR and transfer codes, screenshots,
+credentials, private boards and raw traces.
 
 ## Move a guest between browser and installed app
 
@@ -136,3 +145,15 @@ Repeat with an active offer and compare the remaining time. Test cancelling a
 code before redemption. If the receiving device loses its reply, reopen the
 invitation there and retry with the original code. Open an old notification on
 the source and verify it cannot take a seat. Never record the code.
+
+## Watch a timed game
+
+Create a Four in a Row night with **30 seconds per turn** and two tables.
+Open **TV view** on an unseated guest device. Fill both tables. Check both
+boards against the players’ screens. On one table play a move, lock the next
+player’s phone for 35 seconds and then resume. Compare the last move, winner
+and **Time expired** message with the TV. Open **Evening standings** on the
+phone before release. Expect one win and one loss even after a host change.
+Keep the other pair playing within the time limit throughout this check.
+Release their unfinished table and wait 35 seconds. It should add no
+result. Repeat with **Computer at Table 2** and check its separate totals.

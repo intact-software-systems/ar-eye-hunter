@@ -25,29 +25,39 @@ export function isNightGame(value: unknown): value is NightGame {
     return typeof value === 'string' && Object.hasOwn(nightGames, value);
 }
 
-export function nightTitle(game: NightGame, host: string) {
-    return nightGames[game] + ' · ' + host;
+export const turnSeconds = 30;
+export const timeExpired = 'Time expired';
+export const timedGame = 'four-in-a-row';
+
+export function nightTitle(game: NightGame, host: string, timed = false) {
+    return nightGames[game] + (timed && game === timedGame ? ' (' + turnSeconds + 's)' : '') + ' · ' + host;
 }
 
 export interface NightTitle {
     readonly game: NightGame;
     readonly host: string;
+    readonly timed: boolean;
 }
 
 export function readNightTitle(value: string): NightTitle | undefined {
+    const timedPrefix = nightTitle(timedGame, '', true);
+    if (value.startsWith(timedPrefix) && value.length > timedPrefix.length) {
+        return { game: timedGame, host: value.slice(timedPrefix.length), timed: true };
+    }
     for (const game of Object.keys(nightGames)) {
         if (!isNightGame(game)) {
             continue;
         }
         const prefix = nightTitle(game, '');
         if (value.startsWith(prefix) && value.length > prefix.length) {
-            return { game, host: value.slice(prefix.length) };
+            return { game, host: value.slice(prefix.length), timed: false };
         }
     }
     return undefined;
 }
 
 interface RoundState {
+    readonly turnDeadline?: number;
     readonly seat: Seat | null;
     readonly ready: number;
     readonly paused: boolean;

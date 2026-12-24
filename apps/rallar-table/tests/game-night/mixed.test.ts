@@ -3,7 +3,6 @@ import { expect, it, vi } from 'vitest';
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 
 import { playComputerTurns } from '../../server/play-computer-turns.ts';
-import { toParticipantCode } from '../../src/game-night/participant-code.ts';
 import type { NightGame } from '../../src/game-night/round.ts';
 import { openTable, startTable } from './round-table.ts';
 
@@ -96,7 +95,7 @@ it('records a computer win separately as a loss for the human, without a synthet
     const visitor = await table.lobby('visitor', { kind: 'standings' });
     expect(await visitor.read()).toEqual({
         people: [],
-        computer: [{ player: toParticipantCode('player-a'), wins: 0, draws: 0, losses: 1 }]
+        computer: [{ player: '#K4X9XGI', wins: 0, draws: 0, losses: 1 }]
     });
 });
 

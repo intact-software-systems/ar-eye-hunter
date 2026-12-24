@@ -583,5 +583,22 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
   distinguish a new result from a repeated view. Interrupted games score nothing.
   Restarting this in-memory referee loses the standings.
 - Code and tests: `apps/rallar-table/server/evening-scores.ts`,
-  `apps/rallar-table/src/game-night/scoreboard.tsx`, `apps/rallar-table/browser/game-night/standings.spec.ts`
+  `apps/rallar-table/src/game-night/standings/scoreboard.tsx`, `apps/rallar-table/browser/game-night/standings.spec.ts`
 - Source: [Connected Game Night, evening standings and TV](https://github.com/intact-software-systems/ar-eye-hunter/blob/9eec9904af514dc9152c8954443a1b210aa2f397/plans/active/rallar-table-connected-game-night.md#remaining-phase-6-outcomes)
+
+### RT36
+
+- Date: 2026-12-24
+- Status: In force
+- Question: Who decides when a turn ends if a phone sleeps or a move races the clock?
+- Options: Use a local countdown or serialize expiry with verified turns in the Table referee.
+- Decision: Offer a 30-second turn only for Four in a Row. Default to untimed.
+  Keep the deadline through reconnects. A connected mover can play while
+  the opponent is absent. At or after the deadline the
+  opponent wins. Require a current court occurrence before awarding the result.
+  The client displays server time and waits for the referee to settle the game.
+- Reason: A suspended tab cannot decide a match. A released court must not earn
+  points when an old timer wakes. An offer deadline governs a different decision.
+- Code and tests: `apps/rallar-table/server/table-round.ts`,
+  `apps/rallar-table/tests/game-night/turn-clock.test.ts`, `apps/rallar-table/browser/game-night/clock.spec.ts`
+- Source: [Connected Game Night, timed games](https://github.com/intact-software-systems/ar-eye-hunter/blob/9eec9904af514dc9152c8954443a1b210aa2f397/plans/active/rallar-table-connected-game-night.md#remaining-phase-6-outcomes)

@@ -2,7 +2,6 @@ import { expect, it } from 'vitest';
 
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 
-import { toParticipantCode } from '../../src/game-night/participant-code.ts';
 import { nightTitle } from '../../src/game-night/round.ts';
 import { startTable, type RoundTable } from './round-table.ts';
 
@@ -53,8 +52,8 @@ it('counts a finished game once through retries, reconnect, host change and rota
     await dropColumns(await startRound(table), '342213236153665165335610651521020040404424');
     expect(await readStandings(table)).toEqual({
         people: [
-            { player: toParticipantCode('player-a'), wins: 1, draws: 1, losses: 0 },
-            { player: toParticipantCode('player-b'), wins: 0, draws: 1, losses: 1 }
+            { player: '#K4X9XGI', wins: 1, draws: 1, losses: 0 },
+            { player: '#J10FVFZ', wins: 0, draws: 1, losses: 1 }
         ],
         computer: []
     });

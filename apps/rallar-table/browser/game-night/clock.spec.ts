@@ -1,0 +1,88 @@
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
+import { play } from '../players.ts';
+import {
+    copyInvitation,
+    join,
+    openInvitation,
+    takeSeat
+} from './guest-lobby.ts';
+
+test.use({ trace: 'off', video: 'off', screenshot: 'off' });
+test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
+
+test('a timed turn stays playable when the opponent disconnects and expires once for the absent player', async ({ browser, page: host }) => {
+    test.setTimeout(90000);
+    await host.goto('/');
+    await host.getByRole('button', { name: 'Host Game Night' }).click();
+    await host.getByLabel('Display name').fill('Alex');
+    await host.getByRole('combobox', { name: 'Game', exact: true }).selectOption('four-in-a-row');
+    const timed = host.getByRole('checkbox', { name: '30 seconds per turn' });
+    await expect(timed).toBeVisible();
+    await expect(timed).not.toBeChecked();
+    await timed.check();
+    await host.getByRole('button', { name: /^Create/ }).click();
+
+    const invitation = await copyInvitation(host);
+    const guest = await browser.newPage();
+    const watcher = await browser.newPage({ viewport: { width: 375, height: 745 } });
+    for (const [page, name] of [[guest, 'Bea'], [watcher, 'Cam']] as const) {
+        await openInvitation(page, invitation);
+        await join(page, name);
+    }
+    await takeSeat(host);
+    await expect(host.getByText('Waiting for opponent')).toBeVisible();
+    await expect(turnClock(host)).toBeHidden();
+    await guest.getByRole('button', { name: 'Play next' }).click();
+    await expect(guest.getByRole('timer')).toHaveText(/\d{2,3}s remaining/);
+    await expect(turnClock(guest)).toBeHidden();
+    await guest.getByRole('button', { name: 'Take seat' }).click();
+    await expect(host.getByText('Your turn')).toBeVisible();
+    await watcher.getByRole('button', { name: 'Watch', exact: true }).click();
+    await expect(watcher.getByText('Red to move')).toBeVisible();
+
+    for (const page of [host, guest, watcher]) {
+        await expect(turnClock(page)).toBeVisible();
+    }
+    await guest.reload();
+    await expect(guest.getByRole('button', { name: 'Resume seat' })).toBeVisible();
+    await expect(turnClock(host)).toContainText(/\b2[0-5](?!\d)/);
+    await play(host, ['Column 4']);
+    await expect(turnClock(watcher)).toContainText(/\b(30|2[6-9])(?!\d)/);
+    await guest.getByRole('button', { name: 'Resume seat' }).click();
+    await expect(guest.getByText('Your turn')).toBeVisible();
+    await guest.reload();
+    await expect(guest.getByText(/30 seconds per turn. The clock runs even if you disconnect/)).toBeVisible();
+    await expect(host.getByText(/Waiting for reconnect/)).toBeVisible();
+    await expect(host.getByText(/Time expired/)).toBeVisible({ timeout: 40000 });
+    await expect(watcher.getByText('Red won')).toBeVisible();
+    await guest.getByRole('button', { name: 'Resume seat' }).click();
+    await expect(guest.getByText('You lost')).toBeVisible();
+    await expect(host.getByText('You won')).toBeVisible();
+    for (const page of [guest, watcher]) {
+        await expect(page.getByText(/Time expired/)).toBeVisible();
+    }
+    await expect(guest.getByRole('group', { name: 'Four in a Row board' }).getByRole('button', { disabled: true }))
+        .toHaveCount(7);
+    await expect(guest.getByRole('list', { name: 'Moves' }).getByRole('listitem')).toHaveText(['4']);
+
+    await watcher.getByRole('button', { name: 'Back to lobby' }).click();
+    await watcher.getByRole('button', { name: 'Evening standings' }).click();
+    await expect(watcher.getByRole('table', { name: 'Human games' }).getByRole('cell')).toHaveText([
+        '1',
+        '0',
+        '0',
+        '0',
+        '0',
+        '1'
+    ]);
+    await Promise.all([guest.close(), watcher.close()]);
+});
+
+function turnClock(page: Page) {
+    return page.getByRole('timer', { name: 'Turn clock' });
+}

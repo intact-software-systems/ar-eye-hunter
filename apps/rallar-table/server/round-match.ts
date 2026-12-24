@@ -1,11 +1,16 @@
-import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
+import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 
 import { battleship } from '../src/battleship/battleship.ts';
 import { checkers } from '../src/checkers/checkers.ts';
 import { isPath } from '../src/checkers/is-position.ts';
 import { fourInARow } from '../src/four-in-a-row/four-in-a-row.ts';
 import * as FourInARow from '../src/four-in-a-row/is-position.ts';
-import type { NightGame, PublicPositions } from '../src/game-night/round.ts';
+import {
+    timedGame,
+    timeExpired,
+    type NightGame,
+    type PublicPositions
+} from '../src/game-night/round.ts';
 import { hex } from '../src/hex/hex.ts';
 import * as Hex from '../src/hex/is-position.ts';
 import * as Reversi from '../src/reversi/is-position.ts';
@@ -14,8 +19,11 @@ import {
     createMatch,
     playTurn,
     type Match,
+    type Outcome,
+    type Seat,
     type Turn
 } from '../src/table-match.ts';
+import type { RoundAccess } from './verify-round.ts';
 
 const navalRules = battleship.rules(2);
 
@@ -24,6 +32,19 @@ export type RoundMatch =
         [Game in keyof PublicPositions]: { readonly game: Game; readonly match: Match<PublicPositions[Game]>; };
     }[keyof PublicPositions]
     | { readonly game: 'battleship'; readonly match: Match<ReturnType<typeof navalRules.initial>>; };
+
+interface RoundAction {
+    readonly seat: Seat | null;
+    readonly paused: boolean;
+    readonly action: ApiJsonValue | undefined;
+    readonly turnDeadline: number | undefined;
+    readonly now: number;
+}
+
+interface RoundDecision {
+    readonly play: RoundMatch;
+    readonly interrupted: boolean;
+}
 
 export function createRoundMatch(game: NightGame, id: string): RoundMatch {
     switch (game) {
@@ -38,6 +59,48 @@ export function createRoundMatch(game: NightGame, id: string): RoundMatch {
         case 'battleship':
             return { game, match: createMatch(navalRules, id) };
     }
+}
+
+export function computeRoundAction(
+    play: RoundMatch,
+    { seat, paused, action, turnDeadline, now }: RoundAction
+): RoundDecision {
+    if (play.game === timedGame && turnDeadline !== undefined && now >= turnDeadline) {
+        const { game, match } = play;
+        const result: Outcome = { winner: match.position.side === 0 ? 1 : 0, reason: timeExpired };
+        return { play: { game, match: { ...match, revision: match.revision + 1, result } }, interrupted: false };
+    }
+    const unchanged = { play, interrupted: false };
+    if (seat === null || !isApiJsonObject(action)) {
+        return unchanged;
+    }
+    const { id, revision, kind } = action;
+    if (kind === 'interrupt') {
+        return { play, interrupted: id === play.match.id && revision === play.match.revision };
+    }
+    if (paused || kind !== 'turn' || typeof id !== 'string' || typeof revision !== 'number') {
+        return unchanged;
+    }
+    return { play: computeRoundTurn(play, { id, revision, seat, action: action.action }), interrupted: false };
+}
+
+export function isRoundPaused(play: RoundMatch | undefined, connected: readonly Seat[], timed: boolean) {
+    if (!play || play.match.result) {
+        return false;
+    }
+    return timed ? !connected.includes(play.match.position.side) : connected.length < 2;
+}
+
+export function compareSeats(left: RoundAccess, right: RoundAccess) {
+    return Number(left.offerRevision) - Number(right.offerRevision) ||
+        (left.principalId < right.principalId ? -1 : 1);
+}
+
+export function resolveSeat(roster: readonly RoundAccess[], access: RoundAccess): Seat | null {
+    const seat = roster.findIndex((player) =>
+        player.principalId === access.principalId && player.offerRevision === access.offerRevision
+    );
+    return seat === 0 || seat === 1 ? seat : null;
 }
 
 export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>): RoundMatch {
@@ -59,4 +122,18 @@ export function computeRoundTurn(play: RoundMatch, turn: Turn<ApiJsonValue>): Ro
                 ? { game, match: playTurn(navalRules, match, { ...turn, action }) }
                 : play;
     }
+}
+
+export function toVisibleMatch(game: NightGame, play: RoundMatch | undefined, seat: Seat | null) {
+    if (!play) {
+        return { game };
+    }
+    if (play.game !== 'battleship') {
+        return play;
+    }
+    const { id, history, revision, result } = play.match;
+    const view = battleship.view(play.match.position, seat ?? 0);
+    const { side, settingUp, shots, incoming } = view;
+    const position = seat === null ? { side, settingUp, shots, incoming, result } : view;
+    return { game: play.game, match: { id, history, revision, result, position } };
 }

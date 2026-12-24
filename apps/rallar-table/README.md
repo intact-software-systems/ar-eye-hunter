@@ -205,3 +205,37 @@ queueing. This uses one of the six lobby places and no playing seat. Both boards
 follow the current pair through releases. The screen uses spectator views and
 omits guest names, invitations and hosting controls. Select **Exit TV view** to
 return to the lobby.
+
+## Timed Four in a Row
+
+The host can select **30 seconds per turn** when creating a Four in a Row
+evening. The default is untimed. The clock starts when both sides are ready
+and resets after a legal move. The same rule applies at a computer table.
+A disconnect does not stop the clock. The player whose turn it is can still
+move if the other player disconnects. Rejoin using **Resume seat**. When
+everyone disconnects, the referee settles an elapsed turn once someone
+reopens the same round.
+
+The server decides whether the move arrived in time when it processes the
+verified turn. At the deadline the opponent wins. The display can briefly
+show **Checking result…** while waiting for the referee. Seat offers have
+their own deadlines. Releasing an unfinished table awards no points.
+
+## Finding the Game Night code
+
+- [Lobby lifecycle](src/game-night/lobby.tsx) calls [openGameNight](src/game-night/event.ts)
+  to restore a visit or inspect an invitation. Leaving aborts the subscription and
+  stops the guest session. [ActiveLobby](src/game-night/active-lobby.tsx) owns table
+  selection and passes event actions to [seating](src/game-night/seating.tsx).
+- [TableAlerts](src/game-night/alerts/table-alerts.tsx) manages consent.
+  The [worker](src/install/table-worker.ts) forwards clicks to
+  [TableAlertsOpened](src/game-night/alerts/table-alerts-opened.tsx). Seating
+  refreshes the private offer before presenting a claim. [SendPlace](src/game-night/transfer/send-place.tsx)
+  and [ReceiveTransfer](src/game-night/transfer/receive-transfer.tsx) move a visit.
+- [useRound](src/game-night/use-round.ts) connects a player or watcher and closes
+  that socket on exit. [EventCourts](server/event-courts.ts) checks
+  [access](server/verify-round.ts) and retires old rounds on rotation.
+  [TableRound](server/table-round.ts) serializes turns and deadlines, projects
+  each view and records finished games in [EveningScores](server/evening-scores.ts).
+  [TV and standings](src/game-night/standings/scoreboard.tsx) read spectator views
+  and public totals. Ending the lobby discards its in-memory tables and scores.

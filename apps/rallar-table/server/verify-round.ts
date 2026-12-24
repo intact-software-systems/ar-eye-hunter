@@ -22,15 +22,22 @@ import {
 
 interface EventAccess {
     readonly lobbyId: string;
-    readonly game: NightGame;
     readonly closesAt: number;
 }
+
+interface StandingsAccess extends EventAccess {
+    readonly kind: 'standings';
+}
+
 export interface LobbyAccess extends EventAccess {
-    readonly kind: 'lobby' | 'standings';
+    readonly kind: 'lobby';
+    readonly game: NightGame;
+    readonly timed: boolean;
     readonly courts: RoomEvent.View['courts'];
 }
 export interface RoundAccess extends EventAccess {
     readonly kind: 'court';
+    readonly game: NightGame;
     readonly principalId: string;
     readonly groupId: string;
     readonly occurrence: number;
@@ -53,7 +60,7 @@ interface CourtRequest {
 export async function verifyRound(
     target: string,
     ticket: ApiJsonValue
-): Promise<LobbyAccess | RoundAccess | 1013 | 4001 | 4004> {
+): Promise<LobbyAccess | RoundAccess | StandingsAccess | 1013 | 4001 | 4004> {
     const credentials = readCredentials(ticket);
     if (!credentials || !isApiJsonObject(ticket)) {
         return 4001;
@@ -86,8 +93,8 @@ export async function verifyRound(
 
 async function readRoundAccess(
     request: EventRequest,
-    requested: CourtRequest | LobbyAccess['kind']
-): Promise<LobbyAccess | RoundAccess | 4001 | 4004> {
+    requested: CourtRequest | 'lobby' | 'standings'
+): Promise<LobbyAccess | RoundAccess | StandingsAccess | 4001 | 4004> {
     const { groups, lobbyId, credentials } = request;
     const path = groups + encodeURIComponent(lobbyId);
     const response = await readState(path + '/event', credentials.request);
@@ -103,13 +110,24 @@ async function readRoundAccess(
     if (event.closed) {
         return 4004;
     }
-    if (typeof requested === 'string') {
+    if (requested === 'standings') {
+        // Entering a court replaces the lobby session. Only the private event view identifies a claimed court.
+        const { offer } = event;
+        const seated = offer?.deadline === null &&
+            await readActivePlayer(groups + encodeURIComponent(offer.groupId), offer.groupId, credentials);
+        if (!seated && !await readActivePlayer(path, lobbyId, credentials)) {
+            return 4001;
+        }
+        return { kind: requested, lobbyId, closesAt: event.closesAt };
+    }
+    if (requested === 'lobby') {
         const snapshot = await readActivePlayer(path, lobbyId, credentials);
         const title = snapshot && readNightTitle(snapshot.group.displayName);
         if (!title) {
             return 4001;
         }
-        return { kind: requested, lobbyId, game: title.game, closesAt: event.closesAt, courts: event.courts };
+        const { game, timed } = title;
+        return { kind: requested, lobbyId, game, timed, closesAt: event.closesAt, courts: event.courts };
     }
     return readCourtAccess(event, request, requested);
 }

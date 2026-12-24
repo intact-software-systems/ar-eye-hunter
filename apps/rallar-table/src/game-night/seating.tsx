@@ -9,13 +9,12 @@ import { courtAlertStatus } from '@shared-web/browser/rooms/events/court-alert-n
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { CourtAlertMessage } from '@shared/api/room-events/court-alert-message.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
-import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 
 import { NightDiagnostics } from '../diagnostics/night.ts';
 import { useTableAlert } from './alerts/table-alerts-opened.tsx';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import { nightGames, type NightGame } from './round.ts';
+import { useCountdown } from './use-countdown.ts';
 
 export interface EventActions {
     readonly disabled: boolean;
@@ -157,23 +156,7 @@ interface SeatOfferProps extends SeatingProps {
 }
 
 function SeatOffer({ view, game, offer, deadline, event, takeSeat, act, disabled }: SeatOfferProps) {
-    const [now, setNow] = useState(() => rallar.deadlineAfter(0));
-    useEffect(() => {
-        const stop = startRepeating({
-            timers: createDefaultTimers(),
-            firstRun: 'after-interval',
-            intervalMs: 1000,
-            run() {
-                const time = rallar.deadlineAfter(0);
-                setNow(time);
-                if (time !== undefined && time >= deadline) {
-                    stop();
-                    void event.refresh();
-                }
-            }
-        });
-        return stop;
-    }, [deadline, event]);
+    const remaining = useCountdown(deadline, () => void event.refresh());
     const { groupId, occurrence, partyId, offerRevision } = offer;
     const table = view.courts.findIndex((c) => c.groupId === groupId) + 1;
     const computer = view.courts[table - 1]?.capacity === 1;
@@ -184,14 +167,12 @@ function SeatOffer({ view, game, offer, deadline, event, takeSeat, act, disabled
                 {computer && ' · Computer'}
             </span>
             <span role="timer">
-                {now === undefined
-                    ? 'Waiting for server time'
-                    : Math.max(0, Math.ceil((deadline - now) / 1000)) + 's remaining'}
+                {remaining === undefined ? 'Waiting for server time' : remaining + 's remaining'}
             </span>
             <div className="night-actions">
                 <button
                     className="primary"
-                    disabled={disabled || now === undefined || now >= deadline}
+                    disabled={disabled || !remaining}
                     onClick={takeSeat}
                 >
                     {computer ? 'Play against computer' : 'Take seat'}

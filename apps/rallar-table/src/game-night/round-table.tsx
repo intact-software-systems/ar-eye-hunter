@@ -11,7 +11,8 @@ import { HexBoard } from '../hex/hex-board.tsx';
 import * as Hex from '../hex/hex.ts';
 import { ReversiBoard } from '../reversi/reversi-board.tsx';
 import * as Reversi from '../reversi/reversi.ts';
-import { nightGames, type RoundView } from './round.ts';
+import { nightGames, timeExpired, type RoundView } from './round.ts';
+import { useCountdown } from './use-countdown.ts';
 import { useRound, type RoundConnection } from './use-round.ts';
 
 interface RoundTableProps extends RoundConnection {
@@ -70,6 +71,19 @@ const connectionLabels = {
     pending: 'Sending…'
 };
 
+function TurnClock({ deadline }: { readonly deadline: number; }) {
+    const remaining = useCountdown(deadline);
+    return (
+        <span className="turn-clock" role="timer" aria-label="Turn clock">
+            {remaining === undefined
+                ? 'Waiting for server time'
+                : remaining === 0
+                ? 'Checking result…'
+                : remaining + 's to move'}
+        </span>
+    );
+}
+
 function RoundStatus({ round, mode }: RoundStatusProps) {
     const { view, status, retry } = round;
     const seat = view?.seat;
@@ -84,6 +98,8 @@ function RoundStatus({ round, mode }: RoundStatusProps) {
                 </span>
                 <strong>{label}</strong>
             </div>
+            {view?.turnDeadline !== undefined && <TurnClock key={view.turnDeadline} deadline={view.turnDeadline} />}
+            {view?.match?.result?.reason === timeExpired && <p>{timeExpired}</p>}
             {status === 'gone' && <button onClick={() => location.reload()}>Reopen lobby</button>}
             {(status === 'offline' || status === 'denied') && (
                 <button onClick={retry}>{mode === 'summary' ? 'Reconnect table status' : 'Reconnect'}</button>

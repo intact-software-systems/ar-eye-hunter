@@ -3,9 +3,9 @@ import { useCallback, useEffect, useState } from 'react';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
-import { requestTable } from '../party/request-table.ts';
-import { Broadcast } from './round-table.tsx';
-import { nightGames, type NightGame } from './round.ts';
+import { requestTable } from '../../party/request-table.ts';
+import { Broadcast } from '../round-table.tsx';
+import { nightGames, type NightGame } from '../round.ts';
 import type { EveningStandings, Standing } from './standings.ts';
 import './scoreboard.css';
 

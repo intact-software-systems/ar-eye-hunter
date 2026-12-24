@@ -14,7 +14,9 @@ import type { WelcomeProps } from './lobby.tsx';
 import {
     isNightGame,
     nightGames,
-    nightTitle
+    nightTitle,
+    timedGame,
+    turnSeconds
 } from './round.ts';
 import { movedMessage } from './transfer/moved-guest.ts';
 import { ReceiveTransfer } from './transfer/receive-transfer.tsx';
@@ -45,14 +47,15 @@ function useAdmission({ entry, signal, entered }: WelcomeProps<'host' | 'join'>)
             setError('Choose an available game.');
             return;
         }
-        if (entry.kind === 'host' && !isRoomGuestDisplayName(nightTitle(game, displayName))) {
+        const timed = game === timedGame && form.has('timed');
+        if (entry.kind === 'host' && !isRoomGuestDisplayName(nightTitle(game, displayName, timed))) {
             setError('Please shorten your display name to fit the game title.');
             return;
         }
         setBusy(true);
         const layout = form.has('computer') ? 'mixed' : form.has('twoTables') ? 'double' : 'single';
         const admission = entry.kind === 'host'
-            ? hostGameNight({ game, displayName, layout }, signal)
+            ? hostGameNight({ game, displayName, layout, timed }, signal)
             : enterGameNight({ ...entry.invitation, displayName }, signal);
         const next = await admission.catch((error) => gameNightFailure(toError(error)));
         if (signal.aborted) {
@@ -84,6 +87,7 @@ export function Welcome(props: WelcomeProps<'host' | 'join'>) {
                     : (
                         <>
                             Join the {nightGames[entry.game]} evening started by <bdi>{entry.host}</bdi>.
+                            {entry.timed && ' Each turn lasts ' + turnSeconds + ' seconds, even if you disconnect.'}
                         </>
                     )}
             </p>
@@ -124,13 +128,24 @@ interface AdmissionFieldsProps {
 
 function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
     const [twoTables, setTwoTables] = useState(false);
+    const [canTime, setCanTime] = useState(false);
     return (
         <>
             {entry.kind === 'host' && (
                 <label>
-                    Game<select name="game" disabled={busy}>
+                    Game<select
+                        name="game"
+                        disabled={busy}
+                        onChange={(event) => setCanTime(event.target.value === timedGame)}
+                    >
                         {Object.entries(nightGames).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
                     </select>
+                </label>
+            )}
+            {canTime && (
+                <label className="night-size">
+                    <input type="checkbox" name="timed" disabled={busy} />
+                    {turnSeconds} seconds per turn
                 </label>
             )}
             <label>

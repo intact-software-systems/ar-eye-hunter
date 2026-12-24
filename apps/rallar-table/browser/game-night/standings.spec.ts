@@ -59,6 +59,8 @@ test('TV follows table rotation and a completed game counts once across handover
     }
     await expect(table.getByText('Red won')).toBeVisible();
     await expectSingleWin(tv, winner, loser);
+    await opponent.getByRole('button', { name: 'Evening standings' }).click();
+    await expectSingleWin(opponent, winner, loser);
     await host.getByRole('button', { name: /Offer hosting to Bea/ }).click();
     await opponent.getByRole('button', { name: 'Accept hosting' }).click();
     await releaseTable(opponent);

@@ -34,6 +34,7 @@ import {
     isNightGame,
     nightTitle,
     readNightTitle,
+    turnSeconds,
     type NightGame
 } from './round.ts';
 import { tableLayouts } from './table-layout.ts';
@@ -48,12 +49,14 @@ export type GameNightEntry =
         readonly game: NightGame;
         readonly invitation: GameNightInvitation;
         readonly host: string;
+        readonly timed: boolean;
         readonly admission: 'open' | 'full' | 'moved';
     }
     | { readonly kind: 'unavailable'; readonly message: string; }
     | { readonly kind: 'reconnect'; readonly message: string; }
     | {
         readonly kind: 'active';
+        readonly turnSeconds?: number;
         readonly game: NightGame;
         readonly event: RallarRoomEvent;
         readonly visit: GameNightVisit;
@@ -134,7 +137,7 @@ export async function hostGameNight(
             recovery = attempt.entry;
             if (
                 recovery.choices.game !== choices.game || recovery.choices.displayName !== choices.displayName ||
-                recovery.choices.layout !== choices.layout
+                recovery.choices.layout !== choices.layout || recovery.choices.timed !== choices.timed
             ) {
                 throw new DOMException('Confirm the pending Game Night before replaying it.', 'AbortError');
             }
@@ -148,7 +151,7 @@ export async function hostGameNight(
     let created: TemporaryRoomCreation.Created;
     try {
         created = await creation.startEvent({
-            displayName: nightTitle(choices.game, choices.displayName),
+            displayName: nightTitle(choices.game, choices.displayName, choices.timed),
             capacity: gameNightCapacity,
             courtCapacities: tableLayouts[choices.layout].capacities
         }, signal);
@@ -241,7 +244,13 @@ async function joinLobby(visit: GameNightVisit, principalId: string, signal: Abo
     }, { once: true });
     await event.start();
     const displayName = members.find((member) => member.principalId === principalId)?.guestLease?.displayName;
-    return { kind: 'active', game: selection.game, event, visit: displayName ? { ...visit, displayName } : visit };
+    return {
+        kind: 'active',
+        game: selection.game,
+        turnSeconds: selection.turnSeconds === turnSeconds ? turnSeconds : undefined,
+        event,
+        visit: displayName ? { ...visit, displayName } : visit
+    };
 }
 
 export function followMembers(visit: GameNightVisit, refresh: () => Promise<void>) {

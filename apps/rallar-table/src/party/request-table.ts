@@ -9,7 +9,7 @@ export class TableRequestClosed extends Error {
     }
 }
 
-export function requestTable<Response>(
+export async function requestTable<Response>(
     path: '/table-offers' | '/table-round',
     request: object,
     signal?: AbortSignal

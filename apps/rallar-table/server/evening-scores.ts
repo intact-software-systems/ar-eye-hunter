@@ -1,5 +1,5 @@
 import { toParticipantCode } from '../src/game-night/participant-code.ts';
-import type { EveningStandings, Standing } from '../src/game-night/standings.ts';
+import type { EveningStandings, Standing } from '../src/game-night/standings/standings.ts';
 import type { Outcome } from '../src/table-match.ts';
 import type { RoundAccess } from './verify-round.ts';
 

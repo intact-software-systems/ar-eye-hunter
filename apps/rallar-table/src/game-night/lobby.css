@@ -66,6 +66,15 @@
 .night-round > button + button { margin-left: 6px; }
 .round-status { font-weight: 600; }
 .round-status strong { font-size: 1rem; }
+.turn-clock {
+    display: inline-block;
+    font-variant-numeric: tabular-nums;
+    background: #fff7dd;
+    color: var(--ink);
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-weight: 600;
+}
 
 .night label.night-size {
     display: flex;

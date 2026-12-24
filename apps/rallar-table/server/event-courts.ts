@@ -3,7 +3,7 @@ import { WebSocket } from 'ws';
 import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import type { Timers } from '../../../packages/shared/resilience/timers.ts';
 
-import type { NightGame } from '../src/game-night/round.ts';
+import { turnSeconds, type NightGame } from '../src/game-night/round.ts';
 import { EveningScores } from './evening-scores.ts';
 import { TableRound } from './table-round.ts';
 import { verifyRound, type LobbyAccess } from './verify-round.ts';
@@ -42,17 +42,22 @@ export class EventCourts {
         if (typeof access === 'number') {
             return socket.close(access);
         }
-        const { lobbyId, game, closesAt } = access;
+        const { lobbyId, closesAt } = access;
         if (this.ended || closesAt <= timers.nowMs()) {
             return socket.close(4004);
         }
         const lobby = this.lobbies.get(lobbyId);
-        if (lobby && (lobby.game !== game || lobby.closesAt !== closesAt)) {
+        if (lobby && (lobby.closesAt !== closesAt || access.kind !== 'standings' && lobby.game !== access.game)) {
             return socket.close(4001);
         }
-        if (access.kind !== 'court') {
+        if (access.kind === 'standings') {
+            socket.send(JSON.stringify((lobby?.scores ?? new EveningScores()).toStandings()));
+            return socket.close(1000);
+        }
+        if (access.kind === 'lobby') {
             const active = lobby ?? this.startLobby(access);
-            socket.send(JSON.stringify(access.kind === 'standings' ? active.scores.toStandings() : { game }));
+            const game = active.game;
+            socket.send(JSON.stringify(access.timed ? { game, turnSeconds } : { game }));
             return socket.close(1000);
         }
 
@@ -76,7 +81,7 @@ export class EventCourts {
         }
     }
 
-    private startLobby({ lobbyId, game, closesAt, courts }: LobbyAccess) {
+    private startLobby({ lobbyId, game, timed, closesAt, courts }: LobbyAccess) {
         const { timers } = this.dependencies;
         const rounds = new Map<string, TableRound>();
         const scores = new EveningScores();
@@ -88,6 +93,7 @@ export class EventCourts {
                     ...this.dependencies,
                     scores,
                     game,
+                    timed,
                     capacity,
                     occurrence,
                     interrupted: availableSeats < capacity

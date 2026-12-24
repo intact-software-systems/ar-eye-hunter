@@ -11,7 +11,7 @@ import {
 } from './event.ts';
 import { gameNightFailure } from './game-night-failure.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
-import { nightGames } from './round.ts';
+import { nightGames, turnSeconds } from './round.ts';
 import { tableLayouts } from './table-layout.ts';
 import { Welcome } from './welcome.tsx';
 import './lobby.css';
@@ -139,7 +139,9 @@ function RetryCreation({ entry, signal, entered }: WelcomeProps<'pending'>) {
             <p role="alert">
                 A {nightGames[entry.choices.game]} Game Night is pending for <bdi>{entry.choices.displayName}</bdi> with
                 {' '}
-                {tableLayouts[entry.choices.layout].label}. Retry to recover it with these settings.
+                {tableLayouts[entry.choices.layout].label}
+                {entry.choices.timed && ' and ' + turnSeconds + ' seconds per turn'}. Retry to recover it with these
+                settings.
             </p>
             <button className="primary" disabled={busy} onClick={retry}>{busy ? 'Retrying…' : 'Retry'}</button>
         </>
