@@ -17,7 +17,7 @@ code or the plan) or **estimate**.
 | Judge: pass and fail                                          | proven locally | ran: passed five full runs, failed the run with the stopped replica                         |
 | Stopping and starting one replica on systemd                  | proven locally | ran: section 3                                                                              |
 | Memory of each API replica, store rows                        | proven hosted  | hosted: manifests 01 to 05a. The first count was cut off once in ten; its limit is now 15 s |
-| Deliveries survive a clean stop of a replica                  | proven locally | ran: four full runs with #1289, none lost; one run without it lost 45 of 8,400              |
+| Deliveries survive a clean stop of a replica                  | proven locally | ran: four full runs with #1289, none lost; four without it lost 17 to 54 of 8,400 each      |
 | Fault 1 on `rtc` and on fallback                              | proven locally | ran: manifests 32 and 33, twice each, through the hosted run's own scripts and judge        |
 | `ws` at full length on three processes                        | open           | ran on one process only                                                                     |
 | Fault 1 inside a hosted run                                   | open           | built (section 4); only a hosted run proves the parts named there                           |
@@ -101,7 +101,10 @@ Built. Manifests 32 (`rtc`) and 33 (fallback) are manifests 26 and 28 with the f
 | 32 `rtc`, second, the publisher cut off too    | 8,400    | 0    | 1.1 s   | 5             | 0.8 s        | passed |
 
 A further run failed while its pages connected, because the test machine lacked a network interface: nothing was
-stopped, and the judge said void. The run without #1289 in section 2 was on an older `main`, so the two differ in more than #1289.
+stopped, and the judge said void.
+
+The same `main` (60d8d1356) without #1289 failed all four runs, with every dropped page back within 1.4 s: manifest 33 lost 53
+and 17 deliveries, manifest 32 lost 29 and 54, of frames sent in about the first 3 s after the stop.
 
 Only a hosted run proves: SSH as the deploy user and a cancelled job, Caddy's switch of live sockets, reconnects and
 relayed pairs over the internet, and real players on the stopped replica.
