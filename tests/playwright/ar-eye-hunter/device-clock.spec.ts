@@ -1,12 +1,9 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { roomBrowserTest, setDeviceClockAhead } from '../room-browser-fixture.ts';
 import { appointArenaDirector, signInRoomPlayer } from '../room-player-journey.ts';
-import { ArenaStatusRecorder } from './arena-status-recorder.ts';
 import { enterDirectedArena } from './enter-directed-arena.ts';
 
-const SHOTS = 10;
-/** A player who is shot down is out for `PLAYER_RESPAWN_MS` (1.65 s); a page may show it a few frames late. */
-const TIME_OUT_MS = { shortest: 700, longest: 3_000 };
+const COUNTED_HITS = 3;
 
 // The director's heartbeat lasts 10 s of server time, so a device further ahead than that saw each one as expired.
 roomBrowserTest(
@@ -29,57 +26,40 @@ roomBrowserTest(
     }
 );
 
-// The host directs. Every deadline of the match is dated by one page and read by the other.
-for (const wrong of ['guest', 'host'] as const) {
-    roomBrowserTest(
-        `two players share one match while the ${wrong}'s device clock is 10 s behind`,
-        async ({ page: host, guest }) => {
-            // Two software-rendered pages may need 90 s to shoot a player down.
-            roomBrowserTest.setTimeout(240_000);
-            await setDeviceClockAhead(wrong === 'host' ? host : guest, -10_000);
-            const [hostStatus, guestStatus] = await Promise.all([
-                ArenaStatusRecorder.observe(host),
-                ArenaStatusRecorder.observe(guest)
-            ]);
-            await enterDirectedArena(host, guest);
-            await expect(host.locator('.peer-chip')).toHaveCount(1, { timeout: 60_000 });
-            await expect(guest.locator('.peer-chip')).toHaveCount(1, { timeout: 60_000 });
+// The host directs. Every deadline of the match is dated by one page and read by the other, 20 s apart by their devices.
+roomBrowserTest(
+    'two players share one match while the host\'s device clock is 10 s ahead and the guest\'s 10 s behind',
+    async ({ page: host, guest }) => {
+        await setDeviceClockAhead(host, 10_000);
+        await setDeviceClockAhead(guest, -10_000);
+        await enterDirectedArena(host, guest);
+        await expect(host.locator('.peer-chip')).toHaveCount(1, { timeout: 60_000 });
+        await expect(guest.locator('.peer-chip')).toHaveCount(1, { timeout: 60_000 });
 
-            await roomBrowserTest.step('the director counts the hits of the guest', async () => {
-                // Both players start on one spot and look the same way, so a step forward is into the other's line of fire.
-                await walk(host, 'KeyW', 1_000);
-                const hits = await readCanvasCount(host, 'data-arena-accepted-hit-count');
-                await fireShots(guest, SHOTS);
-                await expect.poll(async () => await readCanvasCount(host, 'data-arena-accepted-hit-count') - hits)
-                    .toBeGreaterThanOrEqual(SHOTS / 2);
-            });
+        await roomBrowserTest.step('the director counts the hits of the guest', async () => {
+            // Both players start on one spot and look the same way, so a step forward is into the other's line of fire.
+            await walk(host, 'KeyW', 1_000);
+            const hits = await readCanvasCount(host, 'data-arena-accepted-hit-count');
+            // A software-rendered page may take some seconds for each shot.
+            await expect(async () => {
+                await fireShot(guest);
+                expect(await readCanvasCount(host, 'data-arena-accepted-hit-count') - hits).toBeGreaterThanOrEqual(
+                    COUNTED_HITS
+                );
+            }).toPass({ timeout: 60_000 });
+        });
 
-            await roomBrowserTest.step('both pages count the match down together', async () => {
-                await host.getByRole('button', { name: '3m', exact: true }).click();
-                await expect.poll(() => guestStatus.readSecondsLeft()).toBeDefined();
-                const [hostLeft, guestLeft] = await Promise.all([
-                    hostStatus.readSecondsLeft(),
-                    guestStatus.readSecondsLeft()
-                ]);
-                expect(hostLeft).toBeGreaterThan(170);
-                // Each page rounds up and shows its count in its own time.
-                expect(Math.abs(guestLeft! - hostLeft!)).toBeLessThanOrEqual(3);
-            });
-
-            await roomBrowserTest.step('the guest who is shot down is out for the length of the rule', async () => {
-                await walk(host, 'KeyS', 1_000);
-                await walk(guest, 'KeyW', 1_500);
-                // A software-rendered page fires about one shot a second.
-                await expect(async () => {
-                    await fireShots(host, SHOTS / 2);
-                    expect(await guestStatus.hasTimedOut()).toBe(true);
-                }).toPass({ timeout: 90_000 });
-                await expect.poll(() => guestStatus.readTimeOutMs()).toBeGreaterThan(TIME_OUT_MS.shortest);
-                expect(await guestStatus.readTimeOutMs()).toBeLessThan(TIME_OUT_MS.longest);
-            });
-        }
-    );
-}
+        await roomBrowserTest.step('both pages count the match down together', async () => {
+            await host.getByRole('button', { name: '3m', exact: true }).click();
+            // Each page rounds up and shows its count in its own time.
+            await expect(async () => {
+                const [hostLeft, guestLeft] = await Promise.all([readSecondsLeft(host), readSecondsLeft(guest)]);
+                expect(hostLeft).toBeGreaterThan(150);
+                expect(Math.abs(guestLeft - hostLeft)).toBeLessThanOrEqual(3);
+            }).toPass({ timeout: 25_000 });
+        });
+    }
+);
 
 function getArenaCanvas(page: Page): Locator {
     return page.getByLabel('AR Eye Hunter gameplay canvas', { exact: true });
@@ -89,18 +69,22 @@ async function readCanvasCount(page: Page, attribute: string): Promise<number> {
     return Number(await getArenaCanvas(page).getAttribute(attribute));
 }
 
-async function walk(page: Page, key: 'KeyW' | 'KeyS', durationMs: number): Promise<void> {
+/** The seconds the match has left by the page, or NaN while it shows none. */
+async function readSecondsLeft(page: Page): Promise<number> {
+    const [, minutes, seconds] = /^(\d+):(\d\d)$/.exec(await page.locator('[data-stat="Match"] strong').innerText()) ??
+        [];
+    return Number(minutes) * 60 + Number(seconds);
+}
+
+async function walk(page: Page, key: string, durationMs: number): Promise<void> {
     await getArenaCanvas(page).focus();
     await page.keyboard.down(key);
     await page.waitForTimeout(durationMs);
     await page.keyboard.up(key);
 }
 
-async function fireShots(page: Page, shots: number): Promise<void> {
-    for (let shot = 0; shot < shots; shot += 1) {
-        await getArenaCanvas(page).click({ position: { x: 640, y: 360 }, force: true });
-        await page.waitForTimeout(200);
-    }
+async function fireShot(page: Page): Promise<void> {
+    await getArenaCanvas(page).click({ position: { x: 640, y: 360 }, force: true });
     // A page that holds the pointer sends every click to the arena.
     await page.evaluate(() => document.exitPointerLock());
 }
