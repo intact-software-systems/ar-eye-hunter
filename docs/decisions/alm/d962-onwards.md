@@ -7994,7 +7994,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1207
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; amended by D1299
 - Other entries: completes D1206, which names this fault; builds on D1233, which says what the clock does
   without a server reading; amends D1183, D1208 and D1245, whose limits came from the devices' clocks.
 - Question: AR Eye Hunter dated and judged a match by each device's own clock. D1206 lists what a wrong
@@ -8102,13 +8102,10 @@ Record, the question as it was put and the answer, word for word:
   simulation with that policy, 0.03% of the hits between two pages 500 ms from the server, with 100 ms of
   jitter and 2% loss, came over 1.5 s. A higher limit would come within the 1.65 s, and a lower one would
   refuse more hits on a poor connection.
-- Known limit: the last row is neither the clock nor the network. RTC was cut off there. Over WebSocket the
-  director's page takes one message after the other, and after each counted hit it tries to send its
-  snapshot over RTC, which waits 1 s for a lane to open (`arena-rallar-defaults.ts`). So about one hit a
-  second counts and the others wait. With 0.1 s in place of that second, as a trial, 49 of 49 hits counted,
-  at 2 a second, against 25 of 49. No higher limit would repair it: the hits were up to 7 s old.
+- The last row is neither the clock nor the network. RTC was cut off there, and the director's page waited up
+  to 1 s after each counted hit before it judged the next. D1299 ends that: all hits of that row now count.
 - Known limit: with RTC cut off, all of a guest's hits were refused as `player-missing` in two cases: after
-  its socket had been away for 3 s, and with the guest 500 ms from the server. The cause is not traced.
+  its socket had been away for 3 s, and with the guest 500 ms from the server. D1299 has the cause.
 - As built, a refused hit is counted by its reason on the page that refuses it: "Hits refused here" in the
   diagnostics drawer, and `playerHitRefusals` in the JSON it copies. Each room starts from none. The
   shooter is not told.
@@ -8124,6 +8121,79 @@ Record, the question as it was put and the answer, word for word:
   `arena-match-start.test.ts` and `app-diagnostics-lifecycle.test.ts` beside it, and
   `tests/playwright/ar-eye-hunter/device-clock.spec.ts`.
 - Source: the coordinating session, 2026-12-23, under the maintainer's delegation.
+
+### D1299
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: amends D1207, whose known limit of about one counted hit a second it ends, and gives the cause
+  of its other one.
+- Question: without a direct connection (RTC), only about one player hit a second counted in AR Eye Hunter.
+  How does the director's page judge them all in time?
+- Finding: the page takes WebSocket messages one after the other. After each counted hit or pickup it waited
+  until its snapshot was sent over RTC, up to 1 s while no lane is open (`arena-rallar-defaults.ts`). The next
+  hits waited behind it and were refused once they were more than 1.5 s old.
+- Options: none were put to the maintainer. Waiting only 0.1 s for a lane was tried for D1207 and helps, but a
+  hit then still waits for a send.
+- Decision: judging a hit or a pickup waits for no snapshot. No match message, server code or stored row
+  changes, and neither does the 1.5 s limit.
+- As built, `ArenaLaneSnapshotPublisher` sends those snapshots. One send runs at a time. What changes while it
+  runs goes out in one more send, which reads the arena as it starts. So at most one send waits, and no older
+  arena follows a newer one. A send that fails shows in the diagnostics drawer, as other failed sends do, and
+  the next one still goes out.
+- As built, the snapshot that follows a match start or a rematch is also the arena held at that moment. It was
+  the one from before the start was announced, which a hit could have moved on meanwhile.
+- Measured with two pages in Chromium, RTC cut off, 25 s of fire, no added delay. The machine had other work
+  too; "busy" means that under 5% of its processor time was free:
+
+  | Case                    | Build  | Hits | Counted | Median age | Highest  | Over 1.5 s |
+  | ----------------------- | ------ | ---- | ------- | ---------- | -------- | ---------- |
+  | 5 hits a second         | before | 124  | 24      | 2418 ms    | 7673 ms  | 100        |
+  | 5 hits a second         | after  | 124  | 124     | 35 ms      | 152 ms   | 0          |
+  | 5 hits a second, again  | after  | 124  | 124     | 54 ms      | 358 ms   | 0          |
+  | 5 hits a second, busy   | before | 87   | 8       | 2442 ms    | 10768 ms | 79         |
+  | 5 hits a second, busy   | before | 83   | 9       | 2316 ms    | 5563 ms  | 74         |
+  | 5 hits a second, busy   | after  | 124  | 122     | 703 ms     | 1642 ms  | 2          |
+  | 5 hits a second, busy   | after  | 124  | 124     | 406 ms     | 925 ms   | 0          |
+  | 2 hits a second, busy   | before | 49   | 25      | 1498 ms    | 4734 ms  | 24         |
+  | 2 hits a second, busy   | after  | 49   | 49      | 33 ms      | 136 ms   | 0          |
+  | RTC on, 5 hits a second | before | 124  | 124     | 17 ms      | 48 ms    | 0          |
+  | RTC on, 5 hits a second | after  | 124  | 124     | 21 ms      | 61 ms    | 0          |
+
+  Over WebSocket a hit now waits in the director's page for at most 18 ms, and 160 ms in the busy run with the two late
+  hits; before, it was up to 7.7 s. The rest of its age passed between the two sockets.
+- Order: after the change every run judged and announced the hits in the order they were fired. Before, each
+  WebSocket run of the table judged some out of order. In no run, before or after, did a snapshot have an older
+  revision than the one before it; the unit test forces that case.
+- WebSocket messages: the snapshots of a hit never go over it. In the two quiet runs the guest sent 261 before
+  and 251 after. The director sent 605 before and 733 after: each hit that now counts is announced to the room,
+  and that announcement is what grows.
+- Known limit, with the cause of `player-missing`: a player's position reaches the director over RTC alone
+  (`sendInput`), and the director adds a player to the arena only from a position. So:
+  - A guest whose RTC stops keeps its place, at the last position the director has.
+  - A guest whose socket was away for 3 s left the room's presence, so the director's page dropped it. No
+    position could bring it back, and 26 of its 33 judged hits, all after the outage, were refused.
+  - A guest 500 ms from the server had sent no position before RTC was cut, and never entered the director's arena:
+    15 of 15 refused. With RTC off from the start, the director's page did not show the guest within 60 s.
+
+  A repair would send positions over the WebSocket, which means more messages, so it is not part of this.
+- Known limit: with both pages 500 ms from the server and RTC cut off, a guest's shots hit nobody. The director's
+  position frames live 1 s (`AL_LIVE_CHANNEL_TTL_MS`). About 0.17 s of it was left when they arrived, and a page
+  judges expiry by the latest time the server's clock can show, which at that distance is further ahead. So it
+  drops them, and removes the director after 10 s without a position. As a trial with 2 s, 15 of 15 hits counted;
+  with 1 s it fired one hit in 40 s. That value belongs to every live channel, so it is not changed here.
+- Known limit: with RTC cut off, no snapshot of the director reached the guest while it fired, before or after this
+  change. The once-a-second snapshot is offered to RTC first, which takes it although nobody is connected, so it
+  does not go on to the WebSocket. The guest still gets positions and announced hits.
+- Other games, from reading: Relic Hunters, Dropworks and Grumpy Town do not wait for a lane while they take a message.
+  The shared send is unchanged: its wait for a lane is what a caller asks for.
+- Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-lane-snapshot-publisher.ts`,
+  `acceptance/accept-arena-match-intent.ts` beside it, and
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-state-acceptance.ts`;
+  `packages/tests/ar-eye-hunter-v1/arena-hit-delivery.test.ts` and `arena-incoming-publication.test.ts` beside it.
+- Database writes outside AppInbox: none.
+- Source: the coordinating session's order of 2026-12-24. The scripts that ran the figures are not in the
+  repository.
 
 ### D1209
 
