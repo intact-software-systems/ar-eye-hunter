@@ -28,7 +28,7 @@ export function useArenaDirectorMessageAcceptance(
     return useCallback(
         (message: GameRealtimeMessage, isCurrent: () => boolean) =>
             acceptArenaDirectorOutput(input, message, isCurrent),
-        [input.acceptEyeAttack, input.acceptPickup, input.acceptPlayerHit, input.nowMs]
+        [input.acceptEyeAttack, input.acceptPickup, input.acceptPlayerHit, input.nowMs, input.nowMonotonicMs]
     );
 }
 

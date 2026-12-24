@@ -29,7 +29,8 @@ export interface RallarGameHostCandidate {
 export interface RallarGameHostElectionInput {
     readonly peerIds: readonly string[];
     readonly capabilities?: readonly RallarGameHostCapability[];
-    readonly nowEpochMs?: number;
+    /** The time the reports are judged by: the one their pages dated them with. */
+    readonly nowEpochMs: number;
     readonly capabilityTtlMs?: number;
     readonly scoreHost?: (capability: RallarGameHostCapability) => number;
 }
@@ -78,7 +79,7 @@ export function scoreRallarGameHostCapability(
 export function electRallarGameHost(
     input: RallarGameHostElectionInput
 ): RallarGameHostElectionResult {
-    const nowEpochMs = input.nowEpochMs ?? Date.now();
+    const { nowEpochMs } = input;
     const capabilityTtlMs = input.capabilityTtlMs ?? DEFAULT_RALLAR_GAME_CAPABILITY_TTL_MS;
     const capabilities = latestCapabilitiesByPeer(input.capabilities ?? []);
     const scoreHost = input.scoreHost ?? scoreRallarGameHostCapability;

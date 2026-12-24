@@ -15,6 +15,7 @@ import { createGameRoomStateFixture } from './rallar-game-room-state-fixture.ts'
 const ROOM_REF: GroupRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };
 const TOPIC_ID = 'app.game';
 const EVENT_TYPE_ID = `${TOPIC_ID}.event.v1`;
+const SNAPSHOT_TYPE_ID = `${TOPIC_ID}.snapshot.v1`;
 const DIRECTOR_SESSION_ID = 'director-session';
 const CLIENT_SESSION_ID = 'client-session';
 /** Both pages sign in as the same principal, so the appointment names that principal. */
@@ -24,7 +25,17 @@ interface GameEvent {
     readonly n: number;
 }
 
-type GameMatch = RallarGameMatchHandle<never, never, never, GameEvent>;
+interface GameSnapshot {
+    readonly revision: number;
+}
+
+type GameMatch = RallarGameMatchHandle<never, never, GameSnapshot, GameEvent>;
+
+/** What a page's match handed over: its events and its snapshots, in the order they came. */
+interface SeenByMatch {
+    readonly events: number[];
+    readonly snapshots: number[];
+}
 
 /** The room both pages are active in, as its members' room state, and the same room appointing the director. */
 interface DirectedRoom {
@@ -88,15 +99,20 @@ function createMatchFacade(page: DirectorRelayPage, roomState: RallarRoomState):
 /** The matches a test started, stopped after it. */
 const matches: GameMatch[] = [];
 
-async function startMatch(page: DirectorRelayPage, roomState: RallarRoomState, seen: number[]): Promise<GameMatch> {
-    const match = createRallarGameMatch<never, never, never, GameEvent>({
+async function startMatch(page: DirectorRelayPage, roomState: RallarRoomState, seen: SeenByMatch): Promise<GameMatch> {
+    const match = createRallarGameMatch<never, never, GameSnapshot, GameEvent>({
         rallar: createMatchFacade(page, roomState),
+        nowEpochMs: Date.now,
         protocol: 'test.game.v1',
         topicId: TOPIC_ID,
         roomRef: ROOM_REF,
         heartbeatTtlMs: 60_000,
+        autoSnapshotIntervalMs: false,
         onEvent: (envelope) => {
-            seen.push(envelope.payload.n);
+            seen.events.push(envelope.payload.n);
+        },
+        onSnapshot: (envelope) => {
+            seen.snapshots.push(envelope.payload.revision);
         }
     });
     matches.push(match);
@@ -104,27 +120,27 @@ async function startMatch(page: DirectorRelayPage, roomState: RallarRoomState, s
     return match;
 }
 
-/** A director page and a client page in one room, each running a match; the client's records its events. */
+/** A director page and a client page in one room, each running a match; the client's records what it hands over. */
 interface MatchPages {
     readonly directorPage: DirectorRelayPage;
     readonly clientPage: DirectorRelayPage;
     readonly director: GameMatch;
-    readonly seen: number[];
+    readonly seen: SeenByMatch;
 }
 
 async function startMatchPages(): Promise<MatchPages> {
     const room = createDirectedRoom();
     const directorPage = createDirectorRelayPage(DIRECTOR_SESSION_ID, [room.snapshot]);
     const clientPage = createDirectorRelayPage(CLIENT_SESSION_ID, [room.snapshot]);
-    const seen: number[] = [];
-    const director = await startMatch(directorPage, room.roomState, []);
+    const seen: SeenByMatch = { events: [], snapshots: [] };
+    const director = await startMatch(directorPage, room.roomState, { events: [], snapshots: [] });
     await startMatch(clientPage, room.roomState, seen);
     return { directorPage, clientPage, director, seen };
 }
 
-/** The director's events as its RTC carrier took them. */
-function readSentEvents(directorPage: DirectorRelayPage) {
-    return directorPage.page.sent.rtc.filter((message) => message.payload.typeId === EVENT_TYPE_ID);
+/** The director's messages of one type as its RTC carrier took them. */
+function readSentMessages(directorPage: DirectorRelayPage, typeId: string) {
+    return directorPage.page.sent.rtc.filter((message) => message.payload.typeId === typeId);
 }
 
 beforeEach(() => {
@@ -145,13 +161,13 @@ describe('a Rallar Game match\'s events across carriers', () => {
 
         expect((await director.publishEvent({ n: 1 }, { ack: 'all-logical-recipients' })).status).toBe('sent');
         expect((await director.publishEvent({ n: 2 })).status).toBe('sent');
-        const [first, second] = readSentEvents(directorPage);
+        const [first, second] = readSentMessages(directorPage, EVENT_TYPE_ID);
         await clientPage.page.deliver('rtc', second);
-        expect(seen).toEqual([]);
+        expect(seen.events).toEqual([]);
         await clientPage.page.deliver('ws', first);
         await settleTurns();
 
-        expect(seen).toEqual([1, 2]);
+        expect(seen.events).toEqual([1, 2]);
     });
 
     it('hands the event after a gap over when the wait ends, while the sync request the gap started is unconfirmed', async () => {
@@ -159,14 +175,31 @@ describe('a Rallar Game match\'s events across carriers', () => {
         await director.publishEvent({ n: 1 }, { ack: 'all-logical-recipients' });
         await director.publishEvent({ n: 2 }, { ack: 'all-logical-recipients' });
         await director.publishEvent({ n: 3 });
-        const [first, , third] = readSentEvents(directorPage);
+        const [first, , third] = readSentMessages(directorPage, EVENT_TYPE_ID);
         await clientPage.page.deliver('ws', first);
         await clientPage.page.deliver('rtc', third);
 
         await vi.advanceTimersByTimeAsync(3_000);
 
-        expect(seen).toEqual([1, 3]);
+        expect(seen.events).toEqual([1, 3]);
         expect(clientPage.page.sent.rtc.map((message) => message.payload.typeId)).toEqual([RALLAR_GAME_SNAPSHOT_REQUEST_TYPE_ID]);
         expect(clientPage.page.messages.readUsage().edgeOrder.gaps).toBe(1);
+    });
+});
+
+describe('a Rallar Game match\'s snapshots across carriers', () => {
+    it('drops a snapshot that comes over the WebSocket after a newer one came over RTC', async () => {
+        const { directorPage, clientPage, director, seen } = await startMatchPages();
+        expect((await director.publishSnapshot({ revision: 1 }, { reliable: true })).status).toBe('sent');
+        expect((await director.publishSnapshot({ revision: 2 }, { reliable: true })).status).toBe('sent');
+        expect((await director.publishSnapshot({ revision: 3 }, { reliable: true })).status).toBe('sent');
+        const [first, second, third] = readSentMessages(directorPage, SNAPSHOT_TYPE_ID);
+
+        await clientPage.page.deliver('rtc', second);
+        await clientPage.page.deliver('ws', first);
+        await clientPage.page.deliver('ws', third);
+        await settleTurns();
+
+        expect(seen.snapshots).toEqual([2, 3]);
     });
 });

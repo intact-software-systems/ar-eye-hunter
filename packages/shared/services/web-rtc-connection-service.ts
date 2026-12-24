@@ -12,6 +12,7 @@ import {
 } from '../webrtc/decode-rtc-signaling-message.ts';
 import { HeldInboundRtcSignals } from '../webrtc/held-inbound-rtc-signals.ts';
 import {
+    DEFAULT_RTC_DATA_CHANNEL_OPEN_TIMEOUT_MS,
     QRtcDataChannel,
     type RtcDataChannelFlowControlPolicy,
     type RtcDataChannelHealth
@@ -28,7 +29,11 @@ import {
     recordRtcSignalTransport,
     type RtcSignalingDiagnostics
 } from '../webrtc/rtc-signaling-diagnostics.ts';
-import { toPeerLaneOpenResultFromError, waitForRtcPeerLane } from '../webrtc/wait-for-rtc-peer-lane.ts';
+import {
+    toPeerLaneOpenResultFromError,
+    waitForRtcPeerLane,
+    type OpenPeerLane
+} from '../webrtc/wait-for-rtc-peer-lane.ts';
 import { RtcFailedOfferRelease } from './rtc-connection/rtc-failed-offer-release.ts';
 import { RtcPeerAdmission } from './rtc-connection/rtc-peer-admission.ts';
 import { RtcServiceObservations, type PeerEntry } from './rtc-connection/rtc-service-observations.ts';
@@ -369,6 +374,8 @@ export class WebRtcConnectionService {
     private readonly peerEstablishmentWatchdog: AsyncCommand<PeerId, WebRtcConnectionService.Peer>;
     private readonly attemptBudget: RtcPeerConnectionAttemptBudget;
     private readonly failedOfferRelease: RtcFailedOfferRelease;
+    /** Peers a caller disconnected, whose waiting lanes do not dial them again. */
+    private readonly disconnectedPeers = new WeakSet<WebRtcConnectionService.Peer>();
     private nextConnectionGeneration: number;
 
     public readonly signaler: QRtcSignalingTransport;
@@ -433,6 +440,7 @@ export class WebRtcConnectionService {
         peerId: string,
         options: WebRtcConnectionService.RemovePeerOptions = {}
     ): boolean {
+        this.recordDisconnectedPeer(peerId);
         return this.removePeer(peerId, options, 'explicit-remove');
     }
 
@@ -566,7 +574,15 @@ export class WebRtcConnectionService {
     }
 
     disconnectPeer(peerId: string, options: WebRtcConnectionService.RemovePeerOptions = {}): boolean {
+        this.recordDisconnectedPeer(peerId);
         return this.removePeer(peerId, options, 'disconnect-peer');
+    }
+
+    private recordDisconnectedPeer(peerId: string): void {
+        const peer = this.readPeer(peerId);
+        if (peer) {
+            this.disconnectedPeers.add(peer);
+        }
     }
 
     private toSignalingProtocol(): QRtcSignalingTransportCallbacks {
@@ -825,23 +841,33 @@ export class WebRtcConnectionService {
         options: WebRtcConnectionService.PeerLaneOpenOptions = {}
     ): Promise<WebRtcConnectionService.PeerLaneOpenResult> {
         const lane = { peerId, laneId };
+        const timeoutMs = options.timeoutMs ?? DEFAULT_RTC_DATA_CHANNEL_OPEN_TIMEOUT_MS;
         let started:
             | WebRtcConnectionService.PeerConnectionResult
             | undefined;
         try {
-            const result = await new PullPushCommand<WebRtcConnectionService.PeerConnectionResult, QRtcDataChannel>(
+            const result = await new PullPushCommand<WebRtcConnectionService.PeerConnectionResult, OpenPeerLane>(
                 () => this.ensurePeerConnectionStarted(peerId, options.isInitiator),
                 (connected, signal) =>
                     waitForRtcPeerLane({
                         ...lane,
                         connected,
-                        existingPeer: this.readPeer(peerId),
-                        timeoutMs: options.timeoutMs,
-                        signal
+                        timeoutMs,
+                        signal,
+                        continueAfter: (ended) => {
+                            if (this.readPeer(peerId) === undefined && this.disconnectedPeers.has(ended)) {
+                                return undefined;
+                            }
+                            const continued = this.ensurePeerConnectionStarted(peerId, options.isInitiator);
+                            if (continued.right?.outcome === 'setup-started') {
+                                started = continued;
+                            }
+                            return continued;
+                        }
                     }),
                 {
                     signal: options.signal,
-                    timeoutMs: options.timeoutMs,
+                    timeoutMs,
                     hooks: {
                         onPullSuccess: (value) => {
                             started = value;
@@ -849,7 +875,7 @@ export class WebRtcConnectionService {
                     }
                 }
             ).run();
-            return { status: 'open', ...lane, peer: result.pulled.right?.peer, channel: result.pushed };
+            return { status: 'open', ...lane, ...result.pushed };
         }
         catch (caught) {
             const error = toError(caught);

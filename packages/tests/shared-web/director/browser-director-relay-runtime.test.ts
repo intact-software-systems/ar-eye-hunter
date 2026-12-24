@@ -948,6 +948,7 @@ describe('Rallar director relay', () => {
         await facade.connect();
         const match = createRallarGameMatch({
             rallar: facade,
+            nowEpochMs: Date.now,
             protocol: 'test.game.v1',
             topicId: 'app.game.director',
             typeIds: { heartbeat: 'game.heartbeat' },

@@ -978,9 +978,15 @@ output waits at most 3 s for a missing one. When the page gives up positions
 of the appointed director's output stream, the relay calls `onOutputGap(gap)`
 of its config with that `RallarMessageOrderGap`. The stream's next output waits
 for that callback to settle, so the callback must not wait on the network.
-Heartbeats and snapshots are not edge-ordered: each is sent best effort over
-one carrier, and over the other when the first fails, a heartbeat WS first and
-a snapshot RTC first.
+Heartbeats and snapshots are not edge-ordered. A snapshot is one best-effort
+message over RTC, or over WS when no lane to a member is open; its result
+carries the message as `receipt`. With some lanes open and one closed, it goes
+over the open lanes alone and the member behind the closed one misses it. A
+snapshot sent over WS can arrive after a newer one sent over RTC.
+`createRallarGameMatch` drops the late one by its sequence; an `onSnapshot` of
+your own compares the envelope's `sentAtEpochMs` or a revision in the payload.
+A heartbeat is sent best effort over WS, and over RTC when WS does not take
+it.
 
 A page on a bundle from before the relay's output type was edge-ordered and a
 page on a later one, in the same room, do not receive each other's outputs: the
@@ -1037,7 +1043,9 @@ does not add a top-level `rallar.match` facade in V1. Import named helpers from
 
 Use `createRallarBrowserMatch` for browser-director matches where a live
 room session holds the director lease and routes commands, snapshots, and
-events. Its `participants(input)` function is the pure
+events. Its required `nowEpochMs` is the time every page of the match shares,
+such as `createRallarGameMatchClock`'s; it dates and judges the reports a host
+is elected by, and dates the result. Its `participants(input)` function is the pure
 `deriveRallarMatchParticipants(...)` helper: applications supply either a group
 snapshot with members and active sessions or already-normalized browser member
 rows. Configure `readStandingRows` to supply app-owned metrics and
@@ -1813,6 +1821,66 @@ the attempt that was not deferred again, `openEpisodes`, the deferred messages
 not yet settled, and `unrecordedSamples`, the episodes it could not measure.
 It is cumulative over the connect and counts every message a carrier deferred,
 a relayed copy included.
+
+**Diagnostic, outside the 1.0 surface.**
+`rallar.messages.readLinkEstimateDiagnostics()` reads the connect's link
+estimates (`ALOutboundLinkEstimates.Figures`): what this tab measured from the
+sends it dispatched. It is not part of the ALM 1.0 public surface, and its name
+and shape may change without notice until an adaptive mechanism has passed its
+benefit gate (D1314). No policy reads it: no timeout, attempt count, carrier choice or
+admission depends on it, nothing of it is in `readUsage()`, and the page sends
+none of it to the server. Like `readUsage()` it is synchronous and throws while
+the session is not connected.
+
+- **Key.** A receipt latency estimate is kept per receipt mode (`hop`,
+  `subtree`, `receiver`, `leader`) and path. Over WS the path is the
+  connection, whichever room the message had: `ws.receiptLatency[mode]`. Over
+  RTC the path is the peer that confirmed: one `rtc.receiptLatency` entry per
+  `mode` and `peerId`. `ws.firstAnswerLatency` is one more WS estimate, for the
+  connection in every mode: the time to the server's first answer to a
+  message, whatever that answer confirms. `loss` and `backpressure` are per
+  carrier and name no peer.
+- **Sample.** The time, on the page's monotonic clock, from a message's first
+  send to a receipt that confirms a peer no earlier receipt of it confirmed.
+  Only a receipt of the first send counts; a message that was resent gives no
+  more samples, and over RTC neither does one whose copies did not all leave
+  at its first run. An estimate states `meanMs`, `variationMs`, `sampleCount`
+  and `lastSampleAgeMs`.
+- **Shares.** `loss.retransmittedShare` and `backpressure.deferredShare` are
+  smoothed shares of messages; each states `mean` (0 to 1), `sampleCount` and
+  `lastSampleAgeMs`, and each message gives a share at most one sample. A
+  message gives `retransmittedShare` a 1 when a receipt wait first resends it
+  (`loss.retransmittedMessages`), or a 0 when its receipt completes with no
+  resend before it (`loss.firstAttemptCompletions`); one that got part of its
+  receipt and was then resent gives the 1 alone, and one whose receipt never
+  completes and is never resent, as a WS `receiver` send the server ends
+  `timed-out`, gives none. `loss.receiptExhaustedMessages` counts the
+  messages whose receipt budget was spent. The counts are cumulative over the
+  connect.
+- **No sample.** An absent estimate, never a figure: `undefined` for a WS
+  mode, for `ws.firstAnswerLatency` and for a share, no entry for an RTC mode
+  and peer. A best-effort send asks no receipt and gives none, a new connect
+  starts with none, and a latency estimate or a share with no sample for 60 s
+  reads as none again while the counts stay.
+- **Limits.** A latency above the receipt timeout in force is never sampled,
+  because the resend ends the message's sampling: on a path that slows past it
+  the estimate goes stale and then idle while the retransmitted share rises,
+  so read `lastSampleAgeMs` and the share together. The loss counts state
+  resends, which a late receipt causes as well as a lost frame; over WS a
+  `receiver` or `leader` send is resent only until the server first answers.
+  A session that relays over RTC resends the copies it forwarded for other
+  origins through the same carrier, so its `rtc.loss` includes their forwards
+  and not its own sends alone.
+  A sample ends after the sender's own store committed the receipt, so it
+  includes local store time. The figures are this tab's: a durable send
+  another tab dispatched gives no sample here. `openMessages` counts the
+  dispatched messages no settlement has ended within 60 s; when
+  `evictedOpenMessages` is above 0 the estimator let messages go at its cap of
+  1 024, and the loss counts are a lower bound. `unrecordedSamples` counts
+  latency samples refused as negative or not finite, not acknowledgements:
+  one WS acknowledgement can refuse two (its mode's and the first answer),
+  one RTC acknowledgement one per newly confirmed peer.
+  `packages/shared/alm/outbound/README.md` states each rule.
 
 `durability: 'local-checkpoint'` sits between `volatile` and `local-outbox`. The
 send is admitted and dispatched from memory and spends no storage operation on
@@ -3515,6 +3583,19 @@ expectation shape used by `rooms.waitForPresence(...)` can be passed as
 status plus the room's RTC state and its desired, known, active, ready and
 failed peer IDs. `rtc.openRoom(room, options?)` and
 `rtc.waitForRoom(room, options?)` resolve to the same status.
+
+A wait that connects goes on within its own `timeoutMs` when a peer's
+connection ends and is replaced; its reason names a timeout only when that time
+is used up. This holds for `waitForRoom`, `waitForRoomLane`, `waitForLane` and
+`waitForOpen` with `connect: true`, and for a realtime send that waits for its
+lane. A `waitForLane`, `waitForOpen` or `waitForRoomLane` ends early when the
+app disconnects the peer, or when the connection ends and no room wants the
+peer any more or its connection attempts are used up. `waitForRoom` with
+`minReadyPeers` goes on for the room's other and later peers, and ends early
+only when this page leaves the room (a page that returns after a dropped
+connection has not left it), the room's transport is halted, Rallar disconnects
+or the caller aborts. Without `connect`, `waitForLane` and `waitForOpen` watch
+the one connection they found and report `closed` when it goes.
 
 `rtc.diagnostics(options?)` resolves `RallarRtcDiagnostics`.
 `rtc.restartIce(peerId)` and `rtc.reconnectPeer(peerId, options?)` resolve a

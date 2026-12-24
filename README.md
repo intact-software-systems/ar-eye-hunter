@@ -14,6 +14,15 @@ Black Box is the operator console for proving those behaviors with recipes.
 
 People changing the repository start at [AGENTS.md](AGENTS.md).
 
+## Prerequisites
+
+- Node 26 or later for npm, Vitest and the other Node tooling. `.nvmrc` names the major (`nvm use`,
+  `fnm use`), the root `package.json` `engines` field repeats it for npm, and every workflow step that
+  sets up Node installs it. Below Node 26 there is no native `Temporal`, and each unit test that calls
+  `vi.useFakeTimers()` fails with `Cannot redefine property: Now`, so the repository's Vitest configurations stop before any test with
+  `This repository needs Node >=26 (.nvmrc), running v<version>`. npm itself only warns at install.
+- Bun for the server apps and their tests. Bun does not read the Node version.
+
 ## Common Commands
 
 Daily local confidence:

@@ -105,6 +105,8 @@ export interface RtcOriginOverlayFixtureInput {
     readonly groups?: LatestRepository<string, GroupSnapshot>;
     /** The overlay next hops of the origin, each with an open channel. */
     readonly nextHopPeerIds: readonly string[];
+    /** Peers the page keeps a connection to although their lane may not be open; absent, the ready ones alone. */
+    readonly connectedPeerIds?: readonly string[];
     /** The accepted layout's whole adjacency; absent, the overlay carries none, as a bootstrap overlay does. */
     readonly nextHopsBySessionId?: OverlayInfo['nextHopsBySessionId'];
     readonly circuitBreaker?: CircuitBreaker;
@@ -154,7 +156,7 @@ const CHANNEL_PEER_IDS = ['b', 'c', 'd', 'g', 'r', 'u', 'y'];
 export function createRtcOriginOverlayFixture(input: RtcOriginOverlayFixtureInput): RtcOriginOverlayFixture {
     const ready = { peerIds: input.nextHopPeerIds };
     const channels = Object.fromEntries(CHANNEL_PEER_IDS.map((peerId) => [peerId, createOpenChannel(peerId)]));
-    const connection = createConnectionService(ready, channels);
+    const connection = createConnectionService({ ready, connectedPeerIds: input.connectedPeerIds ?? [], channels });
     const groups = input.groups ?? new LatestRepository<string, GroupSnapshot>();
     groups.accept('room', input.snapshot);
     const overlays = new LatestRepository<string, OverlayInfo>();
@@ -517,9 +519,14 @@ export function createOriginOverlay(
     };
 }
 
+interface CreateConnectionServiceInput {
+    readonly ready: { readonly peerIds: readonly string[]; };
+    readonly connectedPeerIds: readonly string[];
+    readonly channels: Readonly<Record<string, CapturedChannel>>;
+}
+
 function createConnectionService(
-    ready: { readonly peerIds: readonly string[]; },
-    channels: Readonly<Record<string, CapturedChannel>>
+    { ready, connectedPeerIds, channels }: CreateConnectionServiceInput
 ): WebRtcConnectionService {
     const connection = new WebRtcConnectionService({ send: async () => undefined, connect: async () => undefined }, {
         sessionId: 'a',
@@ -539,7 +546,8 @@ function createConnectionService(
     });
     vi.spyOn(connection, 'readyPeerIdsForLane').mockImplementation(() => ready.peerIds);
     vi.spyOn(connection, 'readPeer').mockImplementation((peerId) => {
-        const channel = ready.peerIds.includes(peerId) ? channels[peerId]?.channel : undefined;
+        const isConnected = ready.peerIds.includes(peerId) || connectedPeerIds.includes(peerId);
+        const channel = isConnected ? channels[peerId]?.channel : undefined;
         return channel === undefined ? undefined : {
             peerId,
             connection: channel.peerConnection,

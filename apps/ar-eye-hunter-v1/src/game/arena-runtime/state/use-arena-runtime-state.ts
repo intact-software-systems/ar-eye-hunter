@@ -31,6 +31,7 @@ import type {
     PickupAccepted,
     PlayerHitAccepted
 } from '@ar-eye-hunter/arena-contracts.ts';
+import type { PlayerHitRefusalReason } from '@ar-eye-hunter/simulation.ts';
 import type {
     RemotePlayer,
     RemoteShot,
@@ -49,7 +50,8 @@ import type {
     ArenaConnectionState,
     ArenaHttpDiagnostics,
     ArenaTransportDiagnostics,
-    DirectorAttemptState
+    DirectorAttemptState,
+    PlayerHitRefusals
 } from '../arena-connection-contracts.ts';
 
 export function useArenaRuntimeState() {
@@ -247,12 +249,19 @@ function useArenaDiagnosticsState() {
         ice: { status: 'idle' }
     });
     const [rtcLanes, setRtcLanes] = useState<readonly RtcLaneStatus[]>([]);
+    const [playerHitRefusals, setPlayerHitRefusals] = useState<PlayerHitRefusals>({});
     const transportDiagnosticsRef = useRef(transportDiagnostics);
     const diagnosticsRefreshRef = useRef<Promise<void> | undefined>(undefined);
     const clearRoomDiagnostics = useCallback(() => {
         setGameDiagnostics(undefined);
         setRtcLanes([]);
+        setPlayerHitRefusals({});
     }, []);
+    const countPlayerHitRefusal = useCallback(
+        (reason: PlayerHitRefusalReason) =>
+            setPlayerHitRefusals((previous) => ({ ...previous, [reason]: (previous[reason] ?? 0) + 1 })),
+        []
+    );
     const resetDiagnostics = useCallback(() => {
         transportDiagnosticsRef.current = { realtimeHealth: [], wsTicketBackoff: readWebSocketTicketBackoffState() };
         setTransportDiagnostics(transportDiagnosticsRef.current);
@@ -268,6 +277,8 @@ function useArenaDiagnosticsState() {
         setHttpDiagnostics,
         rtcLanes,
         setRtcLanes,
+        playerHitRefusals,
+        countPlayerHitRefusal,
         transportDiagnosticsRef,
         diagnosticsRefreshRef,
         clearRoomDiagnostics,

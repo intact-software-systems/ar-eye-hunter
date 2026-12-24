@@ -210,6 +210,7 @@ class DirectorRelayFixture {
     public readonly capture: RoomEnvelopeCapture;
     private readonly transport: BrowserDirectorRelayTransport;
     private readonly outputs: RallarTypedMessageChannel<RallarDirectorRelayEnvelope<RallarGameEnvelope<GameRealtimeMessage>>>;
+    private readonly snapshots: RallarTypedMessageChannel<RallarDirectorRelayEnvelope<RallarGameEnvelope<ArenaSnapshot>>>;
 
     public constructor(sessionId: string, memberCount: number) {
         this.capture = new RoomEnvelopeCapture({
@@ -226,11 +227,17 @@ class DirectorRelayFixture {
         });
         this.outputs = new BrowserDirectorOutputChannels({ messages: this.capture.facade.messages })
             .open({ topicId: GAME_DIRECTOR_TOPIC_ID, typeId: TYPE_IDS.event });
+        this.snapshots = this.capture.facade.messages.room({
+            topicId: GAME_DIRECTOR_TOPIC_ID,
+            typeId: TYPE_IDS.snapshot,
+            purpose: 'notification',
+            access: 'members'
+        });
     }
 
     /** `publishEvent` without an ack: best effort on the relay's edge-ordered output, RTC first. */
     public async sendEvent(message: GameRealtimeMessage): Promise<ALMessage> {
-        await this.transport.sendOutputEnvelope({
+        await this.transport.sendRoomEnvelope({
             current: DIRECTOR_STATUS,
             topicId: GAME_DIRECTOR_TOPIC_ID,
             typeId: TYPE_IDS.event,
@@ -280,11 +287,10 @@ class DirectorRelayFixture {
 
     /** The relay session's heartbeat payload (browser-director-relay-session.ts), WS first, best effort. */
     public async sendHeartbeat(): Promise<ALMessage> {
-        await this.transport.sendBestEffortRoomEnvelope({
+        await this.transport.sendHeartbeat({
             current: DIRECTOR_STATUS,
             topicId: GAME_DIRECTOR_TOPIC_ID,
             typeId: TYPE_IDS.heartbeat,
-            bestEffortFirst: 'ws',
             payload: { sessionId: APPOINTMENT.sessionId, epoch: APPOINTMENT.epoch }
         });
         return this.capture.ws.at(-1)!;
@@ -292,10 +298,12 @@ class DirectorRelayFixture {
 
     /** A reliable match snapshot, which `publishSnapshot` hands to the relay: best effort, RTC first. */
     public async sendSnapshot(snapshot: ArenaSnapshot): Promise<ALMessage> {
-        await this.transport.sendBestEffortRoomEnvelope({
+        await this.transport.sendRoomEnvelope({
             current: DIRECTOR_STATUS,
             topicId: GAME_DIRECTOR_TOPIC_ID,
             typeId: TYPE_IDS.snapshot,
+            channel: this.snapshots,
+            ack: undefined,
             payload: toGameEnvelope('snapshot', snapshot, DIRECTOR)
         });
         return this.capture.rtc.at(-1)!;
@@ -307,7 +315,7 @@ function toAcceptedPoses(playerCount: number): ReadonlyMap<string, ArenaAccepted
     return new Map(
         Array.from({ length: playerCount }, (_, index) => {
             const pose = toPlayerPose(index, toMovingPose(index * 0.731));
-            return [pose.sessionId, { pose, acceptedAtEpochMs: NOW }] as const;
+            return [pose.sessionId, { pose, acceptedAtMonotonicMs: NOW }] as const;
         })
     );
 }
@@ -499,18 +507,18 @@ describe('AR Eye Hunter live frame bytes', () => {
         }
 
         expect(sizes).toEqual({
-            '2 empty': [6_710, 6_939, 8_752],
-            '2 full': [17_321, 17_550, 20_509],
-            '4 empty': [7_558, 7_787, 9_692],
-            '4 full': [18_490, 18_719, 21_804],
-            '8 empty': [9_252, 9_481, 11_570],
+            '2 empty': [6_710, 6_939, 8_793],
+            '2 full': [17_321, 17_550, 20_550],
+            '4 empty': [7_558, 7_787, 9_733],
+            '4 full': [18_490, 18_719, 21_845],
+            '8 empty': [9_252, 9_481, 11_611],
             '8 full': [
                 FIGURES.laneSnapshot.payloadBytes,
                 FIGURES.directorSnapshot.payloadBytes,
                 FIGURES.directorSnapshot.envelopeBytes
             ],
-            '16 empty': [12_627, 12_856, 15_313],
-            '16 full': [25_553, 25_782, 29_635]
+            '16 empty': [12_627, 12_856, 15_354],
+            '16 full': [25_553, 25_782, 29_676]
         });
     });
 

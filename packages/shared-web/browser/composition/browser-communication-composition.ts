@@ -274,6 +274,7 @@ function createBrowserRtcComposition(
         readWsStatus: () => wsController.facade.status(),
         resolveRoomTransportTarget: input.state.resolveRoomTransportTarget,
         subscribeRoomTransportTarget: input.state.subscribeRoomTransportTarget,
+        isInRoom: (room) => input.state.roomStateStore.isInRoom(room),
         resolveRoomRef: (room) => input.state.roomStateStore.resolveRoomRef(room),
         toRoomId: (room) => input.state.roomStateStore.toRoomId(room),
         resolveRtcWaitTimeoutMs: (timeoutMs) => timeoutMs ?? input.state.readDefaults()?.rtc?.waitTimeoutMs,
