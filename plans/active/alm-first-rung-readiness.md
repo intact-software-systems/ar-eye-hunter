@@ -102,6 +102,10 @@ To build after #1289, in this order:
 | Left behind for a day, a run               | about 3,000 inbox and outbox rows (ran)                                                                                                                                               |
 | Relayed traffic                            | cannot be bounded by a run: the pages use whatever ICE servers the API returns. In `local` mode it returns none, so nothing is relayed; which mode the hosted API uses is open (read) |
 
+The hosted store also holds about 755,000 inbox rows and 577,000 result rows of October 2026 that have no end (hosted, run
+51579299615). They stay, and #698 stopped that kind (ran). So for a run's own rows compare an `inspect` before with one after,
+or count the current month only.
+
 ## 6. Before the go-ahead
 
 - #1289 on `main` and live, then fault 1's hosted parts.

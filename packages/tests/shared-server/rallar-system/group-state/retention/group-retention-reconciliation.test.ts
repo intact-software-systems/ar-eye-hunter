@@ -16,20 +16,17 @@ function temporaryGroup(groupId: string) {
 }
 
 describe('bounded retention reconciliation lifecycle', () => {
-    it('visits active and archived temporary rooms once per tick, skips persistent rooms, and wraps', async () => {
-        const timers = createManualTimers(1_000);
+    it('visits active temporary rooms and archived ones due for retirement once per tick, skips persistent rooms, and wraps', async () => {
+        const timers = createManualTimers(604_801_000);
         const commands: GroupRetentionService.Command[] = [];
         const cursors: (string | undefined)[] = [];
-        let scan = 0;
+        const failures: Error[] = [];
         const input = {
             timers,
             now: timers.nowMs,
-            newObservationId: () => `scan-${++scan}`,
             pageSize: 2,
             intervalMs: 1_000,
-            onFailure: (error: Error) => {
-                throw error;
-            },
+            onFailure: (error: Error) => failures.push(error),
             repository: {
                 listGroupsPage: async (options: { afterKey?: string; limit: number; }) => {
                     expect(options.limit).toBe(2);
@@ -37,7 +34,14 @@ describe('bounded retention reconciliation lifecycle', () => {
                     return options.afterKey === undefined
                         ? { groups: [temporaryGroup('one'), createTestGroup({ groupId: 'persistent' })], nextKey: 'middle' }
                         : {
-                            groups: [createTestGroup({ ...temporaryGroup('two'), status: 'archived', archived: createTestGroup().updated, deleted: null })],
+                            groups: [
+                                createTestGroup({
+                                    ...temporaryGroup('two'),
+                                    status: 'archived',
+                                    archived: { ...createTestGroup().updated, atEpochMs: timers.nowMs() - 604_800_000 },
+                                    deleted: null
+                                })
+                            ],
                             nextKey: null
                         };
                 }
@@ -57,6 +61,7 @@ describe('bounded retention reconciliation lifecycle', () => {
         await timers.advance(1_000);
         expect(cursors.at(-1)).toBeUndefined();
         await stopAgain();
+        expect(failures).toEqual([]);
     });
 
     it('has no overlapping scan and waits for an in-flight read at stop without enqueueing its result', async () => {
@@ -64,15 +69,13 @@ describe('bounded retention reconciliation lifecycle', () => {
         const page = Promise.withResolvers<GroupStateRepositoryReads.GroupPage>();
         let reads = 0;
         let enqueued = 0;
+        const failures: Error[] = [];
         const stop = startGroupRetentionReconciliation({
             timers,
             now: timers.nowMs,
-            newObservationId: () => 'scan',
             pageSize: 2,
             intervalMs: 1_000,
-            onFailure: (error) => {
-                throw error;
-            },
+            onFailure: (error) => failures.push(error),
             repository: {
                 listGroupsPage: async () => {
                     reads += 1;
@@ -97,6 +100,7 @@ describe('bounded retention reconciliation lifecycle', () => {
         await stopping;
         await timers.advance(10_000);
         expect({ reads, enqueued, stopped }).toEqual({ reads: 1, enqueued: 0, stopped: true });
+        expect(failures).toEqual([]);
     });
 
     it('reports a failed page and retries the same cursor before progressing', async () => {
@@ -107,7 +111,6 @@ describe('bounded retention reconciliation lifecycle', () => {
         const stop = startGroupRetentionReconciliation({
             timers,
             now: timers.nowMs,
-            newObservationId: () => 'scan',
             pageSize: 2,
             intervalMs: 1_000,
             onFailure: (error) => failures.push(error),

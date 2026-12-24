@@ -1,4 +1,3 @@
-import { Temporal } from '@js-temporal/polyfill';
 import {
     afterEach,
     describe,
@@ -6,26 +5,21 @@ import {
     it
 } from 'vitest';
 
-import { createPSqlResourceInboxRepository } from '@shared-server/queuebox/postgres/create-p-sql-resource-inbox-repository.ts';
-import { PSqlQueueBox } from '@shared-server/queuebox/postgres/p-sql-queue-box.ts';
-import { ResourceInboxResultsRepository } from '@shared-server/queuebox/postgres/resource-inbox-results-repository.ts';
-import { createAppInboxRetryFinalizer } from '@shared-server/rallar-system/app-inbox/app-inbox-retry-finalization.ts';
 import { writeAppOutboxInsert } from '@shared-server/rallar-system/app-outbox/app-outbox-insert.ts';
-import { GroupStateInboxService } from '@shared-server/rallar-system/group-state/inbox/group-state-inbox-service.ts';
 import { GroupRetentionService } from '@shared-server/rallar-system/group-state/retention/group-retention-service.ts';
-import type { RallarTimingEvent, RallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
+import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 import { createAppInboxTestResilience } from '../../app-inbox/test-support/app-inbox-resource-fixtures.ts';
-import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../../app-inbox/test-support/test-app-inbox-finished-retention.ts';
 import {
     createRetentionDatabaseFixture,
     RETENTION_REF,
     seedRetentionRoom,
     type RetentionDatabaseFixture
 } from './group-retention-database-fixture.ts';
+import { createRetentionInbox } from './group-retention-inbox-fixture.ts';
 
 let fixture: RetentionDatabaseFixture | undefined;
 afterEach(async () => {
@@ -38,7 +32,7 @@ describe('retention through the registered AppInbox capability', () => {
         fixture = await createRetentionDatabaseFixture();
         await seedRetentionRoom(fixture);
         const timings: RallarTimingEvent[] = [];
-        const { inbox, reader, results } = createInbox(fixture, fixture.retention, (event) => timings.push(event));
+        const { inbox, reader, results } = createRetentionInbox(fixture, fixture.retention, (event) => timings.push(event));
         const command = { groupRef: RETENTION_REF, requestId: 'first-scan', observedAtEpochMs: fixture.nowEpochMs };
         const entry = await inbox.enqueueGroupRetention(command);
         expect((await fixture.repository.findGroup(RETENTION_REF))?.emptySinceEpochMs).toBeNull();
@@ -82,7 +76,7 @@ describe('retention through the registered AppInbox capability', () => {
     it('keeps identical scan identifiers isolated by the complete room scope', async () => {
         fixture = await createRetentionDatabaseFixture();
         await seedRetentionRoom(fixture);
-        const { inbox, reader, results } = createInbox(fixture);
+        const { inbox, reader, results } = createRetentionInbox(fixture);
         const command = { requestId: 'shared-scan', observedAtEpochMs: fixture.nowEpochMs };
         const actual = await inbox.enqueueGroupRetention({ ...command, groupRef: RETENTION_REF });
         const absentRef = { ...RETENTION_REF, workspaceId: 'other-workspace' };
@@ -103,7 +97,7 @@ describe('retention through the registered AppInbox capability', () => {
             runtime: current.runtime,
             groupOwnedAppData: { read: async () => [] },
             repository: {
-                findGroupLobbyEntry: ref => current.repository.findGroupLobbyEntry(ref),
+                findGroupLobbyEntry: (ref) => current.repository.findGroupLobbyEntry(ref),
                 findLobbyCommitmentEntry: (ref, id) => current.repository.findLobbyCommitmentEntry(ref, id),
                 readRetirementEntries: (ref) => current.repository.readRetirementEntries(ref),
                 findIdempotentGroupMutationReceipt: (ref, id) => current.repository.findIdempotentGroupMutationReceipt(ref, id),
@@ -122,7 +116,7 @@ describe('retention through the registered AppInbox capability', () => {
             }
         }, { finishedRetentionMs: 60000, serviceId: 'retention-test', now: () => current.nowEpochMs });
         const timings: RallarTimingEvent[] = [];
-        const { inbox, reader, results, queue } = createInbox(current, retention, (event) => timings.push(event));
+        const { inbox, reader, results, queue } = createRetentionInbox(current, retention, (event) => timings.push(event));
         const entry = await inbox.enqueueGroupRetention({ groupRef: RETENTION_REF, requestId: 'conflicted-scan', observedAtEpochMs: current.nowEpochMs });
         const resilience = createAppInboxTestResilience(0);
         for (let delivery = 0; delivery < (conflicts === 1 ? 2 : 20); delivery++) {
@@ -153,7 +147,7 @@ describe('retention through the registered AppInbox capability', () => {
         fixture = await createRetentionDatabaseFixture();
         await seedRetentionRoom(fixture);
         const timings: RallarTimingEvent[] = [];
-        const { inbox, reader, results } = createInbox(fixture, fixture.retention, (event) => timings.push(event));
+        const { inbox, reader, results } = createRetentionInbox(fixture, fixture.retention, (event) => timings.push(event));
         const command = { groupRef: RETENTION_REF, requestId: `failed-${fault}`, observedAtEpochMs: fixture.nowEpochMs };
         const ingress = fixture.retention.capture(command);
         const computed = fixture.retention.compute(await fixture.retention.read(ingress, { attemptCount: 1, traceId: 'trace-group-retention-inbox' }));
@@ -190,35 +184,3 @@ describe('retention through the registered AppInbox capability', () => {
             .toBe('error');
     }, 30_000);
 });
-
-interface RetentionInboxFixture {
-    readonly inbox: GroupStateInboxService;
-    readonly reader: InboxQueueReader;
-    readonly results: ResourceInboxResultsRepository;
-    readonly queue: PSqlQueueBox;
-}
-
-function createInbox(fixture: RetentionDatabaseFixture, retention = fixture.retention, timing?: RallarTimingSink): RetentionInboxFixture {
-    const resources = createPSqlResourceInboxRepository(fixture.storage.sql, () => new Date(fixture.nowEpochMs));
-    const queue = new PSqlQueueBox(resources, () => Temporal.Instant.fromEpochMilliseconds(fixture.nowEpochMs));
-    const reader = new InboxQueueReader(queue, {
-        newLaneConcurrency: 1,
-        nowEpochMs: () => fixture.nowEpochMs,
-        onRetryExhausted: createAppInboxRetryFinalizer({ database: fixture.storage.sql, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS })
-    });
-    const results = new ResourceInboxResultsRepository(fixture.storage.sql);
-    const inbox = new GroupStateInboxService({
-        inboxQueueReader: reader,
-        resourceInboxRepository: resources.entries,
-        resourceInboxResultsRepository: results,
-        database: fixture.storage.sql,
-        groupStateService: { ...fixture.mutations, retention },
-        resultReader: fixture.repository
-    }, {
-        serviceId: 'retention-inbox-test',
-        finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS,
-        timing,
-        options: { nowEpochMs: () => fixture.nowEpochMs }
-    });
-    return { inbox, reader, results, queue };
-}
