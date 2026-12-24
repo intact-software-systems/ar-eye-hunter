@@ -37,7 +37,10 @@ import {
 import { RtcFailedOfferRelease } from './rtc-connection/rtc-failed-offer-release.ts';
 import { RtcPeerAdmission } from './rtc-connection/rtc-peer-admission.ts';
 import { RtcServiceObservations, type PeerEntry } from './rtc-connection/rtc-service-observations.ts';
-import { RtcPeerConnectionAttemptBudget } from './rtc-peer-connection-attempt-budget.ts';
+import {
+    RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON,
+    RtcPeerConnectionAttemptBudget
+} from './rtc-peer-connection-attempt-budget.ts';
 
 export const DEFAULT_WEB_RTC_PEER_ESTABLISHMENT_TIMEOUT_POLICY: WebRtcConnectionService.PeerEstablishmentTimeoutPolicy =
     {
@@ -56,7 +59,6 @@ export const DEFAULT_WEB_RTC_PEER_CONNECTION_ATTEMPT_BUDGET_POLICY:
 /** A refused offer's setup is released at once, a further one for the same peer after 1, 2, then 4 s. */
 const FAILED_OFFER_RELEASE_BACKOFF = { baseMs: 1_000, maxMs: 4_000 } as const;
 export const DEFAULT_WEB_RTC_MAX_PEER_CONNECTIONS = 10;
-export const RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON = 'rtc-connect-attempt-budget-exhausted';
 
 export interface RtcDataChannelLaneConfig {
     readonly id: string;

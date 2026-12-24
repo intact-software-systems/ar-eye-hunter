@@ -1,6 +1,8 @@
 import type { PeerId } from '../api/api-config.ts';
 import type { WebRtcConnectionService } from './web-rtc-connection-service.ts';
 
+export const RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON = 'rtc-connect-attempt-budget-exhausted';
+
 interface PeerConnectionAttemptState {
     readonly peerId: PeerId;
     readonly attempts: number;

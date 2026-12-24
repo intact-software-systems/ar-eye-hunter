@@ -13232,20 +13232,23 @@ Card G, a dead tab's message, asked on its own after the six:
   - Attempts, total duration, cooldown and window lengths stay.
 - Bound. RTC1's reason for one renewal was that offers without end must not keep an unfinished peer alive without end. The
   budget now sets that bound. Simulated for 30 minutes with a page that offers every second or every 29.9 s and never
-  connects: a peer lives 210 s at most, and none starts for 30 s after it. With a page that keeps to the budget each attempt
-  lives 30 s, as before. An unfinished peer holds one native connection and one place of the connection limit. Without an
-  attempt budget there is no bound; the browser runtime always has one.
+  connects: a peer lives 210 s at most, and none starts for 30 s after it. With a page that keeps to the budget an attempt
+  lives 30 s, or longer within the same bound when an offer arrives before it ends. An unfinished peer holds one native
+  connection and one place of the connection limit. Without an attempt budget there is no bound; the browser runtime always
+  has one.
 - Limits:
   - A window that ends after the 180 s have passed is not renewed, so an offer can still be lost at that one moment. It cost
     3 of the 24 links another 30 s.
-  - When only answers are lost, a link can take up to 30 s longer to return than before, because the two budgets no longer
-    end together (simulated; mean 27 s against 22 s).
+  - A kept signal is tried again on the transport's retry schedule until it is taken, as one held for the layout is. It writes
+    nothing to IndexedDB, but each try reads it: one offer and 12 candidates for one player gave about 24 reads a second.
   - `retry-replay-report.ts` takes 30 s from the answering peer's start as its end. A peer that existed before the offer now
     ends later, and such a sample is counted as unverified.
 - Database writes outside AppInbox: none.
 - Decided by the orchestrating session under delegation.
 - Code and tests: `packages/shared/services/web-rtc-connection-service.ts`,
+  `packages/shared/services/rtc-connection/rtc-peer-admission.ts`,
   `packages/shared/services/rtc-peer-connection-attempt-budget.ts`, `packages/shared/webrtc/qrtc-peer-connection.ts`,
+  `packages/tests/shared-web/connection/browser-rtc-held-offer-adoption.test.ts`,
   `packages/tests/shared/services/rtc-answering-window.test.ts`,
   `packages/tests/shared/services/rtc-retry-establishment.test.ts`,
   `packages/tests/shared/webrtc/rtc-staggered-answer.test.ts`

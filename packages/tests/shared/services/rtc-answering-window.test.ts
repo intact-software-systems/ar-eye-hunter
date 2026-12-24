@@ -9,7 +9,7 @@ const WINDOW_MS = 30_000;
 const TOTAL_DURATION_MS = 180_000;
 
 /** The page with the higher id offers and creates the data channel; the other one answers, as in the browser. */
-async function createPages() {
+async function createPages(maxPeerConnections = 10) {
     vi.useFakeTimers({ now: 1_000 });
     const runtime = installNativeRtcRuntime();
     const createPage = (sessionId: string) =>
@@ -18,6 +18,7 @@ async function createPages() {
                 sessionId,
                 token: 'token',
                 dataChannelName: 'room',
+                maxPeerConnections,
                 rtcSignalingTopicId: 'rtc',
                 iceCandidates: { iceServers: [], expiresAtEpochMs: 10_000_000 },
                 peerConnectionAttemptBudget: {
@@ -110,6 +111,24 @@ it('keeps an offer that arrives in the cooldown for the peer that starts when th
     expect(answering.broughtDueSenderIds).toEqual([]);
 
     await vi.advanceTimersByTimeAsync(30_000);
+    answering.service.ensurePeerConnectionStarted('z');
+
+    expect(answering.broughtDueSenderIds).toEqual(['z']);
+});
+
+it('keeps an offer that arrives in the cooldown while the page has its maximum number of peers', async () => {
+    const { answering, createOffer } = await createPages(1);
+    for (let attempt = 1; attempt <= 6; attempt++) {
+        answering.service.ensurePeerConnectionStarted('z');
+        answering.nativePeer('z').close();
+    }
+    answering.service.ensurePeerConnectionStarted('z');
+    answering.service.ensurePeerConnectionStarted('y');
+    expect(answering.service.knownPeerIds()).toEqual(['y']);
+    expect(await answering.receive(await createOffer())).toBe('retry');
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    answering.service.disconnectPeer('y');
     answering.service.ensurePeerConnectionStarted('z');
 
     expect(answering.broughtDueSenderIds).toEqual(['z']);
