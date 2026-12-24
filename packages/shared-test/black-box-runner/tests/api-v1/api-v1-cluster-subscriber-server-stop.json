@@ -718,6 +718,80 @@
       }
     },
     {
+      "name": "aliceSendsBobAUnicastWhileHisCloseWaits",
+      "type": "ws.send",
+      "connection": "wsAlicePrimary",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "csss-unicast-{runId}",
+            "ts": 0,
+            "senderId": "{aliceSessionId}",
+            "sessionId": "{aliceSessionId}",
+            "traceId": "csss-unicast-trace-{runId}"
+          },
+          "route": {
+            "topicId": "room.chat",
+            "resourceId": "csss-unicast-{runId}",
+            "contextId": "{groupId}"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{bobSessionId}",
+            "groupRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "groupId": "{groupId}"
+            }
+          },
+          "delivery": {
+            "reliability": "at-least-once",
+            "ack": "receiver"
+          },
+          "payload": {
+            "typeId": "chat.message.v1",
+            "contentType": "application/json",
+            "resource": "{\"text\":\"for bob\",\"runId\":\"{runId}\"}"
+          }
+        }
+      }
+    },
+    {
+      "name": "theUnicastToBobIsAdmitted",
+      "type": "ws.wait",
+      "connection": "wsAlicePrimary",
+      "request": {
+        "outputs": {
+          "admittedUnicastResource": "matchedMessage.data.payload.resource"
+        }
+      },
+      "expect": {
+        "connection": "wsAlicePrimary",
+        "withinMs": 15000,
+        "message": {
+          "route": {
+            "topicId": "al-control"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{aliceSessionId}"
+          },
+          "payload": {
+            "typeId": "al.control.receipt.v1",
+            "resource": {
+              "msgId": "csss-unicast-{runId}",
+              "phase": "admitted"
+            }
+          }
+        },
+        "consume": true,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ]
+      }
+    },
+    {
       "name": "bobStaysInTheRosterAfterTheStop",
       "type": "http.poll-until",
       "connection": "primary",
@@ -752,6 +826,40 @@
             }
           ]
         }
+      }
+    },
+    {
+      "name": "theUnicastToBobTimesOutUnconfirmed",
+      "type": "ws.wait",
+      "connection": "wsAlicePrimary",
+      "request": {
+        "outputs": {
+          "timedoutUnicastResource": "matchedMessage.data.payload.resource"
+        }
+      },
+      "expect": {
+        "connection": "wsAlicePrimary",
+        "withinMs": 15000,
+        "message": {
+          "route": {
+            "topicId": "al-control"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{aliceSessionId}"
+          },
+          "payload": {
+            "typeId": "al.control.receipt.v1",
+            "resource": {
+              "msgId": "csss-unicast-{runId}",
+              "phase": "timed-out"
+            }
+          }
+        },
+        "consume": true,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ]
       }
     },
     {
@@ -819,6 +927,80 @@
           ],
           "hasMore": false
         }
+      }
+    },
+    {
+      "name": "aliceSendsBobAUnicastAfterHisClose",
+      "type": "ws.send",
+      "connection": "wsAlicePrimary",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "csss-unicast-late-{runId}",
+            "ts": 0,
+            "senderId": "{aliceSessionId}",
+            "sessionId": "{aliceSessionId}",
+            "traceId": "csss-unicast-late-trace-{runId}"
+          },
+          "route": {
+            "topicId": "room.chat",
+            "resourceId": "csss-unicast-late-{runId}",
+            "contextId": "{groupId}"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{bobSessionId}",
+            "groupRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "groupId": "{groupId}"
+            }
+          },
+          "delivery": {
+            "reliability": "at-least-once",
+            "ack": "receiver"
+          },
+          "payload": {
+            "typeId": "chat.message.v1",
+            "contentType": "application/json",
+            "resource": "{\"text\":\"for bob\",\"runId\":\"{runId}\"}"
+          }
+        }
+      }
+    },
+    {
+      "name": "theUnicastToBobIsRefusedOnceHeIsGone",
+      "type": "ws.wait",
+      "connection": "wsAlicePrimary",
+      "request": {
+        "outputs": {
+          "lateUnicastNackResource": "matchedMessage.data.payload.resource"
+        }
+      },
+      "expect": {
+        "connection": "wsAlicePrimary",
+        "withinMs": 15000,
+        "message": {
+          "route": {
+            "topicId": "al-control"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{aliceSessionId}"
+          },
+          "payload": {
+            "typeId": "al.control.nack.v5",
+            "resource": {
+              "msgId": "csss-unicast-late-{runId}",
+              "reason": "unauthorized"
+            }
+          }
+        },
+        "consume": true,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ]
       }
     },
     {
