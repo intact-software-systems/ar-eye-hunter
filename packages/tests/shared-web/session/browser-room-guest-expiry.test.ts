@@ -18,19 +18,39 @@ async function guestRound(now = 1_600) {
     const guest = { ...mocks.ctx.session, guestRoom: room, expiresAtEpochMs: 1_500 };
     let stored: typeof guest | undefined = guest;
     mocks.readSession.mockImplementation(() => stored);
-    mocks.clearSession.mockImplementation(() => { stored = undefined; });
+    mocks.clearSession.mockImplementation(() => {
+        stored = undefined;
+    });
     const snapshot = createAuthSessionGroupSnapshot(room.groupId, [guest.clientId]);
     const member = { ...snapshot.members[0], guestLease: { admittedAtEpochMs: 500, expiresAtEpochMs: 1_500 } };
-    const round = { name: 'guest-play', phase: 'playing', startedAtRevision: 1, status: 'running', revision: 1, endsAtEpochMs: 3_000,
-        guestParticipants: [{ principalId: guest.clientId, leaseExpiresAtEpochMs: 1_500, endsAtEpochMs: 3_000 }] };
-    const active = { ...snapshot, causalRevision: {groupRevision: 1, presenceRevision: 1}, members: [member], group: { ...snapshot.group, kind: 'room' as const, metadata: { rallarRoomClocks: [round] } } };
+    const round = {
+        name: 'guest-play',
+        phase: 'playing',
+        startedAtRevision: 1,
+        status: 'running',
+        revision: 1,
+        endsAtEpochMs: 3_000,
+        guestParticipants: [{ principalId: guest.clientId, leaseExpiresAtEpochMs: 1_500, endsAtEpochMs: 3_000 }]
+    };
+    const active = {
+        ...snapshot,
+        causalRevision: { groupRevision: 1, presenceRevision: 1 },
+        members: [member],
+        group: { ...snapshot.group, kind: 'room' as const, metadata: { rallarRoomClocks: [round] } }
+    };
     const read = vi.spyOn(pointReads, 'readStateGroupSnapshot').mockResolvedValue({
-        snapshot: active, source: 'durable', groupRevision: 1, presenceRevision: 1
+        snapshot: active,
+        source: 'durable',
+        groupRevision: 1,
+        presenceRevision: 1
     });
     const facade = createRallarFacade();
     expect(facade.auth.restore()).toEqual(guest);
-    const closed = (groupRevision: number) => ({ ...active, group: { ...active.group, metadata: {} },
-        causalRevision: { ...active.causalRevision, groupRevision } });
+    const closed = (groupRevision: number) => ({
+        ...active,
+        group: { ...active.group, metadata: {} },
+        causalRevision: { ...active.causalRevision, groupRevision }
+    });
     return { facade, guest, room, read, active, closed, stored: () => stored };
 }
 
@@ -61,7 +81,7 @@ it('reconnects with the original credential after the verification transport fai
     expect(stored()).toBeUndefined();
 });
 
-it.each([0, 2])('resolves room revision %i arriving during durable verification of revision 1', async revision => {
+it.each([0, 2])('resolves room revision %i arriving during durable verification of revision 1', async (revision) => {
     const { facade, active, closed, read, stored } = await guestRound();
     const started = Promise.withResolvers<void>();
     const received = Promise.withResolvers<void>();
@@ -72,11 +92,14 @@ it.each([0, 2])('resolves room revision %i arriving during durable verification 
     });
     const connecting = facade.connect();
     await started.promise;
-    for (const [notify] of mocks.onCacheChange.mock.calls) await notify({ clients: [], groups: [closed(revision)] });
+    for (const [notify] of mocks.onCacheChange.mock.calls) {
+        await notify({ clients: [], groups: [closed(revision)] });
+    }
     received.resolve();
     if (revision === 2) {
         await expect(connecting).rejects.toThrow();
-    } else {
+    }
+    else {
         await connecting;
         expect(facade.isConnected()).toBe(true);
         await vi.advanceTimersByTimeAsync(1_400);
@@ -84,7 +107,7 @@ it.each([0, 2])('resolves room revision %i arriving during durable verification 
     expect(stored()).toBeUndefined();
 });
 
-it.each(['snapshot', 'policy-close'])('ends the finishing guest on early close delivered by %s', async event => {
+it.each(['snapshot', 'policy-close'])('ends the finishing guest on early close delivered by %s', async (event) => {
     const { facade, read, closed, stored } = await guestRound();
     await facade.connect();
     if (event === 'policy-close') {
@@ -92,8 +115,11 @@ it.each(['snapshot', 'policy-close'])('ends the finishing guest on early close d
         for (const [, listener] of mocks.webSocket.onWebsocketCallbacksDo.mock.calls) {
             listener.onClose?.(new CloseEvent('close', { code: 1008 }));
         }
-    } else {
-        for (const [notify] of mocks.onCacheChange.mock.calls) await notify({ clients: [], groups: [closed(2)] });
+    }
+    else {
+        for (const [notify] of mocks.onCacheChange.mock.calls) {
+            await notify({ clients: [], groups: [closed(2)] });
+        }
     }
     await vi.advanceTimersByTimeAsync(0);
     expect(stored()).toBeUndefined();
@@ -106,7 +132,10 @@ it('verifies the seat again when a retired clock is replaced during a finishing 
     const { createBrowserRtcCaptureReceiptFixture } = await import('../rtc/browser-rtc-capture-fixture.ts');
     const clock = createDefaultBrowserServerClockFixture();
     mocks.initialiseMiddleware.mockResolvedValueOnce({
-        middleware: mocks.ctx.middleware, serverClock: clock, rtcCaptureReceipt: createBrowserRtcCaptureReceiptFixture(), checkpoints: []
+        middleware: mocks.ctx.middleware,
+        serverClock: clock,
+        rtcCaptureReceipt: createBrowserRtcCaptureReceiptFixture(),
+        checkpoints: []
     });
     await facade.connect();
     await clock.close();
