@@ -12579,6 +12579,40 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answer, relayed by the orchestrating session on 2026-12-23. The scripts that ran the figures
   stood in a scratch tree and are not in the repository. #1320, #1322.
 
+### D1304
+
+- Date: 2026-12-24
+- Status: In force
+- Question: What does a page do with a data channel that it accepted, that opened, and that it cannot send on?
+- Evidence. Chromium 159 can report an accepted channel `open`, let its `readyState` fall back to `connecting` 1 to 4 ms
+  later without an event, and leave it there. Messages of the peer still arrive, but every send throws
+  `InvalidStateError`. The page that created the channel sees it open. Plain pages without Rallar code show it too, 28
+  times in one run. Mostly the channel opens again by itself within a few milliseconds.
+
+  | Forced case: 8 pairs of pages connecting over and over | Without | With           |
+  | ------------------------------------------------------ | ------- | -------------- |
+  | Connections                                            | 16,420  | 15,978         |
+  | A channel fell back and opened again by itself         | 30      | 26             |
+  | A channel fell back and stayed                         | 17      | 11             |
+  | Of those, both pages can send on every lane within 6 s | 0 of 17 | 11 of 11       |
+  | Time to that from the start of the connection          | never   | 1.09 to 1.12 s |
+
+  The forced case runs the real connection service in plain pages. The redial of a closed lane, which the group manager
+  does in the app, is copied in it. In the full app, reconnecting room after room, 4 of 779 rounds stayed stuck without
+  the repair and none of 809 with it. That difference alone could be chance (about 6 in 100); the forced case is not.
+- Cause: the lane took its own `open` event for the truth, so it was "ready" while the browser refused each send.
+- Options: read the browser's state beside the lane's own, and leave the channel; or replace the channel. The first makes
+  the status true, but the page can never send on that lane.
+- Decision: a lane is ready only while its channel can send, which one function answers for all readers
+  (`QRtcDataChannel.getLaneReadyState`). A channel that reads `connecting` 1 s after the page accepted it is closed.
+  Closing it ends it at the peer too, whose group manager then creates another one on the same connection.
+- Why 1 s: the short fallbacks last a few milliseconds, so a busy page has time to settle. Only channels the page
+  accepted are timed; a channel it created reads `connecting` for as long as its connection takes.
+- Code and tests: `packages/shared/webrtc/qrtc-data-channel.ts`;
+  `packages/tests/shared/webrtc/rtc-accepted-channel-open.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's task of 2026-12-24.
+
 ### D1306
 
 - Date: 2026-12-24
