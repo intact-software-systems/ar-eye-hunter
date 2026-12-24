@@ -9683,6 +9683,42 @@ Record, the question as it was put and the answer, word for word:
   on evidence and clearly the correct way". The maintainer did not see the question on a card. The
   id was given by the orchestrating session.
 
+### D1269
+
+- Date: 2026-12-24
+- Status: In force. Chosen by the orchestrating session on the maintainer's standing instruction; not
+  ruled by the maintainer on a card. The maintainer can overrule it.
+- Other entries: follows D1257 ("Build slice 3 first"), which stays true for the link; changes the
+  order of the steps after it, and no ruling.
+- Question: Live delivery (`plans/active/live-delivery.md`): are slice 3's traffic steps built on
+  the queue box, a signal reaching the link from the worker, or does the first live message that
+  crosses a link leave straight from its arrival?
+- Options: not put as a card. The two readings are the plan's step table as it stood (a bounded
+  send and the RTC signal over the links from the relay in the worker, slice 2's direct path after
+  it) and the order chosen.
+- Decision: by the orchestrating session, 2026-12-24:
+  - Slice 3's steps 1 to 3 stand: the link, its discovery, mutual TLS, no traffic.
+  - Slice 3's traffic steps are not built on top of the queue box. The first live message that
+    crosses a link is sent straight from arrival on the sending process and written straight to the
+    socket on the receiving process, with no `commitWork` and no engine wake.
+  - The plan's criterion "zero database operations on the path" is measured on that first traffic
+    step, in a local run of three processes carrying real signals from ingress over the link,
+    compared with today's statements per signal, latency and order.
+  - Slice 2's steps and slice 3's traffic steps become one sequence.
+- Reason: the maintainer's sentence of 2026-12-24, word for word: "The point of the live
+  lightweight plan is to not go through an inbox". With it, the orchestrating session's read-only
+  breakdown of the local statement log: none of the about 12 (across processes) or 8 (one process)
+  `resource_inbox` reads per signal concerns the signal; each belongs to a pass of the shared queue
+  engine that the signal starts by entering the volatile inbox; a link removes the notice and at
+  most one pass. The figures and code references are in the plan, "Measured locally, 2026-12-24".
+- Code and tests: none. `plans/active/live-delivery.md`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-24 to the building session, on the
+  maintainer's standing instruction of 2026-12-24: "choose recommended option for me if it is based
+  on evidence and clearly the correct way". The maintainer said the quoted sentence in the
+  orchestrating session's conversation and did not see this choice on a card. The id was given by
+  the orchestrating session.
+
 ### D1133
 
 - Date: 2026-12-21
