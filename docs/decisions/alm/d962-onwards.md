@@ -12838,8 +12838,9 @@ Card G, a dead tab's message, asked on its own after the six:
   | 9 ms                                                                          | 161 of 3,380 | 0 of 13,205 |
   | 20 ms                                                                         | 9 of 1,250   | 0 of 1,660  |
 
-  Of the 340 that got stuck, 338 had taken both offers on one native connection. In the other two the second offer was
-  never applied; why is not known.
+  Of the 340 that got stuck, 338 had taken both offers on one native connection. The other two are a race
+  with the same cause, as four recorded repeats show: the second offer came when the first connection had just opened and
+  was taken on it; the close of that connection then arrived and removed the peer.
 
   In four minutes of page returns in the app, with the repair, 138 unfinished dials were dropped because the other page had
   left the room. 19 returned pages got a second offer after such a drop. All 96 rounds were ready within 1.3 s.
@@ -12852,9 +12853,12 @@ Card G, a dead tab's message, asked on its own after the six:
   - Candidates of the newer connection that came before its offer move to the fresh one.
   - A native connection on which this page created a data channel stays, because a fresh one would lose the channel. The
     page that answers creates none; none of the 19 was such a case.
+  - When the fresh connection cannot answer either, nothing is left of the peer's connection, and an established peer has no
+    timeout that would end it. The connection reports itself ended (`replacement-unanswered`) and the peer is removed, so
+    that the next offer starts a new one.
 - Decided by the orchestrating session under delegation.
 - Code and tests: `packages/shared/webrtc/qrtc-peer-connection.ts`, `packages/tests/shared/qrtc-peer-connection.test.ts`,
-  `packages/tests/shared/webrtc-retained-peer-redial.test.ts`
+  `packages/tests/shared/webrtc-retained-peer-redial.test.ts`, `packages/tests/shared/webrtc/rtc-refused-answer.test.ts`
 
 ### D1300
 

@@ -754,6 +754,24 @@ describe('QRtcPeerConnection', () => {
             .toEqual(['older-offer', 'newer-offer']);
     });
 
+    it('restarts a fresh native connection that fails while the restart of the one it replaced was waiting', async () => {
+        vi.useFakeTimers();
+        const restartIce = vi.spyOn(SimulatedNativeRtcPeerConnection.prototype, 'restartIce');
+        const { peer, native } = createPeerFixture(true);
+        const fail = (failing: SimulatedNativeRtcPeerConnection) => {
+            failing.connectionState = 'failed';
+            failing.onconnectionstatechange?.call(failing, new Event('connectionstatechange'));
+        };
+        await peer.receiveSignal(createRemoteOffer('older-offer', 10, 'older-offer-sdp'));
+        fail(native);
+        await peer.receiveSignal(createRemoteOffer('newer-offer', 20, 'newer-offer-sdp'));
+        const fresh = readNativeConnection(peer);
+        fail(fresh);
+        await vi.advanceTimersByTimeAsync(20_000);
+
+        expect(restartIce.mock.contexts).toEqual([fresh]);
+    });
+
     it('keeps its native connection for an ICE restart of the same remote connection', async () => {
         const { peer, native } = createPeerFixture(true);
         await peer.receiveSignal(createRemoteOffer('first-offer', 20, 'first-offer-sdp'));
