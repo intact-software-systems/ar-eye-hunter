@@ -323,6 +323,19 @@ describe('a dead link that both ends report', () => {
         expect(await room.readLayout()).toEqual(after);
     });
 
+    it.each([0, -30])('counts the second report as the later one also when it is judged by a clock that is %d ms off', async (offsetMs) => {
+        const room = await createDeadLinkRoomHarness([STAR]);
+        room.clock.nowEpochMs += 1000;
+        await room.report({});
+        const firstAcceptedAtEpochMs = room.clock.nowEpochMs;
+
+        room.clock.nowEpochMs += offsetMs;
+        await room.report({ reporterSessionId: 'bob-session', reportedSessionId: 'alice-session' });
+
+        const second = (await room.readReports()).find((report) => report.reporterSessionId === 'bob-session');
+        expect(second?.acceptedAtEpochMs).toBeGreaterThan(firstAcceptedAtEpochMs);
+    });
+
     it('takes the role from the player that reported first, once two users report that player', async () => {
         const room = await createDeadLinkRoomHarness([STAR]);
         await room.useMesh();
@@ -347,6 +360,17 @@ describe('a dead link that both ends report', () => {
 
         expect(room.readResults().map((result) => 'endsAtEpochMs' in result && result.endsAtEpochMs)).toEqual([endsAtEpochMs, endsAtEpochMs]);
         expect((await room.readReports()).map((report) => report.endsAtEpochMs)).toEqual([endsAtEpochMs, endsAtEpochMs]);
+    });
+
+    it('has the full time of its own for a report by a player that someone else reported', async () => {
+        const room = await createDeadLinkRoomHarness([MESH]);
+        await room.report({ reporterSessionId: 'carol-session' });
+
+        room.clock.nowEpochMs += 100;
+        await room.report({ reporterSessionId: 'bob-session', reportedSessionId: 'alice-session' });
+
+        expect((await room.readReports()).map((report) => report.endsAtEpochMs).sort())
+            .toEqual([room.clock.nowEpochMs + 149_900, room.clock.nowEpochMs + 150_000]);
     });
 
     it('has the full time of its own for a report that a third player makes, or one that comes after the end of the first', async () => {

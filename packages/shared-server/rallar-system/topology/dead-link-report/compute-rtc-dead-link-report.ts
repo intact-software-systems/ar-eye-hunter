@@ -81,16 +81,19 @@ export interface RtcDeadLinkReportComputed {
 export function computeRtcDeadLinkReport(input: RtcDeadLinkReportInput): RtcDeadLinkReportComputed {
     const { command, completionFacts } = input;
     const requestId = toRtcDeadLinkReportQueueIdentity(command).resourceId;
-    const acceptedAtEpochMs = completionFacts.completedAtEpochMs;
-    const endsAtEpochMs = computeReportEnd(input);
+    const times = computeReportTimes(input);
     return resolveAcceptedPlace(input).fold<RtcDeadLinkReportComputed>(
         (reason) => ({
             acceptance: null,
             completion: computeCompletion(completionFacts, { status: 'refused', requestId, reason })
         }),
         (freePlace) => ({
-            acceptance: computeAcceptance(input, freePlace, { acceptedAtEpochMs, endsAtEpochMs }),
-            completion: computeCompletion(completionFacts, { status: 'accepted', requestId, endsAtEpochMs })
+            acceptance: computeAcceptance(input, freePlace, times),
+            completion: computeCompletion(completionFacts, {
+                status: 'accepted',
+                requestId,
+                endsAtEpochMs: times.endsAtEpochMs
+            })
         })
     );
 }
@@ -157,11 +160,14 @@ function resolveAcceptedPlace(
     return read.layouts.some((layout) => isDeadLinkInLayout(layout, command)) ? place : Either.ofLeft('not-neighbours');
 }
 
+type RtcDeadLinkReportTimes = Pick<StoredRtcDeadLinkReport, 'acceptedAtEpochMs' | 'endsAtEpochMs'>;
+
 /**
- * When a report ends: 150 seconds after its acceptance, or with the report that the other end of the link made before.
- * If it counted longer, it would take the role from the player at that end when the first report gives the role back.
+ * A report counts for 150 seconds. If the other end of the link has reported it before, this report is the later one, also
+ * by the clock of a server that is behind, so that a plan which followed the first one stays; and it ends with the first,
+ * or it would take the role from the player at that end when the first one gives the role back.
  */
-function computeReportEnd({ command, read, completionFacts }: RtcDeadLinkReportInput): number {
+function computeReportTimes({ command, read, completionFacts }: RtcDeadLinkReportInput): RtcDeadLinkReportTimes {
     const atEpochMs = completionFacts.completedAtEpochMs;
     const reportsOfOtherEnd = read.group === null
         ? []
@@ -169,21 +175,24 @@ function computeReportEnd({ command, read, completionFacts }: RtcDeadLinkReportI
             report.reporterSessionId === command.reportedSessionId &&
             report.reportedSessionId === command.reporterSessionId
         );
-    return Math.min(
-        atEpochMs + RTC_DEAD_LINK_REPORT_DURATION_MS,
-        ...reportsOfOtherEnd.map((report) => report.endsAtEpochMs)
-    );
+    return {
+        acceptedAtEpochMs: Math.max(atEpochMs, ...reportsOfOtherEnd.map((report) => report.acceptedAtEpochMs + 1)),
+        endsAtEpochMs: Math.min(
+            atEpochMs + RTC_DEAD_LINK_REPORT_DURATION_MS,
+            ...reportsOfOtherEnd.map((report) => report.endsAtEpochMs)
+        )
+    };
 }
 
 function computeAcceptance(
     { command, read, completionFacts, traceId }: RtcDeadLinkReportInput,
     { place, ended }: FreeRtcDeadLinkReportPlace,
-    accepted: Pick<StoredRtcDeadLinkReport, 'acceptedAtEpochMs' | 'endsAtEpochMs'>
+    times: RtcDeadLinkReportTimes
 ): RtcDeadLinkReportAcceptance {
     const { groupRef, reporterPrincipalId, reporterSessionId, reportedSessionId, reportId } = command;
     return {
         reportWrite: computeRtcDeadLinkReportWrite(groupRef, {
-            ...accepted,
+            ...times,
             place,
             reporterPrincipalId,
             reporterSessionId,
@@ -194,7 +203,7 @@ function computeAcceptance(
             replaced: ended && { reportedSessionId: ended.reportedSessionId, endsAtEpochMs: ended.endsAtEpochMs }
         }, ended?.revision ?? null),
         planWorkWrites: computeRtcTopologyDeadLinkReportEntries({
-            ...accepted,
+            ...times,
             place,
             groupRef,
             reporterSessionId,
