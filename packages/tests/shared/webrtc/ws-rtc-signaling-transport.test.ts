@@ -145,8 +145,8 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
     });
 
     // Slice 2 step 2 of `plans/active/live-delivery.md` sends a candidate straight to the socket and deletes this test.
-    it('baseline of the outbox path: a candidate\'s send stores three outbox rows and returns before its socket write, which it reaches before any timer', async () => {
-        // Timers are held until the last step: the write below is reached without one.
+    it('baseline of the outbox path: a candidate\'s send stores three outbox rows and returns before its socket write, which happens before any timer', async () => {
+        // Timers are held until the last step: the first candidate below is written without one.
         vi.useFakeTimers();
         onTestFinished(() => {
             vi.useRealTimers();
@@ -155,8 +155,14 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         const service = createSignalingQueueBox('session-1', faults);
         const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
         const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks);
-        const payload = createCandidateSignal('candidate-1');
-        // The socket holds the frame back, so a send that waited for its write would not return.
+        const payloads = [createCandidateSignal('candidate-1'), createCandidateSignal('candidate-2')];
+        const readWritten = () => socket.sent.map((frame) => JSON.parse(decodePersistedALMessage(frame).payload.resource));
+
+        await transport.send(payloads[0]);
+
+        await runTurnsUntil(() => socket.sent.length === 1);
+        expect(readWritten()).toEqual([payloads[0]]);
+        // The send does not wait for the write: with the socket holding the next frame back, the send still returns.
         faults.inject({
             faultId: 'held-write',
             carrier: 'ws',
@@ -164,15 +170,21 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
             action: { delayMs: WRITE_HELD_MS },
             remaining: 1
         });
-
-        await transport.send(payload);
-
+        await transport.send(payloads[1]);
         await runTurnsUntil(() => faults.getObservations().length === 1);
         expect(faults.getObservations()).toEqual([{ faultId: 'held-write', carrier: 'ws', decision: 'delay' }]);
-        expect(socket.sent).toEqual([]);
-        expect(await readOutboxTopicIds(service)).toEqual(['AL_OUTBOUND', 'AL_OUTBOUND_IDENTITY', 'AL_OUTBOUND_MESSAGE']);
+        expect(readWritten()).toEqual([payloads[0]]);
+        // Each candidate's admission stored three rows in the outbox.
+        expect(await readOutboxTopicIds(service)).toEqual([
+            'AL_OUTBOUND',
+            'AL_OUTBOUND',
+            'AL_OUTBOUND_IDENTITY',
+            'AL_OUTBOUND_IDENTITY',
+            'AL_OUTBOUND_MESSAGE',
+            'AL_OUTBOUND_MESSAGE'
+        ]);
         await vi.advanceTimersByTimeAsync(WRITE_HELD_MS);
-        expect(socket.sent.map((frame) => JSON.parse(decodePersistedALMessage(frame).payload.resource))).toEqual([payload]);
+        expect(readWritten()).toEqual(payloads);
     });
 
     // Slice 2 step 2 makes a candidate's send on a closed socket end `failed`, `no-route`, in the calling turn, and
