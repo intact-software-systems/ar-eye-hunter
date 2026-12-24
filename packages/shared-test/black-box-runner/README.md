@@ -143,7 +143,9 @@ processes and release the run database.
     running B took between none and all of them, so A and C are paused (SIGSTOP) for the renames, about a second,
     and B takes all 12 rows. The scenario reads the count from B's log (`outbox-direct-send` lines B published
     itself) and is a setup failure when it is zero, or when a rename did not reach C's socket before B closed the
-    other. It was red with the refusal switched off: the socket took 12 frames of the 12 rows B sent.
+    other. A rename B does not answer within 5 s is a setup failure too, and the cluster is given back with A and C
+    running again. How long B took to send the rows, and whether the 3 s it has ran out, are readings. It was red
+    with the refusal switched off: the socket took 12 frames of the 12 rows B sent.
     Unclaimed-stale-socket: C is killed before B hears of it. Planned-restart: B answers nothing and is stopped with
     SIGTERM; C stops awaiting it within 10 s, long before its lease lapses. Late-notices: the session returns to B
     before the claim of C reaches it, which must then close nothing. How long C awaits B is read from its claims on

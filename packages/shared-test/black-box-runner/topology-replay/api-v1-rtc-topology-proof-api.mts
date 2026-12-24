@@ -252,6 +252,7 @@ export class ApiV1RtcTopologyProofApi {
             displayName: string;
             requestId: string;
             apiBaseUrl?: string;
+            signal?: AbortSignal;
         }>
     ): Promise<Response> {
         const { session, scope } = input;
@@ -268,7 +269,8 @@ export class ApiV1RtcTopologyProofApi {
                     'Content-Type': 'application/json',
                     [AL_TRACE_ID_HTTP_HEADER]: input.requestId
                 },
-                body: JSON.stringify({ username: session.principal, displayName: input.displayName })
+                body: JSON.stringify({ username: session.principal, displayName: input.displayName }),
+                signal: input.signal
             }
         );
     }

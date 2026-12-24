@@ -229,6 +229,10 @@ async function writeRenamesOnlyHolderSends(
         await pauseFor(50);
         sentByHolder = await readHolderSends(trial, startedAtEpochMs);
     }
+    trial.setReadings({
+        holderSendWaitMs: Date.now() - startedAtEpochMs,
+        holderSendWaitRanOut: sentByHolder.length < names.length * ROWS_A_RENAME
+    });
     assert.ok(input.predecessor.open, 'B still holds the older socket once it sent the renames\' rows');
     await Promise.all([trial.faults.resume('A'), trial.faults.resume('C')]);
     await waitForOutcome(
