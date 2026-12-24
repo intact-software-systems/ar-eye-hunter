@@ -17,7 +17,13 @@ import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-repla
 
 import type { ArenaPresenceNotice } from '../../squad-link.ts';
 import type { ArenaConnectionState } from '../arena-connection-contracts.ts';
-import { ARENA_ROOM_SCOPE, arenaRecentRooms, arenaRoomEntry } from '../arena-room-entry.ts';
+import {
+    ARENA_ROOM_SCOPE,
+    arenaLeaves,
+    arenaRecentRooms,
+    arenaRoomEntry,
+    waitForArenaLeaves
+} from '../arena-room-entry.ts';
 import {
     startArenaSessionSubscriptions,
     type ArenaSessionSubscriptionsInput
@@ -122,6 +128,9 @@ function startArenaRejoining(input: ArenaConnectionSessionLifecycleInput): Rejoi
         },
         rejoin: async (signal) => {
             signal.addEventListener('abort', () => endArenaConnection(input), { once: true });
+            // Room entry reads the saved arena then, and a leave still running decides whether it is the player's.
+            await waitForArenaLeaves();
+            signal.throwIfAborted();
             await enterArenaAgain(input);
         },
         failed: (error) => showRejoinFailed(input, error)
@@ -140,17 +149,18 @@ function observeArenaTakeovers(input: ArenaConnectionSessionLifecycleInput): () 
 
 /**
  * Room entry stops, so its next start reads the arena this tab saved and enters it, as a page load does. A refused entry
- * saved an arena its player never got into, so the one they are in is saved over it. The generation ends a connect still
- * running, whose failure this end explains.
+ * saved an arena its player never got into, so the one they are in, unless they are leaving it, is saved over it. The
+ * generation ends a connect still running, whose failure this end explains.
  */
 function endArenaConnection(input: ArenaConnectionSessionLifecycleInput): void {
     const refused = isRoomEntryRefused(arenaRoomEntry.getState().failure);
+    const roomId = input.roomIdRef.current;
     const principalId = rallar.session()?.clientId;
     input.bumpNetworkGeneration();
     arenaRoomEntry.stop();
     input.setError(undefined);
-    if (refused && input.roomIdRef.current && principalId) {
-        arenaRoomEntry.returnTo({ ...ARENA_ROOM_SCOPE, groupId: input.roomIdRef.current }, principalId);
+    if (refused && roomId && principalId && !arenaLeaves.isInFlight(roomId)) {
+        arenaRoomEntry.returnTo({ ...ARENA_ROOM_SCOPE, groupId: roomId }, principalId);
     }
 }
 

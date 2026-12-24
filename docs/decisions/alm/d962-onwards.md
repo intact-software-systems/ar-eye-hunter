@@ -12288,6 +12288,41 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/ar-eye-hunter-v1`.
 - Source: the coordinating session's message of 2026-12-23 with the maintainer's answer.
 
+### D1318
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided by the orchestrating session under delegation, and open to
+  being overturned by the maintainer.
+- Other entries: D1171 (Relic Hunters already waits for the leave), D1158 (a leave that was running when the page was
+  hidden stays a leave)
+- Question: AR Eye Hunter: what happens to an arena that a player chooses while they are still leaving one?
+- Fault: a player who pressed "Leave arena" and opened a room link right after was left outside. They saw "Entering"
+  for under a second, then the lobby, and no message.
+- Evidence, in the browser, with nothing held back: outside 8 of 8 times when the link opened 0.2 s after the press, 7
+  of 8 at 0.5 s, 0 of 6 at 1 s. A leave took about 0.5 s on that server.
+- Cause: when the leave ended, the page cancelled room entry if it named the arena that was left. That was meant for the
+  old entry, but it also ended the one just chosen. Of the 15 failures, 9 never sent a join. In 2 the server took the
+  join after the leave, but the page stopped before it was present there. In 4 the join arrived first, so the leave
+  removed the player again.
+- Decision: an entry chosen while a leave is in progress waits until that leave has ended, finished or refused. Then it
+  goes on, for the same arena and for another one. An entry that is cancelled or replaced while it waits is not made.
+- Ways to choose that wait: a room link, the entry form, Watch, Return in the recent rooms, a row in the room list, and
+  Quick Join. A row now enters through room entry, as Watch does, so a refusal is shown to the player.
+- Still true: a leave that was running when the page was hidden stays a leave. A page shown again waits for it before it
+  reads its saved arena.
+- Limits: the wait is as long as the leave. A player who other players' messages pass through can take some seconds to
+  leave. New Arena does not wait; it makes another arena than the one being left. When an arena refused the player,
+  the page was then hidden during a leave of the arena they were in, and that leave is refused too, the page returns to
+  the refused arena and says that the player is in none.
+- Database writes outside AppInbox: none.
+- Code: `apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts`,
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/actions/use-arena-session-actions.ts`,
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-connection-session-lifecycle.ts`.
+- Tests: `packages/tests/ar-eye-hunter-v1/arena-entry-during-leave.test.ts`,
+  `packages/tests/ar-eye-hunter-v1/arena-disconnection.test.ts`,
+  `tests/playwright/ar-eye-hunter/room-entry-recovery.spec.ts`.
+- Source: the orchestrating session's answer of 2026-12-24.
+
 ### D1189
 
 - Date: 2026-12-23
