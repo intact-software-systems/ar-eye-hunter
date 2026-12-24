@@ -212,6 +212,21 @@ it.each(['snapshot', 'policy-close'])('ends the finishing guest on early close d
     expect(facade.isConnected()).toBe(false);
 });
 
+it('ends the finishing guest at the granted end, when a room seen later names a later one', async () => {
+    const round = await guestRound();
+    await round.facade.connect();
+    const later = structuredClone(round.active);
+    later.causalRevision.groupRevision = 2;
+    extendRound({ ...round, active: later }, 9_000);
+    for (const [notify] of mocks.onCacheChange.mock.calls) {
+        await notify({ clients: [], groups: [later] });
+    }
+    await vi.advanceTimersByTimeAsync(1_399);
+    expect(round.stored()).toEqual(round.guest);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(round.stored()).toBeUndefined();
+});
+
 it('verifies the seat again when a retired clock is replaced during a finishing occurrence', async () => {
     const { facade, read, stored } = await guestRound();
     const { createDefaultBrowserServerClockFixture } = await import('../connection/browser-server-clock-fixture.ts');
