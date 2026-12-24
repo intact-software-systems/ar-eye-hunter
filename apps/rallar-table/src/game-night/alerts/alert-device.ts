@@ -1,5 +1,7 @@
 import { readCourtAlertPublicKey } from '@shared-web/browser/rooms/events/court-ready-notifications.ts';
 
+import { tableRollout } from '../table-rollout.ts';
+
 export interface AlertDevice {
     readonly manager: PushManager;
     readonly subscribed: boolean;
@@ -17,7 +19,7 @@ export async function readAlertDevice(signal: AbortSignal): Promise<AlertDevice 
     const worker = registration.active;
     // Keep withdrawal available even when enrollment was disabled after the last visit.
     const handshake = AbortSignal.any([signal, AbortSignal.timeout(2000)]);
-    const publicKey = worker && await canOpenAlerts(worker, handshake)
+    const publicKey = tableRollout.enrollAlerts && worker && await canOpenAlerts(worker, handshake)
         ? await readCourtAlertPublicKey(signal).catch(() => undefined)
         : undefined;
     return { manager, subscribed, publicKey: publicKey ?? undefined };

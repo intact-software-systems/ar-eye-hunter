@@ -18,6 +18,7 @@ import {
     timedGame,
     turnSeconds
 } from './round.ts';
+import { tableRollout } from './table-rollout.ts';
 import { movedMessage } from './transfer/moved-guest.ts';
 import { ReceiveTransfer } from './transfer/receive-transfer.tsx';
 
@@ -96,7 +97,7 @@ export function Welcome(props: WelcomeProps<'host' | 'join'>) {
                     {entry.admission === 'full' && <p role="alert">This Game Night is full.</p>}
                     {entry.admission === 'moved' && <p role="status">{movedMessage}</p>}
                     {entry.admission === 'open' && (
-                        <p>Already joined elsewhere? Transfer your place below to avoid taking another seat.</p>
+                        <p>Already joined elsewhere? Use your transfer code below to avoid taking another seat.</p>
                     )}
                     <InstallTable />
                 </>
@@ -121,6 +122,10 @@ export function Welcome(props: WelcomeProps<'host' | 'join'>) {
     );
 }
 
+const hostGames = Object.entries(nightGames).filter(([id]) =>
+    tableRollout.hostExtraGames || id === 'checkers' || id === 'battleship'
+);
+
 interface AdmissionFieldsProps {
     readonly entry: WelcomeProps<'host' | 'join'>['entry'];
     readonly busy: boolean;
@@ -138,11 +143,11 @@ function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
                         disabled={busy}
                         onChange={(event) => setCanTime(event.target.value === timedGame)}
                     >
-                        {Object.entries(nightGames).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                        {hostGames.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
                     </select>
                 </label>
             )}
-            {canTime && (
+            {tableRollout.hostTimedGames && canTime && (
                 <label className="night-size">
                     <input type="checkbox" name="timed" disabled={busy} />
                     {turnSeconds} seconds per turn
@@ -163,7 +168,7 @@ function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
                     Two tables · up to four playing at once
                 </label>
             )}
-            {twoTables && (
+            {tableRollout.hostMixedTables && twoTables && (
                 <>
                     <label className="night-size">
                         <input type="checkbox" name="computer" disabled={busy} />

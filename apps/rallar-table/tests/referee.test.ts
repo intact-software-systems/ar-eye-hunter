@@ -1,15 +1,23 @@
-import type { PartyGame } from '../src/party/party-game.ts';
-interface Deal {
-    side: number;
-    cards: string[];
-}
-interface Hand {
-    side: number;
-    card: string;
-}
+import {
+    describe,
+    expect,
+    it
+} from 'vitest';
+
 import { Either } from '@shared/resilience/Either.ts';
-import { describe, expect, it } from 'vitest';
+
 import { Referee } from '../server/referee.ts';
+import type { PartyGame } from '../src/party/party-game.ts';
+
+interface Deal {
+    readonly side: number;
+    readonly cards: readonly string[];
+}
+
+interface Hand {
+    readonly side: number;
+    readonly card: string;
+}
 
 const game: PartyGame<Deal, number, Hand> = {
     id: 'deal',
@@ -20,7 +28,10 @@ const game: PartyGame<Deal, number, Hand> = {
         id: 'deal',
         version: 1,
         initial: () => ({ side: 0, cards: ['ace', 'king', 'queen'] }),
-        apply: (position: Deal, action: number) => action === 1 ? Either.ofRight({ ...position, side: (position.side + 1) % 3 }) : Either.ofLeft('illegal'),
+        apply: (position: Deal, action: number) =>
+            action === 1
+                ? Either.ofRight({ ...position, side: (position.side + 1) % 3 })
+                : Either.ofLeft('illegal'),
         describe: () => 'Played'
     }),
     view: (position: Deal, seat: number) => ({ side: position.side, card: position.cards[seat] }),
@@ -36,11 +47,25 @@ describe('Rallar seat authority', () => {
         room.join('c');
         expect(room.join('d')).toBe(false);
         expect(room.join('b')).toBe(true);
+
         const first = room.read('b');
-        expect(first.seat).toBe(1);
-        expect(first.match?.position).toEqual({ side: 0, card: 'king' });
-        expect(JSON.stringify(first)).not.toMatch(/ace|queen/);
-        const command = { kind: 'turn', id: first.match!.id, revision: 0, action: 1 };
+        expect(first).toEqual({
+            seat: 1,
+            ready: 3,
+            votes: 0,
+            voted: false,
+            match: {
+                id: expect.any(String),
+                revision: 0,
+                history: [],
+                position: { side: 0, card: 'king' }
+            }
+        });
+
+        if (!first.match) {
+            throw new Error('Missing match after all seats filled');
+        }
+        const command = { kind: 'turn', id: first.match.id, revision: 0, action: 1 };
         for (const actor of ['d', 'b', 'a', 'a']) {
             room.accept(actor, command);
         }
@@ -49,6 +74,7 @@ describe('Rallar seat authority', () => {
         expect(room.read('b').match?.history).toEqual(['Played']);
         room.accept('c', { ...command, revision: 1, kind: 'resign' });
         expect(room.read('b').match?.result?.winner).toBe('draw');
+
         const vote = { ...command, revision: 2, kind: 'rematch' };
         for (const actor of ['a', 'b', 'b']) {
             room.accept(actor, vote);

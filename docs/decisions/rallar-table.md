@@ -35,6 +35,13 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 | [RT28](#rt28) | Offer additional difficulty choices per game                | In force                  |
 | [RT29](#rt29) | Install at a stable address and rediscover guest visits     | In force                  |
 | [RT30](#rt30) | Treat table alerts as requests to check a private offer     | In force                  |
+| [RT31](#rt31) | Limit diagnostics to a privacy-safe field preview           | In force                  |
+| [RT32](#rt32) | Move a guest without losing the seat offer deadline         | In force                  |
+| [RT33](#rt33) | Reuse game rules and public boards at Game Night            | In force                  |
+| [RT34](#rt34) | Fill the human pair before offering a computer game         | In force                  |
+| [RT35](#rt35) | Count each result once and show public views on TV          | In force                  |
+| [RT36](#rt36) | Let the referee decide timed Four in a Row turns            | In force                  |
+| [RT37](#rt37) | Pause new features independently while preserving recovery  | In force                  |
 
 ### RT1
 
@@ -602,3 +609,19 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 - Code and tests: `apps/rallar-table/server/table-round.ts`,
   `apps/rallar-table/tests/game-night/turn-clock.test.ts`, `apps/rallar-table/browser/game-night/clock.spec.ts`
 - Source: [Connected Game Night, timed games](https://github.com/intact-software-systems/ar-eye-hunter/blob/9eec9904af514dc9152c8954443a1b210aa2f397/plans/active/rallar-table-connected-game-night.md#remaining-phase-6-outcomes)
+
+### RT37
+
+- Date: 2026-12-24
+- Status: In force
+- Question: How can a pilot pause one feature without stranding a guest?
+- Options: Disable all Game Night entry or independently hide new actions in the next client build.
+- Decision: Gate enrollment, issuing transfer codes, hosting extra games, mixed
+  tables, standings with TV and timed creation independently. Preserve withdrawal,
+  pending click handling, code cancellation and redemption, admission and existing
+  rounds. Serve the replacement worker at the original scope.
+- Reason: Clearing a visit or changing the rules of a running match breaks return
+  from an invitation. Client settings govern rollout. Rallar and the referee
+  continue to own authorization and results.
+- Code and tests: `apps/rallar-table/src/game-night/`, `apps/rallar-table/browser/game-night/rollout.spec.ts`
+- Source: [Connected Game Night, evidence and rollout](https://github.com/intact-software-systems/ar-eye-hunter/blob/9eec9904af514dc9152c8954443a1b210aa2f397/plans/active/rallar-table-connected-game-night.md#evidence-and-rollout)

@@ -17,6 +17,7 @@ import {
     type EventActions
 } from './seating.tsx';
 import { Scoreboard, TvView } from './standings/scoreboard.tsx';
+import { tableRollout } from './table-rollout.ts';
 import { toParticipantCode } from './to-participant-code.ts';
 import { SendPlace } from './transfer/send-place.tsx';
 import { UnavailableLobby } from './unavailable-lobby.tsx';
@@ -169,10 +170,12 @@ export function ActiveLobby({ event, visit, game, turnSeconds }: Extract<GameNig
             {!view.isOrganizer && <HostingOffer view={view} {...actions} />}
             <LobbyCourts game={game} view={view} event={event} courts={courts} />
             <p>{toGameNightReference(view.lobby.groupId)}</p>
-            <div className="night-actions">
-                {canWatch && <button disabled={actions.disabled} onClick={() => setTv(true)}>TV view</button>}
-                <button aria-expanded={scores} onClick={() => setScores(!scores)}>Evening standings</button>
-            </div>
+            {tableRollout.showStandings && (
+                <div className="night-actions">
+                    {canWatch && <button disabled={actions.disabled} onClick={() => setTv(true)}>TV view</button>}
+                    <button aria-expanded={scores} onClick={() => setScores(!scores)}>Evening standings</button>
+                </div>
+            )}
             {scores && <Scoreboard view={view} />}
             <TableAlerts
                 key={view.principalId}

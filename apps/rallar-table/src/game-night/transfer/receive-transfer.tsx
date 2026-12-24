@@ -10,6 +10,7 @@ import { connectGameNight } from '../event.ts';
 import { saveAdmission } from '../game-night-admission.ts';
 import { gameNightFailure } from '../game-night-failure.ts';
 import type { WelcomeProps } from '../lobby.tsx';
+import { tableRollout } from '../table-rollout.ts';
 
 interface ReceiveTransferProps extends WelcomeProps<'join'> {
     readonly busy: boolean;
@@ -40,7 +41,7 @@ function useReceiveTransfer({ entry, signal, entered, busy, setBusy }: ReceiveTr
             if (!signal.aborted) {
                 setError(
                     isDefinitiveApiMutationFailure(toError(failure))
-                        ? 'Transfer unavailable. Check your code or request a new one on the other device.'
+                        ? 'Transfer unavailable. Check your code or return to the other device.'
                         : 'Could not confirm the transfer. Try again with the same code on this device.'
                 );
             }
@@ -69,7 +70,11 @@ export function ReceiveTransfer(props: ReceiveTransferProps) {
     return (
         <form onSubmit={submit}>
             <h2>Move your place here</h2>
-            <p>Choose Get transfer code on your other device. Your place and any time remaining move with you.</p>
+            <p>
+                {tableRollout.issueTransferCodes
+                    ? 'Choose Get transfer code on your other device. Your place and any time remaining move with you.'
+                    : 'New transfer codes are paused. You can still enter an existing code.'}
+            </p>
             <label>
                 Transfer code
                 <input

@@ -89,6 +89,32 @@ keep them stable across restarts. The browser uses the public capability endpoin
 Delivery needs internet access even on home Wi-Fi. The browser tests use temporary
 keys and a simulated push service. Use the [phone checklist](field-test.md) for delivery.
 
+## Roll out or pause Game Night features
+
+Install the app first. To run a lobby without new alert subscriptions, build with
+`VITE_GAME_NIGHT=true VITE_TABLE_ALERTS=false`. Enable enrollment after configuring
+the API and verifying the public key. Keep the same HTTPS origin and serve the
+replacement worker at `/table-worker.js` with root scope. Keep previous assets
+available to open games. Close all Table windows after play to activate the update.
+Leave guest storage and subscriptions intact.
+
+These build settings default to enabled inside Game Night. Each `false` setting
+changes the controls shown by the next client build. The referee and Rallar still
+validate every move and event action. Already open clients keep their prior settings.
+
+| Build setting                  | What pauses                                       | What remains available                     |
+| ------------------------------ | ------------------------------------------------- | ------------------------------------------ |
+| `VITE_TABLE_ALERTS=false`      | New alert enrollment                              | Opt-out and verification of pending clicks |
+| `VITE_TABLE_TRANSFER=false`    | Issuing or replacing codes                        | Cancel or redeem an existing code          |
+| `VITE_TABLE_EXTRA_GAMES=false` | Hosting new Hex, Reversi and Four in a Row nights | Existing invitations and rounds            |
+| `VITE_TABLE_MIXED=false`       | Offering a computer at a new Table 2              | Existing computer tables                   |
+| `VITE_TABLE_STANDINGS=false`   | Opening TV and standings                          | Ordinary watching and referee scoring      |
+| `VITE_TABLE_CLOCK=false`       | Starting a new timed night                        | Existing deadlines and results             |
+
+After deployment reopen from the Home Screen. Confirm **Resume Game Night**
+restores the same guest, check an outstanding alert, and verify **Turn off alerts**
+still works. Rebuild without the relevant override to resume offering the feature.
+
 ## Game Night pilot
 
 Use the [home Wi-Fi field test](field-test.md) to check a full evening on phones.
