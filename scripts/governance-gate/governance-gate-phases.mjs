@@ -12,7 +12,8 @@ export const governanceGatePhases = [
         showSuccessfulOutput: true
     },
     { phase: 'transaction-writes', command: 'check:transaction-writes' },
-    { phase: 'direct-writes', command: 'check:direct-writes', showSuccessfulOutput: true }
+    { phase: 'direct-writes', command: 'check:direct-writes', showSuccessfulOutput: true },
+    { phase: 'changed-format', command: 'check:changed-format', showSuccessfulOutput: true }
 ];
 
 const forbiddenScriptPatterns = [
