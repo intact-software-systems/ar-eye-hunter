@@ -163,19 +163,54 @@ describe('an answer the browser refuses', () => {
         expect(readPeer(fixture).connection.readDiagnostics().pendingIceCandidateQueueLength).toBe(0);
     });
 
-    it('offers the page\'s own tracks on the fresh connection too', async () => {
+    it('sends on the fresh connection the tracks that the refused one sent', async () => {
         const { fixture, runtime } = await createAnsweringPage(1);
         await fixture.receive(candidate('before'));
-        const track = { kind: 'audio', enabled: true } as MediaStreamTrack;
-        const stream = { getTracks: () => [track], getAudioTracks: () => [track], getVideoTracks: () => [] };
+        const audio = { kind: 'audio', enabled: true } as MediaStreamTrack;
+        const video = { kind: 'video', enabled: true } as MediaStreamTrack;
+        const videoOnly = { getTracks: () => [video] } as unknown as MediaStream;
         const addTrack = vi.spyOn(SimulatedNativeRtcPeerConnection.prototype, 'addTrack')
-            .mockReturnValue({ replaceTrack: async () => {} } as unknown as RTCRtpSender);
-        await readPeer(fixture).connection.setLocalMediaStream(stream as unknown as MediaStream);
+            .mockImplementation((track) => ({ track, replaceTrack: async () => {} } as unknown as RTCRtpSender));
+        const { connection } = readPeer(fixture);
+        await connection.setLocalMediaStream({ getTracks: () => [audio, video] } as unknown as MediaStream);
+        await connection.setLocalMediaStream(videoOnly);
+        addTrack.mockClear();
 
         await fixture.receive(offer);
 
-        expect(addTrack.mock.contexts).toEqual(runtime.createdConnections);
-        expect(addTrack.mock.calls).toEqual([[track, stream], [track, stream]]);
+        const fresh = runtime.createdConnections[1];
+        expect(addTrack.mock.contexts).toEqual([fresh, fresh]);
+        expect(addTrack.mock.calls).toEqual([[audio, videoOnly], [video, videoOnly]]);
+    });
+
+    it('reports the answer when the fresh connection does not take the offer', async () => {
+        const { fixture, runtime, failures } = await createAnsweringPage(1);
+        const setRemoteDescription = SimulatedNativeRtcPeerConnection.prototype.setRemoteDescription;
+        vi.spyOn(SimulatedNativeRtcPeerConnection.prototype, 'setRemoteDescription').mockImplementation(
+            async function (this: SimulatedNativeRtcPeerConnection, description) {
+                if (this === runtime.createdConnections[1]) {
+                    throw new Error('offer not taken');
+                }
+                await setRemoteDescription.call(this, description);
+            }
+        );
+
+        await fixture.receive(offer);
+
+        expect(failures).toMatchObject([{ signalType: 'Answer', error: { message: 'offer not taken' } }]);
+    });
+
+    it('keeps a connection whose own offer was rolled back, because the peer may know it', async () => {
+        const { fixture, runtime, failures } = await createAnsweringPage(1);
+        await fixture.receive(candidate('before'));
+        const [native] = runtime.createdConnections;
+        vi.spyOn(native, 'currentLocalDescription', 'get').mockReturnValue(null);
+        await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
+
+        await expect(fixture.receive(offer)).rejects.toThrow(REFUSAL);
+
+        expect(runtime.createdConnections).toEqual([native]);
+        expect(failures).toMatchObject([{ signalType: 'Answer' }]);
     });
 
     it('stops after three fresh connections and reports the answer that never left', async () => {

@@ -256,8 +256,11 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
      * connection lives.
      */
     private highestAppliedRemoteGeneration: number | undefined;
-    /** Whether this page created a data channel on the native connection; a fresh connection would lose it. */
-    private hasLocalDataChannel = false;
+    /**
+     * Whether a fresh native connection can take this one's place unnoticed: the peer knows nothing of a connection that
+     * never had a local description, and a data channel this page created on it would be lost.
+     */
+    private isReplaceableUnnoticed = true;
 
     private readonly configuration: RTCConfiguration;
     public status: QRtcPeerConnection.Status;
@@ -438,7 +441,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
 
     private startNativeConnection(pc: RTCPeerConnection): void {
         this.status.pc = pc;
-        this.hasLocalDataChannel = false;
+        this.isReplaceableUnnoticed = true;
         pc.onnegotiationneeded = () => {
             const run = this.signalingChain.then(() => this.sendLocalOffer(pc));
             this.signalingChain = run.catch((caught) => {
@@ -489,6 +492,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
             if (this.status.pc !== pc) {
                 return;
             }
+            this.isReplaceableUnnoticed = false;
             const description = pc.localDescription;
             if (description?.type !== 'offer') {
                 throw new Error('Native RTC offer was not created');
@@ -657,7 +661,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
             throw new Error('PeerConnection not initialized');
         }
 
-        this.hasLocalDataChannel = true;
+        this.isReplaceableUnnoticed = false;
         return dataChannelDict === undefined
             ? pc.createDataChannel(label)
             : pc.createDataChannel(label, dataChannelDict);
@@ -926,6 +930,27 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         signal: Extract<QRtcSignal, { signalType: 'Offer'; }>,
         heldCandidates: readonly QRtcIceCandidateSignal[]
     ): Promise<QRtcPeerConnection.NativeSignalCapture> {
+        const lifetime = this.signalingLifetime.signal;
+        try {
+            const answered = await this.answerOnUsableConnection(capture, signal, heldCandidates);
+            if (this.status.pc === answered.pc) {
+                this.isReplaceableUnnoticed = false;
+            }
+            return answered;
+        }
+        catch (caught) {
+            if (!lifetime.aborted) {
+                this.notifySignalingFailure(QRtcSignalingType.Answer, toError(caught));
+            }
+            throw caught;
+        }
+    }
+
+    private async answerOnUsableConnection(
+        capture: QRtcPeerConnection.NativeSignalCapture,
+        signal: Extract<QRtcSignal, { signalType: 'Offer'; }>,
+        heldCandidates: readonly QRtcIceCandidateSignal[]
+    ): Promise<QRtcPeerConnection.NativeSignalCapture> {
         let current = capture;
         for (let replacements = 0;; replacements++) {
             const { pc, nativeBatch } = current;
@@ -934,11 +959,8 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
                 return current;
             }
             catch (caught) {
-                if (this.status.pc !== pc) {
-                    throw caught;
-                }
-                if (replacements === MAX_REFUSED_ANSWER_REPLACEMENTS || !this.isReplaceableUnnoticed(pc)) {
-                    this.notifySignalingFailure(QRtcSignalingType.Answer, toError(caught));
+                const isReplaceable = this.status.pc === pc && this.isReplaceableUnnoticed;
+                if (!isReplaceable || replacements === MAX_REFUSED_ANSWER_REPLACEMENTS) {
                     throw caught;
                 }
             }
@@ -947,15 +969,12 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         }
     }
 
-    /** The peer knows nothing of a connection that never had a local description, and this page loses nothing with it. */
-    private isReplaceableUnnoticed(pc: RTCPeerConnection): boolean {
-        return pc.currentLocalDescription === null && !this.hasLocalDataChannel;
-    }
-
     private replaceNativeConnection(
         refused: QRtcPeerConnection.NativeSignalCapture
     ): QRtcPeerConnection.NativeSignalCapture {
         const pc = new RTCPeerConnection(this.configuration);
+        const { localStream } = this.status;
+        const sentTracks = [...this.status.localSenders.values()].flatMap(({ track }) => track ?? []);
         const binding = this.nativeObservation;
         const final = this.captureNativeRetirement(binding, 'replacement');
         this.nativeObservation = undefined;
@@ -966,10 +985,9 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         }
         this.status.remoteStreams.clear();
         this.status.localSenders.clear();
-        const stream = this.status.localStream;
-        if (stream) {
-            for (const track of stream.getTracks()) {
-                this.addLocalTrack(pc, track, stream);
+        if (localStream) {
+            for (const track of sentTracks) {
+                this.addLocalTrack(pc, track, localStream);
             }
         }
         if (this.status.mediaPolicy) {

@@ -338,7 +338,7 @@ test.describe('full-stack RTC refused local offer', () => {
                     }));
                 }
                 else {
-                    // The peer stays: neither application hears of the refusal, and the offering page keeps its connection.
+                    // The peer stays: the refusing application hears of nothing, and the offering page keeps its connection.
                     expect(lifecycleKinds).not.toContain('signaling-failed');
                     expect(lifecycleKinds).not.toContain('peer-deleted');
                     expect(offeringNative.connections).toHaveLength(1);
