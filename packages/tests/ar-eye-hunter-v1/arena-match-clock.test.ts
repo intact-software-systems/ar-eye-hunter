@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { arenaRoomRef, ArenaRuntimeTestHarness, freshDirectorStatus, mockMatch, mockRallar, session, waitForState } from './arena-runtime-test-harness.ts';
 
-import { createInitialArenaState, toArenaSnapshot, upsertPlayerPose } from '@ar-eye-hunter/simulation.ts';
+import { createInitialArenaState, spawnWeaponPickup, toArenaSnapshot, upsertPlayerPose } from '@ar-eye-hunter/simulation.ts';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
 import { createRallarGameEnvelope } from '@shared-web/game/mod.ts';
 import { createDefaultArenaAudioSettings } from '../../../apps/ar-eye-hunter-v1/src/game/arena-audio.ts';
@@ -18,6 +18,7 @@ import { runFrame } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-sc
 import { toArenaSceneClock } from '../../../apps/ar-eye-hunter-v1/src/game/scene/to-arena-scene-clock.ts';
 import { compareTestDeadline } from '../shared-web/compare-test-deadline.ts';
 import { createPlayerPoseFixture } from './player-pose-fixture.ts';
+import { createPlayingTournament } from './playing-tournament-fixture.ts';
 
 type ArenaMatchConfig = Parameters<typeof createArenaRallarGameMatch>[0];
 
@@ -93,6 +94,21 @@ describe('a page whose device clock is wrong', () => {
             startedAtEpochMs: page.serverEpochMs,
             endsAtEpochMs: page.serverEpochMs + 60_000
         });
+    });
+
+    it.each([20_000, -20_000])('shows a tournament the pickups that are there by the server, %d ms ahead', async (deviceAheadMs) => {
+        page.deviceAheadMs = deviceAheadMs;
+        await mountGuest();
+        const { state, ...tournament } = createPlayingTournament(page.serverEpochMs - 20_000);
+        const pickup = spawnWeaponPickup(state.arena, page.serverEpochMs).pickups[0];
+        const pickups = [
+            { ...pickup, id: 'live', expiresAtEpochMs: page.serverEpochMs + 10_000 },
+            { ...pickup, id: 'expired', expiresAtEpochMs: page.serverEpochMs - 1 }
+        ];
+        const snapshot = { ...tournament, state: { ...state, arena: { ...state.arena, pickups } } };
+        const runtime = createScene('arena-1');
+        playFrame(runtime, {}, { tournament: { snapshot, sendControls: () => {} } });
+        expect([...runtime.pickups.keys()]).toEqual(['live']);
     });
 
     // The page reads the server for the first time as it connects; until then its match clock shows the device's time.

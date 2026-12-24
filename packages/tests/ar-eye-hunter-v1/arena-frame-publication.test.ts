@@ -32,7 +32,6 @@ import {
     toArenaSnapshot,
     upsertPlayerPose
 } from '@ar-eye-hunter/simulation.ts';
-import { createTournamentArena } from '@ar-eye-hunter/tournament-arena.ts';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
 import { createDefaultTabSessionStorage } from '@shared-web/browser/page-reload/create-default-tab-session-storage.ts';
 import { createRallarGameEnvelope, type RallarGameEnvelope } from '@shared-web/game/mod.ts';
@@ -45,6 +44,7 @@ import type { BabylonArenaProps } from '../../../apps/ar-eye-hunter-v1/src/game/
 import { ArenaSceneRuntime } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-runtime.ts';
 import { fireLocalShot, runFrame } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-step.ts';
 import { createPlayerPoseFixture } from './player-pose-fixture.ts';
+import { createPlayingTournament } from './playing-tournament-fixture.ts';
 
 type PlayerPoseIntentMessage = Extract<GameRealtimeMessage, { kind: 'player-pose-intent'; }>;
 type ArenaMatchConfig = Parameters<typeof createArenaRallarGameMatch>[0];
@@ -390,7 +390,7 @@ it.each(['a spectator', 'a tournament player'])('neither adds nor stores totals 
     await closePage();
     openPage();
     const { runtime } = await mountGuestScene(createArenaInMatch('one'));
-    const props = player === 'a spectator' ? { spectating: true } : { tournament: createPlayingTournament() };
+    const props = player === 'a spectator' ? { spectating: true } : { tournament: { snapshot: createPlayingTournament(now), sendControls: () => {} } };
     await act(async () => runFrame({ ...frameProps(), ...props, runtime }));
     expect(runtime.localPlayer.combat.score).toBe(0);
     expect(sessionStorage.getItem(sessionStorage.key(0)!)).toBe(stored);
@@ -626,28 +626,6 @@ function createArenaInMatch(matchId: string): ArenaSimulationState {
 function createUnmeasuredMatch(matchId: string): ArenaSimulationState {
     const state = createArenaInMatch(matchId);
     return { ...state, match: { ...state.match!, baseline: {} } };
-}
-
-function createPlayingTournament(): NonNullable<BabylonArenaProps['tournament']> {
-    const principalIds = [session.sessionId, GUEST] as const;
-    return {
-        snapshot: {
-            binding: {
-                tournamentRef: { applicationId: 'arena', workspaceId: 'test', tournamentId: 'cup' },
-                roomRef: arenaRoomRef,
-                slot: 'semifinal-1',
-                attemptId: 'attempt',
-                gameId: 'game',
-                rulesId: 'ar-eye-native-60s-v1',
-                principalIds
-            },
-            status: 'playing',
-            state: createTournamentArena({ gameId: 'game', principalIds, seed: 44, startedAtEpochMs: now, durationMs: 60_000 }),
-            attemptRevision: 1,
-            observedAtEpochMs: now
-        },
-        sendControls: () => {}
-    };
 }
 
 function openPage(): void {
