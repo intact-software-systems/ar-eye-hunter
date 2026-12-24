@@ -13,6 +13,7 @@ import {
 } from './rtc-topology-planning-fixtures.ts';
 
 const TWO_LINK_TREE_OPTIONS: RallarRtcTopologyServiceOptions = { ...RTC_TOPOLOGY_TREE_OPTIONS, degreeLimit: 2 };
+const THREE_LINK_TREE_OPTIONS: RallarRtcTopologyServiceOptions = { ...RTC_TOPOLOGY_TREE_OPTIONS, degreeLimit: 3 };
 const TWO_LINK_STAR_OPTIONS: RallarRtcTopologyServiceOptions = { ...RTC_TOPOLOGY_STAR_OPTIONS, degreeLimit: 2 };
 
 /** With each seed, the tree built from the reported pairs alone runs out of free links before it reaches everyone. */
@@ -21,17 +22,20 @@ describe('a tree the reported RTT pairs cannot complete', () => {
         { room: 'tree', options: TWO_LINK_TREE_OPTIONS, size: 7, seed: 11 },
         { room: 'tree', options: TWO_LINK_TREE_OPTIONS, size: 8, seed: 27 },
         { room: 'tree', options: TWO_LINK_TREE_OPTIONS, size: 9, seed: 6 },
+        { room: 'tree', options: THREE_LINK_TREE_OPTIONS, size: 24, seed: 509 },
         { room: 'star', options: TWO_LINK_STAR_OPTIONS, size: 9, seed: 6 }
     ])('still reaches all $size members of a new $room room (seed $seed)', ({ options, size, seed }) => {
         const group = createRtcTopologyFixtureGroup(size);
 
-        const { snapshot } = computeRtcTopologyFixturePlan({
+        const { snapshot, planningObservation } = computeRtcTopologyFixturePlan({
             options,
             group,
             previous: undefined,
             rttMeasurements: createReportedRtts(group, seed)
         });
 
+        // Two graphs: the seed still leaves the first tree unfinished, so the case tests what it says.
+        expect(planningObservation.weightedRoomGraphBuildCount).toBe(2);
         expect(snapshot.topology).toBe('tree');
         expect(snapshot.activeSessionIds).toHaveLength(size);
         expect(isConnectedRtcTopologyFixtureLayout(snapshot)).toBe(true);

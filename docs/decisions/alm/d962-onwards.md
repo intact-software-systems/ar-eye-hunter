@@ -12039,9 +12039,10 @@ Card G, a dead tab's message, asked on its own after the six:
   server process refuses a record with a field it does not know.
 - After the change: 3,744 layouts, rooms of 2 to 40 players growing and shrinking, degree limits 2, 3, 5 and 8, with and
   without RTT measurements: none refused.
-- Not repaired here, but by D1303: with a degree limit of 2, a tree built from RTT measurements can be refused as `disconnected`. Of
-  600 first layouts of 12 players with random RTT values, 142 were refused in a room set to `tree` and 141 in one set to
-  `star`; with limits 3 and 5 none. The defect is older than this change, and a star that large was refused every time.
+- Not repaired here, but by D1303: with a degree limit of 2, a tree built from RTT measurements can be refused as
+  `disconnected`. Of 600 first layouts of 12 players with random RTT values, 142 were refused in a room set to `tree`
+  and 141 in one set to `star`; with limits 3 and 5 none (D1303 found rare ones at 3 and 4). The defect is older than
+  this change, and a star that large was refused every time.
 - In the same star room of 8 real browsers, run by the same session on bb3196454, each of the 4 later players received
   120 of 120 updates over `rtc` (two runs), 130 of 130 over `rtc-with-ws-fallback` and 130 of 130 over `ws` (one run
   each). A room that grew from 6 to 7 while one player sent lost no update at the five receivers (one run). A room that
@@ -12073,16 +12074,27 @@ Card G, a dead tab's message, asked on its own after the six:
   | 2            | 129 of 600 first layouts, 139 of 600 refresh | none                     |
   | 3, 4 and 5   | none                                         | none                     |
 
-  The smallest room it was seen in has 7 players. It grows with the room: at limit 2, all 12 first layouts of 50 players
+  A second run, 4,000 plans at each limit in rooms of 12 and 24 players, refused 1,947 at limit 2, 7 at limit 3 and 1 at
+  limit 4 on `main`, and none after the change.
+- When it happens: only when the RTT reporting limit is above the degree limit. A player who is left out has a
+  neighbour in the measured graph whose links are all used, so that neighbour has more pairs there than its degree limit,
+  and the reporting limit caps those pairs. With both at the default of 5 it cannot happen. A server with
+  `RALLAR_RTC_RTT_REPORTING_DEGREE_LIMIT` above 5 could meet it at a degree limit of 5 or more: the review of this change
+  saw 2 of 2,500 first layouts refused on `main` at limits 5 and 8, with every RTT at 1 ms. With equal limits of 2, 3, 4
+  and 5, none of 8,000 first layouts was refused on `main`.
+- The smallest room it was seen in here has 7 players; the review saw one of 6. It grows with the room: at limit 2, all 12 first layouts of 50 players
   were refused, and all 12 of 100.
 - Reach: the smallest degree limit a room may be given is 2; the default is 5. No app or game in the repository sets 2.
+  The ALM conformance lane does, for a room of three.
 - Options: D660's way, all pairs for every tree rebuild; or all pairs only when the measured tree is unfinished. The
   first refuses nothing either, but it changed 1,642 of the 6,932 layouts that were already valid.
 - Decision: the second. The tree is built from the measured graph as before. Only when it does not reach every player is
   it built again from the graph of all pairs, where a player with a free link can always take the next one.
-- After the change none of the 7,200 plans is refused, and all 6,932 layouts that were valid are the same.
+- After the change none of the 7,200 plans is refused, and all 6,932 layouts that were valid are the same. A refresh
+  compares the running tree with the rebuilt one, so it may now adopt a rebuilt tree that was unfinished before.
 - Cost, only for a tree that is built again: at limit 2 the median plan took 59 ms instead of 29 ms for 100 players, and
-  489 ms instead of 231 ms for 200 (12 plans each).
+  489 ms instead of 231 ms for 200 (12 plans each). The measured plan duration includes the second graph; the graph
+  count and the graph duration hold it too.
 - Code and tests: `createRebuiltTree` in
   `packages/shared-server/rallar-system/topology/planning/rtc-topology-planner.ts`;
   `packages/tests/shared-server/rallar-system/topology/planning/rtc-topology-measured-tree-reach.test.ts`.

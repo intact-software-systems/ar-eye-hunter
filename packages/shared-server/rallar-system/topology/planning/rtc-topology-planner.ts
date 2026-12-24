@@ -230,7 +230,7 @@ export class RtcTopologyPlanner {
         return result;
     }
 
-    /** The graph a weighted rebuild of the room plans over, for the kind the planner selects for it. */
+    /** The graph a weighted rebuild of the room plans over first, for the kind the planner selects for it. */
     createRoomGraph(
         group: GroupSnapshot,
         rttMeasurements: readonly RttMeasurementInfo[],
@@ -578,9 +578,9 @@ export class RtcTopologyPlanner {
     }
 
     /**
-     * The measured graph lacks most pairs, so under a low degree limit its tree can run out of free links before it
-     * reaches every member. Only then does the tree take the complete graph, where a member with a free link can
-     * always take the next one; a tree that reaches everyone keeps the measured graph's shape.
+     * The measured graph lacks most pairs, so with a degree limit below the reporting limit its tree can run out of
+     * free links before it reaches every member. Only then does the tree take the complete graph, where a member with a
+     * free link can always take the next one; a tree that reaches everyone keeps the measured graph's shape.
      */
     private createRebuiltTree(input: CreateWeightedTopologyNextHopsInput): TreeGraph {
         const treeInput = {
