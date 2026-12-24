@@ -368,6 +368,17 @@ and it has no status list.
   wait 1.3 s. No snapshot is sent. The host still holds the 10 points and the
   match result gives them, because scores reach it in poses. Start with that
   case as the red test.
+- A player with no direct connection (RTC) at all cannot really take part in an AR Eye Hunter match.
+  A relay service is configured for the live API; its effect is not measured. Measured with two pages
+  in Chromium and RTC cut off (D1299, 2026-12-24):
+  - A player's position reaches the director over RTC alone, and the director adds a player only from
+    a position. With RTC off from the start, the director's page did not show the guest within 60 s.
+    After a guest's socket had been away for 3 s, 26 of its 33 judged hits were refused as
+    `player-missing`. A repair sends positions over WebSocket while no lane is open: count the
+    messages first, against the limit of 20 a second.
+  - With both pages 500 ms from the server, the director's position frames, which live 1 s
+    (`AL_LIVE_CHANNEL_TTL_MS`), arrived with about 0.17 s left, and the page dropped them. One hit was
+    fired in 40 s; with 2 s, as a trial, 15 of 15 counted. Every live channel shares that value.
 - The flood of distinct forged statements at a relay (S8-ii, D600, D602): a
   child may send any number of distinct forged statements about a recipient,
   and each is stored, forwarded once and refused at the origin; each retried

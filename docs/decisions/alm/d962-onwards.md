@@ -8137,37 +8137,45 @@ Record, the question as it was put and the answer, word for word:
   hit then still waits for a send.
 - Decision: judging a hit or a pickup waits for no snapshot. No match message, server code or stored row
   changes, and neither does the 1.5 s limit.
-- As built, `ArenaLaneSnapshotPublisher` sends those snapshots. One send runs at a time. What changes while it
-  runs goes out in one more send, which reads the arena as it starts. So at most one send waits, and no older
-  arena follows a newer one. A send that fails shows in the diagnostics drawer, as other failed sends do, and
-  the next one still goes out.
+- As built, each counted hit or pickup starts a best-effort send of the arena the page holds at that moment
+  (`sendHeldArenaSnapshot`), and nothing waits for it. Several sends can wait for a lane at once, each for up to 1 s.
+  The shared realtime send keeps only the newest of them: on the snapshot lane a newer value of the same key replaces
+  one that waits (`packages/shared-web/browser/realtime/browser-realtime-waiting-sends.ts`), and one older than 0.5 s
+  is not sent. Snapshots are numbered as they are sent, so a page also refuses an older one that arrives late.
+- As built, none of these is sent while a new director still asks its players for their arena. A send without an open
+  lane ends as `not-ready` and is not shown; one that throws shows in the diagnostics drawer.
 - As built, the snapshot that follows a match start or a rematch is also the arena held at that moment. It was
   the one from before the start was announced, which a hit could have moved on meanwhile.
 - Measured with two pages in Chromium, RTC cut off, 25 s of fire, no added delay. The machine had other work
-  too; "busy" means that under 5% of its processor time was free:
+  too; "free" is the share of its processor time left as a run began. "First" is the first build of this change,
+  which had a class of its own that ran one send at a time; "final" is the build described above:
 
-  | Case                    | Build  | Hits | Counted | Median age | Highest  | Over 1.5 s |
-  | ----------------------- | ------ | ---- | ------- | ---------- | -------- | ---------- |
-  | 5 hits a second         | before | 124  | 24      | 2418 ms    | 7673 ms  | 100        |
-  | 5 hits a second         | after  | 124  | 124     | 35 ms      | 152 ms   | 0          |
-  | 5 hits a second, again  | after  | 124  | 124     | 54 ms      | 358 ms   | 0          |
-  | 5 hits a second, busy   | before | 87   | 8       | 2442 ms    | 10768 ms | 79         |
-  | 5 hits a second, busy   | before | 83   | 9       | 2316 ms    | 5563 ms  | 74         |
-  | 5 hits a second, busy   | after  | 124  | 122     | 703 ms     | 1642 ms  | 2          |
-  | 5 hits a second, busy   | after  | 124  | 124     | 406 ms     | 925 ms   | 0          |
-  | 2 hits a second, busy   | before | 49   | 25      | 1498 ms    | 4734 ms  | 24         |
-  | 2 hits a second, busy   | after  | 49   | 49      | 33 ms      | 136 ms   | 0          |
-  | RTC on, 5 hits a second | before | 124  | 124     | 17 ms      | 48 ms    | 0          |
-  | RTC on, 5 hits a second | after  | 124  | 124     | 21 ms      | 61 ms    | 0          |
+  | Case                    | Build  | Free | Hits | Counted | Median age | Highest  | Over 1.5 s |
+  | ----------------------- | ------ | ---- | ---- | ------- | ---------- | -------- | ---------- |
+  | 5 hits a second         | before | 29%  | 124  | 24      | 2418 ms    | 7673 ms  | 100        |
+  | 5 hits a second         | before | 0%   | 87   | 8       | 2442 ms    | 10768 ms | 79         |
+  | 5 hits a second         | before | 0%   | 83   | 9       | 2316 ms    | 5563 ms  | 74         |
+  | 5 hits a second         | first  | 27%  | 124  | 124     | 35 ms      | 152 ms   | 0          |
+  | 5 hits a second         | first  | 22%  | 124  | 124     | 54 ms      | 358 ms   | 0          |
+  | 5 hits a second         | first  | 2%   | 124  | 122     | 703 ms     | 1642 ms  | 2          |
+  | 5 hits a second         | first  | 2%   | 124  | 124     | 406 ms     | 925 ms   | 0          |
+  | 5 hits a second         | final  | 8%   | 124  | 124     | 105 ms     | 288 ms   | 0          |
+  | 5 hits a second         | final  | 6%   | 124  | 124     | 148 ms     | 586 ms   | 0          |
+  | 2 hits a second         | before | 4%   | 49   | 25      | 1498 ms    | 4734 ms  | 24         |
+  | 2 hits a second         | first  | 2%   | 49   | 49      | 33 ms      | 136 ms   | 0          |
+  | RTC on, 5 hits a second | before | 33%  | 124  | 124     | 17 ms      | 48 ms    | 0          |
+  | RTC on, 5 hits a second | first  | 10%  | 124  | 124     | 21 ms      | 61 ms    | 0          |
+  | RTC on, 5 hits a second | final  | 9%   | 124  | 124     | 23 ms      | 52 ms    | 0          |
 
-  Over WebSocket a hit now waits in the director's page for at most 18 ms, and 160 ms in the busy run with the two late
-  hits; before, it was up to 7.7 s. The rest of its age passed between the two sockets.
+  Over WebSocket a hit waits in the director's page for at most 19 ms with the final build; before, it was up to
+  7.7 s. The rest of its age passed between the two sockets.
 - Order: after the change every run judged and announced the hits in the order they were fired. Before, each
   WebSocket run of the table judged some out of order. In no run, before or after, did a snapshot have an older
   revision than the one before it; the unit test forces that case.
-- WebSocket messages: the snapshots of a hit never go over it. In the two quiet runs the guest sent 261 before
-  and 251 after. The director sent 605 before and 733 after: each hit that now counts is announced to the room,
-  and that announcement is what grows.
+- WebSocket messages: the snapshots of a hit never go over it, and several sends that wait for a lane cost no more
+  signalling: one message a page, before and after. In 25 s the guest sent 261 before and 251 with the final build.
+  The director sent 605 before and 722 and 718 after: each hit that now counts is announced to the room, and that
+  announcement is what grows.
 - Known limit, with the cause of `player-missing`: a player's position reaches the director over RTC alone
   (`sendInput`), and the director adds a player to the arena only from a position. So:
   - A guest whose RTC stops keeps its place, at the last position the director has.
@@ -8176,21 +8184,24 @@ Record, the question as it was put and the answer, word for word:
   - A guest 500 ms from the server had sent no position before RTC was cut, and never entered the director's arena:
     15 of 15 refused. With RTC off from the start, the director's page did not show the guest within 60 s.
 
-  A repair would send positions over the WebSocket, which means more messages, so it is not part of this.
+  A relay service is configured for the live API; its effect is not measured. A repair would send positions over the
+  WebSocket, which means more messages, so it is not part of this (`plans/backlog.md`).
 - Known limit: with both pages 500 ms from the server and RTC cut off, a guest's shots hit nobody. The director's
   position frames live 1 s (`AL_LIVE_CHANNEL_TTL_MS`). About 0.17 s of it was left when they arrived, and a page
   judges expiry by the latest time the server's clock can show, which at that distance is further ahead. So it
   drops them, and removes the director after 10 s without a position. As a trial with 2 s, 15 of 15 hits counted;
   with 1 s it fired one hit in 40 s. That value belongs to every live channel, so it is not changed here.
 - Known limit: with RTC cut off, no snapshot of the director reached the guest while it fired, before or after this
-  change. The once-a-second snapshot is offered to RTC first, which takes it although nobody is connected, so it
-  does not go on to the WebSocket. The guest still gets positions and announced hits.
+  change. The director relay tries plain `rtc` before the WebSocket for the once-a-second snapshot. A lane that is
+  closed or connecting answers `queued`, which counts as sent, and the message then expires. Only without any
+  connection object does it go on to the WebSocket. Answers to a sync request and the snapshots of a rematch and a
+  hand-over take the same way. The guest still gets positions and announced hits. D1302 repairs this separately.
 - Other games, from reading: Relic Hunters, Dropworks and Grumpy Town do not wait for a lane while they take a message.
   The shared send is unchanged: its wait for a lane is what a caller asks for.
-- Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-lane-snapshot-publisher.ts`,
-  `acceptance/accept-arena-match-intent.ts` beside it, and
+- Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/acceptance/accept-arena-match-intent.ts` and
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-state-acceptance.ts`;
-  `packages/tests/ar-eye-hunter-v1/arena-hit-delivery.test.ts` and `arena-incoming-publication.test.ts` beside it.
+  `packages/tests/ar-eye-hunter-v1/arena-hit-delivery.test.ts`, which sends through the shared realtime send, and
+  `arena-incoming-publication.test.ts` beside it.
 - Database writes outside AppInbox: none.
 - Source: the coordinating session's order of 2026-12-24. The scripts that ran the figures are not in the
   repository.
