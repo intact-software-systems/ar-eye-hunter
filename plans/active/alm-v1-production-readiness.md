@@ -217,7 +217,7 @@ it (read, not run here). It leaves one case in which a send ends `expired`: a pa
 
 Also on `main` since 2026-12-24, and counted under no criterion: a star room above its degree limit gets a layout (D1300, #1328), later room changes of a
 batch are pulled (D1301, #1329), a room with a degree limit of 2 gets a tree that reaches every player (D1303, #1330), a page whose clock went back
-connects again at once (D1298, #1327), a guest is told that the seat has ended (D1296, #1324), AR Eye Hunter's matches run on the server's clock (D1207, D1233, D1299, #1317), a director's snapshot reaches a player without a direct connection (D1302, #1336), Relic's server waits for the plans a page sends at a round's end (D1308, #1335), a page learns at once that its room was closed (D1202, #1331), and two rare faults that left two pages without a direct connection for 30 s are repaired (D1304, D1310, #1337).
+connects again at once (D1298, #1327), a guest is told that the seat has ended (D1296, #1324), AR Eye Hunter's matches run on the server's clock (D1207, D1233, D1299, #1317), a director's snapshot reaches a player without a direct connection (D1302, #1336), Relic's server waits for the plans a page sends at a round's end (D1308, #1335), a page learns at once that its room was closed (D1202, #1331), a temporary room gets one retention command a minute over all API processes (D1311, #1343; 1,360 commands before and 240 after for 80 rooms in 6 minutes, one run each), and two rare faults that left two pages without a direct connection for 30 s are repaired (D1304, D1310, #1337).
 
 **The limits read as without a ruling under criterion 2 are ruled since 2026-12-23** (D1241, D1249, D1280, D1281, D1282, D1285, D1286). What was read and asked:
 

@@ -421,15 +421,15 @@ Also not built: the probes at the owners (the campaign's prerequisite 9), and th
 
 ## 5. Cost
 
-| Item                             | Figure                                                                                        | Mark                                                              |
-| -------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Hetzner servers bought by a run  | None                                                                                          | ran (no workflow creates one)                                     |
-| GitHub-hosted runner minutes     | Not billed: the repository is public                                                          | ran (visibility); read (the runbook's statement of GitHub's rule) |
-| Runner time used, rows 13 and 14 | About 150 job-minutes for the two guidance runs; about 50 a rung run, 700 to 800 for 14 to 16 | estimate from the runs on record (section 2.3)                    |
-| Wall time                        | About 20 minutes for the two guidance runs; about 3 hours for the rung, one run at a time     | estimate                                                          |
-| The fleet's monthly price        | Unknown here                                                                                  | not verified: the README's "Server type" block is unfilled        |
-| Metered TURN traffic             | Unknown; billed by Metered if `metered` mode is live and a pair relays                        | not verified: no price or usage guard in the repository           |
-| Account concurrency              | 6 jobs at once for a rung run, 18 for a 50-agent run, of about 20 an account                  | read (runbook `:118-120`, `:218`)                                 |
+| Item                             | Figure                                                                                                                                          | Mark                                                                                              |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Hetzner servers bought by a run  | None                                                                                                                                            | ran (no workflow creates one)                                                                     |
+| GitHub-hosted runner minutes     | Not billed: the repository is public                                                                                                            | ran (visibility); read (the runbook's statement of GitHub's rule)                                 |
+| Runner time used, rows 13 and 14 | About 150 job-minutes for the two guidance runs; about 50 a rung run, 700 to 800 for 14 to 16                                                   | estimate from the runs on record (section 2.3)                                                    |
+| Wall time                        | About 20 minutes for the two guidance runs; about 3 hours for the rung, one run at a time                                                       | estimate                                                                                          |
+| The fleet's monthly price        | Unknown here                                                                                                                                    | not verified: the README's "Server type" block is unfilled                                        |
+| Metered TURN traffic             | At most about 0.4 GB for the 12 rung runs with RTC, 0.12 GB for manifest 07 and 1.5 GB for 09, if every pair were relayed; the price is unknown | estimate from three local runs of manifest 28, 33.5 to 34.2 MB between browsers each (2026-12-24) |
+| Account concurrency              | 6 jobs at once for a rung run, 18 for a 50-agent run, of about 20 an account                                                                    | read (runbook `:118-120`, `:218`)                                                                 |
 
 The task asked for a cost derived from Hetzner's prices for the machine types the workflows request. The workflows
 request none, and Hetzner's, GitHub's and Metered's price pages are refused by this session's network, so no price in
