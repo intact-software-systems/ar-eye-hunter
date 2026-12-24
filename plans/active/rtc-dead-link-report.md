@@ -423,6 +423,28 @@ counting every report, a player was cut off in 1.0 to 4.7 % of its trees (1.0 to
 meshes (1.3 to 4.7 %). In rooms of 3 to 5 players this event leaves players cut off in up to 64 % of the trees and in
 all meshes of 3, because there is hardly anyone left to hang on.
 
+**Several players that lose all their links at once** are where that limit did most harm. They still reach the server and
+often share neighbours. Share of 300 rooms with a healthy player cut off from the other healthy ones, in %, after the
+first and after the sixth round of reports and layouts, at most 5 links a player, in brackets at most 3. The ends of the
+reports are not in this simulation:
+
+| Event, room          | Every report counts: first, sixth | Now: first, sixth     |
+| -------------------- | --------------------------------- | --------------------- |
+| 2 broken, tree of 8  | 4.7 (0), 1.3 (4.0)                | 3.7 (0), 0 (0)        |
+| 2 broken, tree of 15 | 12.3 (0), 1.3 (0)                 | 12.3 (0), 0 (0)       |
+| 2 broken, tree of 30 | 0.3 (0), 0 (0)                    | 0.3 (0), 0 (0)        |
+| 2 broken, mesh of 8  | 1.3 (2.0), 1.3 (4.0)              | 0 (0), 0 (0)          |
+| 2 broken, mesh of 15 | 0 (3.3), 0 (3.3)                  | 0 (0.3), 0 (0)        |
+| 2 broken, mesh of 30 | 0 (2.0), 0 (2.3)                  | 0 (0), 0 (0)          |
+| 3 broken, tree of 8  | 22.0 (6.7), 49.0 (65.7)           | 19.3 (2.3), 2.7 (5.3) |
+| 3 broken, tree of 15 | 33.3 (2.7), 4.0 (3.0)             | 32.0 (0.7), 0 (0)     |
+| 3 broken, tree of 30 | 3.3 (0.7), 0.3 (0.7)              | 3.3 (0), 0 (0)        |
+| 3 broken, mesh of 8  | 20.7 (19.3), 54.0 (64.7)          | 9.0 (0.7), 12.0 (2.0) |
+| 3 broken, mesh of 15 | 1.3 (9.3), 1.3 (10.3)             | 0 (3.3), 0 (0)        |
+| 3 broken, mesh of 30 | 0 (6.3), 0 (7.3)                  | 0 (1.3), 0 (0)        |
+
+What is left are rooms of 8 with 3 broken players, 2 to 12 % of them.
+
 **With a third gone, large rooms are not always whole.** None of 300 trees of 15 had a player cut off with 5 links,
 0.3 % with 3 links. It was 1.7 % of the trees of 30 (0.3 %), and 1.0 % of the meshes of 30 with 3 links.
 
