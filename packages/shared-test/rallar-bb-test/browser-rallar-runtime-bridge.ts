@@ -52,6 +52,7 @@ export function createSpaBrowserRallarRuntime(): RallarBlackBoxBrowserRallarRunt
         readTopicSubscriptions: async (input) => await (await readBrowserRallarRuntime()).readTopicSubscriptions(input),
         readAlmUsage: async () => await readBrowserWindow().__blackBoxRallar?.readAlmUsage(),
         readCongestionCounters: async () => await readBrowserWindow().__blackBoxRallar?.readCongestionCounters(),
+        readRtcPaths: async () => await readBrowserWindow().__blackBoxRallar?.readRtcPaths(),
         refreshRoom: async (options) => await (await readBrowserRallarRuntime()).refreshRoom(options),
         waitForRoom: async (options) => await (await readBrowserRallarRuntime()).waitForRoom(options),
         crdt: {

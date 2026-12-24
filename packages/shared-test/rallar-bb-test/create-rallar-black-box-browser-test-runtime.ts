@@ -49,7 +49,9 @@ import type {
     RallarBlackBoxTestRuntimeEventInput
 } from './rallar-black-box-test-contracts.ts';
 import { createRallarBlackBoxTestRuntime } from './runtime/create-rallar-black-box-test-runtime.ts';
+import { decodeRallarBlackBoxRtcPaths } from './runtime/decode-rallar-black-box-rtc-paths.ts';
 import type { RallarBlackBoxEventHistoryPolicy } from './runtime/event-history.ts';
+import type { RallarBlackBoxRtcPaths } from './runtime/runtime-stats-contracts.ts';
 import { sleepWithAbort } from './runtime/sleep-with-abort.ts';
 
 export interface CreateRallarBlackBoxBrowserTestRuntimeInput extends BrowserClockEnvironment {
@@ -312,7 +314,10 @@ export function createRallarBlackBoxBrowserTestRuntime(
             : async () => decodeAlmUsageResultValue(await rallarRuntime.readAlmUsage()),
         readCongestionCounters: rallarRuntime === undefined
             ? undefined
-            : async () => decodeCongestionCountersResultValue(await rallarRuntime.readCongestionCounters())
+            : async () => decodeCongestionCountersResultValue(await rallarRuntime.readCongestionCounters()),
+        readRtcPaths: rallarRuntime === undefined
+            ? undefined
+            : async () => decodeRtcPathsResultValue(await rallarRuntime.readRtcPaths())
     });
 
     Object.defineProperty(runtime, 'rtcCaptureSupport', {
@@ -352,6 +357,19 @@ function decodeCongestionCountersResultValue(value: unknown): ALCongestionCounte
             throw new TypeError(`The page's congestion counters are not valid: ${issues.join('; ')}`);
         },
         (counters) => counters
+    );
+}
+
+/** `undefined` is the page before its connect; anything else the page returns must name each peer. */
+function decodeRtcPathsResultValue(value: unknown): RallarBlackBoxRtcPaths | undefined {
+    if (value === undefined) {
+        return undefined;
+    }
+    return decodeRallarBlackBoxRtcPaths(value).fold(
+        (issues) => {
+            throw new TypeError(`The page's RTC paths are not valid: ${issues.join('; ')}`);
+        },
+        (paths) => paths
     );
 }
 

@@ -20,7 +20,7 @@ code or the plan) or **estimate**.
 | Deliveries survive a clean stop of a replica                  | open           | needs #1289; without it ran: 45 of 8,400 frames lost                                        |
 | Fault 1 on `rtc`, and `rtc` and `ws` on three processes       | open           | only fallback ran with a stopped replica, and at full length on three processes             |
 | Fault 1 inside a hosted run                                   | open           | designed in section 4; waits for #1289                                                      |
-| Connect times, direct or relayed pairs, periodic ALM counters | open           | in work, in a pull request of its own                                                       |
+| Connect times, direct or relayed pairs, periodic ALM counters | proven locally | ran: three whole runs with them, all passed; cost in section 2.1                            |
 | 15 browsers on five runners against the hosted API            | open           | only a hosted run proves it: no hosted 15-agent delivery pass is on record                  |
 
 ## 2. Local runs
@@ -39,8 +39,26 @@ code or the plan) or **estimate**.
 In the last run 42 frames were lost around the stop. Three subscribers also lost frame 317, about a minute
 after the replica was back. No connection failed: one of them, the relay of the other two, was about 0.7 s late with
 a room change that came with a new layout, held the frame back for it, and refused it when the next frame had overtaken
-it. The judge counts all three as lost today, because the relay's first refusal was the wait. Whether it is a skip under D1181 is an open
-question; the run fails either way.
+it. The judge counts these three as skipped since D1313; the run fails either way, for the other 42.
+
+### 2.1 What the recorders cost
+
+Manifest 28, 15 Chromium pages and one in-memory API on one host, with and without the recorders (D1307) in turn (ran):
+
+| Measured                                               | Without            | With               |
+| ------------------------------------------------------ | ------------------ | ------------------ |
+| Observed frames, three whole runs each                 | 8,400, three times | 8,400, three times |
+| Slowest frame                                          | 250 to 291 ms      | 257 to 330 ms      |
+| API, share of a core                                   | 26 to 29 %         | 23 to 30 %         |
+| Control server, share of a core                        | 5.7 to 6.5 %       | 5.6 to 6.5 %       |
+| All browser processes, share of a core, four runs each | 101 to 111 %       | 100 to 117 %       |
+| All browser processes, memory, four runs each          | 1,744 to 1,796 MB  | 1,756 to 1,818 MB  |
+| Stored stats row, median                               | 2.1 kB             | 4.3 to 4.5 kB      |
+| `events.jsonl` of a run                                | about 54 MB        | about 57 MB        |
+
+No cost in processor time or delivery age shows above the spread of the runs. The rows and the artifact grow.
+In the run looked at in detail all 20 pairs were direct. That a relayed pair is read as relayed is proven by unit tests
+only; the first hosted run with one shows it.
 
 ## 3. The fault script on real units
 
@@ -87,12 +105,14 @@ To build after #1289, in this order:
 ## 6. Before the go-ahead
 
 - #1289 on `main` and live, then fault 1's hosted parts.
-- The recorders of section 1, with their cost measured with 15 pages.
 - The maintainer's word on the runs.
+- The next `inspect` proves D1309 on the live store: it counts by month of creation, and December 2026 held 18 queue rows
+  with expiry year 9999 on 2026-12-24 (run 51579299615, hosted), before D1309 was live. That number must not grow.
 
 At the start, and for each run (read, from sections 4.1 and 11.2 of the plan):
 
-- The operator's `inspect` shows no `RALLAR_RTC_TOPOLOGY_*` key in the API's environment. With the
+- The operator's `inspect` shows no `RALLAR_RTC_TOPOLOGY_*` key in the API's environment; run 51579299615 of 2026-12-24
+  showed none (hosted). It needs the full commit as `ref`; `main` is refused. With the
   `MESH_MIN_SIZE=51` that manifests 07 and 09 set, every run fails at the owner's config assert.
 - `target_agent_count` 15, `agents_per_job` 3, and a `room_id` of the run's own: the default is one fixed room.
 - No merge to `main` between the two runs of a pair. GitHub does not hold a deployment back for a run.

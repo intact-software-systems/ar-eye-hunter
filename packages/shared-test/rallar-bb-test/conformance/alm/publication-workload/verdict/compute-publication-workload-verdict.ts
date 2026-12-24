@@ -36,6 +36,10 @@ import {
     resolvePublicationWorkloadStartedAgentRuns,
     type PublicationWorkloadEvidence
 } from './decode-publication-workload-agent-runs.ts';
+import {
+    computePublicationWorkloadRecordings,
+    type PublicationWorkloadRecordings
+} from './recordings/compute-publication-workload-recordings.ts';
 import { resolvePublicationWorkloadDistinctEventRows } from './resolve-publication-workload-distinct-event-rows.ts';
 import { toPublicationWorkloadRun } from './to-publication-workload-run.ts';
 import { validatePublicationWorkloadEventCapture } from './validate-publication-workload-event-capture.ts';
@@ -71,6 +75,8 @@ export interface PublicationWorkloadJudgedVerdict {
     readonly clocks: readonly PublicationWorkloadAgentClock[];
     /** Reported, never judged. */
     readonly ages: readonly PublicationWorkloadAgeUse[];
+    /** Reported, never judged. */
+    readonly recordings: PublicationWorkloadRecordings;
     readonly figures: PublicationWorkloadFigures;
 }
 
@@ -105,11 +111,12 @@ function computeIncompleteVerdict(
     const agentRuns = resolvePublicationWorkloadStartedAgentRuns(evidence);
     const recorded = toPublicationWorkloadRun({ parameters, rooms, agentRuns, eventRows: evidence.eventRows });
     const distinct = toPublicationWorkloadRun({ parameters, rooms, agentRuns, eventRows: distinctEventRows });
-    return toPublicationWorkloadIncompleteVerdict(
-        evidence.distributedRun.state,
-        [...new Set([...issues, ...validatePublicationWorkloadArrivals(distinct.rooms)])],
-        computePublicationWorkloadDeliverySoFar({ recorded, distinct, rooms, agentRuns })
-    );
+    return toPublicationWorkloadIncompleteVerdict({
+        runState: evidence.distributedRun.state,
+        evidenceIssues: [...new Set([...issues, ...validatePublicationWorkloadArrivals(distinct.rooms)])],
+        soFar: computePublicationWorkloadDeliverySoFar({ recorded, distinct, rooms, agentRuns }),
+        recordings: computePublicationWorkloadRecordings(agentRuns, distinctEventRows)
+    });
 }
 
 /** The left is every reason the evidence cannot show an exact run. */
@@ -130,6 +137,7 @@ function computeWholeVerdict(
                 runState: distributedRun.state,
                 eventRows,
                 results: run.rooms,
+                recordings: computePublicationWorkloadRecordings(agentRuns, eventRows),
                 figures: figures.right
             });
         }
@@ -141,6 +149,7 @@ interface JudgedRun {
     readonly eventRows: readonly ApiJsonValue[];
     /** The results each room of `figures` was read from, in the same order. */
     readonly results: readonly PublicationWorkloadRoomResults[];
+    readonly recordings: PublicationWorkloadRecordings;
     readonly figures: PublicationWorkloadFigures;
 }
 
@@ -172,6 +181,7 @@ function computeJudgedVerdict(run: JudgedRun): Either<readonly string[], Publica
         rooms: judgedRooms,
         clocks: figures.measured.rooms.flatMap(computePublicationWorkloadAgentClocks),
         ages: figures.measured.rooms.flatMap(computePublicationWorkloadAgeUses),
+        recordings: run.recordings,
         figures
     });
 }
