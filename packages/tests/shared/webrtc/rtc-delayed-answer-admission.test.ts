@@ -56,24 +56,31 @@ it('settles an answer delayed by admission conflict without applying it to a rep
         outboundStores,
         inboundDiagnostics: (event) => diagnostics.push(event)
     }).enableDefaultCallbacks();
-    const connectionService = new WebRtcConnectionService(new WsRtcSignalingTransportUsingWsQBox(queueBoxClient, 'rtc', Date.now), {
-        sessionId: 'receiver',
-        token: 'test-token',
-        dataChannelName: 'room',
+    const connectionService = new WebRtcConnectionService(
+        new WsRtcSignalingTransportUsingWsQBox(queueBoxClient, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
+        }),
+        {
+            sessionId: 'receiver',
+            token: 'test-token',
+            dataChannelName: 'room',
 
-        rtcSignalingTopicId: 'rtc',
-        iceCandidates: { iceServers: [], expiresAtEpochMs: Date.now() + 60_000 }
-    }, {
-        faultPort: createPassThroughTransportFaultPort(),
-        createOfferId: new DeterministicRtcOfferIds().createOfferId,
-        signalingDiagnostics: { nowEpochMs: Date.now, record: (event) => signals.push(event) },
-        nowEpochMs: () => Date.now(),
-        timers: createDefaultTimers(),
-        readServerExpiryEpochMs: () => Date.now(),
-        firstConnectionGeneration: Date.now(),
-        writeRetainedSignalsDueNow: async () => [],
-        peerAdmission: UNGATED_TEST_PEER_ADMISSION
-    });
+            rtcSignalingTopicId: 'rtc',
+            iceCandidates: { iceServers: [], expiresAtEpochMs: Date.now() + 60_000 }
+        },
+        {
+            faultPort: createPassThroughTransportFaultPort(),
+            createOfferId: new DeterministicRtcOfferIds().createOfferId,
+            signalingDiagnostics: { nowEpochMs: Date.now, record: (event) => signals.push(event) },
+            nowEpochMs: () => Date.now(),
+            timers: createDefaultTimers(),
+            readServerExpiryEpochMs: () => Date.now(),
+            firstConnectionGeneration: Date.now(),
+            writeRetainedSignalsDueNow: async () => [],
+            peerAdmission: UNGATED_TEST_PEER_ADMISSION
+        }
+    );
     const blockerStarted = Promise.withResolvers<void>();
     const releaseBlocker = Promise.withResolvers<void>();
     queueBoxClient.onInboxMessageDo('blocker', {
