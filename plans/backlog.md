@@ -52,10 +52,8 @@ and it has no status list.
 - The server ends the round of a casual Relic Hunters expedition itself when its time is over.
   Today such a round ends when every plan is in, or when a player presses "Resolve Timed-Out Round". A
   hidden tab sends its plan only after the return (D1209) and a closed tab sends none, so the others
-  wait. For a tournament the server already does it (`relic-tournament-deadline.ts`): start there, but
-  leave time after the deadline. A page sends its plan by itself only when the round is certainly
-  over, and a plan that arrives after the server ended the round is refused. A tournament has that
-  race today; how often a plan is lost in it is not measured.
+  wait. For a tournament the server already does it (`relic-tournament-deadline.ts`): start there.
+  `computeRelicRoundClose` already leaves time for the plan a page sends at the round's end (D1308).
 - No CI job type-checks `apps/relic-hunters-v1/tests`. A check finds 29 real errors in 12 files (counted
   2026-12-23): `relic-planning-ai` 7, `relic-hunters-runtime` 5, `send-relic-ws-command` 3,
   `subscribe-relic-hunter-events` 3, `send-relic-planning-request` 2,
