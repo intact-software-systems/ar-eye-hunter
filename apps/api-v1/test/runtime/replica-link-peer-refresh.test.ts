@@ -50,6 +50,30 @@ describe('the peer refresh of the replica links', () => {
         expect(reads.length).toBe(2);
     });
 
+    test('starts a read at once when none is in flight, also after an earlier one ended', async () => {
+        const { reads, refresh } = createHarness();
+        const first = refresh();
+        expect(reads.length).toBe(1);
+        reads[0]!.resolve(['b']);
+        await first;
+
+        void refresh();
+        expect(reads.length).toBe(2);
+    });
+
+    test('still makes the read asked for during a read that then fails', async () => {
+        const { reads, applied, refresh } = createHarness();
+        const failed = refresh();
+        const during = refresh();
+        reads[0]!.reject(new Error('database gone'));
+        await expect(failed).rejects.toThrow('database gone');
+        await settle();
+
+        reads[1]!.resolve(['b']);
+        await during;
+        expect(applied).toEqual([['b']]);
+    });
+
     test('reports a failed read to those who asked for it, applies nothing, and reads again when asked', async () => {
         const { reads, applied, refresh } = createHarness();
         const failed = refresh();
