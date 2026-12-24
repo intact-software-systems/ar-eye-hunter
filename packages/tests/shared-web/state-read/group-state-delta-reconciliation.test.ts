@@ -136,68 +136,6 @@ describe('browser group-state delta reconciliation', () => {
         expect(deltaApplyResults()).toEqual(['no-op', 'no-op']);
     });
 
-    it.each(
-        [
-            ['newer event first', ['group-updated', 'member-role-changed']],
-            ['older event first', ['member-role-changed', 'group-updated']]
-        ] as const
-    )(
-        'converges when delayed summary envelopes share a resulting revision: %s',
-        async (_description, deliveryOrder) => {
-            const runtime = new StateCacheRuntime();
-            const predecessor = createDeltaGroupSnapshot({
-                groupId: 'room-delayed-summary',
-                memberPrincipalIds: ['m-alpha', 'm-bravo'],
-                activePrincipalIds: ['m-alpha', 'm-bravo'],
-                causalRevision: { groupRevision: 2, presenceRevision: 3 }
-            });
-            const resultingWithoutRole = createDeltaGroupSnapshot({
-                groupId: 'room-delayed-summary',
-                memberPrincipalIds: ['m-alpha', 'm-bravo'],
-                activePrincipalIds: ['m-alpha', 'm-bravo'],
-                causalRevision: { groupRevision: 4, presenceRevision: 4 }
-            });
-            const adminMember = {
-                ...resultingWithoutRole.members[1]!,
-                role: 'admin' as const
-            };
-            const resulting = {
-                ...resultingWithoutRole,
-                members: [resultingWithoutRole.members[0]!, adminMember]
-            };
-            const envelopes = {
-                'group-updated': createDeltaEnvelope({
-                    resulting,
-                    predecessorCausalRevision: predecessor.causalRevision,
-                    eventCausalRevision: { groupRevision: 4, presenceRevision: 3 },
-                    eventType: 'group-updated'
-                }),
-                'member-role-changed': createDeltaEnvelope({
-                    resulting,
-                    predecessorCausalRevision: resulting.causalRevision,
-                    eventCausalRevision: { groupRevision: 3, presenceRevision: 3 },
-                    eventType: 'member-role-changed',
-                    members: [adminMember]
-                })
-            } as const;
-            await runtime.hydrate([predecessor]);
-            const fetchMock = vi.fn<typeof fetch>(
-                async () => groupSnapshotResponse(resulting)
-            );
-            vi.stubGlobal('fetch', fetchMock);
-
-            for (const eventType of deliveryOrder) {
-                await runtime.receiveDeltaMessage(envelopes[eventType]);
-            }
-
-            expect(
-                groupStateSnapshotsRepository.findGroupStateSnapshotByRef(resulting.group)
-            ).toEqual(resulting);
-            expect(fetchMock).toHaveBeenCalledOnce();
-            expect(deltaApplyResults()).toContain('gap-pull');
-        }
-    );
-
     it('applies a coalesced batch through its first delta and takes the sibling deltas as applied', async () => {
         const runtime = new StateCacheRuntime();
         const batch = createCoalescedBatch('room-coalesced-batch');
@@ -214,6 +152,25 @@ describe('browser group-state delta reconciliation', () => {
         ).toEqual(batch.resulting);
         expect(fetchMock).not.toHaveBeenCalled();
         expect(deltaApplyResults()).toEqual(['applied', 'no-op', 'no-op', 'no-op']);
+    });
+
+    it.each([1, 2, 3])('pulls the snapshot when delta %i of a coalesced batch overtakes the first', async (overtaking) => {
+        const runtime = new StateCacheRuntime();
+        const batch = createCoalescedBatch('room-coalesced-overtaken');
+        await runtime.hydrate([batch.predecessor]);
+        const fetchMock = vi.fn<typeof fetch>(async () => groupSnapshotResponse(batch.resulting));
+        vi.stubGlobal('fetch', fetchMock);
+
+        await runtime.receiveDeltaMessage(batch.envelopes[overtaking]!);
+        for (const envelope of batch.envelopes.filter((_envelope, index) => index !== overtaking)) {
+            await runtime.receiveDeltaMessage(envelope);
+        }
+
+        expect(
+            groupStateSnapshotsRepository.findGroupStateSnapshotByRef(batch.resulting.group)
+        ).toEqual(batch.resulting);
+        expect(fetchMock).toHaveBeenCalledOnce();
+        expect(deltaApplyResults()).toEqual(['gap-pull', 'no-op', 'no-op', 'no-op']);
     });
 
     it('pulls at the floor for a coalesced batch when the cache is behind its predecessor', async () => {
@@ -627,13 +584,14 @@ function createCoalescedBatch(groupId: string): CoalescedBatch {
     });
     const joined = resulting.members.filter((member) => member.principalId === 'm-charlie');
     const sessionOf = (principalId: string) => resulting.activeSessions.filter((session) => session.principalId === principalId);
-    const shared = { resulting, predecessorCausalRevision: predecessor.causalRevision };
+    const shared = { resulting, predecessorCausalRevision: resulting.causalRevision };
     return {
         predecessor,
         resulting,
         envelopes: [
             createDeltaEnvelope({
-                ...shared,
+                resulting,
+                predecessorCausalRevision: predecessor.causalRevision,
                 eventId: 'connect-alpha',
                 eventType: 'session-connected',
                 eventCausalRevision: { groupRevision: 5, presenceRevision: 2 },

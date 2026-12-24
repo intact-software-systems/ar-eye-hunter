@@ -40,6 +40,7 @@ const TRANSPORT_DEPENDENCIES: BrowserTransportDependencies = {
     nowEpochMs: Date.now,
     readServerExpiryEpochMs: Date.now,
     workNowEpochMs: Date.now,
+    nowMonotonicMs: () => 0,
     publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
     wsTopicPolicy: NO_DECLARATIONS

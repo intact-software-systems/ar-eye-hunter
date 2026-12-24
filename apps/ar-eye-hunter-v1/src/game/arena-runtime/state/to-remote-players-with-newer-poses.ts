@@ -2,12 +2,12 @@ import type { PlayerPose, RemotePlayer } from '../../arena-contracts.ts';
 
 /**
  * Holds each pose whose seq is newer than the held one, seen now. A pose no newer is a copy the page already holds,
- * by another path or in a repeated frame, so it leaves `lastSeenEpochMs` alone.
+ * by another path or in a repeated frame, so it leaves `lastSeenMonotonicMs` alone.
  */
 export function toRemotePlayersWithNewerPoses(
     remotePlayers: ReadonlyMap<string, RemotePlayer>,
     poses: readonly PlayerPose[],
-    nowEpochMs: number
+    nowMonotonicMs: number
 ): ReadonlyMap<string, RemotePlayer> {
     const newer = poses.filter((pose) => isNewerThanHeld(remotePlayers.get(pose.sessionId)?.pose.seq, pose.seq));
     if (newer.length === 0) {
@@ -15,7 +15,7 @@ export function toRemotePlayersWithNewerPoses(
     }
     const next = new Map(remotePlayers);
     for (const pose of newer) {
-        next.set(pose.sessionId, { pose, lastSeenEpochMs: nowEpochMs });
+        next.set(pose.sessionId, { pose, lastSeenMonotonicMs: nowMonotonicMs });
     }
     return next;
 }

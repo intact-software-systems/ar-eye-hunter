@@ -110,7 +110,8 @@ function createFacadeDouble() {
             channel: unusedByTheChannel,
             room,
             onOrderingTrackBreak: unusedByTheChannel,
-            readUsage: unusedByTheChannel
+            readUsage: unusedByTheChannel,
+            readLinkEstimateDiagnostics: unusedByTheChannel
         }
     };
     const deliver = async (payload: RelicHunterEvent, message: RallarMessage<RelicHunterEvent>) => {

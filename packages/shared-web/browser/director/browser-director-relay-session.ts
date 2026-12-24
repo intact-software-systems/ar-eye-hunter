@@ -64,6 +64,8 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
     private readonly syncRequestTypeId: string;
     private readonly roomTarget: string | GroupRef | undefined;
     private readonly outputChannel: RallarTypedMessageChannel<RallarDirectorRelayEnvelope<TOutput>>;
+    /** Declares no order: a receiver tells a late snapshot by its content or, in a match, by its envelope's sequence. */
+    private readonly snapshotChannel: RallarTypedMessageChannel<RallarDirectorRelayEnvelope<TSnapshot>>;
     private readonly subscriptions = new SubscriptionScope();
     private readonly timers: ReturnType<typeof setInterval>[] = [];
     private readonly syncSnapshotWindow: BrowserDirectorSyncSnapshotWindow;
@@ -87,6 +89,12 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
         this.outputChannel = input.outputChannels.open<TOutput>({
             topicId: this.topicId,
             typeId: input.config.outputTypeId
+        });
+        this.snapshotChannel = input.messages.room<RallarDirectorRelayEnvelope<TSnapshot>>({
+            topicId: this.topicId,
+            typeId: this.snapshotTypeId,
+            purpose: 'notification',
+            access: 'members'
         });
         this.syncSnapshotWindow = new BrowserDirectorSyncSnapshotWindow({
             timers: input.timers,
@@ -125,7 +133,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
         options?: RallarDirectorOutputOptions
     ): Promise<RallarDirectorRelaySendResult> => {
         const guarded = this.guardSend();
-        return guarded ?? await this.input.transport.sendOutputEnvelope({
+        return guarded ?? await this.input.transport.sendRoomEnvelope({
             channel: this.outputChannel,
             current: this.status(),
             topicId: this.topicId,
@@ -145,11 +153,10 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
             this.input.status.recordHeartbeat(current.roomRef, current.appointment);
             this.input.status.emit();
         }
-        return await this.input.transport.sendBestEffortRoomEnvelope({
+        return await this.input.transport.sendHeartbeat({
             current,
             topicId: this.topicId,
             typeId: this.heartbeatTypeId,
-            bestEffortFirst: 'ws',
             payload: {
                 sessionId: current.appointment?.sessionId,
                 epoch: current.appointment?.epoch
@@ -168,11 +175,13 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
         if (resolved === undefined) {
             return { status: 'failed', reason: 'No director snapshot is available.' };
         }
-        return await this.input.transport.sendBestEffortRoomEnvelope({
+        return await this.input.transport.sendRoomEnvelope({
+            channel: this.snapshotChannel,
             current: this.status(),
             topicId: this.topicId,
             typeId: this.snapshotTypeId,
-            payload: resolved
+            payload: resolved,
+            ack: undefined
         });
     };
 

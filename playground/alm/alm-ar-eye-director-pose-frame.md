@@ -43,7 +43,7 @@ Relic Hunters uses it). AR Eye's director does not go through it. Its path is:
 - `RallarGameDirectorRelayRuntime` (`packages/shared-web/game/director/`), which uses
 - `rallar.director.createRelay` (`packages/shared-web/browser/director/`), whose output channel is
   declared in `BrowserDirectorOutputChannels.open`: `purpose: 'notification'`, `order: 'edge'`,
-  sent best-effort on `rtc-with-ws-fallback` (`BrowserDirectorRelayTransport.sendOutputEnvelope`).
+  sent best-effort on `rtc-with-ws-fallback` (`BrowserDirectorRelayTransport.sendRoomEnvelope`).
 
 `createRallarGameMatch` has one user, AR Eye (`apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts`).
 `packages/shared-web/game/mod.ts` has a public API snapshot. No measured bundle imports

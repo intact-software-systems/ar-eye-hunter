@@ -34,8 +34,13 @@ export class BrowserSessionAuthOperations implements RallarAuthFacade {
         this.input = input;
     }
 
-    public async activateGuest({ room, access, username }: RallarGuestSessionInput): Promise<void> {
-        await this.input.authLifecycle.activateLoginSession({ ...access, guestRoom: room, username });
+    public async activateGuest({ room, access, username, eventLobby }: RallarGuestSessionInput): Promise<void> {
+        await this.input.authLifecycle.activateLoginSession({
+            ...access,
+            guestRoom: room,
+            username,
+            ...(eventLobby && { eventLobby })
+        });
     }
 
     public async login(

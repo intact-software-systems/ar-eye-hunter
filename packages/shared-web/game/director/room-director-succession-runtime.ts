@@ -1,3 +1,4 @@
+import { toApiFailureMessage } from '@shared-web/browser/api/to-api-failure-message.ts';
 import type { RoomDirectorOperations } from '@shared-web/browser/director/room-director-operations.ts';
 import type { RallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
@@ -6,6 +7,7 @@ import type { RoomDirectorSuccession } from '@shared/api/room-directors/room-dir
 import { Either } from '@shared/resilience/Either.ts';
 import type { RemoteClockDeadlineComparison } from '@shared/resilience/remote-clock.ts';
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 export namespace RoomDirectorSuccessionRuntime {
     export interface Seat {
@@ -156,7 +158,7 @@ export class RoomDirectorSuccessionRuntime {
             this.observe(view);
             const raced = command.operation === 'configure' && view.succession !== null;
             if (!raced && (view.appointment?.epoch ?? 0) <= command.expectedDirectorEpoch) {
-                return Either.ofLeft({ reason: error instanceof Error ? error.message : String(error), view });
+                return Either.ofLeft({ reason: toApiFailureMessage(toError(error)), view });
             }
             return Either.ofRight(view);
         }
