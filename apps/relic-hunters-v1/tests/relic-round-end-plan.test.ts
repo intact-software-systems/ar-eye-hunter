@@ -53,13 +53,13 @@ describe('The plan a page sends when its round ends', () => {
         const chosen = await page.chooseMove();
         await page.pass(59_750);
         expect(page.turn().timeRemainingMs).toBeLessThan(0);
-        expect(page.turn().isRoundOver).toBe(false);
         expect(page.sentPlans()).toEqual([]);
 
         await page.pass(250);
-        expect(page.turn().isRoundOver).toBe(true);
+        expect(page.turn().isRoundClosed).toBe(false);
         expect(page.sentPlans()).toEqual([{ round: 1, action: chosen }]);
         await page.pass(10_000);
+        expect(page.turn().isRoundClosed).toBe(true);
         expect(page.sentPlans()).toEqual([{ round: 1, action: chosen }]);
     });
 
@@ -70,7 +70,7 @@ describe('The plan a page sends when its round ends', () => {
         page.loseServerTime();
         await page.pass(60_000);
         expect(page.turn().timeRemainingMs).toBeNull();
-        expect(page.turn().isRoundOver).toBe(false);
+        expect(page.turn().isRoundClosed).toBe(false);
         expect(page.sentPlans()).toEqual([]);
 
         page.learnServerTime();

@@ -6,6 +6,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
     applyRelicCommand,
     createRelicGame,
+    RELIC_LATE_PLAN_MS,
     RELIC_PROTOCOL_VERSION,
     toPublicRelicSnapshot,
     toRelicPlannedRound,
@@ -254,6 +255,7 @@ class Expedition {
         this.canCommand = false;
         await this.planElsewhere('bob', bobsAction);
         await this.endRoundTime();
+        this.nowEpochMs += RELIC_LATE_PLAN_MS;
         this.take('bob', { kind: 'force-resolve-round' });
         await this.continueReview();
         this.canCommand = true;
@@ -263,7 +265,7 @@ class Expedition {
     /** The server is one round further than the page when the button is pressed. */
     public async pressAfterTheRoundEnded(name: RegExp): Promise<void> {
         this.take('bob', { kind: 'submit-action', action: SEARCH, ...toRelicPlannedRound(this.state) });
-        this.nowEpochMs += this.state.roundTimeLimitMs;
+        this.nowEpochMs += this.state.roundTimeLimitMs + RELIC_LATE_PLAN_MS;
         this.take('bob', { kind: 'force-resolve-round' });
         this.take('bob', { kind: 'continue-review' });
         await this.press(name);

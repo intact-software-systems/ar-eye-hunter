@@ -72,8 +72,8 @@ export interface RelicTurn {
     readonly sceneObjective: SceneObjective;
     readonly actions: RelicTurnActions;
     readonly timeRemainingMs: number | null;
-    /** The round's time is certainly over on the server. */
-    readonly isRoundOver: boolean;
+    /** The server certainly ends the round without its missing plans when a hunter asks. */
+    readonly isRoundClosed: boolean;
     readonly planning: boolean;
     readonly reviewing: boolean;
 }
@@ -116,7 +116,7 @@ export function useRelicTurn(
         primedAction,
         actions,
         timeRemainingMs: roundClock.remainingMs,
-        isRoundOver: roundClock.isOver,
+        isRoundClosed: roundClock.isClosed,
         sceneObjective: deriveSceneObjective({
             snapshot: game.snapshot,
             localPlayerId: game.participation === 'player' ? game.playerId : undefined,
@@ -316,13 +316,13 @@ function useRelicRoundClock(
     { snapshot, serverClock }: Pick<RelicHuntersRuntime.Connection, 'snapshot' | 'serverClock'>,
     canSubmit: boolean,
     submitAtRoundEnd: () => Promise<void>
-): RelicRoundClock {
+): Pick<RelicRoundClock, 'remainingMs' | 'isClosed'> {
     const [remainingMs, setRemainingMs] = useState<number | null>(null);
-    const [isOver, setIsOver] = useState(false);
+    const [isClosed, setIsClosed] = useState(false);
     const tick = useEffectEvent(() => {
         const clock = readRelicRoundClock(snapshot, serverClock);
         setRemainingMs(clock.remainingMs);
-        setIsOver(clock.isOver);
+        setIsClosed(clock.isClosed);
         if (clock.isOver && canSubmit) {
             void submitAtRoundEnd();
         }
@@ -339,7 +339,7 @@ function useRelicRoundClock(
         snapshot?.roundTimeLimitMs,
         snapshot?.round
     ]);
-    return { remainingMs, isOver };
+    return { remainingMs, isClosed };
 }
 
 interface RelicTurnKeyboardInput {

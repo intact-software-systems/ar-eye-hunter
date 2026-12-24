@@ -154,7 +154,7 @@ function RelicRoundWarnings({ turn }: RelicTurnPanelProps) {
 
 function RelicPlanSubmission({ game, turn, lang }: RelicRoundPlanProps) {
     const status = turn.viewModel.turnStatus;
-    const timedOut = status.waitingPlayerCount > 0 && turn.isRoundOver;
+    const timedOut = status.waitingPlayerCount > 0 && turn.isRoundClosed;
     const resolve = async () => {
         playUiSound('start');
         await game.forceResolveRound();
