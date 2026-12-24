@@ -1800,6 +1800,15 @@ and it has no status list.
   passed. A task that always has work could then keep a pass going, up to 1000
   checks. A failing test is in #1309's text. Take it up if a player or an
   operator notices such a wait, or readiness checks get slower.
+- The black-box page's "Check Direct Rallar" panel keeps saying "Connected true"
+  after the connection has ended, because it shows the last check's answer. This
+  misled the first hosted rehearsal (2026-12-24). In one small pull request after
+  1.0's open work (the coordinating session, 2026-12-24), from reading the code:
+  show the present state (`rallar.ws.onStatus`), and connect again when the page is
+  back in view with the part AR Eye and Relic use (`startRejoinAfterSuspension`),
+  only if the operator had connected before and no recipe uses the connection. Not
+  before the hosted rehearsal has passed: a page that had been in the background
+  could then reload too.
 - The black-box page has the fault of D1291: open across a rollout, it goes blank when it loads a later
   part (3 of 3 runs, 2026-12-23). The controller serves it and answers a missing file with 404. Keep the
   older builds' files there too, or load the parts with the page. `scripts/keep-older-page-files` reads
