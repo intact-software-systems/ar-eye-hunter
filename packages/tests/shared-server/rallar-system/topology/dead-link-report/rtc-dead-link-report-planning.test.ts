@@ -203,6 +203,27 @@ describe('the layout of a room with a dead-link report', () => {
             }
         );
 
+        it('keeps them when a server that is a second behind plans two changes just after the end', async () => {
+            const room = await createDeadLinkRoomHarness([STAR]);
+            await room.report({ reporterSessionId: 'alice-second-session' });
+            room.clock.nowEpochMs += 2_000;
+            await room.report({});
+            const [firstChange, secondChange, start, end] = room.readPlanWork();
+            await room.runPlanWorkEntry(start);
+            room.clock.nowEpochMs += 150_000;
+            await room.runPlanWorkEntry(end);
+
+            const behind = createDeadLinkRoomPlanning(room.harness, { nowEpochMs: room.clock.nowEpochMs - 1_000 });
+            await room.useMesh();
+            await behind.runPlanWorkEntry(firstChange);
+            await room.leave('carol-session');
+            await behind.runPlanWorkEntry(secondChange);
+
+            const layout = await room.readLayout();
+            expect(layout.version).toBe(11);
+            expect(layout.nextHopsBySessionId['bob-session']).toEqual(['alice-second-session', 'alice-session']);
+        });
+
         it('gives the links back when the work for the end runs minutes late', async () => {
             const room = await createDeadLinkRoomHarness([STAR]);
             await room.useMesh();

@@ -50,7 +50,10 @@ export function planRallarRtcTopologySnapshot(
         version: changed ? (input.previous?.version ?? 0) + 1 : input.previous.version,
         createdByClientId: readGroupCreatedByPrincipalId(input.group),
         createdAtEpochMs: input.previous?.createdAtEpochMs ?? readGroupCreatedAtEpochMs(input.group),
-        updatedAtEpochMs: changed ? input.nowEpochMs : input.previous.updatedAtEpochMs
+        // Never before the replaced layout's time: a dead-link report that ended for one plan stays ended for the next.
+        updatedAtEpochMs: changed
+            ? Math.max(input.nowEpochMs, input.previous?.updatedAtEpochMs ?? 0)
+            : input.previous.updatedAtEpochMs
     };
     const snapshot = input.previous && rtcTopologySemanticEqual(candidate, input.previous)
         ? input.previous
