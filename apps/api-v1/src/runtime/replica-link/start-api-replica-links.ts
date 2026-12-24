@@ -13,6 +13,7 @@ import { readRtcTopologyDeliveryStreamLinkPeers } from '@shared-server/rallar-sy
 import type { AdminOperationsReplicaLinks } from '@shared/api/admin-operations-types.ts';
 import { createDefaultBackgroundTimers, createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import { createBunReplicaLinkSocketPort } from '../create-bun-replica-link-socket-port.ts';
 import { createReplicaLinkPeerRefresh } from './create-replica-link-peer-refresh.ts';
@@ -127,8 +128,8 @@ export function startApiReplicaLinks(input: StartApiReplicaLinksInput): ApiRepli
             run: refreshPeers
         });
     });
-    void started.catch((error: unknown) => {
-        input.log(JSON.stringify({ event: 'api-v1.replica-links', mode: 'failed', message: String(error) }));
+    void started.catch((error) => {
+        input.log(JSON.stringify({ event: 'api-v1.replica-links', mode: 'failed', message: toError(error).message }));
     });
     return {
         read: () => ({

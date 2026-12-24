@@ -32,16 +32,20 @@ export function createReplicaLinkCertificateIdentity(
             certificate: ownCertificate,
             signature: sign('sha256', toSignedBytes(subject), ownKey).toString('base64')
         }),
-        check: (subject, credential) => checkCredential(authority, wallClockEpochMs(), subject, credential)
+        check: (subject, credential) =>
+            checkCredential({ authority, nowEpochMs: wallClockEpochMs(), subject, credential })
     };
 }
 
-function checkCredential(
-    authority: X509Certificate,
-    nowEpochMs: number,
-    subject: ReplicaLinkProofSubject,
-    credential: ReplicaLinkCredential
-): ReplicaLinkProofCheck {
+interface CheckCredentialInput {
+    readonly authority: X509Certificate;
+    readonly nowEpochMs: number;
+    readonly subject: ReplicaLinkProofSubject;
+    readonly credential: ReplicaLinkCredential;
+}
+
+function checkCredential(input: CheckCredentialInput): ReplicaLinkProofCheck {
+    const { authority, nowEpochMs, subject, credential } = input;
     const certificate = readCertificate(credential.certificate);
     if (certificate === undefined) {
         return { status: 'refused', cause: 'not-a-certificate' };

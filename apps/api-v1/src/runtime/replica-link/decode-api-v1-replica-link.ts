@@ -1,5 +1,5 @@
-import type { ApiV1ReplicaLinkConfiguration } from './api-v1-configuration.ts';
-import type { ApiV1ConfigurationValueDecoder } from './decode-api-v1-configuration-values.ts';
+import type { ApiV1ReplicaLinkConfiguration } from '../../configuration/api-v1-configuration.ts';
+import type { ApiV1ConfigurationValueDecoder } from '../../configuration/decode-api-v1-configuration-values.ts';
 
 const SETTING_PATHS = [
     'replicaLink.listenHostname',

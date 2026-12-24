@@ -15,6 +15,7 @@ import { decodeApiV1Matchmaking } from './decode-api-v1-matchmaking.ts';
 import { decodeApiV1PlatformBuild } from './decode-api-v1-platform-build.ts';
 import { decodeApiV1Tournaments } from './decode-api-v1-tournaments.ts';
 
+import { decodeApiV1ReplicaLink } from '../runtime/replica-link/decode-api-v1-replica-link.ts';
 import type {
     ApiV1AppInboxConfiguration,
     ApiV1AuthenticationConfiguration,
@@ -49,7 +50,6 @@ import {
     readApiV1ConfigurationSecrets,
     type ApiV1ConfigurationSecrets
 } from './decode-api-v1-configuration-values.ts';
-import { decodeApiV1ReplicaLink } from './decode-api-v1-replica-link.ts';
 import { decodeApiV1RoomWsTopics } from './decode-api-v1-room-ws-topics.ts';
 import { decodeApiV1WsCapacityLimits } from './decode-api-v1-ws-capacity-limits.ts';
 import { validateApiV1ConfigurationInvariants } from './validate-api-v1-configuration-invariants.ts';

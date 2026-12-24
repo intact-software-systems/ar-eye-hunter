@@ -1,5 +1,5 @@
-import { ReplicaLinkClusterScenario } from './replica-link/replica-link-cluster-scenario.mts';
-import { runManagedClusterProof } from './run-managed-cluster-proof.mts';
+import { runManagedClusterProof } from '../run-managed-cluster-proof.mts';
+import { ReplicaLinkClusterScenario } from './replica-link-cluster-scenario.mts';
 
 async function runReplicaLinkClusterProof(): Promise<void> {
     const artifactDir = await runManagedClusterProof({

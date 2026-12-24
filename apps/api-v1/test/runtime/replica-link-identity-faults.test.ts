@@ -75,11 +75,20 @@ async function startAcceptor(wallClockEpochMs: () => number = Date.now) {
     return { port, service };
 }
 
+/** A frame the accepting end sent, as a test reads it: its kind, a challenge's nonce, a hello's fields. */
+interface ReceivedFrame {
+    readonly kind: string;
+    readonly nonce?: string;
+    readonly protocolVersion?: number;
+    readonly streamId?: string;
+    readonly peerStreamId?: string;
+}
+
 interface Dialed {
-    readonly frames: Array<Record<string, unknown>>;
+    readonly frames: ReceivedFrame[];
     send(frame: object): void;
     /** Resolves with the next frame of `kind`. */
-    next(kind: string): Promise<Record<string, unknown>>;
+    next(kind: string): Promise<ReceivedFrame>;
     /** Resolves with the close code. */
     readonly closed: Promise<number>;
 }
@@ -92,16 +101,16 @@ function dial(port: number, tls: ReplicaLinkTlsMaterial = hostTls): Promise<Dial
             { tls: { key: tls.privateKey, cert: tls.certificate, ca: tls.certificateAuthority } }
         ]);
         stops.push(() => socket.close());
-        const frames: Array<Record<string, unknown>> = [];
+        const frames: ReceivedFrame[] = [];
         const waiters: Array<() => void> = [];
         socket.addEventListener('message', (event) => {
             frames.push(JSON.parse(String(event.data)));
             waiters.splice(0).forEach((wake) => wake());
         });
         const closed = new Promise<number>((onClosed) => socket.addEventListener('close', (event) => onClosed(event.code)));
-        const next = async (kind: string): Promise<Record<string, unknown>> => {
+        const next = async (kind: string): Promise<ReceivedFrame> => {
             for (;;) {
-                const frame = frames.find((candidate) => candidate['kind'] === kind);
+                const frame = frames.find((candidate) => candidate.kind === kind);
                 if (frame !== undefined) {
                     return frame;
                 }

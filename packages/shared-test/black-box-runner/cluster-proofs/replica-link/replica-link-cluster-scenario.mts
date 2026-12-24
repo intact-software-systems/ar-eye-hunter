@@ -3,14 +3,13 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import postgres from 'postgres';
 
-import type { AdminOperationsReplicaLinks } from '@shared/api/admin-operations-types.ts';
+import type {
+    AdminOperationsRealtimeResponse,
+    AdminOperationsReplicaLinks
+} from '@shared/api/admin-operations-types.ts';
 
 import type { ManagedApiServerPlan } from '../../managed-api/with-managed-api-server-plans.mts';
-import {
-    ApiV1RtcTopologyProofApi,
-    requestJson,
-    type ProofSession
-} from '../../topology-replay/api-v1-rtc-topology-proof-api.mts';
+import { ApiV1RtcTopologyProofApi, type ProofSession } from '../../topology-replay/api-v1-rtc-topology-proof-api.mts';
 import type { ManagedClusterProof } from '../run-managed-cluster-proof.mts';
 
 /** Every process must list two links up within this long of the newest process's registration. */
@@ -144,14 +143,13 @@ export class ReplicaLinkClusterScenario {
     }
 
     async #readLinks(plan: ManagedApiServerPlan): Promise<LinkRead> {
-        const body = await requestJson(plan.baseUrl, '/api/admin/operations/realtime', {
-            method: 'GET',
-            session: await this.#admin(plan)
+        const session = await this.#admin(plan);
+        const response = await fetch(`${plan.baseUrl}/api/admin/operations/realtime`, {
+            headers: { Authorization: `Bearer ${session.accessToken}`, 'x-client-id': session.clientId }
         });
-        return {
-            generatedAtEpochMs: body['generatedAtEpochMs'] as number,
-            links: body['replicaLinks'] as unknown as AdminOperationsReplicaLinks
-        };
+        assert.equal(response.status, 200, `admin realtime read of ${plan.baseUrl}`);
+        const body: AdminOperationsRealtimeResponse = await response.json();
+        return { generatedAtEpochMs: body.generatedAtEpochMs, links: body.replicaLinks };
     }
 
     /** One admin login per process, made before a wait is timed: a login derives a password, which is slow. */
