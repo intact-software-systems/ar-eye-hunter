@@ -247,24 +247,71 @@ Startup also rejects:
 One WebSocket over mutual TLS between each pair of API processes (live delivery, slice 3). The links carry no
 traffic yet; `GET /api/admin/operations/realtime` shows them under `replicaLinks`. Give all six variables or
 none. With none the process starts no links and logs one line saying so. With some but not all it refuses to
-start and names the missing ones. With all six it also refuses to start when it could hold no link: a file that
-cannot be read, a key that is not the certificate's or cannot sign, a certificate of no configured authority,
-outside its dates or too large, or a listener that cannot listen. The message names which. There is no setting
-for a link without TLS.
+start and names the missing ones. There is no setting for a link without TLS.
 
-| Variable                                 | Required            | Default | Usage                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ---------------------------------------- | ------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `RALLAR_REPLICA_LINK_LISTEN_HOSTNAME`    | With the other five | None    | The interface the process listens on for links from other API processes. Use a private interface; the port must not be reachable from the internet.                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `RALLAR_REPLICA_LINK_LISTEN_PORT`        | With the other five | None    | The TCP port of that listener, `1` to `65535`. A second listening port per API process, apart from `PORT`. Each process on one host needs its own.                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS` | With the other five | None    | The `wss://host:port` address the other processes dial. The process writes it into its row of `rtc_topology_delivery_stream` (`link_address`) when it starts; the others read it there. Its host must be a name or IP address in this process's certificate.                                                                                                                                                                                                                                                                                                 |
-| `RALLAR_REPLICA_LINK_CERTIFICATE_PATH`   | With the other five | None    | PEM certificate of this host, issued by the links' private authority, valid for both server and client use, naming the advertised host as a subject alternative name, and not able to issue (`CA:FALSE`). At most 738 bytes of DER, because a peer receives it in one 1,024-byte frame: an EC certificate (P-256 about 420 bytes, P-384 about 450) fits, and so does an RSA certificate of 2,048 bits that an EC authority signed (about 620); an RSA certificate that an RSA authority signed (about 810) and one of 3,072 bits do not. Read once at start. |
-| `RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH`   | With the other five | None    | PEM private key of that certificate: EC (P-256 and P-384 are tested) or RSA. An Ed25519 key cannot sign the link's proof and is refused at start. Read once at start. Keep it readable by the API user only.                                                                                                                                                                                                                                                                                                                                                 |
-| `RALLAR_REPLICA_LINK_CA_PATH`            | With the other five | None    | PEM certificate of the private authority. A peer whose certificate it did not issue is refused. The file may hold several certificates, one after another; a certificate of any of them is accepted, so the old and the new authority can both be trusted while the hosts' certificates are replaced. Read once at start.                                                                                                                                                                                                                                    |
+With all six it checks what it can check alone, before it writes its lease row, and refuses to start with a
+message that names what is wrong:
+
+- a file that cannot be read, or that holds no usable certificate or key;
+- a key that is not the certificate's, or that cannot sign;
+- a certificate that no configured authority issued, that is outside its dates, or that is too large;
+- a certificate that does not name the host of this process's advertised address;
+- a certificate whose extended key usage is given and lacks `serverAuth` or `clientAuth`;
+- a listener that cannot listen.
+
+It cannot check what only another host shows: whether the advertised address reaches this listener, whether the
+other hosts trust the same authority, and whether the clocks agree. Such a link stays down, with its reason in
+the admin read. Nothing watches the listener after the start either: a listener that stopped while the process
+lives would show only as links that do not come up again.
+
+| Variable                                 | Required            | Default | Usage                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------------------------- | ------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RALLAR_REPLICA_LINK_LISTEN_HOSTNAME`    | With the other five | None    | The interface the process listens on for links from other API processes. Use a private interface; the port must not be reachable from the internet.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `RALLAR_REPLICA_LINK_LISTEN_PORT`        | With the other five | None    | The TCP port of that listener, `1` to `65535`. A second listening port per API process, apart from `PORT`. Each process on one host needs its own.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS` | With the other five | None    | The `wss://host:port` address the other processes dial. The process writes it into its row of `rtc_topology_delivery_stream` (`link_address`) when it starts; the others read it there. Its host must be a name or IP address in this process's certificate, or the process does not start. Letter case and the spelling of an IPv6 address (`[::1]`) do not matter.                                                                                                                                                                                                                                                                        |
+| `RALLAR_REPLICA_LINK_CERTIFICATE_PATH`   | With the other five | None    | PEM certificate of this host, issued by the links' private authority, valid for both server and client use, naming the advertised host itself as a subject alternative name (a wildcard name such as `*.internal` and the common name do not count), and not able to issue (`CA:FALSE`). At most 738 bytes of DER, because a peer receives it in one 1,024-byte frame: an EC certificate (P-256 about 420 bytes, P-384 about 450) fits, and so does an RSA certificate of 2,048 bits that an EC authority signed (about 620); an RSA certificate that an RSA authority signed (about 810) and one of 3,072 bits do not. Read once at start. |
+| `RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH`   | With the other five | None    | PEM private key of that certificate: EC (P-256 and P-384 are tested) or RSA. An Ed25519 key cannot sign the link's proof and is refused at start. Read once at start. Keep it readable by the API user only.                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `RALLAR_REPLICA_LINK_CA_PATH`            | With the other five | None    | PEM certificate of the private authority. A peer whose certificate it did not issue is refused. The file may hold several certificates, one after another; a certificate of any of them is accepted, so the old and the new authority can both be trusted while the hosts' certificates are replaced. Read once at start.                                                                                                                                                                                                                                                                                                                   |
 
 The files are read once: a renewed certificate takes effect at the next restart of the process. The process
 compares the dates of a dialing peer's certificate with its own clock, so the hosts' clocks must agree. A peer
 whose proof is refused is counted under `replicaLinks.proofRefusals` on the process that refused it, by cause
-(`expired` among them), and that process logs `api-v1.replica-link-proof-refused` once per refusal.
+(`expired` among them).
+
+An example for the process on host `api-1.internal`, whose peers dial it by that name:
+
+```sh
+RALLAR_REPLICA_LINK_LISTEN_HOSTNAME=10.0.0.1
+RALLAR_REPLICA_LINK_LISTEN_PORT=9443
+RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS=wss://api-1.internal:9443
+RALLAR_REPLICA_LINK_CERTIFICATE_PATH=/etc/rallar/link.crt
+RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH=/etc/rallar/link.key
+RALLAR_REPLICA_LINK_CA_PATH=/etc/rallar/link-ca.crt
+```
+
+An authority and that host's certificate (456 bytes of DER) with OpenSSL 3.0. The authority's key, `link-ca.key`,
+stays off the API hosts:
+
+```sh
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 365 \
+  -subj '/CN=replica link authority' -keyout link-ca.key -out link-ca.crt
+
+openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+  -subj '/CN=api-1' -keyout link.key -out link.csr
+printf '%s\n' 'subjectAltName=DNS:api-1.internal,IP:10.0.0.1' \
+  'extendedKeyUsage=serverAuth,clientAuth' 'basicConstraints=critical,CA:FALSE' > link.ext
+openssl x509 -req -in link.csr -CA link-ca.crt -CAkey link-ca.key -CAcreateserial \
+  -days 90 -extfile link.ext -out link.crt
+```
+
+The process logs these events as JSON lines:
+
+| `event`                             | When                                                                                                                                                                        |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `api-v1.replica-links`              | Once at start: `mode` is `disabled`, or `mutual-tls` once the listener listens.                                                                                             |
+| `api-v1.replica-link`               | A link's `status` changed, or the `reason` it is down.                                                                                                                      |
+| `api-v1.replica-link-proof-refused` | This process refused a dialing peer's proof: the stream id claimed and the `cause`, nothing of the certificate.                                                             |
+| `api-v1.replica-link-peer-read`     | The read of the other processes' lease rows failed (`status` is `failed`, once per outage) or works again (`recovered`). While it fails the process keeps the links it has. |
 
 ### Black Box Operator Tokens
 
