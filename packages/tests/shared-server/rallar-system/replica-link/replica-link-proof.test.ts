@@ -122,6 +122,18 @@ describe('the proof the accepting end of a replica link asks of the dialing end'
         expect(b.service.getRefusalCounts()).toEqual({ ...NONE, 'frame-too-large': 1 });
     });
 
+    it('does not count as a refusal a link that was up when the transport closed it for a frame over the bound', async () => {
+        const { cluster, b, raw, subject } = await startChallenged();
+        raw.socket.send(certificateFrame(certificateOf(A)));
+        raw.socket.send(proofFrame(signatureOf(subject, A)));
+        await cluster.sockets.settle();
+        raw.socket.close(1009, '');
+        await cluster.sockets.settle();
+
+        expect(linkTo(b, A)).toEqual({ status: 'down', reason: 'closed-by-peer' });
+        expect(b.service.getRefusalCounts()).toEqual(NONE);
+    });
+
     it.each([
         ['nothing after the hello', []],
         ['the certificate and never the proof', [certificateFrame(certificateOf(A))]]

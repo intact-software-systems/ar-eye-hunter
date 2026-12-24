@@ -46,7 +46,7 @@ function checkCredential(
     if (certificate === undefined) {
         return { status: 'refused', cause: 'not-a-certificate' };
     }
-    if (!certificate.checkIssued(authority) || !certificate.verify(authority.publicKey)) {
+    if (!certificate.verify(authority.publicKey)) {
         return { status: 'refused', cause: 'wrong-authority' };
     }
     if (nowEpochMs < Date.parse(certificate.validFrom)) {
