@@ -241,7 +241,7 @@ function computeRetentionReceiptEffect(
         ...groupStateInsertIdempotencyDescriptor({
             ref: read.ingress.command.groupRef,
             requestId: read.ingress.commandId,
-            expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP,
+            expireAtTimestamp: read.attemptAtEpochMs + read.publicationRetentionMs,
             record: {
                 aggregateRef: read.ingress.command.groupRef,
                 requestId: read.ingress.commandId,
@@ -287,7 +287,7 @@ function computeRetentionPresenceOutbox(
             aggregateRef: read.ingress.command.groupRef,
             commandId: read.ingress.commandId,
             createdAtEpochMs: event.occurredAtEpochMs,
-            expireAtEpochMs: NEVER_EXPIRE_AT_TIMESTAMP,
+            expireAtEpochMs: read.attemptAtEpochMs + read.publicationRetentionMs,
             acceptedCausalRevision: event.causalRevision,
             event
         },
