@@ -1552,10 +1552,10 @@ and it has no status list.
   reads as no room 60 s after the last snapshot (`BROWSER_STATE_CACHE_TTL_MS`),
   and `rooms.onChange` says nothing until another cache change emits: on `main`
   an archived room was gone from `state()` at 60.0 s and from `onChange` at
-  72.4 s; after an API restart that ended the page's connection, `onChange` said
-  nothing in the 70 s watched (4 runs, 2026-12-23). The browser caches set no
-  `deleteExpiredIntervalMs` (`initialise-browser-cache-repositories.ts`); the
-  server's do. D1202's trial tries that setting, game by game.
+  72.4 s, before D1202's notice; after an API restart that ended the page's
+  connection, `onChange` said nothing in the 70 s watched (4 runs, 2026-12-23).
+  The browser caches set no `deleteExpiredIntervalMs`
+  (`initialise-browser-cache-repositories.ts`); the server's do.
 - AR Eye Hunter holds a guest's shots for some seconds after a reconnect,
   because the director's state still counts as stale
   (`use-arena-combat-actions.ts`, `!director.isFresh`). Two runs with D1200:

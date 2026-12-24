@@ -481,10 +481,23 @@ removed, and any other value replaces the key's value, except the reserved listi
 
 `rooms.archive(room, options?)` marks a room archived through the group update
 policy. Archived groups reject joins, presence, room messaging, invites, and
-member governance mutations.
+member governance mutations. Members may still read an archived room.
 
 `rooms.delete(room, options?)` marks a room deleted through the group update
 policy. Deleted groups are treated as non-active by group policy.
+
+Archiving or deleting a room, or closing its event, sends every active member a notice over their connection. On it a page
+reads each room it entered again (see `rooms.onPresenceRestore`), and so does each `rooms.watchAccess`.
+
+`rooms.watchAccess(room, listener, options?)` tells whether the player still has access to one room, entered or not. It
+returns a function that stops it; `options.signal` does too. It reads the room at the start, on a notice, and after the
+page or its connection comes back, and not periodically. The listener gets a `status`:
+
+- `current`: the server let the player read the room, and the room is active.
+- `stale`: not known: before the first answer, from a notice until the next answer, while the page is hidden or offline,
+  and while a failed read is repeated.
+- `denied`: access is lost, with a `reason`. `banned` and `removed` are the server's refusals of this player.
+  `unavailable` is any other loss, such as a room that is archived, deleted or gone.
 
 `rooms.invite(room, principalId, options?)` creates an invited member record for
 another principal. `rooms.acceptInvite(room, options?)` lets the invited
