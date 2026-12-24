@@ -27,6 +27,8 @@ import {
 import { UNGATED_TEST_PEER_ADMISSION } from './ungated-test-peer-admission.ts';
 import { DeterministicRtcOfferIds } from './webrtc/deterministic-rtc-offer-ids.ts';
 
+const FIRST_CONNECTION_GENERATION = 500;
+
 let runtime: NativeRtcRuntime;
 const fixtures: NativeRtcConnectionFixture[] = [];
 beforeEach(() => {
@@ -1139,7 +1141,7 @@ describe('WebRtcConnectionService injected epoch clock', () => {
         );
     });
 
-    it('stamps each new connection to a peer with a rising connection generation, even when the clock steps back', async () => {
+    it('stamps each new connection to a peer with a rising connection generation, whatever the clock does', async () => {
         let selectedEpochMs = 0;
         await withClockService(createInput(), () => selectedEpochMs, async (service, sentSignals) => {
             for (const epochMs of [5_000, 4_000, 4_000, 6_000.5]) {
@@ -1161,11 +1163,11 @@ describe('WebRtcConnectionService injected epoch clock', () => {
             await current.onnegotiationneeded?.call(current, new Event('negotiationneeded'));
 
             expect(sentOffers(sentSignals).map((sent) => [sent.offerId, sent.connectionGeneration])).toEqual([
-                ['offer-1', 5_000],
-                ['offer-2', 5_001],
-                ['offer-3', 5_002],
-                ['offer-4', 6_000],
-                ['offer-5', 6_000]
+                ['offer-1', FIRST_CONNECTION_GENERATION],
+                ['offer-2', FIRST_CONNECTION_GENERATION + 1],
+                ['offer-3', FIRST_CONNECTION_GENERATION + 2],
+                ['offer-4', FIRST_CONNECTION_GENERATION + 3],
+                ['offer-5', FIRST_CONNECTION_GENERATION + 3]
             ]);
         });
     });
@@ -1197,6 +1199,7 @@ async function withClockService(
         faultPort: createPassThroughTransportFaultPort(),
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         readServerExpiryEpochMs: () => Date.now(),
+        firstConnectionGeneration: FIRST_CONNECTION_GENERATION,
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     };

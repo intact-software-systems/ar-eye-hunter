@@ -12217,6 +12217,48 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the implementing session's runs and the orchestrator's messages of 2026-12-23; #1296.
 
+### D1298
+
+- Date: 2026-12-24
+- Status: In force; the task and the condition "no server change" were given by the orchestrating session under the
+  maintainer's delegation, the form was chosen by the implementing session; the maintainer can change it
+- Fault: a page that connected again after its device's clock had gone back could have its new direct connection refused
+  by the page that stayed. The number that tells a newer connection from an older one (`connectionGeneration`) came
+  from the device's clock, and each connect starts a new count. After a step back the new number was below the old one,
+  so the page that stayed took the new offer for a late one and did not answer it. Recorded in Chromium with three pages
+  that connect again while their clocks move: an offer numbered 4.9 s below the one before it was refused, and the pair
+  was connected again after 30.8 s.
+- Question: from what should a page number its direct connections, so that a new connect always counts above the one
+  before it?
+- Options:
+  - The server's time, which every connect of a page already measures.
+  - A number kept in the tab's storage across a reload. It is a second memory for the same order, and a tab that denies
+    its storage has none.
+  - A number the server gives with the connect. It needs a server change, which this task excluded.
+- Decision: the server's time, as D1166 uses it for a message's deadline. A connect reads it once and numbers its
+  connections upwards from there, one by one.
+  - Once, not for every connection: of two pages that share a session, the one that connected last then counts above the
+    other, whichever of them opens a connection last.
+  - The earliest that time can be, not the latest: with the latest, a page that returns within the measurement's
+    uncertainty could be numbered below itself. The test has that case.
+- What stays: the rule that refuses an older number, the shape of the signals, and the server.
+- Pages of an older version, during a deployment:
+  - The page that stays may be old or new. It only compares numbers of one other page, so it needs no change.
+  - A page that changes version between two connects can still be refused, when its device's clock is ahead of the server
+    by more than the time since the old version opened its last connection to that page (behind the server, for a page
+    that goes back to an older version). It is refused until the page that stayed drops the old direct connection. A
+    reload usually closes an established one at once; one that was still being set up, or that a crashed page held, ends
+    by its timeout.
+- Limit: a server whose own clock goes back, or two API servers whose clocks differ by more than the time between two
+  connects of a page, can still give a lower number. So can two pages of one session that connect within about 500 ms
+  of each other, the longest a reading of the server's time may take.
+- Code and tests: `initialiseRtcConnectionService` in `packages/shared-web/browser/rtc/initialise-browser-rtc-runtime.ts`,
+  `firstConnectionGeneration` in `packages/shared/services/web-rtc-connection-service.ts`;
+  `packages/tests/shared-web/rtc/rtc-reconnect-after-clock-step.test.ts`,
+  `packages/tests/shared-web/connection/initialise-browser-middleware.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's task of 2026-12-24, which gave the id. #1327.
+
 ### D1291
 
 - Date: 2026-12-23
