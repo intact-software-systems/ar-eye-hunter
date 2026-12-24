@@ -240,6 +240,13 @@ export class DeadLinkReporterFixture {
         await vi.advanceTimersByTimeAsync(0);
     }
 
+    /** Chromium lets the open channel fall back to `connecting` without an event; its lane reads as not open (D1304). */
+    async letLaneFallBack(peerId: string): Promise<void> {
+        this.#nativePeer(peerId).channels.at(-1)!.readyState = 'connecting';
+        await this.manager.notifyOverlayTopologyChanged();
+        await vi.advanceTimersByTimeAsync(0);
+    }
+
     /** The neighbour closed the connection: its lanes close, while the native connection still says connected. */
     async closeByNeighbour(peerId: string): Promise<void> {
         this.#nativePeer(peerId).endSctpAssociation();

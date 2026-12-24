@@ -38,8 +38,15 @@ function getRoomLayoutLinks(
             groupRef: group.groupRef,
             peerId,
             stays: `${ownStay} ${stays.get(peerId)}`,
-            laneOpen: connections.readPeer(peerId)?.channel.isOpen() ?? false
+            lane: getLane(connections.readPeer(peerId))
         }));
+}
+
+function getLane(peer: WebRtcConnectionService.Peer | undefined): LayoutLink['lane'] {
+    if (peer?.channel.isOpen()) {
+        return 'open';
+    }
+    return peer?.channel.hasFallenBack() ? 'fallen-back' : 'not-open';
 }
 
 /** One stay of a session in the room, as the server tells it from the next under the same session id. */

@@ -10,6 +10,12 @@ import { RTC_DEAD_LINK_REPORT_DURATION_MS } from '@shared/rtc/rtc-dead-link-repo
 export const LANE_CLOSED_LIMIT_MS = 1_500;
 
 /**
+ * The page that accepted a channel closes it when it fell back, within a second (the private `ACCEPTED_CHANNEL_SETTLE_MS`
+ * of `QRtcDataChannel`). Only then does the time of a closed lane start.
+ */
+const FALLEN_BACK_LANE_LIMIT_MS = 1_000 + LANE_CLOSED_LIMIT_MS;
+
+/**
  * A lane that has not opened since the layout named its neighbour is dead after this time: about ten times the slowest
  * opening measured on one machine, as real networks are slower.
  */
@@ -36,7 +42,7 @@ export interface LayoutLink {
      * it is another link, with a time and a report of its own.
      */
     readonly stays: string;
-    readonly laneOpen: boolean;
+    readonly lane: 'open' | 'fallen-back' | 'not-open';
 }
 
 export interface WatchedLink extends LayoutLink {
@@ -61,13 +67,14 @@ export function computeWatchedLinks(
 }
 
 function computeWatchedLink(previous: WatchedLink | undefined, link: LayoutLink, nowMs: number): WatchedLink {
-    if (link.laneOpen) {
+    if (link.lane === 'open') {
         return { ...link, deadAtMs: null };
     }
     if (previous === undefined) {
         return { ...link, deadAtMs: nowMs + LANE_OPENING_LIMIT_MS };
     }
-    return { ...link, deadAtMs: previous.deadAtMs ?? nowMs + LANE_CLOSED_LIMIT_MS };
+    const limitMs = link.lane === 'fallen-back' ? FALLEN_BACK_LANE_LIMIT_MS : LANE_CLOSED_LIMIT_MS;
+    return { ...link, deadAtMs: previous.deadAtMs ?? nowMs + limitMs };
 }
 
 /**

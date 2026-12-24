@@ -4,6 +4,8 @@ import { DeadLinkReporterFixture, NEIGHBOUR, OTHER, SELF } from './dead-link-rep
 
 const LANE_CLOSED_LIMIT_MS = 1_500;
 const LANE_OPENING_LIMIT_MS = 10_000;
+/** The page that accepted a channel ends it when it still reads `connecting` after this time. */
+const FALLEN_BACK_LANE_SETTLE_MS = 1_000;
 const REPLACED_LANE_LIMIT_MS = 5_000;
 /** The latest a report can reach the server. */
 const REPORT_LIFETIME_MS = 15_000;
@@ -68,6 +70,29 @@ describe('a link that died', () => {
 
         await page.closeByNeighbour(NEIGHBOUR);
         await page.advance(LANE_CLOSED_LIMIT_MS - 1);
+        await page.openLane(NEIGHBOUR);
+        await page.advance(REPORT_INTERVAL_MS);
+
+        expect(page.reports()).toEqual([]);
+    });
+
+    it('has its full time from the close when the browser let its channel fall back before, unheard', async () => {
+        const page = await startWithOpenLane();
+
+        await page.letLaneFallBack(NEIGHBOUR);
+        await page.advance(FALLEN_BACK_LANE_SETTLE_MS);
+        await page.closeLane(NEIGHBOUR);
+        await page.advance(LANE_CLOSED_LIMIT_MS - 1);
+        expect(page.reports()).toEqual([]);
+        await page.advance(1);
+
+        expect(page.reportedPeerIds()).toEqual([NEIGHBOUR]);
+    });
+
+    it('is not reported when the channel that fell back is open again, unheard', async () => {
+        const page = await startWithOpenLane();
+
+        await page.letLaneFallBack(NEIGHBOUR);
         await page.openLane(NEIGHBOUR);
         await page.advance(REPORT_INTERVAL_MS);
 
