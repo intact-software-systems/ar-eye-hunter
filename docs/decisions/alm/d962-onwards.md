@@ -12082,8 +12082,8 @@ Card G, a dead tab's message, asked on its own after the six:
   `RALLAR_RTC_RTT_REPORTING_DEGREE_LIMIT` above 5 could meet it at a degree limit of 5 or more: the review of this change
   saw 2 of 2,500 first layouts refused on `main` at limits 5 and 8, with every RTT at 1 ms. With equal limits of 2, 3, 4
   and 5, none of 8,000 first layouts was refused on `main`.
-- The smallest room it was seen in here has 7 players; the review saw one of 6. It grows with the room: at limit 2, all 12 first layouts of 50 players
-  were refused, and all 12 of 100.
+- The smallest room it was seen in here has 7 players; the review saw one of 6. It grows with the room: at limit 2, all
+  12 first layouts of 50 players were refused, and all 12 of 100.
 - Reach: the smallest degree limit a room may be given is 2; the default is 5. No app or game in the repository sets 2.
   The ALM conformance lane does, for a room of three.
 - Options: D660's way, all pairs for every tree rebuild; or all pairs only when the measured tree is unfinished. The
