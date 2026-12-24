@@ -10,6 +10,7 @@ import { FULL_STACK_EXPECT_TIMEOUT_MS } from '../../packages/shared-test/rallar-
 import { loadLiveRtcPerformanceAttempt } from '../../tests/playwright/rallar-black-box/live-rtc-performance-evidence.ts';
 import { readGovernedLiveRtcControlServer } from '../../tests/playwright/rallar-black-box/read-governed-live-rtc-control-server.ts';
 
+import { readFullStackRelayedApiPort } from './playwright-full-stack-api-listen-address.ts';
 import {
     createDefaultFullStackApiV1WebServer,
     portFromBaseUrl,
@@ -155,6 +156,7 @@ const webServer: NonNullable<PlaywrightTestConfig['webServer']> = [
             createDefaultFullStackApiV1WebServer({
                 mode: fullStackApiServerMode,
                 apiBaseUrl: fullStackApiBaseUrl,
+                apiListenPort: readFullStackRelayedApiPort(process.env),
                 spaBaseUrl: fullStackSpaBaseUrl,
                 reuseExistingServer,
                 requireFreshPostgres: requireFreshPostgresApi || admittedRtcAttempt?.locator.environmentId === 'E4-pg',
