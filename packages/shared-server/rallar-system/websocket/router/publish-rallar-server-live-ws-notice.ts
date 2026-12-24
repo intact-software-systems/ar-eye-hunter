@@ -38,6 +38,11 @@ interface ToLiveWsPublicationInput {
 }
 
 /** A notice ready to publish: every part encoded before anything is written or published. */
+interface UnicastDeliveries {
+    readonly heldHere: readonly string[];
+    readonly isElsewhere: boolean;
+}
+
 interface EncodedLiveWsPublication {
     readonly input: PublishRallarServerWsMessageInput;
     readonly publication: NonNullable<PublishRallarServerWsMessageInput['livePublication']>;
@@ -120,24 +125,21 @@ async function publishLocalFirstOrLiveWsNotice(encoded: EncodedLiveWsPublication
 }
 
 /**
- * The session route decides for a unicast's addressee before anything is written or published, and no read is made
- * (D1254). An addressee this process refuses, its own lease not being valid, gets neither a write nor a notice.
+ * The session route decides for a unicast's addressee where it is written, and no read is made (D1254). An addressee
+ * this process refuses, its own lease not being valid, gets neither a write nor a notice.
  *
  * A client's unicast, which has its inbound reference, publishes its notice and then writes to the addressee's
- * connection here, if this process holds it. A unicast the server application, a handler or a proxy rule publishes has
- * no stored row: it is written to that connection first, and published only when the addressee has no connection here
- * or the write reached nobody. A write that finds the message past its deadline publishes nothing.
+ * connection here, if this process holds it once the notice is out: the route is asked again then, because it may have
+ * changed while the notice was published. A unicast the server application, a handler or a proxy rule publishes has no
+ * stored row: it is written to that connection first, and published only when the addressee has no connection here or
+ * the write reached nobody. A write that finds the message past its deadline publishes nothing.
  */
 async function publishUnicastLiveWsNotice(
     encoded: EncodedLiveWsPublication,
     recipientSessionIds: readonly string[]
 ): Promise<RallarServerWsPublication> {
-    const { input, publication, notice } = encoded;
-    const deliveries = recipientSessionIds.map((sessionId) =>
-        [sessionId, publication.decideDelivery(input.service.socket.connections.get(sessionId))] as const
-    );
-    const heldHere = deliveries.filter(([, delivery]) => delivery === 'write').map(([sessionId]) => sessionId);
-    const isElsewhere = deliveries.some(([, delivery]) => delivery === 'not-here');
+    const { input, notice } = encoded;
+    const { heldHere, isElsewhere } = resolveUnicastDeliveries(encoded, recipientSessionIds);
     if (heldHere.length === 0 && !isElsewhere) {
         return {
             result: { fanout: input.fanout, status: 'no-recipients', message: input.message, entries: [] },
@@ -147,7 +149,11 @@ async function publishUnicastLiveWsNotice(
     if (input.inbound !== undefined) {
         const published = await publishLiveWsNotice(encoded);
         return published.result.status === 'cluster-published'
-            ? writeLocalCopyAfterPublication(encoded, published, heldHere)
+            ? writeLocalCopyAfterPublication(
+                encoded,
+                published,
+                resolveUnicastDeliveries(encoded, recipientSessionIds).heldHere
+            )
             : published;
     }
     const local = heldHere.length === 0 ? undefined : writeLocalLiveWsNotice(input, notice, heldHere);
@@ -166,6 +172,21 @@ async function publishUnicastLiveWsNotice(
     return localFailure === undefined
         ? published
         : toLocalFailurePublication(published, `Local WS send failed before publication: ${localFailure}`);
+}
+
+/** Asks the session route for every addressee: the sessions to write here, and whether any is held elsewhere. */
+function resolveUnicastDeliveries(
+    encoded: EncodedLiveWsPublication,
+    recipientSessionIds: readonly string[]
+): UnicastDeliveries {
+    const { input, publication } = encoded;
+    const deliveries = recipientSessionIds.map((sessionId) =>
+        [sessionId, publication.decideDelivery(input.service.socket.connections.get(sessionId))] as const
+    );
+    return {
+        heldHere: deliveries.filter(([, delivery]) => delivery === 'write').map(([sessionId]) => sessionId),
+        isElsewhere: deliveries.some(([, delivery]) => delivery === 'not-here')
+    };
 }
 
 /** A room audience that names only its sender's own session reaches nobody else, as one that names none does. */

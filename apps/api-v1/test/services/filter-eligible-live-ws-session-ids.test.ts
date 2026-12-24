@@ -185,6 +185,42 @@ test('a room notice does not ask the session route: the ruling covers a unicast 
     );
 });
 
+test('a stored unicast notice, which names its audience by mode alone, asks the session route as an inline one does', () => {
+    const server = new JsonWebSocketServer();
+    for (const sessionId of ['held', 'left']) {
+        addConnection(server, sessionId, { scope });
+    }
+    const input = { socketServer: server, candidateSessionIds: ['held', 'left'], nowMs: 1 };
+
+    assert.deepEqual(
+        filterEligibleLiveWsSessionIds({
+            ...input,
+            decideDelivery: (connection) => connection?.id === 'held' ? 'write' : 'not-here',
+            notice: storedNotice('peer')
+        }),
+        ['held']
+    );
+    assert.deepEqual(
+        filterEligibleLiveWsSessionIds({ ...input, decideDelivery: routeNotAsked, notice: storedNotice('room') }),
+        ['held', 'left']
+    );
+});
+
+/** A notice whose message is read from its stored row, so it carries the audience's mode and no audience. */
+function storedNotice(audienceMode: 'peer' | 'room'): Extract<LiveWsNotice, { delivery: 'inbound-key'; }> {
+    return {
+        kind: 'live-ws',
+        version: 1,
+        channel: 'ws-channel',
+        publisherId: 'remote',
+        expiresAtMs: 1_800_000_000_000,
+        delivery: 'inbound-key',
+        scope,
+        audienceMode,
+        inbound: { namespace: 'inbound', reference: { senderId: 'sender', msgId: 'message' } }
+    };
+}
+
 /** For a notice that is no unicast. */
 function routeNotAsked(): never {
     return assert.fail('only a unicast notice asks the session route');

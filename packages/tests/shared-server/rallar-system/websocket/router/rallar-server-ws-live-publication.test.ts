@@ -796,6 +796,34 @@ describe('Rallar server WS live cluster publication', () => {
         }
     );
 
+    it.each(
+        [
+            { before: 'write', after: 'refuse', written: [] },
+            { before: 'write', after: 'not-here', written: [] },
+            { before: 'not-here', after: 'write', written: [1] }
+        ] as const
+    )(
+        'for a client\'s unicast whose route answers $before before its notice and $after after it, writes here by the later answer: $written',
+        async ({ before, after, written: expected }) => {
+            const notices: LiveWsNotice[] = [];
+            const fixture = createScopedSocketsFixture(notices, undefined, () => notices.length === 0 ? before : after);
+            const socket = fixture.sockets.get('in-scope')!;
+            const send = socket.send.bind(socket);
+            const written: number[] = [];
+            socket.send = (frame) => {
+                written.push(notices.length);
+                return send(frame);
+            };
+            const base = createServerUnicast('in-scope', 'hello');
+            const message = { ...base, id: { ...base.id, senderId: 'sender' } };
+
+            await fixture.router.route(message, { kind: 'ws-client', peerId: 'sender', authenticatedScope: SCOPE });
+
+            expect(notices).toHaveLength(1);
+            expect(written).toEqual(expected);
+        }
+    );
+
     it('publishes a server unicast whose write to its addressee here fails and reports the local failure', async () => {
         const notices: LiveWsNotice[] = [];
         const router = createFailingLocalWriteRouter(async (notice) => {
