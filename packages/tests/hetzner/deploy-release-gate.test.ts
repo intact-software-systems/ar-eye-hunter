@@ -11,6 +11,8 @@ import { runOwnedTestProcess } from './owned-test-process.ts';
 interface DeployWorkflowStep {
     readonly name?: string;
     readonly run?: string;
+    readonly 'continue-on-error'?: boolean;
+    readonly 'timeout-minutes'?: number;
     readonly env?: Readonly<Record<string, string>>;
 }
 
@@ -129,6 +131,17 @@ describe('Deploy workflow release gate', () => {
 
             expect(stdout).toBe(`${checkout.commitId} ${checkout.committedAtEpochMs} run build\n`);
         }
+    });
+
+    it('adds the files of older builds before it deploys, and deploys without them when that fails', async () => {
+        const steps = (await readDeployWorkflow()).jobs['cloudflare-web'].steps ?? [];
+        const names = steps.map((step) => step.name);
+        const keep = steps[names.indexOf('Keep the files of older builds')];
+
+        expect(names.slice(-3)).toEqual(['Build for production', 'Keep the files of older builds', 'Deploy']);
+        expect(keep['continue-on-error']).toBe(true);
+        // Well inside the job's 20 minutes, so a hanging read cannot use up the deployment's time.
+        expect(keep['timeout-minutes']).toBeLessThanOrEqual(5);
     });
 
     it('hands Cloudflare credentials only to the deploy step', async () => {
