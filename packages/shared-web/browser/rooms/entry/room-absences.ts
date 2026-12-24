@@ -60,7 +60,14 @@ export class RoomAbsences {
      * The server drops the page's presence while its socket is away; the player is still a member of the room. A room
      * whose snapshot is gone, as after 60 s without news, is one the page returns to until the server's answer ends that.
      */
-    isInRoom(snapshot: GroupSnapshot | undefined, session: AuthSession, returningRoom: GroupRef | undefined): boolean {
+    isInRoom(
+        snapshot: GroupSnapshot | undefined,
+        session: AuthSession | undefined,
+        returningRoom: GroupRef | undefined
+    ): boolean {
+        if (!session) {
+            return false;
+        }
         if (!snapshot) {
             return returningRoom !== undefined && !this.find(returningRoom, session);
         }
