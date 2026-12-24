@@ -1,5 +1,4 @@
 import { decodeJsonWireText, type JsonWireObject, type JsonWireValue } from '../protocol/json-wire-identity.ts';
-import { isNonEmptyNoticeWireString, isNoticeWireRecord } from '../queue-pubsub/is-notice-wire-record.ts';
 
 /**
  * Stated in every hello. During a rollout that restarts the API processes one after another (D1261), a process
@@ -47,7 +46,7 @@ export function encodeReplicaLinkFrame(frame: ReplicaLinkFrame): string {
 /** `undefined` for text that is not a frame of this protocol. */
 export function decodeReplicaLinkFrame(text: string): ReplicaLinkFrame | undefined {
     const wire = readJsonWireText(text);
-    if (wire === undefined || !isNoticeWireRecord(wire)) {
+    if (wire === undefined || !isWireRecord(wire)) {
         return undefined;
     }
     if (wire.kind === 'hello') {
@@ -64,7 +63,7 @@ function toHelloFrame(wire: JsonWireObject): ReplicaLinkHelloFrame | undefined {
     const { protocolVersion, streamId, peerStreamId } = wire;
     if (
         typeof protocolVersion !== 'number' || !Number.isInteger(protocolVersion) ||
-        !isNonEmptyNoticeWireString(streamId) || !isNonEmptyNoticeWireString(peerStreamId)
+        !isNonEmptyWireString(streamId) || !isNonEmptyWireString(peerStreamId)
     ) {
         return undefined;
     }
@@ -78,4 +77,12 @@ function readJsonWireText(text: string): JsonWireValue | undefined {
     catch {
         return undefined;
     }
+}
+
+function isWireRecord(value: JsonWireValue): value is JsonWireObject {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isNonEmptyWireString(value: JsonWireValue): value is string {
+    return typeof value === 'string' && value.length > 0;
 }

@@ -1,11 +1,13 @@
 import type { FailureBackoff } from '@shared/resilience/failure-backoff.ts';
 
 /**
- * How long a peer may be silent before its link counts as down. The transport reports nothing while a peer is
- * frozen: at 200 frames a second every send to a peer stopped for 5 s was reported as written (1,000 of 1,000,
- * measured on loopback), so this timeout is the whole time a frozen peer goes unnoticed. It must stay above the
- * longest pause of a healthy process, or a busy peer is taken for a dead one: the longest stall measured in a local
- * API process was 238 ms on a quiet machine and 145 ms under four CPU hogs, a quarter of this value.
+ * How long a peer may be silent before its link counts as down (D1263: 1,000 ms for now). The transport reports
+ * nothing while a peer is frozen: at 200 frames a second every send to a peer stopped for 5 s was reported as
+ * written (1,000 of 1,000, measured on loopback), so this timeout is the whole time a frozen peer goes unnoticed.
+ * It must stay above the longest pause of a healthy process, or a busy peer is taken for a dead one. Measured
+ * locally: two idle link processes beside 8 busy loops on 4 cores were never more than 36 ms late in their event
+ * loop over 10 minutes, and no link went down for silence at 500, 1,000 or 2,000 ms. An API process's own long
+ * turns and a real network are not in that figure.
  */
 export const REPLICA_LINK_HEARTBEAT_TIMEOUT_MS = 1_000;
 
