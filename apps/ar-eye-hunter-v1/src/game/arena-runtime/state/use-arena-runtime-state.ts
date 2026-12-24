@@ -211,10 +211,11 @@ function useArenaAuthState(resetOpenRooms: () => void) {
 
 function useArenaRoomState() {
     const [roomId, setRoomId] = useState<string | undefined>();
+    const [leaving, setLeaving] = useState(false);
     const [rooms, setRooms] = useState<readonly RallarRoomSummary[]>([]);
     const roomIdRef = useRef<string | undefined>(undefined);
     useEffect(() => void (roomIdRef.current = roomId), [roomId]);
-    return { roomId, setRoomId, rooms, setRooms, roomIdRef };
+    return { roomId, setRoomId, leaving, setLeaving, rooms, setRooms, roomIdRef };
 }
 
 function useArenaDirectorState() {

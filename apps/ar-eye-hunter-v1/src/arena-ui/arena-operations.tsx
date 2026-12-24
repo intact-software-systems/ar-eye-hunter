@@ -215,7 +215,7 @@ function ArenaSessionPanel({ arena, localColor, matchRemainingMs }: ArenaOperati
             <div className="room-actions">
                 <button
                     type="button"
-                    disabled={arena.connectionState !== 'connected'}
+                    disabled={arena.leaving || arena.connectionState !== 'connected'}
                     onClick={() => void arena.createArenaRoom()}
                 >
                     New Arena
@@ -273,7 +273,7 @@ function ArenaQuickJoin({ arena }: Pick<ArenaOperationsProps, 'arena'>) {
     };
     return (
         <div className="stack">
-            <button type="button" className="primary" onClick={join} disabled={status === 'joining'}>
+            <button type="button" className="primary" onClick={join} disabled={arena.leaving || status === 'joining'}>
                 {status === 'joining' ? 'Joining…' : 'Quick Join'}
             </button>
             <p className="muted" role="status">
