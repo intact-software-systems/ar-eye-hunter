@@ -1553,6 +1553,24 @@ and it has no status list.
   nothing in the 70 s watched (4 runs, 2026-12-23). The browser caches set no
   `deleteExpiredIntervalMs` (`initialise-browser-cache-repositories.ts`); the
   server's do. D1202's trial tries that setting, game by game.
+- A well-aimed tournament shot in AR Eye Hunter can miss because it is judged late. The server judges it
+  against its own present state (`fireTournamentShot`), not the one the player saw. Do this before
+  tournaments are switched on in a deployed build (`VITE_ARENA_TOURNAMENTS`); it is not part of ALM 1.0.
+  Measured on `be993c781` in software-rendered Chromium with an in-memory API, no real device; the
+  chance is simulated for the nearest eye, with touch assist:
+
+  | Case                                    | Age of the aim, median / p90 | Chance to hit |
+  | --------------------------------------- | ---------------------------- | ------------- |
+  | Scene not drawn, 60 fps                 | 400 / 550 ms                 | 1.00          |
+  | Scene not drawn, 100 ms more round trip | 750 / 900 ms                 | .79           |
+  | One page, 11 to 14 fps                  | 1350 / 1650 ms               | .60           |
+  | Several pages, 9 to 10 fps              | 1800 / 2150 ms               | .32           |
+
+  First shorten the way: a shot waits for the answer to the control input before it, the network part
+  rose by 130 to 170 ms for 100 ms of added round trip (a CORS preflight per shot is likely, not
+  logged), and at 60 fps 12 of 230 taps were refused as `input-rate` and dropped without a word (the
+  page spaces inputs 50 ms apart, the server saw 35 to 45 ms). Then draw and aim at the eyes moved
+  forward to the server's present time, on the match clock of D1233.
 - AR Eye Hunter holds a guest's shots for some seconds after a reconnect,
   because the director's state still counts as stale
   (`use-arena-combat-actions.ts`, `!director.isFresh`). Two runs with D1200:
