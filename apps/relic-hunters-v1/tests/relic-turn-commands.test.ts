@@ -250,7 +250,7 @@ describe('a hunter turn while an earlier command is pending', () => {
         backend.holdsServerTime = false;
         await act(async () => backend.disconnect(PAGE_HIDDEN));
         await pass(ROUND_ENDED_MS);
-        expect(turn?.isRoundOver).toBe(false);
+        expect(turn?.isRoundClosed).toBe(false);
         expect(sentRounds()).toEqual([]);
 
         connected.resolve();

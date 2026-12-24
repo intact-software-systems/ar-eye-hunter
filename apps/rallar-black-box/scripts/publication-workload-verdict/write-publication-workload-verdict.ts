@@ -80,11 +80,12 @@ async function judgeArtifacts(
             const mismatch = validateRunOfManifest(distributedRun, manifest);
             return distributedRun !== undefined && mismatch.length === 0 &&
                     hasPublicationWorkloadRunFailed(distributedRun.state)
-                ? toPublicationWorkloadIncompleteVerdict(
-                    distributedRun.state,
-                    issues,
-                    NO_PUBLICATION_WORKLOAD_DELIVERY_SO_FAR
-                )
+                ? toPublicationWorkloadIncompleteVerdict({
+                    runState: distributedRun.state,
+                    evidenceIssues: issues,
+                    soFar: NO_PUBLICATION_WORKLOAD_DELIVERY_SO_FAR,
+                    recordings: null
+                })
                 : { outcome: 'unusable', runState: distributedRun?.state ?? null, issues: [...mismatch, ...issues] };
         },
         (evidence) => {

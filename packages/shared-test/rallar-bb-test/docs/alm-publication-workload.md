@@ -1228,7 +1228,8 @@ the run: nothing was measured.
   `computePublicationWorkloadOvertakenDeliveries` decides it. A refusal counts only if the id it names is a later
   send of the same publisher, and the refusing page neither logged a copy of the frame nor committed one. It counts
   only if it was of the first copy the page got, by the order of the page's own log: a page that first refused the frame
-  for another reason lost it. A
+  for another reason lost it. One reason is passed over: "Awaiting the required room snapshot version", with which a page
+  holds a frame back until it knows the room's version and takes it again later (D1313). A
   subscriber's missing frame is overtaken if its own page logged such a refusal. If its page logged no copy and no
   admission of the frame, of any outcome, it is overtaken only where all of this holds:
   - an agent above it on its path from the publisher logged the refusal, over the layout that page had accepted, and
@@ -1264,6 +1265,11 @@ the run: nothing was measured.
   their joint uncertainty. A subscriber with `zeroedSamples` above 0 has `percentilesUsable` `false`, and
   `lowestAgeWithinUncertainty` says whether the two agents' uncertainties explain its lowest age. Neither
   ages nor memory gate anything.
+- **What is recorded and never judged (`recordings`, D1307):** each agent's connect time and the highest counters its page
+  held, and how the browsers of each pair reached each other. A pair's `path` is the last one known of it: `direct`,
+  `relayed`, `failed` (never connected), `not-finished` or `not-recorded`; `relayedAtSomeTime` stands beside it. The pairs
+  that could not connect directly are the relayed and the failed. The relayed bytes are a lower bound. What no artifact
+  holds is `not recorded`, and `recordings` is `null` or absent where the artifacts cannot be read.
 
 The third outcome is `unusable`: evidence that cannot show an exact run is no pass and no count of losses. It
 is given for a run that has not ended, however whole its evidence, and for a missing or cut artifact, a missing agent or result, a record the figures refuse, a frame from a sender
