@@ -274,7 +274,7 @@ export class WebRtcGroupPeerLedger {
         return this.readPeerOwnership().dialRoomByPeerId.has(peerId);
     }
 
-    /** The room a signal to the peer names (D1256): the first room that allows dialing it. None when no room does. */
+    /** The room a signal to the peer names: the first room that allows dialing it. None when no room does. */
     resolveSignalRoomOfPeer(peerId: PeerId): GroupRef | undefined {
         return this.readPeerOwnership().dialRoomByPeerId.get(peerId);
     }

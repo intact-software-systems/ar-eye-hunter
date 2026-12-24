@@ -16,6 +16,7 @@ import {
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { isPendingALOutboundWork } from '@shared/alm/outbound/al-outbound-work-entry.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import type { WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
 import { createScriptedTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { toQRtcSignalingAdmission } from '@shared/webrtc/qrtc-signaling-admission.ts';
@@ -359,36 +360,24 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         expect(wakes).toBe(0);
     });
 
-    it('names on each signal the room it shares with the peer', async () => {
+    it('sends a signal that names the room that asks for the connection', async () => {
         const service = createSignalingQueueBox();
-        const sent: ALMessage[] = [];
-        vi.spyOn(service, 'enqueueOutboxIfAbsent').mockImplementation(async (message) => {
-            sent.push(message);
-            return {
-                verdict: { kind: 'admitted', durable: false, queuedAttempts: 1 },
-                message,
-                entries: [],
-                reason: 'admission-under-test',
-                trackedReceiptAlgo: 'none'
-            };
-        });
+        const room: GroupRef = { applicationId: 'app', workspaceId: 'workspace', groupId: 'shared-room' };
         const asked: string[] = [];
         const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
             creationEpochMs: Date.now,
             resolveSignalRoom: (peerId) => {
                 asked.push(peerId);
-                return { applicationId: 'app', workspaceId: 'workspace', groupId: 'shared-room' };
+                return room;
             }
         });
+        const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks);
 
         await transport.send(createSignalingPayload());
 
+        await vi.waitFor(() => expect(socket.sent).toHaveLength(1));
         expect(asked).toEqual(['peer-2']);
-        expect(sent.map((message) => message.targets)).toEqual([{
-            mode: 'unicast',
-            toPeerId: 'peer-2',
-            groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'shared-room' }
-        }]);
+        expect(decodePersistedALMessage(socket.sent[0]!).targets).toEqual({ mode: 'unicast', toPeerId: 'peer-2', groupRef: room });
     });
 
     it('sends no signal for a peer none of its rooms allows dialing, as a signal that was never admitted', async () => {
