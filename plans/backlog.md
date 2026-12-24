@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-24 the 164 marked points were 76 with a recorded run, 6 with a run not recorded and 82 read only. A point
+behind it. On 2026-12-24 the 168 marked points were 78 with a recorded run, 8 with a run not recorded and 82 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -1373,10 +1373,11 @@ fault that was only read before building its repair.
   reads as no room 60 s after the last snapshot (`BROWSER_STATE_CACHE_TTL_MS`),
   and `rooms.onChange` says nothing until another cache change emits: on `main`
   an archived room was gone from `state()` at 60.0 s and from `onChange` at
-  72.4 s; after an API restart that ended the page's connection, `onChange` said
-  nothing in the 70 s watched (4 runs, 2026-12-23). The browser caches set no
-  `deleteExpiredIntervalMs` (`initialise-browser-cache-repositories.ts`); the
-  server's do. D1202's trial tries that setting, game by game. [run: D1200, #1331; its seconds are not recorded]
+  72.4 s, before D1202's notice; after an API restart that ended the page's
+  connection, `onChange` said nothing in the 70 s watched (4 runs, 2026-12-23).
+  The browser caches set no `deleteExpiredIntervalMs`
+  (`initialise-browser-cache-repositories.ts`); the server's do.
+  [run: D1200, #1331; its seconds are not recorded]
 - A well-aimed tournament shot in AR Eye Hunter can miss because it is judged late. The server judges it
   against its own present state (`fireTournamentShot`), not the one the player saw. Do this before
   tournaments are switched on in a deployed build (`VITE_ARENA_TOURNAMENTS`); it is not part of ALM 1.0.
@@ -1402,6 +1403,23 @@ fault that was only read before building its repair.
   tells the player that the shot does not count. The 6.2 to 7.0 s seen on 2026-12-23 did not come back. No repair for
   now: low harm.
   [run: local runs of 2026-12-24 on `main` fb181d562, two Chromium players, in-memory API; the logs are not on GitHub]
+- Grumpy Town goes on reading a room that is gone about once a second, for all of the 240 s watched
+  (2026-12-24, on `main` and with D1202). `OnlineMatch.reconcile` stops the match only when
+  `rooms.selected()` is empty, and that still names an archived room after `rooms.current()` is empty. [run: #1331]
+- No game tells a registered player why the room went away. The page shows its start view 1 to 2 s after an
+  archive or a deletion, also in the middle of a round; only a guest and a removed player get a reason. [run: #1331]
+- Relic Hunters does not come back by itself after a longer server failure. With
+  the page offline for 2 s and then every API answer 503 for 20 s, it shows
+  "This tab was disconnected" with a button to reconnect: 3 of 3 runs with D1296,
+  2 of 2 without (2026-12-24). Dropworks came back 5.8 s after the failure ended,
+  Grumpy Town 18.3 s and AR Eye Hunter 5.1 s, one run each. Which lengths of
+  failure each game survives, and why they differ, is not measured. A hosted
+  restart lasts 9 to 13 s, so 10 s has to work in all four. [run not recorded]
+- A guest cannot play Relic Hunters. A guest with a booked seat enters the lobby,
+  where "Join as…" and "Leave room" fail with 401: the Relic server looks access
+  tokens up among account sessions only (`relic-game-routes.ts`), and has done so
+  since guest booking came (#918). The maintainer decided on 2026-12-24 that
+  guests play (D1305), in a pull request of its own. [run not recorded]
 - Relic Hunters reads its expedition's snapshot before it re-enters the same
   room, and decides nothing from it there (`changeFromCheckedRoom` in
   `change-relic-room.ts`). It is part of the about one second longer that D1200

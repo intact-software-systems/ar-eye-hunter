@@ -4283,7 +4283,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 - Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
   overturned by the maintainer.
 - Other entries: D1177 (the page restores every room it entered), whose room store this uses. D1202
-  covers a page that stays connected and learns late that it lost its room; this entry does not.
+  covers a page that stays connected and loses its room; this entry does not.
 - Question, as the working session put it to the coordinating session: after a reconnect
   `rooms.onChange` reported no current room, and the same room again 1.6 to 3.4 s after the reconnect.
   AR Eye Hunter clears its match on that: the guest's match started over in 17 of 25 runs.
@@ -4342,6 +4342,73 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   `ar-eye-hunter-v1/arena-tournament-client.test.ts`.
 - Source: the coordinating session's message of 2026-12-23 04:04 UTC. The browser figures are in the
   pull request.
+
+### D1202
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: D1200 covers a page that lost its connection and returns to its room. This entry covers a page that
+  stays connected.
+- Fault: a page that stayed connected found out late that its room was archived. Relic Hunters and AR Eye Hunter found
+  out only after about 57 seconds, when the page's snapshot of the room lapsed. The server told the members of a deleted
+  room, and a player who was removed, but not the members of an archived one. A page read only the rooms it watched
+  again, not every room it had entered.
+- Question: "When a room is archived or an event is closed, open pages find out late: in Relic Hunters and AR Eye only
+  after about 57 seconds. With a notice from the server it takes less than 1 second. The notice adds one row per active
+  member to the message queue, inside the normal, approved write path (AppInbox). Joining gets slightly slower: 918 to 965
+  ms (median) when 32 players join at once. The heavier load test passed. Should I have this built for 1.0?"
+- Options, in the order shown:
+  1. "Yes, all of it (Recommended)": "The server sends a notice when a room is archived or an event closes. Rallar listens
+     for it in every room you have entered, and treats an archived room as lost. All apps get it without extra work. A
+     working trial version already exists."
+  2. "Only in the games": "The server sends the notice, but each game has to listen for it itself. Other Rallar apps still
+     find out late."
+  3. "Leave it as it is": "Nothing is built. The limits page says that a page can take about a minute to notice that its
+     room is closed."
+- Decision, the maintainer, 2026-12-24: "Yes, all of it (Recommended)".
+- Reason, as the question or the chosen option gives it: open pages find out in "less than 1 second" instead of "about 57
+  seconds", and "All apps get it without extra work."
+- Form on the server: the change that archives a room, by its owner, by the close of its event or by the server itself after
+  ten minutes with nobody present, writes the `room-access` notice for every active member in its own AppInbox
+  transaction, as the change that deletes a room does.
+- Form in the browser: on that notice the page reads the room it names again, if it entered that room. It reads every
+  room it entered again only when notices may have been lost, which the server says with `view.resync`. A room that is
+  gone, not active, or no longer lists the player as an active member is left, and `rooms.onPresenceRestore` reports
+  `ended`. When the server answered with the room's snapshot, the page puts it in its cache, unless the cache holds a
+  later one, so an archived room leaves the room list at once and not at the next full read of the rooms. The page still
+  takes the state of the rooms it is in, also when the ended room is in another workspace. A refused read brings no
+  snapshot and leaves the list as it is. The check writes nothing on the server, so leaving, switching or joining again does not wait
+  for it. `rooms.watchAccess` reports a room that is not active as `denied`, `unavailable`, though members may still read
+  an archived room.
+- Decided by the coordinating session under delegation, not by the maintainer:
+  - The page does not sweep its room snapshots when they lapse. The trial had tried it.
+  - A page that also watches a room's access reads that room a second time on a notice. That stays.
+  - The pages read at once, with no random delay between them.
+  - Every write is inside the AppInbox transaction.
+- Cost in rows: the question says one row per active member. Counted on PostgreSQL it is seven, whether or not the member
+  is connected. The AppInbox transaction writes two: the notice in `resource_inbox` and its proof in
+  `runtime_state_store`. The ordinary delivery of a WebSocket message adds two more rows in `resource_inbox` and three in
+  `runtime_state_store`. All seven expire after 24 hours by default, the retention of a finished AppInbox entry, and the expiry jobs
+  of the two tables delete them.
+- Cost in time: each join reads the room once more, because the server also sends the notice for the player's own join.
+  Measured with the trial, all rows included, 32 players joining at once on PostgreSQL, five runs each, medians without
+  and with the change: ready after 918 and 965 ms, the slowest after 1,283 and 1,354 ms. The extra read takes 10 to
+  18 ms, at most 119 ms. The medium-scale black-box gate passed.
+- Archive by the server itself: nobody is present then, but a member's page can still be connected. A second tab of the
+  same account, which watched the room without entering it, was told 0.3 seconds after the archive. Without the notice it
+  was not told in the 70 seconds watched, one run each. No page of the four games watches a room it has not entered.
+- Database writes outside AppInbox: none.
+- Code and tests: `schedule/compute-group-observation-publication.ts` and `retention/compute-group-retention-write.ts` in
+  `packages/shared-server/rallar-system/group-state`;
+  `rooms/entry/entered-room-recovery.ts`, `rooms/entry/entered-room-restore.ts` and `state-read/watch-room-access.ts` in
+  `packages/shared-web/browser`; `rallar-system/group-state/mutation/room-access-notices.test.ts`,
+  `rallar-system/group-state/retention/group-retention-view-publication.test.ts` and
+  `rallar-system/room-events/event-room-access-effects.test.ts` in `packages/tests/shared-server`;
+  `entry/entered-rooms-restore.test.ts`, `entry/entered-room-recovery.test.ts`,
+  `entry/ended-room-state-scope.test.ts` and `room-access-archived.test.ts` in
+  `packages/tests/shared-web/rooms`;
+  `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-business-status.json`.
+- Source: the maintainer's answer, relayed by the coordinating session on 2026-12-24. The figures are in the pull request.
 
 ### D1102
 

@@ -212,6 +212,19 @@ export function createRoomSnapshot(
     };
 }
 
+/** The same room as the server lists it once it is archived: its members stay, and nobody is present. */
+export function toArchivedRoomSnapshot(snapshot: GroupSnapshot): GroupSnapshot {
+    const { status: _active, archived: _archived, deleted: _deleted, ...group } = snapshot.group;
+    const groupRevision = snapshot.causalRevision.groupRevision + 1;
+    return {
+        ...snapshot,
+        onlineMemberCount: 0,
+        activeSessions: [],
+        causalRevision: { ...snapshot.causalRevision, groupRevision },
+        group: { ...group, snapshotVersion: groupRevision, status: 'archived', archived: group.created, deleted: null }
+    };
+}
+
 /** Seeding replaces what the cache holds; what it has ever held only grows, as in the repository. */
 export function seedRoomSnapshots(snapshots: readonly GroupSnapshot[]): void {
     for (const current of getAllGroupStateSnapshots()) {
