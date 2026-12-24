@@ -172,6 +172,11 @@ For small rooms, the service selects `star` topology. For rooms at or above
 and a `tree` group stays `tree` until it falls below
 `max(2, treeMinSize - treeExitWidth)` (`treeExitWidth` default `0`).
 
+A star links every session to every other, so it is planned only while the room has
+at most `degreeLimit + 1` sessions, whether the configuration names `star` or the
+size selects it. A larger room gets the kind its size selects, a `tree` at least,
+and its star back when it is small enough again (decision D1300).
+
 The topology service has two broad planning modes:
 
 - No RTT measurements: it uses deterministic fallback weights and optimized
@@ -271,9 +276,10 @@ through the reporting-edge policy.
 
 Star topology remains constrained by the topology selection thresholds in the
 default configuration: star is used for fewer than five sessions, so each
-client has at most three next hops. If an operator raises `treeMinSize` or
-lowers topology `degreeLimit`, validate the resulting overlay with topology
-diagnostics before treating it as a production shape.
+client has at most three next hops. If an operator raises `treeMinSize`,
+lowers topology `degreeLimit` or sets a room to `star`, the room's topology read
+(`GET .../groups/:groupId/topology`) shows the layout that was planned, and
+`kindFallback` says when it is not a star because a star exceeds the limit.
 
 ## Source Map
 

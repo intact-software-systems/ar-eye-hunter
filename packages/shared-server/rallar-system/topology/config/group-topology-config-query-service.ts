@@ -10,6 +10,7 @@ import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 
 import type { GroupTopologyGroupSnapshotReader } from '../planning/group-topology-planning-contracts.ts';
+import { resolveTopologyKindFallback } from '../planning/resolve-topology-kind-fallback.ts';
 import { resolveGroupTopologyConfig, type GroupTopologyServerOptions } from './group-topology-config.ts';
 import { GroupTopologyConfigRepository } from './persistence/group-topology-config-repository.ts';
 
@@ -58,6 +59,7 @@ export class GroupTopologyConfigQueryService {
             snapshot: snapshot ?? null,
             acceptedSnapshot: acceptedSnapshot ?? null,
             config,
+            kindFallback: snapshot === undefined ? null : resolveTopologyKindFallback(snapshot, config.effective),
             pending: pending ?? null
         };
     }

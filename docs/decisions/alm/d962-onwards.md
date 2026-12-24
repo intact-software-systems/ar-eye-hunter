@@ -11917,3 +11917,45 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer, relayed by the orchestrating session on 2026-12-23. The scripts that ran the figures
   stood in a scratch tree and are not in the repository. #1320, #1322.
+
+### D1300
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided by the orchestrating session under delegation, and open to
+  being overturned by the maintainer.
+- Other entries: D661 and D662 refuse configurations that can never be planned; they stand
+- Question: What layout does a room get when a star is asked for and the room has more players than a star can hold? A
+  star links every player to every other, so each needs one link less than there are players. Past `degreeLimit + 1`
+  players every check refuses such a layout. The room then kept its last valid one, and the players who came later had
+  none.
+- Evidence, on `main` 29efe8329:
+
+  | Room                                          | Largest star that was stored | Refused (`degree-limit-exceeded`) |
+  | --------------------------------------------- | ---------------------------- | --------------------------------- |
+  | `star`, degree limit 5 (the default)          | 6 players                    | 7, 8 and 20 players               |
+  | `auto`, `RALLAR_RTC_TOPOLOGY_TREE_MIN_SIZE` 8 | 6 players                    | 7 players                         |
+  | `auto`, degree limit 2, `meshParamK` 1        | 3 players                    | 4 players                         |
+
+  In a star room of 8 real browsers, run by another session on 62fd5f90, the 4 later players received 0 of 120 updates
+  over `rtc`, 0 of 130 over `rtc-with-ws-fallback` and 129 of 129 over `ws`. The sender got no error.
+- Reach: no app or game in the repository chooses a star. A room's owner or admin can, by the topology configuration or
+  a temporary override, and so can the server's configuration. With the server's defaults `auto` never reaches it.
+- Options: plan another layout that fits; or refuse the setting when it is made, and plan another layout when the room
+  grows. The second needs the first as well: a room's configuration is written before its players come.
+- Decision: a star is planned only while the room has at most `degreeLimit + 1` sessions. A larger room gets the kind
+  `auto` selects for its size, a tree at least, and its star back when it is small enough again. The setting is accepted
+  as before.
+- Reason, as the orchestrating session gives it: "a room never stays without a layout for its members".
+- The degree limit stands as the documents promise it: the most links a player may hold. It is not raised for a star.
+- The reason is visible in the room's topology read: `kindFallback` is `star-exceeds-degree-limit` with the kind that was
+  planned, and null otherwise. It is computed at the read. The stored plan record keeps its shape, because an older
+  server process refuses a record with a field it does not know.
+- After the change: 3,744 layouts, rooms of 2 to 40 players growing and shrinking, degree limits 2, 3, 5 and 8, with and
+  without RTT measurements: none refused.
+- Code and tests: `resolveConfiguredTopologyKind` in
+  `packages/shared-server/rallar-system/topology/planning/topology-kind-hysteresis.ts`,
+  `packages/shared-server/rallar-system/topology/planning/resolve-topology-kind-fallback.ts`;
+  `packages/tests/shared-server/rallar-system/topology/planning/rtc-topology-star-degree-limit.test.ts`; the recipe
+  `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-topology-star-limit.json`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's task of 2026-12-24.
