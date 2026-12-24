@@ -8103,7 +8103,7 @@ Record, the question as it was put and the answer, word for word:
   jitter and 2% loss, came over 1.5 s. A higher limit would come within the 1.65 s, and a lower one would
   refuse more hits on a poor connection.
 - The last row is neither the clock nor the network. RTC was cut off there, and the director's page waited up
-  to 1 s after each counted hit before it judged the next. D1299 ends that: all hits of that row now count.
+  to 1 s after each counted hit before it judged the next. D1299 ends that.
 - Known limit: with RTC cut off, all of a guest's hits were refused as `player-missing` in two cases: after
   its socket had been away for 3 s, and with the guest 500 ms from the server. D1299 has the cause.
 - As built, a refused hit is counted by its reason on the page that refuses it: "Hits refused here" in the
@@ -8168,14 +8168,15 @@ Record, the question as it was put and the answer, word for word:
   | RTC on, 5 hits a second | final  | 9%   | 124  | 124     | 23 ms      | 52 ms    | 0          |
 
   Over WebSocket a hit waits in the director's page for at most 19 ms with the final build; before, it was up to
-  7.7 s. The rest of its age passed between the two sockets.
+  7.7 s in the first run of the table and 3.1 and 3.9 s in the two busy ones. The rest of its age passed between the two sockets.
 - Order: after the change every run judged and announced the hits in the order they were fired. Before, each
-  WebSocket run of the table judged some out of order. In no run, before or after, did a snapshot have an older
+  WebSocket run of the table judged some out of order; why is not traced. In no run, before or after, did a snapshot have an older
   revision than the one before it; the unit test forces that case.
 - WebSocket messages: the snapshots of a hit never go over it, and several sends that wait for a lane cost no more
   signalling: one message a page, before and after. In 25 s the guest sent 261 before and 251 with the final build.
-  The director sent 605 before and 722 and 718 after: each hit that now counts is announced to the room, and that
-  announcement is what grows.
+  The director sent 605 in the first run before, and 722 and 718 with the final build. Its announcements to the room
+  grew by 120: 100 more hits that count, and about 20 more shots that it reached within the 25 s. Its confirmations
+  of what the guest sent grew by 18, and its position frames were about 20 fewer.
 - Known limit, with the cause of `player-missing`: a player's position reaches the director over RTC alone
   (`sendInput`), and the director adds a player to the arena only from a position. So:
   - A guest whose RTC stops keeps its place, at the last position the director has.
@@ -8191,11 +8192,11 @@ Record, the question as it was put and the answer, word for word:
   judges expiry by the latest time the server's clock can show, which at that distance is further ahead. So it
   drops them, and removes the director after 10 s without a position. As a trial with 2 s, 15 of 15 hits counted;
   with 1 s it fired one hit in 40 s. That value belongs to every live channel, so it is not changed here.
-- Known limit: with RTC cut off, no snapshot of the director reached the guest while it fired, before or after this
-  change. The director relay tries plain `rtc` before the WebSocket for the once-a-second snapshot. A lane that is
+- Known limit: with RTC cut off, no snapshot of the director reached the guest while it fired in these runs, before or
+  after this change. The director relay tries plain `rtc` before the WebSocket for the once-a-second snapshot. A lane that is
   closed or connecting answers `queued`, which counts as sent, and the message then expires. Only without any
   connection object does it go on to the WebSocket. Answers to a sync request and the snapshots of a rematch and a
-  hand-over take the same way. The guest still gets positions and announced hits. D1302 repairs this separately.
+  hand-over take the same way. The guest still gets positions and announced hits.
 - Other games, from reading: Relic Hunters, Dropworks and Grumpy Town do not wait for a lane while they take a message.
   The shared send is unchanged: its wait for a lane is what a caller asks for.
 - Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/acceptance/accept-arena-match-intent.ts` and

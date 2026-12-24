@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { arenaRoomRef, ArenaRuntimeTestHarness, mockMatch, session, waitForState } from './arena-runtime-test-harness.ts';
 
-import type { ArenaSnapshot, PickupAccepted, PlayerHitAccepted } from '@ar-eye-hunter/arena-contracts.ts';
+import type { ArenaPickupState, ArenaSnapshot, PickupAccepted, PlayerHitAccepted } from '@ar-eye-hunter/arena-contracts.ts';
 import { createInitialArenaState, spawnWeaponPickup, toArenaSnapshot, upsertPlayerPose } from '@ar-eye-hunter/simulation.ts';
 import { BrowserRealtimeSendRuntime } from '@shared-web/browser/realtime/browser-realtime-send-runtime.ts';
 import { BrowserRealtimeWaitingSends } from '@shared-web/browser/realtime/browser-realtime-waiting-sends.ts';
@@ -114,11 +114,7 @@ describe('what a director judges and sends while a snapshot of its arena waits f
         const { config, egress } = await mountDirector(arena);
         const pickup = arena.current!.arenaSnapshot!.pickups[0]!;
         const receive = createSocket(config);
-        receive(toEnvelope<GameRealtimeMessage>('intent', ATTACKER, {
-            protocol: 'ar-eye-hunter.v1',
-            kind: 'pickup-intent',
-            intent: { pickupId: pickup.id, sessionId: ATTACKER, position: pickup.position, seq: 1, sentAtEpochMs: Date.now() }
-        }));
+        receive(createPickupIntent(pickup));
         receive(createHit(1));
         await advance(10);
 
@@ -126,6 +122,23 @@ describe('what a director judges and sends while a snapshot of its arena waits f
         expect(egress.hits).toHaveLength(1);
         await egress.lane.open();
         expect(egress.lane.readArrivals()).toEqual([arena.current?.arenaSnapshot?.revision]);
+    });
+
+    it('sends the arena held once a pickup is announced, not the one from before a hit', async () => {
+        const { config, egress } = await mountDirector(arena);
+        const pickup = arena.current!.arenaSnapshot!.pickups[0]!;
+        const announced = Promise.withResolvers<void>();
+        egress.sendEvent = async (event) => event.kind === 'director-pickup-accepted' ? await announced.promise : undefined;
+        await egress.lane.open();
+        void config.onIntent?.(createPickupIntent(pickup));
+        await advance(10);
+        void config.onIntent?.(createHit(1));
+        await advance(10);
+        announced.resolve();
+        await advance(10);
+
+        const newest = arena.current?.arenaSnapshot?.revision;
+        expect(egress.lane.readArrivals()).toEqual([newest, newest]);
     });
 
     it('sends no player its arena once it asks the players for theirs', async () => {
@@ -251,6 +264,14 @@ function createDuelArena(): ArenaSnapshot {
     const armed = spawnWeaponPickup(state, now);
     const pickups = armed.pickups.map((pickup) => ({ ...pickup, position: attacker.position }));
     return toArenaSnapshot({ ...armed, pickups }, arenaRoomRef.groupId, now);
+}
+
+function createPickupIntent({ id, position }: ArenaPickupState) {
+    return toEnvelope<GameRealtimeMessage>('intent', ATTACKER, {
+        protocol: 'ar-eye-hunter.v1',
+        kind: 'pickup-intent',
+        intent: { pickupId: id, sessionId: ATTACKER, position, seq: 1, sentAtEpochMs: Date.now() }
+    });
 }
 
 function createHit(seq: number) {
