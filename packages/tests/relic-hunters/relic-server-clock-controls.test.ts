@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     applyRelicCommand,
     createRelicGame,
+    RELIC_LATE_PLAN_MS,
     RELIC_PROTOCOL_VERSION,
     toPublicRelicSnapshot,
     type RelicPublicSnapshot
@@ -93,7 +94,7 @@ describe('Relic controls judged by server time', () => {
     });
 
     it('offers to resolve the round only once the server is certain to accept it', async () => {
-        const deadlineEpochMs = 1_000 + createPlanningSnapshot().roundTimeLimitMs;
+        const deadlineEpochMs = 1_000 + createPlanningSnapshot().roundTimeLimitMs + RELIC_LATE_PLAN_MS;
         const possiblyOver = { ...serverTime(deadlineEpochMs + 50), compareDeadline: () => 'overlaps' as const };
 
         await render(createElement(RoundPlan, { serverClock: possiblyOver }));
@@ -104,6 +105,30 @@ describe('Relic controls judged by server time', () => {
         expect(container.textContent).toContain('Resolve Timed-Out Round');
     });
 
+    it('says that the time is up only while it sends the plan the hunter did not submit', async () => {
+        const snapshot = createPlanningSnapshot();
+        const answer = Promise.withResolvers<'accepted'>();
+        const readTimer = async (serverEpochMs: number) => {
+            await render(createElement(RoundPlan, { serverClock: serverTime(serverEpochMs), submitAction: () => answer.promise }));
+            await act(async () => vi.advanceTimersByTime(250));
+            return container.querySelector('.round-timer')?.textContent;
+        };
+
+        expect(await readTimer(1_000 + snapshot.roundTimeLimitMs - 1)).toBe('Time left0:01');
+        expect(await readTimer(1_000 + snapshot.roundTimeLimitMs)).toBe('Time is up — submitting your plan…');
+        await act(async () => answer.resolve('accepted'));
+        expect(container.querySelector('.round-timer')?.textContent).toBe('Time left0:00');
+    });
+
+    it('offers no resolving while a plan sent at the round\'s end can still be on its way', async () => {
+        const closesAtEpochMs = 1_000 + createPlanningSnapshot().roundTimeLimitMs + RELIC_LATE_PLAN_MS;
+
+        await render(createElement(RoundPlan, { serverClock: serverTime(closesAtEpochMs - 1) }));
+        await act(async () => vi.advanceTimersByTime(250));
+
+        expect(container.textContent).not.toContain('Resolve Timed-Out Round');
+    });
+
     it.each(
         [
             [[], '2 timed-out hunters.'],
@@ -111,7 +136,7 @@ describe('Relic controls judged by server time', () => {
         ] as const
     )('says that a missing plan does not count when the round is resolved now, with %j submitted', async (submittedPlayerIds, waiting) => {
         const snapshot = createPlanningSnapshot();
-        const serverClock = serverTime(1_000 + snapshot.roundTimeLimitMs);
+        const serverClock = serverTime(1_000 + snapshot.roundTimeLimitMs + RELIC_LATE_PLAN_MS);
 
         await render(createElement(RoundPlan, { serverClock, snapshot: { ...snapshot, submittedPlayerIds } }));
         await act(async () => vi.advanceTimersByTime(250));
@@ -135,10 +160,11 @@ describe('Relic controls judged by server time', () => {
 
 interface RoundPlanProps extends Pick<RelicHuntersRuntime.Connection, 'serverClock'> {
     readonly snapshot?: RelicPublicSnapshot;
+    readonly submitAction?: RelicHuntersRuntime.Connection['submitAction'];
 }
 
-function RoundPlan({ serverClock, snapshot = createPlanningSnapshot() }: RoundPlanProps) {
-    const game = { ...createConnection('planning', serverClock), snapshot, submitAction: async () => 'accepted' as const };
+function RoundPlan({ serverClock, snapshot = createPlanningSnapshot(), submitAction = async () => 'accepted' }: RoundPlanProps) {
+    const game = { ...createConnection('planning', serverClock), snapshot, submitAction };
     return createElement(RelicRoundPlan, { game, turn: useRelicTurn(game, createPreferences(), []), lang: 'en' });
 }
 

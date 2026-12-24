@@ -82,7 +82,11 @@ describe('Relic Hunters game rules', () => {
         )).state;
 
         const result = requireRelicCommandApplied(
-            applyRelicCommand(state, forceResolve('Alice'), { presentPlayerIds: ['alice'], senderId: 'alice', now: 65_000 })
+            applyRelicCommand(state, forceResolve('Alice'), {
+                presentPlayerIds: ['alice'],
+                senderId: 'alice',
+                now: 4 + 65_000
+            })
         );
 
         expect(result.resolvedRound).toBe(true);
@@ -110,6 +114,26 @@ describe('Relic Hunters game rules', () => {
             applyRelicCommand(state, forceResolve('Alice'), { presentPlayerIds: ['alice'], senderId: 'alice', now: 10 }).left?.message
         ).toBe('Round timer has not expired.');
         expect(state.round).toBe(1);
+    });
+
+    it('lets no hunter end a round while a plan sent at its end can still be on its way', () => {
+        let state = createRelicGame('room-1', 'room-1', 1);
+        state = requireRelicCommandApplied(applyRelicCommand(state, join('Alice'), { presentPlayerIds: ['alice'], senderId: 'alice', now: 2 })).state;
+        state = requireRelicCommandApplied(applyRelicCommand(state, join('Bob'), { presentPlayerIds: ['bob'], senderId: 'bob', now: 3 })).state;
+        state = requireRelicCommandApplied(applyRelicCommand(state, start('Alice'), { presentPlayerIds: ['alice'], senderId: 'alice', now: 4 })).state;
+        const closesAt = 4 + 65_000;
+        const byAlice = { presentPlayerIds: ['alice', 'bob'], senderId: 'alice' };
+        const byBob = { presentPlayerIds: ['alice', 'bob'], senderId: 'bob' };
+
+        expect(applyRelicCommand(state, forceResolve('Alice'), { ...byAlice, now: closesAt - 1 }).left?.message)
+            .toBe('Round timer has not expired.');
+        const planned = requireRelicCommandApplied(
+            applyRelicCommand(state, submit(state, 'Bob', { kind: 'move', targetRoomId: 'hallway' }), { ...byBob, now: closesAt - 1 })
+        ).state;
+        const resolved = requireRelicCommandApplied(applyRelicCommand(planned, forceResolve('Alice'), { ...byAlice, now: closesAt })).state;
+
+        expect(resolved.phase).toBe('review');
+        expect(resolved.players.map((player) => player.roomId)).toEqual(['entrance', 'hallway']);
     });
 
     it('maps resolved turn events to scene animation cues', () => {
