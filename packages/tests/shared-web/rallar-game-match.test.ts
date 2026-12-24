@@ -330,13 +330,21 @@ describe('Rallar Game match', () => {
         });
     });
 
-    it('keeps local director authority active while remote realtime lanes warm', async () => {
+    it.each(
+        [
+            { laneStatus: 'timeout', realtime: 'timeout', issue: 'rtc-timeout' },
+            // A peer that went away while the wait ran: its lane ended, the wait's time did not.
+            { laneStatus: 'not-ready', realtime: 'warming', issue: 'rtc-warming' }
+        ] as const
+    )('keeps local director authority active while remote realtime lanes report $laneStatus', async (
+        { laneStatus, realtime, issue }
+    ) => {
         const fake = createFakeRallar({ localRole: 'owner' });
         fake.waitForRoomLane.mockResolvedValue({
             transport: 'rtc',
             roomId: 'room-1',
             laneId: 'game-snapshot',
-            status: 'timeout',
+            status: laneStatus,
             rtcStatus: {
                 sessionId: 'peer-a',
                 laneId: 'game-snapshot',
@@ -373,9 +381,10 @@ describe('Rallar Game match', () => {
             directorAuthority: 'active',
             egress: {
                 reliable: 'ready',
-                realtime: 'timeout'
+                realtime
             }
         });
+        expect(match.diagnostics().issues).toContain(issue);
     });
 
     it('allows the elected active member to appoint when owners are offline by default', async () => {

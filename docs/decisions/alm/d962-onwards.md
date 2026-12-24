@@ -12579,6 +12579,81 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answer, relayed by the orchestrating session on 2026-12-23. The scripts that ran the figures
   stood in a scratch tree and are not in the repository. #1320, #1322.
 
+### D1306
+
+- Date: 2026-12-24
+- Status: In force
+- Question: What does a wait for a room do when the connection it waits on ends and another takes its place?
+- Evidence. `full-stack-rtc-refused-local-offer.spec.ts` failed on `main` 20e0f57c7 (run 51541869367): `waitForRoom`
+  ended after about a second of its 30 s with state `idle`, no ready peer and the reason "Room RTC wait ended with
+  timeout.". Times after the test's own refusal, from the run's observation file: connection 2 created at 9 ms; at 18 ms
+  Chromium refused its offer by itself ("Fingerprint provided but no identity available"); at 1004 ms it was released
+  and connection 3 created; at 1006 ms the wait ended; at 1180 ms the peer was established.
+
+  | Browser runs, rooms that became ready | Without, `main` 20e0f57c7 | With, two sessions |
+  | ------------------------------------- | ------------------------- | ------------------ |
+  | Two offers refused                    | 0 of 6                    | 28 of 28           |
+  | One offer refused, 600 ms late        | 0 of 5                    | 34 of 34           |
+
+  The runs with it are of the first two versions of the repair; the wait on a lane is the same in both. With the
+  unchanged test another session met the early end once in 96 runs on 20e0f57c7, where the wait had attached to the first
+  connection just before its release, and never in 104 runs with the repair. So few failures prove little; the forced
+  cases carry the proof.
+- Cause: releasing a connection resets its channels, which ends their waits. The lane wait took every such end for its
+  own timeout, and the room wait took the first lane's end for its answer.
+- Decision: the wait for a room goes on within its own budget when its connection is replaced.
+  - The lane wait of the connection service follows the peer: to the connection that took the ended one's place, or by
+    dialling again under the same admission and attempt budget. One budget covers all of them.
+  - A wait for a minimum of ready peers also goes on when a peer goes away, for the room's other and later peers. When
+    the room shrinks below the minimum, it ends at its budget; before, it ended at once below its minimum.
+- A wait ends early only for a reason that is final. The room wait here is one with `minReadyPeers`:
+
+  | Reason                                            | The room wait        | A wait for one lane                |
+  | ------------------------------------------------- | -------------------- | ---------------------------------- |
+  | This page leaves the room, or the room closes     | ends, no RTC targets | ends once the peer is disconnected |
+  | The room's transport is halted                    | ends, `halted`       | goes on                            |
+  | Rallar disconnects                                | ends                 | ends, `closed`                     |
+  | The caller aborts                                 | ends, `aborted`      | ends, `aborted`                    |
+  | The app or the room manager disconnects the peer  | goes on              | ends, `closed`                     |
+  | The connection ends, and no room wants the peer   | goes on              | ends, `failed`                     |
+  | The connection ends, and the attempts are used up | goes on              | ends, `failed`                     |
+
+- A page that returns after a dropped connection has not left its room: the server drops its presence with the socket, and
+  the wait goes on, by the rule of D1200. The room store answers that for each room the page entered
+  (`RoomStateStore.isInRoom`). The first version of this change ended the wait there; a review found it.
+- A room without a snapshot counts as left, as in D1200: a deleted room, or one the player was removed from, can go that
+  way. So does one the page heard nothing of for 60 s, which ends a longer wait.
+- The wait learns that the page left, or was refused, with the next change of the room, the layout or a connection. When
+  the last such change comes before the page counts as having left, the wait lasts its budget.
+- The reason says "timeout" only when the budget is used up.
+- The other waits on the same path, when the connection is replaced:
+  - `waitForLane`, `waitForOpen` and `waitForRoomLane` with `connect: true` go on, as does a call's wait.
+  - `waitForRoom` without `minReadyPeers` waits by `waitForRoomLane`, so it goes on too, but ends when every
+    lane has opened or ended.
+  - A realtime send that waits for its lane goes on, and sends on the replacement. Its age limit applies as before.
+  - `waitForLane` and `waitForOpen` without `connect` watch the one connection they found. They end as before, and now
+    say `closed`, not `timeout`.
+- Reach today: no game calls `waitForRoom` or `realtime.room().wait()`. AR Eye Hunter asks `waitForRoomLane` for each
+  lane, 650 ms at a time, every 2.5 s: such an end showed a lane as closed until the next round. Relic Hunters' motion
+  sends wait by the same path: one motion sample was not sent, and the next one was. An app that follows the documented
+  `waitForRoom` was told that the room's RTC had timed out while its peer was about to connect.
+- Who tells `closed` from `timeout`: no game rule. A room lane's status names an ended lane `not-ready`, where it was
+  `timeout`. The shared match status then shows the lanes as `warming` with the issue `rtc-warming`, not `timeout` with
+  `rtc-timeout`; only AR Eye Hunter's diagnostics drawer shows it. AR Eye Hunter's own lane status is `closed` for both.
+- The 1 s of RTC2 stays: it spreads the attempts when Chromium goes on refusing, and a wait that lasts its budget
+  outlives it.
+- Code and tests: `packages/shared/webrtc/wait-for-rtc-peer-lane.ts`,
+  `packages/shared/services/web-rtc-connection-service.ts`,
+  `packages/shared-web/browser/rtc/browser-rtc-room-runtime.ts`,
+  `packages/shared-web/browser/rooms/room-state-store.ts`;
+  `packages/tests/shared/webrtc-connection-service.test.ts`,
+  `packages/tests/shared-web/rtc/browser-rtc-room-wait-end.test.ts`,
+  `packages/tests/shared-web/rtc/browser-rtc-room-authority.test.ts`,
+  `packages/tests/shared-web/rallar-game-match.test.ts`,
+  `packages/tests/ar-eye-hunter-v1/arena-rtc-lane-readiness.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's task of 2026-12-24.
+
 ### D1300
 
 - Date: 2026-12-24
