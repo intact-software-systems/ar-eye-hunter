@@ -47,7 +47,8 @@ export async function startDefaultBrowserServerClockSession(
     }
     try {
         const acquired = await session.start();
-        // A first observation is refused only for its width, so for a slow answer. Players read this error.
+        // Players read this error. A first observation is refused only for its width: a slow network as a rule, but a
+        // page too busy to read the answer, or a device that slept, widens it too.
         if (acquired.left?.code === 'invalid-observation') {
             throw new TransientClockError('Your connection is too slow to play. Try again.', {
                 cause: acquired.left.cause

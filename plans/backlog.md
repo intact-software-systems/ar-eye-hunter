@@ -1712,6 +1712,10 @@ and it has no status list.
   with a red test.
 - Grumpy Town says nothing about a lost connection in its lobby and on the guest
   page; in a round it does. Read in code on 2026-12-23 (D1199, #1268).
+- Grumpy Town's guest page drops the reason when it cannot connect
+  (`open-guest-match.ts`): a guest refused for a slow connection reads "Your seat
+  is saved. Reconnect to play." and not that the connection is too slow. Read in
+  code on 2026-12-24 (D1199, #1268).
 - Dropworks shows "Waiting for the host to reconnect…" also when the player's own
   connection is the lost one. It should name the player's own connection. Seen in
   slow-network browser runs on 2026-12-23 (D1199, #1268).
