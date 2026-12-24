@@ -27,7 +27,10 @@ import { decodeRtcSignalingRoute } from './decode-rtc-signaling-route.ts';
 import { isInstanceLocalRtcSignal } from './is-instance-local-rtc-signal.ts';
 import { isRtcSignalBetweenRoomMembers } from './is-rtc-signal-between-room-members.ts';
 
-/** Invokes one dispatch in an isolated query scope. The same scope remains active until its timing row is recorded. */
+/**
+ * Invokes an action in an isolated query scope: a dispatch, whose scope remains active until its timing row is
+ * recorded, and within it the dispatch's room read. A query counts in the innermost scope it was issued in.
+ */
 export interface RtcSignalingQueryTiming {
     run<T>(action: () => Promise<T>): Promise<T>;
     getDetails(): RtcSignalingQueryDetails | undefined;
@@ -93,7 +96,7 @@ interface RtcSignalingRelayAttempt {
     operation: RtcSignalingRelayOperation;
     publicationStartedAtMs: number | undefined;
     /** The queries the room read issued; undefined when none was observed. */
-    roomReadQueryCount: number | undefined;
+    roomRead: RtcSignalingQueryDetails | undefined;
 }
 
 type RtcSignalingRelayOperation = typeof RTC_SIGNALING_STAGES.relay[number];
@@ -152,7 +155,7 @@ async function relayRtcSignalingMessage(relay: RelayRtcSignalingMessageInput): P
         sent: { recipientCount: 0, sentCount: 0 },
         operation: 'undelivered',
         publicationStartedAtMs: undefined,
-        roomReadQueryCount: undefined
+        roomRead: undefined
     };
     let status: RallarTimingStatus = 'ok';
     let publicationError: Error | undefined;
@@ -177,12 +180,13 @@ async function relayRtcSignalingMessage(relay: RelayRtcSignalingMessageInput): P
  * A read that has not answered at its deadline fails the hand-over, and the lane hands the copy again later. Until that
  * read ends, each hand-over for its room fails at once, without a read and without holding the lane.
  */
-async function readRoomWithinDeadline(relay: RelayRtcSignalingMessageInput): Promise<GroupSnapshot | undefined> {
+async function readRoomWithinDeadline(attempt: RtcSignalingRelayAttempt): Promise<GroupSnapshot | undefined> {
+    const { relay } = attempt;
     const roomKey = toGroupStateSnapshotRepositoryKey(relay.room);
     if (relay.overdueRoomReads.isInFlight(roomKey)) {
         throw new Error('The read of the room an RTC signal names is past its deadline and has not ended.');
     }
-    const read = relay.readRoom(relay.room);
+    const read = readRoomTimed(attempt);
     const outcome = await runWithClaimableDeadline(relay.timers, RTC_SIGNALING_ROOM_READ_DEADLINE_MS, () => read);
     if (outcome.kind === 'settled') {
         return outcome.value;
@@ -192,11 +196,25 @@ async function readRoomWithinDeadline(relay: RelayRtcSignalingMessageInput): Pro
     throw new Error(`The read of the room an RTC signal names did not answer within ${outcome.deadlineMs} ms.`);
 }
 
+/** Reads the room in a query scope of its own, while the dispatch has one. */
+async function readRoomTimed(attempt: RtcSignalingRelayAttempt): Promise<GroupSnapshot | undefined> {
+    const { relay } = attempt;
+    if (relay.timing === undefined || relay.queryTiming === undefined) {
+        return await relay.readRoom(relay.room);
+    }
+    return await relay.queryTiming.run(async () => {
+        const snapshot = await relay.readRoom(relay.room);
+        attempt.roomRead = readRelayQueryDetails(relay.queryTiming);
+        return snapshot;
+    });
+}
+
 /** Reads the room the signal names, once, and answers whether its sender and its recipient are current members. */
-async function readRtcSignalBetweenRoomMembers(relay: RelayRtcSignalingMessageInput): Promise<boolean> {
+async function readRtcSignalBetweenRoomMembers(attempt: RtcSignalingRelayAttempt): Promise<boolean> {
+    const { relay } = attempt;
     return isRtcSignalBetweenRoomMembers({
         room: relay.room,
-        snapshot: await readRoomWithinDeadline(relay),
+        snapshot: await readRoomWithinDeadline(attempt),
         senderSessionId: relay.message.id.senderId,
         recipientSessionId: relay.recipientSessionId,
         nowEpochMs: relay.nowEpochMs()
@@ -220,9 +238,7 @@ async function relayRtcSignalingAttempt(attempt: RtcSignalingRelayAttempt, scope
         attempt.operation = 'expired-before-dispatch';
         return;
     }
-    const betweenRoomMembers = await readRtcSignalBetweenRoomMembers(relay);
-    attempt.roomReadQueryCount = readRelayQueryDetails(relay.queryTiming)?.queryCount;
-    if (!betweenRoomMembers) {
+    if (!await readRtcSignalBetweenRoomMembers(attempt)) {
         return;
     }
     const socket = relay.context.server.connections.get(relay.recipientSessionId);
@@ -322,7 +338,7 @@ function recordRtcSignalingRelayTiming(
     status: RallarTimingStatus,
     publicationError: Error | undefined
 ): void {
-    const { relay, sent, operation, dispatchedAtMs, publicationStartedAtMs, roomReadQueryCount } = attempt;
+    const { relay, sent, operation, dispatchedAtMs, publicationStartedAtMs, roomRead } = attempt;
     const end = relay.nowEpochMs();
     const socketEnd = publicationStartedAtMs ?? end;
     recordRallarTiming({
@@ -334,7 +350,7 @@ function recordRtcSignalingRelayTiming(
             traceId: relay.message.id.traceId,
             details: {
                 ...readRelayQueryDetails(relay.queryTiming),
-                ...(roomReadQueryCount === undefined ? {} : { roomReadQueryCount }),
+                ...(roomRead === undefined ? {} : toRoomReadDetails(roomRead)),
                 msgId: relay.message.id.msgId,
                 senderId: relay.message.id.senderId,
                 recipientCount: sent.recipientCount,
@@ -351,6 +367,14 @@ function recordRtcSignalingRelayTiming(
         durationMs: Math.max(0, end - dispatchedAtMs),
         ...(publicationError === undefined ? {} : { error: publicationError })
     });
+}
+
+/** The queries of the room read, and the time from asking to completion they took together. */
+function toRoomReadDetails(roomRead: RtcSignalingQueryDetails) {
+    return {
+        roomReadQueryCount: roomRead.queryCount,
+        roomReadMs: roomRead.queryPreSendMs + roomRead.queryResponseMs + roomRead.queryCompletionMs
+    };
 }
 
 function readRelayQueryDetails(queryTiming: RtcSignalingQueryTiming | undefined): RtcSignalingQueryDetails | undefined {

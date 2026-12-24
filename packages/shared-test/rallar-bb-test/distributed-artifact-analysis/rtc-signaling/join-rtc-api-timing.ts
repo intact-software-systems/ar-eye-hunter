@@ -160,7 +160,8 @@ function toServerObservation(timing: RtcTiming, { replicas, queueSequence }: Jou
         queryPreSendMs: details.queryPreSendMs,
         queryResponseMs: details.queryResponseMs,
         queryCompletionMs: details.queryCompletionMs,
-        roomReadQueryCount: details.roomReadQueryCount
+        roomReadQueryCount: details.roomReadQueryCount,
+        roomReadMs: details.roomReadMs
     };
 }
 

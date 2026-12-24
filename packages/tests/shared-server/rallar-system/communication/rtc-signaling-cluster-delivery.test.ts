@@ -341,9 +341,8 @@ describe('the RTC signaling relay', () => {
         await connectRtcSignalingReceiver(fixture);
         const timing: RallarTimingEvent[] = [];
         const query = { queryPreSendMs: 2, queryResponseMs: 3, queryCompletionMs: 1 };
-        let scoped = false;
-        // The room read issues two queries, the notice's publication one.
-        let queryCount = 0;
+        // The room read issues two queries, the notice's publication one. Each scope counts its own.
+        const scopes: { queryCount: number; }[] = [];
         let now = Date.now();
         const send = fixture.service.sendToTargetsWithResult.bind(fixture.service);
         vi.spyOn(fixture.service, 'sendToTargetsWithResult').mockImplementation((input) => {
@@ -359,7 +358,7 @@ describe('the RTC signaling relay', () => {
                 transport: {
                     publish: async () => {
                         now += 11;
-                        queryCount++;
+                        scopes.at(-1)!.queryCount++;
                         if (outcome === 'publish failure') {
                             throw new Error(outcome);
                         }
@@ -371,22 +370,25 @@ describe('the RTC signaling relay', () => {
             },
             decideDelivery: () => delivery,
             readRoom: async () => {
-                queryCount += 2;
+                scopes.at(-1)!.queryCount += 2;
                 return await readRtcSignalingRoom();
             },
             nowEpochMs: () => now,
             timers: createDefaultTimers(),
             queryTiming: {
                 run: async (action) => {
-                    scoped = true;
+                    scopes.push({ queryCount: 0 });
                     try {
                         return await action();
                     }
                     finally {
-                        scoped = false;
+                        scopes.pop();
                     }
                 },
-                getDetails: () => scoped && outcome !== 'send failure' ? { queryCount, ...query } : undefined
+                getDetails: () => {
+                    const queryCount = scopes.at(-1)?.queryCount;
+                    return queryCount ? { queryCount, ...query } : undefined;
+                }
             },
             timing: (event) => timing.push(event)
         });
@@ -401,7 +403,9 @@ describe('the RTC signaling relay', () => {
             recipientCount: count,
             sentCount: count,
             ...phases,
-            ...(outcome === 'send failure' ? {} : { queryCount: delivery === 'not-here' ? 3 : 2, roomReadQueryCount: 2, ...query })
+            ...(delivery === 'not-here' ? { queryCount: 1, ...query } : {}),
+            roomReadQueryCount: 2,
+            roomReadMs: 6
         });
         if (outcome === 'publish failure') {
             expect(timing[0].error?.message).toBe(outcome);

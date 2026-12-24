@@ -379,24 +379,22 @@ it('counts each local send by the queries its room read issued, and those that i
     const phases = { queryPreSendMs: 1, queryResponseMs: 2, queryCompletionMs: 0 };
     const details = { ...relay.details, recipientCount: 1, sentCount: 1 };
     const local = { ...relay, operation: 'local-send', durationMs: 3, details };
-    const toLocalSend = (queryCount: number, roomReadQueryCount: number) => ({
+    const toLocalSend = (roomReadQueryCount: number, otherQueries: object = {}) => ({
         ...local,
-        details: { ...details, ...phases, queryCount, roomReadQueryCount }
+        details: { ...details, ...otherQueries, roomReadQueryCount, roomReadMs: 3 }
     });
     const report = await readTrace([diagnostic('a', { ...outbound, disposition: 'submission' })], [
-        toLocalSend(1, 1),
-        toLocalSend(1, 1),
+        toLocalSend(1),
+        toLocalSend(1),
         // The room read probed the kept room, found it changed and read it again.
-        toLocalSend(2, 2),
+        toLocalSend(2),
         // One query of the room read, and one of something else.
-        toLocalSend(2, 1),
+        toLocalSend(1, { ...phases, queryCount: 1 }),
         // No query was observed at all.
         local,
-        // A room read cannot issue more queries than its relay did.
-        toLocalSend(1, 2),
         // No hand-over is a failed local send.
         { ...local, status: 'error' },
-        { ...relay, details: { ...relay.details, ...phases, queryCount: 2, roomReadQueryCount: 1, publicationMs: 0 } }
+        { ...relay, details: { ...relay.details, ...phases, queryCount: 1, roomReadQueryCount: 1, roomReadMs: 3, publicationMs: 0 } }
     ]);
     expect(report.negotiations[0].offer.messages[0].server.map((row: { stage: string; }) => row.stage)).toEqual([
         'local-send',
@@ -411,6 +409,9 @@ it('counts each local send by the queries its room read issued, and those that i
         byRoomReadQueryCount: { 0: 1, 1: 3, 2: 1 },
         withQueriesBesideRoomRead: 1
     });
+    // Five room reads, those of the local sends and the notice's; the queries beside them are counted apart.
+    expect(report.summary.Offer.roomReadMs).toMatchObject({ measured: 5, max: 3 });
+    expect(report.summary.Offer.queryCount).toBe(2);
     expect(report.summary.Answer.localSends).toEqual({
         attempts: 0,
         byRoomReadQueryCount: {},

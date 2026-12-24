@@ -22,7 +22,12 @@ export interface SignalSummary {
     readonly socketSendMs: DurationSummary;
     readonly publicationMs: DurationSummary;
     readonly localSends: LocalSendSummary;
-    /** Query durations are totals per relay attempt. Missing query evidence has no implied count. */
+    /** The time from asking to completion of the queries of each relay attempt's room read. */
+    readonly roomReadMs: DurationSummary;
+    /**
+     * Query durations are totals per relay attempt, without its room read. Missing query evidence has no implied
+     * count.
+     */
     readonly queryCount: number | null;
     readonly queryPreSendMs: DurationSummary;
     readonly queryResponseMs: DurationSummary;
@@ -64,8 +69,9 @@ export function computeSignalSummary(messages: readonly TracedMessage[]): Signal
         relayDurationMs: computeDurationSummary(relays),
         socketSendMs: computePhaseSummary(phases, 'socketSendMs'),
         publicationMs: computePhaseSummary(phases, 'publicationMs'),
-        queryCount: queryCount || null,
         localSends: computeLocalSendSummary(localSends),
+        roomReadMs: computePhaseSummary(phases, 'roomReadMs'),
+        queryCount: queryCount || null,
         queryPreSendMs: computePhaseSummary(phases, 'queryPreSendMs'),
         queryResponseMs: computePhaseSummary(phases, 'queryResponseMs'),
         queryCompletionMs: computePhaseSummary(phases, 'queryCompletionMs')
@@ -75,9 +81,9 @@ export function computeSignalSummary(messages: readonly TracedMessage[]): Signal
 function computeLocalSendSummary(localSends: readonly RtcRelayPhases[]): LocalSendSummary {
     const byRoomReadQueryCount: Record<string, number> = {};
     let withQueriesBesideRoomRead = 0;
-    for (const { queryCount = 0, roomReadQueryCount = 0 } of localSends) {
+    for (const { queryCount, roomReadQueryCount = 0 } of localSends) {
         byRoomReadQueryCount[roomReadQueryCount] = (byRoomReadQueryCount[roomReadQueryCount] ?? 0) + 1;
-        if (queryCount > roomReadQueryCount) {
+        if (queryCount !== undefined) {
             withQueriesBesideRoomRead++;
         }
     }
