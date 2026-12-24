@@ -12655,10 +12655,13 @@ Card G, a dead tab's message, asked on its own after the six:
 - A page that returns after a dropped connection has not left its room: the server drops its presence with the socket, and
   the wait goes on, by the rule of D1200. The room store answers that for each room the page entered
   (`RoomStateStore.isInRoom`). The first version of this change ended the wait there; a review found it.
-- A room without a snapshot counts as left, as in D1200: a deleted room, or one the player was removed from, can go that
-  way. So does one the page heard nothing of for 60 s, which ends a longer wait.
-- The wait learns that the page left, or was refused, with the next change of the room, the layout or a connection. When
-  the last such change comes before the page counts as having left, the wait lasts its budget.
+- A room whose snapshot is gone is not left by that. A snapshot goes 60 s after the page's last news of the room, and also
+  when the room is deleted or the player removed, and the page cannot tell the two apart. It asks the server for each room
+  it entered once it is connected: the answer restores the room or makes the page leave it, and the leaving ends the wait.
+  The first version ended the wait with the snapshot, so a wait of 30 s could end early when an outage of a minute crossed
+  it. `rooms.current()` still names no room without a snapshot, as D1200 says.
+- The wait learns that the page left at once. It learns that the server refused the page's presence, while the page is
+  still to return, with the next change of the room, the layout or a connection; without one it lasts its budget.
 - The reason says "timeout" only when the budget is used up.
 - The other waits on the same path, when the connection is replaced:
   - `waitForLane`, `waitForOpen` and `waitForRoomLane` with `connect: true` go on, as does a call's wait.
@@ -12681,6 +12684,7 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared-web/browser/rtc/browser-rtc-room-runtime.ts`,
   `packages/shared-web/browser/rooms/room-state-store.ts`;
   `packages/tests/shared/webrtc-connection-service.test.ts`,
+  `packages/tests/shared-web/rooms/entry/entered-rooms-restore.test.ts`,
   `packages/tests/shared-web/rtc/browser-rtc-room-wait-end.test.ts`,
   `packages/tests/shared-web/rtc/browser-rtc-room-authority.test.ts`,
   `packages/tests/shared-web/rallar-game-match.test.ts`,
