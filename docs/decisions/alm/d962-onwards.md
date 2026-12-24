@@ -11529,3 +11529,61 @@ Card G, a dead tab's message, asked on its own after the six:
   to a member who joined after the list was filled.
 - Database writes outside AppInbox: none.
 - Source: the implementing session's runs and the orchestrator's messages of 2026-12-23; #1296.
+
+### D1291
+
+- Date: 2026-12-23
+- Status: In force
+- Fault: a game page that stays open across a deployment stops working when it asks for a script file it has not loaded
+  yet. Every build carries its own id, so every deployment renames most later files, also when no code changed. Only the
+  new files are uploaded. The games are Cloudflare Workers static assets with `single-page-application` handling, which
+  answers a missing file with status 200 and `index.html`, and the browser refuses that as a script.
+- Figures, Chromium, two production builds of one commit with different build ids, 3 runs each, 3 of 3 every time. The
+  page was opened on the first build, then only the second was served:
+
+  | Game          | Later part, and when                                          | What the player saw                  |
+  | ------------- | ------------------------------------------------------------- | ------------------------------------ |
+  | AR Eye Hunter | "Host a weekly series", idle or in a round                    | a blank page                         |
+  | AR Eye Hunter | the seat alerts, on joining a waitlist                        | worked; the file kept its name       |
+  | Relic Hunters | "Host a weekly series", idle or in a round                    | a blank page                         |
+  | Relic Hunters | the seat alerts, on joining a waitlist                        | a blank page                         |
+  | Dropworks     | "Create room"; "Join game" from an open invitation            | "Failed to fetch dynamically impor…" |
+  | Grumpy Town   | "Play with friends"; "Join this town" from an open invitation | an error text                        |
+  | Grumpy Town   | "Start a game"                                                | worked; the file kept its name       |
+
+  A round that was running went on in all four games. A reload by hand always helped. 24 deployments succeeded on
+  2026-12-23 (UTC).
+- Question: "A game page that's left open while a new version is published can stop working. Every deployment does this,
+  and there were 24 of them today. Tested in all four games, 3 of 3 runs each: in AR Eye and Relic Hunters the page goes
+  blank when the player opens the weekly series, even in the middle of a round. In Dropworks and Grumpy Town, creating or
+  joining an online game fails with an error. Rounds already running go on, and reloading the page always helps. Shall I
+  have this repaired?"
+- Options:
+  - "Repair both ways (Recommended)": "AR Eye and Relic Hunters load the missing parts at the start, about 4 to 9 kB more
+    (tried, 3 of 3 runs work). For Dropworks and Grumpy Town, each deployment also keeps the files of older versions for 7
+    days (tried once with one older version, and it worked). No page reloads by itself. The deployment change is about 30
+    lines and isn't written yet, so you get it in its own pull request."
+  - "Only AR Eye and Relic": "The blank page goes away with the small, tested change. Dropworks and Grumpy Town keep the
+    error until the player reloads, and nothing changes in the deployment."
+  - "Leave it for later": "Nothing is built now. It goes on the later list, because it isn't part of ALM 1.0. Players with
+    an old page have to reload it."
+- Decision, the maintainer, 2026-12-23: "Repair both ways (Recommended)".
+- Form in AR Eye Hunter and Relic Hunters: the weekly series and the seat alerts are ordinary imports of
+  `packages/shared-react`, so they come with the page.
+- Reason, as the question or the chosen option gives it: the page stops working at every deployment, "even in the middle
+  of a round"; with this answer "No page reloads by itself."
+- Accepted later parts of these two games, listed in the test:
+  - Babylon's model loaders, which come with the scene. In AR Eye Hunter the scene opens with the page, except when the
+    page was opened from a scheduled session's link: then it waits until the player closes Ops, signs in or enters a room.
+    A deployment in between leaves the robots and props out until a reload; the page does not go blank (3 of 3 runs, and
+    0 of 3 without a deployment). In Relic Hunters the scene opens with the expedition; the loaders kept their names
+    there, and joining and playing after a deployment worked, 3 of 3.
+  - The browser AI library, which loads only in a build that turns the browser AI on. Not tested.
+- Babylon also loads shader files of its own later. They kept their names when only the build id changed.
+- Rejected: an automatic reload. It could end a round, and it could repeat.
+- Code and tests: `packages/shared-react/session-series-panel.tsx`,
+  `packages/shared-react/scheduled-booking-actions.tsx`; `packages/tests/repo/game-page-later-parts.test.ts` fails when
+  one of the two games gets another later part.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer, relayed by the orchestrating session on 2026-12-23. The scripts that ran the figures
+  stood in a scratch tree and are not in the repository. #1320.
