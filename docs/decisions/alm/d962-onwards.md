@@ -4381,10 +4381,18 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   - A page that also watches a room's access reads that room a second time on a notice. That stays.
   - The pages read at once, with no random delay between them.
   - Every write is inside the AppInbox transaction.
-- Cost: one queue row per active member when a room is archived, and one more read of the room for each join, because the
-  server also sends the notice for the player's own join. Measured with the trial, 32 players joining at once on
-  PostgreSQL, five runs each, medians without and with the change: ready after 918 and 965 ms, the slowest after 1,283 and
-  1,354 ms. The extra read takes 10 to 18 ms, at most 119 ms. The medium-scale black-box gate passed.
+- Cost in rows: the question says one row per active member. Counted on PostgreSQL it is seven, whether or not the member
+  is connected. The AppInbox transaction writes two: the notice in `resource_inbox` and its proof in
+  `runtime_state_store`. The ordinary delivery of a WebSocket message adds two more rows in `resource_inbox` and three in
+  `runtime_state_store`. All seven expire after 24 hours, the retention of a finished AppInbox entry, and the expiry jobs
+  of the two tables delete them.
+- Cost in time: each join reads the room once more, because the server also sends the notice for the player's own join.
+  Measured with the trial, all rows included, 32 players joining at once on PostgreSQL, five runs each, medians without
+  and with the change: ready after 918 and 965 ms, the slowest after 1,283 and 1,354 ms. The extra read takes 10 to
+  18 ms, at most 119 ms. The medium-scale black-box gate passed.
+- Archive by the server itself: nobody is present then, but a member's page can still be connected. A second tab of the
+  same account, which watched the room without entering it, was told 0.3 seconds after the archive. Without the notice it
+  was not told in the 70 seconds watched, one run each. No page of the four games watches a room it has not entered.
 - Database writes outside AppInbox: none.
 - Code and tests: `schedule/compute-group-observation-publication.ts` and `retention/compute-group-retention-write.ts` in
   `packages/shared-server/rallar-system/group-state`;
