@@ -13,9 +13,9 @@ import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws
 import { decodeApiV1Group } from './decode-api-v1-group.ts';
 import { decodeApiV1Matchmaking } from './decode-api-v1-matchmaking.ts';
 import { decodeApiV1PlatformBuild } from './decode-api-v1-platform-build.ts';
+import { decodeApiV1ReplicaLink } from './decode-api-v1-replica-link.ts';
 import { decodeApiV1Tournaments } from './decode-api-v1-tournaments.ts';
 
-import { decodeApiV1ReplicaLink } from '../runtime/replica-link/decode-api-v1-replica-link.ts';
 import type {
     ApiV1AppInboxConfiguration,
     ApiV1AuthenticationConfiguration,
