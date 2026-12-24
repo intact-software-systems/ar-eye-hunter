@@ -19,6 +19,31 @@ server facade.
 - `rallar-bb-test/docs/` documents schema contracts, distributed-run handoff,
   composite primitives, runtime diagnostics, and companion coverage boundaries.
 - `json-compare/` and fixtures support stable artifact and result comparisons.
+- `network-impairment/` is the seeded schedule a network impairment relay follows for one flow and
+  direction: `createNetworkImpairmentLink` decides, per unit, a release time or a drop. It holds no
+  clock, timer or socket; the relay that moves the traffic supplies each arrival time. Two
+  user-space loopback relays move real traffic by it: `NetworkImpairmentDatagramRelay` gives each UDP
+  port a stand-in port, for WebRTC, and `NetworkImpairmentStreamRelay` stands in front of a TCP
+  server and stops reading a sender whose bytes it holds. Both replace their impairment while they
+  run, offering what they still hold to the new one as if it arrived then, and both stall: the
+  stream relay holds and pushes back, the datagram relay drops and counts. `NetworkImpairmentRelayLinks`
+  counts each direction under a name and derives its seed from the name of its sequence;
+  `NetworkImpairmentHeldUnits` holds each unit until its time. These are Node-only modules.
+  The datagram relay names a link by the owners of its two ports and the place of their connection
+  among those two owners' connections, `sender>receiver#1`, and holds the packets of a port until
+  the port has an owner. The stream relay counts a link per accepted connection and gives every
+  connection the one sequence of its direction. It carries a page's HTTP with its WebSocket, and
+  the datagram relay a peer connection's ICE and DTLS handshake with its data. Under a latency the
+  stream relay's bound on held bytes also caps a direction at that bound per latency.
+  `network-impairment/relayed-peer-connections/` puts a Playwright page's WebRTC traffic through the
+  datagram relay without changing the page's code: `initRelayedPeerConnections` exposes a binding and
+  installs `installRelayedPeerConnections`, the one function here that runs in the page, which
+  exchanges every remote candidate for its stand-in before the browser sees it.
+  `RelayedPeerEndpoints` gives each gathered UDP port its page's label as owner and opens its
+  stand-in, and `relayed-ice-candidates.ts` rewrites candidate and SDP text. A candidate that is
+  not an IPv4 UDP host candidate is removed, so a relayed page connects only to another page of the
+  same test. `tests/playwright/rallar-black-box/network-impairment-relays/` proves both relays
+  against a real Chromium.
 - `create-test-group.ts` is the single construction point for `Group` in tests.
   Its defaults are annotated `Group`, so a new required field on the aggregate
   fails to compile here instead of failing at runtime in every test that omits
@@ -81,7 +106,7 @@ which installs the command surface on `window.__blackBoxRallar`.
 | [Connection runtime](./black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-connection-runtime.ts), its [connect](./black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-connect-operation.ts) and [close](./black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-close-operation.ts) operations, and [lifecycle controller](./black-box-runner/browser/rallar-browser-runtime/lifecycle-controller.ts)                     | Serialize authentication/connect/close; generation changes cancel stale work and close drains owned effects.                                                         |
 | [Authentication](./black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-authentication.ts)                                                                                                                                                                                                                                                                                                                                                                                | Registration/login produce the connection session or a normalized authentication failure.                                                                            |
 | [RTC send](./black-box-runner/browser/rallar-browser-runtime/messaging/black-box-rallar-rtc-send-controller.ts) and [WebSocket send](./black-box-runner/browser/rallar-browser-runtime/messaging/black-box-rallar-ws-send-controller.ts) controllers, [delivery ledger](./black-box-runner/browser/rallar-browser-runtime/messaging/black-box-rallar-delivery-ledger.ts) and [input decoders](./black-box-runner/browser/rallar-browser-runtime/messaging/decode-black-box-rallar-send-input.ts) | The window surface decodes each command input once; the ledger reads each handle through the session delivery registry, so a handle it evicted reads `unobservable`. |
-| [CRDT controller](./black-box-runner/browser/rallar-browser-runtime/crdt/black-box-rallar-crdt-controller.ts), [input decoder](./black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts) and [resource controller](./black-box-runner/browser/rallar-browser-runtime/crdt/black-box-rallar-crdt-resource-controller.ts)                                                                                                                                                     | Validate commands before document effects; reserve handles, serialize operations and drain pending work on close.                                                    |
+| [CRDT controller](./black-box-runner/browser/rallar-browser-runtime/crdt/black-box-rallar-crdt-controller.ts), [input decoder](./black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts) and [resource controller](./black-box-runner/browser/rallar-browser-runtime/crdt/black-box-rallar-crdt-resource-controller.ts)                                                                                                                                      | Validate commands before document effects; reserve handles, serialize operations and drain pending work on close.                                                    |
 | [Director controller](./black-box-runner/browser/rallar-browser-runtime/director-controller.ts)                                                                                                                                                                                                                                                                                                                                                                                                  | Own director appointment and relay subscriptions through resign/stop/close.                                                                                          |
 | [Health reader](./black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-health-reader.ts) and [diagnostics](./black-box-runner/browser/rallar-browser-runtime/black-box-rallar-diagnostics.ts)                                                                                                                                                                                                                                                                             | Return connection/RTC/resource observations and emit normalized events without owning the observed services.                                                         |
 

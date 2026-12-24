@@ -1,3 +1,5 @@
+import { Temporal } from '@js-temporal/polyfill';
+
 import type { ALMessage } from '../al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '../al-contracts/al-message-persistence-validation.ts';
 import { EnqueuedType } from '../api/api-config.ts';
@@ -125,9 +127,20 @@ export class QueueMessageReader {
         return (await this.writeIfAbsent(message)).entry;
     }
 
-    async writeIfAbsent(message: ALMessage): Promise<QueueBoxWrittenIfAbsent> {
+    async writeIfAbsent(message: ALMessage, dueAtEpochMs?: number): Promise<QueueBoxWrittenIfAbsent> {
+        const entry = QueueBoxUtilities.toResourceEntryFromMsg(
+            message,
+            this.config.enqueueType,
+            this.config.creationNow()
+        );
         return await this.repository.writeIfAbsent(
-            QueueBoxUtilities.toResourceEntryFromMsg(message, this.config.enqueueType, this.config.creationNow())
+            dueAtEpochMs === undefined ? entry : {
+                ...entry,
+                dequeueAudit: {
+                    ...entry.dequeueAudit,
+                    nextTs: Temporal.Instant.fromEpochMilliseconds(dueAtEpochMs)
+                }
+            }
         );
     }
 
