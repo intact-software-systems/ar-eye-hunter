@@ -37,8 +37,13 @@ const CLAIM_SILENCE_MS = 18_000;
 const UNTOLD_RENAMES = 6;
 /** How often a room co-member of the moved session renames its own principal through B after those renames. */
 const UNTOLD_CO_MEMBER_RENAMES = 3;
-/** A rename stores a snapshot and an event for its principal's sessions, and a co-member view for the room's other principal. */
+/**
+ * A rename stores a snapshot for each session of its principal, an event, and a co-member view for the room's other
+ * principal. The moved session is its principal's one session.
+ */
 const ROWS_A_RENAME = 3;
+/** The co-member has two sessions, the sender on A and the sender on B. */
+const ROWS_A_CO_MEMBER_RENAME = 4;
 /** How long B has to send the renames' rows before A and C run again: it took under 150 ms after the last 200. */
 const HOLDER_SEND_TIMEOUT_MS = 3_000;
 /** Begins each of those display names, which the snapshot of a rename carries to the socket that takes it. */
@@ -267,14 +272,18 @@ async function proveLateNotices(trial: SessionOwnershipTrial): Promise<readonly 
 interface UntoldRenames {
     /** The display names the moved session gave its principal. */
     readonly names: readonly string[];
-    readonly sentByHolder: readonly OwnClientStateSend[];
     /** The display names the co-member gave its own principal afterwards. */
     readonly coMemberNames: readonly string[];
-    /** The co-member views B sent once the co-member's renames began: those rows are stored for the moved session. */
-    readonly coMemberViewsSentByHolder: readonly OwnClientStateSend[];
+    /** Every client-state row B sent since the first rename, of either principal's renames. */
+    readonly sentByHolder: readonly OwnClientStateSend[];
+    /**
+     * The co-member views among them. Each rename stores one: the moved session's for the co-member's sessions, the
+     * co-member's for the moved session. So more of them than the moved session renamed include one stored for it.
+     */
+    readonly viewsSentByHolder: readonly OwnClientStateSend[];
 }
 
-/** One principal's renames through B, and the rows B's log shows it sent since the first. */
+/** One principal's renames through B, and the rows B's log shows it sent since the first rename of the pause. */
 interface HolderRenameSends {
     readonly names: readonly string[];
     readonly sentByHolder: readonly OwnClientStateSend[];
@@ -289,9 +298,8 @@ interface UntoldRenameInput extends SessionOwnershipTrial.Parties {
 
 /**
  * Renames the recipient's principal through B while A and C are paused, then the sender's, and runs A and C again
- * once B's log shows the renames' rows sent, or the time for that ran out. The recipient's rows are sent before the
- * sender's renames begin, so a co-member view B sends from then on is one stored for the recipient. What B sent is
- * read while its socket is still open: after its close B sends the rows of the socket's disconnect.
+ * once B's log shows the renames' rows sent, or the time for that ran out. What B sent is read while its socket is
+ * still open: after its close B sends the rows of the socket's disconnect.
  */
 async function writeRenamesOnlyHolderSends(
     trial: SessionOwnershipTrial,
@@ -300,13 +308,20 @@ async function writeRenamesOnlyHolderSends(
     await trial.settleConnectFrames(input.successor);
     await Promise.all([trial.faults.suspend('A'), trial.faults.suspend('C')]);
     const startedAtEpochMs = Date.now();
-    const own = await writeRenamesThroughHolder(trial, input.recipient, UNTOLD_RENAME_MARKER, UNTOLD_RENAMES);
-    const coMember = await writeRenamesThroughHolder(
-        trial,
-        input.senderSession,
-        UNTOLD_CO_MEMBER_RENAME_MARKER,
-        UNTOLD_CO_MEMBER_RENAMES
-    );
+    const own = await writeRenamesThroughHolder(trial, {
+        session: input.recipient,
+        marker: UNTOLD_RENAME_MARKER,
+        count: UNTOLD_RENAMES,
+        sendsSinceEpochMs: startedAtEpochMs,
+        sendsAwaited: UNTOLD_RENAMES * ROWS_A_RENAME
+    });
+    const coMember = await writeRenamesThroughHolder(trial, {
+        session: input.senderSession,
+        marker: UNTOLD_CO_MEMBER_RENAME_MARKER,
+        count: UNTOLD_CO_MEMBER_RENAMES,
+        sendsSinceEpochMs: startedAtEpochMs,
+        sendsAwaited: UNTOLD_RENAMES * ROWS_A_RENAME + UNTOLD_CO_MEMBER_RENAMES * ROWS_A_CO_MEMBER_RENAME
+    });
     trial.setReadings({
         holderSendWaitMs: own.waitMs,
         holderSendWaitRanOut: own.waitRanOut,
@@ -326,38 +341,42 @@ async function writeRenamesOnlyHolderSends(
     );
     return {
         names: own.names,
-        sentByHolder: own.sentByHolder,
         coMemberNames: coMember.names,
-        coMemberViewsSentByHolder: coMember.sentByHolder.filter((send) =>
-            send.topicId === AppTopics.clientStateCoMemberView
-        )
+        sentByHolder: coMember.sentByHolder,
+        viewsSentByHolder: coMember.sentByHolder.filter((send) => send.topicId === AppTopics.clientStateCoMemberView)
     };
+}
+
+interface HolderRenameInput {
+    readonly session: SessionOwnershipTrial.Parties['recipient'];
+    readonly marker: string;
+    readonly count: number;
+    /** B's sends are counted from here: the first rename of the pause, whichever principal made it. */
+    readonly sendsSinceEpochMs: number;
+    /** How many rows B's log shows sent since then once every row of these renames is sent. */
+    readonly sendsAwaited: number;
 }
 
 /** Renames the session's principal through B, and waits until B's log shows every row of the renames sent. */
 async function writeRenamesThroughHolder(
     trial: SessionOwnershipTrial,
-    session: SessionOwnershipTrial.Parties['recipient'],
-    marker: string,
-    count: number
+    input: HolderRenameInput
 ): Promise<HolderRenameSends> {
     const startedAtEpochMs = Date.now();
-    const names = Array.from({ length: count }, (_name, index) => `${marker}${index + 1}`);
+    const names = Array.from({ length: input.count }, (_name, index) => `${input.marker}${index + 1}`);
     for (const name of names) {
-        await trial.writePrincipalDisplayName(session, 'B', name);
+        await trial.writePrincipalDisplayName(input.session, 'B', name);
     }
-    let sentByHolder = await readHolderSends(trial, startedAtEpochMs);
-    while (
-        sentByHolder.length < names.length * ROWS_A_RENAME && Date.now() < startedAtEpochMs + HOLDER_SEND_TIMEOUT_MS
-    ) {
+    let sentByHolder = await readHolderSends(trial, input.sendsSinceEpochMs);
+    while (sentByHolder.length < input.sendsAwaited && Date.now() < startedAtEpochMs + HOLDER_SEND_TIMEOUT_MS) {
         await pauseFor(50);
-        sentByHolder = await readHolderSends(trial, startedAtEpochMs);
+        sentByHolder = await readHolderSends(trial, input.sendsSinceEpochMs);
     }
     return {
         names,
         sentByHolder,
         waitMs: Date.now() - startedAtEpochMs,
-        waitRanOut: sentByHolder.length < names.length * ROWS_A_RENAME
+        waitRanOut: sentByHolder.length < input.sendsAwaited
     };
 }
 
@@ -387,16 +406,17 @@ interface UntoldSocketObservations {
  * after the reconnect, which the socket must not take: one of the session's own rows, or a co-member view.
  *
  * Controls keep a silent socket from passing for a refusal. A frame of every rename of either principal reached C's
- * socket before B's close, so the rows were stored and sent while B held the socket. And B's log times at least one
- * client-state row of the session's renames, and one co-member view of the co-member's, that B sent itself while only
- * B ran and its socket was open: the connects were over and the renames were the only client-state writes then.
+ * socket before B's close, so the rows were stored and sent while B held the socket. And B's log times client-state
+ * rows that B sent itself while only B ran and its socket was open, and among them more co-member views than the
+ * session's own renames store, so at least one of the co-member's: the connects were over and the renames were the
+ * only client-state writes then.
  */
 function readStaleClientStateViolations(
     trial: SessionOwnershipTrial,
     observed: UntoldSocketObservations
 ): readonly string[] {
     const { predecessor, successor, movedAtEpochMs } = observed;
-    const { names, sentByHolder, coMemberNames, coMemberViewsSentByHolder } = observed.renames;
+    const { names, coMemberNames, sentByHolder, viewsSentByHolder } = observed.renames;
     const closedAtEpochMs = predecessor.closes[0]?.closedAtEpochMs;
     assert.ok(closedAtEpochMs !== undefined, 'B closed the socket it held, so the time it held it is known');
     const stale = predecessor.getFramesSince(movedAtEpochMs).filter((frame) =>
@@ -417,9 +437,8 @@ function readStaleClientStateViolations(
         clientStateRowsHolderSentLive: sentByHolder.filter((send) => send.deliveryStatus === 'sent-live').length,
         coMemberRenames: coMemberNames.length,
         successorCoMemberRenamesWhileHeld: toNamedWhileHeld(coMemberNames).length,
-        coMemberViewRowsSentByHolder: coMemberViewsSentByHolder.length,
-        coMemberViewRowsHolderSentLive: coMemberViewsSentByHolder.filter((send) => send.deliveryStatus === 'sent-live')
-            .length
+        coMemberViewRowsSentByHolder: viewsSentByHolder.length,
+        coMemberViewRowsHolderSentLive: viewsSentByHolder.filter((send) => send.deliveryStatus === 'sent-live').length
     });
     assert.deepEqual(
         toNamedWhileHeld(names),
@@ -433,7 +452,7 @@ function readStaleClientStateViolations(
     );
     assert.ok(sentByHolder.length > 0, 'B itself sent a client-state row of the renames while it held the socket');
     assert.ok(
-        coMemberViewsSentByHolder.length > 0,
+        viewsSentByHolder.length > names.length,
         'B itself sent a co-member view of the co-member\'s renames while it held the socket'
     );
     return [
@@ -444,7 +463,7 @@ function readStaleClientStateViolations(
         ]),
         ...(staleViews.length === 0 ? [] : [
             `the socket B held took ${staleViews.length} co-member views after the session connected on C, of ` +
-            `${coMemberViewsSentByHolder.length} co-member view rows B sent itself; expected none`
+            `${viewsSentByHolder.length} co-member view rows B sent itself for the renames of both; expected none`
         ])
     ];
 }
