@@ -12434,3 +12434,24 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared-server/rallar-system/topology/planning/rtc-topology-measured-tree-reach.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's answer of 2026-12-24.
+
+### D1309
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided by the orchestrating session under delegation, and open to
+  being overturned by the maintainer.
+- Question: When do the rows end that a retention write leaves for a temporary room?
+- Before: the write's presence-summary entry and its receipt were made without an end, and what the summary expands to
+  took over the entry's expiry. The write's notices already ended one finished-retention window after the attempt.
+- Decision: the entry and the receipt end like the notices, one finished-retention window
+  (`RALLAR_APP_INBOX_FINISHED_RETENTION_MS`) after the attempt. A receipt is only read to replay its own command, and
+  the command's own row ends after the same window.
+- Unchanged: the permanent identity of a deleted room keeps no end, because it reserves the room's name.
+- Rows that are already stored keep the expiry they were written with.
+- Evidence: ten temporary rooms, created and archived on three API processes with PostgreSQL, once before and once after
+  the change. Queue rows without an end: 90 before, none after. Receipts and publication proofs without an end: 40
+  before, none after.
+- Code and tests: `packages/shared-server/rallar-system/group-state/retention/compute-group-retention-write.ts`;
+  `packages/tests/shared-server/rallar-system/group-state/retention/group-retention-row-expiry.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's task of 2026-12-24.
