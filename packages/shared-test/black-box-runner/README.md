@@ -141,7 +141,7 @@ processes and release the run database.
     times through B, and the socket B holds must take no client-state frame (D1154). B hears no notice, so only the
     rows B takes from the queue itself could reach that socket. Any of the three processes takes a row, so how many B
     takes varies from run to run (2 to 14 of the session's rows so far): the scenario reads the count from B's log
-    (`outbox-direct-send`), makes a second round of six renames when B took none of the first (1 run in 18), and is a
+    (`outbox-direct-send`), makes a second round of six renames when B took none of the first (1 run in 20), and is a
     setup failure when B still took none, or when a rename did not reach C's socket while B held the other. It was
     red with the refusal switched off: the socket took 10 frames of the 10 rows B sent. Unclaimed-stale-socket: C is
     killed before B hears of it. Planned-restart: B answers nothing and is stopped with SIGTERM; C stops awaiting it within 10 s, long
