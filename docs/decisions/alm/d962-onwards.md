@@ -12731,6 +12731,46 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's task of 2026-12-24.
 
+### D1305
+
+- Date: 2026-12-24
+- Status: In force
+- Question, put to the maintainer: "Should guests be able to play Relic Hunters?"
+- Evidence: a guest could reserve and claim a seat and enter the lobby, where "Join as…" and "Leave room" failed with
+  401. The game's REST routes looked access tokens up among account sessions only, since guest booking came (#918).
+- Options, as they were put:
+  - "Let guests play (recommended)": "Gets its own pull request after the closed-room notice, and needs an update of the
+    games server. A reserved seat then does what a guest expects. I don't know yet how much work it is."
+  - "Remove guest seats": "Relic Hunters no longer offers them. That's a smaller change, but only players with an account
+    can join."
+- Decision, the maintainer's answer: "Let guests play".
+- Decided by the orchestrating session under delegation, not by the maintainer, and open to change:
+  - A guest's commands go over the game's existing REST route. The rule that a guest's socket carries no game command
+    stays, for every app.
+  - What a guest's socket receives stays unchanged too. The REST answer to a plan is the expedition's snapshot, whose
+    `submittedPlayerIds` already confirms the plan, so the hunter's own feedback messages are not needed.
+  - A guest may read, initialize, join, start, plan, pick up, be Keeper and leave. Being Keeper gives no right over the
+    room.
+  - The server refuses a guest's reset (`guest-reset-refused`) and a guest in a tournament room
+    (`guest-tournament-refused`).
+  - The page offers a guest no planning companion for now, because the page asks for it over the socket.
+  - The hunter's name is "Guest" and the lowest number no hunter of the party has. It comes from no id or token.
+  - A guest's seat lasts 4 h from its claim, as in the other games. An expedition does not extend it.
+- One function in shared server code answers "the guest's session, else the account's" for the game and for the two
+  places in api-v1 that already did so.
+- Rollout: no message and no stored form changes, so the page and the games server can be updated in either order. Until
+  both are new, a guest cannot play a round, and accounts notice nothing.
+- A reload more than 10 minutes after the start needed no change: the page claims again under the request id it kept,
+  and the server answers with the seat the guest has.
+- Code and tests: `packages/shared-server/http/room-guest-request.ts`,
+  `apps/relic-hunter-server-v1/src/relic-game-routes.ts`, `packages/relic-hunters/server/relic-guest-participation.ts`,
+  `apps/relic-hunters-v1/src/game/runtime/deliver-relic-command.ts`;
+  `apps/relic-hunter-server-v1/test/relic-guest-play.test.ts`,
+  `apps/relic-hunter-server-v1/test/recipes/relic-guest-play.json`,
+  `packages/tests/relic-hunters/relic-guest-participation.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer and the orchestrating session's rulings of 2026-12-24.
+
 ### D1306
 
 - Date: 2026-12-24
