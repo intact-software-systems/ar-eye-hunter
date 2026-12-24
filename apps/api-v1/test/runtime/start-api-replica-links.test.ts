@@ -1,9 +1,8 @@
-import { afterAll, afterEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { PSqlRtcTopologyDeliveryRepository } from '@shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-delivery-repository.ts';
 
-import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
 import {
     API_REPLICA_LINK_PEER_READ_INTERVAL_MS,
     startApiReplicaLinks,
@@ -25,18 +24,25 @@ const authority = createTestCertificateAuthority();
 afterAll(() => authority.remove());
 const tls = authority.issue(['127.0.0.1']);
 
+/** One database for the file: it takes over a second to start, and no test's time should hold that. */
+let lifecycle: Awaited<ReturnType<typeof createApiV1TestPGliteDatabaseLifecycle>>;
+beforeAll(async () => {
+    lifecycle = await createApiV1TestPGliteDatabaseLifecycle();
+}, 30_000);
+afterAll(() => lifecycle.close());
+
 const stops: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
     for (const stop of stops.splice(0).reverse()) {
         await stop();
     }
+    await lifecycle.database`delete from rtc_topology_delivery_stream`;
 });
 
 interface Started {
     readonly links: ApiReplicaLinks;
     readonly port: number;
     readonly lines: string[];
-    readonly database: PGliteSql;
     /** How many statements the links sent to the database. */
     readonly statements: () => number;
     /** Writes the lease row of another process that says it listens at `address`. */
@@ -47,20 +53,11 @@ interface StartOptions {
     readonly port?: number;
     readonly configured?: boolean;
     readonly streamId?: string;
-    /** The database of another process of the test; absent, the process gets one of its own. */
-    readonly database?: PGliteSql;
     readonly wallClockEpochMs?: () => number;
 }
 
-async function createDatabase(): Promise<PGliteSql> {
-    const lifecycle = await createApiV1TestPGliteDatabaseLifecycle();
-    stops.push(() => lifecycle.close());
-    return lifecycle.database;
-}
-
 /** The links of one process, with a port nothing else listens on unless a test takes it. */
-async function start(options: StartOptions = {}): Promise<Started> {
-    const lifecycle = { database: options.database ?? await createDatabase() };
+function start(options: StartOptions = {}): Started {
     let statements = 0;
     const database: PSqlSql = new Proxy(lifecycle.database, {
         apply: (target, thisArgument, argumentList) => {
@@ -81,13 +78,13 @@ async function start(options: StartOptions = {}): Promise<Started> {
     });
     stops.push(() => links.stop());
     const registerPeer = async (address: string): Promise<void> => {
-        await register(lifecycle.database, PEER, address);
+        await register(PEER, address);
     };
-    return { links, port, lines, database: lifecycle.database, statements: () => statements, registerPeer };
+    return { links, port, lines, statements: () => statements, registerPeer };
 }
 
-async function register(database: PGliteSql, streamId: string, linkAddress: string): Promise<void> {
-    await new PSqlRtcTopologyDeliveryRepository(database).registerStream({ streamId, leaseDurationMs: 60_000, linkAddress });
+async function register(streamId: string, linkAddress: string): Promise<void> {
+    await new PSqlRtcTopologyDeliveryRepository(lifecycle.database).registerStream({ streamId, leaseDurationMs: 60_000, linkAddress });
 }
 
 /** Whether a client with a certificate of the authority gets a WebSocket on the port. */
@@ -109,7 +106,7 @@ const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 
 describe('the replica links of an API process, when configured', () => {
     test('listen before they say which address to publish', async () => {
-        const { links, port } = await start();
+        const { links, port } = start();
 
         expect(await links.advertisedAddress).toBe(`wss://127.0.0.1:${port}`);
         expect(await opens(port)).toBe(true);
@@ -119,7 +116,7 @@ describe('the replica links of an API process, when configured', () => {
         const port = readFreePort();
         const taken = Bun.listen({ hostname: '127.0.0.1', port, socket: { data: () => undefined } });
         stops.push(() => taken.stop(true));
-        const { links, lines } = await start({ port });
+        const { links, lines } = start({ port });
 
         await expect(links.advertisedAddress).rejects.toThrow(
             `The replica link listener could not listen on 127.0.0.1:${port}: `
@@ -128,7 +125,7 @@ describe('the replica links of an API process, when configured', () => {
     });
 
     test('read no peer and dial none before this process is registered, and do both once it is', async () => {
-        const { links, statements, registerPeer } = await start();
+        const { links, statements, registerPeer } = start();
         await registerPeer(`wss://127.0.0.1:${readFreePort()}`);
         const registered = Promise.withResolvers<void>();
         links.followRegistration(registered.promise);
@@ -150,10 +147,10 @@ describe('the replica links of an API process, when configured', () => {
 
     test('say in the admin read and in one log line per refusal that a peer\'s certificate is expired, with nothing of the certificate', async () => {
         const clock = { offsetMs: 0 };
-        const accepting = await start({ streamId: PEER, wallClockEpochMs: () => Date.now() + clock.offsetMs });
-        const dialing = await start({ database: accepting.database });
-        await register(accepting.database, OWN, `wss://127.0.0.1:${dialing.port}`);
-        await register(accepting.database, PEER, `wss://127.0.0.1:${accepting.port}`);
+        const accepting = start({ streamId: PEER, wallClockEpochMs: () => Date.now() + clock.offsetMs });
+        const dialing = start();
+        await register(OWN, `wss://127.0.0.1:${dialing.port}`);
+        await register(PEER, `wss://127.0.0.1:${accepting.port}`);
         clock.offsetMs = 3 * DAY_MS;
         accepting.links.followRegistration(Promise.resolve());
         dialing.links.followRegistration(Promise.resolve());
@@ -171,7 +168,7 @@ describe('the replica links of an API process, when configured', () => {
     });
 
     test('stop without waiting for a registration that never settles', async () => {
-        const { links } = await start();
+        const { links } = start();
         links.followRegistration(new Promise<void>(() => undefined));
         await links.advertisedAddress;
 
@@ -179,7 +176,7 @@ describe('the replica links of an API process, when configured', () => {
     });
 
     test('read no peer after they stopped', async () => {
-        const { links, statements } = await start();
+        const { links, statements } = start();
         links.followRegistration(Promise.resolve());
         await waitFor('the first read of the peers', () => Promise.resolve(statements() > 0 ? true : undefined));
         await links.stop();
@@ -190,7 +187,7 @@ describe('the replica links of an API process, when configured', () => {
     });
 
     test('start no peer read when the registration failed: its owner reports that and the process stops', async () => {
-        const { links, statements } = await start();
+        const { links, statements } = start();
         links.followRegistration(Promise.reject(new Error('the stream is already registered')));
         await pause(API_REPLICA_LINK_PEER_READ_INTERVAL_MS + 300);
 
@@ -200,7 +197,7 @@ describe('the replica links of an API process, when configured', () => {
 
 describe('the replica links of an API process, when not configured', () => {
     test('listen nowhere, publish no address, say so once, and report themselves disabled', async () => {
-        const { links, lines, port } = await start({ configured: false });
+        const { links, lines, port } = start({ configured: false });
         links.followRegistration(Promise.resolve());
 
         expect(await links.advertisedAddress).toBeUndefined();
