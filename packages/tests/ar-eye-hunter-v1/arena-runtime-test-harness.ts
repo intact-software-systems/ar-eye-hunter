@@ -9,7 +9,8 @@ import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime
 import type {
     RallarAuthState,
     RallarDirectorStatus,
-    RallarFacade
+    RallarFacade,
+    RallarTypedMessageChannel
 } from '@shared-web/browser/rallar.ts';
 import type { RallarLeaveRoomOptions } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import type { RallarGameEnvelope, RallarGameMatchStatus, RallarGamePeerReadiness } from '@shared-web/game/mod.ts';
@@ -96,11 +97,20 @@ const mockMatch = vi.hoisted(() => ({
     sendPresence: vi.fn(),
     requestSync: vi.fn<ArenaRallarGameMatchHandle['requestSync']>(() => Promise.resolve({ status: 'sent' }))
 }));
+type ArenaPoseChannel = RallarTypedMessageChannel<GameRealtimeMessage>;
+type ArenaPoseListener = Parameters<ArenaPoseChannel['onRtc']>[0];
+
+interface SentArenaPose {
+    readonly roomRef: GroupRef | undefined;
+    readonly intent: GameRealtimeMessage;
+    readonly options: Parameters<ArenaPoseChannel['sendRtc']>[1];
+}
+
 /** The room channel of relayed positions, over RTC alone: it records what the page sends and refuses the WebSocket. */
 const poseChannel = vi.hoisted(() => ({
-    sent: [] as { roomRef: unknown; intent: unknown; options: unknown; }[],
-    listeners: new Set<(payload: unknown, message: unknown) => Promise<void> | void>(),
-    open(roomRef: unknown) {
+    sent: [] as SentArenaPose[],
+    listeners: new Set<ArenaPoseListener>(),
+    open(roomRef: GroupRef | undefined) {
         const refuse = () => {
             throw new Error('A relayed position must not be able to use the WebSocket.');
         };
@@ -109,10 +119,10 @@ const poseChannel = vi.hoisted(() => ({
             sendWs: refuse,
             onWs: refuse,
             subscribe: refuse,
-            sendRtc: async (intent: unknown, options: unknown) => {
+            sendRtc: async (intent: GameRealtimeMessage, options: SentArenaPose['options']) => {
                 poseChannel.sent.push({ roomRef, intent, options });
             },
-            onRtc: (listener: (payload: unknown, message: unknown) => Promise<void> | void) => {
+            onRtc: (listener: ArenaPoseListener) => {
                 poseChannel.listeners.add(listener);
                 return () => poseChannel.listeners.delete(listener);
             }
