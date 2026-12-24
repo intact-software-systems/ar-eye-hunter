@@ -6,6 +6,7 @@ import {
 } from '@relic-hunters/mod.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 
+import type { RelicFailedCommandPhase } from '../to-relic-command-phase.ts';
 import type { RelicCommandDraft } from './relic-command-draft.ts';
 
 interface RelicHunterFeedback {
@@ -44,17 +45,23 @@ export function acceptRelicHunterFeedback(
     };
 }
 
-interface RelicRestRefusal {
+interface RelicFailedCommand {
     readonly attempt: { readonly roomId: string; readonly session: AuthSession; };
-    readonly command: Exclude<RelicCommandDraft, { readonly kind: 'reset-expedition'; }>;
-    readonly text: string;
+    readonly command: RelicCommandDraft;
+    readonly failed: RelicFailedCommandPhase;
 }
 
-/** A rule refusal in a REST answer is taken as the event the server sends for it, which a guest's page never receives. */
-export function acceptRelicRestRefusal(
+/**
+ * What a command that ended in an error leaves on the page. A rule refusal in a REST answer is taken as the event the
+ * server sends for it, which a guest's page never receives. A reset has no such event.
+ */
+export function toFailedRelicCommandFeedback(
     state: RelicHunterFeedbackState & { readonly playerId: string | undefined; },
-    { attempt: { roomId, session }, command, text }: RelicRestRefusal
-): RelicHunterFeedback | undefined {
+    { attempt: { roomId, session }, command, failed }: RelicFailedCommand
+): Partial<RelicHunterFeedback> | undefined {
+    if (failed.result !== 'refused' || failed.error === undefined || command.kind === 'reset-expedition') {
+        return { error: failed.error ?? state.error };
+    }
     return acceptRelicHunterFeedback(state, {
         protocolVersion: RELIC_PROTOCOL_VERSION,
         gameId: roomId,
@@ -63,7 +70,7 @@ export function acceptRelicRestRefusal(
         kind: 'command-refused',
         completedGameId: 'completedGameId' in command ? command.completedGameId : null,
         command: command.kind,
-        text
+        text: failed.error
     });
 }
 

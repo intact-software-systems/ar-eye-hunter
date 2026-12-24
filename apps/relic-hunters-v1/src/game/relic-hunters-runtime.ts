@@ -65,8 +65,8 @@ import {
 import { acceptsRelicPlayer, RelicExpeditionParticipation } from './runtime/relic-expedition-participation.ts';
 import {
     acceptRelicHunterFeedback,
-    acceptRelicRestRefusal,
-    expireRelicHunterFeedback
+    expireRelicHunterFeedback,
+    toFailedRelicCommandFeedback
 } from './runtime/relic-hunter-feedback.ts';
 import { RelicRoundDeadlineRepair } from './runtime/relic-round-deadline-repair.ts';
 import { RelicTabReturn, UNFINISHED_EXPEDITION, type RelicDisconnectedPhase } from './runtime/relic-tab-return.ts';
@@ -1233,12 +1233,8 @@ export class RelicHuntersRuntime {
             return 'interrupted';
         }
         const failed = toFailedRelicCommandPhase(input.kind, error, this.connection.snapshot);
-        if (failed.result === 'refused' && input.kind !== 'reset-expedition') {
-            const refusal = { attempt, command: input, text: error.message };
-            this.phase(failed.phase, failed.patch, acceptRelicRestRefusal(this.connection, refusal));
-            return failed.result;
-        }
-        this.phase(failed.phase, failed.patch, { error: failed.error ?? this.connection.error });
+        const feedback = toFailedRelicCommandFeedback(this.connection, { attempt, command: input, failed });
+        this.phase(failed.phase, failed.patch, feedback);
         return failed.result;
     }
 
