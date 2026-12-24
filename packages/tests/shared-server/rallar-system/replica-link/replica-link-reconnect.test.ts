@@ -54,6 +54,24 @@ describe('the wait before a replica link dials again', () => {
         expect(dialTimes).toEqual([0, 100, 300, 700, 1_500, 3_100, 5_100, 7_100]);
     });
 
+    it('keeps growing while each link is lost before it has been up for the stable time', async () => {
+        const cluster = createCluster();
+        const accepted = cluster.sockets.listenRaw(addressOf(B));
+        await startAloneIn(cluster, A, B);
+        for (const connection of [0, 1]) {
+            accepted[connection]!.socket.send(hello(B, A));
+            await cluster.sockets.settle();
+            await advance(cluster, TIMING.stableAfterMs / 4);
+            accepted[connection]!.socket.close(1000, '');
+            await cluster.sockets.settle();
+            await advance(cluster, TIMING.reconnectBackoff.baseMs);
+        }
+
+        expect(cluster.sockets.dials).toHaveLength(2);
+        await advance(cluster, TIMING.reconnectBackoff.baseMs);
+        expect(cluster.sockets.dials).toHaveLength(3);
+    });
+
     it('starts over once a link has stayed up for the stable time', async () => {
         const cluster = createCluster();
         const accepted = cluster.sockets.listenRaw(addressOf(B));
