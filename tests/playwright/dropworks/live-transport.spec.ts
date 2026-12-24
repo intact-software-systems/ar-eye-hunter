@@ -45,8 +45,18 @@ function readReceivedRtc(page: Page): Promise<LivePacketNumbers> {
     return page.evaluate(() => window.__dropworksLiveRtcReceived);
 }
 
-// Every player opens at the config's desktop viewport rather than the workshop players' smaller default.
-workshopTest.use({ playerViewport: { width: 1200, height: 900 } });
+/** The host's frames advance a drop, so a slow machine takes longer over it; the wait lasts while the drop moves on. */
+async function waitForDropEnd(host: LivePlayer, received: LivePacketNumbers): Promise<void> {
+    const outcome = host.page.locator('#outcome');
+    while (!(await outcome.isVisible())) {
+        const last = received.motion.length;
+        await expect.poll(async () => received.motion.length > last || await outcome.isVisible(), { timeout: 30000 })
+            .toBe(true);
+    }
+}
+
+// Three pages draw the drop at once, so a small picture keeps a slow machine near real time.
+workshopTest.use({ playerViewport: { width: 480, height: 420 } });
 
 workshopTest(
     'one drop streams to an RTC guest and falls back to WebSocket for a guest without ICE connectivity',
@@ -84,6 +94,7 @@ workshopTest(
             return Math.max(...window.__dropworksLiveRtcReceived.motion);
         });
         await expect.poll(() => rtc.ws.motion.some((number) => number > lastRtcFrame)).toBe(true);
+        await waitForDropEnd(host, fallback.ws);
         for (const seat of [host, rtc, fallback]) {
             await expect(seat.page.locator('#outcome')).toBeVisible({ timeout: 30000 });
         }

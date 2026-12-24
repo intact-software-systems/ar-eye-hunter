@@ -8501,6 +8501,33 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: `tests/playwright/grumpy-town/online-responsiveness.spec.ts`.
 - Source: the coordinating session's message of 2026-12-23 to the working session; #1244.
 
+### D1284
+
+- Date: 2026-12-23
+- Status: In force. Decided by the coordinating session under delegation, not by the maintainer.
+- Question: a Grumpy Town round with a room guest has a clock in the room, which says how long the guest may
+  finish. When a start is lost and the round is started again, which start does that clock follow?
+- Cause: a round started again keeps its match id, and the page wrote no clock when the room's clock already
+  named that id. The clock kept the end of the lost start.
+- Decision: every start of a round with a guest writes the clock. The request id is made from the content of the
+  request, for a start, an extension and the end of a round: a request without an answer is repeated under the same
+  id, and any other content gets an id of its own. The room keeps a refusal under its id and refuses that id with
+  other content, so before, a start refused because a player had left stayed refused after the roster was right.
+- Follows from it: a round started again is refused, as a first start is, when a guest's time is over or a player
+  is no longer in the room.
+- Measured in a browser, a host cut off at the start and a guest who starts again, "Extend by 1 minute"
+  pressed in the last 8 s: refused in 2 of 2 runs before ("Only a live or paused phase can be revised."),
+  accepted in 2 of 2 after. The clock had ended about 14 s too early.
+- Database writes: no new path. One more update of the room, through its existing route and AppInbox
+  (`GROUP_UPDATE`), when a round with a guest is started again, or started twice before the start is confirmed.
+- Limits: a start whose answer is lost and which is pressed again before the page sees the new clock keeps the
+  first press's end. A refused request with the same content stays refused until the clock or the host changes, so
+  also a start refused because a player left, once the same player is back. A round started again without its guest
+  writes no clock; an extension after the lost start's end is then refused.
+- Code and tests: `apps/grumpy-town/src/match/guest-round-clock.ts`;
+  `packages/tests/grumpy-town/town-guest-round-clock.test.ts`.
+- Source: the coordinating session, 2026-12-23, which gave the id.
+
 ### D1244
 
 - Date: 2026-12-23
@@ -8510,6 +8537,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 - When the member's page is still present in another shared room, the connection stays by the ordinary rules. The room that removed the member delivers nothing more from it to its `realtime.room(...)` listeners until it admits it again. Media, `realtime.onJson(...)`, `realtime.onBinary(...)`, targeted channels and call channels belong to the connection, not to a room, and go on.
 - A removal counts once, in the first reconcile pass after it: a later drop or departure from another room gets the ordinary grace. So does a member that was removed, admitted again and removed again while this page was out of the room.
 - Reason: the room snapshot already tells a removal from an absence, so nothing on the server changes.
+- The maintainer's ruling of 2026-12-23, relayed by the coordinating session. Question, in short: two members share two rooms and one is removed or banned from the first; should camera and sound between them stop although both are still in the second? Options: "State it as a limit (Recommended)"; "Stop camera and sound" (also stops in the second room); "Let apps choose the room" (new public interface). Answer: "State it as a limit (Recommended)". `docs/rallar-api-reference.md` states it.
 - Code and tests: `packages/shared/services/group-dial/revoked-room-peers.ts`, `packages/shared/services/group-dial/retained-peer-connections.ts`, `packages/shared-web/browser/realtime/browser-room-realtime-runtime.ts`, `packages/tests/shared/web-rtc-group-manager-removed-member.test.ts`, `packages/tests/shared-web/realtime/browser-room-realtime-runtime.test.ts`
 - Source: the coordinating session's message of 2026-12-23.
 
@@ -8571,6 +8599,53 @@ option texts were the drafted options with their costs. The shortened wording sh
   `apps/grumpy-town/src/match/agreement/match-checkpoints.ts`,
   `apps/grumpy-town/src/match/agreement/town-match-recovery-window.ts`,
   `apps/grumpy-town/src/online/online-match.ts`,
+  `packages/tests/grumpy-town/returning-host-ending.test.ts`,
+  `tests/playwright/grumpy-town/online-match.spec.ts`.
+- Source: the coordinating session's messages of 2026-12-23 to the working session.
+
+### D1210
+
+- Date: 2026-12-23
+- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
+  overturned by the maintainer.
+- Question: a host loses its connection and another player takes over. When the first host comes back,
+  that player is already in a new lobby, or is back in the lobby because it never saw the round start
+  confirmed. What does the returning page do?
+- Options:
+  - "Join the new lobby": the returning page drops its old round and joins the newer host's lobby.
+  - "Show the ending first": the returning page ends the old round on screen and joins the lobby after
+    that. Not chosen.
+- Decision: the coordinating session, 2026-12-23, "Join the new lobby", with four conditions: only a
+  player whose own connection was interrupted; only a lobby; only from a host appointed later than the
+  one it knew; and an older or equal host's lobby must still be refused, also when messages arrive late.
+- Measured before the change, in a browser, on the head of #1281 (0b7891408), which has the faster
+  reconnect of #1262. Each run watched the page for 15 to 30 s after the connection was back:
+  - away about 20 s, new lobby open: 8 of 10 runs stayed on "Connection paused. Waiting for confirmed
+    match state…"; 2 joined by themselves within 5 s;
+  - the connection cut at the confirmation of the round start: 4 of 4 stayed there;
+  - the new round already being played: 2 of 2 joined as an observer within about 7 s. No change was
+    needed there.
+- Measured with the change: 10 of 10 joined the open lobby within about 5 s. The two browser cases go on
+  until both players play a new round; without the change they fail 4 of 4, with its final form they pass
+  24 of 24. In 1 of 73 runs of the second case, all series together, the returned host was in the lobby but
+  its press on "Ready" sent nothing. In the 52 runs that logged each press, every press arrived. The cause
+  is not known.
+- Who counts as away: a player whose own connection was interrupted, and a host that was replaced. This
+  is narrower than "has to catch up" (D1201), which also covers a player whose host went back to the last
+  confirmed moment. Such a player keeps a confirmed round start; with the wider rule it could lose it.
+- What "later than the one it knew" means in the code: later than the host whose checkpoint the page last
+  confirmed. A page that already follows the new host, but still holds a checkpoint of the old one, joins
+  the new host's lobby too.
+- Costs:
+  - The old round leaves the returning page without its own ending; the player who took over saw "Round
+    interrupted" for it.
+  - A round start that some players confirmed and the new host missed is lost if a player who was away
+    accepts the new host's lobby before its recovery report arrives. Before, that report could bring the
+    new host to the start. Everyone is then in the lobby and gets ready again; no played time is lost.
+    Shown on the checkpoint state machine, not measured in a browser.
+- Code and tests: `apps/grumpy-town/src/match/agreement/checkpoint-policy.ts`,
+  `apps/grumpy-town/src/match/agreement/match-checkpoints.ts`,
+  `apps/grumpy-town/src/match/realtime/resolve-town-frame-match-id.ts`,
   `packages/tests/grumpy-town/returning-host-ending.test.ts`,
   `tests/playwright/grumpy-town/online-match.spec.ts`.
 - Source: the coordinating session's messages of 2026-12-23 to the working session.
@@ -9447,6 +9522,67 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: the `grumpy-town` lane of `.github/workflows/games-release-gate.yml`;
   `packages/tests/repo/games-release-gate-lanes.test.ts`.
 - Source: the Grumpy Town session's messages of 2026-12-23, which name the orchestrator; #1235.
+
+### D1294
+
+- Date: 2026-12-23
+- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
+  overturned by the maintainer.
+- Other entries: D1211 (runs the file as an observation; stands), D1188 (the same kind of question for
+  the smoothness test)
+- Question, in short: the browser case in which two survivors replace a silent host fails now and then
+  because the new host took longer than 14.5 s. Is that a promise of the game, or only the test's limit?
+- Finding: 14.5 s is a number of the game, but for something else. `TOWN_MATCH_MAX_COMMIT_SILENCE_MS`
+  interrupts a round after 14.5 s without a confirmed checkpoint. The test timed from the network cut
+  until it had read both pages, and compared that with 14.5 s.
+- Options, in short:
+  - Check the promise itself, and only record the time (recommended).
+  - Leave the case as an observation that fails now and then.
+  - Raise 14.5 s in the game: more margin for the players, but a round that cannot recover stays paused
+    longer.
+- Decision: the coordinating session, 2026-12-23: the first. The game does not change. The test fails if
+  a survivor shows results at any moment from the cut until play goes on, also when they are gone again
+  before the test looks, and still requires play to go on in the same match. It prints how long the
+  pause and the recovery took.
+- The case had two more waits of 5 s, Playwright's default. The game pauses after 4.5 s without a
+  confirmation: the README says so, and `town-match-recovery-window.test.ts` pins that it does not pause at
+  4 s and does at 4.5 s. How soon a loaded machine then draws "Waiting for confirmed match state", or shows
+  that play goes on, is promised nowhere. Those waits are now 10 s and 20 s, and the limit for the whole
+  case is 150 s instead of 90 s, which two loaded runs of the total outage reached after play had resumed.
+- Figures, time from the cut until the test had read both pages:
+
+  | Where                                                 | Runs | Over 14.5 s | Longest |
+  | ----------------------------------------------------- | ---- | ----------- | ------- |
+  | Quiet machine                                         | 20   | 0           | 13.0 s  |
+  | The same machine with 6 busy processes                | 10   | 1           | 14.8 s  |
+  | GitHub, 18 logs of 2026-12-23, both cases of the file | 36   | 5           | 15.3 s  |
+
+  One of the 10 failed on the 5 s wait for the text instead.
+- Earlier runs on `main` on the same machine, which the backlog named: 3 of 8 over 14.5 s, mean 14.2 s. Why
+  they were slower than the 20 quiet runs is not known; what else the machine did then was not recorded.
+- Traced inside the game afterwards, with 8 busy processes (the 14.8 s run itself was not traced). 9 runs
+  gave figures; one more ran into the test's own 90 s limit, cause not found. The test's clock read up to
+  16.5 s, and the longest time without a confirmation was 14.56 s. In a run the test timed at 15.4 s it was
+  14.4 s.
+- The game can interrupt later than 14.5 s. It checks the time only once in each pass of its match loop. A
+  pass can wait up to 1 s for a room refresh, and on the page that takes over also for its appointment, which
+  has no such limit. The page that went 14.56 s without a confirmation had last checked at 14.38 s and was
+  not interrupted. On the busy machine up to 2.4 s passed between two checks.
+- Proof that the test fails when the promise breaks, with messages between the survivors held back until
+  after 14.5 s (not kept). With the new host's commits held until 15.2 s, one survivor showed "Round
+  interrupted" and then played on: every check before the new one passed, and the new one failed, in 3 of 3
+  runs. With the answers and proposals held until 14.8 s, play did not go on, and the case failed on that.
+- Runs of the changed file, both cases:
+  - Quiet machine: 8 of 8 passed.
+  - 6 busy processes: 8 of 10 passed, two of them with play going on only after 14.8 and 16.1 s. No survivor
+    saw an interruption. The two failures came later in the test, in checks this decision does not touch: the
+    old host plays again within 12 s of its return, and moves within 5 s of a key press.
+  - 6 busy processes and other heavy work beside them, before the 150 s limit: 5 of 10 passed. In two a
+    survivor did see "Round interrupted", and play went on after 17.8 and 16.7 s; two reached the 90 s limit;
+    one failed in the lobby, before the cut. So on an overloaded machine the case can still fail, and then
+    says what a player saw.
+- Code and tests: `tests/playwright/grumpy-town/online-host-loss.spec.ts`.
+- Source: the coordinating session's message of 2026-12-23.
 
 ### D1145
 
@@ -11547,3 +11683,80 @@ Card G, a dead tab's message, asked on its own after the six:
   to a member who joined after the list was filled.
 - Database writes outside AppInbox: none.
 - Source: the implementing session's runs and the orchestrator's messages of 2026-12-23; #1296.
+
+### D1291
+
+- Date: 2026-12-23
+- Status: In force
+- Fault: a game page that stays open across a deployment stops working when it asks for a script file it has not loaded
+  yet. Every build carries its own id, so every deployment renames most later files, also when no code changed. Only the
+  new files are uploaded. The games are Cloudflare Workers static assets with `single-page-application` handling, which
+  answers a missing file with status 200 and `index.html`, and the browser refuses that as a script.
+- Figures, Chromium, two production builds of one commit with different build ids, 3 runs each, 3 of 3 every time. The
+  page was opened on the first build, then only the second was served:
+
+  | Game          | Later part, and when                                          | What the player saw                  |
+  | ------------- | ------------------------------------------------------------- | ------------------------------------ |
+  | AR Eye Hunter | "Host a weekly series", idle or in a round                    | a blank page                         |
+  | AR Eye Hunter | the seat alerts, on joining a waitlist                        | worked; the file kept its name       |
+  | Relic Hunters | "Host a weekly series", idle or in a round                    | a blank page                         |
+  | Relic Hunters | the seat alerts, on joining a waitlist                        | a blank page                         |
+  | Dropworks     | "Create room"; "Join game" from an open invitation            | "Failed to fetch dynamically impor…" |
+  | Grumpy Town   | "Play with friends"; "Join this town" from an open invitation | an error text                        |
+  | Grumpy Town   | "Start a game"                                                | worked; the file kept its name       |
+
+  A round that was running went on in all four games. A reload by hand always helped. 24 deployments succeeded on
+  2026-12-23 (UTC).
+- Question: "A game page that's left open while a new version is published can stop working. Every deployment does this,
+  and there were 24 of them today. Tested in all four games, 3 of 3 runs each: in AR Eye and Relic Hunters the page goes
+  blank when the player opens the weekly series, even in the middle of a round. In Dropworks and Grumpy Town, creating or
+  joining an online game fails with an error. Rounds already running go on, and reloading the page always helps. Shall I
+  have this repaired?"
+- Options:
+  - "Repair both ways (Recommended)": "AR Eye and Relic Hunters load the missing parts at the start, about 4 to 9 kB more
+    (tried, 3 of 3 runs work). For Dropworks and Grumpy Town, each deployment also keeps the files of older versions for 7
+    days (tried once with one older version, and it worked). No page reloads by itself. The deployment change is about 30
+    lines and isn't written yet, so you get it in its own pull request."
+  - "Only AR Eye and Relic": "The blank page goes away with the small, tested change. Dropworks and Grumpy Town keep the
+    error until the player reloads, and nothing changes in the deployment."
+  - "Leave it for later": "Nothing is built now. It goes on the later list, because it isn't part of ALM 1.0. Players with
+    an old page have to reload it."
+- Decision, the maintainer, 2026-12-23: "Repair both ways (Recommended)".
+- Form in AR Eye Hunter and Relic Hunters: the weekly series and the seat alerts are ordinary imports of
+  `packages/shared-react`, so they come with the page.
+- Reason, as the question or the chosen option gives it: the page stops working at every deployment, "even in the middle
+  of a round"; with this answer "No page reloads by itself."
+- Accepted later parts of these two games, listed in the test:
+  - Babylon's model loaders, which come with the scene. In AR Eye Hunter the scene opens with the page, except when the
+    page was opened from a scheduled session's link: then it waits until the player closes Ops, signs in or enters a room.
+    A deployment in between leaves the robots and props out until a reload; the page does not go blank (3 of 3 runs, and
+    0 of 3 without a deployment). In Relic Hunters the scene opens with the expedition; the loaders kept their names
+    there, and joining and playing after a deployment worked, 3 of 3.
+  - The browser AI library, which loads only in a build that turns the browser AI on. Not tested.
+- Babylon also loads shader files of its own later. They kept their names when only the build id changed.
+- Form of the deployment: each deployment publishes the files of the builds replaced in the last 7 days beside its own.
+  They are stored on the live site, with a list of their checksums and of when each was replaced. The next deployment
+  reads them back from there. What cannot be read back is left out with a warning, and the new build ships.
+- Limits of that form: pages opened before the first deployment that has the step, and pages opened on a build newer than
+  one that a rollback in Cloudflare's dashboard brings back, still need a reload.
+- Scope of the deployment, the orchestrating session under the maintainer's delegation, 2026-12-23; the maintainer can
+  take it back: all four games, not only the two the option names. It is the same step for each, and it repairs the case
+  of AR Eye Hunter's session link above.
+- Storage compared, with 168 older builds (24 a day for 7 days):
+
+  | Storage                   | Measured                                                                                            |
+  | ------------------------- | --------------------------------------------------------------------------------------------------- |
+  | The live site (chosen)    | 168 to 2,184 files and 388 to 592 MB a game; read back in 2 to 4 s from a local server              |
+  | A GitHub Actions cache    | 107 to 166 MB packed a game, 19 to 32 s to pack; 12.6 GB a day would push out the gates' own caches |
+  | A GitHub Actions artifact | the same packing; needs a check that the archive came from a `main` deployment                      |
+
+  The live site needs no secret, permission or second copy that can disagree with what is served. Reading it from GitHub's
+  runners was not tried. A dry run of the Cloudflare CLI took 5 s instead of 1 s on the largest of these sites.
+- Rejected: an automatic reload. It could end a round, and it could repeat.
+- Code and tests: `packages/shared-react/session-series-panel.tsx`,
+  `packages/shared-react/scheduled-booking-actions.tsx`; `packages/tests/repo/game-page-later-parts.test.ts` fails when
+  one of the two games gets another later part. The deployment: `scripts/keep-older-page-files/`,
+  `.github/workflows/deploy.yml`; `packages/tests/repo/keep-older-page-files/`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer, relayed by the orchestrating session on 2026-12-23. The scripts that ran the figures
+  stood in a scratch tree and are not in the repository. #1320, #1322.

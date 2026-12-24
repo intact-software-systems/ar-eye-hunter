@@ -18,6 +18,8 @@ export interface RenewalQueue {
     readClock(): Promise<Temporal.Instant>;
     /** Lets at least `milliseconds` pass on the queue's own clock. */
     passTime(milliseconds: number): Promise<void>;
+    /** Makes every stored reservation `milliseconds` older without waiting; a snapshot read before no longer matches. */
+    ageReservations(milliseconds: number): Promise<void>;
 }
 
 /** Temporal values compare by their text: `toEqual` sees no own fields on them and would call any two equal. */
@@ -206,11 +208,13 @@ export function describeQueueReservationRenewalContract(
         it('places a renewed reservation by its new lease end in the due order, the readiness rule and the lease sweep', async () => {
             // Without renewal `a` was reserved first, so its lease ends first: the due page, the readiness answer and
             // the sweep would all take `a` before `b` (D1110 orders reserved rows by their lease end).
-            const { queue, passTime } = await createQueue();
-            const [a] = await reserveLive(queue, 'a');
+            // An hour old against a sweep of half an hour: no real pause between the renewal and the sweep matters.
+            const { queue, passTime, ageReservations } = await createQueue();
+            const [reservedA] = await reserveLive(queue, 'a');
             await passTime(5);
-            const [b] = await reserveLive(queue, 'b');
-            await passTime(200);
+            const [reservedB] = await reserveLive(queue, 'b');
+            await ageReservations(60 * 60_000);
+            const [a, b] = await Promise.all([reservedA, reservedB].map(async (entry) => (await queue.getItem(entry.key))!));
             const [renewedA] = [...(await queue.renewReservations([a], RENEWAL_OUTLIVE_TS)).values()];
 
             const page = await queue.readWorkPage({
@@ -224,7 +228,7 @@ export function describeQueueReservationRenewalContract(
             const swept = await queue.reserveTimeoutEntries({
                 typeIds: new Set([RENEWAL_TYPE_ID]),
                 reservationInput: 16,
-                timeSinceStartTs: Temporal.Duration.from({ milliseconds: 100 })
+                timeSinceStartTs: Temporal.Duration.from({ minutes: 30 })
             });
 
             expect({
