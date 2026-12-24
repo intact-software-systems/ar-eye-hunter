@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-24 the 168 marked points were 78 with a recorded run, 8 with a run not recorded and 82 read only. A point
+behind it. On 2026-12-24 the 169 marked points were 79 with a recorded run, 8 with a run not recorded and 82 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -1666,3 +1666,9 @@ fault that was only read before building its repair.
   owner's delete goes through the same retirement. To prove first: rooms with connected players, where topology work
   that finishes late could write a row again after the delete.
   [run: local runs of 2026-12-24, by the session of #1342]
+- Six cases of `packages/tests/shared/services/ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts`
+  ("delivers the copies released after one that expires before its dispatch") let chat-2 reach the server
+  4 to 20 ms before chat-4 expires. On a loaded machine it arrives after the expiry: 439 of 1,152 cases
+  with 16 processes at once, none of 24 on a quiet one (2026-12-24). Such a case passes without testing
+  its point. The arrival is timed by the real clock. A server clock the test holds, as it now holds the
+  origin's, may make it certain: the server's stores and service take a clock. Not tried. [run: #1348]
