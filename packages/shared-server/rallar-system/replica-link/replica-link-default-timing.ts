@@ -1,0 +1,20 @@
+import type { FailureBackoff } from '@shared/resilience/failure-backoff.ts';
+
+/**
+ * How long a peer may be silent before its link counts as down. The transport reports nothing while a peer is
+ * frozen: at 200 frames a second every send to a peer stopped for 5 s was reported as written (1,000 of 1,000,
+ * measured on loopback), so this timeout is the whole time a frozen peer goes unnoticed. It must stay above the
+ * longest pause of a healthy process, or a busy peer is taken for a dead one: the longest stall measured in a local
+ * API process was 238 ms on a quiet machine and 145 ms under four CPU hogs, a quarter of this value.
+ */
+export const REPLICA_LINK_HEARTBEAT_TIMEOUT_MS = 1_000;
+
+/** Four pings per timeout: a link survives three late or lost in a row. */
+export const REPLICA_LINK_HEARTBEAT_INTERVAL_MS = 250;
+
+/**
+ * The dialing end's wait before each new dial. A refused connect costs under 1 ms, so the base only keeps a peer
+ * that is restarting from being dialed in a tight loop; the bound is the longest a link stays down after its peer
+ * listens again, beside the 3 to 4 s an API process takes to start.
+ */
+export const REPLICA_LINK_RECONNECT_BACKOFF: FailureBackoff.Config = { baseMs: 100, maxMs: 2_000 };
