@@ -38,7 +38,7 @@ export async function startInMemoryApiProcess(options: InMemoryApiProcessOptions
 }
 
 /** A port the operating system just handed out, so test files running in parallel workers never draw the same one. */
-function readFreePort(): number {
+export function readFreePort(): number {
     const probe = Bun.listen({ hostname: '0.0.0.0', port: 0, socket: { data: () => undefined } });
     const { port } = probe;
     probe.stop(true);
