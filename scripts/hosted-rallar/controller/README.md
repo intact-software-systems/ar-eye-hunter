@@ -418,20 +418,26 @@ curl -fsS https://deb.nodesource.com/node_26.x/dists/nodistro/main/binary-amd64/
 
 Then, on one server at a time, while no recipe, deploy or rollout runs:
 
-1. Copy the scripts as in [Copy Scripts To The VM](#copy-scripts-to-the-vm) and set
+1. Copy the scripts of the merged commit to this server only: use the block in
+   [Copy Scripts To The VM](#copy-scripts-to-the-vm) with this one host in its
+   list. It replaces the folder that a running rollout reads. Then set
    `RALLAR_CONTROLLER_ROLE`.
-2. Note `node -v`. On `control`, also note whether the headless worker is active,
-   then stop it with `./10-stop-headless-workers.sh`.
+2. Note `node -v`. On `control`, also note whether
+   `systemctl is-active rallar-black-box-headless-worker.service` says `active`,
+   then stop the worker with `./10-stop-headless-workers.sh`.
 3. Run `./01-install-runtime.sh`. apt upgrades the installed `nodejs` package in
-   place. The script also upgrades the Ubuntu packages and Caddy and installs its
-   pinned Bun, so allow for short restarts of those services.
-4. Check that `node -v` prints the new major. When NodeSource has no package for
-   the server's architecture, apt leaves the old Node.js and the script still ends
-   with `Runtime installation complete.`
+   place. The script also upgrades the Ubuntu packages and Caddy, so Caddy and, on
+   `api` and `games`, PostgreSQL can restart, and requests can fail for a moment.
+4. The script must end with `Runtime installation complete.` It stops at
+   `apt update` when NodeSource does not serve the major, and with
+   `Node.js 26.x required` when apt kept another one. In both cases the old Node.js
+   is still installed: run the `sed` line and the `apt update` under "To go back".
 5. On `control`, start the worker again with `./11-restart-headless-workers.sh` if
    it was active.
-6. Run `./03-smoke-controller.sh`. The next rollout runs `npm ci` on the new
-   Node.js; the installed packages need no rebuild before that.
+6. Run `./03-smoke-controller.sh`. It checks the services and never runs Node.js.
+   On `api` and `games` the next rollout is the first to use the new Node.js, so
+   start one while you are present. The installed packages need no rebuild before
+   that.
 
 The script itself restarts no service for Node.js. A worker that was left running
 keeps the old, deleted Node.js binary until it restarts. Where Ubuntu's
@@ -442,14 +448,15 @@ during the upgrade, which would interrupt a recipe; step 2 avoids both.
 newer package. Stop the worker as in step 2, then name the older major (here 24):
 
 ```sh
-sed -i 's/node_26\.x/node_24.x/' /etc/apt/sources.list.d/nodesource.list
+sed -i 's/node_[0-9]*\.x/node_24.x/' /etc/apt/sources.list.d/nodesource.list
 apt update
 apt install --allow-downgrades 'nodejs=24.*'
 node -v
 ```
 
 Start the worker again as in step 5. The next run of the current
-`01-install-runtime.sh` upgrades Node.js again.
+`01-install-runtime.sh` upgrades Node.js again. The upgraded Ubuntu packages and
+Caddy stay as they are.
 
 ## Controlled Rollout
 

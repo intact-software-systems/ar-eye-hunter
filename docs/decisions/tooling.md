@@ -3,7 +3,7 @@
 | Id              | Decision                                                                                         | Status   |
 | --------------- | ------------------------------------------------------------------------------------------------ | -------- |
 | [TOOL1](#tool1) | A Node version below the declared one stops Vitest before any test, by name                      | In force |
-| [TOOL2](#tool2) | The Hetzner install script states the declared Node major itself, and a test keeps the two equal | In force |
+| [TOOL3](#tool3) | The Hetzner install script states the declared Node major itself, and a test keeps the two equal | In force |
 
 ### TOOL1
 
@@ -33,22 +33,22 @@
 - Source: the maintainer's answer of 2026-12-24, relayed by the coordinating session;
   [PR #1321](https://github.com/intact-software-systems/ar-eye-hunter/pull/1321)
 
-### TOOL2
+### TOOL3
 
 - Date: 2026-12-24
 - Status: In force
 - Question: whether to move the Hetzner controller's install script from Node 24 to the Node 26 that TOOL1 declares.
-  The wording is not recorded here. The maintainer accepted the work on this statement: "It would change only the
-  repo, not any live machine."
+  The question's wording is not recorded. The maintainer accepted the work on this statement: "It would change only
+  the repo, not any live machine."
 - Options: not recorded
 - Decision: `01-install-runtime.sh` installs the major that `.nvmrc` names. The script states the number itself, and a
   test runs the script against stand-in commands and fails when the two differ. Merging changes no server: an operator
-  runs the script on each one, and the maintainer decides when.
+  runs the script on each one, and the maintainer decides when. The script fails when apt leaves another major.
 - Reason, as the pull request states it: the script reaches a server as a copy of its own folder, on a new server
   before any checkout exists, so it cannot read `.nvmrc`. A checkout already on the server can be at another commit
   than the script.
 - Code and tests: `scripts/hosted-rallar/controller/01-install-runtime.sh`,
   `scripts/hosted-rallar/controller/README.md` ("Changing the Node.js Major"),
   `packages/tests/hetzner/controller-runtime-install.test.ts`
-- Source: the maintainer's answer of 2026-12-24, relayed by the coordinating session; the pull request that adds this
-  entry
+- Source: the maintainer's answer of 2026-12-24, relayed by the coordinating session;
+  [PR #1355](https://github.com/intact-software-systems/ar-eye-hunter/pull/1355)

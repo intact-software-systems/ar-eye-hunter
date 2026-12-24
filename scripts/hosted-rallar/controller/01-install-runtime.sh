@@ -62,6 +62,12 @@ printf 'deb [arch=%s signed-by=/usr/share/keyrings/nodesource.gpg] https://deb.n
 write_rallar_apt_profile nodesource "${nodesource_apt_config}"
 env APT_CONFIG="${nodesource_apt_config}" apt update
 env APT_CONFIG="${nodesource_apt_config}" apt install -y nodejs
+hash -r
+node_version="$(node -v)"
+if [[ "${node_version}" != "v${RALLAR_NODE_MAJOR}."* ]]; then
+	echo "Node.js ${RALLAR_NODE_MAJOR}.x required; found ${node_version}. See apt-cache policy nodejs." >&2
+	exit 1
+fi
 
 echo "==> Installing Bun ${RALLAR_MIN_BUN_VERSION} into /usr/local/bin"
 export BUN_INSTALL=/usr/local
