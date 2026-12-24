@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { REPLICA_LINK_DEFAULT_TIMING } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
 import { REPLICA_LINK_MAX_UNADMITTED_CONNECTIONS } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
-import { A, addressOf, advance, B, C, claim, defer, hello, startAlone, TIMING } from './replica-link-test-cluster.ts';
+import { A, addressOf, advance, B, C, claim, defer, hello, startAlone } from './replica-link-test-cluster.ts';
 
 const NONE = { busy: 0, silent: 0, 'hello-refused': 0, 'unknown-peer': 0, 'proof-refused': 0, 'verifier-refused': 0, 'out-of-turn': 0, 'frame-too-large': 0 };
 
@@ -59,7 +60,7 @@ describe('the inbound connections a replica link service refused', () => {
         await cluster.sockets.settle();
         Array.from({ length: REPLICA_LINK_MAX_UNADMITTED_CONNECTIONS + 1 }, () => cluster.sockets.dialRaw(addressOf(B)));
         await cluster.sockets.settle();
-        await advance(cluster, TIMING.heartbeatTimeoutMs);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.heartbeatTimeoutMs);
 
         expect(b.service.getRefusalCounts()).toEqual({
             ...NONE,

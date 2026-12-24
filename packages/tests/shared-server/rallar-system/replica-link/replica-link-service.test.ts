@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { REPLICA_LINK_DEFAULT_TIMING } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
 import { encodeReplicaLinkFrame, REPLICA_LINK_CLOSE } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
 import {
     A,
@@ -16,7 +17,6 @@ import {
     startAll,
     startPair,
     STEP_MS,
-    TIMING,
     type TestProcess
 } from './replica-link-test-cluster.ts';
 
@@ -59,7 +59,7 @@ describe('one link per pair of API processes', () => {
         expect(linkTo(a, B)).toEqual({ status: 'down', reason: 'not-connected' });
 
         await startAll(cluster);
-        await advance(cluster, TIMING.heartbeatIntervalMs * 2);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.heartbeatIntervalMs * 2);
 
         expect(a.changes.map((change) => change.status)).toEqual(['up']);
         expect(b.changes.map((change) => change.status)).toEqual(['up']);
@@ -67,7 +67,7 @@ describe('one link per pair of API processes', () => {
 
     it('measures the round trip of its heartbeat', async () => {
         const { cluster, a } = await startPair();
-        await advance(cluster, TIMING.heartbeatIntervalMs);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.heartbeatIntervalMs);
 
         const state = a.service.getLinkStates()[0]!;
         expect(state.status === 'up' && state.roundTripMs).toBe(0);
@@ -109,7 +109,7 @@ describe('the round trip a replica link reports', () => {
 
     it('is the time from a ping to its pong, once: the same pong again changes nothing', async () => {
         const { cluster, a, raw, roundTripMs, pingsSeen } = await startUpWithRawPeer();
-        await a.timers.advance(TIMING.heartbeatIntervalMs);
+        await a.timers.advance(REPLICA_LINK_DEFAULT_TIMING.heartbeatIntervalMs);
         await cluster.sockets.settle();
         const [ping] = pingsSeen();
         await a.timers.advance(100);
@@ -126,20 +126,20 @@ describe('the round trip a replica link reports', () => {
 
     it('is still measured when a pong comes after the next ping left', async () => {
         const { cluster, a, raw, roundTripMs, pingsSeen } = await startUpWithRawPeer();
-        await a.timers.advance(TIMING.heartbeatIntervalMs * 2);
+        await a.timers.advance(REPLICA_LINK_DEFAULT_TIMING.heartbeatIntervalMs * 2);
         await cluster.sockets.settle();
         const [first] = pingsSeen();
 
         raw.socket.send(encodeReplicaLinkFrame({ kind: 'pong', sentAtMs: first.sentAtMs }));
         await cluster.sockets.settle();
 
-        expect(roundTripMs()).toBe(TIMING.heartbeatIntervalMs);
+        expect(roundTripMs()).toBe(REPLICA_LINK_DEFAULT_TIMING.heartbeatIntervalMs);
     });
 
     it('is not set by a pong later than the heartbeat timeout, from a peer whose pings alone kept the link up', async () => {
         const { cluster, a, raw, roundTripMs, pingsSeen } = await startUpWithRawPeer();
-        for (let elapsedMs = 0; elapsedMs < TIMING.heartbeatTimeoutMs * 2; elapsedMs += TIMING.heartbeatIntervalMs) {
-            await a.timers.advance(TIMING.heartbeatIntervalMs);
+        for (let elapsedMs = 0; elapsedMs < REPLICA_LINK_DEFAULT_TIMING.heartbeatTimeoutMs * 2; elapsedMs += REPLICA_LINK_DEFAULT_TIMING.heartbeatIntervalMs) {
+            await a.timers.advance(REPLICA_LINK_DEFAULT_TIMING.heartbeatIntervalMs);
             raw.socket.send(encodeReplicaLinkFrame({ kind: 'ping', sentAtMs: elapsedMs }));
             await cluster.sockets.settle();
         }
@@ -182,7 +182,7 @@ describe('the identity a replica link accepts', () => {
         b.refused.add(A);
         await startAll(cluster);
         b.refused.clear();
-        await advance(cluster, TIMING.reconnectBackoff.baseMs);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.reconnectBackoff.baseMs);
 
         expect(linkTo(a, B)).toEqual({ status: 'up' });
         expect(linkTo(b, A)).toEqual({ status: 'up' });
@@ -232,7 +232,7 @@ describe('the identity a replica link accepts', () => {
         const raw = cluster.sockets.dialRaw(addressOf(B));
         await cluster.sockets.settle();
 
-        await advance(cluster, TIMING.heartbeatTimeoutMs - STEP_MS);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.heartbeatTimeoutMs - STEP_MS);
         expect(raw.closeCode()).toBeUndefined();
         await advance(cluster, STEP_MS);
         expect(raw.closeCode()).toBe(REPLICA_LINK_CLOSE.silent);
@@ -247,24 +247,24 @@ describe('a replica link whose peer goes silent', () => {
         const pair = await startPair();
         const { cluster } = pair;
         const { silent, watcher } = pick(pair);
-        await advance(cluster, TIMING.heartbeatIntervalMs * 2);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.heartbeatIntervalMs * 2);
 
         freeze(cluster, silent);
-        await advance(cluster, TIMING.heartbeatTimeoutMs - TIMING.heartbeatIntervalMs);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.heartbeatTimeoutMs - REPLICA_LINK_DEFAULT_TIMING.heartbeatIntervalMs);
         expect(linkTo(watcher, silent.streamId)).toEqual({ status: 'up' });
-        await advance(cluster, TIMING.heartbeatIntervalMs);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.heartbeatIntervalMs);
         expect(linkTo(watcher, silent.streamId)).toEqual({ status: 'down', reason: 'heartbeat-timeout' });
 
         await advance(cluster, 3_000);
         await resume(cluster, silent);
-        await advance(cluster, TIMING.reconnectBackoff.maxMs);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.reconnectBackoff.maxMs);
         expect(linkTo(watcher, silent.streamId)).toEqual({ status: 'up' });
         expect(linkTo(silent, watcher.streamId)).toEqual({ status: 'up' });
     });
 
     it('stays up while heartbeats arrive, however long', async () => {
         const { cluster, a, b } = await startPair();
-        await advance(cluster, TIMING.heartbeatTimeoutMs * 5);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.heartbeatTimeoutMs * 5);
 
         expect(linkTo(a, B)).toEqual({ status: 'up' });
         expect(a.changes).toHaveLength(1);
@@ -308,7 +308,7 @@ describe('a replica link that lost its connection', () => {
         const restarted = addProcess(cluster, B);
         await restarted.service.start();
         restarted.service.setPeers([{ streamId: A, address: addressOf(A) }]);
-        await advance(cluster, TIMING.reconnectBackoff.baseMs);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.reconnectBackoff.baseMs);
         expect(linkTo(a, B)).toEqual({ status: 'up' });
     });
 
@@ -319,13 +319,13 @@ describe('a replica link that lost its connection', () => {
         const restarted = addProcess(cluster, B);
         await restarted.service.start();
         restarted.service.setPeers([{ streamId: A, address: addressOf(A) }]);
-        await advance(cluster, TIMING.reconnectBackoff.maxMs + TIMING.stableAfterMs);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.reconnectBackoff.maxMs + REPLICA_LINK_DEFAULT_TIMING.stableAfterMs);
         expect(linkTo(a, B)).toEqual({ status: 'up' });
 
         const dialsBefore = cluster.sockets.dials.length;
         await restarted.service.stop();
         await cluster.sockets.settle();
-        await advance(cluster, TIMING.reconnectBackoff.baseMs);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.reconnectBackoff.baseMs);
         expect(cluster.sockets.dials.length).toBe(dialsBefore + 1);
     });
 });
@@ -350,7 +350,7 @@ describe('stopping a replica link service', () => {
         const { cluster, a, b } = await startPair();
 
         a.service.setPeers([]);
-        await advance(cluster, TIMING.reconnectBackoff.maxMs * 2);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.reconnectBackoff.maxMs * 2);
 
         expect(a.service.getLinkStates()).toEqual([]);
         expect(linkTo(b, A)).toEqual({ status: 'down', reason: 'closed-by-peer' });

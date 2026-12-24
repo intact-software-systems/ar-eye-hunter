@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { REPLICA_LINK_DEFAULT_TIMING } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
 import { REPLICA_LINK_MAX_FRAME_BYTES } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
 import {
     A,
@@ -17,8 +18,7 @@ import {
     proofFrame,
     signatureOf,
     startAlone,
-    startAloneIn,
-    TIMING
+    startAloneIn
 } from './replica-link-test-cluster.ts';
 
 const NONE = { busy: 0, silent: 0, 'hello-refused': 0, 'unknown-peer': 0, 'proof-refused': 0, 'verifier-refused': 0, 'out-of-turn': 0, 'frame-too-large': 0 };
@@ -171,7 +171,7 @@ describe('the proof the accepting end of a replica link asks of the dialing end'
     ])('closes as silent a connection that sends %s, at the heartbeat timeout counted from its opening', async (_name, frames) => {
         const { cluster, b, raw } = await startChallenged();
         frames.forEach((frame) => raw.socket.send(frame));
-        await advance(cluster, TIMING.heartbeatTimeoutMs - 50);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.heartbeatTimeoutMs - 50);
         expect(raw.closeCode()).toBeUndefined();
         await advance(cluster, 50);
 

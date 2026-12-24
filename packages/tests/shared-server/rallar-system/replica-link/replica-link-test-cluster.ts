@@ -1,3 +1,4 @@
+import { REPLICA_LINK_DEFAULT_TIMING } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
 import type {
     ReplicaLinkIdentityPort,
     ReplicaLinkProofRefusal,
@@ -16,13 +17,6 @@ import {
 export const A = '00000000-0000-4000-8000-00000000000a';
 export const B = '00000000-0000-4000-8000-00000000000b';
 export const C = '00000000-0000-4000-8000-00000000000c';
-export const TIMING = {
-    heartbeatIntervalMs: 250,
-    heartbeatTimeoutMs: 1_000,
-    reconnectBackoff: { baseMs: 100, maxMs: 2_000 },
-    neverUpMaxWaitMs: 500,
-    stableAfterMs: 2_000
-} as const;
 export const STEP_MS = 50;
 /** The in-memory network checks no certificate; the service only passes this on. */
 export const TEST_TLS = { certificate: 'test certificate', privateKey: 'test key', certificateAuthority: 'test authority' };
@@ -68,7 +62,7 @@ export function addProcess(cluster: TestCluster, streamId: string): TestProcess 
         verify: undefined,
         random: 1,
         service: new ReplicaLinkService(
-            { streamId, listen: { hostname: addressOf(streamId), port: 0 }, tls: TEST_TLS, timing: TIMING },
+            { streamId, listen: { hostname: addressOf(streamId), port: 0 }, tls: TEST_TLS, timing: REPLICA_LINK_DEFAULT_TIMING },
             {
                 sockets: cluster.sockets.portAt(addressOf(streamId)),
                 identity: createTestIdentity(streamId),

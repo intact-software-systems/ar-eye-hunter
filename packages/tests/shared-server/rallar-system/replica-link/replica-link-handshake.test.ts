@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { REPLICA_LINK_DEFAULT_TIMING } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
 import {
     REPLICA_LINK_CLOSE,
     REPLICA_LINK_MAX_FRAME_BYTES
@@ -23,8 +24,7 @@ import {
     startAlone,
     startAloneIn,
     startPair,
-    STEP_MS,
-    TIMING
+    STEP_MS
 } from './replica-link-test-cluster.ts';
 
 const statusesOf = (process: { changes: readonly { status: string; }[]; }): string[] => process.changes.map((change) => change.status);
@@ -38,9 +38,9 @@ describe('a replica link whose verifier takes time', () => {
         const a = addProcess(cluster, A);
         const b = addProcess(cluster, B);
         const slow = slowId === A ? a : b;
-        slow.verify = acceptAfter(slow, TIMING.heartbeatIntervalMs + STEP_MS);
+        slow.verify = acceptAfter(slow, REPLICA_LINK_DEFAULT_TIMING.heartbeatIntervalMs + STEP_MS);
         await startAll(cluster);
-        await advance(cluster, TIMING.heartbeatIntervalMs + STEP_MS * 2);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.heartbeatIntervalMs + STEP_MS * 2);
 
         expect(linkTo(a, B)).toEqual({ status: 'up' });
         expect(linkTo(b, A)).toEqual({ status: 'up' });
@@ -55,12 +55,12 @@ describe('a replica link whose verifier takes time', () => {
         a.verify = () => new Promise(() => {});
         await startAll(cluster);
 
-        await advance(cluster, TIMING.heartbeatTimeoutMs - STEP_MS);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.heartbeatTimeoutMs - STEP_MS);
         expect(linkTo(a, B)).toEqual({ status: 'down', reason: 'not-connected' });
         await advance(cluster, STEP_MS);
         expect(linkTo(a, B)).toEqual({ status: 'down', reason: 'handshake-timeout' });
         expect(linkTo(b, A)).toEqual({ status: 'down', reason: 'closed-by-peer' });
-        await advance(cluster, TIMING.reconnectBackoff.baseMs);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.reconnectBackoff.baseMs);
         expect(cluster.sockets.dials).toHaveLength(2);
     });
 
@@ -71,7 +71,7 @@ describe('a replica link whose verifier takes time', () => {
         await cluster.sockets.settle();
         await claim(cluster, raw, A, B);
 
-        await advance(cluster, TIMING.heartbeatTimeoutMs - STEP_MS);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.heartbeatTimeoutMs - STEP_MS);
         expect(raw.closeCode()).toBeUndefined();
         await advance(cluster, STEP_MS);
         expect(raw.closeCode()).toBe(REPLICA_LINK_CLOSE.silent);
@@ -163,7 +163,7 @@ describe('what a replica link\'s verifier is asked', () => {
 describe('a hello out of turn', () => {
     it.each([
         ['at once', 0],
-        ['after more than a heartbeat interval', TIMING.heartbeatIntervalMs + STEP_MS]
+        ['after more than a heartbeat interval', REPLICA_LINK_DEFAULT_TIMING.heartbeatIntervalMs + STEP_MS]
     ])('ends the link when the accepting end answers twice and the verifier answers %s', async (_name, verifierDelayMs) => {
         const cluster = createCluster();
         const accepted = cluster.sockets.listenRaw(addressOf(B));
@@ -324,7 +324,7 @@ describe('the answer a dialing end accepts', () => {
         const accepted = cluster.sockets.listenRaw(addressOf(B));
         const { process: a } = await startAloneIn(cluster, A, B);
 
-        await advance(cluster, TIMING.heartbeatTimeoutMs - STEP_MS);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.heartbeatTimeoutMs - STEP_MS);
         expect(linkTo(a, B)).toEqual({ status: 'down', reason: 'not-connected' });
         await advance(cluster, STEP_MS);
 
@@ -337,9 +337,9 @@ describe('the answer a dialing end accepts', () => {
         cluster.sockets.blackhole(addressOf(B));
         const { process: a } = await startAloneIn(cluster, A, B);
 
-        await advance(cluster, TIMING.heartbeatTimeoutMs);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.heartbeatTimeoutMs);
         expect(linkTo(a, B)).toEqual({ status: 'down', reason: 'connect-failed' });
-        await advance(cluster, TIMING.reconnectBackoff.baseMs);
+        await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.reconnectBackoff.baseMs);
         expect(cluster.sockets.dials).toHaveLength(2);
     });
 });
