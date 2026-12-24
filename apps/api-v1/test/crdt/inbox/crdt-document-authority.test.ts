@@ -175,11 +175,19 @@ test('principal authority reads current client before one session expiry clock',
                 activeSessions: [
                     {
                         sessionId: 'old-session',
+                        generationId: 'generation-old',
+                        connectionId: null,
+                        generationVersion: 3,
+                        transport: 'http',
                         status: 'active',
                         expiresAtEpochMs: NOW + 1_000
                     },
                     {
                         sessionId: 'session-1',
+                        generationId: 'generation-1',
+                        connectionId: 'generation-1',
+                        generationVersion: 7,
+                        transport: 'ws',
                         status: 'active',
                         expiresAtEpochMs: NOW + 1_000
                     }
@@ -209,7 +217,8 @@ test('principal authority reads current client before one session expiry clock',
         code: 'allowed',
         publicationAuthority: {
             recipientScope: { applicationId: 'app-1', workspaceId: 'workspace-1' },
-            admittedAudience: ['old-session', 'session-1']
+            admittedAudience: ['old-session', 'session-1'],
+            admittedConnections: { 'session-1': { generationId: 'generation-1', generationVersion: 7 } }
         }
     });
     assert.deepEqual(events, ['client', 'clock']);
@@ -283,7 +292,15 @@ test('app and principal write authority match the client id and never the userna
             Promise.resolve({
                 principal: { ...ref, status: 'active' as const },
                 activeSessions: ref.principalId === 'client-1'
-                    ? [{ sessionId: 'session-1', status: 'active' as const, expiresAtEpochMs: NOW + 1_000 }]
+                    ? [{
+                        sessionId: 'session-1',
+                        generationId: 'generation-1',
+                        generationVersion: 1,
+                        transport: 'ws' as const,
+                        connectionId: 'generation-1',
+                        status: 'active' as const,
+                        expiresAtEpochMs: NOW + 1_000
+                    }]
                     : []
             }),
         nowEpochMs: () => NOW

@@ -46,6 +46,7 @@ export namespace SessionOwnershipClusterScenario {
  * socket the session left, a signal never arrives twice, after a handover the session's one current socket takes
  * each signal once, a process that was paused or partitioned past its lease sends nothing more to the socket it
  * held, and a logged-out session's sockets are closed. A signal sent while a route is uncertain may be dropped.
+ * A socket the session left that stays open untold takes no client-state frame of its newer connection (D1154).
  * Every scenario is carried out and recorded, a thrown setup failure included; the run fails afterwards, naming
  * each property that did not hold and each scenario that could not be carried out or is missing from the results.
  * The logout properties are the logout ruling D1141: the process that served the logout delivers nothing to the

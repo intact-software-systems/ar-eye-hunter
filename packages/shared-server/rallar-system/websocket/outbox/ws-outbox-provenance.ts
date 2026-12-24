@@ -84,6 +84,8 @@ export interface WsOutboxProvenanceFacts {
     readonly producerKind: WsOutboxProvenance['producerKind'];
     readonly target: WsOutboxProvenance['target'];
     readonly expiresAtMs: number;
+    /** Absent when the producer read no client row that names the audience's connections. */
+    readonly admittedConnections?: WsOutboxProvenance['admittedConnections'];
 }
 
 export interface WsOutboxProvenanceRecord {
@@ -99,7 +101,7 @@ export interface ComputeWsOutboxProvenanceRecordInput extends WsOutboxProvenance
 
 /** Serializes row-bound proof facts after the producer has validated its publication authority. */
 export function computeWsOutboxProvenanceRecord(input: ComputeWsOutboxProvenanceRecordInput): WsOutboxProvenanceRecord {
-    const { entry, message, producerKind, target, expiresAtMs } = input;
+    const { entry, message, producerKind, target, expiresAtMs, admittedConnections } = input;
     const facts: Omit<WsOutboxProvenance, 'digest'> = {
         version: 1,
         producerKind,
@@ -108,7 +110,8 @@ export function computeWsOutboxProvenanceRecord(input: ComputeWsOutboxProvenance
         messageId: message.id.msgId,
         senderId: message.id.senderId,
         expiresAtMs,
-        target
+        target,
+        ...(admittedConnections === undefined ? {} : { admittedConnections })
     };
     return {
         namespace: WS_OUTBOX_PROVENANCE_NAMESPACE,

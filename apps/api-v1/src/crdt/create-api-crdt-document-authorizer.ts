@@ -21,6 +21,11 @@ import {
     isGroupSnapshotSessionLive
 } from '@shared-server/rallar-system/presence/snapshot-presence.ts';
 
+import {
+    toClientSessionAdmittedConnections,
+    type ClientSessionConnectionFacts
+} from '@shared-server/rallar-system/websocket/outbox/to-client-session-admitted-connections.ts';
+
 import type {
     CurrentMutationAuthority
 } from './create-api-crdt-inbox-service.ts';
@@ -51,8 +56,7 @@ export interface ApiCrdtClientAuthorizationPrincipal {
     readonly status: ClientPrincipalStatus;
 }
 
-export interface ApiCrdtClientAuthorizationSession {
-    readonly sessionId: string;
+export interface ApiCrdtClientAuthorizationSession extends ClientSessionConnectionFacts {
     readonly status: ClientSessionStatus;
     readonly expiresAtEpochMs: number;
 }
@@ -210,23 +214,17 @@ async function authorizeCurrentClientDocument(
         return denied();
     }
     const nowEpochMs = dependencies.nowEpochMs();
-    const activeSession = snapshot.activeSessions.find((candidate) =>
-        candidate.sessionId === sessionId && candidate.status === 'active'
+    const liveSessions = snapshot.activeSessions.filter((candidate) =>
+        isClientSnapshotSessionLive(candidate, nowEpochMs)
     );
-    const active = activeSession !== undefined && isClientSnapshotSessionLive(activeSession, nowEpochMs);
-    return active
+    return liveSessions.some((candidate) => candidate.sessionId === sessionId)
         ? allowed({
             recipientScope: {
                 applicationId: snapshot.principal.applicationId,
                 workspaceId: snapshot.principal.workspaceId
             },
-            admittedAudience: [
-                ...new Set(
-                    snapshot.activeSessions
-                        .filter((candidate) => isClientSnapshotSessionLive(candidate, nowEpochMs))
-                        .map((candidate) => candidate.sessionId)
-                )
-            ].sort()
+            admittedAudience: [...new Set(liveSessions.map((candidate) => candidate.sessionId))].sort(),
+            admittedConnections: toClientSessionAdmittedConnections(liveSessions)
         })
         : denied();
 }

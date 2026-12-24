@@ -199,6 +199,24 @@ export class SessionOwnershipProofSocket extends ClusterProofSocket {
     }
 }
 
+/**
+ * The client-state frames whose text carries one of the markers. A connection generation marks the snapshots stored
+ * since its connect, which list it as the session's active connection, and the event of that connect; an event of a
+ * later write does not carry it.
+ */
+export function resolveClientStateFramesNaming(
+    frames: readonly ALMessage[],
+    markers: readonly string[]
+): readonly ALMessage[] {
+    return frames.filter((frame) => {
+        if (!frame.route.topicId.startsWith('client-state.')) {
+            return false;
+        }
+        const text = JSON.stringify(frame);
+        return markers.some((marker) => text.includes(marker));
+    });
+}
+
 export function computeFrameCountsByTopic(frames: readonly ALMessage[]): Readonly<Record<string, number>> {
     const counts: Record<string, number> = {};
     for (const frame of frames) {
