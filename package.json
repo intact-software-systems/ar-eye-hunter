@@ -214,6 +214,7 @@
     "test:integration:rallar:real:live": "npm run test:integration:rallar:live",
     "test:api-v1:black-box:postgres:view-push": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:view-push --",
     "test:api-v1:black-box:postgres:ordering": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:ordering --",
+    "test:api-v1:black-box:postgres:replica-link": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:replica-link --",
     "test:api-v1:black-box:postgres:session-ownership": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:session-ownership --",
     "test:api-v1:black-box:postgres:session-ownership:short": "SESSION_OWNERSHIP_SCENARIOS=short npm run test:api-v1:black-box:postgres:session-ownership --",
     "test:api-v1:black-box:postgres:room-deadlines": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:room-deadlines --",

@@ -11,6 +11,7 @@ import {
 import { managedApiDiagnosticSecrets, waitForManagedApiReady } from '../managed-api/api-v1-managed-api-readiness.mts';
 import { withManagedPostgresRunDatabase } from '../managed-api/api-v1-managed-postgres-run-database.mts';
 import { startManagedApiServer, stopManagedApiServer } from '../managed-api/api-v1-managed-process-lifecycle.mts';
+import { createManagedReplicaLinkEnvironment } from '../managed-api/create-managed-replica-link-environment.mts';
 import { toManagedApiDatabaseUrl } from '../managed-api/managed-api-database-sessions.mts';
 import {
     withManagedApiServerPlans,
@@ -28,6 +29,11 @@ export namespace ManagedClusterProof {
          * and needs it to hold the work a production process holds.
          */
         readonly queueWorkers?: 'every-process';
+        /**
+         * `configured` gives every process the settings of a replica link, with certificates made for the run.
+         * Any proof gets them as well when `RALLAR_BB_REPLICA_LINKS=1`, to show it passes with the links on.
+         */
+        readonly replicaLinks?: 'configured';
         readonly runScenario: (scenario: ScenarioInput) => Promise<void>;
     }
 
@@ -61,8 +67,13 @@ export async function runManagedClusterProof(input: ManagedClusterProof.Input): 
             stderr: 'inherit'
         });
         assert.deepEqual(await migration.exited, 0);
+        const withLinks = input.replicaLinks === 'configured' || environment.RALLAR_BB_REPLICA_LINKS === '1';
+        const toLinkEnvironment = withLinks
+            ? createManagedReplicaLinkEnvironment(artifactDir, environment)
+            : () => ({});
         const plans = toManagedApiServerPlans(options, env, artifactDir)
-            .map((plan, index) => labelProofPlan(plan, index, input));
+            .map((plan, index) => labelProofPlan(plan, index, input))
+            .map((plan) => ({ ...plan, env: { ...plan.env, ...toLinkEnvironment(plan.port) } }));
         await withManagedApiServerPlans({
             plans,
             serverCommand: toApiV1ServerCommand(options),

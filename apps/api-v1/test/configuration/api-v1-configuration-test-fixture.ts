@@ -211,7 +211,8 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
         timingLogs: true,
         heapSampleIntervalMs: 30_000,
         startupSummary: true
-    }
+    },
+    replicaLink: {}
 };
 
 export function validConfigurationDefaultsSource(): MutableApiV1ConfigurationSourceObject {

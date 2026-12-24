@@ -143,6 +143,21 @@ function createInput(
         readCacheSizes: () => ({ groupAudienceSnapshots: 3, groupAudienceMemberships: 5 }),
         readAppOutboxExhaustedRows: () => ({}),
         readAlmDeliveredMarkers: () => Promise.resolve(0),
+        readReplicaLinks: () => ({
+            mode: 'disabled' as const,
+            links: [],
+            refusals: {
+                busy: 0,
+                silent: 0,
+                'hello-refused': 0,
+                'unknown-peer': 0,
+                'proof-refused': 0,
+                'verifier-refused': 0,
+                'out-of-turn': 0,
+                'frame-too-large': 0
+            },
+            processLocal: true
+        }),
         crdtAdminRepository: new InMemoryRallarCrdtLogRepository({
             now: () => NOW_EPOCH_MS
         }),
