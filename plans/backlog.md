@@ -1744,6 +1744,27 @@ and it has no status list.
 - One line in the server's log where the retries of an admitted message end
   without delivery, for every kind of topic. Today a message whose handling
   fails until its deadline ends with nothing printed (D1292). Not measured.
+- AR Eye: a joining player sees an empty arena for about 3.4 s, or about 4 s (up
+  to 6.1 s) when the director was appointed 19 to 25 s earlier. Backlog only, no
+  build now (the coordinating session under delegation, 2026-12-24); a comfort
+  improvement, not a fault that loses a match. Cause in the older matches: the
+  joiner's page drops the director's snapshots until it holds the director as
+  fresh (10 s from the appointment or last heartbeat; heartbeats come every 5 s).
+  A local trial sent the joiner a sign of the director plus the match state over
+  WS. From `joinRoom` until the arena is filled, median and range, 10 joins each:
+
+  | Director appointed | Today                 | Trial                 |
+  | ------------------ | --------------------- | --------------------- |
+  | 6 to 8 s before    | 3.39 s (3.14 to 4.02) | 2.30 s (1.85 to 3.17) |
+  | 19 to 25 s before  | 3.98 s (2.59 to 6.09) | 2.42 s (1.69 to 2.70) |
+
+  Snapshots dropped that way today: in 7 of 10 older-match joins and 1 of 10
+  young ones; in the trial in 0 of 20. The trial cost 2 or 3 more WS messages a
+  join, about 17 or 22 KB. Measure the sign alone first: that it gives most of the
+  gain in older matches is inferred, not run. #1317 changes the same match code, so
+  take it after that. Run on `e16a19513`, one machine, three pages, in-memory API.
+  Not run: PostgreSQL, real networks, more players, spectators, a change of
+  director during a join. The trial patch is on no branch.
 - Grumpy Town: the host sends an acknowledgement of its own checkpoint
   proposal, which every member could infer from the proposal itself
   (`apps/grumpy-town/src/match/agreement/match-checkpoints.ts`). Dropping it
