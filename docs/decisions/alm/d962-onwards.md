@@ -12821,6 +12821,41 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: decided by the orchestrating session under delegation, 2026-12-24.
 
+### D1317
+
+- Date: 2026-12-24
+- Status: In force. Amends RTC1.
+- Question: What does a page do with an offer of a new remote connection when its own native connection has already taken
+  an offer of an earlier one?
+- Evidence. A page that stays drops its unfinished dial when the other page leaves the room, and dials again when that
+  page is back. The returned page can then take both offers, one shortly after the other. On one native connection
+  Chromium 159 can connect ICE for the second offer and never DTLS: both pages wait out the 30 s establishment timeout.
+  Seen in the app once in 516 page returns.
+
+  | Two plain pages running the real connection service; first dial dropped after | Stuck before | Stuck now   |
+  | ----------------------------------------------------------------------------- | ------------ | ----------- |
+  | 5 ms                                                                          | 170 of 1,065 | 0 of 13,276 |
+  | 9 ms                                                                          | 161 of 3,380 | 0 of 13,205 |
+  | 20 ms                                                                         | 9 of 1,250   | 0 of 1,660  |
+
+  Of the 340 that got stuck, 338 had taken both offers on one native connection. In the other two the second offer was
+  never applied; why is not known.
+
+  In four minutes of page returns in the app, with the repair, 138 unfinished dials were dropped because the other page had
+  left the room. 19 returned pages got a second offer after such a drop. All 96 rounds were ready within 1.3 s.
+- Options: keep the native connection, as RTC1 did; answer an offer of a new remote connection on a fresh one; or stop the
+  staying page from dialling twice. The second dial is needed when the first offer never reached the other page.
+- Decision: an offer of a newer remote connection is answered on a fresh native connection, by the replacement D1310
+  built. The peer, its connection number, its lanes, its attempt budget and the one renewal of the establishment watch stay
+  as RTC1 says.
+  - An offer of the same remote connection, as for an ICE restart, stays on the native connection it has.
+  - Candidates of the newer connection that came before its offer move to the fresh one.
+  - A native connection on which this page created a data channel stays, because a fresh one would lose the channel. The
+    page that answers creates none; none of the 19 was such a case.
+- Decided by the orchestrating session under delegation.
+- Code and tests: `packages/shared/webrtc/qrtc-peer-connection.ts`, `packages/tests/shared/qrtc-peer-connection.test.ts`,
+  `packages/tests/shared/webrtc-retained-peer-redial.test.ts`
+
 ### D1300
 
 - Date: 2026-12-24
