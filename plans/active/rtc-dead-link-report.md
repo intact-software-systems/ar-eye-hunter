@@ -587,10 +587,13 @@ Settled while building it:
   ended for one layout has ended for the next one too, also on a server whose clock is behind. A new layout is therefore
   never given an earlier time than the one it replaces. A server whose clock is ahead ends a report too early, for all
   servers, by no more than its clock is ahead.
-- **The price is paid when a clock was far ahead once.** The layout it made keeps the later time until the clocks get
-  there. Until then no report changes the layout, the plan for a player who joins or leaves waits, and so does a new plan
-  for changed RTTs. Before, all of that waited too, but the next changed layout ended the wait, for example after
-  a command. Now nothing does: a clock that was an hour ahead holds the room back for the rest of that hour.
+- **A clock that was far ahead does not hold the room back.** Servers whose clocks follow one time source differ by less
+  than 10 s. A layout whose time is further ahead than that is judged, and replaced, by the clock of the server that plans. So
+  after such a layout a report changes the room at once, and it ends at most 10 s too early. The plan for a player who joins or leaves waits for a layout to be
+  1 s old, and not at all when the layout's time is more than 1 s ahead. On `main` it waits until the clocks get there:
+  an hour, if the clock was an hour ahead. Two things are as on `main`. A new plan for changed RTTs alone waits until the
+  clocks get there or something else changes the layout. And a work that the server with the wrong clock queued for
+  later keeps its time.
 - **Two small effects of a clock that is behind remain.** When the end of a report changed no layout, such a server can
   count the report again until its own clock passes the end. A layout that it stores in that time keeps the report until
   the room is planned again. And a formation view that it answers can call a layout out of date for that long.
@@ -620,11 +623,18 @@ Settled while building it:
     not find out that the older layout has a player with one link because of it: that layout is newer than the end. That
     player gets its links at its next change of place.
   - The code of `main` cannot read the publication of a layout whose plan says `dead-link` or `dead-link-end`, and it is
-    kept for 24 hours. As long as the room has one, the admin list of its topology plans fails. A process that replays
-    the published layouts of a stopped one stops at that entry: it tries again every second, logs one warning a minute,
-    and does not get to the later entries of that process. It starts, and replays the layouts of the others. The players
-    get the room's layout from its stored row, which `main` can read. The list and the replay were run with the code
-    of `main`.
+    kept for 24 hours. As long as the room has one, the admin list of its topology plans fails.
+- **No player loses a layout by that rollback.** The publications of a process are read again only by the other processes
+  that ran beside it. A process that starts later begins behind the last one, so none of `main`'s reads those that it
+  cannot read. A player who connects is sent the stored layout, and `main` can read that. Run with two real API processes of
+  this code and then two of `main` on one PostgreSQL, the room's newest layout made for a report: once stopped cleanly and
+  four times killed right after that layout was stored, before it was sent. All three players had it 0.3 to 0.4 s
+  after they came back, on both processes, and the layout with a fourth player 0.6 to 0.7 s after that one joined.
+  After two kills of `main` itself it was 0.3 to 0.5 and 0.6 to 0.7 s.
+- **Only a process of `main` that runs beside one of this code would stop** at the first publication it cannot read. It
+  tries again every second, logs one warning a minute, and its players miss that process's later layouts until they
+  reconnect or another process plans the room. The rollout above stops all processes first, so this is left to the gap it
+  names.
 - **Session ids** in a report have at most 128 characters, as other identifiers do.
 
 ## Slices
