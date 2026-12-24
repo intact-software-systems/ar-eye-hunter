@@ -9675,6 +9675,67 @@ Record, the question as it was put and the answer, word for word:
   names were read from a run: a page whose API process stopped got `close`, then `open` about 0.5 s later.
 - Source: the maintainer, 2026-12-23, by a question card of the coordinating session, relayed by it; #1233.
 
+### D1296
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided by the session that built it, under the
+  coordinating session's task, and open to being overturned by the maintainer.
+- Other entries: D1135 (a guest visit is a login in its tab, kept in memory; stands)
+- Question, in short: when a guest's seat ends before the session's own expiry, the server closes the guest's
+  socket with code 1008. The page kept asking for socket tickets, heartbeats and the room, and Dropworks showed
+  "Waiting for the host to reconnect…" for good. How is a guest told that the seat has ended?
+- Finding: the server names no cause to a guest. It closes the socket with "Guest membership ended" or "Guest
+  room access ended", and refuses the room, the ticket and the heartbeat with "Guest access to this room has
+  ended.", for a removal, a departure, an expired link, a finished visit and a closed room alike. A typed
+  revocation (`member-removed`, `member-banned`) reaches registered members only.
+- Options: not recorded.
+- Decision:
+  - The browser SDK follows the seat for the whole connection, no longer only from the session's own expiry.
+    While the socket is closed it asks the room: at once after code 1008 or a ticket refused with 403, otherwise
+    after 2 s, then with waits that grow to 30 s. An open socket ends the asking.
+  - 401, 403 or 404 ends the guest session with the existing reason `expired`, which stops the tickets, the
+    heartbeat and the room reads. Any other failure ends nothing and is tried again.
+  - A connect refused with 403 asks the room once, since it leaves no socket to follow.
+  - At the session's own expiry the same asking finds how long the seat may finish its round. Until the server
+    answers, the guest stays connected: a failed read disconnected the guest before, and nothing asked again.
+    Only a durable read begun after the expiry grants the window; the answer to an earlier one grants none, so a
+    round that starts after an earlier close is played to its end.
+  - The guest of an event court keeps the session when the court seat ends and only the court's connection stops:
+    the way back to the lobby starts from that session. A session kept this way does not end at its own expiry:
+    the server clock that tells the expiry goes with the connection. A court seat that ends once the session's
+    own time is over ends the session as `expired`, whether the close or the clock comes first.
+  - A guest's own `rooms.leave` of the room signs the guest out as `logout`, so no game tells a guest who left
+    that the seat has ended. The guest of an event court is not signed out by it.
+  - No game says that the guest was removed. Dropworks says on its board, and Relic Hunters and AR Eye Hunter in a
+    dialog they share, that the seat has ended. Grumpy Town's end screen keeps its words: "Guest access has
+    ended. Ask the owner for a fresh invitation." Its own room reads, after code 1008 and after a connect that
+    failed, go, and so do its `rooms.watchAccess` and its own ending of access when the recovery of a lost clock
+    is refused: the server closes the socket of an ended seat, and the browser SDK then says so.
+  - Relic Hunters and AR Eye Hunter keep the results of a finished round on the screen beside the dialog until
+    the guest closes them or a player signs in. An unfinished round goes, and so does everything a registered
+    player's sign-out cleared.
+  - Dropworks forgets a seat that has ended, so a fresh invitation to the same workshop takes a new one, in the
+    same entry when the workshop refuses the stored seat. A connection that fails changes neither.
+- Reason, as the task states it: only claim a removal when the server says so, otherwise a neutral text.
+- Code and tests: `packages/shared-web/browser/session/guest-seat-observer.ts`,
+  `packages/shared-web/browser/session/session-auth-lifecycle.ts`,
+  `packages/shared-web/browser/session/is-guest-seat-end.ts`,
+  `packages/shared-web/browser/rooms/events/rallar-room-event.ts`,
+  `packages/shared-react/disconnection/guest-seat-ended-notice.tsx`,
+  `apps/dropworks/src/multiplayer/workshop-connection.ts`, `apps/dropworks/src/multiplayer/enter-workshop.ts`,
+  `apps/grumpy-town/src/online/open-guest-match.ts`,
+  `apps/relic-hunters-v1/src/game/runtime/to-signed-out-relic-connection.ts`,
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-runtime-state.ts`;
+  `packages/tests/shared-web/session/browser-room-guest-expiry.test.ts`,
+  `packages/tests/shared-web/session/browser-room-guest-leave.test.ts`,
+  `packages/tests/dropworks/multiplayer/workshop-connection.test.ts`,
+  `packages/tests/dropworks/multiplayer/enter-workshop.test.ts`,
+  `packages/tests/relic-hunters/use-relic-hunters-auth-lifecycle.test.ts`,
+  `packages/tests/ar-eye-hunter-v1/arena-guest-seat-ended-results.test.ts`,
+  `packages/tests/grumpy-town/open-guest-match-session.test.ts`,
+  `packages/tests/shared-react/guest-seat-ended-notice.test.ts`.
+- Source: the coordinating session's task of 2026-12-24.
+
 ### D1178
 
 - Date: 2026-12-22

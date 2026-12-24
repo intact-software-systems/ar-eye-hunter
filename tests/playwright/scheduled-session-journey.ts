@@ -352,4 +352,32 @@ export async function guestSessionBookingJourney(
     expect(accountOnlyReads).toEqual([]);
     expect(requests).toHaveLength(2);
     expect(requests[1]).toBe(requests[0]);
+    await endGuestSeat(page, session.groupId, game);
+    await expectSeatEndNotice(guest, game);
+}
+
+async function endGuestSeat(host: Page, groupId: string, game: 'arena' | 'relic'): Promise<void> {
+    if (game === 'arena') {
+        await openArenaOperations(host);
+    }
+    await host.getByRole('region', { name: 'Scheduled sessions', exact: true })
+        .getByRole('button', { name: 'Enter lobby', exact: true }).click();
+    await expect(host.getByText(`Entered ${groupId}.`, { exact: true })).toBeVisible({ timeout: 30_000 });
+    const moderation = host.getByRole('region', { name: 'Room moderation', exact: true });
+    await moderation.getByRole('button', { name: /^Remove / }).click();
+    await moderation.getByRole('button', { name: 'Confirm remove', exact: true }).click();
+    await expect(moderation.getByRole('status')).toContainText('was removed');
+}
+
+/** The notice shows once the page has cleared what the session stored, which takes a slow machine seconds. */
+async function expectSeatEndNotice(guest: Page, game: 'arena' | 'relic'): Promise<void> {
+    const notice = guest.getByRole('alertdialog', { name: 'Your seat has ended', exact: true });
+    await expect(notice).toContainText(
+        `Your seat in this ${game === 'arena' ? 'arena' : 'expedition'} has ended. ` +
+            'Open a new invitation or sign in to play again.',
+        { timeout: 30_000 }
+    );
+    await notice.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(notice).toHaveCount(0);
+    await expect(guest.getByLabel('Username', { exact: true })).toBeVisible();
 }

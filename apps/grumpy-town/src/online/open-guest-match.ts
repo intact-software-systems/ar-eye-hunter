@@ -1,6 +1,4 @@
-import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
-import { findStateGroup } from '@shared-web/browser/state-read/state-snapshot-http-api.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { townPageReload } from '../town-page-reload.ts';
@@ -39,7 +37,6 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
         <dialog id="town-management" aria-label="Manage town"><form method="dialog"><button>Back to match</button></form></dialog>`;
     const status = root.querySelector<HTMLElement>('#guest-connection')!;
     const retry = root.querySelector('button')!;
-    let stopRoomAccess: (() => void) | undefined;
     root.querySelector('a')!.href = import.meta.env.BASE_URL;
     root.querySelector('output')!.value = visit.nickname;
     const management = new TemporaryTownManagement({
@@ -82,21 +79,11 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
         if (event.kind === 'disconnected') {
             showRetry();
         }
-        if (event.kind === 'close' && event.code === 1008) {
-            void recheckAccess();
-        }
     }, { emitCurrent: false });
     const cancelRecovery = watchTownClockLoss(rallar, signal, async (attempt) => {
         await rallar.connect({ signal: attempt });
         await enterVerifiedRoom(attempt);
-    }, (error) => {
-        if (error instanceof ApiHttpError && [401, 403, 404].includes(error.status)) {
-            endAccess();
-        }
-        else {
-            showRetry();
-        }
-    });
+    }, showRetry);
     const stopAuth = rallar.auth.onChange((state) => {
         if (!state.authenticated && (state.reason === 'expired' || state.reason === 'unauthorized')) {
             endAccess();
@@ -105,7 +92,6 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
     signal.addEventListener('abort', () => {
         unsubscribe();
         stopSocket();
-        stopRoomAccess?.();
         stopAuth();
         match.stop();
         void closeGuestSession(lifetime.signal.aborted);
@@ -115,20 +101,6 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
         void connect();
     }, { signal });
     void connect();
-
-    async function recheckAccess(): Promise<void> {
-        try {
-            await findStateGroup(visit.room, GRUMPY_TOWN_SCOPE, {
-                signal,
-                authSession: { ...visit.access, username: visit.nickname }
-            });
-        }
-        catch (error) {
-            if (!signal.aborted && error instanceof ApiHttpError && [401, 403, 404].includes(error.status)) {
-                endAccess();
-            }
-        }
-    }
 
     function endAccess(): void {
         if (signal.aborted) {
@@ -166,7 +138,6 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
             await enterVerifiedRoom(signal);
         }
         catch {
-            await recheckAccess();
             showRetry();
         }
     }
@@ -177,11 +148,6 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
         status.textContent = '';
         retry.hidden = true;
         match.reconcile();
-        stopRoomAccess ??= rallar.rooms.watchAccess(roomRef, (access) => {
-            if (access.status === 'denied') {
-                endAccess();
-            }
-        }, { signal });
     }
 
     function showRetry(): void {
