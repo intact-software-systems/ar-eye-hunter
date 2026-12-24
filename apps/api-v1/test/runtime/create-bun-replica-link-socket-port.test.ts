@@ -1,16 +1,23 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 
 import {
     REPLICA_LINK_HEARTBEAT_INTERVAL_MS,
     REPLICA_LINK_HEARTBEAT_TIMEOUT_MS,
-    REPLICA_LINK_RECONNECT_BACKOFF
+    REPLICA_LINK_RECONNECT_BACKOFF,
+    REPLICA_LINK_STABLE_AFTER_MS
 } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
+import { REPLICA_LINK_MAX_FRAME_BYTES } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
 import { ReplicaLinkService } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
+import type {
+    ReplicaLinkPeerClaim,
+    ReplicaLinkTlsMaterial
+} from '@shared-server/rallar-system/replica-link/replica-link-socket-port.ts';
 import type { ReplicaLinkState } from '@shared-server/rallar-system/replica-link/replica-link-state.ts';
 import { createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
 
 import { createBunReplicaLinkSocketPort } from '../../src/runtime/create-bun-replica-link-socket-port.ts';
-import { readFreePort } from './in-memory-api-process.ts';
+import { readFreePort } from './read-free-port.ts';
+import { createTestCertificateAuthority } from './replica-link-test-certificates.ts';
 
 const LOWER = '00000000-0000-4000-8000-00000000000a';
 const HIGHER = '00000000-0000-4000-8000-00000000000b';
@@ -18,8 +25,20 @@ const PEER_PROCESS = new URL('./replica-link-peer-process.ts', import.meta.url).
 const TIMING = {
     heartbeatIntervalMs: REPLICA_LINK_HEARTBEAT_INTERVAL_MS,
     heartbeatTimeoutMs: REPLICA_LINK_HEARTBEAT_TIMEOUT_MS,
-    reconnectBackoff: REPLICA_LINK_RECONNECT_BACKOFF
+    reconnectBackoff: REPLICA_LINK_RECONNECT_BACKOFF,
+    stableAfterMs: REPLICA_LINK_STABLE_AFTER_MS
 };
+/** A close code of the WebSocket protocol: the message was too big. */
+const MESSAGE_TOO_BIG = 1009;
+
+const authority = createTestCertificateAuthority();
+const otherAuthority = createTestCertificateAuthority();
+/** The certificate of this host: every end of these tests runs on 127.0.0.1. */
+const hostTls = authority.issue(['127.0.0.1']);
+afterAll(() => {
+    authority.remove();
+    otherAuthority.remove();
+});
 /** The bounds below are the step's acceptance figures; the measured times are far inside them. */
 const KILL_DETECTION_BOUND_MS = 50;
 const FREEZE_DETECTION_MARGIN_MS = 250;
@@ -28,6 +47,8 @@ const UP_AGAIN_BOUND_MS = REPLICA_LINK_HEARTBEAT_TIMEOUT_MS + REPLICA_LINK_RECON
 interface LinkEnd {
     readonly port: number;
     readonly service: ReplicaLinkService;
+    /** Every claim this end's verifier was asked about. */
+    readonly claims: ReplicaLinkPeerClaim[];
     /** Resolves with the elapsed time, in ms from the call, at which the link first matches. */
     waitFor(matches: (state: ReplicaLinkState) => boolean, withinMs: number): Promise<number>;
 }
@@ -39,16 +60,20 @@ afterEach(async () => {
     }
 });
 
-async function startEnd(streamId: string): Promise<LinkEnd> {
+async function startEnd(streamId: string, tls: ReplicaLinkTlsMaterial = hostTls): Promise<LinkEnd> {
     const port = readFreePort();
+    const claims: ReplicaLinkPeerClaim[] = [];
     const waiters = new Set<(state: ReplicaLinkState) => void>();
     const service = new ReplicaLinkService(
-        { streamId, listen: { hostname: '127.0.0.1', port }, tls: undefined, timing: TIMING },
+        { streamId, listen: { hostname: '127.0.0.1', port }, tls, timing: TIMING },
         {
             sockets: createBunReplicaLinkSocketPort(),
             timers: createDefaultElapsedTimers(),
             random: Math.random,
-            verifyPeer: () => Promise.resolve(true),
+            verifyPeer: (claim) => {
+                claims.push(claim);
+                return Promise.resolve(true);
+            },
             onLinkStateChanged: (state) => {
                 for (const waiter of [...waiters]) {
                     waiter(state);
@@ -76,7 +101,7 @@ async function startEnd(streamId: string): Promise<LinkEnd> {
             service.getLinkStates().forEach(waiter);
         });
     };
-    return { port, service, waitFor };
+    return { port, service, claims, waitFor };
 }
 
 const isUp = (state: ReplicaLinkState): boolean => state.status === 'up';
@@ -88,7 +113,8 @@ async function spawnPeer(input: { streamId: string; port: number; own: LinkEnd; 
         cmd: [process.execPath, PEER_PROCESS, input.streamId, String(input.port), input.ownStreamId, String(input.own.port)],
         stdin: 'ignore',
         stdout: 'pipe',
-        stderr: 'inherit'
+        stderr: 'inherit',
+        env: { ...process.env, REPLICA_LINK_TEST_TLS: JSON.stringify(hostTls) }
     });
     stops.push(async () => {
         child.kill('SIGKILL');
@@ -105,12 +131,56 @@ async function spawnPeer(input: { streamId: string; port: number; own: LinkEnd; 
     throw new Error('the peer process ended before it listened');
 }
 
-describe('replica links over the native Bun WebSocket', () => {
+const addressOf = (port: number): string => `wss://127.0.0.1:${port}`;
+
+interface RawClient {
+    readonly opened: boolean;
+    /** The close code, once the connection has closed. */
+    readonly closeCode: number | undefined;
+    readonly socket: WebSocket;
+}
+
+/** A client of its own making, with the TLS options and headers given; resolves once it opened or closed. */
+function openRawClient(url: string, options: Bun.WebSocketOptions): Promise<RawClient> {
+    return new Promise((resolve) => {
+        const socket: WebSocket = Reflect.construct(WebSocket, [url, options]);
+        const client = { opened: false, closeCode: undefined as number | undefined, socket };
+        stops.push(() => socket.close());
+        socket.addEventListener('open', () => {
+            client.opened = true;
+            resolve(client);
+        });
+        socket.addEventListener('close', (event) => {
+            client.closeCode = event.code;
+            resolve(client);
+        });
+    });
+}
+
+function waitForClose(client: RawClient, withinMs: number): Promise<number> {
+    return new Promise((resolve, reject) => {
+        if (client.closeCode !== undefined) {
+            resolve(client.closeCode);
+            return;
+        }
+        const timeout = setTimeout(() => reject(new Error(`the connection stayed open for ${withinMs} ms`)), withinMs);
+        client.socket.addEventListener('close', (event) => {
+            clearTimeout(timeout);
+            resolve(event.code);
+        });
+    });
+}
+
+const clientTls = (tls: ReplicaLinkTlsMaterial): Bun.WebSocketOptions => ({
+    tls: { key: tls.privateKey, cert: tls.certificate, ca: tls.certificateAuthority }
+});
+
+describe('replica links over the native Bun WebSocket with mutual TLS', () => {
     test('two ends in one process link up, and the one left sees the other stop', async () => {
         const lower = await startEnd(LOWER);
         const higher = await startEnd(HIGHER);
-        lower.service.setPeers([{ streamId: HIGHER, address: `ws://127.0.0.1:${higher.port}` }]);
-        higher.service.setPeers([{ streamId: LOWER, address: `ws://127.0.0.1:${lower.port}` }]);
+        lower.service.setPeers([{ streamId: HIGHER, address: addressOf(higher.port) }]);
+        higher.service.setPeers([{ streamId: LOWER, address: addressOf(lower.port) }]);
 
         await Promise.all([lower.waitFor(isUp, 2_000), higher.waitFor(isUp, 2_000)]);
 
@@ -118,9 +188,20 @@ describe('replica links over the native Bun WebSocket', () => {
         await lower.waitFor(isDownFor('closed-by-peer'), 2_000);
     });
 
+    test('each end\'s verifier is told what the transport knows: the dialer\'s address, the accepting end\'s certificate names', async () => {
+        const lower = await startEnd(LOWER);
+        const higher = await startEnd(HIGHER);
+        lower.service.setPeers([{ streamId: HIGHER, address: addressOf(higher.port) }]);
+        higher.service.setPeers([{ streamId: LOWER, address: addressOf(lower.port) }]);
+        await Promise.all([lower.waitFor(isUp, 2_000), higher.waitFor(isUp, 2_000)]);
+
+        expect(higher.claims).toEqual([{ streamId: LOWER, transport: { remoteAddress: '127.0.0.1', certificateNames: [] } }]);
+        expect(lower.claims).toEqual([{ streamId: HIGHER, transport: { remoteAddress: undefined, certificateNames: ['127.0.0.1'] } }]);
+    });
+
     test('an end whose peer does not listen keeps its link down as a failed connect', async () => {
         const lower = await startEnd(LOWER);
-        lower.service.setPeers([{ streamId: HIGHER, address: `ws://127.0.0.1:${readFreePort()}` }]);
+        lower.service.setPeers([{ streamId: HIGHER, address: addressOf(readFreePort()) }]);
 
         await lower.waitFor(isDownFor('connect-failed'), 2_000);
     });
@@ -129,7 +210,7 @@ describe('replica links over the native Bun WebSocket', () => {
         test(`the ${role} end sees a killed peer at once, and a frozen peer at the heartbeat timeout`, async () => {
             const own = await startEnd(ownStreamId);
             const peerPort = readFreePort();
-            own.service.setPeers([{ streamId: peerStreamId, address: `ws://127.0.0.1:${peerPort}` }]);
+            own.service.setPeers([{ streamId: peerStreamId, address: addressOf(peerPort) }]);
             const peer = await spawnPeer({ streamId: peerStreamId, port: peerPort, own, ownStreamId });
             await own.waitFor(isUp, UP_AGAIN_BOUND_MS);
 
@@ -144,7 +225,147 @@ describe('replica links over the native Bun WebSocket', () => {
             await own.waitFor(isUp, UP_AGAIN_BOUND_MS);
 
             peer.kill('SIGKILL');
-            await own.waitFor((state) => state.status === 'down', KILL_DETECTION_BOUND_MS);
+            await own.waitFor(isDownFor('closed-by-peer'), KILL_DETECTION_BOUND_MS);
         }, 20_000);
     }
+});
+
+describe('what a replica link refuses before any frame is read', () => {
+    test('a client without a certificate', async () => {
+        const higher = await startEnd(HIGHER);
+        higher.service.setPeers([{ streamId: LOWER, address: addressOf(readFreePort()) }]);
+
+        const client = await openRawClient(addressOf(higher.port), { tls: { ca: hostTls.certificateAuthority } });
+
+        expect(client.opened).toBe(false);
+        expect(higher.claims).toEqual([]);
+    });
+
+    test('an end whose certificate another authority issued, on either side', async () => {
+        const foreignTls = otherAuthority.issue(['127.0.0.1']);
+        const lower = await startEnd(LOWER, foreignTls);
+        const higher = await startEnd(HIGHER);
+        lower.service.setPeers([{ streamId: HIGHER, address: addressOf(higher.port) }]);
+        higher.service.setPeers([{ streamId: LOWER, address: addressOf(lower.port) }]);
+
+        await lower.waitFor(isDownFor('connect-failed'), 2_000);
+        const client = await openRawClient(addressOf(higher.port), clientTls({ ...foreignTls, certificateAuthority: hostTls.certificateAuthority }));
+
+        expect(client.opened).toBe(false);
+        expect(higher.service.getLinkStates()).toMatchObject([{ status: 'down', reason: 'not-connected' }]);
+        expect(higher.claims).toEqual([]);
+    });
+
+    test('an accepting end whose certificate names another host than the one dialed', async () => {
+        const lower = await startEnd(LOWER);
+        const higher = await startEnd(HIGHER, authority.issue(['127.0.0.2', 'another-host.test']));
+        lower.service.setPeers([{ streamId: HIGHER, address: addressOf(higher.port) }]);
+        higher.service.setPeers([{ streamId: LOWER, address: addressOf(lower.port) }]);
+
+        await lower.waitFor(isDownFor('connect-failed'), 2_000);
+
+        expect(lower.claims).toEqual([]);
+        expect(higher.claims).toEqual([]);
+    });
+
+    test('a peer address that is not wss: nothing is dialed in the clear', async () => {
+        const lower = await startEnd(LOWER);
+        let plainConnections = 0;
+        const plainPort = readFreePort();
+        const plain = Bun.listen({
+            hostname: '127.0.0.1',
+            port: plainPort,
+            socket: {
+                open: () => {
+                    plainConnections += 1;
+                },
+                data: () => undefined
+            }
+        });
+        stops.push(() => plain.stop(true));
+
+        lower.service.setPeers([{ streamId: HIGHER, address: `ws://127.0.0.1:${plainPort}` }]);
+        await lower.waitFor(isDownFor('connect-failed'), 2_000);
+        await Bun.sleep(REPLICA_LINK_RECONNECT_BACKOFF.baseMs * 4);
+
+        expect(plainConnections).toBe(0);
+    });
+});
+
+describe('the listener of the Bun replica link socket port', () => {
+    async function listen(hostname = '127.0.0.1'): Promise<{ port: number; texts: string[]; }> {
+        const port = readFreePort();
+        const texts: string[] = [];
+        const listener = await createBunReplicaLinkSocketPort().listen({
+            hostname,
+            port,
+            tls: authority.issue(['127.0.0.1', '127.0.0.2']),
+            maxFrameBytes: REPLICA_LINK_MAX_FRAME_BYTES,
+            onSocket: () => ({
+                onText: (text) => {
+                    texts.push(text);
+                },
+                onClose: () => {}
+            })
+        });
+        stops.push(() => listener.stop());
+        return { port, texts };
+    }
+
+    test('refuses a request that carries an Origin header, as a browser\'s would', async () => {
+        const { port } = await listen();
+
+        const fromPage = await openRawClient(addressOf(port), { ...clientTls(hostTls), headers: { Origin: 'https://page.test' } });
+        const fromPeer = await openRawClient(addressOf(port), clientTls(hostTls));
+
+        expect(fromPage.opened).toBe(false);
+        expect(fromPeer.opened).toBe(true);
+    });
+
+    test('answers a request that is not a WebSocket upgrade with 426', async () => {
+        const { port } = await listen();
+
+        const response = await fetch(`https://127.0.0.1:${port}/`, {
+            tls: { key: hostTls.privateKey, cert: hostTls.certificate, ca: hostTls.certificateAuthority }
+        });
+
+        expect(response.status).toBe(426);
+    });
+
+    test('listens on the configured address only', async () => {
+        const { port } = await listen('127.0.0.1');
+
+        const elsewhere = await openRawClient(`wss://127.0.0.2:${port}`, clientTls(hostTls));
+        const configured = await openRawClient(addressOf(port), clientTls(hostTls));
+
+        expect(elsewhere.opened).toBe(false);
+        expect(configured.opened).toBe(true);
+    });
+
+    test('closes a connection that sends a frame over the bound, and hands the frame to nobody', async () => {
+        const { port, texts } = await listen();
+        const client = await openRawClient(addressOf(port), clientTls(hostTls));
+
+        client.socket.send('x'.repeat(REPLICA_LINK_MAX_FRAME_BYTES + 1));
+
+        expect(await waitForClose(client, 2_000)).toBe(MESSAGE_TOO_BIG);
+        expect(texts).toEqual([]);
+    });
+
+    test('closes the connections it accepted when it stops', async () => {
+        const port = readFreePort();
+        const listener = await createBunReplicaLinkSocketPort().listen({
+            hostname: '127.0.0.1',
+            port,
+            tls: hostTls,
+            maxFrameBytes: REPLICA_LINK_MAX_FRAME_BYTES,
+            onSocket: () => ({ onText: () => {}, onClose: () => {} })
+        });
+        const client = await openRawClient(addressOf(port), clientTls(hostTls));
+        expect(client.opened).toBe(true);
+
+        await listener.stop();
+
+        await waitForClose(client, 2_000);
+    });
 });

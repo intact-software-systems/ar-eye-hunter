@@ -1,3 +1,5 @@
+import { readFreePort } from './read-free-port.ts';
+
 const API_ROOT = new URL('../..', import.meta.url).pathname;
 
 export const IN_MEMORY_API_STARTUP_TIMEOUT_MS = 60_000;
@@ -35,14 +37,6 @@ export async function startInMemoryApiProcess(options: InMemoryApiProcessOptions
     });
     const listenedPort = await readListenedPort(child.stdout);
     return { port, listenedPort, baseUrl: `http://127.0.0.1:${listenedPort}`, child };
-}
-
-/** A port the operating system just handed out, so test files running in parallel workers never draw the same one. */
-export function readFreePort(): number {
-    const probe = Bun.listen({ hostname: '0.0.0.0', port: 0, socket: { data: () => undefined } });
-    const { port } = probe;
-    probe.stop(true);
-    return port;
 }
 
 /** Keeps draining after the marker so the child never writes into a closed pipe while it shuts down. */
