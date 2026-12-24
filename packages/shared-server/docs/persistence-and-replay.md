@@ -106,18 +106,23 @@ authorised socket generation. Its owner is
   `CLIENT_AUTHORISED_WS_DISCONNECT`, so a failed cleanup leaves the record for a
   survivor. Once it is not live, the process enqueues neither and leaves the
   record to a survivor.
-- **Ordered stop:** a process that stops ends no session (D1225). From
-  `stopAcceptingConnections` on, the lifecycle enqueues nothing for the sockets
-  that close: it leaves each record and each room presence as a killed process
-  does, so a stop alone changes no room list and no topology layout. A page
+- **Ordered stop:** from `stopAcceptingConnections` on, the lifecycle enqueues
+  the same two commands for each socket that closes, but due only
+  `DEFAULT_STOPPED_SOCKET_CLOSE_DELAY_MS` (20 s) later, in the queue row's
+  `next_ts` (D1225). A stop alone so changes no room list and no topology layout. A page
   reconnects through another process and declares its presence on its new socket.
-  No disconnect is recorded for it. A room read between that declaration and the
+  The commands name the old generation, so they end nothing of it. A room read between that declaration and the
   room's queued summary can omit it for a moment, as after any new presence: 0.3 s
-  in one of three measured stops. The old generation, and the presence of a player
-  who does not come back, end as under "Lost holder", as `server-lost` at the
-  lapse; so does that of a player who logs out or closes the page between the stop
-  and the reconnect, since no other process holds a socket of theirs to close. A
-  close that came before the stop is still stored, unless it waits for a retry.
+  in one of three measured stops. A
+  player who does not come back is removed by them when they are due, as
+  `socket-closed` dated at the stop, by whichever process is alive then; so is one
+  who logs out or closes the page between the stop and the reconnect. When no
+  process is, the next one runs them as it starts. They release the record, so no
+  survivor finds the socket lost. Where they are not stored, because the process
+  was killed meanwhile, had lost its lease or a store failed, the record stays and
+  the socket ends as under "Lost holder". One presence they leave alone: one that
+  its page renewed over HTTP after the stop without a new socket, which ends by its
+  own lease. A close that came before the stop is due at once.
 - **Lost holder:** every API process polls each 5 s
   (`startLostWsConnectionHolderReconciliation`): it walks the holders that have
   records, reads their leases and its own in one statement, and, while its own
@@ -180,13 +185,15 @@ authorised socket generation. Its owner is
   end to end.
 - **The lone restart:** with one replica, or a rollout that stops every process
   before it starts new ones, there is no survivor while the server is down,
-  whether it was killed or stopped in order. Its replacement, a new process with a
+  after a kill. Its replacement, a new process with a
   new holder id, closes the old process's sockets at its first pass once its own lease is live and the old
   lease has lapsed: within the configured detection window or one poll interval after the
   replacement's lease is live, whichever is later, each dated at the old
   lease's lapse. A client that reconnected to the replacement before that pass
   keeps its presence on its new socket; one that comes later was gone from its
   rooms from the pass until then and is present again once its page declares it.
+  After an ordered stop the same holds for the delayed closes, 20 s after the stop
+  or at the replacement's start, whichever is later.
 - **Stated limits:** presence declared without a socket ends by the lease its
   client named, 24 h when it named none; a pushed change whose queued work the
   lost server had claimed can lag by the outbox lease, five minutes; once a
@@ -320,23 +327,52 @@ it, the new process asks that process to close the socket and learns when it has
   with other work before it finds itself fenced, so each decision reads its
   lease deadline (`hasValidLease`). Past it, a connect that committed before the
   pause gets no socket and its disconnect is enqueued; a claim still closes an older
-  socket but is not answered; and the view answers `uncertain` for a connection held
-  here. No delivery asks the view, so the process still delivers on the sockets it
-  has open until its fence closes them. That deadline
+  socket but is not answered; and the view answers `lease-lapsed` for a connection held
+  here, which no unicast is written to (below). That deadline
   counts from the send of the last confirmed renewal and the database's expiry
   from its execution, so it passes first, and another process waits 1 s more.
+- **Who writes a live unicast** (D1254): the four places that write a live
+  unicast to a session's socket ask the handover
+  (`SessionRouteHandover.decideDelivery`, `session-route-delivery.ts`), which
+  reads the view and nothing else: the RTC signal relay, a process's own unicast
+  (`publishUnicastLiveWsNotice`), the local copy of a client's unicast, which
+  asks again once its notice is published, and the subscriber that receives a
+  published unicast (`filterEligibleLiveWsSessionIds`). Four other writers of a
+  frame for one session do not ask it: a stored unicast sent from the outbox
+  (`queue-box-pub-sub-bridge.ts`), the router's NACK to a sender
+  (`rallar-server-ws-router.ts`), a view resync and topology replay. The process
+  that holds the session's newest
+  connection writes it there, also while it still awaits another holder
+  (`awaiting-holders`): a frozen or dead predecessor does not hold a session's
+  unicasts back. A process whose connection of the session is not the newest it
+  knows of, or that has no open socket of it, writes nothing; the sender's process
+  publishes the unicast, and a process that receives a publication only writes.
+  A process whose own lease is not valid writes nothing to a connection it holds,
+  publishes nothing for that session where it was the one to publish, and counts
+  the refusal (`wsUnicastRefusedLeaseLapsedCount`); for a session whose socket it
+  does not hold, it still publishes like any other process: it has nothing there
+  to refuse. Its fence closes its sockets
+  before it reads a frame, so no cluster run reaches the refusal, and unit tests
+  hold it at the view and at each of the four places. Room, principal and broad
+  audiences do not ask the route. The cost: a process that has not heard of a
+  reconnect still holds the newest connection it knows of, so a sender connected
+  to it reaches the old socket alone until that process hears the claim or its
+  comparison with the database finds the newer connection, 15 s at most between
+  two comparisons, and a sender on a third process reaches both sockets for that
+  time (`docs/rallar-alm-limits.md`, Carriers).
 - **Stopping:** a process whose delivery health failed, or that is stopping,
   answers no claim from then on, as it drops the other cluster notices. A stop in
-  order leaves its records in place, so a session whose claim it no longer answered
-  waits for the lease, as after a kill.
+  order closes its sockets and lets their disconnects run 20 s later, so a session
+  whose claim it no longer answered waits for that and at most 5 s more, not for
+  the lease.
 - **Rolling deployment, and the two cases no time bounds:** a process of a version
   without this handover has no code that hears a claim or compares its sockets with
   the database. A session that left it for another process keeps its old socket for
   as long as that process runs and the client leaves it open. In a rolling
   deployment that is from the reconnect until the old process is stopped, which
   closes its sockets; the new connection's route is uncertain until that socket's
-  disconnect has committed and at most 5 s more, or, where the stop itself closed
-  it, until the lease lapses. A session
+  disconnect has committed, 20 s after the stop, and at most 5 s more, or until the
+  lease lapses. A session
   that moves the other way, to the older version, is not claimed: the process it left
   finds the newer connection by its comparison, within 15 s and one read.
   The other case needs three things: the newer WebSocket's claim is never heard,
@@ -363,13 +399,14 @@ it, the new process asks that process to close the socket and learns when it has
   on in every case below, and nothing is dropped. The route tells today only for how
   long a claim is repeated.
 
-  | Cause                                                     | At most                                                                             | Ended by           |
-  | --------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------ |
-  | None: the claim is answered                               | milliseconds                                                                        | the release        |
-  | A claim or a release is lost                              | 1 s, 3 s or 7 s as one, two or three are lost                                       | the repeated claim |
-  | The old process closed the socket and cannot answer       | the old connection's disconnect, then 5 s                                           | its record is gone |
-  | The old process hears no notice                           | 15 s for its comparison, the disconnect, then 5 s                                   | its record is gone |
-  | The old process was killed, is frozen or stopped in order | the lease, about 2 min ([D1132](../../../docs/decisions/alm/d962-onwards.md#d1132)) | the lapse          |
+  | Cause                                               | At most                                                                             | Ended by           |
+  | --------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------ |
+  | None: the claim is answered                         | milliseconds                                                                        | the release        |
+  | A claim or a release is lost                        | 1 s, 3 s or 7 s as one, two or three are lost                                       | the repeated claim |
+  | The old process closed the socket and cannot answer | the old connection's disconnect, then 5 s                                           | its record is gone |
+  | The old process stopped in order                    | 20 s, the old connection's disconnect, then 5 s                                     | its record is gone |
+  | The old process hears no notice                     | 15 s for its comparison, the disconnect, then 5 s                                   | its record is gone |
+  | The old process was killed or is frozen             | the lease, about 2 min ([D1132](../../../docs/decisions/alm/d962-onwards.md#d1132)) | the lapse          |
 
 - **One process:** without PostgreSQL pub/sub there is no other process, no
   notice and no lease to judge by.

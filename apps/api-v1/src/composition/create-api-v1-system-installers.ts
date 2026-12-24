@@ -21,6 +21,7 @@ import {
 import type { RallarServerWsRouterOptions } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import type { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
 import {
+    DEFAULT_STOPPED_SOCKET_CLOSE_DELAY_MS,
     initWsLifecycle,
     scheduleWsLifecycleRetry
 } from '@shared-server/rallar-system/websocket/ws-lifecycle-service.ts';
@@ -39,7 +40,6 @@ import {
 } from '../crdt/create-api-crdt-document-read-authorizer.ts';
 import { toAuthorisedWsClientDisconnectInput, toGroupPresenceSessionCleanupInput } from '../routes/ws-routes.ts';
 import {
-    createCurrentAuthorisedWsConnectionReader,
     hasAuthorisedWsCloseFacts,
     releaseAuthorisedWsCloseFacts
 } from '../runtime/rtc-topology/authorised-ws-connection-registry.ts';
@@ -90,7 +90,7 @@ function installApiV1SystemTopics(
     installRtcSignalingWsTopic({
         service: runtime.wsQBoxServerService,
         publication: input.livePublication,
-        readConnectionCurrentness: createCurrentAuthorisedWsConnectionReader(runtime.clientStateService),
+        decideDelivery: runtime.sessionRoutes.decideDelivery,
         queryTiming: input.rtcQueryTiming,
         nowEpochMs: input.nowEpochMs,
         timing: input.timing
@@ -230,14 +230,17 @@ function installApiV1WebSocketLifecycle(
         now: input.nowEpochMs,
         enqueueClientSessionDisconnect: async (close) => {
             await runtime.appClientInboxService.enqueueAuthorisedWsClientDisconnect(
-                toAuthorisedWsClientDisconnectInput(close)
+                toAuthorisedWsClientDisconnectInput(close),
+                close.dueAtEpochMs
             );
         },
         enqueueGroupSessionCleanup: async (close) => {
             await runtime.groupStateInboxService.enqueueGroupSessionCleanup(
-                toGroupPresenceSessionCleanupInput(close)
+                toGroupPresenceSessionCleanupInput(close),
+                close.dueAtEpochMs
             );
         },
+        stoppedSocketCloseDelayMs: DEFAULT_STOPPED_SOCKET_CLOSE_DELAY_MS,
         hasCloseFacts: hasAuthorisedWsCloseFacts,
         releaseCloseFacts: releaseAuthorisedWsCloseFacts,
         readHoldsLease: async () => {

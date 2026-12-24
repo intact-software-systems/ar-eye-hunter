@@ -11,6 +11,7 @@ import {
 import type { QueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
+import type { DecideSessionRouteDelivery } from '@shared-server/rallar-system/websocket/session-route/session-route-delivery.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isALControlTypeId } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
@@ -28,8 +29,9 @@ import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue
 import { readWsQueueBoxServerIngressAdmission } from '@shared/services/ws-queue-box-server/receipt/read-ws-queue-box-server-ingress-admission.ts';
 import type { WsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/ws-queue-box-server-outbound-planning.ts';
 import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
-import { JsonWebSocketServer, type ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
+import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import type { SimulatedWebSocket } from '../../../../shared/native-websocket-fixture.ts';
 import {
     connect,
@@ -91,8 +93,8 @@ export interface CreateLiveRoomClusterFixtureInput {
     readonly volatileInbound: boolean;
     /** Whether the instances publish over the notice bus, as api-v1 does only in `postgres` pub/sub mode. */
     readonly livePublication: boolean;
-    /** Whether a socket is its session's current connection, read by both instances' live publications. */
-    readonly readConnectionCurrentness?: (connection: ConnectionContext) => Promise<boolean>;
+    /** Both instances' session route decision for a unicast; absent, every open socket is its session's connection. */
+    readonly decideDelivery?: DecideSessionRouteDelivery;
     /** The figures both instances' capacity gates judge by; the ruled defaults when absent. */
     readonly capacityLimits?: WsQueueBoxServerCapacityLimits;
 }
@@ -106,7 +108,7 @@ export interface CreateLiveRoomInstanceInput {
     readonly bridge: QueueBoxPubSubBridge;
     readonly room: LiveRoom;
     readonly livePublication: boolean;
-    readonly readConnectionCurrentness?: (connection: ConnectionContext) => Promise<boolean>;
+    readonly decideDelivery?: DecideSessionRouteDelivery;
     readonly capacityLimits?: WsQueueBoxServerCapacityLimits;
 }
 
@@ -164,7 +166,7 @@ export async function createLiveRoomClusterFixture(input: CreateLiveRoomClusterF
         bridge: createBridgeBus(),
         room: input.room,
         livePublication: input.livePublication,
-        readConnectionCurrentness: input.readConnectionCurrentness,
+        decideDelivery: input.decideDelivery,
         capacityLimits: input.capacityLimits
     };
     const storesInput = { state, outbound, nowMs, volatileInbound: input.volatileInbound };
@@ -186,6 +188,7 @@ export async function createLiveRoomClusterFixture(input: CreateLiveRoomClusterF
 /** One instance; its engine is not started. The test's end stops it, if the case did not, and rethrows a failure. */
 export async function createLiveRoomInstance(input: CreateLiveRoomInstanceInput): Promise<LiveRoomInstance> {
     const { nowMs, stores } = input;
+    const decideDelivery = input.decideDelivery ?? deliverToOpenSocket;
     const server = new JsonWebSocketServer();
     const engine = new InboxOutboxEngine();
     const publisher = createQueueBoxPubSubOutboxPublisher({ bridge: input.bridge, channel: BRIDGE_CHANNEL, publisherId: input.publisherId });
@@ -205,7 +208,7 @@ export async function createLiveRoomInstance(input: CreateLiveRoomInstanceInput)
                 transport: input.noticeTransport,
                 channel: NOTICE_CHANNEL,
                 publisherId: input.publisherId,
-                ...(input.readConnectionCurrentness === undefined ? {} : { readConnectionCurrentness: input.readConnectionCurrentness })
+                decideDelivery
             }
             : undefined,
         authorizeRoomMessage: (authorization) => input.room.authorize(authorization)
@@ -222,7 +225,12 @@ export async function createLiveRoomInstance(input: CreateLiveRoomInstanceInput)
         nowMs,
         inboundStores: [stores.inboundStores.admissionStore],
         resolveBroadRecipientSessionIds: () => toOpenSessionIds(server),
-        filterEligibleRecipientSessionIds: (sessionIds) => sessionIds.filter((sessionId) => server.connections.get(sessionId)?.isOpen === true),
+        filterEligibleRecipientSessionIds: (sessionIds, notice) =>
+            sessionIds.filter((sessionId) => {
+                const connection = server.connections.get(sessionId);
+                const isUnicast = notice.delivery === 'inline' && notice.audience.mode === 'peer';
+                return connection?.isOpen === true && (!isUnicast || decideDelivery(connection) === 'write');
+            }),
         sendToTargetsWithResult: (delivery) => stopped === undefined && sendReceivedLiveWsNotice(service, delivery)
     });
     await installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: service });

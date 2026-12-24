@@ -533,9 +533,9 @@ liveness lease, is treated as lost: its sessions leave presence in the same way,
 and the server closes its own sockets with `1012`
 (`rtc-topology-delivery-lease-lost`) when it runs again; the page reconnects,
 to whichever server its configured address reaches, and restores its
-presence. A server that stops in order leaves its sessions the same way: a page
-that reconnects stays present throughout, and a player who does not come back
-leaves the room at that close. With one server, its
+presence. A server that stops in order closes its sessions 20 s later: a page that
+reconnects before that stays present throughout, and a player who does not come
+back leaves the room then. With one server, its
 replacement closes the old sessions once the old lease has lapsed. A connect
 the lost server accepted but never upgraded ends after detection plus the time to
 run one close. Presence declared without a socket ends by the lease its client
@@ -4334,7 +4334,10 @@ state scope used by clients and groups:
   reads the latest diagnostic graph for one scoped group.
 - `GET /api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/topology`
   reads the effective topology view, including the current overlay snapshot
-  when one exists.
+  when one exists. `kindFallback` is `{ "reason": "star-exceeds-degree-limit", "plannedKind" }`
+  when the configuration asks for a star and the room has too many sessions for
+  one, and null otherwise. It explains the stored configuration, not the options
+  of a single reconfigure.
 - `GET /api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/topology/config`
   reads durable group topology config.
   `PUT|DELETE .../topology/config/requests/:requestId` writes or deletes it.

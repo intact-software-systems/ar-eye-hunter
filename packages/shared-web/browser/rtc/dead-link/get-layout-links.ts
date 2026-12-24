@@ -37,7 +37,8 @@ function getRoomLayoutLinks(
         .map((peerId) => ({
             groupRef: group.groupRef,
             peerId,
-            stays: `${ownStay} ${stays.get(peerId)}`,
+            ownStay,
+            neighbourStay: stays.get(peerId)!,
             laneOpen: connections.readPeer(peerId)?.channel.isOpen() ?? false
         }));
 }

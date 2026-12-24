@@ -7,6 +7,11 @@ import { RallarRtcTopologyService } from '@shared-server/rallar-system/topology/
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { FakeRuntimeStateRepository } from '../../../runtime-state/test-support/fake-runtime-state-repository.ts';
+import {
+    computeRtcTopologyFixturePlan,
+    createRtcTopologyFixtureGroup,
+    RTC_TOPOLOGY_STAR_OPTIONS
+} from '../planning/rtc-topology-planning-fixtures.ts';
 import { createTopologyTestEffectiveConfig, createTopologyTestGroupRef } from './persistence/group-topology-config-persistence-test-fixtures.ts';
 
 const GROUP_REF = createTopologyTestGroupRef('workspace-1');
@@ -63,7 +68,27 @@ describe('GroupTopologyConfigQueryService', () => {
             groupRef: GROUP_REF,
             snapshot: persistedSnapshot,
             acceptedSnapshot: null,
+            kindFallback: null,
             pending: null
+        });
+    });
+
+    it('says why a star room past the degree limit has another layout', async () => {
+        const { snapshot } = computeRtcTopologyFixturePlan({
+            options: RTC_TOPOLOGY_STAR_OPTIONS,
+            group: createRtcTopologyFixtureGroup(7),
+            previous: undefined
+        });
+        const query = new GroupTopologyConfigQueryService({
+            findGroupSnapshotByRef: async () => undefined,
+            readLocalTopologySnapshot: () => undefined,
+            readPersistedTopologySnapshot: async () => snapshot,
+            serverDefaults: { topologyKind: 'star', degreeLimit: 5 }
+        });
+
+        await expect(query.readTopologyView(GROUP_REF)).resolves.toMatchObject({
+            config: { effective: { topologyKind: 'star' } },
+            kindFallback: { reason: 'star-exceeds-degree-limit', plannedKind: 'tree' }
         });
     });
 

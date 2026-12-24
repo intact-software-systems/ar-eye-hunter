@@ -341,7 +341,7 @@ describe('RTC topology planning options and revisions', () => {
         const service = new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => 100 });
 
         const result = service.updateGroupTopology(group, [], {
-            topologyOptions: { topologyKind: 'star' }
+            topologyOptions: { topologyKind: 'star', degreeLimit: 7 }
         });
 
         expect(result.snapshot.topology).toBe('star');

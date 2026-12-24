@@ -75,6 +75,11 @@ active installer process is running and the lock is older than
 `RALLAR_PLAYWRIGHT_LOCK_STALE_SECONDS` seconds, default `600`. After the repair
 succeeds, return to `--fast`.
 
+The helper prints whether the run WILL, MAY or WILL NOT restart the API before
+it dispatches; `--dry-run` prints that and the inputs and dispatches nothing.
+Check it before every hosted dispatch.
+`docs/rallar-hetzner-distributed-recipes.md` explains the three answers.
+
 The helper derives `agent_count`, `application_id`, and `workspace_id` from the
 manifest. By default it leaves `room_id` blank so spawned Hetzner agents use a
 deterministic group unique to the workflow run attempt. Pass `--room-id` only

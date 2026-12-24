@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+
 RALLAR_CONTROL_HTTP_URL="${RALLAR_CONTROL_HTTP_URL:-https://control.rallar.intactss.com}"
 RALLAR_DISTRIBUTED_MANIFEST_PATH="${RALLAR_DISTRIBUTED_MANIFEST_PATH:-}"
 RALLAR_DISTRIBUTED_ARTIFACT_DIR="${RALLAR_DISTRIBUTED_ARTIFACT_DIR:-/tmp/rallar-distributed-runs}"
@@ -312,6 +314,31 @@ control_post_json_to_file() {
 	mv "${tmp_file}" "${destination}"
 }
 
+# A recorder that fails leaves the run's result alone: it is started beside the run, and its exit code is only logged.
+api_host_recorder_pid=""
+api_host_record_file=""
+start_api_host_recorder() {
+	api_host_record_file="${run_artifact_dir}/api-host-figures.json"
+	# In a session of its own: `timeout` around this script signals the whole process group, and the recorder then still
+	# finishes its record.
+	setsid "${SCRIPT_DIR}/19-record-api-host-figures.sh" --record "${api_host_record_file}" &
+	api_host_recorder_pid=$!
+}
+
+stop_api_host_recorder() {
+	local exit_code=0
+	kill -TERM "${api_host_recorder_pid}" 2>/dev/null || true
+	wait "${api_host_recorder_pid}" || exit_code=$?
+	if [[ "${exit_code}" == 0 ]]; then
+		return
+	fi
+	if [[ -f "${api_host_record_file}" ]]; then
+		echo "The api host figures end before the run did: the recorder exited with code ${exit_code}." >&2
+	else
+		echo "The api host figures were not recorded: the recorder exited with code ${exit_code}." >&2
+	fi
+}
+
 terminal_state() {
 	case "$1" in
 	passed | failed | cancelled | timed-out) return 0 ;;
@@ -610,6 +637,7 @@ run_artifact_name="$(safe_artifact_dir_name "${distributed_run_id}")"
 run_artifact_dir="${RALLAR_DISTRIBUTED_ARTIFACT_DIR%/}/${run_artifact_name}"
 mkdir -p "${run_artifact_dir}"
 cp "${manifest_file}" "${run_artifact_dir}/manifest.json"
+start_api_host_recorder
 
 echo "==> Creating distributed run ${distributed_run_id}"
 create_body="$(build_create_body "${manifest_file}")"
@@ -654,6 +682,7 @@ else
 fi
 
 echo "Final state: ${final_state}"
+stop_api_host_recorder
 export_artifacts "${distributed_run_id}" "${control_run_id}" "${distributed_run_path_id}" "${control_run_path_id}"
 
 jq -n \

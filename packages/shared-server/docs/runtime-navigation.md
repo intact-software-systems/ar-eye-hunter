@@ -277,7 +277,7 @@ variable and their `TimeoutStopSec` from one number.
 For API-v1 the order is: a graceful `server.stop()` that refuses new connections
 while in-flight requests (including mutations awaiting their AppInbox
 completion) finish; the JSON WebSocket server stops accepting connections, closes
-every socket with 1001, ends none of their sessions
+every socket with 1001, stores their closes to run 20 s later
 ([Ordered stop](./persistence-and-replay.md#websocket-connection-holders)) and
 refuses any connect that commits afterwards; the
 drain, force-closed once the grace (the deadline less 15 s, never shorter than

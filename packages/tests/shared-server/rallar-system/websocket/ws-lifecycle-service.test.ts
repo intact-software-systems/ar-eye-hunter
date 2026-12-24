@@ -302,6 +302,7 @@ describe('ws lifecycle service', () => {
         const callbacks = new Map<string, WebSocketServerCallbacks>();
         const captured: number[] = [];
         initWsLifecycle(createLifecycleSocketService(callbacks), {
+            stoppedSocketCloseDelayMs: 20_000,
             now: () => 900,
             enqueueClientSessionDisconnect: (input) => {
                 captured.push(input.disconnectedAtEpochMs);
@@ -363,6 +364,7 @@ function startRecordingLifecycle(input: RecordingLifecycleInput): RecordingLifec
         return store();
     };
     const runtime = initWsLifecycle(createLifecycleSocketService(callbacks), {
+        stoppedSocketCloseDelayMs: 20_000,
         now: () => 2_000,
         enqueueClientSessionDisconnect: (close) => enqueue('client-disconnect', close, input.storeClientDisconnect),
         enqueueGroupSessionCleanup: (close) => enqueue('group-cleanup', close, input.storeGroupCleanup),

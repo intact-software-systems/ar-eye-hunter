@@ -217,8 +217,8 @@ router from `create-api-v1-system-installers.ts`.
 State-sync messages are decoded before ordinary user-topic routing. Client,
 group, fixed-topology, and CRDT-principal recipient resolution lives under
 `rallar-system/websocket/targets/`. WebSocket close handling enqueues client
-disconnect and group-session cleanup through AppInbox, except for the sockets the
-process's own stop closes.
+disconnect and group-session cleanup through AppInbox; for the sockets that the
+process's own stop closes, both run 20 s later.
 
 ## Domain map
 

@@ -27,7 +27,7 @@ describe('SessionRouteHandover', () => {
         const { cluster, a, b } = createProcesses();
         const older = await a.connect(1);
         const newer = await b.connect(2);
-        expect(b.route(2)).toBe('uncertain');
+        expect(b.route(2)).toBe('awaiting-holders');
 
         await cluster.deliverAll();
 
@@ -63,7 +63,7 @@ describe('SessionRouteHandover', () => {
         }
         cluster.notices.length = 0;
         await cluster.deliverAll();
-        expect(b.route(2)).toBe('uncertain');
+        expect(b.route(2)).toBe('awaiting-holders');
 
         await cluster.timers.advance(1_000);
         await cluster.deliverAll();
@@ -165,7 +165,7 @@ describe('SessionRouteHandover', () => {
         };
         await b.connect(2);
         await cluster.deliverAll();
-        expect(b.route(2)).toBe('uncertain');
+        expect(b.route(2)).toBe('awaiting-holders');
         expect(a.failures.map((failure) => failure.message)).toEqual(['Replaced socket was not closed']);
 
         older!.close = close;
@@ -196,7 +196,7 @@ describe('SessionRouteHandover', () => {
         await a.connect(1);
         await cluster.deliverAll();
 
-        expect(a.route(1)).toBe('uncertain');
+        expect(a.route(1)).toBe('awaiting-holders');
         expect(await reading).toEqual([]);
         expect(cluster.published.filter(({ notice }) => notice.kind === 'session-route-release')).toEqual([]);
     });
@@ -211,7 +211,7 @@ describe('SessionRouteHandover', () => {
 
         expect(older?.closedWith).toEqual(REPLACED);
         expect(cluster.published.map(({ notice }) => notice.kind)).toEqual(['session-route-claim']);
-        expect(b.route(2)).toBe('uncertain');
+        expect(b.route(2)).toBe('awaiting-holders');
     });
 
     it.each(['lapsed', 'absent'] as const)('serves the session once the awaited process\'s lease reads %s', async (state) => {
@@ -223,7 +223,7 @@ describe('SessionRouteHandover', () => {
         await cluster.deliverAll();
         cluster.leaseStates.set('a', 'lapsing');
         await cluster.timers.advance(5_000);
-        expect(b.route(2)).toBe('uncertain');
+        expect(b.route(2)).toBe('awaiting-holders');
 
         cluster.leaseStates.set('a', state);
         await cluster.timers.advance(5_000);
@@ -287,7 +287,7 @@ describe('SessionRouteHandover', () => {
 
         expect(older?.closedWith).toBeUndefined();
         expect(cluster.published.map(({ notice }) => notice.kind)).toEqual(['session-route-claim']);
-        expect(b.route(2)).toBe('uncertain');
+        expect(b.route(2)).toBe('awaiting-holders');
     });
 
     it('publishes no further claim once its stop began', async () => {
@@ -324,7 +324,7 @@ describe('SessionRouteHandover', () => {
 
         expect(cluster.published).toHaveLength(1);
         expect(cluster.leaseReads).toEqual([]);
-        expect(b.route(2)).toBe('uncertain');
+        expect(b.route(2)).toBe('awaiting-holders');
     });
 
     it('serves every connection at once where this process is the only one', async () => {
@@ -337,6 +337,7 @@ describe('SessionRouteHandover', () => {
             cluster: undefined,
             timers,
             nowMs: () => 0,
+            onDeliveryRefused: () => undefined,
             onFailure: (error) => {
                 throw error;
             }

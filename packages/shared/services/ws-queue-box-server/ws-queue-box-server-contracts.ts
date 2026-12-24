@@ -183,6 +183,11 @@ export type WsDeliveryDiagnosticsEvent =
      * session but its sender's own.
      */
     | Readonly<{ kind: 'room-publication-no-recipient'; }>
+    /**
+     * A unicast for a session whose connection this process holds, not written to it because the process's own lease
+     * was not valid (D1254).
+     */
+    | Readonly<{ kind: 'unicast-refused-lease-lapsed'; }>
     | Readonly<{ kind: 'live-resend'; outcome: 'republished'; recipientCount: number; }>
     | Readonly<{ kind: 'live-resend'; outcome: 'failed' | 'held-pass' | 'late-resend' | 'dropped-at-deadline'; }>
     | Readonly<{

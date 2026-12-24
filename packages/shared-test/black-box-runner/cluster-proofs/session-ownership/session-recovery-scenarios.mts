@@ -23,6 +23,8 @@ const UNTOLD_RETIREMENT_BOUND_MS = 20_000;
  * for the old connection's record at most 5 s apart, and the rest is for that connection's disconnect to commit.
  */
 const ROUTE_RECOVERY_BOUND_MS = 10_000;
+/** A process that stops lets the disconnects of its sockets run 20 s later. */
+const STOPPED_PROCESS_ROUTE_RECOVERY_BOUND_MS = 20_000 + ROUTE_RECOVERY_BOUND_MS;
 /** Longer than the 16 s two repeats of one claim are at most apart: a claim still unanswered is heard within it. */
 const CLAIM_SILENCE_MS = 18_000;
 
@@ -43,6 +45,9 @@ const UNTOLD_RENAME_MARKER = 'untold-rename-';
 /** How long the renames' snapshots have to reach the socket on C once C runs again. */
 const RENAME_DELIVERY_TIMEOUT_MS = 5_000;
 
+/** How long one batch from the process that has not heard waits for B to close the old socket before the next leaves. */
+const UNHEARD_BATCH_INTERVAL_MS = 1_000;
+
 /** The sender is on A; B, behind the database relay, holds the recipient's socket, and C takes the session over. */
 const PLACEMENT: SessionOwnershipTrial.Placement = { recipientOn: 'B', senderOn: 'A' };
 
@@ -53,10 +58,10 @@ const PLACEMENT: SessionOwnershipTrial.Placement = { recipientOn: 'B', senderOn:
 async function readRouteRecoveryViolations(
     trial: SessionOwnershipTrial,
     { recipient, predecessor }: SessionOwnershipTrial.Parties,
-    handoverAtEpochMs: number
+    { handoverAtEpochMs, boundMs }: Readonly<{ handoverAtEpochMs: number; boundMs: number; }>
 ): Promise<readonly string[]> {
     const closedAtEpochMs = predecessor.closes[0]?.closedAtEpochMs ?? Date.now();
-    await pauseFor(closedAtEpochMs + ROUTE_RECOVERY_BOUND_MS + CLAIM_SILENCE_MS - Date.now());
+    await pauseFor(closedAtEpochMs + boundMs + CLAIM_SILENCE_MS - Date.now());
     const claims = trial.claims.getClaimTimesEpochMs(recipient.sessionId);
     const lastClaim = claims.at(-1);
     trial.setReadings({
@@ -65,18 +70,18 @@ async function readRouteRecoveryViolations(
         oldSocketClosedAfterHandoverMs: closedAtEpochMs - handoverAtEpochMs
     });
     assert.ok(lastClaim !== undefined, 'The new process claims the session from the process of its old connection');
-    return lastClaim <= closedAtEpochMs + ROUTE_RECOVERY_BOUND_MS ? [] : [
+    return lastClaim <= closedAtEpochMs + boundMs ? [] : [
         `the session's new process still claimed it ${lastClaim - closedAtEpochMs} ms after the old socket closed; ` +
-        `expected its route certain within ${ROUTE_RECOVERY_BOUND_MS} ms`
+        `expected its route certain within ${boundMs} ms`
     ];
 }
 
 /**
  * (i) B answers no claim any more and is then asked to stop in order (SIGTERM) while it holds the recipient's old
  * socket: the claim of C came as B stopped listening, or the release of B was lost. The loss of B's notices makes
- * that moment certain. The session's one open socket is then the one on C, and it is served there at once. B leaves its
- * record of the older connection, as a killed process does, so C awaits B until B's lease lapses; the lapse is not
- * waited for here.
+ * that moment certain. The session's one open socket is then the one on C, and it is served there at once. B lets
+ * the disconnect of the older connection run 20 s later, and C must find out by itself soon after that B holds none, long
+ * before the lease of B lapses.
  */
 async function provePlannedRestart(trial: SessionOwnershipTrial): Promise<readonly string[]> {
     await trial.faults.routeThroughDatabaseRelay('B');
@@ -86,54 +91,14 @@ async function provePlannedRestart(trial: SessionOwnershipTrial): Promise<readon
     const handoverAtEpochMs = trial.setHandover();
     await trial.faults.stopInOrder('B');
     const recovered = await trial.sendUntilWhole(parties, { survivors: [successor], retired: [parties.predecessor] });
-    return computeSessionOwnershipViolations({
-        handoverAtEpochMs,
-        boundMs: SESSION_RETIREMENT_BOUND_MS,
-        retired: [parties.predecessor.toState()],
-        successors: [successor.toState()],
-        batches: trial.getBatches(),
-        recovered,
-        lateClose: null
-    });
-}
-
-/**
- * (j) Every notice to B is lost while its queries and its lease renewals go on, and the recipient connects on C: the
- * claim of C and its repeats never reach B. B must find the newer connection in the database and close its socket, and
- * C, which B never answers, must find that B's record of the old connection is gone. Until B closes it, the socket B
- * holds is the session's older one. The session renames its principal through B meanwhile. Those client-state rows name
- * the connection on C, and whichever process takes one from the queue sends it: B hears no notice, so only the rows B
- * takes itself can reach the socket it holds, and of those it must write none to it (D1154). A and C are paused for
- * the renames, about a second, so B takes them all; how many it sent is read from B's log. A run in which B sent
- * none while it held the socket, or in which a rename did not reach C before B closed it, judged nothing and is a
- * setup failure. The pause comes after C's connect and ends long before B compares connections, so what B is not told,
- * when it closes the socket and how long C awaits it are as without the renames.
- */
-async function proveLostNotices(trial: SessionOwnershipTrial): Promise<readonly string[]> {
-    await trial.faults.routeThroughDatabaseRelay('B');
-    const parties = await trial.connectParties(PLACEMENT);
-    await trial.settleConnectFrames(parties.predecessor);
-    await trial.settleConnectFrames(parties.sender);
-    trial.faults.loseNotices();
-    const movedAtEpochMs = Date.now();
-    const successor = await trial.openSocket(parties.recipient, 'C');
-    const handoverAtEpochMs = trial.setHandover();
-    const renames = await writeRenamesOnlyHolderSends(trial, { ...parties, successor });
-    await waitForOutcome(() => parties.predecessor.closedByServer, UNTOLD_RETIREMENT_BOUND_MS);
-    setUntoldCloseReadings(trial, parties.predecessor, handoverAtEpochMs);
-    const staleViolations = readStaleClientStateViolations(trial, {
-        predecessor: parties.predecessor,
-        successor,
-        movedAtEpochMs,
-        renames
-    });
-    const recovered = await trial.sendUntilWhole(parties, { survivors: [successor], retired: [parties.predecessor] });
     return [
-        ...staleViolations,
-        ...await readRouteRecoveryViolations(trial, parties, handoverAtEpochMs),
+        ...await readRouteRecoveryViolations(trial, parties, {
+            handoverAtEpochMs,
+            boundMs: STOPPED_PROCESS_ROUTE_RECOVERY_BOUND_MS
+        }),
         ...computeSessionOwnershipViolations({
             handoverAtEpochMs,
-            boundMs: UNTOLD_RETIREMENT_BOUND_MS,
+            boundMs: SESSION_RETIREMENT_BOUND_MS,
             retired: [parties.predecessor.toState()],
             successors: [successor.toState()],
             batches: trial.getBatches(),
@@ -141,6 +106,110 @@ async function proveLostNotices(trial: SessionOwnershipTrial): Promise<readonly 
             lateClose: null
         })
     ];
+}
+
+/**
+ * (j) Every notice to B is lost while its queries and its lease renewals go on, and the recipient connects on C: the
+ * claim of C and its repeats never reach B. B must find the newer connection in the database and close its socket, and
+ * C, which B never answers, must find that B's record of the old connection is gone. Until B closes it, the socket B
+ * holds is the session's older one. Two things are put to B in that time, one after the other.
+ *
+ * First the session renames its principal through B. Those client-state rows name the connection on C, and whichever
+ * process takes one from the queue sends it: B hears no notice, so only the rows B takes itself can reach the socket
+ * it holds, and of those it must write none to it (D1154). A and C are paused for the renames, about a second, so B
+ * takes them all; how many it sent is read from B's log. A run in which B sent none while it held the socket, or in
+ * which a rename did not reach C before B closed it, judged nothing and is a setup failure. The pause comes after
+ * C's connect and ends long before B compares connections, so what B is not told, when it closes the socket and how
+ * long C awaits it are as without the renames.
+ *
+ * Then, with A and C running again, a second sender on B itself sends until B closes the socket. Until B finds the
+ * newer connection it holds the session's connection by its own view, so what that sender sends reaches the old
+ * socket alone: the stated limit of D1254, which lasts no longer than B takes to close that socket. Those batches
+ * are held to at-most-once; once B closed the socket, a batch from the sender on B arrives whole on C. The renames
+ * come first because these batches run until the close and the renames need the socket open. The sender's batches
+ * go from B's own socket to B's own relay, and its login, the one call of its through A, is made before the move.
+ */
+async function proveLostNotices(trial: SessionOwnershipTrial): Promise<readonly string[]> {
+    await trial.faults.routeThroughDatabaseRelay('B');
+    const parties = await trial.connectParties(PLACEMENT);
+    const senderSession = await trial.login('bob', 'sender on B');
+    const local = { ...parties, senderSession, sender: await trial.openSocket(senderSession, 'B') };
+    await trial.settleConnectFrames(parties.predecessor);
+    await trial.settleConnectFrames(parties.sender);
+    // The client-state rows of the second sender's own connect are sent before B stops hearing, so none is B's to
+    // send in the window.
+    await trial.settleConnectFrames(local.sender);
+    trial.faults.loseNotices();
+    const movedAtEpochMs = Date.now();
+    const successor = await trial.openSocket(parties.recipient, 'C');
+    const handoverAtEpochMs = trial.setHandover();
+    const renames = await writeRenamesOnlyHolderSends(trial, { ...parties, successor });
+    await sendWhileUnheard(trial, {
+        local,
+        successor,
+        deadlineEpochMs: handoverAtEpochMs + UNTOLD_RETIREMENT_BOUND_MS
+    });
+    setUntoldCloseReadings(trial, parties.predecessor, handoverAtEpochMs);
+    const staleViolations = readStaleClientStateViolations(trial, {
+        predecessor: parties.predecessor,
+        successor,
+        movedAtEpochMs,
+        renames
+    });
+    const recipients = { survivors: [successor], retired: [parties.predecessor] };
+    const recovered = await trial.sendUntilWhole(parties, recipients);
+    const recoveredFromUnheardProcess = await trial.sendUntilWhole(local, recipients);
+    return [
+        ...staleViolations,
+        ...await readRouteRecoveryViolations(trial, parties, {
+            handoverAtEpochMs,
+            boundMs: ROUTE_RECOVERY_BOUND_MS
+        }),
+        ...computeSessionOwnershipViolations({
+            handoverAtEpochMs,
+            boundMs: UNTOLD_RETIREMENT_BOUND_MS,
+            retired: [parties.predecessor.toState()],
+            successors: [successor.toState()],
+            batches: trial.getBatches(),
+            recovered: recovered && recoveredFromUnheardProcess,
+            lateClose: null
+        })
+    ];
+}
+
+interface SendWhileUnheardInput {
+    /** The recipient with the sender connected to the process that has not heard. */
+    readonly local: SessionOwnershipTrial.Parties;
+    readonly successor: SessionOwnershipProofSocket;
+    readonly deadlineEpochMs: number;
+}
+
+/**
+ * Batches from the sender on B, one after another, until B closed the session's old socket or the bound passed.
+ * Where each signal arrived is a reading; the first batch finding the socket already closed exercises nothing.
+ */
+async function sendWhileUnheard(trial: SessionOwnershipTrial, input: SendWhileUnheardInput): Promise<void> {
+    const { local, successor, deadlineEpochMs } = input;
+    const { predecessor } = local;
+    const totals = { unheardSignalsSent: 0, unheardSignalsOnPredecessor: 0, unheardSignalsOnSuccessor: 0 };
+    while (!predecessor.closedByServer && Date.now() < deadlineEpochMs) {
+        const batch = await trial.sendBatch(local, {
+            phase: 'handover',
+            recipientSockets: [predecessor, successor],
+            isSettled: () => predecessor.closedByServer,
+            timeoutMs: UNHEARD_BATCH_INTERVAL_MS,
+            senderRefusal: 'fails-setup'
+        });
+        totals.unheardSignalsSent += batch.signalsSent;
+        totals.unheardSignalsOnPredecessor += batch.deliveries[0]?.distinctSignals ?? 0;
+        totals.unheardSignalsOnSuccessor += batch.deliveries[1]?.distinctSignals ?? 0;
+    }
+    trial.setReadings(totals);
+    if (totals.unheardSignalsOnPredecessor === 0) {
+        trial.addNotExercised(
+            'a sender on the process that has not heard: B closed the old socket before a signal reached it'
+        );
+    }
 }
 
 /**
@@ -267,8 +336,8 @@ interface UntoldSocketObservations {
  * its own connect before, and every client-state row stored for the session since names the connection on C, so each
  * such frame is one it must not take. Two controls keep a silent socket from passing for a refusal. A frame of every
  * rename reached C's socket before B's close, so the rows were stored and sent while B held the socket. And B's log
- * times at least one client-state row B sent itself while only B ran and its socket was open: the sender's connect
- * was over and the recipient's renames were the only client-state writes then.
+ * times at least one client-state row B sent itself while only B ran and its socket was open: both senders' connects
+ * were over and the recipient's renames were the only client-state writes then.
  */
 function readStaleClientStateViolations(
     trial: SessionOwnershipTrial,
@@ -323,7 +392,7 @@ export const SESSION_RECOVERY_SCENARIOS: readonly SessionOwnershipScenario[] = [
         name: 'planned-restart',
         property:
             'a session moves to C from B, which answers no claim and stops in order: its socket on C is its one ' +
-            'open socket, and batches arrive whole on it',
+            'open socket, and C awaits B no longer than the disconnect B leaves for 20 s later, long before its lease lapses',
         waitsOutLossBound: false,
         prove: provePlannedRestart
     },
@@ -332,7 +401,8 @@ export const SESSION_RECOVERY_SCENARIOS: readonly SessionOwnershipScenario[] = [
         property:
             'a session moves to C from B, to which every notice is lost: B closes the socket it held within the ' +
             'reconciliation bound and writes it no client-state frame of the connection on C meanwhile, and C then ' +
-            'awaits B no longer than the recovery bound',
+            'awaits B no longer than the recovery bound; what a sender on B sends until the close arrives at most ' +
+            'once, and after it a batch from that sender arrives whole on C',
         waitsOutLossBound: false,
         prove: proveLostNotices
     },

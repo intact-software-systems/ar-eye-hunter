@@ -3,6 +3,7 @@ import { createPSqlNewerWsConnectionReader } from '@shared-server/rallar-system/
 import { SessionRouteHandover } from '@shared-server/rallar-system/websocket/session-route/session-route-handover.ts';
 import { SessionRouteView } from '@shared-server/rallar-system/websocket/session-route/session-route-view.ts';
 import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
+import type { WsDeliveryDiagnosticsSink } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 
 import type { ApiV1DatabaseConfiguration } from '../configuration/api-v1-configuration.ts';
 import type { ApiV1DatabaseNotificationPort } from '../db/api-v1-database-lifecycle.ts';
@@ -22,6 +23,7 @@ export interface CreateApiV1SessionRouteHandoverInput {
     readonly mode: ApiV1DatabaseConfiguration['pubSub'];
     readonly notification: ApiV1DatabaseNotificationPort | null;
     readonly isOwnLeaseValid: () => boolean;
+    readonly deliveryDiagnostics: WsDeliveryDiagnosticsSink;
 }
 
 export function createApiV1SessionRouteHandover(input: CreateApiV1SessionRouteHandoverInput): SessionRouteHandover {
@@ -35,6 +37,7 @@ export function createApiV1SessionRouteHandover(input: CreateApiV1SessionRouteHa
         cluster,
         timers: createDefaultBackgroundTimers(),
         nowMs,
+        onDeliveryRefused: () => input.deliveryDiagnostics({ kind: 'unicast-refused-lease-lapsed' }),
         onFailure: (error) => console.error('Session route handover failed:', error)
     });
 }

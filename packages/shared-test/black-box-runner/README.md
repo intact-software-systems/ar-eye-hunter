@@ -78,7 +78,8 @@ processes and release the run database.
   what the live-delivery plan's route view must provide (`plans/active/live-delivery.md`, slice 1) while a sender
   relays batches of RTC signals to a session. Its `lost-notices` scenario also states that a session's older
   socket, open on a process nobody told, takes no client-state frame once the session has its newer connection
-  (D1154). One run takes about nine minutes: the three process faults (`pause-past-expiry`, `restart`,
+  (D1154), and that what a sender connected to that process sends until the close arrives at most once, on the old
+  socket (D1254). One run takes about nine minutes: the three process faults (`pause-past-expiry`, `restart`,
   `partition`) each wait out the 126 s after which a process's lease is provably lost. The PostgreSQL Release
   Gate runs the nine others and uploads their artifacts, about two and a half minutes:
 
@@ -147,11 +148,12 @@ processes and release the run database.
     running again. How long B took to send the rows, and whether the 3 s it has ran out, are readings. It was red
     with the refusal switched off: the socket took 12 frames of the 12 rows B sent.
     Unclaimed-stale-socket: C is killed before B hears of it. Planned-restart: B answers nothing and is stopped with
-    SIGTERM; the session is served on C at once, and C awaits B until B's lease lapses, as after a kill, which the
-    scenario does not wait for. Late-notices: the session returns to B before the claim of C reaches it, which must then close nothing. How long C awaits B is read from its claims on
-    the notice channel, which it repeats while it does: no delivery consults the session route yet. The first three
-    were red before the claimant read holder records and each process compared its sockets with the database: the
-    socket was still open after 20 s, and claims went on.
+    SIGTERM; the session is served on C at once. B stores the disconnect of its socket to run 20 s later, so C stops
+    awaiting B within 30 s of the close, long before B's lease lapses. Late-notices: the session returns to B before
+    the claim of C reaches it, which must then close nothing. How long C awaits B is read from its claims on the
+    notice channel, which it repeats while it does: no delivery consults the session route yet. Lost-notices and
+    unclaimed-stale-socket were red before the claimant read holder records and each process compared its sockets
+    with the database: the socket was still open after 20 s, and claims went on.
 
   Every scenario is carried out, a setup failure is recorded apart from a property violation, and
   `session-ownership-cluster-proof.json` records the scenarios expected and, per scenario, its wall time, each

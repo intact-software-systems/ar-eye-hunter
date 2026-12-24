@@ -208,9 +208,12 @@ export class DeadLinkReporterFixture {
     }
 
     /** The player left the first room and came back under the same session id, as after a reload or a lost connection. */
-    async startNewStay(sessionId: string): Promise<void> {
+    async startNewStay(
+        sessionId: string,
+        present = this.#groups.get(ROOM)!.activeSessions.map((session) => session.sessionId)
+    ): Promise<void> {
         this.#stayNumbers.set(sessionId, (this.#stayNumbers.get(sessionId) ?? 1) + 1);
-        await this.acceptRoom(this.#groups.get(ROOM)!.activeSessions.map((session) => session.sessionId));
+        await this.acceptRoom(present);
     }
 
     /** The page is in one more room, with these players as its neighbours. */
