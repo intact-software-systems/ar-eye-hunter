@@ -12793,9 +12793,11 @@ Card G, a dead tab's message, asked on its own after the six:
   | 0.3 s            | 24 of 24           | 0.6 s to 1.5 s                        |
   | 0.4 s            | 23 of 24           | 0.6 s to 1.6 s, one 4.6 s             |
 
-  The first row is two full matches. These runs had the earlier 5 s retry. The plan missing at 0.4 s was never sent: its
+  The first row is two full matches. These runs had the earlier 5 s retry; one match on the finished code at 0.3 s kept 14 of 14. The plan missing at 0.4 s was never sent: its
   page had received nothing for the last two minutes of the run; why is not traced. Pages refuse a clock answer that took over 0.5 s, so
   they hardly stay connected at that delay; longer ones could not be measured.
+- With the test machine overloaded by other work, two more runs of the finished code at 0.3 s kept 25 plans and lost 3
+  that were sent about 7 s to 8 s after the shown end; some plans were not sent at all. Without that load none was lost.
 - Limits: in a tournament, a plan that arrives more than 5 s after the shown end is lost, as from a page without a
   connection. A send over the socket that gets no answer counts as failed only after up to 30 s, so it is not tried
   again in time. In a lobby game a late plan counts until a hunter presses the button.
