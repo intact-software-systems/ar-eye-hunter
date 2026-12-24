@@ -271,10 +271,8 @@ export class SessionOwnershipTrial {
             requestId: `session-ownership-${crypto.randomUUID()}`,
             apiBaseUrl: this.#toPlan(apiProcess).baseUrl,
             signal: AbortSignal.timeout(PRINCIPAL_WRITE_TIMEOUT_MS)
-        }).catch((error: unknown) => {
-            throw new Error(`${apiProcess} did not answer the rename of the principal of ${session.label}`, {
-                cause: error
-            });
+        }).catch((cause) => {
+            throw new Error(`${apiProcess} did not answer the rename of the principal of ${session.label}`, { cause });
         });
         assert.deepEqual(response.status, 200, `The server renames the principal of ${session.label} on ${apiProcess}`);
         await response.body?.cancel();
