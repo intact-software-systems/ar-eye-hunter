@@ -229,6 +229,40 @@ the uncompressed bytes or 10% of the bytes left by a shared context:
 - The app's own two string levels would take another 27% off the guest's uncompressed bytes after
   every platform fix (18% compressed). RW5 leaves them to the app.
 
+### Compression trial, 2026-12-24
+
+An unchanged API-v1 with compression switched on by a preload, real Chromium pages, and a proxy that
+counted each connection's bytes. Medians of three rounds. With compression off, the count matches the
+frames to within 1.5%.
+
+| Mode                              | Town guest receives | Town host sends | Note sender receives | Note receiver sends |
+| --------------------------------- | ------------------- | --------------- | -------------------- | ------------------- |
+| off                               | 70.1 KiB/s          | 61.3 KiB/s      | 9.6 KiB/s            | 5.3 KiB/s           |
+| reset per message                 | 12.5 (20% left)     | 10.5 (20%)      | 5.2 (55%)            | 2.7 (51%)           |
+| context for what the server sends | 4.8 (8%)            | 9.5 (20%)       | 0.9 (9%)             | 2.8 (51%)           |
+| context in both directions        | 4.5 (8%)            | 2.1 (4%)        | 0.9 (9%)             | 0.6 (12%)           |
+
+What it costs the server, from one recorded round played to and from 300 sockets on Bun alone:
+
+| Mode                              | CPU to send, per guest second | CPU to receive, per host second | Memory per connection |
+| --------------------------------- | ----------------------------- | ------------------------------- | --------------------- |
+| off                               | 0.05 ms                       | 0.06 ms                         | 21–59 KiB             |
+| reset per message                 | 0.67 ms                       | 0.13 ms                         | ~24 KiB               |
+| context for what the server sends | 1.40 ms                       | 0.13 ms                         | ~311 KiB              |
+| context in both directions        | 1.33 ms                       | 0.09 ms                         | ~353 KiB              |
+
+- **The computed figures hold on a real connection.** They put the guest at 4.0 KiB/s and the reset
+  mode at 11.5.
+- **RW10 decides only what the server sends.** Bun's `decompress` option decides what browsers send.
+  Its `dedicated` setting takes a host's upload from 9.5 to 2.1 KiB/s for about 42 KiB more per
+  connection. Which of the two API-v1 uses is an open decision below.
+- **A thousand connections cost about 300 MiB more than today**, and compressing for one guest takes
+  about 0.14% of a core. This is Bun alone on a four-core machine, not a medium-scale API run.
+- **Browsers read every message back unchanged.** Chromium echoed 6,000 recorded and random messages
+  in each mode without a difference, and Bun refused a small frame that unpacked past its size limit.
+- **API CPU did not separate the modes.** One in-memory API used 50–100% of a core for two members in
+  every mode, `off` included. That load is not compression, and its cause is not known.
+
 ### Not measured
 
 - RTC data-channel frames, including the envelope a realtime room send carries.
@@ -237,8 +271,8 @@ the uncompressed bytes or 10% of the bytes left by a shared context:
   (`packages/shared-web/browser/state-cache/group-heartbeat-snapshot-adoption.ts`).
 - NACKs, and steady-state topology pushes (two frames of ~4,600 B appeared during setup only).
 - Postgres-backed delivery, more than one API instance, and real networks.
-- CPU and memory cost of compression on the server and on phones.
-- Compressed bytes on a real connection. Every compressed figure in this plan is Derived.
+- CPU and memory cost of compression on phones, and on a server at medium scale.
+- Compression behind a TLS proxy or load balancer, which may strip or repeat it.
 
 ## Wire rules
 
@@ -385,3 +419,5 @@ slice's evidence select it.
 ## Decisions still open
 
 1. The traffic budget numbers, once slice 1 has run the workloads (RW9).
+2. Whether API-v1 also keeps a context for what browsers send (`decompress: 'dedicated'`), which RW10
+   does not settle. Recommended: yes, from the compression trial above.
