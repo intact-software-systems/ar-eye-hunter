@@ -12039,7 +12039,7 @@ Card G, a dead tab's message, asked on its own after the six:
   server process refuses a record with a field it does not know.
 - After the change: 3,744 layouts, rooms of 2 to 40 players growing and shrinking, degree limits 2, 3, 5 and 8, with and
   without RTT measurements: none refused.
-- Not repaired here: with a degree limit of 2, a tree built from RTT measurements can be refused as `disconnected`. Of
+- Not repaired here, but by D1303: with a degree limit of 2, a tree built from RTT measurements can be refused as `disconnected`. Of
   600 first layouts of 12 players with random RTT values, 142 were refused in a room set to `tree` and 141 in one set to
   `star`; with limits 3 and 5 none. The defect is older than this change, and a star that large was refused every time.
 - In the same star room of 8 real browsers, run by the same session on bb3196454, each of the 4 later players received
@@ -12053,3 +12053,38 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-topology-star-limit.json`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's task of 2026-12-24.
+
+### D1303
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided by the orchestrating session under delegation, and open to
+  being overturned by the maintainer.
+- Other entries: D660 gave the mesh rebuild the graph of all pairs and left the tree on the measured graph; that stands
+  for every tree the measured graph can complete. D1300 found this fault
+- Question: What does a room get when the tree built from its RTT measurements does not reach every player?
+- Cause: the measured graph holds only some of the pairs. The tree takes one player at a time, and with few links each
+  it can use up its free links before it has reached everyone. `createGroupTree` reports that; the planner did not read
+  it, and passed on the unfinished tree. Every check then refused it as `disconnected`, and a new room had no layout.
+- Evidence, on `main` 20e0f57c7, with repeatable random RTT values: 7,200 plans in a room set to `tree`, of 4 to 24
+  players, a third each for first layouts, refresh plans and joins:
+
+  | Degree limit | Refused on `main`                            | Refused after the change |
+  | ------------ | -------------------------------------------- | ------------------------ |
+  | 2            | 129 of 600 first layouts, 139 of 600 refresh | none                     |
+  | 3, 4 and 5   | none                                         | none                     |
+
+  The smallest room it was seen in has 7 players. It grows with the room: at limit 2, all 12 first layouts of 50 players
+  were refused, and all 12 of 100.
+- Reach: the smallest degree limit a room may be given is 2; the default is 5. No app or game in the repository sets 2.
+- Options: D660's way, all pairs for every tree rebuild; or all pairs only when the measured tree is unfinished. The
+  first refuses nothing either, but it changed 1,642 of the 6,932 layouts that were already valid.
+- Decision: the second. The tree is built from the measured graph as before. Only when it does not reach every player is
+  it built again from the graph of all pairs, where a player with a free link can always take the next one.
+- After the change none of the 7,200 plans is refused, and all 6,932 layouts that were valid are the same.
+- Cost, only for a tree that is built again: at limit 2 the median plan took 59 ms instead of 29 ms for 100 players, and
+  489 ms instead of 231 ms for 200 (12 plans each).
+- Code and tests: `createRebuiltTree` in
+  `packages/shared-server/rallar-system/topology/planning/rtc-topology-planner.ts`;
+  `packages/tests/shared-server/rallar-system/topology/planning/rtc-topology-measured-tree-reach.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's answer of 2026-12-24.
