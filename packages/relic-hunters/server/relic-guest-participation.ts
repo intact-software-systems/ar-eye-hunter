@@ -3,7 +3,7 @@ import type { RelicGameState } from '../mod.ts';
 import type { RelicGameMutationService } from './relic-game-mutation-service.ts';
 import { relicMutationPlayerId } from './relic-tournament.ts';
 
-/** A guest plays its room's casual expedition; a new expedition map and tournament play stay with accounts. */
+/** A guest plays its room's casual expedition; reset and tournament play stay with accounts. */
 export function relicGuestMutationRefusal(
     read: RelicGameMutationService.Read,
     member: GroupMember

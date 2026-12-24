@@ -110,6 +110,23 @@ test('a guest seat opens only its own room and closes when the seat is taken awa
     });
 });
 
+test('every route answers 401 to a token that opens nothing', async () => {
+    await withRelicGuestGame(async ({ stack, post, read }) => {
+        const command = { protocolVersion: RELIC_PROTOCOL_VERSION, kind: 'join-expedition' };
+        for (const accessToken of ['unknown-token', 'guest.v1.malformed']) {
+            const player = { ...stack.guest, accessToken };
+            const answers = [
+                await read(player),
+                await post({ player, path: 'initialize/requests/refused-initialize', body: null }),
+                await post({ player, path: 'commands/requests/refused-join', body: command }),
+                await post({ player, path: 'reset/requests/refused-reset', body: null })
+            ];
+            assert.deepEqual(answers.map(({ status }) => status), [401, 401, 401, 401], accessToken);
+        }
+        assert.equal((await read(stack.owner)).status, 204);
+    });
+});
+
 async function withRelicGuestGame(run: (game: RelicGuestTestGame) => Promise<void>): Promise<void> {
     await withPGliteSql(async (database) => {
         const stack = await createRelicGuestTestStack(database);
