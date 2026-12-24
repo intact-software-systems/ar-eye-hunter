@@ -30,6 +30,7 @@ def one(b,r,session):
     else:
         a=['run.mjs','--tree',B['tree'],'--page',B['page'],'--commit',c,'--players',r['players'],'--kind',r['kind'],'--event',r['event'],'--reports',r['reports'],'--run',r['run'],'--out',out,'--series',b]
         if 'ways' in r: a+=['--ways',r['ways'],'--rate',200]
+        if 'rest' in r: a+=['--rest',r['rest']]
         if 'after' in r: env['AFTER_S']=str(r['after'])
     env['ROW']=json.dumps(tag); before=os.path.getsize(out) if os.path.exists(out) else 0
     if before and open(out,'rb').read()[-1:]!=b'\n': open(out,'a').write('\n'); before+=1

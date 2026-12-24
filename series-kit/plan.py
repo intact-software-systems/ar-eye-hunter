@@ -19,6 +19,8 @@ def rounds(sets,k=3):
     return U
 def leaves(ways,s,first=1): return [(f'leaves-{i}',[run(b,r,15,'tree','leaves',i,s=s,ways=w) for b,r in ([O,M] if i%2 else [M,O])]) for i,w in enumerate(ways,first)]
 def lobbies(): return [(f'lobby-{up}-{i}',[run(b,'on',4,'lobby','lobby',i,s=185,up=up) for b in (('ours','main') if i%2 else ('main','ours'))]) for i in (1,2,3) for up in (1,0)]
+# a new mesh changes its layout once about 20 s after it settled; these runs start their updates 30 s later, so that it is over
+def calm(U): return [(u,[dict(r,rest=30,seconds=r['seconds']+30) for r in R]) for u,R in U]
 T='tree'; ME='mesh'
 BLOCKS=collections.OrderedDict([
  ('calibrate',('the same on every machine',leaves(['away,close'],125)+[('silent-15-tree-1',[run(b,r,15,T,'silent',1,s=135,after=75) for b,r in (O,M)])])),
@@ -32,6 +34,8 @@ BLOCKS=collections.OrderedDict([
  ('stop',('a server stops cleanly',rounds([('server-stop',15,T,'all'),('server-stop-close',15,T,'main'),('server-stop',8,T,'on'),('server-stop-close',8,T,'on')]))),
  ('stop-stay',('a server stops cleanly and nobody leaves',rounds([('server-stop-stay',15,T,'main')]))),
  ('stop-shift',('the relay closes 5 s before or after a clean stop',rounds([('server-stop-close-early',15,T,'main'),('server-stop-close-late',15,T,'main')]))),
+ ('calm-15',('mesh of 15, 30 s of calm first: two neighbours lost',calm(rounds([('two-relays',15,ME,'reports')])))),
+ ('calm-30',('mesh of 30, 30 s of calm first: silent link, two neighbours lost',calm(rounds([('silent',30,ME,'reports'),('two-relays',30,ME,'reports')])))),
  ('30-stop',('30 players: clean stop, main against ours',rounds([('server-stop',30,T,'main'),('server-stop-close',30,T,'main')]))),
  ('lobby',('full Relic lobby when servers stop',lobbies())),
  ('30-crash',('30 players: killed server, two neighbours, clean stop',rounds([('server-kill',30,T,'on'),('two-relays',30,T,'reports'),('server-stop',30,T,'on'),('server-stop-close',30,T,'on')]))),
