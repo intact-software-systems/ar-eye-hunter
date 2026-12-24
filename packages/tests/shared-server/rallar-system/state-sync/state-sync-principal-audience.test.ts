@@ -14,6 +14,7 @@ import {
 import { resolveStateSyncRecipients } from '@shared-server/rallar-system/state-sync/state-sync-routing.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import type { ALOutboundAdmittedConnection } from '@shared/alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.ts';
 import { toClientCoMemberView, type ClientEvent, type ClientSnapshot } from '@shared/api/client-types.ts';
 import type { AuditStamp, GroupSnapshot } from '@shared/api/group-types.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
@@ -34,7 +35,11 @@ describe('principal state-sync audience', () => {
             nowEpochMs: NOW_EPOCH_MS
         });
 
-        expect(audience).toEqual({ ownSessionIds: ['alice-session'], coMemberSessionIds: ['bob-session'] });
+        expect(audience).toEqual({
+            ownSessionIds: ['alice-session'],
+            coMemberSessionIds: ['bob-session'],
+            admittedConnections: toExpectedConnections(['alice-session', 'bob-session'])
+        });
     });
 
     it('computes the audience principal ids from in-scope groups where the principal and member are active', () => {
@@ -377,7 +382,7 @@ function createClientSnapshot(principalId: string, sessionIds: readonly string[]
             generationVersion: 1,
             presenceState: 'online' as const,
             transport: 'ws' as const,
-            connectionId: sessionId,
+            connectionId: `generation-${sessionId}`,
             authenticatedAtEpochMs: NOW_EPOCH_MS - 1_000,
             connectedAtEpochMs: NOW_EPOCH_MS - 1_000,
             lastHeartbeatAtEpochMs: NOW_EPOCH_MS,
@@ -484,4 +489,9 @@ function createAuditStamp(): AuditStamp {
         traceId: null,
         requestId: null
     };
+}
+
+/** The connection each fixture session's client row names. */
+function toExpectedConnections(sessionIds: readonly string[]): Readonly<Record<string, ALOutboundAdmittedConnection>> {
+    return Object.fromEntries(sessionIds.map((sessionId) => [sessionId, { generationId: `generation-${sessionId}`, generationVersion: 1 }]));
 }
