@@ -1007,8 +1007,9 @@ the actual worker service.
 ## GitHub Action: Games Server Rollout
 
 The workflow `.github/workflows/deploy-hetzner-games.yml` updates the games
-server (role `games`, both game servers together). It is the routine way to do
-it: the game pages go live by themselves after a merge, the game servers do not.
+server (role `games`, both game servers together). **Deploy Web + API** calls it
+right after the pages are live; see "The automatic update" below. Start it by hand
+to go back, or when the automatic update is off or failed.
 
 ```text
 Actions
@@ -1033,11 +1034,11 @@ It does the following, and stops at the first step that fails:
 5. Read /api/time on both game hosts, and fail unless `build.id` is the commit.
 ```
 
-Both game servers stop for a moment near the end of the rollout. In local runs
-without a waiting migration that took 2 to 5 seconds, and a Relic match went on
-after its players reconnected; on the server itself it has not been measured.
-Rollouts of the games server wait for each other, not for those of
-the API.
+Both game servers stop near the end of the rollout, for 10 and 12 seconds in the
+first two on the real server. Rooms and matches are stored, so in local runs a
+Relic match went on after its players reconnected, but the round's clock keeps
+running meanwhile. Rollouts of the games server wait for each other, not for
+those of the API.
 
 The rollout goes on when the run is cancelled or loses its connection. If
 `/api/time` still shows the old commit, wait some minutes and start the workflow
@@ -1058,6 +1059,27 @@ step 5 even when the rollout itself succeeded.
 
 A commit that needs a newer Bun than the server has is refused with nothing
 changed; run that commit's `01-install-runtime.sh` on the server first.
+
+### The automatic update
+
+The `games-server` job of **Deploy Web + API** updates the games server to the
+commit whose pages it has just put live (D1319). It does nothing when:
+
+- a page deployment failed. Run its failed jobs again, or fix it with a new merge.
+- no code the game servers run changed since the commit they state in
+  `/api/time`. `GAMES_SERVER_PATHS` in the workflow lists that code.
+- a game server already runs a newer commit. It never goes back by itself.
+- it is switched off.
+
+The summary of the run says which commit the servers ran and what was decided. A
+failed update makes the run red; the next deployment tries again.
+
+**After going back by hand**, the next deployment updates the servers forward
+again. To stay on the older commit, switch the automatic update off first: in
+GitHub, open **Settings**, **Secrets and variables**, **Actions**, **Variables**,
+click **New repository variable**, and give the name
+`GAMES_SERVER_AUTOMATIC_UPDATE` and the value `off`. Delete the variable to switch
+it on again.
 
 ### Setting it up once
 
