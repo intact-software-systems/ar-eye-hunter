@@ -66,8 +66,15 @@ const FULL_MESH_TOPOLOGY = { topologyKind: 'mesh', degreeLimit: 5, meshParamK: 2
 /** A tree of three members with at most two neighbors each is a path: one end's message reaches the other by a relay. */
 const PATH_TOPOLOGY = { topologyKind: 'tree', degreeLimit: 2, meshParamK: 1 } as const;
 
+/** Each member's number of RTC neighbors, sorted. */
+const MESH_NEIGHBOR_COUNTS = [2, 2, 2];
+const PATH_NEIGHBOR_COUNTS = [1, 1, 2];
+/** Pages return 18 times, about 3 s each on a slow machine, one after another. */
+const TEST_TIMEOUT_MS = 180_000;
+
 test('a device clock that is wrong by more than a message lifetime loses no RTC message at its sender or its relay (D1166)', async ({ page, browser, baseURL }) => {
     test.skip(!config.enabled, config.skipReason);
+    test.setTimeout(TEST_TIMEOUT_MS);
     const second = await browser.newPage({ baseURL });
     const third = await browser.newPage({ baseURL });
     try {
@@ -83,11 +90,11 @@ test('a device clock that is wrong by more than a message lifetime loses no RTC 
             await openMember({ page: third, user: config.userC, roomRef, createsRoom: false })
         ];
         // The room must first have settled on its default full mesh, or a half-joined room would pass for the path.
-        await waitForNeighborCounts(members, [2, 2, 2]);
+        await waitForNeighborCounts(members, MESH_NEIGHBOR_COUNTS);
         await sendWhileReshaping(members, -OVERLAP_SKEW_MS);
         await owner.evaluate(({ shapeRoom }, topology) => shapeRoom(topology), FULL_MESH_TOPOLOGY);
-        await waitForNeighborCounts(members, [2, 2, 2]);
-        const path = await sendWhileReshaping(members, SMALL_OVERLAP_SKEW_MS);
+        await waitForNeighborCounts(members, MESH_NEIGHBOR_COUNTS);
+        await sendWhileReshaping(members, SMALL_OVERLAP_SKEW_MS);
 
         const outcomes: NoticeOutcome[] = [];
         const expected: NoticeOutcome[] = [];
@@ -95,8 +102,7 @@ test('a device clock that is wrong by more than a message lifetime loses no RTC 
             for (const skewMs of [SKEW_MS, -SKEW_MS]) {
                 for (const skewed of ['sender', 'relay'] as const) {
                     const marker = `${strategy}, ${skewed} ${skewMs > 0 ? 'fast' : 'slow'}`;
-                    // The clock moves while the page is connected, as when a device corrects its time.
-                    await setSkew([path[skewed]], skewMs);
+                    const path = await skewSeat(members, skewed, skewMs);
                     const outcome = await sendNotice(path, marker, strategy);
                     outcomes.push({
                         marker,
@@ -111,7 +117,6 @@ test('a device clock that is wrong by more than a message lifetime loses no RTC 
                         relay: ['rtc'],
                         farRecipient: ['rtc']
                     });
-                    await setSkew([path[skewed]], 0);
                 }
             }
         }
@@ -126,8 +131,8 @@ test('a device clock that is wrong by more than a message lifetime loses no RTC 
  * Reshapes the full mesh to a path on skewed clocks, then sets the clocks right. Each end of the path sends from its own
  * page as it adopts the path, well inside the time it still forwards over the mesh.
  */
-async function sendWhileReshaping(members: readonly Member[], skewMs: number): Promise<RoomPath> {
-    await setSkew(members, skewMs);
+async function sendWhileReshaping(members: readonly Member[], skewMs: number): Promise<void> {
+    await setSkew(members, skewMs, MESH_NEIGHBOR_COUNTS);
     await Promise.all(
         members.map((member) =>
             member.evaluate(({ sendOnceReshaped }, input) => sendOnceReshaped(input), {
@@ -138,17 +143,33 @@ async function sendWhileReshaping(members: readonly Member[], skewMs: number): P
         )
     );
     await members[0].evaluate(({ shapeRoom }, topology) => shapeRoom(topology), PATH_TOPOLOGY);
-    const path = toRoomPath(members, await waitForNeighborCounts(members, [1, 1, 2]));
+    const path = await readRoomPath(members);
     // Two hops: the path's one neighbor, and the other end over the full mesh the path replaced.
     for (const end of [path.sender, path.farRecipient]) {
         expect(await end.evaluate(({ readReshapeOutcome }) => readReshapeOutcome()), `clocks off by ${skewMs} ms`)
             .toEqual({ state: 'acknowledged', rtcHops: 2 });
     }
-    await setSkew(members, 0);
+    await setSkew(members, 0, PATH_NEIGHBOR_COUNTS);
+    const settled = await readRoomPath(members);
     await expect.poll(
-        () => sendNotice(path, 'control', 'rtc'),
+        () => sendNotice(settled, 'control', 'rtc'),
         { timeout: 30_000 }
     ).toEqual({ state: 'acknowledged', rtcHops: 1 });
+}
+
+/**
+ * Skews the clock of one seat of the path while its page is connected, as when a device corrects its time. A page that
+ * returns can get another seat, so all clocks jump ahead before the seats are read; setting one back ends nothing.
+ * The message sent before the next skew has every page read its clock, so the next jump is noticed.
+ */
+async function skewSeat(
+    members: readonly Member[],
+    skewed: 'sender' | 'relay',
+    skewMs: number
+): Promise<RoomPath> {
+    await setSkew(members, Math.max(skewMs, 0), PATH_NEIGHBOR_COUNTS);
+    const path = await readRoomPath(members);
+    await Promise.all(members.map((member) => setMemberSkew(member, member === path[skewed] ? skewMs : 0)));
     return path;
 }
 
@@ -156,12 +177,31 @@ async function sendNotice(path: RoomPath, marker: string, strategy: NoticeStrate
     return await path.sender.evaluate(({ send }, input) => send(input), { marker, strategy, ttlMs: MESSAGE_TTL_MS });
 }
 
-async function setSkew(members: readonly Member[], skewMs: number): Promise<void> {
-    await Promise.all(members.map((member) =>
-        member.evaluate((_member, skew) => {
-            window.deviceClockSkewMs = skew;
-        }, skewMs)
-    ));
+/**
+ * One page after another, each once the room is whole again: pages that return together on clocks that also moved back
+ * can miss each other over RTC, on any build.
+ */
+async function setSkew(
+    members: readonly Member[],
+    skewMs: number,
+    neighborCounts: readonly number[]
+): Promise<void> {
+    for (const member of members) {
+        await setMemberSkew(member, skewMs);
+        await waitForNeighborCounts(members, neighborCounts);
+    }
+}
+
+/**
+ * A clock that jumps ahead cannot be told from a device that slept, so it ends the page's connection once (D1199). The
+ * page comes back by itself, on the clock that is wrong from then on.
+ */
+async function setMemberSkew(member: Member, skewMs: number): Promise<void> {
+    await member.evaluate(async ({ waitForReturn }, skew) => {
+        const returned = skew > window.deviceClockSkewMs ? waitForReturn() : undefined;
+        window.deviceClockSkewMs = skew;
+        await returned;
+    }, skewMs);
 }
 
 async function readCarriers(member: Member, marker: string): Promise<readonly string[]> {
@@ -184,8 +224,12 @@ async function waitForNeighborCounts(
         );
         ready = neighbors.map((counts) => counts.ready);
         return { desired: neighbors.map((counts) => counts.desired).toSorted(), ready: ready.toSorted() };
-    }, { timeout: 30_000 }).toEqual({ desired: expected, ready: expected });
+    }, { timeout: 30_000, intervals: [200] }).toEqual({ desired: expected, ready: expected });
     return ready;
+}
+
+async function readRoomPath(members: readonly Member[]): Promise<RoomPath> {
+    return toRoomPath(members, await waitForNeighborCounts(members, PATH_NEIGHBOR_COUNTS));
 }
 
 /** A path's middle member has both others as neighbors; each end has only the middle one. */
@@ -211,6 +255,10 @@ async function openMember({ page, user, roomRef, createsRoom }: OpenMemberInput)
         const { rallar }: typeof import('@shared-web/browser/rallar.ts') = await import(
             packagesUrl + 'shared-web/browser/rallar.ts'
         );
+        const { startRejoinAfterSuspension }:
+            typeof import('@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts') = await import(
+                packagesUrl + 'shared-web/browser/connection/server-clock/rejoin-after-suspension.ts'
+            );
         rallar.configure({ apiBaseUrl });
         rallar.setDefaults({ applicationId: roomRef.applicationId, workspaceId: roomRef.workspaceId });
         const { accessToken, clientId } = await rallar.auth.login({ username, password });
@@ -234,6 +282,17 @@ async function openMember({ page, user, roomRef, createsRoom }: OpenMemberInput)
         else {
             await rallar.rooms.join(roomRef);
         }
+        let returned = Promise.withResolvers<void>();
+        startRejoinAfterSuspension({
+            ws: rallar.ws,
+            suspended: () => {},
+            // The connection's end left the page's rooms waiting for this connect.
+            rejoin: async () => {
+                await rallar.connect();
+                returned.resolve();
+            },
+            failed: (error) => returned.reject(error)
+        });
         const lane = rallar.realtime.room({ roomRef });
         const readNeighborCounts = () => {
             const { desiredPeerIds, readyPeerIds } = lane.status().rtc;
@@ -250,6 +309,10 @@ async function openMember({ page, user, roomRef, createsRoom }: OpenMemberInput)
             deliveries,
             readNeighborCounts,
             send,
+            waitForReturn(): Promise<void> {
+                returned = Promise.withResolvers<void>();
+                return returned.promise;
+            },
             /** Sends as soon as this page's own accepted layout leaves it one neighbor. The path's middle never sends. */
             sendOnceReshaped(input: NoticeInput): void {
                 const reshaped = new Promise<void>((resolve) => {

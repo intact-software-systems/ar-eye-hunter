@@ -5744,7 +5744,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   earlier than the one recorded before it, since the earliest server time can step back with a less
   precise sample; the older layout so keeps its open overlap.
 - Since D1199 a device clock that jumps ahead by the server clock's limit (1 s) or more ends the connection, because it
-  cannot be told from a device that slept; the page then rejoins.
+  cannot be told from a device that slept. An app that returns by itself (`startRejoinAfterSuspension`) rejoins its rooms; one
+  that does not stays disconnected until it connects again. The browser test below therefore has its pages return.
 - Not corrected here: a player whose device is ahead by more than what is left of the presence lease
   (120 s by default) can still go silent in a game match, because the match judges the lease by the
   device's clock. That is corrected by D1206. The other comparisons the search found, in the
@@ -11483,6 +11484,15 @@ Card G, a dead tab's message, asked on its own after the six:
     player in Dropworks therefore waits about 70 s, not 35 s, until hosting moves.
   - A device clock that jumps forward by 1.5 s or more ends the connection once, in 24 of 24 runs, and a new one opens within
     0.3 to 1.2 s; `main` keeps it. Such a jump cannot be told from a device that slept. A jump of 0.5 s does nothing.
+    Those runs were of games that return by themselves. An app without its own way back
+    (`startRejoinAfterSuspension`) stays disconnected: a plain Rallar page had not returned after 30 s.
+  - Five browser tests set a page's date ahead by 6 to 65 s and failed for this reason. The D1166 test now has its pages
+    return as the games do. The other four meant a page whose callbacks run late, so the page now stands still for 65 s of
+    real time: here all four pass, on `main` `62fd5f90e` all four fail, because the connection ends (one run each there).
+  - Not caused here, seen while checking: pages that lose their connection almost together, on clocks that also moved back,
+    can stay without a direct (RTC) link to each other for minutes: 1 of 122 rounds on `main` `62fd5f90e`, 0 of 210 on
+    clocks that did not move. A likely reason, not proven: an RTC connection takes its number from the device's clock, so
+    after a step back a returned page's new connection can look older than its last one. No repair is in #1268.
   - A server away for 2 minutes ends the AR Eye match on both. `main` gives up after 32 to 42 s and does not return; here both
     pages return 6 to 8 s after the server, without the match. After 4 minutes both need a click.
 - Not shown: real phones and real mobile networks. Relic Hunters was not run at a steady delay.

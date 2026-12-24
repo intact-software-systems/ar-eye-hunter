@@ -199,11 +199,11 @@ describe('WsQueueBoxClientService reconnect lifecycle', () => {
         const silent = await openInitialConnection(client);
         service.enableReconnect();
         const closes: { readonly code: number; readonly reason: string; readonly wasClean: boolean; }[] = [];
-        const frames: unknown[] = [];
+        let receivedFrames = 0;
         client.onWebsocketCallbacksDo('observer', {
             onClose: ({ code, reason, wasClean }) => closes.push({ code, reason, wasClean })
         });
-        client.onWebSocketMessageDo('observer', { onMessage: async (frame) => void frames.push(frame) });
+        client.onWebSocketMessageDo('observer', { onMessage: async () => void (receivedFrames += 1) });
 
         client.dropSilentSocket();
         expect(silent.closedWith).toBeDefined();
@@ -219,7 +219,7 @@ describe('WsQueueBoxClientService reconnect lifecycle', () => {
         await vi.waitFor(() => expect(service.readHealth()).toMatchObject({ readyState: 'open', reconnecting: false }));
         expect(service.readHealth()).toMatchObject({ reconnectEnabled: true, replaced: false });
         expect(closes).toHaveLength(1);
-        expect(frames).toEqual([]);
+        expect(receivedFrames).toBe(0);
         expect(TestWebSocket.instances).toHaveLength(2);
     });
 

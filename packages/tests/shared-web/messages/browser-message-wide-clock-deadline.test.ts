@@ -10,9 +10,10 @@ const EARLIEST_EPOCH_MS = 1_000_000;
 const TTL_MS = 1_000;
 
 type SenderFixture = ReturnType<typeof createBrowserMessageSenderFixture>;
+type Send = (sender: SenderFixture['sender']) => ReturnType<SenderFixture['sender']['sendRtc' | 'sendWs']>;
 
 const ROOM_SEND = { topicId: 'room.pose', typeId: 'game.pose.v1', payload: { x: 1 }, ttlMs: TTL_MS };
-const SENDS: Record<string, (sender: SenderFixture['sender']) => Promise<unknown>> = {
+const SENDS: Record<string, Send> = {
     'a room multicast over RTC': (sender) => sender.sendRtc(ROOM_SEND, undefined),
     'a room broadcast over WS': (sender) => sender.sendWs({ ...ROOM_SEND, scope: 'room' }, undefined),
     'a peer message over WS': (sender) => sender.sendWs({ ...ROOM_SEND, scope: 'room', peerId: 'peer-b' }, undefined)
@@ -21,7 +22,7 @@ const SENDS: Record<string, (sender: SenderFixture['sender']) => Promise<unknown
 /** Everything the carriers are asked to admit from a page whose clock window has the given width. */
 async function readAdmittedMessages(
     clockWidthMs: number,
-    send: (sender: SenderFixture['sender']) => Promise<unknown>
+    send: Send
 ): Promise<{ readonly admitted: readonly ALMessage[]; readonly latestEpochMs: number; }> {
     const middleware = createDefaultApiMiddlewareTestDouble();
     vi.spyOn(middleware.serverTime, 'readWindow').mockReturnValue(
