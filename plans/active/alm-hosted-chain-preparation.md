@@ -445,17 +445,17 @@ memory levels are set from those runs, with the clock offset between machines me
 document's section 2.4, each recorded with every rung run and none gated until a level is set from two runs of one
 build.
 
-| Figure                                               | Recorder today                                                                                            |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Delivered age, median, 95th and 99th; missed windows | The family's figures record, on the API's clock (11.6); no hosted step computes it (11.3)                 |
-| Resident memory of each API replica                  | `api-host-figures.json` in the run's artifacts, every 5 s (11.5, item 4)                                  |
-| Connect time                                         | Built in #1342 (draft, D1307): the judge's record                                                         |
-| Browser pairs that could not connect directly        | Built in #1342 (draft, D1307): direct or relayed per pair; a relayed pair has not been seen in a real run |
-| Regions                                              | A statement only: agents are tagged `github-hosted`                                                       |
-| The store's row counts                               | The same file, before and after the run: the six tables a run adds rows to (11.5, item 4)                 |
-| Send duration, 95th and 99th                         | The recipes' budgets and the run analysis                                                                 |
-| ALM per-session counters every 5 s                   | Built in #1342 (draft, D1307): with the stats event every 5 s                                             |
-| The same-build pair's band                           | `to-distributed-run-baseline-figures.ts`, local only                                                      |
+| Figure                                               | Recorder today                                                                                     |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Delivered age, median, 95th and 99th; missed windows | The family's figures record, on the API's clock (11.6); no hosted step computes it (11.3)          |
+| Resident memory of each API replica                  | `api-host-figures.json` in the run's artifacts, every 5 s (11.5, item 4)                           |
+| Connect time                                         | Built in #1342 (D1307): the judge's record                                                         |
+| Browser pairs that could not connect directly        | Built in #1342 (D1307): direct or relayed per pair; a relayed pair has not been seen in a real run |
+| Regions                                              | A statement only: agents are tagged `github-hosted`                                                |
+| The store's row counts                               | The same file, before and after the run: the six tables a run adds rows to (11.5, item 4)          |
+| Send duration, 95th and 99th                         | The recipes' budgets and the run analysis                                                          |
+| ALM per-session counters every 5 s                   | Built in #1342 (D1307): with the stats event every 5 s                                             |
+| The same-build pair's band                           | `to-distributed-run-baseline-figures.ts`, local only                                               |
 
 So row 17 is the rung's runs read through these recorders. Ran for #1342 on manifest 28, 15 Chromium pages on one machine, recorders off and on in turn: all six whole runs observed 8,400 of 8,400 frames, the slowest 250 to 291 ms off and 257 to 330 ms on, and the API used 26 to 29 % of a core off and 23 to 30 % on; so no cost above the spread of the runs. What "measured capacity" lists
 beyond section 2.4 is not defined anywhere; the maintainer names the list or accepts section 2.4 as it. Each
@@ -588,7 +588,7 @@ Not ready, in the order the chain needs them:
 3. The clock offset (3.2). The local work is done (11.6); the hosted reading is not.
 4. The hosted fault step (4.3). The script is built (11.1). The rest is local work in a pull request of its own, after
    #1289 (11.5, item 3), then a hosted run.
-5. The recorders of #1342 (section 6), which is not merged. Those of the API replicas' memory and the store's row counts are
+5. The recorders: on `main` with #1342 (section 6), not yet run hosted. Those of the API replicas' memory and the store's row counts are
    built (11.5, item 4) and have run hosted, in manifests 01 to 05a (`alm-first-rung-readiness.md`).
 6. A hosted 15-agent delivery pass: none is on record; the rung's first steady-state run over `rtc` is that pass.
 
@@ -684,8 +684,7 @@ the pinned frame table; no `rtcTopologyEnv`; no principals.
   every subscriber. The failed run is without #1289, which is built for that loss (11.11): 42 of its 45 missing
   frames lie around the stop. The other three are one frame, 317, at three subscribers, about a minute after the replica
   was back: a relay waited about 0.7 s for a room change that came with a new layout, and the next frame overtook the one
-  it held. The maintainer has ruled that such a frame counts as skipped, not lost (D1313, which amends D1181 and comes
-  with the recorders in #1342); judged so, the run has 42 lost and still fails. Its record is in
+  it held. The maintainer has ruled that such a frame counts as skipped, not lost (D1313, which amends D1181); judged so, the run has 42 lost and still fails. Its record is in
   [`alm-first-rung-readiness.md`](alm-first-rung-readiness.md). Not verified: anything hosted.
 
 Dispatch inputs a rung run needs (read; nothing dispatched): `manifest_path` the manifest, `target_agent_count` 15,

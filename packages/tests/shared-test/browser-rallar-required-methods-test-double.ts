@@ -17,6 +17,7 @@ type BrowserRallarRequiredTestMethods = Pick<
     | 'readStorageCounters'
     | 'readAlmUsage'
     | 'readCongestionCounters'
+    | 'readRtcPaths'
     | 'waitForRoom'
 >;
 
@@ -43,6 +44,7 @@ export function createBrowserRallarRequiredMethodsTestDouble(): BrowserRallarReq
         readStorageCounters: unsupported,
         readAlmUsage: async () => undefined,
         readCongestionCounters: async () => undefined,
+        readRtcPaths: async () => undefined,
         waitForRoom: unsupported
     };
 }

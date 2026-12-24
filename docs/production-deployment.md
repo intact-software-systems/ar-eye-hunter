@@ -7,8 +7,9 @@ Server hosting is on Hetzner across three controller VMs. The API server and the
 black-box SPA roll out by themselves after most merges: **Run Hetzner Supported
 Distributed Manifests** starts on every `main` push and, when the change is
 selected, deploys that commit in its "Prepare Hetzner controller" job. **Deploy
-Hetzner Controller** does it by hand. The game servers roll out only by hand, with
-**Deploy Hetzner Games**. The
+Hetzner Controller** does it by hand. The game servers are updated
+by **Deploy Hetzner Games**, which **Deploy Web + API** calls after the pages are
+live and which can be started by hand. The
 [controller scripts](../scripts/hosted-rallar/controller/README.md) cover every
 server, the control server included.
 The browser apps are Cloudflare Workers that serve static assets, deployed by
@@ -96,5 +97,6 @@ connection was added back; remove it in the Cloudflare dashboard.
 3. See that the API runs that commit (`build.id` of
    `https://api.rallar.intactss.com/api/time`) once its **Run Hetzner Supported
    Distributed Manifests** run has deployed it. If the change was not selected and
-   the API needs it, start **Deploy Hetzner Controller** with that exact commit SHA. When the merge
-   changes a game server, start **Deploy Hetzner Games** with it.
+   the API needs it, start **Deploy Hetzner Controller** with that exact commit SHA. The
+   game servers follow by themselves when their code changed: confirm that the
+   run's `Games server` jobs are green or skipped.

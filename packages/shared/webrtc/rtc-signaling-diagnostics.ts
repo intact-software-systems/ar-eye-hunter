@@ -261,6 +261,7 @@ export namespace RtcSignalingDiagnostics {
         | 'disconnect-peer'
         | 'native-closed'
         | 'superseded-answer'
+        | 'replacement-unanswered'
         | 'lane-wait-cleanup'
         | 'unusable-peer-replacement'
         | 'establishment-timeout'
