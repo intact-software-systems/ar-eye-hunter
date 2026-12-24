@@ -108,6 +108,44 @@ Asked on 2026-12-23 by the plan's orchestrator, as slice 1 started. Recorded as 
      the connect's internals.
    - Answer: **"Method on messages (Recommended)"**.
 
+Asked on 2026-12-24 by the plan's orchestrator, as slice 2 started. Recorded as D1318.
+
+7. **Where the lane's impairment is applied.** "Adaptive ALM slice 2: where should the lane's
+   network impairment (latency, jitter, loss, a bandwidth cap, backpressure) be applied? The lane
+   today can only fault one page's own sends of one message type; a severe-environment profile
+   needs a whole path impaired, in both directions, including receipts, heartbeats and
+   signalling."
+   - "Relays below the application (Recommended)": the test starts two user-space relays. For ws,
+     a TCP relay in front of the API (the page is given the relay's address as the API address,
+     because the browser refuses a WS host that differs from the API host). For rtc, a UDP relay;
+     an init script in the test page rewrites each ICE host candidate to the relay's port. Each
+     holds, drops (UDP only) or meters bytes from a seeded schedule. Backpressure is real:
+     bufferedAmount and the server's socket fill because bytes are held. No product code changes;
+     no privileges; runs on a GitHub-hosted runner. What it cannot do: lose one frame on ws (TCP
+     delivers or closes, so a ws point states latency, jitter, a cap and stalls, and loss is an rtc
+     figure only); impair one message type (the existing fault port keeps that job); reproduce a
+     run bit for bit (the seed fixes the decision for the n-th packet of each flow and direction,
+     not which bytes that packet carries); model a congested router's queue beyond what the relay
+     itself models. It is the largest to build: two relays, the candidate rewrite, and the API's
+     advertised address split from its listening port in the lane's test wiring.
+   - "In-page shims": an init script wraps the page's WebSocket and RTCDataChannel and delays,
+     drops or meters messages from a seeded schedule. Smallest to build, no relay, no product
+     code. But it acts above TCP and SCTP: a dropped message is a loss that a reliable channel or
+     a WebSocket never shows on an open connection, backpressure has to be faked by overriding
+     bufferedAmount, the server never feels a slow reader, and it replaces page globals the
+     product calls.
+   - "Extend the existing fault port": add rtc delay, composition and a byte cap to
+     TransportFaultPort. Reuses what cells already use. But it changes product code
+     (packages/shared/webrtc/qrtc-data-channel.ts and the port) for a test's sake, and stays
+     sender-side and per message type, so it cannot state an operating point for a path or say
+     anything about non-ALM traffic on a shared connection, which slice 2 must answer for the
+     platform floor.
+   - "OS-level shaping (tc netem)": the kernel shapes loopback. Highest fidelity, including real
+     TCP loss. But it needs sudo and the sch_netem module (not verified on a hosted runner), is
+     not seedable, does not run on a developer's macOS, and shapes the whole loopback, PostgreSQL
+     and the control socket included, unless filtered by port, and RTC ports are ephemeral.
+   - Answer: **"Option 1."**, which is "Relays below the application (Recommended)".
+
 ## 3. Principles
 
 1. **A promise is never adapted** (ruling 3). Receipt mode, durability, ordering, audience and
@@ -393,6 +431,20 @@ twice, delivered age, time to recover after the impairment ends.
   chooses where each impairment is applied on each carrier, shows that a seed reproduces it, and
   states what it cannot impair. If the harness is larger than one pull request, it is its own slice
   and the profile follows it.
+- **Where it is applied, by ruling 7: relays below the application.** A TCP relay stands in front
+  of the API for `ws`, and a UDP relay carries each peer connection for `rtc`, the page's ICE host
+  candidates rewritten to it by the test. Both follow one seeded schedule per flow and direction
+  (`packages/shared-test/network-impairment/`). Four things the relays cannot do are stated limits
+  of the profile, and every record it writes repeats them:
+  - **No single-frame loss on `ws`.** TCP delivers or closes. A `ws` operating point states
+    latency, jitter, a cap and stalls; a loss figure is an `rtc` figure only.
+  - **No impairment of one message type.** A relay acts on a path. The lane's fault port keeps
+    the per-type cells.
+  - **No bit-for-bit reproduction.** The seed fixes the decision for the n-th unit of each flow
+    and direction, not which bytes that unit carries, so two runs share an impairment schedule
+    and not a history. The run-to-run spread states the rest.
+  - **No router queue model** beyond the relay's own: a serialisation queue behind the cap and a
+    tail drop at a stated backlog on UDP. TCP's congestion control sees only the delay.
 - **More than one severe point.** The profile is a small set of stated operating points, not one,
   so that a later mechanism is not tuned to a single one.
 - **The noise of the baseline.** The record repeats the fixed figures enough times to state the
