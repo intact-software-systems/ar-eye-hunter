@@ -8260,10 +8260,20 @@ Record, the question as it was put and the answer, word for word:
 - WebSocket messages: one more a second for the director, about 15 KB with two players. The server allows a sender
   20 sends a second in general, and each kind of message 2 sends and 16 KiB a second of its own before that. The
   snapshots of these runs stay within the latter, and no refusal for rate was seen.
-- Known limit: a larger snapshot, of about 20 KB for two full players or 29.7 KB for 16, draws partly on the general
-  allowance, which the director's other messages use up when RTC is cut off. Some snapshots can then be refused. In
-  a run of the server's limiter alone, with 20.5 KB a second beside 26 other messages a second, 13 of 60 were;
-  beside 30 a second none was, so it depends on how the sends fall. Before the change none arrived at all.
+- Known limit: a snapshot of over 16 KiB, about 20 KB for two full players or 29.7 KB for 16, draws partly on the
+  general allowance. In runs of the server's limiter alone, five of 120 s for each case, the share of snapshots
+  refused was:
+
+  | Other messages a second                      | 15.5 KB, every 1 s | 20.5 KB, every 1 s | 29.7 KB, every 1 s | Either, every 2 s |
+  | -------------------------------------------- | ------------------ | ------------------ | ------------------ | ----------------- |
+  | 9 position frames, 10 announcements: as here | 0%                 | 0%                 | 0%                 | 0%                |
+  | 9 position frames, 16 announcements          | 0%                 | 2%                 | 5%                 | 0%                |
+  | 9 position frames, 25 announcements          | 0%                 | 10%                | 25%                | 0%                |
+
+  Confirmations do not count against the limits. So a snapshot is refused only in a busier match than the one
+  measured, and one every 2 s, or one that stays under 16 KiB, would not be. That is not built: the next snapshot
+  follows a second later, and before the change none arrived. In the last row the limiter also refuses 28% of the
+  other messages, with or without this change.
 - Known limit: with one lane open and another closed, the snapshot goes over the open one alone and the other
   player misses it, as before. So does a player who joins, whose lane is still connecting, and asks for the arena. A
   test shows the same outcome on both builds. A repair would hand a message over to the WebSocket for
