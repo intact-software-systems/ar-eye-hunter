@@ -1,7 +1,9 @@
 import {
     describe,
     expect,
-    it
+    it,
+    onTestFinished,
+    vi
 } from 'vitest';
 
 import { AL_PUBLICATION_STAGE_LIMITS } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
@@ -25,6 +27,7 @@ import {
     type RallarBlackBoxTestResult
 } from '../../../shared-test/rallar-bb-test/mod.ts';
 import type { RallarBlackBoxTestAlmUsage } from '../../../shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
+import { createDefaultRallarBlackBoxTestRuntime } from '../../../shared-test/rallar-bb-test/runtime/create-rallar-black-box-test-runtime.ts';
 import { decodeRecord } from '../../../shared-test/rallar-bb-test/runtime/decode-runtime-result-values.ts';
 import { createBrowserRallarRequiredMethodsTestDouble } from '../browser-rallar-required-methods-test-double.ts';
 import { createDeterministicRuntime } from './create-deterministic-runtime.ts';
@@ -635,6 +638,172 @@ describe('the stats result rallar.congestion block', () => {
         );
     });
 });
+
+describe('the stats result rallar.rtcPaths block', () => {
+    function createRtcPageRuntime(readRtcPaths: () => Promise<RallarBlackBoxTestRecord>): RallarBlackBoxBrowserTestRuntime {
+        return createDefaultRallarBlackBoxBrowserTestRuntime({
+            rallarRuntime: {
+                ...createBrowserRallarRequiredMethodsTestDouble(),
+                connect: async () => ({ connected: true }),
+                send: async () => ({ sent: true }),
+                readAlmUsage: async () => FIRST_REPORT,
+                readRtcPaths,
+                refreshRoom: async () => undefined,
+                close: async () => ({ closed: true }),
+                health: async () => ({ connected: true })
+            }
+        });
+    }
+    const PEER = {
+        peerId: 'session-2',
+        connectionState: 'connected',
+        candidatePairId: 'CP1',
+        localCandidateType: 'relay',
+        remoteCandidateType: 'srflx',
+        bytesSent: 100,
+        bytesReceived: 200
+    };
+
+    it('carries each peer the page knows, and no field the block does not name', async () => {
+        const runtime = createRtcPageRuntime(async () => ({ sessionId: 'session-1', peers: [{ ...PEER, address: '10.0.0.1' }, { peerId: 'session-3' }] }));
+
+        const { value } = await readStats(runtime, 'stats-1');
+
+        expect(decodeRecord(decodeRecord(value).rallar).rtcPaths).toEqual({ sessionId: 'session-1', peers: [PEER, { peerId: 'session-3' }] });
+        expect(JSON.stringify(value)).not.toContain('10.0.0.1');
+        expect(toReadingFailures(runtime)).toEqual([]);
+    });
+
+    it.each([
+        [
+            'invalid',
+            async () => ({ peers: [PEER, { connectionState: 'new' }] }),
+            'rtcPaths: The page\'s RTC paths are not valid: peers[1].peerId is not a name'
+        ],
+        ['failed', async () => await Promise.reject(new Error('the connection is gone')), 'rtcPaths: the connection is gone'],
+        ['never settled', () => new Promise<never>(() => undefined), 'rtcPaths: no answer within 1500 ms']
+    ])('leaves the block out of a passed stats command where its reading %s, and reports it', async (_, readRtcPaths, error) => {
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const runtime = createRtcPageRuntime(readRtcPaths);
+
+        const running = readStats(runtime, 'stats-1');
+        await vi.advanceTimersByTimeAsync(1_500);
+        const { value } = await running;
+
+        const { alm, ...readings } = decodeRecord(decodeRecord(value).rallar);
+        expect(alm).toEqual(FIRST_REPORT);
+        expect(readings).not.toHaveProperty('rtcPaths');
+        expect(toReadingFailures(runtime)).toEqual([{ error }]);
+    });
+});
+
+describe('the stats a runtime reads beside its commands', () => {
+    const COUNTERS: ALCongestionCounters = { dropped: 1, deferred: 2, handedOver: 0, rateLimited: 0, circuitOpen: 0, queuedBytesHighWater: 0 };
+    /** A page whose ledger is read by `readAlmUsage`, driven by recipes that each run until `endRecipe`. */
+    function createHeldRuntime(readAlmUsage: () => Promise<RallarBlackBoxTestAlmUsage>) {
+        let recipe = Promise.withResolvers<void>();
+        const runtime = createDefaultRallarBlackBoxTestRuntime({
+            readAlmUsage,
+            readCongestionCounters: async () => COUNTERS,
+            commandRunner: async () => {
+                await recipe.promise;
+                return { status: 'ok' };
+            }
+        });
+        let running: Promise<RallarBlackBoxTestResult> | undefined;
+        const startRecipe = async (recipeId: string) => {
+            recipe = Promise.withResolvers<void>();
+            running = runtime.run({
+                kind: 'recipe.run',
+                commandId: `run-${recipeId}`,
+                recipe: { schemaVersion: 1, recipeId, commands: [{ kind: 'health', commandId: `${recipeId}-health` }] }
+            });
+            await vi.waitFor(() => expect(runtime.state().activeCommand?.commandId).toBe(`${recipeId}-health`));
+        };
+        const endRecipe = async () => {
+            recipe.resolve();
+            expect((await running)?.ok).toBe(true);
+        };
+        return { runtime, startRecipe, endRecipe };
+    }
+
+    it('carry the page readings only while a recipe runs, and record nothing', async () => {
+        const ledgerReads: string[] = [];
+        const { runtime, startRecipe, endRecipe } = createHeldRuntime(async () => {
+            ledgerReads.push('page-ledger-read');
+            return FIRST_REPORT;
+        });
+        expect((await runtime.readRecipeStats()).stats.rallar).not.toHaveProperty('alm');
+        expect(ledgerReads).toEqual([]);
+
+        await startRecipe('first');
+        const before = runtime.state();
+        expect((await runtime.readRecipeStats()).stats.rallar?.alm).toEqual(FIRST_REPORT);
+        expect(runtime.state()).toBe(before);
+
+        await endRecipe();
+        expect((await runtime.readRecipeStats()).stats.rallar).not.toHaveProperty('alm');
+        expect(ledgerReads).toEqual(['page-ledger-read']);
+    });
+
+    it.each([
+        ['after its recipe ended', async () => undefined],
+        ['in the recipe after its own', async (startRecipe: (recipeId: string) => Promise<void>) => await startRecipe('second')]
+    ])('leave out a reading that settles %s', async (_, startNext) => {
+        const ledger = Promise.withResolvers<RallarBlackBoxTestAlmUsage>();
+        const { runtime, startRecipe, endRecipe } = createHeldRuntime(() => ledger.promise);
+        await startRecipe('first');
+        const reading = runtime.readRecipeStats();
+
+        await endRecipe();
+        await startNext(startRecipe);
+        ledger.resolve(FIRST_REPORT);
+
+        const { stats, readingFailures } = await reading;
+        expect(stats.rallar).not.toHaveProperty('alm');
+        expect(stats.rallar).not.toHaveProperty('congestion');
+        expect(readingFailures).toEqual([]);
+    });
+
+    it('carry what settled beside a reading that never does, and ask a silent page no more than three times', async () => {
+        const ledgerReads: PromiseWithResolvers<RallarBlackBoxTestAlmUsage>[] = [];
+        const { runtime, startRecipe } = createHeldRuntime(() => {
+            ledgerReads.push(Promise.withResolvers());
+            return ledgerReads[ledgerReads.length - 1].promise;
+        });
+        await startRecipe('first');
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const readAfterBound = async () => {
+            const reading = runtime.readRecipeStats();
+            await vi.advanceTimersByTimeAsync(1_500);
+            return await reading;
+        };
+
+        for (const unsettled of [1, 2, 3, 3]) {
+            const { stats, readingFailures } = await readAfterBound();
+            expect(stats.rallar?.congestion).toEqual(COUNTERS);
+            expect(stats.rallar).not.toHaveProperty('alm');
+            expect(readingFailures).toEqual(['alm: no answer within 1500 ms']);
+            expect(ledgerReads).toHaveLength(unsettled);
+        }
+
+        ledgerReads[0].resolve(FIRST_REPORT);
+        await vi.advanceTimersByTimeAsync(0);
+        const next = runtime.readRecipeStats();
+        ledgerReads[3].resolve(SECOND_REPORT);
+        expect((await next).stats.rallar?.alm).toEqual(SECOND_REPORT);
+    });
+});
+
+function toReadingFailures(runtime: RallarBlackBoxBrowserTestRuntime) {
+    return runtime.state().events.filter(({ topic }) => topic === 'rallar.bb.stats_reading_failed').map(({ payload }) => payload);
+}
 
 it('browser Health carries one nested history snapshot before its own stats and result events', async () => {
     const runtime = createDefaultRallarBlackBoxBrowserTestRuntime({ eventHistory: { mode: 'recent', maxEvents: 64 } });

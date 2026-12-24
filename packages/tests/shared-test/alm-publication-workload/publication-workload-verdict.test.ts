@@ -10,7 +10,13 @@ import {
 import { toPublicationWorkloadVerdictMarkdown } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/to-publication-workload-verdict-markdown.ts';
 import { toControlArtifactOverflowRow } from '@shared-test/rallar-bb-test/control/control-artifact-overflow.ts';
 import { decodeJsonValue, decodeRecord } from '@shared-test/rallar-bb-test/runtime/decode-runtime-result-values.ts';
-import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
+import type { RallarBlackBoxTestAlmUsage } from '@shared-test/rallar-bb-test/runtime/runtime-stats-contracts.ts';
+import { AL_PUBLICATION_STAGE_LIMITS } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
+import { AL_CONGESTION_EPISODE_BOUNDS_MS } from '@shared/alm/outbound/congestion/al-outbound-congestion-episodes.ts';
+import { toIdleALOutboundPublicationStageReport } from '@shared/alm/outbound/publication/al-outbound-publication-stage.ts';
+import { AL_VOLATILE_SESSION_LIMITS } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
+import type { ApiJsonObject, ApiJsonValue } from '@shared/api/api-json-value.ts';
+import { assertBoundedHistogram } from '@shared/measurement/assert-bounded-histogram.ts';
 
 import { toArrivalRow } from './publication-workload-arrival-rows.ts';
 import {
@@ -26,6 +32,13 @@ import {
     type RunEvidenceInput
 } from './publication-workload-run-evidence.ts';
 import { POINT, QUARTER_LOSS } from './publication-workload-test-point.ts';
+
+/** The readings of a stats row beside its peers; its session is the agent's first where it names none. */
+interface StatsRowReadings {
+    readonly sessionId?: string | undefined;
+    readonly congestion?: ApiJsonObject;
+    readonly alm?: ApiJsonObject;
+}
 
 /** Seed 7 at a quarter drops these of a publisher's first 60 frames, 18 of them, the first frame among them. */
 const SEED_7_QUARTER_DROPS = 18;
@@ -495,6 +508,266 @@ describe('publication workload verdict', () => {
                 ['agent-3', { driftMs: 90, uncertaintyMs: 8, withinUncertainty: false }]
             ]);
         });
+    });
+
+    describe('reports what the pages recorded of themselves, and gates nothing on it', () => {
+        const RELAY = { connectionState: 'connected', candidatePairId: 'CP1', localCandidateType: 'relay', remoteCandidateType: 'srflx' };
+        const FAR_END = { connectionState: 'connected', candidatePairId: 'CP9', localCandidateType: 'host', remoteCandidateType: 'relay' };
+        const DIRECT = { connectionState: 'connected', candidatePairId: 'CP2', localCandidateType: 'host', remoteCandidateType: 'host' };
+
+        it('says that nothing is recorded where no page read itself, and passes the same run', () => {
+            const verdict = judged({});
+            expect(verdict.outcome).toBe('passed');
+            expect(verdict.recordings.pairs).toEqual([]);
+            expect(verdict.recordings.agents.map(({ connect, ...recording }) => recording)).toEqual(
+                ['agent-1', 'agent-2', 'agent-3'].map((agentId) => ({
+                    agentId,
+                    samples: 0,
+                    relayedBytes: null,
+                    highestAlm: null,
+                    highestCongestion: null
+                }))
+            );
+            expect(verdict.recordings.agents.map(({ connect }) => connect === null)).toEqual([false, true, true]);
+            const markdown = toPublicationWorkloadVerdictMarkdown(verdict);
+            expect(markdown).toContain('Browser pairs over RTC: not recorded.');
+            expect(markdown).toMatch(/\| agent-2 \| not recorded \| 0 \| not recorded \|/);
+        });
+
+        it('names each pair once by both pages, on the last path either page knew, and what became of the others', () => {
+            const verdict = judged({
+                extraRows: {
+                    'agent-1': [
+                        toStatsRow('agent-1', 3, [{ peerId: 'session-agent-2', ...DIRECT }, { peerId: 'session-agent-3', connectionState: 'closed' }]),
+                        toStatsRow('agent-1', 1, [{ peerId: 'session-agent-2', ...FAR_END }, { peerId: 'session-agent-3', connectionState: 'connecting' }])
+                    ],
+                    // The log holds each page's rows together: these stand after agent-1's later one.
+                    'agent-2': [
+                        toStatsRow('agent-2', 1, [{ peerId: 'session-publisher', ...RELAY }, { peerId: 'session-agent-3', ...DIRECT }]),
+                        toStatsRow('agent-2', 4, [{ peerId: 'session-publisher', connectionState: 'failed' }, { peerId: 'session-agent-3', ...RELAY }])
+                    ],
+                    'agent-3': [toStatsRow('agent-3', 1, [])]
+                }
+            });
+            expect(verdict.outcome).toBe('passed');
+            expect(verdict.recordings.pairs).toEqual([
+                { between: ['agent-1', 'agent-2'], path: 'direct', relayedAtSomeTime: true },
+                { between: ['agent-1', 'agent-3'], path: 'not-finished', relayedAtSomeTime: false },
+                { between: ['agent-2', 'agent-3'], path: 'relayed', relayedAtSomeTime: true }
+            ]);
+            expect(toPublicationWorkloadVerdictMarkdown(verdict)).toContain(
+                'Browser pairs over RTC: 1 direct at the last reading, 1 of them relayed at some time; 1 relayed; ' +
+                    '0 failed; 1 not finished; 0 not recorded.\nPairs that could not connect directly: 1, the relayed and the failed.'
+            );
+        });
+
+        it.each([
+            ['read only as disconnected', { ...RELAY, connectionState: 'disconnected' }, 'relayed'],
+            ['with bytes on it before it failed', { ...DIRECT, connectionState: 'failed', bytesSent: 0, bytesReceived: 9 }, 'direct'],
+            ['that failed on a pair without a byte', { ...DIRECT, connectionState: 'failed', bytesSent: 0, bytesReceived: 0 }, 'failed'],
+            ['connected without its candidates', { connectionState: 'connected' }, 'not-recorded'],
+            ['without a state', {}, 'not-recorded'],
+            ['only seen as new', { connectionState: 'new' }, 'not-finished']
+        ])('takes a pair %s for what the reading shows', (_, reading, path) => {
+            const verdict = judged({
+                extraRows: { 'agent-2': [toStatsRow('agent-2', 1, [{ peerId: 'session-agent-3', ...reading }])], 'agent-3': [toStatsRow('agent-3', 1, [])] }
+            });
+            expect(verdict.recordings.pairs).toEqual([{ between: ['agent-2', 'agent-3'], path, relayedAtSomeTime: path === 'relayed' }]);
+        });
+
+        it('counts no agent as its own peer after a session change, and no session it cannot name as an agent', () => {
+            const verdict = judged({
+                extraRows: {
+                    'agent-1': [
+                        toStatsRow('agent-1', 1, [{ peerId: 'session-gone', ...DIRECT }, { peerId: 'session-agent-2', ...DIRECT }]),
+                        toStatsRow('agent-1', 2, [{ peerId: 'session-publisher', ...DIRECT }], { sessionId: 'session-publisher-2' })
+                    ],
+                    'agent-2': [toStatsRow('agent-2', 1, [{ peerId: 'session-publisher-2', ...DIRECT }])]
+                }
+            });
+            expect(verdict.recordings.pairs).toEqual([{ between: ['agent-1', 'agent-2'], path: 'direct', relayedAtSomeTime: false }]);
+            expect(verdict.recordings.unnamedSessions).toEqual(['session-gone']);
+            expect(toPublicationWorkloadVerdictMarkdown(verdict)).toContain('Sessions no agent named as its own, left out of the pairs: 1.');
+        });
+
+        it('adds up the highest count of each relayed pair at the relay\'s own end, so that no byte counts twice', () => {
+            const relayed = (at: number, bytesSent: number, bytesReceived: number, change: ApiJsonObject = {}, own: StatsRowReadings = {}) =>
+                toStatsRow('agent-2', at, [{ peerId: 'session-publisher', ...RELAY, bytesSent, bytesReceived, ...change }], own);
+            const verdict = judged({
+                extraRows: {
+                    'agent-1': [toStatsRow('agent-1', 5, [{ peerId: 'session-agent-2', ...FAR_END, bytesSent: 900, bytesReceived: 900 }])],
+                    'agent-2': [
+                        relayed(1, 100, 50),
+                        relayed(2, 300, 60),
+                        // Two readings overlapped, and the older one settled last.
+                        relayed(3, 290, 60),
+                        relayed(4, 500, 0, { candidatePairId: 'CP3' }),
+                        relayed(5, 510, 7, { candidatePairId: 'CP3' }),
+                        relayed(6, 1_000, 0, { peerId: 'session-agent-3' }),
+                        relayed(7, 2_000, 0, {}, { sessionId: 'session-agent-2-again' }),
+                        // The same bytes as at 5, by a page that no longer knew its session.
+                        relayed(8, 510, 7, { candidatePairId: 'CP3' }, { sessionId: undefined })
+                    ]
+                }
+            });
+            expect(verdict.recordings.agents.map(({ agentId, samples, relayedBytes }) => [agentId, samples, relayedBytes])).toEqual([
+                ['agent-1', 1, 0],
+                ['agent-2', 8, 360 + 517 + 1_000 + 2_000],
+                ['agent-3', 0, null]
+            ]);
+        });
+
+        it('keeps the highest of each count an agent stood at, and says them in its row', () => {
+            const counters = { dropped: 0, deferred: 4, handedOver: 5, rateLimited: 6, circuitOpen: 7, queuedBytesHighWater: 10 };
+            const verdict = judged({
+                extraRows: {
+                    'agent-1': [toStatsRow('agent-1', 1, [], { congestion: { ...counters, dropped: 99 } })],
+                    'agent-2': [
+                        toStatsRow('agent-2', 1, [], { congestion: counters, alm: toLedger({ overloaded: true }) }),
+                        toStatsRow('agent-2', 2, [], {
+                            congestion: { ...counters, dropped: 3, deferred: 1 },
+                            alm: toLedger({ usage: { admissions: 1, bytes: 2_002, oldestAgeMs: 1, tracks: 1 } })
+                        })
+                    ]
+                }
+            });
+            const { highestAlm, highestCongestion } = verdict.recordings.agents[1];
+            expect(highestCongestion).toEqual({ ...counters, dropped: 3 });
+            expect(highestAlm).toEqual({
+                admissions: 1_001,
+                bytes: 2_002,
+                oldestAgeMs: 1_003,
+                tracks: 1_004,
+                overloaded: true,
+                orderingTracks: 1_005,
+                deliveredMarkers: 1_006,
+                repliesHeld: 1_007,
+                replyWaitsOpen: 1_008,
+                staged: 1_009,
+                stagedBytes: 1_010,
+                superseded: 1_011,
+                expired: 1_012,
+                refused: 1_013,
+                openCongestionEpisodes: 1_014,
+                evictedEdgeStreams: 1_015,
+                heldEdgeMessages: 1_016,
+                edgeGaps: 1_017,
+                edgeLateDrops: 1_018,
+                edgeHeldDropped: 1_019
+            });
+            expect(toPublicationWorkloadVerdictMarkdown(verdict)).toContain(
+                '| agent-2 | not recorded | 2 | 0 bytes | 1001 messages, 2002 bytes, 1004 tracks, overloaded | 1003 ms | 1009 | 3, 4, 5 | 6, 7 |'
+            );
+        });
+
+        it('takes the connect from the agent\'s final result, and from the log where that holds none', () => {
+            const verdict = judged({
+                extraRows: {
+                    'agent-1': [toConnectRow('agent-1', 'publisher', { ok: true, durationMs: 5 })],
+                    'agent-2': [toConnectRow('agent-2', 'subscriber', { ok: false, durationMs: 41_207 })],
+                    'agent-3': [toConnectRow('agent-3', 'subscriber', { ok: true, durationMs: 6 })]
+                }
+            });
+            expect(verdict.recordings.agents.map(({ connect }) => connect)).toEqual([
+                { ok: true, durationMs: 1 },
+                { ok: false, durationMs: 41_207 },
+                { ok: true, durationMs: 6 }
+            ]);
+            const markdown = toPublicationWorkloadVerdictMarkdown(verdict);
+            expect(markdown).toContain('| agent-2 | 41207 ms, failed | 0 |');
+            expect(markdown).toContain(
+                'A connect holds the room join and no sign-in. Every agent\'s but the room owner\'s, the first publisher\'s, also holds the wait for one ready RTC peer.'
+            );
+        });
+
+        it('reads no agent but those the run started', () => {
+            const input = toVerdictInput({ ...EXACT_RUN, extraRows: { 'agent-2': [toStatsRow('agent-2', 1, [])] } });
+            const eventRows = [...input.evidence.eventRows, toStatsRow('agent-9', 1, [{ peerId: 'session-agent-2', ...DIRECT }])];
+            const verdict = computePublicationWorkloadVerdict({ ...input, evidence: { ...input.evidence, eventRows } });
+            const recordings = verdict.outcome === 'unusable' ? null : verdict.recordings;
+            expect(recordings?.pairs).toEqual([]);
+            expect(recordings?.agents.map(({ agentId }) => agentId)).toEqual(['agent-1', 'agent-2', 'agent-3']);
+        });
+
+        it('reports the same of a run whose evidence is not whole', () => {
+            const verdict = incomplete(toVerdictInput({
+                ...EXACT_RUN,
+                state: 'failed',
+                stoppedAgentIds: ['agent-3'],
+                extraRows: { 'agent-2': [toStatsRow('agent-2', 1, [])], 'agent-3': [toStatsRow('agent-3', 1, [{ peerId: 'session-agent-2', ...DIRECT }])] }
+            }));
+            expect(verdict.recordings?.pairs).toEqual([{ between: ['agent-2', 'agent-3'], path: 'direct', relayedAtSomeTime: false }]);
+            expect(toPublicationWorkloadVerdictMarkdown(verdict)).toMatch(/### Connections and counters[^]*\| agent-3 \| [^\n]* \|\n$/);
+        });
+
+        /** What the control client's periodic stats leave in the journal; the page's clock is `at` seconds in. */
+        function toStatsRow(agentId: string, at: number, peers: readonly ApiJsonObject[], readings: StatsRowReadings = {}): ApiJsonObject {
+            const atEpochMs = toSentAtApiEpochMs(1) + at * 1_000;
+            const { sessionId, ...others } = { sessionId: agentId === 'agent-1' ? 'session-publisher' : `session-${agentId}`, ...readings };
+            const rallar = { rtcPaths: { ...(sessionId === undefined ? {} : { sessionId }), peers }, ...others };
+            return {
+                kind: 'event',
+                name: `control-stats-${at}`,
+                status: 'stats',
+                agentId,
+                atEpochMs,
+                value: { kind: 'stats', topic: 'rallar.bb.stats', atEpochMs, payload: { atEpochMs, rallar } }
+            };
+        }
+
+        function toConnectRow(agentId: string, role: string, outcome: { readonly ok: boolean; readonly durationMs: number; }): ApiJsonObject {
+            const commandId = `publication-workload-${role}-connect`;
+            const status = outcome.ok ? 'ok' : 'failed';
+            const payload = { commandId, kind: 'rtc.connect', status, startedAtEpochMs: 1, endedAtEpochMs: 1 + outcome.durationMs, ...outcome };
+            return {
+                kind: 'event',
+                name: commandId,
+                status,
+                agentId,
+                atEpochMs: toSentAtApiEpochMs(0),
+                value: { kind: 'result', topic: 'rallar.bb.command.result', payload }
+            };
+        }
+
+        /** A ledger whose every count the record names is a number of its own. */
+        function toLedger(changes: Partial<RallarBlackBoxTestAlmUsage>): ApiJsonObject {
+            const stage = toIdleALOutboundPublicationStageReport(AL_PUBLICATION_STAGE_LIMITS);
+            const ledger: RallarBlackBoxTestAlmUsage = {
+                usage: { admissions: 1_001, bytes: 1_002, oldestAgeMs: 1_003, tracks: 1_004 },
+                own: { admissions: 1, bytes: 1 },
+                inbound: { admissions: 1, bytes: 1 },
+                limits: AL_VOLATILE_SESSION_LIMITS,
+                overloaded: false,
+                orderingTracks: 1_005,
+                deliveredMarkers: 1_006,
+                repliesHeld: 1_007,
+                replyWaitsOpen: 1_008,
+                publication: {
+                    ...stage,
+                    staged: 1_009,
+                    stagedBytes: 1_010,
+                    counters: { ...stage.counters, superseded: 1_011, expired: 1_012, refused: 1_013 }
+                },
+                ordering: { entered: 0, omitted: 0, witnessed: 0, beforeEntry: 0 },
+                congestionEpisodes: {
+                    durationMs: assertBoundedHistogram(AL_CONGESTION_EPISODE_BOUNDS_MS, 'AL_CONGESTION_EPISODE_BOUNDS_MS'),
+                    openEpisodes: 1_014,
+                    unrecordedSamples: 0
+                },
+                edgeOrder: {
+                    streams: 1,
+                    evictedStreams: 1_015,
+                    heldMessages: 1_016,
+                    gaps: 1_017,
+                    lateDrops: 1_018,
+                    heldDropped: 1_019,
+                    sendStreams: 1,
+                    openSends: 1
+                },
+                ...changes
+            };
+            return JSON.parse(JSON.stringify(ledger));
+        }
     });
 
     it('summarises a failure by sequence number, subscriber and send time', () => {

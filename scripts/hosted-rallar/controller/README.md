@@ -866,7 +866,8 @@ action
   Inspect without changing the VM, or roll out. Default: rollout.
 
 ref
-  Git ref to roll out, or reviewed full commit to inspect. Default: main.
+  Git ref to roll out. Default: main. `inspect` needs the reviewed full commit
+  and refuses a branch name, so the default does not work for it.
 
 preserve_public_settings
   Read validated persisted public settings on-controller and omit public inputs.

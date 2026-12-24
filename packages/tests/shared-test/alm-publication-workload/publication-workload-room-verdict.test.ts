@@ -131,6 +131,15 @@ describe('publication workload room verdict', () => {
         expect(computeFailures({ ...input, evidence: { ...evidence, eventRows } })).toEqual(failures);
     });
 
+    it.each([
+        ['the room\'s version, as frame 317 of a local fault run', 'Awaiting the required room snapshot version', []],
+        ['the session\'s authority', 'Awaiting room session authority', ['agent-2 lost 1 of the 60 frames of agent-1 it was owed: 31', AGENT_3_LOST]]
+    ])('reads a skip after a wait for %s', (_, awaited, failures) => {
+        const run = toRelayRun('rtc');
+        const wait = toAdmissionRow({ agentId: 'agent-2', seq: 31, afterSendMs: 512, outcome: 'rejected', reason: `not-yet-in-sync: ${awaited}` });
+        expect(computeFailures(toVerdictInput({ ...run, extraRows: { ...run.extraRows, 'agent-2': [wait] } }))).toEqual(failures);
+    });
+
     it('takes the first copy of a page by the order of its log, though its clock was stepped back after it', () => {
         const run = toRelayRun('rtc');
         const sync = toAdmissionRow({ agentId: 'agent-2', seq: 31, afterSendMs: 1_100, outcome: 'rejected', reason: 'not-yet-in-sync: Awaiting' });

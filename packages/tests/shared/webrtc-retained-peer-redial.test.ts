@@ -322,16 +322,18 @@ describe('WebRtcGroupManager retained peer redial', () => {
         await reloaded.receive(currentOffer);
         const answers = sentSignalsOfType(reloaded, QRtcSignalingType.Answer);
         expect(answers.map((answer) => answer.offerId)).toEqual(['offer-1', 'offer-2']);
-        expect(reloaded.nativePeer('z-self')).toBe(answering);
+        const answeringRedial = reloaded.nativePeer('z-self');
+        expect(answeringRedial).not.toBe(answering);
+        expect(answering.connectionState).toBe('closed');
         await offerer.connection.receive(answers[1]);
         expect(redial.signalingState).toBe('stable');
         expect(redial.receivedDescriptions).toHaveLength(1);
 
-        await establishPair(redial, answering);
+        await establishPair(redial, answeringRedial);
         await offerer.manager.whenReconciled();
         expect(offerer.connection.service.readyPeerIdsForLane('reliable')).toEqual(['a-peer']);
         expect(reloaded.service.readyPeerIdsForLane('realtime')).toEqual(['z-self']);
-        expect(runtime.createdConnections).toHaveLength(4);
+        expect(runtime.createdConnections).toHaveLength(5);
     });
 
     it('connects on the redial when the retired offer reaches the reloaded page after the current one', async () => {
@@ -390,11 +392,11 @@ describe('WebRtcGroupManager retained peer redial', () => {
         expect(answering.receivedCandidates).toEqual([]);
         await reloaded.receive(withOfferSdp(currentOffer, 'current-offer-sdp'));
 
-        expect(answering.receivedDescriptions.map((description) => description.sdp)).toEqual([
-            'retired-offer-sdp',
-            'current-offer-sdp'
-        ]);
-        expect(answering.receivedCandidates).toEqual([{ candidate: 'redial-candidate' }]);
+        expect(answering.receivedDescriptions.map((description) => description.sdp)).toEqual(['retired-offer-sdp']);
+        expect(answering.receivedCandidates).toEqual([]);
+        const answeringRedial = reloaded.nativePeer('z-self');
+        expect(answeringRedial.receivedDescriptions.map((description) => description.sdp)).toEqual(['current-offer-sdp']);
+        expect(answeringRedial.receivedCandidates).toEqual([{ candidate: 'redial-candidate' }]);
         const answers = sentSignalsOfType(reloaded, QRtcSignalingType.Answer);
         expect(answers.map((answer) => answer.offerId)).toEqual(['offer-1', 'offer-2']);
         await offerer.connection.receive(answers[1]);

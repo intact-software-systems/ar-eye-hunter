@@ -16,6 +16,7 @@ import type {
     PublicationWorkloadJudgedVerdict,
     PublicationWorkloadVerdict
 } from './compute-publication-workload-verdict.ts';
+import { toPublicationWorkloadRecordingLines } from './recordings/to-publication-workload-recording-lines.ts';
 
 /** The record names every missing frame; a summary that listed thousands would not be read. */
 const MAX_LISTED_FRAMES = 50;
@@ -51,7 +52,8 @@ function toIncompleteLines(verdict: PublicationWorkloadIncompleteVerdict): reado
                 `${subscriberAgentId} logged more than one copy of ${seqs.join(', ')}`
             )
         ),
-        ...toMissingLines(verdict.missingSoFar)
+        ...toMissingLines(verdict.missingSoFar),
+        ...(verdict.recordings === null ? [] : ['', ...toPublicationWorkloadRecordingLines(verdict.recordings)])
     ];
 }
 
@@ -116,7 +118,8 @@ function toJudgedLines(verdict: PublicationWorkloadJudgedVerdict): readonly stri
         '',
         ...verdict.rooms.flatMap(toRoomLines),
         ...toClockLines(verdict.clocks),
-        ...toAgeLines(verdict.ages)
+        ...toAgeLines(verdict.ages),
+        ...toPublicationWorkloadRecordingLines(verdict.recordings)
     ];
 }
 
@@ -254,7 +257,8 @@ function toAgeLines(ages: readonly PublicationWorkloadAgeUse[]): readonly string
             { subscriberAgentId, zeroedSamples, lowestAgeMs, uncertaintyMs, lowestAgeWithinUncertainty }
         ) => `- ${subscriberAgentId}: ${zeroedSamples} ages read as 0, the lowest ${lowestAgeMs} ms, ` +
             `${lowestAgeWithinUncertainty ? 'within' : 'beyond'} the two agents' ${uncertaintyMs} ms.`
-        )
+        ),
+        ''
     ];
 }
 

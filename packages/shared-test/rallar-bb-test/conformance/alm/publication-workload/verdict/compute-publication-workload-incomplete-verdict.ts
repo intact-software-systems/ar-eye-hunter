@@ -1,6 +1,7 @@
 import type { ControlDistributedRunSnapshot } from '../../../../control-snapshots.ts';
 
 import type { PublicationWorkloadDeliverySoFar } from './compute-publication-workload-delivery-so-far.ts';
+import type { PublicationWorkloadRecordings } from './recordings/compute-publication-workload-recordings.ts';
 
 type RunState = ControlDistributedRunSnapshot['state'];
 
@@ -12,6 +13,15 @@ export interface PublicationWorkloadIncompleteVerdict extends PublicationWorkloa
     readonly failures: readonly string[];
     /** Why the evidence cannot be judged, one sentence each. */
     readonly evidenceIssues: readonly string[];
+    /** Reported, never judged; `null` where an artifact cannot be read. */
+    readonly recordings: PublicationWorkloadRecordings | null;
+}
+
+interface PublicationWorkloadIncompleteVerdictInput {
+    readonly runState: RunState;
+    readonly evidenceIssues: readonly string[];
+    readonly soFar: PublicationWorkloadDeliverySoFar;
+    readonly recordings: PublicationWorkloadRecordings | null;
 }
 
 /** What stands for a comparison where the artifacts could not be read at all. */
@@ -38,9 +48,7 @@ export function toPublicationWorkloadRunStateFailures(runState: RunState): reado
 }
 
 export function toPublicationWorkloadIncompleteVerdict(
-    runState: RunState,
-    evidenceIssues: readonly string[],
-    soFar: PublicationWorkloadDeliverySoFar
+    { runState, evidenceIssues, soFar, recordings }: PublicationWorkloadIncompleteVerdictInput
 ): PublicationWorkloadIncompleteVerdict {
     return {
         outcome: 'failed',
@@ -48,6 +56,7 @@ export function toPublicationWorkloadIncompleteVerdict(
         runState,
         failures: toPublicationWorkloadRunStateFailures(runState),
         evidenceIssues,
+        recordings,
         ...soFar
     };
 }

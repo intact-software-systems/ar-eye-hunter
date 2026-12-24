@@ -9,7 +9,7 @@ on:
         options: [rollout, inspect, logs]
         default: rollout
       ref:
-        description: Git ref to roll out on the controller VM
+        description: Git ref to roll out on the controller VM; inspect needs the full commit
         default: main
         required: true
       preserve_public_settings:

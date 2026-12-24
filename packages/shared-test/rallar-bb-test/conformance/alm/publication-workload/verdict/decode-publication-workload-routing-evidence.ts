@@ -36,6 +36,7 @@ const CONFIGURED_PHASE = 'rallar-connect';
 
 /** How the product words its refusal of a frame older than one the page holds: a row carries no code for it. */
 const SUPERSEDED_REASON_PREFIX = 'Message superseded by ';
+const ROOM_VERSION_AWAITED_REASON = 'not-yet-in-sync: Awaiting the required room snapshot version';
 
 /** What the pages logged of how a room's frames were routed and refused, on the point's clock. */
 export interface PublicationWorkloadRoutingEvidence {
@@ -61,6 +62,8 @@ export interface PublicationWorkloadAdmission {
     readonly outcome: string | undefined;
     /** The message a page refused this one for, as the refusal words it; `undefined` for a row that is no such refusal. */
     readonly supersededByMsgId: string | undefined;
+    /** The page held the frame back until it knows the room's version, and takes a copy again later. */
+    readonly awaitedRoomVersion: boolean;
 }
 
 export interface PublicationWorkloadAcceptedLayout {
@@ -258,7 +261,8 @@ function decodeAdmissionsByMsgId(
                 atEpochMs,
                 carrier: decodeNonBlankText(detail.carrier),
                 outcome: decodeNonBlankText(detail.outcome),
-                supersededByMsgId: decodeSupersededByMsgId(detail)
+                supersededByMsgId: decodeSupersededByMsgId(detail),
+                awaitedRoomVersion: detail.outcome === 'rejected' && detail.reason === ROOM_VERSION_AWAITED_REASON
             });
             admissionsByMsgId.set(msgId, admissions);
         }
