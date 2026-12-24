@@ -33,7 +33,7 @@ it('requires exclusive dispatch control', () => {
     expect(readFormationPressure({})).toBeUndefined();
     expect(readFormationPressure(settings)).toBe('delay');
     expect(readFormationPressure({ ...settings, RALLAR_BLACK_BOX_FORMATION_PRESSURE: 'paired' })).toBe('paired');
-    for (const key of ['RTC_RESERVE', 'RETRY_REPLAY', 'ANSWER_DELAY', 'WRITE_PRESSURE', 'GROUP_READ_REPLAY', 'SCHEDULING_DELAY', 'FORMATION_PRESSURE']) {
+    for (const key of ['RETRY_REPLAY', 'ANSWER_DELAY', 'WRITE_PRESSURE', 'GROUP_READ_REPLAY', 'SCHEDULING_DELAY', 'FORMATION_PRESSURE']) {
         expect(() => readFormationPressure({ ...settings, ['RALLAR_BLACK_BOX_' + key]: 'bad' })).toThrow();
     }
 });
@@ -135,7 +135,6 @@ it('starts on first closing GET per API and releases aborted responses on schedu
 it('replays independent GETs via the real handler only after opening and never persists request data', async ({ onTestFinished }) => {
     const env = { RALLAR_BLACK_BOX_FORMATION_PRESSURE: 'load', RALLAR_BLACK_BOX_SCHEDULING_DELAY: 'dispatch-control' };
     expect(readFormationPressure(env)).toBe('load');
-    expect(() => readFormationPressure({ ...env, RALLAR_BLACK_BOX_RTC_RESERVE: '1' })).toThrow();
     const directory = mkdtempSync(join(tmpdir(), 'formation-load-'));
     onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
     const original = new Request('http://127.0.0.1/api/state/apps/app/workspaces/private/groups/group/formation', { headers: { 'x-fixture': 'private' } });

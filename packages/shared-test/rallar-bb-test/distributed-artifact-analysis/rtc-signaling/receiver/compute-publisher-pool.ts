@@ -15,9 +15,7 @@ interface PoolInput {
 }
 
 interface QueryCoverage {
-    readonly generationReads: number;
-    readonly reservedReads: number;
-    readonly otherPreSendMs: DurationSummary;
+    readonly queryPreSendMs: DurationSummary;
 }
 interface AssignmentWindow extends AssignmentTotals {
     readonly matchedDispatches: number;
@@ -112,8 +110,6 @@ function summarize(matches: readonly Match[]): AssignmentWindow {
         matchedDispatches: matches.length,
         ...totals(rows),
         byRoute: {
-            localShared: totals(routes.get('localShared')),
-            localReserved: totals(routes.get('localReserved')),
             clusterNotice: totals(routes.get('clusterNotice')),
             unclassified: totals(routes.get('unclassified'))
         }
@@ -146,21 +142,10 @@ function totals(rows: readonly Assignment[] = []): AssignmentTotals {
 }
 
 function coverage(pool: readonly ApiJsonValue[]): QueryCoverage {
-    let generationReads = 0, reservedReads = 0;
-    const others: number[] = [];
-    for (const row of pool) {
-        if (!isApiJsonObject(row) || row.kind !== 'query') {
-            continue;
-        }
-        if (row.generationRead === true) {
-            generationReads++;
-            if (row.reserved === true) {
-                reservedReads++;
-            }
-        }
-        else if (row.generationRead === false && typeof row.queryPreSendMs === 'number' && row.queryPreSendMs >= 0) {
-            others.push(row.queryPreSendMs);
-        }
-    }
-    return { generationReads, reservedReads, otherPreSendMs: computeDurationSummary(others) };
+    const preSendMs = pool.flatMap((row) =>
+        isApiJsonObject(row) && row.kind === 'query' && typeof row.queryPreSendMs === 'number' && row.queryPreSendMs >= 0
+            ? [row.queryPreSendMs]
+            : []
+    );
+    return { queryPreSendMs: computeDurationSummary(preSendMs) };
 }
