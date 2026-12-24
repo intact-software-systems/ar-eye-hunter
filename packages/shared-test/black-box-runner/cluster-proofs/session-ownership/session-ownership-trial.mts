@@ -1,4 +1,5 @@
 import { parseAuthoritativeClientSnapshot } from '@shared/api/authoritative-state-validation.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import assert from 'node:assert/strict';
@@ -94,6 +95,9 @@ export namespace SessionOwnershipTrial {
  */
 export class SessionOwnershipTrial {
     readonly scope: StateScope = { applicationId: 'session-ownership-proof', workspaceId: crypto.randomUUID() };
+    /** The room every signal of the trial names: each session the trial logs in is live in its presence (D1256). */
+    readonly room: GroupRef = { ...this.scope, groupId: 'session-ownership-room' };
+    readonly #roomMembers = new Set<string>();
     readonly #input: SessionOwnershipTrial.Input;
     readonly #sockets: SessionOwnershipProofSocket[] = [];
     readonly #sent: SessionOwnershipTrial.SentBatch[] = [];
@@ -161,16 +165,32 @@ export class SessionOwnershipTrial {
         };
     }
 
-    /** A fresh session of the principal, logged in on A. */
+    /** A fresh session of the principal, logged in on A and live in the trial's room before any socket of it opens. */
     async login(principal: 'alice' | 'bob', role: string): Promise<ProofSession> {
         const apiBaseUrl = this.#toPlan('A').baseUrl;
         const label = `${this.#input.scenario} ${role}`;
-        return await this.#input.api.login({
+        const session = await this.#input.api.login({
             label,
             principal,
             apiBaseUrl,
             wsBaseUrl: apiBaseUrl.replace(/^http/, 'ws')
         });
+        await this.#joinRoom(session);
+        return session;
+    }
+
+    /** The first session creates the room; each principal is activated once, and each session connects its presence. */
+    async #joinRoom(actor: ProofSession): Promise<void> {
+        const room = { ...this.room, proofId: `${this.scope.workspaceId}-room` };
+        if (this.#roomMembers.size === 0) {
+            await this.#input.api.createGroup({ ...room, owner: actor });
+        }
+        if (!this.#roomMembers.has(actor.clientId)) {
+            await this.#input.api.activateMember({ ...room, actor, memberClientId: actor.clientId });
+            this.#roomMembers.add(actor.clientId);
+        }
+        // The proof API keys the request by the actor's label, and a request id admits no space.
+        await this.#input.api.connectPresence({ ...room, actor: { ...actor, label: actor.sessionId } });
     }
 
     /** A socket the scenario needs open: a refused upgrade is a setup failure. */
@@ -303,7 +323,8 @@ export class SessionOwnershipTrial {
             signalCount: SIGNALS_PER_BATCH,
             sender: parties.sender,
             senderSessionId: parties.senderSession.sessionId,
-            recipientSessionId: parties.recipient.sessionId
+            recipientSessionId: parties.recipient.sessionId,
+            room: this.room
         });
         this.#sent.push({ batch, recipientSockets: plan.recipientSockets });
         await waitForOutcome(() => plan.isSettled(batch), plan.timeoutMs);
