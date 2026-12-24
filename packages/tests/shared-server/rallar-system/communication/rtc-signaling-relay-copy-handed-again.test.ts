@@ -143,7 +143,7 @@ describe('the RTC signaling relay whose publication fails', () => {
     });
 });
 
-// These signals are offers, which keep today's queued path through slice 2 of `plans/active/live-delivery.md`. Slice 3,
+// These signals are offers, which keep today's queued path through slice 2 of the live delivery plan. Slice 3,
 // which replaces the notice to another process, changes or deletes this baseline.
 describe('the RTC signaling relay behind a notice that is not yet published', () => {
     it.each([
@@ -203,7 +203,7 @@ describe('the RTC signaling relay behind a notice that is not yet published', ()
         await vi.advanceTimersByTimeAsync(WORKER_TURN_MS);
         expect(receiver.sent).toEqual([...(written ? [here] : []), later].map((signal) => JSON.stringify(signal)));
         // A relay still running within 15 s of its signal's end loses its claim and runs again once it returns: the
-        // stated at-least-once limit (`docs/rallar-alm-limits.md`, "Delivery and repeats"). Here that is a second notice.
+        // stated at-least-once limit (the ALM limits page, "Delivery and repeats"). Here that is a second notice.
         expect(publications).toBe(noticesInAll);
     });
 });

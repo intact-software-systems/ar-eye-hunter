@@ -173,7 +173,7 @@ describe('WS client typed ingress and transport effects', () => {
         expect(fixture.delivered).toEqual(offsetMs < 0 ? [message] : []);
     });
 
-    // Slice 2 step 4 of `plans/active/live-delivery.md` (the application event) deletes this test and the two rows after
+    // Slice 2 step 4 of the live delivery plan (the application event) deletes this test and the two rows after
     // it, for an event its application sends as immediate.
     it('baseline of the outbox path: writes an application event to an open socket after its admission has returned, before any timer', async () => {
         // Timers are held and never advanced: whatever is written below was written without one.
@@ -194,7 +194,7 @@ describe('WS client typed ingress and transport effects', () => {
 
     // A claim is renewed until its row is within 15 s of its end (a 10 s lease and half a lease): a message that lives
     // 30 s and is still being handled 15 s after its receipt loses its claim and runs again once the handler returns.
-    // Delivery is at-least-once, a stated limit (`docs/rallar-alm-limits.md`, "Delivery and repeats"; D1117 rulings 9
+    // Delivery is at-least-once, a stated limit (the ALM limits page, "Delivery and repeats"; D1117 rulings 9
     // and 10). `al-work-claim-leases.test.ts` pins the renewal; these rows record what the recipient sees.
     it.each([
         {

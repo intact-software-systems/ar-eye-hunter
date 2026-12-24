@@ -144,7 +144,7 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         expect(wakes).toBe(0);
     });
 
-    // Slice 2 step 2 of `plans/active/live-delivery.md` sends a candidate straight to the socket and deletes this test.
+    // Slice 2 step 2 of the live delivery plan sends a candidate straight to the socket and deletes this test.
     it('baseline of the outbox path: a candidate\'s send stores three outbox rows and returns before its socket write, which happens before any timer', async () => {
         // Timers are held until the last step: the first candidate below is written without one.
         vi.useFakeTimers();

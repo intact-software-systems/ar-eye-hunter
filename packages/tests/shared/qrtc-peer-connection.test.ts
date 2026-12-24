@@ -504,7 +504,7 @@ describe('QRtcPeerConnection', () => {
         });
     });
 
-    // Slice 2 step 2 of `plans/active/live-delivery.md` takes a candidate off this chain and deletes this test.
+    // Slice 2 step 2 of the live delivery plan takes a candidate off this chain and deletes this test.
     it('baseline of the shared chain: starts an ICE candidate send only after an earlier offer\'s 250 ms admission retry pause', async () => {
         vi.useFakeTimers();
         const service = createSignalingQueueBox('self');
@@ -554,7 +554,7 @@ describe('QRtcPeerConnection', () => {
 
     // A claim is renewed until its row is within 15 s of its end (a 10 s lease and half a lease): a message that lives
     // 30 s and is still being handled 15 s after its receipt loses its claim and runs again once the handler returns.
-    // Delivery is at-least-once, a stated limit (`docs/rallar-alm-limits.md`, "Delivery and repeats"; D1117 rulings 9
+    // Delivery is at-least-once, a stated limit (the ALM limits page, "Delivery and repeats"; D1117 rulings 9
     // and 10). `al-work-claim-leases.test.ts` pins the renewal; these rows record what the recipient sees.
     it.each([
         {
