@@ -11,6 +11,7 @@ import {
     certificateOf,
     challengeOf,
     createCluster,
+    EXPIRED_CERTIFICATE,
     hello,
     hostOf,
     linkTo,
@@ -112,6 +113,37 @@ describe('the proof the accepting end of a replica link asks of the dialing end'
 
         expect(raw.closeCode()).toBe(REFUSED);
         expect(b.service.getRefusalCounts()).toEqual({ ...NONE, 'frame-too-large': 1 });
+    });
+
+    it('says once per refused proof whose it was and what was wrong with it, and counts it by that cause', async () => {
+        const NO_PROOF_REFUSALS = { 'not-a-certificate': 0, 'wrong-authority': 0, 'not-yet-valid': 0, expired: 0, 'bad-signature': 0 };
+        const { cluster, b, raw, subject } = await startChallenged();
+        expect(b.service.getProofRefusalCounts()).toEqual(NO_PROOF_REFUSALS);
+        raw.socket.send(certificateFrame(EXPIRED_CERTIFICATE));
+        raw.socket.send(proofFrame(signatureOf(subject, A)));
+        await cluster.sockets.settle();
+        const next = cluster.sockets.dialRaw(addressOf(B));
+        await cluster.sockets.settle();
+        next.socket.send(hello(A, B));
+        await cluster.sockets.settle();
+        next.socket.send(certificateFrame(certificateOf(A)));
+        next.socket.send(proofFrame(signatureOf(subject, A)));
+        await cluster.sockets.settle();
+
+        expect(b.proofRefusals).toEqual([{ peerStreamId: A, cause: 'expired' }, { peerStreamId: A, cause: 'bad-signature' }]);
+        expect(b.service.getProofRefusalCounts()).toEqual({ ...NO_PROOF_REFUSALS, expired: 1, 'bad-signature': 1 });
+        expect(b.service.getRefusalCounts()).toEqual({ ...NONE, 'proof-refused': 2 });
+    });
+
+    it('reports no refused proof when the verifier, not the proof, refuses the peer', async () => {
+        const { cluster, b, raw, subject } = await startChallenged();
+        b.refused.add(A);
+        raw.socket.send(certificateFrame(certificateOf(A)));
+        raw.socket.send(proofFrame(signatureOf(subject, A)));
+        await cluster.sockets.settle();
+
+        expect(b.proofRefusals).toEqual([]);
+        expect(b.service.getRefusalCounts()).toEqual({ ...NONE, 'verifier-refused': 1 });
     });
 
     it('counts as too large a connection the transport closed for a frame over the bound', async () => {

@@ -1,5 +1,6 @@
 import type {
     ReplicaLinkIdentityPort,
+    ReplicaLinkProofRefusal,
     ReplicaLinkProofSubject
 } from '@shared-server/rallar-system/replica-link/replica-link-identity-port.ts';
 import { ReplicaLinkService } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
@@ -34,6 +35,8 @@ export interface TestProcess {
     readonly refused: Set<string>;
     /** Every claim this process's verifier was asked about. */
     readonly claims: ReplicaLinkPeerClaim[];
+    /** Every proof this process refused, as the service reported it. */
+    readonly proofRefusals: Array<{ readonly peerStreamId: string; readonly cause: ReplicaLinkProofRefusal; }>;
     /** Replaces the verifier's answer; by default it accepts every stream id not in `refused`. */
     verify: ((claim: ReplicaLinkPeerClaim) => Promise<boolean>) | undefined;
     /** The value the process's random source returns next. */
@@ -60,6 +63,7 @@ export function addProcess(cluster: TestCluster, streamId: string): TestProcess 
         changes: [],
         refused: new Set<string>(),
         claims: [],
+        proofRefusals: [],
         verify: undefined,
         random: 1,
         service: new ReplicaLinkService(
@@ -72,6 +76,9 @@ export function addProcess(cluster: TestCluster, streamId: string): TestProcess 
                 verifyPeer: (claim) => {
                     process.claims.push(claim);
                     return process.verify?.(claim) ?? Promise.resolve(!process.refused.has(claim.streamId));
+                },
+                onProofRefused: (refusal) => {
+                    process.proofRefusals.push(refusal);
                 },
                 onLinkStateChanged: (state) => {
                     process.changes.push(state);
@@ -163,6 +170,8 @@ export function signatureOf(subject: ReplicaLinkProofSubject, signer: string): s
 }
 
 export const certificateOf = (streamId: string): string => `certificate of ${streamId}`;
+/** A certificate the test identity refuses as past its last day, whatever signed with it. */
+export const EXPIRED_CERTIFICATE = 'expired certificate';
 export const hostOf = (streamId: string): string => `host of ${streamId}`;
 
 /**
@@ -176,6 +185,9 @@ export function createTestIdentity(streamId: string): ReplicaLinkIdentityPort {
         prove: (subject) => ({ certificate: certificateOf(streamId), signature: signatureOf(subject, streamId) }),
         check: (subject, credential) => {
             const signer = credential.certificate.replace('certificate of ', '');
+            if (credential.certificate === EXPIRED_CERTIFICATE) {
+                return { status: 'refused', cause: 'expired' };
+            }
             return credential.certificate === certificateOf(signer) &&
                     credential.signature === signatureOf(subject, signer)
                 ? { status: 'proven', certificateNames: [hostOf(signer)] }

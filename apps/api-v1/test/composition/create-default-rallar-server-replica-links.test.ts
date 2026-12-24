@@ -14,6 +14,7 @@ import {
     type TestTlsFiles
 } from '../runtime/replica-link-test-certificates.ts';
 
+const NO_PROOF_REFUSALS = { 'not-a-certificate': 0, 'wrong-authority': 0, 'not-yet-valid': 0, expired: 0, 'bad-signature': 0 };
 const NONE = { busy: 0, silent: 0, 'hello-refused': 0, 'unknown-peer': 0, 'proof-refused': 0, 'verifier-refused': 0, 'out-of-turn': 0, 'frame-too-large': 0 };
 
 const authority = createTestCertificateAuthority();
@@ -74,7 +75,13 @@ describe('the default server with the six replica link settings', () => {
         });
 
         expect(response.status).toBe(200);
-        expect((await response.json()).replicaLinks).toEqual({ mode: 'mutual-tls', links: [], refusals: NONE, processLocal: true });
+        expect((await response.json()).replicaLinks).toEqual({
+            mode: 'mutual-tls',
+            links: [],
+            refusals: NONE,
+            proofRefusals: NO_PROOF_REFUSALS,
+            processLocal: true
+        });
         expect(await server.sql`select stream_id::text as stream_id, link_address from rtc_topology_delivery_stream`).toEqual([
             { stream_id: myRtcTopologyStreamId, link_address: `wss://127.0.0.1:${port}` }
         ]);

@@ -25,6 +25,7 @@ const OTHER = '00000000-0000-4000-8000-00000000000c';
 const DAY_MS = 86_400_000;
 const REFUSED = 4401;
 const SILENT = 4408;
+const NO_PROOF_REFUSALS = { 'not-a-certificate': 0, 'wrong-authority': 0, 'not-yet-valid': 0, expired: 0, 'bad-signature': 0 };
 const NONE = { busy: 0, silent: 0, 'hello-refused': 0, 'unknown-peer': 0, 'proof-refused': 0, 'verifier-refused': 0, 'out-of-turn': 0, 'frame-too-large': 0 };
 
 const authority = createTestCertificateAuthority();
@@ -156,20 +157,21 @@ describe('the accepting end of a replica link over the Bun socket port, asked fo
 
     test.each(
         [
-            ['a certificate another authority issued', (nonce: string) => identityOf(rogueTls).prove(subjectOf(nonce))],
-            ['a certificate with one bit changed', (nonce: string) => {
+            ['a certificate another authority issued', 'wrong-authority', (nonce: string) => identityOf(rogueTls).prove(subjectOf(nonce))],
+            ['text that is no certificate', 'not-a-certificate', (nonce: string) => ({ ...honest(nonce), certificate: 'bm90IGEgY2VydGlmaWNhdGU=' })],
+            ['a certificate with one bit changed', 'wrong-authority', (nonce: string) => {
                 const { certificate, signature } = honest(nonce);
                 const bytes = Buffer.from(certificate, 'base64');
                 bytes[bytes.length - 80] = bytes[bytes.length - 80]! ^ 1;
                 return { certificate: bytes.toString('base64'), signature };
             }],
-            ['a proof made as another stream id', (nonce: string) => identityOf(hostTls).prove(subjectOf(nonce, OTHER))],
-            ['another host\'s certificate with a proof of its own key', (nonce: string) => ({
+            ['a proof made as another stream id', 'bad-signature', (nonce: string) => identityOf(hostTls).prove(subjectOf(nonce, OTHER))],
+            ['another host\'s certificate with a proof of its own key', 'bad-signature', (nonce: string) => ({
                 certificate: identityOf(otherHostTls).prove(subjectOf(nonce)).certificate,
                 signature: honest(nonce).signature
             })]
         ] as const
-    )('refuses %s, and counts it', async (_name, toCredential) => {
+    )('refuses %s, and counts it as %s', async (_name, cause, toCredential) => {
         const { port, service } = await startAcceptor();
         const dialed = await dial(port);
         await claim(dialed, toCredential);
@@ -177,14 +179,15 @@ describe('the accepting end of a replica link over the Bun socket port, asked fo
         expect(await dialed.closed).toBe(REFUSED);
         expect(service.getLinkStates()).toMatchObject([{ status: 'down', reason: 'identity-refused' }]);
         expect(service.getRefusalCounts()).toEqual({ ...NONE, 'proof-refused': 1 });
+        expect(service.getProofRefusalCounts()).toEqual({ ...NO_PROOF_REFUSALS, [cause]: 1 });
     });
 
     test.each(
         [
-            ['after its last day', 3 * DAY_MS],
-            ['before its first day', -DAY_MS]
+            ['after its last day', 'expired', 3 * DAY_MS],
+            ['before its first day', 'not-yet-valid', -DAY_MS]
         ] as const
-    )('refuses a certificate %s, by the accepting end\'s clock', async (_name, clockOffsetMs) => {
+    )('refuses a certificate %s, by the accepting end\'s clock, and counts it as %s', async (_name, cause, clockOffsetMs) => {
         const { port, service, clock } = await startAcceptor();
         clock.offsetMs = clockOffsetMs;
         const dialed = await dial(port);
@@ -192,6 +195,7 @@ describe('the accepting end of a replica link over the Bun socket port, asked fo
 
         expect(await dialed.closed).toBe(REFUSED);
         expect(service.getRefusalCounts()).toEqual({ ...NONE, 'proof-refused': 1 });
+        expect(service.getProofRefusalCounts()).toEqual({ ...NO_PROOF_REFUSALS, [cause]: 1 });
     });
 
     test('refuses a proof replayed from an earlier connection', async () => {

@@ -8,6 +8,7 @@ import {
     startApiReplicaLinks,
     type ApiReplicaLinks
 } from '../../src/runtime/replica-link/start-api-replica-links.ts';
+import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
 import { createApiV1TestPGliteDatabaseLifecycle } from '../db/api-v1-test-pglite-database.ts';
 import { waitFor } from '../db/pglite-traced-rallar-test-runtime.ts';
 import { readFreePort } from './read-free-port.ts';
@@ -16,6 +17,8 @@ import { createTestCertificateAuthority } from './replica-link-test-certificates
 /** This process dials PEER, whose id sorts after its own. */
 const OWN = '00000000-0000-4000-8000-00000000000a';
 const PEER = '00000000-0000-4000-8000-00000000000b';
+const NO_PROOF_REFUSALS = { 'not-a-certificate': 0, 'wrong-authority': 0, 'not-yet-valid': 0, expired: 0, 'bad-signature': 0 };
+const DAY_MS = 86_400_000;
 const NONE = { busy: 0, silent: 0, 'hello-refused': 0, 'unknown-peer': 0, 'proof-refused': 0, 'verifier-refused': 0, 'out-of-turn': 0, 'frame-too-large': 0 };
 
 const authority = createTestCertificateAuthority();
@@ -33,16 +36,31 @@ interface Started {
     readonly links: ApiReplicaLinks;
     readonly port: number;
     readonly lines: string[];
+    readonly database: PGliteSql;
     /** How many statements the links sent to the database. */
     readonly statements: () => number;
     /** Writes the lease row of another process that says it listens at `address`. */
     registerPeer(address: string): Promise<void>;
 }
 
-/** The links of one process on a database of its own, with a port nothing else listens on unless a test takes it. */
-async function start(options: { readonly port?: number; readonly configured?: boolean; } = {}): Promise<Started> {
+interface StartOptions {
+    readonly port?: number;
+    readonly configured?: boolean;
+    readonly streamId?: string;
+    /** The database of another process of the test; absent, the process gets one of its own. */
+    readonly database?: PGliteSql;
+    readonly wallClockEpochMs?: () => number;
+}
+
+async function createDatabase(): Promise<PGliteSql> {
     const lifecycle = await createApiV1TestPGliteDatabaseLifecycle();
     stops.push(() => lifecycle.close());
+    return lifecycle.database;
+}
+
+/** The links of one process, with a port nothing else listens on unless a test takes it. */
+async function start(options: StartOptions = {}): Promise<Started> {
+    const lifecycle = { database: options.database ?? await createDatabase() };
     let statements = 0;
     const database: PSqlSql = new Proxy(lifecycle.database, {
         apply: (target, thisArgument, argumentList) => {
@@ -57,19 +75,19 @@ async function start(options: { readonly port?: number; readonly configured?: bo
             ? undefined
             : { listenHostname: '127.0.0.1', listenPort: port, advertisedAddress: `wss://127.0.0.1:${port}`, tls },
         database,
-        streamId: OWN,
-        wallClockEpochMs: Date.now,
+        streamId: options.streamId ?? OWN,
+        wallClockEpochMs: options.wallClockEpochMs ?? Date.now,
         log: (line) => lines.push(line)
     });
     stops.push(() => links.stop());
     const registerPeer = async (address: string): Promise<void> => {
-        await new PSqlRtcTopologyDeliveryRepository(lifecycle.database).registerStream({
-            streamId: PEER,
-            leaseDurationMs: 60_000,
-            linkAddress: address
-        });
+        await register(lifecycle.database, PEER, address);
     };
-    return { links, port, lines, statements: () => statements, registerPeer };
+    return { links, port, lines, database: lifecycle.database, statements: () => statements, registerPeer };
+}
+
+async function register(database: PGliteSql, streamId: string, linkAddress: string): Promise<void> {
+    await new PSqlRtcTopologyDeliveryRepository(database).registerStream({ streamId, leaseDurationMs: 60_000, linkAddress });
 }
 
 /** Whether a client with a certificate of the authority gets a WebSocket on the port. */
@@ -125,7 +143,30 @@ describe('the replica links of an API process, when configured', () => {
             Promise.resolve(links.read().links.find((link) => link.reason === 'connect-failed')));
         expect(down).toMatchObject({ peerStreamId: PEER, status: 'down', reason: 'connect-failed' });
         expect(down.forMs).toBeGreaterThanOrEqual(0);
-        expect(links.read()).toMatchObject({ mode: 'mutual-tls', refusals: NONE, processLocal: true });
+        expect(links.read()).toMatchObject({ mode: 'mutual-tls', refusals: NONE, proofRefusals: NO_PROOF_REFUSALS, processLocal: true });
+    });
+
+    test('say in the admin read and in one log line per refusal that a peer\'s certificate is expired, with nothing of the certificate', async () => {
+        const clock = { offsetMs: 0 };
+        const accepting = await start({ streamId: PEER, wallClockEpochMs: () => Date.now() + clock.offsetMs });
+        const dialing = await start({ database: accepting.database });
+        await register(accepting.database, OWN, `wss://127.0.0.1:${dialing.port}`);
+        await register(accepting.database, PEER, `wss://127.0.0.1:${accepting.port}`);
+        clock.offsetMs = 3 * DAY_MS;
+        accepting.links.followRegistration(Promise.resolve());
+        dialing.links.followRegistration(Promise.resolve());
+
+        await waitFor('the dialing end to be refused', () =>
+            Promise.resolve(dialing.links.read().links.find((link) => link.reason === 'refused-by-peer')));
+        await accepting.links.stop();
+
+        const { refusals, proofRefusals } = accepting.links.read();
+        const refusalLines = accepting.lines.map((line) => JSON.parse(line)).filter((line) => line.event === 'api-v1.replica-link-proof-refused');
+        expect(proofRefusals.expired).toBeGreaterThanOrEqual(1);
+        expect(proofRefusals).toEqual({ ...NO_PROOF_REFUSALS, expired: refusals['proof-refused'] });
+        expect(refusalLines).toEqual(
+            Array.from({ length: proofRefusals.expired }, () => ({ event: 'api-v1.replica-link-proof-refused', peerStreamId: OWN, cause: 'expired' }))
+        );
     });
 
     test('stop without waiting for a registration that never settles', async () => {
@@ -164,6 +205,6 @@ describe('the replica links of an API process, when not configured', () => {
         expect(await links.advertisedAddress).toBeUndefined();
         expect(await opens(port)).toBe(false);
         expect(lines.map((line) => JSON.parse(line))).toMatchObject([{ event: 'api-v1.replica-links', mode: 'disabled' }]);
-        expect(links.read()).toEqual({ mode: 'disabled', links: [], refusals: NONE, processLocal: true });
+        expect(links.read()).toEqual({ mode: 'disabled', links: [], refusals: NONE, proofRefusals: NO_PROOF_REFUSALS, processLocal: true });
     });
 });
