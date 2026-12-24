@@ -460,6 +460,9 @@ twice, delivered age, time to recover after the impairment ends.
     DTLS handshake with the data.
   - **A latency is also a cap on TCP.** The relay holds at most 256 KiB a direction, so a direction
     carries no more than that per latency: 2.6 MB a second at 100 ms.
+  - **A stall on TCP starts at the relay.** A slow reader still gets what was already written to its
+    socket: 4.3 MB in one measurement on loopback, nearly all of it in the kernel's buffers. A reader
+    that keeps up gets nothing more.
   - **IPv4 UDP host candidates only**, so a relayed page connects only to pages of the same test.
   - **No router queue model** beyond the relay's own: a serialisation queue behind the cap and a
     tail drop at a stated backlog on UDP. TCP's congestion control sees only the delay.

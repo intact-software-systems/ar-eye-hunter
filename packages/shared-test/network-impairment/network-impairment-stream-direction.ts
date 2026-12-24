@@ -47,7 +47,8 @@ type HeldStreamUnit = Buffer | 'end' | 'close';
  *
  * A segment is out of the link's hands once it is written: when the destination reads slower than the link gives,
  * the segments written to its socket and not yet taken by its kernel, at most the bound and one read, are still
- * delivered during a stall and take no time from a new impairment. They count as held all the same.
+ * delivered during a stall and take no time from a new impairment. They count as held all the same. What
+ * the kernel's own buffers hold comes on top, can be megabytes, and is not counted.
  */
 export class NetworkImpairmentStreamDirection {
     readonly #input: NetworkImpairmentStreamDirection.CreateInput;

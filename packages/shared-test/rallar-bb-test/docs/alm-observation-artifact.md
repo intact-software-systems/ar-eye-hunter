@@ -169,8 +169,9 @@ stalled, the datagram relay drops every packet, and the stream relay writes noth
 to its bound and stops reading both senders, until its impairment is set again. A stall does not start the
 counts again. Setting a relay's impairment does, and offers what it holds and has not written yet to the new
 impairment's links as if it arrived then, so no unit keeps a time the replaced impairment gave it. Bytes the
-stream relay already wrote to a socket whose reader is slow, at most its bound and one read, still reach that
-reader during a stall and under a new impairment.
+stream relay already wrote to a socket whose reader is slow still reach that reader during a stall and under
+a new impairment: what the machine's socket buffers hold, which can be megabytes, and at most the relay's
+bound and one read more.
 
 What the relays impair besides the carrier's messages, by standing where they stand: the stream relay
 carries every HTTP request of a page together with its WebSocket, so a `stream` impairment delays logins and

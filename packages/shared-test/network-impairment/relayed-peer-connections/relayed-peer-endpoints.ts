@@ -129,7 +129,7 @@ export class RelayedPeerEndpoints {
 
     /**
      * Ends every wait for a registration, leaving no timer: the candidates that waited are answered without a
-     * stand-in, and so is every port asked for later. Close it with its relay, after which no port gets one.
+     * stand-in, and so is a port first asked for later. Close it with its relay, after which no port gets one.
      */
     close(): void {
         this.#closed = true;
