@@ -1,14 +1,13 @@
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
-import { lazy, Suspense, useState } from 'react';
+import { useState } from 'react';
+import { SessionSeriesEditor } from './session-series-editor.tsx';
 
 export interface SessionSeriesPanelProps {
     readonly scope: StateScope;
     readonly session: AuthSession | undefined;
 }
-
-const SeriesEditor = lazy(async () => ({ default: (await import('./session-series-editor.tsx')).SessionSeriesEditor }));
 
 export function SessionSeriesPanel(props: SessionSeriesPanelProps) {
     const [opened, setOpened] = useState(false);
@@ -18,6 +17,6 @@ export function SessionSeriesPanel(props: SessionSeriesPanelProps) {
     if (!invited && !mayPublish) return null;
     return <>
         {!invited && <button type="button" aria-expanded={opened} onClick={() => setOpened(value => !value)}>Host a weekly series</button>}
-        {(invited || opened) && <Suspense fallback={<p role="status">Opening weekly series…</p>}><SeriesEditor {...props} /></Suspense>}
+        {(invited || opened) && <SessionSeriesEditor {...props} />}
     </>;
 }

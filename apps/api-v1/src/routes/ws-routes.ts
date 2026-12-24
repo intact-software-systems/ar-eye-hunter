@@ -345,7 +345,7 @@ async function openRegisteredWebSocket(
     input: RegisterWsRoutesInput,
     { connect, generationVersion, guestSocket, claim }: OpenRegisteredSocket
 ): Promise<Response> {
-    // Bun opens the socket inside the upgrade call, and a row held for it re-checks whose socket it is as it opens.
+    // Bun opens the socket inside the upgrade call, and a row held for it re-checks whose socket it is, and which one.
     rememberAuthorisedWsConnection(connect.expected.id, connect.generation.generationId, {
         connection: toAuthorisedWsClientConnection(connect.enqueue),
         generationVersion

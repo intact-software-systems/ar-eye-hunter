@@ -301,7 +301,7 @@ window. One field is a ruled exception to the second half: it is added across tw
 2. A later release starts producing it, in proofs only and never in an enqueue plan, once every
    running API process is of the first release or later.
 
-Two stored shapes will carry the field, each behind a decoder that takes an exact key list: the WS
+Two stored shapes carry the field, each behind a decoder that takes an exact key list: the WS
 outbox producer proof
 ([`decodeWsOutboxProvenance`](../packages/shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts))
 and the captured outbound policy
@@ -309,14 +309,19 @@ and the captured outbound policy
 which the sent-message row and the pending admission row both embed and which an API process reads
 to send a row another process dequeued. A record with one more key, read by a process whose decoder
 does not list it, fails as corrupt (`Persisted AL section has unknown fields`); that is what the
-two-step order avoids. Nothing produces the field yet, so there is no skew cost to list.
+two-step order avoids. Client-state and personal CRDT rows carry it (D1154), so an API process without
+the first release's decoders never delivers such a row: it is marked non-retryable. So the producers must
+not ship in the release that first carries the readers (#1230), and a rollback past that release loses
+the named rows still stored.
 
 Where the order matters: wherever two API builds run against one database. The hosted rollout stops
 every replica before it starts the new build (rule 2), so there a process without the decoders
 reads a row carrying the field only after a rollback past the first release. A rolling deploy,
 which the rehearsal does not run, meets it on the release that starts producing the field.
 
-State: the first release's readers are built; the producer and the send-time check are not (D1140).
+State: the readers, the client-state and personal CRDT producers and the send-time check are built.
+Room rows do not carry the field: the number must first be stored in group presence, which takes the
+same two releases (D1154).
 
 ## The rehearsal
 
@@ -451,10 +456,10 @@ that does not change `AL_ADMISSION_SCHEMA_ID` shows the signal and the reload on
 
 ## State
 
-| Part                                   | State                                                                     |
-| -------------------------------------- | ------------------------------------------------------------------------- |
-| The rule                               | Written (this document)                                                   |
-| The signal to an open tab              | Built (#1144, #1205); the platform's apps reload                          |
-| The reclaim of a browser store         | Built; checked across two pages of one real browser                       |
-| The `admittedConnections` field        | Readers built; producer and send-time check not built (D1140)             |
-| The rehearsal against a previous build | Local script run (2026-12-21); hosted row not yet; closes with it (D1133) |
+| Part                                   | State                                                                      |
+| -------------------------------------- | -------------------------------------------------------------------------- |
+| The rule                               | Written (this document)                                                    |
+| The signal to an open tab              | Built (#1144, #1205); the platform's apps reload                           |
+| The reclaim of a browser store         | Built; checked across two pages of one real browser                        |
+| The `admittedConnections` field        | Built for client-state and personal CRDT rows; room rows not built (D1154) |
+| The rehearsal against a previous build | Local script run (2026-12-21); hosted row not yet; closes with it (D1133)  |

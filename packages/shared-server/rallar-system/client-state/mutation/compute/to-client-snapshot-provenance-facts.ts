@@ -1,4 +1,5 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { toALOutboundAdmittedConnectionsWithin } from '@shared/alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { ClientPrincipalRef } from '@shared/api/client-types.ts';
 
@@ -37,18 +38,20 @@ export function toClientSnapshotProvenanceFacts(
     ) {
         throw new TypeError('Client state-sync principal target differs from the accepted snapshot');
     }
+    const target = targets.mode === 'unicast'
+        ? toScopedUnicastTarget(targets.toPeerId, principalRef)
+        : toScopedPrincipalBroadcastTarget(
+            principalRef,
+            message.route.topicId === AppTopics.clientStateCoMemberView
+                ? audience.coMemberSessionIds
+                : audience.ownSessionIds
+        );
     return {
         message,
         producerKind: 'state-sync',
         expiresAtMs,
-        target: targets.mode === 'unicast'
-            ? toScopedUnicastTarget(targets.toPeerId, principalRef)
-            : toScopedPrincipalBroadcastTarget(
-                principalRef,
-                message.route.topicId === AppTopics.clientStateCoMemberView
-                    ? audience.coMemberSessionIds
-                    : audience.ownSessionIds
-            )
+        target,
+        ...toALOutboundAdmittedConnectionsWithin(audience.admittedConnections, target.admittedAudience)
     };
 }
 

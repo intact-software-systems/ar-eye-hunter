@@ -44,6 +44,9 @@ interface SnapshotRecipient {
     readonly scope: StateScope;
 }
 
+/** The number of the connect whose commit wrote the snapshot. */
+const CONNECT_GENERATION_VERSION = 7;
+
 /**
  * `after-commit`: the upgrade route registers the socket only after its connect commits, so the row can be
  * delivered while the session is expected but not yet open; the hold delivers it when the socket opens.
@@ -74,7 +77,8 @@ for (
             });
             assert.deepEqual(await reader.readProducerProvenance(decodePersistedALMessage(entry.resource), entry), {
                 admittedAudience: [recipient.sessionId],
-                recipientScope: recipient.scope
+                recipientScope: recipient.scope,
+                admittedConnections: { [recipient.sessionId]: { generationId: 'generation', generationVersion: CONNECT_GENERATION_VERSION } }
             });
             const native = new TestWebSocket('ws://recipient');
             const recipientSocket = new JsonWebSocketServer();
@@ -192,7 +196,10 @@ async function commitClientSnapshot(sql: PSqlSql, recipient: SnapshotRecipient):
         trace: createPostgresAppInboxWorkerTrace()
     });
     await runtime.authSessions.putSession(authSession);
-    const presentedTicket = await putAuthorisedWsTestTicket(runtime.authSessions, { session: authSession, generationVersion: 1 });
+    const presentedTicket = await putAuthorisedWsTestTicket(runtime.authSessions, {
+        session: authSession,
+        generationVersion: CONNECT_GENERATION_VERSION
+    });
     const result = await runtime.runUntilCompletion(() =>
         runtime.client.writeAuthorisedWsClientConnect({
             authSession,

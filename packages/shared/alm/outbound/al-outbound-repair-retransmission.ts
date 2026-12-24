@@ -352,6 +352,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             accountView: plan.accountView,
             admittedAudience: plan.admittedAudience,
             admittedConnectionGenerationIds: plan.admittedConnectionGenerationIds,
+            admittedConnections: plan.admittedConnections,
             referenceKey: read.storedMessage?.reference.key
         });
     }
@@ -384,6 +385,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
                 accountView: plan.accountView,
                 admittedAudience: plan.admittedAudience,
                 admittedConnectionGenerationIds: plan.admittedConnectionGenerationIds,
+                admittedConnections: plan.admittedConnections,
                 referenceKey: read.storedMessage?.reference.key,
                 failedPeerIds: owedPeerIds,
                 refusedPeerIds: classes.refusedPeerIds,

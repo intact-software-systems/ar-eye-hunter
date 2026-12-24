@@ -101,6 +101,10 @@ export class WsQueueBoxServerLiveDelivery {
         return this.sendToTargetsWithResult({ message, sentPositions: null }).sentCount;
     }
 
+    resolveSupersededPeerIds(input: Pick<WsServerLiveSendInputDto, 'admittedConnections'>): readonly string[] {
+        return this.#recipientSelection.resolveSupersededPeerIds(input);
+    }
+
     /**
      * Unicast scope is recipient policy, not proof that a local recipient exists. A send that carries a session
      * invalidation closes that session's socket after its write attempt, whatever the attempt did (D1141): the
@@ -128,18 +132,20 @@ export class WsQueueBoxServerLiveDelivery {
         expiresAtMs: number | undefined
     ): WsServerLiveSendResult {
         const { message } = input;
+        const supersededPeerIds = this.#recipientSelection.resolveSupersededPeerIds(input);
         const recipients = input.sessionInvalidation === undefined
             ? this.#recipientSelection.resolveLiveRecipients(input)
+                .filter((recipient) => !supersededPeerIds.includes(recipient.peerId))
             : this.#targetResolution.resolveCapturedSessionRecipients(message, [input.sessionInvalidation.sessionId]);
         if (recipients.length === 0) {
             this.#deliveryReporting.recordDiagnostics({
                 kind: 'no-local-recipient',
                 topicId: message.route.topicId
             });
-            return noRecipientResult(message);
+            return { ...noRecipientResult(message), supersededPeerIds };
         }
 
-        const result = this.writeLiveRecipients(input, recipients, expiresAtMs);
+        const result = { ...this.writeLiveRecipients(input, recipients, expiresAtMs), supersededPeerIds };
         if (input.roomSessionGenerations !== undefined) {
             this.#recipientSelection.closeFailedRoomSnapshotConnections(result.failures, input.roomSessionGenerations);
         }
@@ -397,7 +403,8 @@ function noRecipientResult(message: ALMessage): WsServerLiveSendResult {
         sentCount: 0,
         failedCount: 0,
         failures: [],
-        belowPositionPeerIds: []
+        belowPositionPeerIds: [],
+        supersededPeerIds: []
     };
 }
 
@@ -418,7 +425,8 @@ function encodingFailureResult(
             connectionId: recipient.connectionId,
             reason
         })),
-        belowPositionPeerIds: []
+        belowPositionPeerIds: [],
+        supersededPeerIds: []
     };
 }
 
@@ -440,7 +448,8 @@ function toLiveSendResult(
         sentCount: attempt.sentCount,
         failedCount: attempt.failures.length,
         failures: attempt.failures,
-        belowPositionPeerIds: []
+        belowPositionPeerIds: [],
+        supersededPeerIds: []
     };
 }
 

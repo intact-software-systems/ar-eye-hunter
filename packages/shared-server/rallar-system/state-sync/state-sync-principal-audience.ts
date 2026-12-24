@@ -1,7 +1,9 @@
+import type { ALOutboundAdmittedConnection } from '@shared/alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.ts';
 import type { ClientPrincipalRef, ClientSession } from '@shared/api/client-types.ts';
 import type { GroupStateMembership } from '../group-state/persistence/membership/group-state-membership.ts';
 import { readGroupMemberVisibility } from '../group-state/policy/group-snapshot-visibility-policy.ts';
 import { isClientSnapshotSessionLive } from '../presence/snapshot-presence.ts';
+import { toClientSessionAdmittedConnections } from '../websocket/outbox/to-client-session-admitted-connections.ts';
 import { sameScope } from './state-sync-payload.ts';
 
 /** A principal and its active sessions: all of a principal the audience reads, never its instances. */
@@ -53,6 +55,8 @@ export function computeAudiencePrincipalIds(input: AudiencePrincipalIdsInput): R
 export interface PrincipalStateSyncAudience {
     readonly ownSessionIds: readonly string[];
     readonly coMemberSessionIds: readonly string[];
+    /** The connection of each of these sessions that a WebSocket connected. */
+    readonly admittedConnections: Readonly<Record<string, ALOutboundAdmittedConnection>>;
 }
 
 /** Computes the principal audience before publication; callers own the durable read. */
@@ -61,28 +65,28 @@ export function computePrincipalStateSyncAudience(
 ): PrincipalStateSyncAudience {
     const { principalRef, ownSessions, coMemberSessions, groupMemberships, nowEpochMs } = input;
     const principalIds = computeAudiencePrincipalIds({ principalRef, memberships: groupMemberships, nowEpochMs });
-    const coMemberSessionIds = coMemberSessions
+    const liveCoMemberSessions = coMemberSessions
         .filter((sessions) =>
             sameScope(sessions.principalRef, principalRef) &&
             principalIds.has(sessions.principalRef.principalId) &&
             sessions.principalRef.principalId !== principalRef.principalId
         )
-        .flatMap((sessions) => toLiveSessionIds(sessions, nowEpochMs));
+        .flatMap((sessions) => toLiveSessions(sessions, nowEpochMs));
+    const liveOwnSessions = sameScope(ownSessions.principalRef, principalRef) &&
+            principalIds.has(ownSessions.principalRef.principalId)
+        ? toLiveSessions(ownSessions, nowEpochMs)
+        : [];
     return {
-        ownSessionIds: sameScope(ownSessions.principalRef, principalRef) &&
-                principalIds.has(ownSessions.principalRef.principalId)
-            ? toSortedUnique(toLiveSessionIds(ownSessions, nowEpochMs))
-            : [],
-        coMemberSessionIds: toSortedUnique(coMemberSessionIds)
+        ownSessionIds: toSortedUniqueIds(liveOwnSessions),
+        coMemberSessionIds: toSortedUniqueIds(liveCoMemberSessions),
+        admittedConnections: toClientSessionAdmittedConnections([...liveOwnSessions, ...liveCoMemberSessions])
     };
 }
 
-function toLiveSessionIds(sessions: PrincipalAudienceSessions, nowEpochMs: number): readonly string[] {
-    return sessions.activeSessions
-        .filter((session) => isClientSnapshotSessionLive(session, nowEpochMs))
-        .map((session) => session.sessionId);
+function toLiveSessions(sessions: PrincipalAudienceSessions, nowEpochMs: number): readonly ClientSession[] {
+    return sessions.activeSessions.filter((session) => isClientSnapshotSessionLive(session, nowEpochMs));
 }
 
-function toSortedUnique(sessionIds: readonly string[]): readonly string[] {
-    return [...new Set(sessionIds)].sort();
+function toSortedUniqueIds(sessions: readonly ClientSession[]): readonly string[] {
+    return [...new Set(sessions.map((session) => session.sessionId))].sort();
 }

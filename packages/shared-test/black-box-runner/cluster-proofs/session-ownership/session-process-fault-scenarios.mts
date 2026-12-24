@@ -8,7 +8,11 @@ import {
     type SessionResumeObservations
 } from './compute-session-resume-violations.mts';
 import { readSessionGeneration } from './read-session-generation.mts';
-import { computeFrameCountsByTopic, type SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
+import {
+    computeFrameCountsByTopic,
+    resolveClientStateFramesNaming,
+    type SessionOwnershipProofSocket
+} from './session-ownership-proof-socket.mts';
 import { SESSION_RETIREMENT_BOUND_MS, type SessionOwnershipScenario } from './session-ownership-scenario.mts';
 import type { SessionOwnershipTrial } from './session-ownership-trial.mts';
 import { pauseFor, waitForOutcome } from './wait-for-outcome.mts';
@@ -19,9 +23,6 @@ const UNCERTAIN_DELIVERY_TIMEOUT_MS = 5_000;
 const LOSS_BOUND_MARGIN_MS = 2_000;
 /** How long a crashed process's socket has to reach the proof as a close event. */
 const CRASH_CLOSE_TIMEOUT_MS = 5_000;
-/** What a socket receives for its own connect. */
-const CONNECT_FRAME_TOPICS = ['client-state.snapshot', 'client-state.event'];
-const CONNECT_FRAMES_TIMEOUT_MS = 10_000;
 /** How long a socket is watched after its process resumed and closed it, for a frame that still follows. */
 const RESUME_QUIET_MS = 1_000;
 
@@ -81,10 +82,17 @@ function toUncertainBatchPlan(
  *
  * The pause waits for the frames of the socket's own connect. One that B was writing as it froze can still go out
  * between the resume and the fence, a stated limit of `docs/rallar-alm-limits.md`; it is not what is judged here.
+ *
+ * A second sender is on B itself, and sends to the session just before the resume: its batch waits in B's socket
+ * buffer and is the first thing resumed B could read. The fence closes the sender's socket before B reads it, so no
+ * signal of it reaches any socket of the session, and the sender loses what it sent. That is the fence at work
+ * (#1225): the unicast rule's own refusal on a lapsed lease is behind it and is reached by no cluster run.
  */
 async function provePausePastExpiry(trial: SessionOwnershipTrial): Promise<readonly string[]> {
     const parties = await trial.connectParties(PLACEMENT);
     const { recipient: session, predecessor } = parties;
+    const senderSession = await trial.login('bob', 'sender on B');
+    const local = { ...parties, senderSession, sender: await trial.openSocket(senderSession, 'B') };
     const earlierGeneration = await readSessionGeneration({
         trial,
         session,
@@ -92,7 +100,7 @@ async function provePausePastExpiry(trial: SessionOwnershipTrial): Promise<reado
         earlierGeneration: null,
         deadlineEpochMs: Date.now() + SESSION_RETIREMENT_BOUND_MS
     });
-    await assertConnectFramesArrived(predecessor);
+    await trial.settleConnectFrames(predecessor);
     await trial.faults.suspend('B');
     const pausedAtEpochMs = Date.now();
     const move = await moveSession(trial, parties, pausedAtEpochMs);
@@ -107,9 +115,21 @@ async function provePausePastExpiry(trial: SessionOwnershipTrial): Promise<reado
     await pauseFor(move.lapsedAtEpochMs - Date.now());
     const recovered = await trial.sendUntilWhole(parties, { survivors: [move.successor], retired: [predecessor] });
     assertDurableFramesCommitted(move.successor, successorGeneration);
+    const unreadBatchIndex = trial.getBatches().length;
+    await trial.sendBatch(local, {
+        phase: 'handover',
+        recipientSockets: [predecessor, move.successor],
+        isSettled: () => false,
+        timeoutMs: 0,
+        senderRefusal: 'allowed'
+    });
     const resume = await resumePausedProcess(trial, predecessor, successorGeneration);
     trial.setReadings({ pausedAtEpochMs });
     return [
+        ...computeLapsedSenderViolations(trial, local.sender, {
+            unreadBatchIndex,
+            resumedAtEpochMs: resume.deadline.sinceEpochMs
+        }),
         ...computeSessionOwnershipViolations({
             handoverAtEpochMs: move.handoverAtEpochMs,
             boundMs: SESSION_RETIREMENT_BOUND_MS,
@@ -124,12 +144,36 @@ async function provePausePastExpiry(trial: SessionOwnershipTrial): Promise<reado
     ];
 }
 
-async function assertConnectFramesArrived(socket: SessionOwnershipProofSocket): Promise<void> {
-    const arrived = await waitForOutcome(
-        () => CONNECT_FRAME_TOPICS.every((topicId) => socket.getFramePositions(topicId).length > 0),
-        CONNECT_FRAMES_TIMEOUT_MS
-    );
-    assert.ok(arrived, 'The socket on B received the snapshot and event of its own connect before the pause');
+/**
+ * What resumed B did with the batch its own sender sent while it was frozen: it may write no signal of it to the
+ * socket it held, relay none to C, and must close the sender's socket within the bound of the resume.
+ */
+function computeLapsedSenderViolations(
+    trial: SessionOwnershipTrial,
+    sender: SessionOwnershipProofSocket,
+    { unreadBatchIndex, resumedAtEpochMs }: { readonly unreadBatchIndex: number; readonly resumedAtEpochMs: number; }
+): readonly string[] {
+    const batch = trial.getBatches()[unreadBatchIndex]!;
+    const state = sender.toState();
+    const close = state.closes[0];
+    trial.setReadings({
+        lapsedSenderSignalFrames: batch.deliveries.reduce((sum, delivery) => sum + delivery.signalFrames, 0),
+        lapsedSenderClose: close === undefined ? 'open' : `${close.code} ${close.reason}`,
+        lapsedSenderClosedAfterResumeMs: close === undefined ? null : close.closedAtEpochMs - resumedAtEpochMs
+    });
+    return [
+        ...batch.deliveries
+            .filter((delivery) => delivery.signalFrames > 0)
+            .map((delivery) =>
+                `the socket on ${delivery.process} received ${delivery.signalFrames} frames of the batch a sender on ` +
+                'paused B sent before the resume; expected none, B\'s lease having lapsed'
+            ),
+        ...computeRetirementViolations(state, {
+            event: 'resume',
+            sinceEpochMs: resumedAtEpochMs,
+            boundMs: SESSION_RETIREMENT_BOUND_MS
+        })
+    ];
 }
 
 /**
@@ -138,9 +182,7 @@ async function assertConnectFramesArrived(socket: SessionOwnershipProofSocket): 
  * resumed B would show nothing.
  */
 function assertDurableFramesCommitted(successor: SessionOwnershipProofSocket, successorGeneration: string): void {
-    const committed = successor.getFramesSince(0).filter((frame) =>
-        frame.route.topicId.startsWith('client-state.') && JSON.stringify(frame).includes(successorGeneration)
-    );
+    const committed = resolveClientStateFramesNaming(successor.getFramesSince(0), [successorGeneration]);
     assert.ok(committed.length > 0, 'Client-state frames of the new generation were committed while B was paused');
 }
 
@@ -289,7 +331,8 @@ export const SESSION_PROCESS_FAULT_SCENARIOS: readonly SessionOwnershipScenario[
         name: 'pause-past-expiry',
         property: 'a session moves from paused B to C: signals arrive at most once; once the loss bound has ' +
             'passed a batch arrives whole on C; and after B resumes, the socket B held takes no frame and B ' +
-            'closes it within the bound',
+            'closes it within the bound, and what a sender on B sent just before the resume reaches no socket ' +
+            'of the session',
         waitsOutLossBound: true,
         prove: provePausePastExpiry
     },
