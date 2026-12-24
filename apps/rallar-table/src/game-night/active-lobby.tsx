@@ -18,6 +18,7 @@ import {
     Seating,
     type EventActions
 } from './seating.tsx';
+import { UnavailableLobby } from './unavailable-lobby.tsx';
 import type { RoundSelection } from './use-round.ts';
 
 interface PendingAction {
@@ -100,55 +101,45 @@ export function ActiveLobby({ event, visit, game }: Extract<GameNightEntry, { ki
     const courts = useCourts(event);
     const { state, actions, pending, failure, select, takeSeat } = courts;
     const { view, busy, error, retryPending } = state;
-    const open = !!view && !view.closed;
+    if (!view || view.closed) {
+        return <UnavailableLobby visit={visit} closed={!!view?.closed} />;
+    }
     const selection = visibleRound(view, courts.selection);
     return (
         <>
             <h1>Game Night lobby</h1>
-            {view?.closed && <p role="status">Game Night is closed.</p>}
-            {!view && (
-                <p role="alert">
-                    Game Night is closed or your access has ended. Check your connection and reopen your invitation.
-                </p>
-            )}
-            {open && (
-                <>
-                    <p>
-                        Welcome, <bdi>{visit.displayName}</bdi> <bdi>{toParticipantCode(view.principalId)}</bdi>.{' '}
-                        {view.isOrganizer ? 'You are hosting.' : 'You joined as a guest.'}
-                    </p>
-                    {!view.isOrganizer && <HostingOffer view={view} {...actions} />}
-                    <Seating
-                        game={game}
-                        view={view}
-                        event={event}
-                        {...actions}
-                        playing={selection?.watch === false}
-                        takeSeat={takeSeat}
-                    />
-                    {courtOrder(view, selection).map(({ court, index }) => (
-                        <Court
-                            game={game}
-                            key={court.groupId + ':' + court.occurrence}
-                            view={view}
-                            event={event}
-                            index={index}
-                            selection={selection}
-                            select={select}
-                            {...actions}
-                        />
-                    ))}
-                </>
-            )}
-            {view && error && !failure && <p role="alert">Could not complete the action. Check your connection.</p>}
-            {open && failure && <p role="alert">{failure}</p>}
+            <p>
+                Welcome, <bdi>{visit.displayName}</bdi> <bdi>{toParticipantCode(view.principalId)}</bdi>.{' '}
+                {view.isOrganizer ? 'You are hosting.' : 'You joined as a guest.'}
+            </p>
+            {!view.isOrganizer && <HostingOffer view={view} {...actions} />}
+            <Seating
+                game={game}
+                view={view}
+                event={event}
+                {...actions}
+                playing={selection?.watch === false}
+                takeSeat={takeSeat}
+            />
+            {courtOrder(view, selection).map(({ court, index }) => (
+                <Court
+                    game={game}
+                    key={court.groupId + ':' + court.occurrence}
+                    view={view}
+                    event={event}
+                    index={index}
+                    selection={selection}
+                    select={select}
+                    {...actions}
+                />
+            ))}
+            {error && !failure && <p role="alert">Could not complete the action. Check your connection.</p>}
+            {failure && <p role="alert">{failure}</p>}
             {busy && pending && <p role="status">Pending {pending.description}…</p>}
-            {open && retryPending && pending && <RetryAction event={event} pending={pending} busy={busy} view={view} />}
-            {open && view.isOrganizer && <OrganizerControls event={event} visit={visit} {...actions} view={view} />}
-            {open && (
-                <p>Your place stays reserved while you’re away. Return from the library or reopen your invitation.</p>
-            )}
-            <button onClick={() => gameNightNavigation.returnToLibrary(open)}>Back to library</button>
+            {retryPending && pending && <RetryAction event={event} pending={pending} busy={busy} view={view} />}
+            {view.isOrganizer && <OrganizerControls event={event} visit={visit} {...actions} view={view} />}
+            <p>Your place stays reserved while you’re away. Return from the library or reopen your invitation.</p>
+            <button onClick={() => gameNightNavigation.returnToLibrary(true)}>Back to library</button>
         </>
     );
 }

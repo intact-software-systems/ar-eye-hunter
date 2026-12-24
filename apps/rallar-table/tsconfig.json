@@ -16,5 +16,6 @@
       "@shared-graph/*": ["../../packages/shared-graph/*"]
     }
   },
-  "include": ["src", "browser", "tests", "*.ts", "../../types/**/*.d.ts"]
+  "include": ["src", "browser", "tests", "*.ts", "../../types/**/*.d.ts"],
+  "exclude": ["src/install/table-worker.ts"]
 }

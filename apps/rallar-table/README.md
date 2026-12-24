@@ -62,6 +62,19 @@ Go, larger tables and private games run in memory outside player browsers. Every
 to rotate seats. Leaving ends the table. Reconnect within one minute of a dropped connection.
 No ranked play, durable saves or mixed computer and human rooms are provided.
 
+## Install on a phone
+
+Open the trusted HTTPS site and choose **Install Rallar Table**. On iPhone use
+Safari's Share menu and **Add to Home Screen**. Open the installed app before
+joining an evening. Choose **Scan QR code** to scan the host's code or paste the
+invitation there. An installed app may have separate storage from the browser.
+If you already joined elsewhere, return there to avoid taking a second place.
+
+Serve the production build at the origin root with the manifest and icons.
+Serve `/table-worker.js` as JavaScript. The worker handles failed home page
+navigations with **Retry**. You need a connection to launch the app. Close all
+Table windows after play to let a waiting worker update take effect.
+
 ## Game Night pilot
 
 Use the [home Wi-Fi field test](field-test.md) to check a full evening on phones.
@@ -73,8 +86,11 @@ simultaneous players. The game applies to both tables for the evening. A guest c
 the game before joining, then accept or decline the seat separately. The short code by
 each guest's name helps the host distinguish guests who chose the same name.
 Share the participant QR or copied link. Visitors choose a name
-and tap **Join**. The link admits anyone who has it, so share it privately. **Back to library** reserves your place and lets you resume
-in that tab. The host can remove a participant after releasing any claimed seat, or close the evening.
+and tap **Join**. The link admits anyone who has it, so share it privately.
+Use **Back to library** to keep your place. On the same device and browser profile,
+choose **Resume Game Night** even after closing the window. Reopen the invitation
+if the browser could not save your visit. The host can remove a participant after
+releasing any claimed seat, or close the evening.
 
 Use **Offer hosting** in Participants before leaving. The other guest must choose
 **Accept hosting**. This preserves the boards, queue and invitation. If the host disappears,

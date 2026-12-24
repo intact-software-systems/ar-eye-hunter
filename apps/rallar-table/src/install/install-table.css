@@ -1,0 +1,28 @@
+body {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.install-table {
+    width: min(90%, 25rem);
+    max-height: calc(95dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    border: 1px solid var(--ink);
+    border-radius: 18px;
+    padding: clamp(18px, 6vw, 36px);
+    background: #fcf7ed;
+    color: var(--ink);
+}
+.install-table::backdrop {
+    background: #082f2199;
+}
+.install-table .logo {
+    display: block;
+}
+.install-table h2 {
+    font: bold 2rem/1.05 Georgia, serif;
+    margin: .6em 0;
+}
+.install-table p {
+    margin-block: 1em;
+}
+.install-table button {
+    width: 100%;
+}

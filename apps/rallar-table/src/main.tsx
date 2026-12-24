@@ -8,6 +8,9 @@ import { createRoot } from 'react-dom/client';
 
 import type { catalogue } from './catalogue.ts';
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
+import { useGameNightVisits } from './game-night/game-night-visits.ts';
+import { InstallTable, TableInstallation } from './install/install-table.tsx';
+import { startTableWorker } from './install/start-table-worker.ts';
 import { GameLibrary } from './library/game-library.tsx';
 import type { SavedSetup } from './library/library-preferences.ts';
 import './table.css';
@@ -50,20 +53,13 @@ function RallarTable() {
     function leave() {
         setCurrent(undefined);
     }
-    function resume() {
-        if (!gameNightNavigation.paused) {
-            return;
-        }
-        gameNightNavigation.activate(gameNightNavigation.paused);
-        setCurrent({ mode: 'night', link: '' });
-    }
     return (
         <>
             <header>
                 <span className="logo" aria-hidden="true" />Rallar Table
             </header>
             <Suspense fallback={<p role="status">Loading table…</p>}>
-                <Screen current={current} setCurrent={setCurrent} leave={leave} resume={resume} />
+                <Screen current={current} setCurrent={setCurrent} leave={leave} />
             </Suspense>
         </>
     );
@@ -73,10 +69,9 @@ interface ScreenProps {
     readonly current: Selection | undefined;
     setCurrent(selection: Selection): void;
     leave(): void;
-    resume(): void;
 }
 
-function Screen({ current, setCurrent, leave, resume }: ScreenProps) {
+function Screen({ current, setCurrent, leave }: ScreenProps) {
     if (current?.mode === 'night') {
         return enabled ? <Lobby link={current.link} /> : (
             <main className="page lobby">
@@ -102,6 +97,15 @@ function Screen({ current, setCurrent, leave, resume }: ScreenProps) {
             />
         );
     }
+    return <Library setCurrent={setCurrent} />;
+}
+
+function Library({ setCurrent }: Pick<ScreenProps, 'setCurrent'>) {
+    const visits = useGameNightVisits(enabled);
+    function resume(groupId: string) {
+        gameNightNavigation.activate(groupId);
+        setCurrent({ mode: 'night', link: '' });
+    }
     return (
         <GameLibrary
             host={enabled ? () => setCurrent({ mode: 'night', link: '' }) : undefined}
@@ -109,15 +113,25 @@ function Screen({ current, setCurrent, leave, resume }: ScreenProps) {
             join={() => setCurrent({ mode: 'friend', link: '' })}
             open={(game, previous) => setCurrent({ mode: 'setup', game, previous })}
         >
-            {enabled && gameNightNavigation.paused && <button onClick={resume}>Resume Game Night</button>}
+            {visits.map((groupId, index) => (
+                <button key={groupId} onClick={() => resume(groupId)}>
+                    {index === 0 ? 'Resume Game Night' : 'Resume Game Night · earlier visit ' + index}
+                </button>
+            ))}
             <button onClick={() => setCurrent({ mode: 'friend', link: '', friends: true })}>
                 Play with friends
             </button>
+            <InstallTable />
         </GameLibrary>
     );
 }
+void startTableWorker();
 const root = createRoot(document.getElementById('root')!);
-root.render(<RallarTable />);
+root.render(
+    <TableInstallation>
+        <RallarTable />
+    </TableInstallation>
+);
 if (import.meta.hot) {
     import.meta.hot.dispose(() => root.unmount());
 }

@@ -1,0 +1,114 @@
+import { useState, type SubmitEvent } from 'react';
+
+import { isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
+import { toError } from '@shared/resilience/to-error.ts';
+
+import { InstallTable } from '../install/install-table.tsx';
+import {
+    enterGameNight,
+    gameNightFailure,
+    hostGameNight
+} from './event.ts';
+import { gameNightNavigation } from './game-night-navigation.ts';
+import type { WelcomeProps } from './lobby.tsx';
+import {
+    isNightGame,
+    nightGames,
+    nightTitle
+} from './round.ts';
+
+interface AdmissionForm {
+    readonly busy: boolean;
+    readonly error: string;
+    submit(event: SubmitEvent<HTMLFormElement>): Promise<void>;
+}
+
+function useAdmission({ entry, signal, entered }: WelcomeProps<'host' | 'join'>): AdmissionForm {
+    const [error, setError] = useState('');
+    const [busy, setBusy] = useState(false);
+    async function submit(event: SubmitEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (busy) {
+            return;
+        }
+        const form = new FormData(event.currentTarget);
+        const displayName = String(form.get('name')).trim();
+        if (!isRoomGuestDisplayName(displayName)) {
+            setError('Enter a display name of up to 64 characters.');
+            return;
+        }
+        const game = entry.kind === 'host' ? form.get('game') : entry.game;
+        if (!isNightGame(game)) {
+            setError('Choose an available game.');
+            return;
+        }
+        if (entry.kind === 'host' && !isRoomGuestDisplayName(nightTitle(game, displayName))) {
+            setError('Please shorten your display name to fit the game title.');
+            return;
+        }
+        setBusy(true);
+        const admission = entry.kind === 'host'
+            ? hostGameNight({ game, displayName, twoTables: form.has('twoTables') }, signal)
+            : enterGameNight({ ...entry.invitation, displayName }, signal);
+        const next = await admission.catch((error) => gameNightFailure(toError(error)));
+        if (signal.aborted) {
+            return;
+        }
+        setBusy(false);
+        if (next.kind === 'reconnect' && !gameNightNavigation.active) {
+            setError(next.message);
+            return;
+        }
+        if (next.kind === 'join') {
+            setError('Could not join. Check your display name and try again.');
+        }
+        entered(next);
+    }
+
+    return { error, busy, submit };
+}
+
+export function Welcome(props: WelcomeProps<'host' | 'join'>) {
+    const { entry } = props;
+    const { error, busy, submit } = useAdmission(props);
+    return (
+        <form onSubmit={submit}>
+            <h1>{entry.kind === 'host' ? 'Host Game Night' : 'Join Game Night'}</h1>
+            <p>
+                {entry.kind === 'host'
+                    ? 'Invite up to five friends to a private lobby.'
+                    : (
+                        <>
+                            Join the {nightGames[entry.game]} evening started by <bdi>{entry.host}</bdi>.
+                        </>
+                    )}
+            </p>
+            {entry.kind === 'join' && (
+                <>
+                    <p>
+                        Already joined elsewhere? Return there to keep your place. Joining here can take another seat.
+                    </p>
+                    <InstallTable />
+                </>
+            )}
+            {entry.kind === 'host' && (
+                <label>
+                    Game<select name="game" disabled={busy}>
+                        {Object.entries(nightGames).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                    </select>
+                </label>
+            )}
+            <label>
+                Display name<input name="name" required maxLength={64} autoComplete="nickname" disabled={busy} />
+            </label>
+            {entry.kind === 'host' && (
+                <label className="night-size">
+                    <input type="checkbox" name="twoTables" disabled={busy} />
+                    Two tables · up to four playing at once
+                </label>
+            )}
+            {error && <p role="alert">{error}</p>}
+            <button className="primary" disabled={busy}>{entry.kind === 'host' ? 'Create' : 'Join'}</button>
+        </form>
+    );
+}

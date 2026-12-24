@@ -1,23 +1,26 @@
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { browserCredentialStore } from '@shared-web/browser/auth/browser-credential-store.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
-import { GuestRoomRequests } from '@shared-web/browser/rooms/entry/guest-room-requests.ts';
-import { redeemRoomGuestInvitation } from '@shared-web/browser/rooms/entry/redeem-guest-invitation.ts';
 import {
     previewRoomGuestInvitation,
     TemporaryRoomCreation
 } from '@shared-web/browser/rooms/entry/temporary-room-creation.ts';
-import { saveEventGuestAccess } from '@shared-web/browser/rooms/events/guest-event-access.ts';
-import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
 import { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
-import { isGuestInvitationVerifier, isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 
 import { requestTable, TableRequestClosed } from '../party/request-table.ts';
 import { readGameNightInvitation, type GameNightInvitation } from '../read-invitation.ts';
 import { scope } from '../table-participants.ts';
+import {
+    readAdmission,
+    readAdmissionAccess,
+    saveAdmission,
+    startAdmission,
+    type GameNightAdmission
+} from './game-night-admission.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
+import { forgetGameNightVisit, writeGameNightVisit } from './game-night-visits.ts';
 import {
     gameNightCapacity,
     readCreationAttempt,
@@ -25,7 +28,12 @@ import {
     type InvalidCreation,
     type PendingGameNight
 } from './pending-creation.ts';
-import { isNightGame, nightTitle, readNightTitle, type NightGame } from './round.ts';
+import {
+    isNightGame,
+    nightTitle,
+    readNightTitle,
+    type NightGame
+} from './round.ts';
 
 export type GameNightEntry =
     | { readonly kind: 'host'; }
@@ -51,7 +59,7 @@ export interface GameNightVisit extends GameNightInvitation {
 }
 
 export async function openGameNight(link: string, signal: AbortSignal): Promise<GameNightEntry> {
-    const invitation = link && readGameNightInvitation(link);
+    const invitation = link ? readGameNightInvitation(link) : undefined;
     if (link && !invitation) {
         return { kind: 'unavailable', message: 'Invalid Game Night invitation. Ask the host for a new link.' };
     }
@@ -72,26 +80,20 @@ export async function openGameNight(link: string, signal: AbortSignal): Promise<
     }
 
     const lobby = { ...scope, groupId };
-    const guest = new GuestRoomRequests(lobby, 'room');
-    const raw = await browserCredentialStore.read(guest.key + '.table-visit');
-    if (raw) {
-        const saved: ApiJsonValue = JSON.parse(raw);
-        if (
-            isApiJsonObject(saved) && isRoomGuestDisplayName(saved.displayName) &&
-            isGuestInvitationVerifier(saved.invitationSecret) &&
-            (!invitation || saved.invitationSecret === invitation.invitationSecret)
-        ) {
-            return enterGameNight(
-                { lobby, displayName: saved.displayName, invitationSecret: saved.invitationSecret },
-                signal
-            );
-        }
+    const saved = await readAdmission(lobby);
+    if (saved && (!invitation || saved.visit.invitationSecret === invitation.invitationSecret)) {
+        return connectGameNight(saved, signal, invitation);
     }
 
     if (!invitation) {
-        return { kind: 'unavailable', message: 'Reopen your Game Night invitation to join again.' };
+        return missingVisit(groupId);
     }
     return previewGameNight(invitation, signal);
+}
+
+async function missingVisit(groupId: string): Promise<GameNightEntry> {
+    await forgetGameNightVisit(groupId);
+    return { kind: 'unavailable', message: 'Reopen your Game Night invitation to join again.' };
 }
 
 async function previewGameNight(invitation: GameNightInvitation, signal: AbortSignal): Promise<GameNightEntry> {
@@ -147,41 +149,54 @@ export async function hostGameNight(
         return recovery;
     }
     const visit = { lobby: created.room, invitationSecret: created.invitationSecret, displayName: choices.displayName };
-    await saveVisit(visit, signal);
+    await saveAdmission({ visit }, signal);
     await creation.clear();
-    return connectGameNight(visit, signal);
-}
-
-async function saveVisit({ lobby, displayName, invitationSecret }: GameNightVisit, signal: AbortSignal) {
-    const guest = new GuestRoomRequests(lobby, 'room');
-    signal.throwIfAborted();
-    await browserCredentialStore.write(guest.key + '.table-visit', JSON.stringify({ displayName, invitationSecret }));
-    signal.throwIfAborted();
-    gameNightNavigation.activate(lobby.groupId);
+    return connectGameNight({ visit }, signal);
 }
 
 export async function enterGameNight(visit: GameNightVisit, signal: AbortSignal): Promise<GameNightEntry> {
-    await saveVisit(visit, signal);
-    return connectGameNight(visit, signal);
+    return connectGameNight(await startAdmission(visit, signal), signal);
 }
 
-async function connectGameNight(visit: GameNightVisit, signal: AbortSignal): Promise<GameNightEntry> {
+async function connectGameNight(
+    admission: GameNightAdmission,
+    signal: AbortSignal,
+    invitation?: GameNightInvitation
+): Promise<GameNightEntry> {
+    const { visit } = admission;
     const { lobby, displayName } = visit;
-    let access = await new GuestEventTransfer(lobby).savedAccess();
+    signal.throwIfAborted();
+    await writeGameNightVisit(lobby.groupId, Date.now());
+    let access;
+    try {
+        access = await readAdmissionAccess(admission, signal);
+    }
+    catch (error) {
+        if (error instanceof ApiHttpError && error.status === 400) {
+            return previewGameNight(visit, signal);
+        }
+        throw error;
+    }
     if (!access) {
-        try {
-            access = await redeemInvitation(visit, signal);
-        }
-        catch (error) {
-            // Redemption can report a generic refusal if the event closed after Welcome opened.
-            if (error instanceof ApiHttpError && error.status === 400) {
-                return previewGameNight(visit, signal);
-            }
-            throw error;
-        }
+        const missing = await missingVisit(lobby.groupId);
+        return invitation ? previewGameNight(invitation, signal) : missing;
     }
     signal.throwIfAborted();
-    await rallar.auth.activateGuest({ room: lobby, access, username: displayName });
+    gameNightNavigation.activate(lobby.groupId);
+    try {
+        await rallar.auth.activateGuest({ room: lobby, access, username: displayName });
+        return await joinLobby(visit, signal);
+    }
+    catch (error) {
+        if (error instanceof Error && gameNightFailure(error).kind === 'unavailable') {
+            await forgetGameNightVisit(lobby.groupId);
+        }
+        throw error;
+    }
+}
+
+async function joinLobby(visit: GameNightVisit, signal: AbortSignal): Promise<GameNightEntry> {
+    const { lobby } = visit;
     signal.throwIfAborted();
     await rallar.connect({ signal });
     signal.throwIfAborted();
@@ -208,20 +223,6 @@ async function connectGameNight(visit: GameNightVisit, signal: AbortSignal): Pro
     }, { once: true });
     await event.start();
     return { kind: 'active', game: selection.game, event, visit };
-}
-
-// The high-level transfer join omits displayName. Keep its proof and grant store for named admissions.
-async function redeemInvitation({ lobby, displayName, invitationSecret }: GameNightVisit, signal: AbortSignal) {
-    const guest = new GuestRoomRequests(lobby, 'room');
-    const guestSecret = await guest.proof();
-    const { requestId } = await guest.decide('.table-join', 'join', '', displayName);
-    signal.throwIfAborted();
-    const access = await redeemRoomGuestInvitation(lobby, { guestSecret, displayName, invitationSecret }, {
-        requestId,
-        signal
-    });
-    await saveEventGuestAccess(guest.key, access);
-    return access;
 }
 
 export function followMembers(visit: GameNightVisit, refresh: () => Promise<void>) {

@@ -33,6 +33,7 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 | [RT26](#rt26) | Track Xiangqi threats by piece identity                     | In force                  |
 | [RT27](#rt27) | Pack large Go snapshots without losing repetition history   | In force                  |
 | [RT28](#rt28) | Offer additional difficulty choices per game                | In force                  |
+| [RT29](#rt29) | Install at a stable address and rediscover guest visits     | In force                  |
 
 ### RT1
 
@@ -476,3 +477,18 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 - Code and tests: `apps/rallar-table/src/library/difficulty.ts`, `apps/rallar-table/src/search-turn.ts`,
   `apps/rallar-table/browser/difficulty.spec.ts`, `apps/rallar-table/tests/four-in-a-row.test.ts`
 - Source: [Advanced classics, stronger opponents](https://github.com/intact-software-systems/ar-eye-hunter/blob/59b14c729/plans/active/rallar-table-advanced-classics.md#later-outcomes-and-decisions-to-earn)
+
+### RT29
+
+- Date: 2026-12-24
+- Status: In force
+- Question: How can players return to an evening after closing the installed app?
+- Options: Install an invitation URL, rely on the previous tab, or launch the library and find saved visits.
+- Decision: Install at the origin root. Retain scoped lobby references for discovery and keep guest
+  proofs in the credential store. On explicit resume, read the private event again. A failed home
+  navigation offers retry. Let the browser activate worker updates when existing windows have closed.
+- Reason: A Home Screen launch can lose tab history. Shared installation metadata must stay free
+  of invitations. A cached board cannot establish who currently holds a seat.
+- Code and tests: `apps/rallar-table/src/install/`, `apps/rallar-table/src/game-night/game-night-visits.ts`,
+  `apps/rallar-table/browser/install/install.spec.ts`, `apps/rallar-table/browser/game-night/cold-start.spec.ts`
+- Source: [Connected Game Night](https://github.com/intact-software-systems/ar-eye-hunter/blob/9eec9904af514dc9152c8954443a1b210aa2f397/plans/active/rallar-table-connected-game-night.md)

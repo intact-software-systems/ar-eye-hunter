@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "vite",
     "dev:api": "bun run --no-env-file --preload ./local-api.ts ../api-v1/src/main.ts",
-    "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json",
+    "build": "npm run typecheck && vite build",
     "test": "vitest run tests",
     "test:browser": "playwright test --config playwright.config.ts"
   },

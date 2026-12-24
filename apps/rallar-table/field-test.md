@@ -8,6 +8,22 @@ Open the same trusted HTTPS site and its `/api/config` path on each device. Chec
 both respond. Stop if the certificate is untrusted. Record reachability failures
 separately from problems joining or playing.
 
+## Check installation and return
+
+Use a separate evening for this check. On both phones open **Install Rallar Table**
+and follow the instructions. Launch from the Home Screen. Check the icon and
+standalone layout, including the edges of the display. Keep another participant
+in a normal browser throughout. Scan the host's code inside each installed app.
+Choose **Play next** and **Take seat**. Play one turn, return to the library on
+one phone and close both apps. Launch again from the icons and choose
+**Resume Game Night**, then **Resume seat**. Check the original position and
+verify with the host that each player appears once in the same seat.
+
+Close the apps and disconnect one phone from all networks. Reopen it, reconnect
+and tap **Retry**. Verify the same place is available. Restore the original
+network settings, close the evening and check that a fresh launch no longer
+offers it after the device observes closure.
+
 ## Run one Checkers evening
 
 1. A chooses **Host Game Night**, **Checkers** and **Two tables** and creates the

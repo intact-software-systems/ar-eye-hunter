@@ -3,6 +3,7 @@
 class GameNightNavigation {
     private readonly browser: Window;
     private current: { gameNight?: string; pausedGameNight?: string; };
+    private tabOnly?: string;
 
     constructor(browser: Window) {
         this.browser = browser;
@@ -30,9 +31,22 @@ class GameNightNavigation {
         this.replace({ gameNight: groupId });
     }
 
+    keepInTab(groupId: string) {
+        this.tabOnly = groupId;
+    }
+
+    forget(groupId: string) {
+        if (this.tabOnly === groupId) {
+            this.tabOnly = undefined;
+        }
+        if (this.active === groupId || this.paused === groupId) {
+            this.replace({});
+        }
+    }
+
     returnToLibrary(keepPlace: boolean) {
         if (this.active) {
-            this.replace(keepPlace ? { pausedGameNight: this.active } : {});
+            this.replace(keepPlace && this.tabOnly === this.active ? { pausedGameNight: this.active } : {});
         }
         // A fresh page restores the stored friend login without ending either account.
         this.browser.location.reload();
