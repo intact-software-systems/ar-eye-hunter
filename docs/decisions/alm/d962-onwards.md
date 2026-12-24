@@ -5391,11 +5391,12 @@ The question and its options, word for word as put to the maintainer:
 - The rule, as worded by the session and not said by the maintainer:
   - A process writes a message to the session's newest connection it holds when its view answers `here`, and also when
     the view answers `uncertain` only because other holders are still awaited while this process's own lease is valid.
+    As built, the view names the two causes: `awaiting-holders` and `lease-lapsed`, and no longer answers `uncertain`.
   - It writes nothing when its own lease is not valid, and publishes nothing for that session either.
   - When the view answers `elsewhere`, or the process has no open socket of the session, the sender's process publishes
     the message and a process that receives the publication does nothing.
   - No database read decides any of this.
-- What the code on `main` has for it, read at `45701c351`; nothing below is changed by this entry:
+- What the code on `main` had for it before #1229, read at `45701c351`:
   - `SessionRouteView.resolveRoute`
     (`packages/shared-server/rallar-system/websocket/session-route/session-route-view.ts:193`) answers `elsewhere` for
     a connection that is not the one this process claims for, `here` when no holder is awaited and the lease is valid,
@@ -5409,9 +5410,9 @@ The question and its options, word for word as put to the maintainer:
     `:159`). A process that receives a publication writes to any open, authorised socket of the session
     (`apps/api-v1/src/services/filter-eligible-live-ws-session-ids.ts:55`).
 - Stated by the session, not said by the maintainer:
-  - The two checks the question names as not covered are run before the rule is built: a server frozen past its
-    two-minute lease and resumed under B, and the twelve existing proof scenarios under A and B. This entry is completed
-    with their result.
+  - The two checks the question names as not covered were run before the rule was built: a server frozen past its
+    two-minute lease and resumed under B, and the twelve existing proof scenarios under today's read and under B. Their
+    result is below.
   - The cost the question states is a limit, written on `docs/rallar-alm-limits.md` when the rule is built: a sender on
     a process that has not heard of the reconnect reaches only the old connection until that process notices. Measured
     3 to 8 s; the bound is about 15 s, the comparison with the database every 15 s that #1300 added
@@ -5428,7 +5429,47 @@ The question and its options, word for word as put to the maintainer:
   - The runs exercised two of the places that write such a message: the relay on the sender's process and the
     subscriber on a process that receives the publication. The experiment also built the rule into the server's own
     unicast, and no scenario exercised it there.
-- Code and tests: none yet; built in #1229. `plans/active/live-delivery.md`.
+- The two checks, and a third, run on the experiment branch at `d84194781` (the same container; artifacts outside the
+  repository; none of it a test):
+  - A process frozen past its lease (129.7 s) and resumed, 10 sessions a run, 5 runs under B and 4 under today's read:
+    0 signal frames and 0 frames of any kind on the old socket after the resume; signals from another process reached
+    the new connection only, 50 of 50 in every phase.
+  - B's own drop fired 0 times in those runs. On resume the process finds its lease lost by its own clock
+    (`#fenceAtLeaseDeadline`,
+    `packages/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts:232`) and
+    closes its sockets with `1012 rtc-topology-delivery-lease-lost`
+    (`apps/api-v1/src/runtime/serve-api-application.ts:116`) before it reads a frame or a notice: the old socket closed
+    16 to 51 ms after the resume. The refusal is therefore a second line behind the fence that no cluster run reaches.
+    It is kept, as the ruling words it, and held by unit tests at the view and at each place that writes.
+  - A sender connected to the resumed process lost what it sent, 100 of 100 signals, the same under today's read.
+    `docs/rallar-alm-limits.md` states it.
+  - The twelve session ownership scenarios, the whole proof: 1 run under today's read and 3 under B. All passed, with no
+    violation, no setup failure, the same two "part not exercised" lines in all four, and 0 drops.
+  - The server's own unicast, a CRDT catch-up answer: 10 sessions, 2 runs a cell, asked on the new socket as it opened
+    and about 1 s later. Answered 20 of 20 on the new socket under today's read and under B, with the old holder healthy
+    and frozen, and 0 on the old socket. Under A with a frozen holder, 0 of 20.
+- Built in #1229:
+  - `SessionRouteView.resolveRoute` answers `here`, `elsewhere`, `awaiting-holders` or `lease-lapsed`; a lapsed lease
+    wins over an awaited holder.
+  - One decision, `SessionRouteHandover.decideDelivery` (`write`, `refuse`, `not-here`;
+    `packages/shared-server/rallar-system/websocket/session-route/session-route-delivery.ts`), asked by the four
+    places that write a unicast: the RTC signal relay (`install-rtc-signaling-ws-topic.ts`), the server's own unicast
+    and the local copy of a client's unicast (`publishUnicastLiveWsNotice` in
+    `publish-rallar-server-live-ws-notice.ts`), and the subscriber of a published unicast
+    (`filter-eligible-live-ws-session-ids.ts`).
+  - A client's unicast still publishes its notice before the local write, as before; only the local write follows the
+    decision, and a refused one publishes nothing. Room, principal and broad audiences are outside the ruling and do
+    not ask the route.
+  - A refusal is counted: WS delivery diagnostic `unicast-refused-lease-lapsed`, read as
+    `wsUnicastRefusedLeaseLapsedCount` in the group formation metrics of the admin realtime read.
+  - Deleted: `readAuthorisedWsConnectionCurrentness`, `createCurrentAuthorisedWsConnectionReader`, the router option
+    `readConnectionCurrentness`, the relay's `currentnessMs` stage and the trace summary's `localGenerationReads`.
+  - No row is written, no stored field is added, and the direct-write registry is unchanged.
+- Code and tests: `session-route-delivery.test.ts`, `session-route-view.test.ts`,
+  `rtc-signaling-cluster-delivery.test.ts`, `rtc-signaling-relay-copy-handed-again.test.ts`,
+  `rallar-server-ws-live-publication.test.ts`, `apps/api-v1/test/services/filter-eligible-live-ws-session-ids.test.ts`;
+  the `lost-notices`, `delayed-close` and `pause-past-expiry` scenarios of the session ownership proof.
+  `plans/active/live-delivery.md`.
 - Source: the maintainer's answer of 2026-12-23 in the live delivery orchestrating session; #1229.
 
 > When a player reconnects on another server, the new server does not know for a while whether the old one has stopped.

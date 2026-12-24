@@ -956,15 +956,15 @@ their full text.
     timed-out receipt follows"). The maintainer ruled it a stated limit on
     2026-11-27.
 17. What the server application publishes itself and what a handler replies, on
-    the live-only fan-out, has no stored send, so no key can name it. A unicast is
-    written to its addressee's socket on the publishing process when that socket is
-    open and authorized there; when the socket written is the session's current
-    connection (the client snapshot's session entry names its generation, read from
-    the database, one query a reply), no notice is published and `publish` reads
-    `sent-live`. When it is not current, when that read fails, when the write
-    failed, or when the addressee has no socket here, the notice is published as for
-    any other audience. A composition that gives the router no currentness reader
-    publishes first and then writes here, for every audience. A notice of 8,000 bytes or more crosses as fragments:
+    the live-only fan-out, has no stored send, so no key can name it. For a unicast
+    the publishing process asks its session route, and reads nothing (D1254). When
+    it holds the addressee's connection, it writes the unicast there, publishes no
+    notice, and `publish` reads `sent-live`. When the addressee has no connection
+    here, when its socket here is not the session's newest connection, or when the
+    write reached nobody or failed, the notice is published as for any other
+    audience, and a socket here that is not the session's connection is written
+    nothing. While the process's own lease is not valid it neither writes nor
+    publishes, and `publish` reads `no-recipients`. A notice of 8,000 bytes or more crosses as fragments:
     one NOTIFY per 5,500 bytes to every process, 13 for a reply of 64 KiB of text,
     and about 16 for 64 KiB of JSON, which the notice escapes again. A lost fragment
     loses the message on that process, with no repair and no error line, as a lost

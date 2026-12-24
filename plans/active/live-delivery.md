@@ -201,15 +201,15 @@ receipt and fan-out. Keep a cheap final local generation and eligibility check a
    from the direct predecessor; the predecessor closes that socket and then answers; an unanswered
    claim is repeated with a growing delay, also after the new connection closed, until the old
    connection's record is gone or the lease lapses. A process past its own lease deadline registers no
-   new connect and answers no claim; it still delivers on its open sockets until its fence closes them.
+   new connect and answers no claim, and writes and publishes no unicast.
    The details stand in
    [WebSocket connection holders](../../packages/shared-server/docs/persistence-and-replay.md#handover-between-api-processes).
-   Not built: no delivery consults the route, so a signal sent while it is uncertain is still
-   delivered as before. Ruled for when it does ([D1254](../../docs/decisions/alm/d962-onwards.md#d1254)): a
-   process writes to the session's newest connection it holds, also while it still awaits another
-   holder's answer, and drops only when its own lease is not valid. Where it holds no such connection
-   the sender's process publishes and a receiving process does nothing. So for a signal the new
-   connection does not wait for the acknowledgement or the expiry.
+   Built in #1229 as ruled ([D1254](../../docs/decisions/alm/d962-onwards.md#d1254)): every place that
+   writes a unicast asks the route and reads nothing. A process writes to the session's newest
+   connection it holds, also while it still awaits another holder's answer, and drops only when its
+   own lease is not valid. Where it holds no such connection the sender's process publishes and a
+   receiving process does nothing. So for a signal the new connection does not wait for the
+   acknowledgement or the expiry.
 3. **Partition.** Safe expiry requires evidence that the old owner cannot still serve. Require a
    local fail-closed deadline checked even on resume from a stalled process, and authoritative
    expiry with the existing safety margin before takeover. If these cannot be established, keep
@@ -444,18 +444,18 @@ scenarios. The second, #1229, holds what changes a delivery:
 
 Which of the two meets each condition of "Done when" below:
 
-| Condition                                                    | Met by                                                                                                                                                                                                                                           |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Baseline recorded                                            | #1219.                                                                                                                                                                                                                                           |
-| No overlapping active owners                                 | The takeover, for the view: it answers "here" on at most one process. #1229, for delivery: until the relay asks the view, a signal reaches an old socket that is still open.                                                                     |
-| No send to an obsolete socket after fencing                  | #1225, on `main`. The evidence here is pause-past-expiry alone, which waits out the lease, is run by hand and is in no lane.                                                                                                                     |
-| No unauthorized receipt                                      | After a logout: #1234, on `main` (D1141). The takeover adds nothing to it. Both revocation scenarios pass, but "relay after logout" is not exercised: the server has closed every socket first. After a membership or a grant is revoked: #1229. |
-| No database lookup during resolution                         | #1229. The view answers from memory, but both reads above still run, once for each message they cover.                                                                                                                                           |
-| Eventual recovery after reconciliation                       | The takeover (the four recovery scenarios).                                                                                                                                                                                                      |
-| Drops counted while uncertain                                | #1229. A signal is dropped only where the process's own lease is not valid (D1254); those drops are counted.                                                                                                                                     |
-| Reconnect delay measured in the three cases, its bound ruled | #1219 and D1132. D1254 amends the bound: a signal is not held back for it.                                                                                                                                                                       |
-| #1224 and #1225 on `main`                                    | Both are.                                                                                                                                                                                                                                        |
-| Medium-scale PostgreSQL gate and topology replay, unweakened | Each of the two, on its own final revision.                                                                                                                                                                                                      |
+| Condition                                                    | Met by                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Baseline recorded                                            | #1219.                                                                                                                                                                                                                                                                                            |
+| No overlapping active owners                                 | The takeover, for the view: it answers "here" on at most one process. #1229, for delivery: the four places that write a unicast ask the view. A process that has not heard of a reconnect still writes its old socket, for 15 s at most (the limit D1254 states; `lost-notices` holds its bound). |
+| No send to an obsolete socket after fencing                  | #1225, on `main`. The evidence here is pause-past-expiry alone, which waits out the lease, is run by hand and is in no lane.                                                                                                                                                                      |
+| No unauthorized receipt                                      | After a logout: #1234, on `main` (D1141). The takeover adds nothing to it. Both revocation scenarios pass, but "relay after logout" is not exercised: the server has closed every socket first. After a membership or a grant is revoked: #1229.                                                  |
+| No database lookup during resolution                         | #1229. The view answers from memory and both reads are deleted. `rtc-signaling-cluster-delivery.test.ts` ("follows a session that reconnects…") fails with any decision but the view's; the full-stack signaling spec expects no query from a local send (hosted, not run here).                  |
+| Eventual recovery after reconciliation                       | The takeover (the four recovery scenarios).                                                                                                                                                                                                                                                       |
+| Drops counted while uncertain                                | #1229. A unicast is dropped only where the process's own lease is not valid (D1254), counted as `wsUnicastRefusedLeaseLapsedCount` in the admin realtime read. No cluster run reaches it (the fence closes the sockets first); unit tests hold it at the view and at each place.                  |
+| Reconnect delay measured in the three cases, its bound ruled | #1219 and D1132. D1254 amends the bound: a signal is not held back for it.                                                                                                                                                                                                                        |
+| #1224 and #1225 on `main`                                    | Both are.                                                                                                                                                                                                                                                                                         |
+| Medium-scale PostgreSQL gate and topology replay, unweakened | Each of the two, on its own final revision.                                                                                                                                                                                                                                                       |
 
 Slice 1 is done when both are merged. The takeover alone does not finish it.
 
