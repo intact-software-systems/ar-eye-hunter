@@ -13218,7 +13218,18 @@ Card G, a dead tab's message, asked on its own after the six:
   | The window renewed, no hold | 37 s             | 18 s   | 10              | 0                    | 16                                         |
   | Both parts, as decided      | 16 s             | 5 s    | 1               | 0                    | 3, each kept                               |
 
-  The one that stayed away was answered and closed about 1 ms later, every 30 s, on a healthy network.
+  Cuts of 30 and 40 s cost nothing on `main`: 12 of 12 links were back within 2 s. 12 links each at 60 and 90 s:
+
+  | Cut  | `main`: back later than 5 s | As decided: back later than 5 s |
+  | ---- | --------------------------- | ------------------------------- |
+  | 60 s | 4, after 20 to 31 s         | 1, after 21 s                   |
+  | 90 s | 3, after 12 to 62 s         | 0                               |
+
+  When one page loses the server too, it ends its connection after about 15 to 25 s, as designed, and connects anew once the
+  network is back. Its link then returned 3 to 9 s after the network on `main`, for 30, 60, 90 and 180 s, 12 links each: this
+  case never had the fault.
+
+  The one that stayed away after 180 s was answered and closed about 1 ms later, every 30 s, on a healthy network.
 - Options: spread the timers at random; renew the window for each new remote connection; also keep an offer that meets a
   cooldown. Random timers make the collision rarer and do not end it. The renewal alone moves the loss to the cooldown.
 - Decision:
