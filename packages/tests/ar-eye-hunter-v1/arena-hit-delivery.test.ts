@@ -2,125 +2,233 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { arenaRoomRef, ArenaRuntimeTestHarness, mockMatch, waitForState } from './arena-runtime-test-harness.ts';
+import { arenaRoomRef, ArenaRuntimeTestHarness, mockMatch, session, waitForState } from './arena-runtime-test-harness.ts';
 
-import type { ArenaSnapshot, PlayerHitAccepted } from '@ar-eye-hunter/arena-contracts.ts';
-import { createInitialArenaState, toArenaSnapshot, upsertPlayerPose } from '@ar-eye-hunter/simulation.ts';
-import { createRallarGameEnvelope, type RallarGameSendResult } from '@shared-web/game/mod.ts';
+import type { ArenaSnapshot, PickupAccepted, PlayerHitAccepted } from '@ar-eye-hunter/arena-contracts.ts';
+import { createInitialArenaState, spawnWeaponPickup, toArenaSnapshot, upsertPlayerPose } from '@ar-eye-hunter/simulation.ts';
+import { BrowserRealtimeSendRuntime } from '@shared-web/browser/realtime/browser-realtime-send-runtime.ts';
+import { BrowserRealtimeWaitingSends } from '@shared-web/browser/realtime/browser-realtime-waiting-sends.ts';
+import {
+    createRallarGameEnvelope,
+    createRallarGameSequenceTracker,
+    type RallarGameEnvelope,
+    type RallarGameSendResult
+} from '@shared-web/game/mod.ts';
 import type { GameRealtimeMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
-import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
+import { ARENA_RALLAR_DEFAULTS } from '../../../apps/ar-eye-hunter-v1/src/game/arena-rallar-defaults.ts';
+import {
+    ARENA_RALLAR_GAME_DATA_CHANNEL_LANES,
+    ARENA_RALLAR_GAME_LANE_IDS,
+    createArenaRallarGameMatch
+} from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
+import { createDefaultApiMiddlewareTestDouble } from '../shared-web/api-middleware-test-double.ts';
+import { createNativeRealtimeConnection } from '../shared-web/realtime/native-realtime-lane-fixture.ts';
 import { createPlayerPoseFixture } from './player-pose-fixture.ts';
 
 type ArenaMatchConfig = Parameters<typeof createArenaRallarGameMatch>[0];
 
 const ATTACKER = 'peer-1';
 const TARGET = 'target';
-/** What a send over the snapshot lane takes while no player has the lane open (`ARENA_RALLAR_DEFAULTS`). */
-const SHUT_LANE_WAIT_MS = 1_000;
+const DIRECTOR = session.sessionId;
 const HIT_INTERVAL_MS = 200;
 const HIT_COUNT = 25;
 
-/** The director's way out: what it sent, and how each send ends. */
+/** Nothing here opens a lane by itself, so a send waits until the test opens the lane or its wait ends. */
 class DirectorEgress {
     readonly hits: PlayerHitAccepted[] = [];
-    readonly snapshots: ArenaSnapshot[] = [];
-    openSends = 0;
-    mostOpenSends = 0;
-    sendSnapshot: () => Promise<RallarGameSendResult> = async () => ({ status: 'sent' });
-    sendHit: (accepted: PlayerHitAccepted) => Promise<void> = async () => {};
+    readonly pickups: PickupAccepted[] = [];
+    /** The arenas sent through the director relay, which owns its own order. */
+    readonly relayed: ArenaSnapshot[] = [];
+    readonly lane = createSnapshotLane();
+    sendEvent: (event: GameRealtimeMessage) => Promise<void> = async () => {};
 
     install(): void {
         mockMatch.publishEvent.mockImplementation(async (event) => {
             if (event.kind === 'director-player-hit-accepted') {
                 this.hits.push(event.accepted);
-                await this.sendHit(event.accepted);
             }
+            if (event.kind === 'director-pickup-accepted') {
+                this.pickups.push(event.accepted);
+            }
+            await this.sendEvent(event);
             return { status: 'sent' };
         });
-        mockMatch.publishSnapshot.mockImplementation(async (snapshot: ArenaSnapshot) => {
-            this.snapshots.push(snapshot);
-            this.openSends += 1;
-            this.mostOpenSends = Math.max(this.mostOpenSends, this.openSends);
-            try {
-                return await this.sendSnapshot();
+        mockMatch.publishSnapshot.mockImplementation(async (snapshot: ArenaSnapshot, options: Readonly<{ reliable: boolean; }>) => {
+            if (options.reliable) {
+                this.relayed.push(snapshot);
+                return { status: 'sent' };
             }
-            finally {
-                this.openSends -= 1;
-            }
+            return await this.lane.send(snapshot);
         });
     }
 }
 
-describe('the hits a director judges while it sends its arena', () => {
+describe('what a director judges and sends while a snapshot of its arena waits for a lane', () => {
     const arena = new ArenaRuntimeTestHarness();
-    let egress: DirectorEgress;
 
-    beforeEach(() => {
-        arena.reset();
-        egress = new DirectorEgress();
-        egress.install();
-    });
+    beforeEach(() => arena.reset());
     afterEach(async () => {
         await arena.dispose();
         mockMatch.publishEvent.mockReset().mockResolvedValue({ status: 'sent' });
         mockMatch.publishSnapshot.mockReset();
     });
 
-    it('judges five hits a second in time while no player has the snapshot lane open', async () => {
-        const config = await mountDirector(arena);
-        egress.sendSnapshot = async () => {
-            await new Promise((resolve) => setTimeout(resolve, SHUT_LANE_WAIT_MS));
-            return { status: 'not-ready', transport: 'realtime' };
-        };
-        // The page's socket hands over one message after the other.
-        let socket = Promise.resolve();
+    it('judges five hits a second in time, and the player whose lane opens at last gets the newest arena alone', async () => {
+        const { config, egress } = await mountDirector(arena);
+        const receive = createSocket(config);
         for (let seq = 1; seq <= HIT_COUNT; seq += 1) {
-            const hit = createHit(seq);
-            socket = socket.then(async () => await config.onIntent?.(hit));
+            receive(createHit(seq));
             await advance(HIT_INTERVAL_MS);
         }
-        const heldAtLastHit = arena.current?.arenaSnapshot?.revision;
-        await advance(2 * SHUT_LANE_WAIT_MS);
 
         expect(arena.current?.playerHitRefusals).toEqual({});
         expect(egress.hits.map((hit) => hit.intent.shot.seq)).toEqual(Array.from({ length: HIT_COUNT }, (_, index) => index + 1));
-        expect(egress.mostOpenSends).toBe(1);
-        expect(egress.snapshots.at(-1)?.revision).toBe(heldAtLastHit);
-        expect(toRevisions(egress.snapshots)).toEqual(toRevisions(egress.snapshots).toSorted((left, right) => left - right));
-        await socket;
+        await egress.lane.open();
+        expect(egress.lane.readArrivals()).toEqual([arena.current?.arenaSnapshot?.revision]);
     });
 
-    it('sends no older arena after a newer one when the first of two hits is announced last', async () => {
-        const config = await mountDirector(arena);
+    it('sends no player an older arena after a newer one, whichever hit is announced first', async () => {
+        const { config, egress } = await mountDirector(arena);
         const firstAnnounced = Promise.withResolvers<void>();
-        egress.sendHit = async (accepted) => accepted.intent.shot.seq === 1 ? await firstAnnounced.promise : undefined;
-        await act(async () => void config.onIntent?.(createHit(1)));
-        await act(async () => config.onIntent?.(createHit(2)));
-        await act(async () => firstAnnounced.resolve());
+        egress.sendEvent = async (event) => {
+            if (event.kind === 'director-player-hit-accepted' && event.accepted.intent.shot.seq === 1) {
+                await firstAnnounced.promise;
+            }
+        };
+        const receive = async (seq: number) => {
+            void config.onIntent?.(createHit(seq));
+            await advance(10);
+            return arena.current?.arenaSnapshot?.revision;
+        };
+        await receive(1);
+        const waited = await receive(2);
+        await egress.lane.open();
+        const afterOpen = await receive(3);
+        firstAnnounced.resolve();
+        await advance(10);
 
-        const newest = arena.current!.arenaSnapshot!.revision;
-        expect(toRevisions(egress.snapshots)).toEqual([newest, newest]);
+        expect(egress.lane.readArrivals()).toEqual([waited, afterOpen, afterOpen]);
     });
 
-    it('shows a send that failed, and still sends the arena of the hits after it', async () => {
-        const config = await mountDirector(arena);
-        const failed = Promise.withResolvers<RallarGameSendResult>();
-        egress.sendSnapshot = async () => await failed.promise;
-        for (const seq of [1, 2, 3]) {
-            await act(async () => void config.onIntent?.(createHit(seq)));
-        }
-        egress.sendSnapshot = async () => ({ status: 'sent' });
-        await act(async () => failed.reject(new Error('The snapshot lane broke.')));
+    it('judges a hit that arrives behind a pickup before the pickup\'s snapshot found a lane', async () => {
+        const { config, egress } = await mountDirector(arena);
+        const pickup = arena.current!.arenaSnapshot!.pickups[0]!;
+        const receive = createSocket(config);
+        receive(toEnvelope<GameRealtimeMessage>('intent', ATTACKER, {
+            protocol: 'ar-eye-hunter.v1',
+            kind: 'pickup-intent',
+            intent: { pickupId: pickup.id, sessionId: ATTACKER, position: pickup.position, seq: 1, sentAtEpochMs: Date.now() }
+        }));
+        receive(createHit(1));
+        await advance(10);
 
-        expect(arena.current?.transportDiagnostics.error).toBe('The snapshot lane broke.');
-        expect(egress.hits).toHaveLength(3);
-        expect(egress.snapshots).toHaveLength(2);
-        expect(egress.snapshots.at(-1)?.revision).toBe(arena.current?.arenaSnapshot?.revision);
+        expect(egress.pickups.map((accepted) => accepted.intent.pickupId)).toEqual([pickup.id]);
+        expect(egress.hits).toHaveLength(1);
+        await egress.lane.open();
+        expect(egress.lane.readArrivals()).toEqual([arena.current?.arenaSnapshot?.revision]);
+    });
+
+    it('sends no player its arena once it asks the players for theirs', async () => {
+        const { config, egress } = await mountDirector(arena);
+        const announced = Promise.withResolvers<void>();
+        egress.sendEvent = async (event) => event.kind === 'director-player-hit-accepted' ? await announced.promise : undefined;
+        await act(async () => void config.onIntent?.(createHit(1)));
+        await act(async () => egress.lane.open());
+        directRoom();
+        await act(async () => announced.resolve());
+        await advance(10);
+
+        expect(config.readSnapshot()).toBeUndefined();
+        expect(egress.hits).toHaveLength(1);
+        expect(egress.lane.readArrivals()).toEqual([]);
+    });
+
+    it('shows a send that failed, and sends the arena of the hit after it', async () => {
+        const { config, egress } = await mountDirector(arena);
+        await egress.lane.open();
+        mockMatch.publishSnapshot.mockRejectedValueOnce(new Error('The room has no admitted presence.'));
+        await act(async () => config.onIntent?.(createHit(1)));
+        expect(arena.current?.transportDiagnostics.error).toBe('The room has no admitted presence.');
+
+        await act(async () => config.onIntent?.(createHit(2)));
+        await advance(10);
+        expect(egress.lane.readArrivals()).toEqual([arena.current?.arenaSnapshot?.revision]);
     });
 });
 
+interface SnapshotLane {
+    readonly send: (snapshot: ArenaSnapshot) => Promise<RallarGameSendResult>;
+    readonly open: () => Promise<void>;
+    /** The revisions the player takes, by the match's own sequence check. */
+    readonly readArrivals: () => readonly number[];
+}
+
+/** The game's snapshot lane to one player, over the shared realtime send; it stays shut until `open`. */
+function createSnapshotLane(): SnapshotLane {
+    const config = ARENA_RALLAR_GAME_DATA_CHANNEL_LANES.find((lane) => lane.id === ARENA_RALLAR_GAME_LANE_IDS.snapshot);
+    if (!config) {
+        throw new Error('The game has no snapshot lane.');
+    }
+    const connection = createNativeRealtimeConnection(config.id, config.flowControl);
+    const connected = createDefaultApiMiddlewareTestDouble();
+    const context = { ...connected, middleware: { ...connected.middleware, webRtcConnectionService: connection.service } };
+    const runtime = new BrowserRealtimeSendRuntime({
+        connect: async () => context,
+        readSession: () => context.session,
+        readDefaultRoom: () => undefined,
+        readCurrentRoomRef: () => undefined,
+        resolveRoomTransportTarget: () => {
+            throw new Error('These sends name their player, not a room.');
+        },
+        resolveRoomRef: () => undefined,
+        resolveLaneId: () => config.id,
+        resolveOpenTimeoutMs: () => ARENA_RALLAR_DEFAULTS.realtime!.openTimeoutMs!,
+        waitingSends: new BrowserRealtimeWaitingSends(),
+        onJson: () => () => {}
+    });
+    connection.service.ensurePeerConnectionStarted(TARGET, true);
+    const readNative = () => connection.nativePeer(TARGET).channels.find((channel) => channel.label === config.id)!;
+    let seq = 0;
+    return {
+        // Key and age as `RallarGameMatchEgressRuntime.publishSnapshot` gives them.
+        send: async (snapshot) => {
+            const data = { ...toEnvelope('snapshot', DIRECTOR, snapshot), seq: seq += 1 };
+            const [sent] = await runtime.sendJson({ peerIds: [TARGET], data, key: `snapshot:${DIRECTOR}`, maxAgeMs: 500 });
+            return { status: sent?.result.status === 'sent' ? 'sent' : 'not-ready', transport: 'realtime' };
+        },
+        open: async () => {
+            await act(async () => {
+                await readNative().open();
+                await vi.advanceTimersByTimeAsync(0);
+            });
+        },
+        readArrivals: () => {
+            const received = createRallarGameSequenceTracker();
+            return readNative().sent
+                .map((frame) => JSON.parse(String(frame)) as RallarGameEnvelope<ArenaSnapshot>)
+                .filter((envelope) => received.accept(envelope).accepted)
+                .map((envelope) => envelope.payload.revision);
+        }
+    };
+}
+
+/** The page's socket: it hands over one message after the other. */
+function createSocket(config: ArenaMatchConfig): (envelope: ReturnType<typeof createHit>) => void {
+    let delivery = Promise.resolve();
+    return (envelope) => {
+        delivery = delivery.then(async () => await config.onIntent?.(envelope));
+    };
+}
+
+/** From here the match reads the page as its fresh director, which first asks the players for the room's arena. */
+function directRoom(): void {
+    mockMatch.status.mockReturnValue({ ...mockMatch.status(), localPeerId: session.sessionId, directorPeerId: session.sessionId, directorIsFresh: true });
+}
+
 /** A page that directs its room, with more targets in one place than the shots of the test bring down. */
-async function mountDirector(arena: ArenaRuntimeTestHarness): Promise<ArenaMatchConfig> {
+async function mountDirector(
+    arena: ArenaRuntimeTestHarness
+): Promise<{ readonly config: ArenaMatchConfig; readonly egress: DirectorEgress; }> {
     await arena.render();
     await waitForState(() => arena.current?.directorAttempt.status === 'not-elected');
     vi.useFakeTimers({ now: Date.now() });
@@ -129,7 +237,9 @@ async function mountDirector(arena: ArenaRuntimeTestHarness): Promise<ArenaMatch
         throw new Error('The connected arena has no match.');
     }
     await act(async () => config.onSnapshot?.(toEnvelope('snapshot', 'director-session', createDuelArena())));
-    return config;
+    const egress = new DirectorEgress();
+    egress.install();
+    return { config, egress };
 }
 
 function createDuelArena(): ArenaSnapshot {
@@ -138,7 +248,9 @@ function createDuelArena(): ArenaSnapshot {
     const target = createPlayerPoseFixture(TARGET, 1, now);
     const state = [attacker, { ...target, position: [0, 1.72, 9] as const, vitals: { ...target.vitals!, health: 10_000 } }]
         .reduce((arena, pose) => upsertPlayerPose(arena, pose, now), createInitialArenaState(44, now));
-    return toArenaSnapshot(state, arenaRoomRef.groupId, now);
+    const armed = spawnWeaponPickup(state, now);
+    const pickups = armed.pickups.map((pickup) => ({ ...pickup, position: attacker.position }));
+    return toArenaSnapshot({ ...armed, pickups }, arenaRoomRef.groupId, now);
 }
 
 function createHit(seq: number) {
@@ -176,10 +288,6 @@ function toEnvelope<T>(kind: 'intent' | 'snapshot', senderId: string, payload: T
         sentAtEpochMs: Date.now(),
         payload
     });
-}
-
-function toRevisions(snapshots: readonly ArenaSnapshot[]): readonly number[] {
-    return snapshots.map((snapshot) => snapshot.revision);
 }
 
 async function advance(elapsedMs: number): Promise<void> {

@@ -32,6 +32,7 @@ import { createRallarGameEnvelope, type RallarGameMatchStatus } from '@shared-we
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { validateRallarJsonPayload } from '@shared/api/rallar-validation.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { acceptArenaMatchIntent } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/acceptance/accept-arena-match-intent.ts';
 import {
     createArenaMatchRuntime,
     type ArenaMatchRuntimeInput
@@ -942,8 +943,9 @@ describe('arena game realtime acceptance and egress', () => {
             setRemoteEvents: () => {}
         };
         input.arenaMatchRef.current = createArenaMatchRuntime(input, 1, 'arena-1');
-        const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
-        const completion = config?.onIntent?.(
+        const completion = acceptArenaMatchIntent(
+            input,
+            1,
             createRallarGameEnvelope({
                 protocol: 'ar-eye-hunter.v1',
                 kind: 'intent',
@@ -1011,8 +1013,9 @@ describe('arena game realtime acceptance and egress', () => {
             setRemoteEvents: () => {}
         };
         input.arenaMatchRef.current = createArenaMatchRuntime(input, 1, 'arena-1');
-        const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
-        const completion = config?.onIntent?.(
+        const completion = acceptArenaMatchIntent(
+            input,
+            1,
             createRallarGameEnvelope({
                 protocol: 'ar-eye-hunter.v1',
                 kind: 'intent',

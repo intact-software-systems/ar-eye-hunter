@@ -7,8 +7,10 @@ import type { ArenaEvent, ArenaSnapshot, PickupAccepted, PlayerHitAccepted } fro
 import { type ArenaSimulationState } from '@ar-eye-hunter/arena-contracts.ts';
 import { finishArenaMatchIfDue, startArenaMatch } from '@ar-eye-hunter/arena-match.ts';
 import { createInitialVitalsState } from '@ar-eye-hunter/arena-player-state.ts';
+import { applyArenaRematchCommand, type ArenaRematchCommand } from '@ar-eye-hunter/arena-rematch.ts';
 import {
     createInitialArenaState,
+    hydrateArenaSnapshot,
     resolveEyeAttackCue,
     resolvePickupIntent,
     resolvePlayerHitIntent,
@@ -29,7 +31,9 @@ import { createLiveArenaSnapshotFixture, type LiveArenaSnapshotFixture } from '.
 
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { scheduledSessionHttpApi } from '@shared-web/browser/rooms/sessions/scheduled-session-http-api.ts';
+import type { RallarGameMatchStatus } from '@shared-web/game/mod.ts';
 import { toGroupSessionTiming } from '@shared/api/group-sessions/group-session-schedule.ts';
+import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 
 vi.mock('@shared-web/browser/rallar.ts', async () => {
     const { createGroupSnapshotFixture } = await import('../shared-web/authoritative-group-fixtures.ts');
@@ -265,37 +269,37 @@ describe('accepted match-start lifetime', () => {
         }
     });
 
-    it('sends the arena a hit moved on while the start was sent, not the older one of the start', async () => {
-        const messages = incomingMessages();
-        const fixture = incomingFixture(messages.snapshot);
+    it.each(['start', 'rematch'] as const)('sends the arena a hit moved on while the %s was sent, not the older one', async (kind) => {
+        const fixture = incomingFixture(kind === 'start' ? incomingMessages().snapshot : readyRematchSnapshot());
         const eventStarted = Promise.withResolvers<void>();
         const eventDone = Promise.withResolvers<void>();
-        const snapshots: ArenaSnapshot[] = [];
+        const sent: ArenaSnapshot[] = [];
         fixture.matchRef.current = {
-            status: () => {
-                throw new Error('No rematch authority is configured in this incoming-publication fixture.');
-            },
+            status: attackerDirectorStatus,
             publishEvent: async () => {
                 eventStarted.resolve();
                 await eventDone.promise;
                 return { status: 'sent' };
             },
             publishSnapshot: async (snapshot) => {
-                snapshots.push(snapshot);
+                sent.push(snapshot);
                 return { status: 'sent' };
             }
         };
-        mounted = await mountIncoming(fixture);
-        const completion = mounted.acceptance.acceptMatchStartIntent(
-            { matchId: 'start-before-hit', directorSessionId: 'attacker', durationMs: 60000, sentAtEpochMs: 1000 },
-            () => true
-        );
+        const { acceptance } = mounted = await mountIncoming(fixture);
+        const completion = kind === 'start'
+            ? acceptance.acceptMatchStartIntent(
+                { matchId: 'start-before-hit', directorSessionId: 'attacker', durationMs: 60000, sentAtEpochMs: 1000 },
+                () => true
+            )
+            : acceptance.acceptRematchIntent({ ...REMATCH, sessionId: 'attacker', kind: 'start' }, () => true);
         await eventStarted.promise;
         const started = fixture.live.arenaSnapshotRef.current!;
+        expect(started.match?.status).toBe('active');
         fixture.live.setArenaSnapshot({ ...started, revision: started.revision + 1 });
         eventDone.resolve();
         await completion;
-        expect(snapshots.map((snapshot) => [snapshot.match?.matchId, snapshot.revision])).toEqual([['start-before-hit', started.revision + 1]]);
+        expect(sent.map((snapshot) => [snapshot.match?.matchId, snapshot.revision])).toEqual([[started.match?.matchId, started.revision + 1]]);
     });
 
     it('binds an unscoped bootstrap snapshot to the current room', async () => {
@@ -546,6 +550,39 @@ function incomingMessages(): IncomingMessages {
         },
         ...incomingCombatMessages(state, now),
         motion: { protocol: 'ar-eye-hunter.v1', kind: 'player-pose', pose }
+    };
+}
+
+const REMATCH = { completedGameId: 'completed', settingsKey: 'duration:60000:0' } as const;
+
+/** The completed match whose three players all confirmed the next one. */
+function readyRematchSnapshot(): ArenaSnapshot {
+    const start = { matchId: REMATCH.completedGameId, directorSessionId: 'attacker', durationMs: 60_000, sentAtEpochMs: 1_000 };
+    const started = startArenaMatch(hydrateArenaSnapshot(incomingMessages().snapshot), start, 1_000);
+    const participants = readRallarGameParticipants(rallar.rooms.state().currentRoom, 1_000);
+    const ready = participants.reduce((state, { sessionId, participationKey }) => {
+        const command: ArenaRematchCommand = { ...REMATCH, sessionId, participationKey, kind: 'ready', ready: true };
+        const accepted = applyArenaRematchCommand(state, command, { nowEpochMs: 1_000, leaderSessionId: 'attacker', participants });
+        expect(accepted.left).toBeUndefined();
+        return accepted.right!.state;
+    }, finishArenaMatchIfDue(started.state, 61_001));
+    return toArenaSnapshot(ready, 'arena-1', 1_000);
+}
+
+function attackerDirectorStatus(): RallarGameMatchStatus {
+    return {
+        phase: 'running',
+        protocol: 'ar-eye-hunter.v1',
+        topicId: 'room.ar-eye-hunter.director',
+        localPeerId: 'attacker',
+        directorPeerId: 'attacker',
+        directorIsFresh: true,
+        directorAuthority: 'local',
+        egress: { reliable: 'ready', realtime: 'ready' },
+        recovery: { status: 'idle' },
+        started: true,
+        stopped: false,
+        updatedAtEpochMs: 1_000
     };
 }
 

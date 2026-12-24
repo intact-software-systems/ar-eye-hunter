@@ -25,16 +25,11 @@ import {
     type ArenaRallarGameMatchHandle
 } from '../../../rallar-game-match-adapter.ts';
 import { isCurrentArenaPlayerSession } from '../../arena-participation.ts';
-import type { ArenaLaneSnapshotPublisher } from '../arena-lane-snapshot-publisher.ts';
 import type { ArenaMatchRuntimeInput } from '../create-arena-match-runtime.ts';
 
-export interface ArenaMatchIntentOwner {
+interface ArenaIntentOwner {
     readonly input: ArenaMatchRuntimeInput;
     readonly generation: number;
-    readonly laneSnapshots: Pick<ArenaLaneSnapshotPublisher, 'publish'>;
-}
-
-interface ArenaIntentOwner extends ArenaMatchIntentOwner {
     readonly roomId: string;
     readonly match: ArenaRallarGameMatchHandle;
 }
@@ -42,10 +37,10 @@ interface ArenaIntentOwner extends ArenaMatchIntentOwner {
 type ArenaShotEvent = Extract<GameRealtimeMessage, { kind: 'director-shot-event' | 'director-shot-accepted'; }>;
 
 export async function acceptArenaMatchIntent(
-    matchOwner: ArenaMatchIntentOwner,
+    input: ArenaMatchRuntimeInput,
+    generation: number,
     envelope: RallarGameEnvelope<GameRealtimeMessage>
 ): Promise<void> {
-    const { input, generation } = matchOwner;
     if (
         !input.isCurrentNetworkGeneration(generation) || !isCurrentArenaPlayerSession(envelope.senderId)
     ) {
@@ -57,7 +52,7 @@ export async function acceptArenaMatchIntent(
     if (!match || !roomId || !roomRef || !isSameGroupRef(envelope.roomRef, roomRef)) {
         return;
     }
-    const owner: ArenaIntentOwner = { ...matchOwner, roomId, match };
+    const owner: ArenaIntentOwner = { input, generation, roomId, match };
     const message = envelope.payload;
     if (message.protocol === GAME_PROTOCOL && message.kind === 'player-hand-over-answer') {
         if (message.sessionId === envelope.senderId) {
@@ -189,7 +184,7 @@ async function acceptArenaPlayerHitIntent(owner: ArenaIntentOwner, intent: Playe
         accepted: result.acceptedHit
     });
     if (isCurrentArenaIntentOwner(owner)) {
-        owner.laneSnapshots.publish();
+        sendHeldArenaSnapshot(owner);
     }
 }
 
@@ -221,7 +216,7 @@ async function acceptArenaPickupIntent(owner: ArenaIntentOwner, intent: PickupIn
         accepted: result.acceptedPickup
     });
     if (isCurrentArenaIntentOwner(owner)) {
-        owner.laneSnapshots.publish();
+        sendHeldArenaSnapshot(owner);
     }
 }
 
@@ -243,4 +238,15 @@ function isArenaStateIntentFromSender(message: GameRealtimeMessage, senderId: st
 function isCurrentArenaIntentOwner(owner: ArenaIntentOwner): boolean {
     return owner.input.isCurrentNetworkGeneration(owner.generation) &&
         owner.input.arenaMatchRef.current === owner.match && owner.input.roomIdRef.current === owner.roomId;
+}
+
+/**
+ * Nothing waits for this send, so the page judges the next message meanwhile (D1299). It carries the arena held as it
+ * starts; of those that wait for a lane, the shared realtime send keeps the newest (`BrowserRealtimeWaitingSends`).
+ */
+function sendHeldArenaSnapshot({ input, generation, match }: ArenaIntentOwner): void {
+    const held = input.arenaSnapshotRef.current;
+    if (held && !input.stateRecovery.holds()) {
+        input.runBestEffortNetworkTask(() => match.publishSnapshot(held, { reliable: false }), generation);
+    }
 }
