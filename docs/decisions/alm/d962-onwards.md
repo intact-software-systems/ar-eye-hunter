@@ -12492,6 +12492,67 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/ar-eye-hunter-v1`.
 - Source: the coordinating session's message of 2026-12-23 with the maintainer's answer.
 
+### D1318
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided by the orchestrating session under delegation, and open to
+  being overturned by the maintainer.
+- Other entries: D1171 (Relic Hunters has this rule for a room link, and disables its controls), D1158 (a leave that
+  was running when the page was hidden stays a leave)
+- Question: AR Eye Hunter: what happens to an arena that a player chooses while they are still leaving one?
+- Options: one was put to the orchestrating session: the entry waits for the leave, as in Relic Hunters. Putting joins
+  and leaves in order in the platform, for every app, was considered in review and left out as too wide.
+- Fault: a player who pressed "Leave arena" and opened a room link right after was left outside. They saw "Entering"
+  for under a second, then the lobby, and no message.
+- Evidence, in the browser, with nothing held back: outside 8 of 8 times when the link opened 0.2 s after the press, 7
+  of 8 at 0.5 s, 0 of 6 at 1 s. A leave took about 0.5 s on that server.
+- Cause: when the leave ended, the page cancelled room entry if it named the arena that was left. That was meant for the
+  old entry, but it also ended the one just chosen. Of the 15 failures, 9 never sent a join. In 2 the server took the
+  join after the leave, but the page stopped before it was present there. In 4 the join arrived first, so the leave
+  removed the player again.
+- Decision: room entry waits until the leave has ended, finished, refused or out of time. Then it goes on, for the same
+  arena and for another one. The controls that enter or leave an arena at once are disabled until then. An entry that is
+  cancelled or replaced while it waits is not made.
+- Reason: Relic Hunters has the rule and disables its controls (D1171). Controls that waited instead could override a
+  later choice of the player; that was tried first and found in review.
+- Ways that wait: a room link, the entry form, Return in the recent rooms, a matched room, a friend's arena, a scheduled
+  session, a guest's reservation and a tournament match. All of them use room entry. The first three are tested; the
+  others are by reading only.
+- Controls that are disabled: Leave arena and Join as player, in the room list and after a match; Watch, and "Watch next
+  match" after a match; every row in the room list; Quick Join; New Arena and the three other buttons that make an
+  arena; Move together, which says why. Both Leave buttons say "Leaving…" meanwhile.
+- When a leave starts, room entry ends if it had failed, or if it still tries for the arena being left. An entry that
+  still tries for another arena stays, so a link opened just before "Leave arena" still brings the player to its arena. A
+  reservation that is only shown stays too.
+- Time limit: a leave ends after 20 s at most (`ARENA_LEAVE_LIMIT_MS`). A player whose connection passes on other
+  players' messages can need up to 12.5 s before the requests of the leave (by reading: 5 s for a new layout, and half
+  of the 15 s overlap of two layouts). One attempt to rejoin has 30 s. When the limit runs out, the
+  controls work again and an entry that waited goes on. If the page still shows the arena, it says "The server did not
+  confirm in time that you left the arena. Try again."; that message stays although a waiting entry succeeded.
+- A leave that is refused or runs out of time never enters an arena and saves none.
+- Still true: a leave that was running when the page was hidden stays a leave. A page shown again waits for it before it
+  reads its saved arena, and enters that arena again if the leave was refused.
+- Ways that neither wait nor are disabled: a Quick Join, a new arena, a row, Join as player or a move that was already
+  running when the player pressed Leave arena. Login, sign-out and the match controls enter no other arena.
+- Limits:
+  - The server can still carry out a leave after the limit ran out. If the player entered the same arena again
+    meanwhile, that leave removes them. This is by reading only.
+  - If a leave gets no answer and another account signs in on the same page within the 20 s, that account waits until the
+    limit ends. This is by reading only.
+  - If an entry had failed before the leave, the page is hidden during the leave, and the leave is refused, the page
+    does not return to the arena.
+  - The server refuses the leave of an arena's last owner, after it has ended their presence. In the browser the page then
+    still shows the arena, with the text of the refusal. It did so 5 of 5 times with this decision and 5 of 5 times
+    without it, so this is an older fault that this decision does not touch.
+- Database writes outside AppInbox: none.
+- Code: `arena-room-entry.ts` (the wait and the limit), `actions/use-arena-session-actions.ts` and
+  `transport/use-arena-connection-session-lifecycle.ts` in `apps/ar-eye-hunter-v1/src/game/arena-runtime/`; the controls
+  in `apps/ar-eye-hunter-v1/src/arena-ui/`.
+- Tests: `packages/tests/ar-eye-hunter-v1/arena-entry-during-leave.test.ts`,
+  `packages/tests/ar-eye-hunter-v1/arena-disconnection.test.ts`,
+  `tests/playwright/ar-eye-hunter/room-entry-recovery.spec.ts`.
+- Source: the orchestrating session's answer of 2026-12-24.
+
 ### D1189
 
 - Date: 2026-12-23
@@ -12644,6 +12705,41 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: none; the runs are not kept.
 - Database writes outside AppInbox: none.
 - Source: the implementing session's runs of 2026-12-23.
+
+### D1311
+
+- Date: 2026-12-24
+- Status: In force. Not the maintainer's own answer: decided by the orchestrating session under delegation, and open to
+  being overturned by the maintainer.
+- Question: How often is a temporary room's retention command queued?
+- Before: every API process scanned the rooms once a minute and queued a command of its own for each temporary room it
+  read, active or archived. With three processes and at most 100 stored rooms that is up to three commands a room and minute, and
+  an archived room got them for the seven days until its retirement. Nearly all of them changed nothing, and each leaves
+  an inbox row and a result row for a finished-retention window.
+- Decision: two changes to the scan. An archived room is queued only once its seven days are over. And all processes
+  name the same command for a room and scan interval, so the inbox keeps one of them.
+- The shared name is the room and the start of the interval by the clock. The inbox already compares a repeated command
+  without its sender, so the later processes find the command there and add nothing.
+- Unchanged: the command itself, its reads, its writes and its retries. The scan still only reads and queues.
+- A process that stops while it holds the shared command delays the room by the inbox lease, 60 s, which is also the
+  scan interval: after it another process takes the same command. The next interval has a command of its own in any
+  case, so a command that failed for good does not block it.
+- Limits. A room is now looked at once an interval, where three processes looked up to three times in it, so a room that
+  empties is noticed up to one interval later; two commands of a room can lie almost two intervals apart when the process
+  that queued the first one stops. The interval is read from each process's clock: a process whose clock runs ahead uses
+  up the names of the intervals ahead, and once it stops the room waits as long as the clocks differed. The grace time
+  of a room is counted from the recorded time and not from the number of commands.
+- Not part of this: an active room still gets one command an interval while someone is in it or its grace time runs. Its
+  row does not say whether someone is present, so skipping it needs another read.
+- Evidence: three API processes on PostgreSQL with 40 active and 40 archived temporary rooms, one run each way, counted
+  over 6 minutes. Before: 680 commands for the active rooms and 680 for the archived ones, up to three a room and minute.
+  After: 240, one a room and minute, and none. The write-ahead log grew by 14.8 MB before and 5.5 MB after. The test
+  named below counts the same on the test database.
+- Code and tests: `packages/shared-server/rallar-system/group-state/retention/reconcile-group-retention.ts`,
+  `packages/shared-server/rallar-system/group-state/retention/is-archived-group-retirement-due.ts`;
+  `packages/tests/shared-server/rallar-system/group-state/retention/group-retention-shared-command.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's task of 2026-12-24.
 
 ### D1239
 
@@ -13435,3 +13531,49 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared-server/rallar-system/group-state/retention/group-retention-row-expiry.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's task of 2026-12-24.
+
+### D1322
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: D1314, D1315 (slice 1 of the same plan)
+- Question: "Adaptive ALM slice 2: where should the lane's network impairment (latency, jitter, loss, a
+  bandwidth cap, backpressure) be applied? The lane today can only fault one page's own sends of one message
+  type; a severe-environment profile needs a whole path impaired, in both directions, including receipts,
+  heartbeats and signalling."
+- Options:
+  - "Relays below the application (Recommended)": "the test starts two user-space relays. For ws, a TCP relay
+    in front of the API (the page is given the relay's address as the API address, because the browser refuses
+    a WS host that differs from the API host). For rtc, a UDP relay; an init script in the test page rewrites
+    each ICE host candidate to the relay's port. Each holds, drops (UDP only) or meters bytes from a seeded
+    schedule. Backpressure is real: bufferedAmount and the server's socket fill because bytes are held. No
+    product code changes; no privileges; runs on a GitHub-hosted runner. What it cannot do: lose one frame on
+    ws (TCP delivers or closes, so a ws point states latency, jitter, a cap and stalls, and loss is an rtc
+    figure only); impair one message type (the existing fault port keeps that job); reproduce a run bit for
+    bit (the seed fixes the decision for the n-th packet of each flow and direction, not which bytes that
+    packet carries); model a congested router's queue beyond what the relay itself models. It is the largest
+    to build: two relays, the candidate rewrite, and the API's advertised address split from its listening
+    port in the lane's test wiring."
+  - "In-page shims": "an init script wraps the page's WebSocket and RTCDataChannel and delays, drops or meters
+    messages from a seeded schedule. Smallest to build, no relay, no product code. But it acts above TCP and
+    SCTP: a dropped message is a loss that a reliable channel or a WebSocket never shows on an open
+    connection, backpressure has to be faked by overriding bufferedAmount, the server never feels a slow
+    reader, and it replaces page globals the product calls."
+  - "Extend the existing fault port": "add rtc delay, composition and a byte cap to TransportFaultPort. Reuses
+    what cells already use. But it changes product code (packages/shared/webrtc/qrtc-data-channel.ts and the
+    port) for a test's sake, and stays sender-side and per message type, so it cannot state an operating point
+    for a path or say anything about non-ALM traffic on a shared connection, which slice 2 must answer for the
+    platform floor."
+  - "OS-level shaping (tc netem)": "the kernel shapes loopback. Highest fidelity, including real TCP loss. But
+    it needs sudo and the sch_netem module (not verified on a hosted runner), is not seedable, does not run on
+    a developer's macOS, and shapes the whole loopback, PostgreSQL and the control socket included, unless
+    filtered by port, and RTC ports are ephemeral."
+- Decision: "Option 1.", which is "Relays below the application (Recommended)".
+- Reason: not recorded beyond the option's text.
+- Code and tests: `packages/shared-test/network-impairment/` (the seeded link schedule and the two relays) and
+  `packages/tests/shared-test/network-impairment/`. No product code changes. What the relays cannot do, in the
+  chosen option's words, is a stated limit of the severe-environment profile:
+  [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 6, slice 2.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-24 to the orchestrator's question, relayed by it word for word;
+  [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2, ruling 7; #1339.

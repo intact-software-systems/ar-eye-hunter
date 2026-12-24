@@ -344,9 +344,9 @@ or metadata update invalidates the stale archive; QueueBox redelivery rereads fr
 Immutable scoped command identity preserves exact replay and rejects changed request-ID reuse.
 
 Runtime maintenance visits at most 100 physical group keys per minute per API process, advances its
-cursor through expired and retired rows, submits active and archived temporary candidates, and drains
-on shutdown. Instances
-may overlap safely through optimistic writes; scanning and queue load may delay archival. Discovery
+cursor through expired and retired rows, submits active temporary rooms and archived ones whose
+retirement is due, and drains on shutdown. All processes name the same command for a room and scan interval, so the
+inbox keeps one; scanning and queue load may delay archival. Discovery
 and Quick Join hide empty temporary rooms even with `includeEmpty`, while direct entry still uses
 normal admission. After 604,800,000 ms from archival, retention deletes observed room children and
 room-owned AppData under the same group CAS. The exact group key retains a compact, non-expiring

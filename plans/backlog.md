@@ -275,11 +275,9 @@ and it has no status list.
   fail on a macOS run of `npm run test:rallar:recipe-console` by 1–4 % of
   pixels against a 1 % limit. Refresh them on the controlled platform, or give
   the comparison a platform a gate runs.
-- `npm run format:check` (`dprint check`) reports 25 unformatted files on
-  `main`, among them `CLAUDE.md`, `apps/api-v1/src/middleware-resilience.ts`
-  and `scripts/hosted-rallar/controller/rallar-controller-lock.sh`, and no
-  workflow under `.github/workflows` runs it. Format them in a commit listed in
-  `.git-blame-ignore-revs` and give the check a lane.
+- `npm run format:check` (`dprint check`) reports 494 unformatted files on
+  `main` (2026-12-24). `npm run check:changed-format` stops new ones and only
+  lists these (TOOL4). Format them in a commit listed in `.git-blame-ignore-revs`.
 - A logically receipted RTC unicast that names no room (S8-i, D585) is refused
   `unsupported`, since no presence row can key its addressee; before Slice 8
   it was admitted. No product caller sends one; one that did degrades to WS
@@ -1778,3 +1776,9 @@ and it has no status list.
   part (3 of 3 runs, 2026-12-23). The controller serves it and answers a missing file with 404. Keep the
   older builds' files there too, or load the parts with the page. `scripts/keep-older-page-files` reads
   the older files from a live site and is not tied to Cloudflare.
+- Six cases of `packages/tests/shared/services/ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts`
+  ("delivers the copies released after one that expires before its dispatch") let chat-2 reach the server
+  4 to 20 ms before chat-4 expires. On a loaded machine it arrives after the expiry: 439 of 1,152 cases
+  with 16 processes at once, none of 24 on a quiet one (2026-12-24). Such a case passes without testing
+  its point. The arrival is timed by the real clock. A server clock the test holds, as it now holds the
+  origin's, may make it certain: the server's stores and service take a clock. Not tried.

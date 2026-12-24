@@ -40,6 +40,7 @@ export class BrowserTabSession {
     );
     #state: BrowserTabSession.State = { kind: 'unpinned' };
     #held: HeldSession | undefined;
+    #isStorageBlocked = false;
     /** The releases of the holds that later pins left behind, which a hold read waits for. */
     #earlierHoldsReleased: Promise<void> = Promise.resolve();
 
@@ -47,7 +48,10 @@ export class BrowserTabSession {
         this.#input = input;
     }
 
-    /** The stored session while it is this tab's own; undefined once the tab stopped, and when none is stored. */
+    /**
+     * The stored session while it is this tab's own; undefined once the tab stopped, and when none is stored. Throws
+     * while the browser blocks the storage.
+     */
     read(): AuthSession | undefined {
         const state = this.#state;
         if (state.kind === 'replaced') {
@@ -71,6 +75,26 @@ export class BrowserTabSession {
             this.pin(change.session);
         }
         return stored;
+    }
+
+    /**
+     * As `read`, and undefined while the browser blocks the storage: whether the tab may still send as its session cannot
+     * be told then, and what only looks at the session, as a wait or a notice does, must still end. The pin stays, so the
+     * tab goes on as its session once the storage can be read again. Reports a blocked storage once until then.
+     */
+    readUnlessBlocked(): AuthSession | undefined {
+        try {
+            const session = this.read();
+            this.#isStorageBlocked = false;
+            return session;
+        }
+        catch (error) {
+            if (!this.#isStorageBlocked) {
+                this.#isStorageBlocked = true;
+                console.error('The stored Rallar session cannot be read', error);
+            }
+            return undefined;
+        }
     }
 
     /** The session the tab runs as, or ran as before it stopped; undefined while unpinned. */
