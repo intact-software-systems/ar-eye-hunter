@@ -394,10 +394,10 @@ it, the new process asks that process to close the socket and learns when it has
   | That process is of a version without the handover                                    | no bound                                      | its stop, or the client                  |
   | A newer WebSocket's row was replaced by an HTTP connect and its claim is never heard | no bound                                      | its stop, the client, or a newer connect |
 
-- **How long the new connection's route stays uncertain**, and what ends it. No
-  delivery consults the route yet: messages reach the new connection from its opening
-  on in every case below, and nothing is dropped. The route tells today only for how
-  long a claim is repeated.
+- **How long the new connection's route stays uncertain**, and what ends it. A
+  live unicast is written to the new connection meanwhile too, so messages reach it from
+  its opening on in every case below. The uncertainty tells only for how long a claim is
+  repeated.
 
   | Cause                                               | At most                                                                             | Ended by           |
   | --------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------ |
