@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-24 the 161 marked points were 70 with a recorded run, 7 with a run not recorded and 84 read only. A point
+behind it. On 2026-12-24 the 162 marked points were 71 with a recorded run, 8 with a run not recorded and 83 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -70,9 +70,6 @@ fault that was only read before building its repair.
   `lighting-presets`, `relic-tab-return`, `scene-movement`, `relic-scene-lifecycle` and
   `relic-scene-startup`. Fix them, then add the folder to a type check that CI runs.
   [read in code, not run; the count of 29 is not recorded]
-- AR Eye Hunter's director hand-over before a page reload is bounded by 20 s on the device's clock
-  (`hand-over-arena-director.ts`), so a clock set back meanwhile lengthens it. The same timers stamp
-  `startedAtEpochMs`, so changing them is not a one-line fix. [read in code, not run]
 - The WebSocket router answers a payload that can never pass (invalid JSON, or refused by its topic's check)
   with `no-route`, which a page treats as "try again". A refused Relic Hunters plan so looked like a silent
   server: the player was told after 32.3 s and 32.4 s (one run each, #1264). `unsupported` exists and is final.
@@ -341,6 +338,17 @@ fault that was only read before building its repair.
   wait 1.3 s. No snapshot is sent. The host still holds the 10 points and the
   match result gives them, because scores reach it in poses. Start with that
   case as the red test. [run: #1260]
+- A player with no direct connection (RTC) at all cannot really take part in an AR Eye Hunter match.
+  A relay service is configured for the live API; its effect is not measured. Measured with two pages
+  in Chromium and RTC cut off (D1299, 2026-12-24): [run: D1299]
+  - A player's position reaches the director over RTC alone, and the director adds a player only from
+    a position. With RTC off from the start, the director's page did not show the guest within 60 s.
+    After a guest's socket had been away for 3 s, 26 of its 33 judged hits were refused as
+    `player-missing`. A repair sends positions over WebSocket while no lane is open: count the
+    messages first, against the limit of 20 a second.
+  - With both pages 500 ms from the server, the director's position frames, which live 1 s
+    (`AL_LIVE_CHANNEL_TTL_MS`), arrived with about 0.17 s left, and the page dropped them. One hit was
+    fired in 40 s; with 2 s, as a trial, 15 of 15 counted. Every live channel shares that value.
 - The flood of distinct forged statements at a relay (S8-ii, D600, D602): a
   child may send any number of distinct forged statements about a recipient,
   and each is stored, forwarded once and refused at the origin; each retried
@@ -1372,6 +1380,24 @@ fault that was only read before building its repair.
   nothing in the 70 s watched (4 runs, 2026-12-23). The browser caches set no
   `deleteExpiredIntervalMs` (`initialise-browser-cache-repositories.ts`); the
   server's do. D1202's trial tries that setting, game by game. [run: D1200, #1331; its seconds are not recorded]
+- A well-aimed tournament shot in AR Eye Hunter can miss because it is judged late. The server judges it
+  against its own present state (`fireTournamentShot`), not the one the player saw. Do this before
+  tournaments are switched on in a deployed build (`VITE_ARENA_TOURNAMENTS`); it is not part of ALM 1.0.
+  Measured on `be993c781` in software-rendered Chromium with an in-memory API, no real device; the
+  chance is simulated for the nearest eye, with touch assist:
+
+  | Case                                    | Age of the aim, median / p90 | Chance to hit |
+  | --------------------------------------- | ---------------------------- | ------------- |
+  | Scene not drawn, 60 fps                 | 400 / 550 ms                 | 1.00          |
+  | Scene not drawn, 100 ms more round trip | 750 / 900 ms                 | .79           |
+  | One page, 11 to 14 fps                  | 1350 / 1650 ms               | .60           |
+  | Several pages, 9 to 10 fps              | 1800 / 2150 ms               | .32           |
+
+  First shorten the way: a shot waits for the answer to the control input before it, the network part
+  rose by 130 to 170 ms for 100 ms of added round trip (a CORS preflight per shot is likely, not
+  logged), and at 60 fps 12 of 230 taps were refused as `input-rate` and dropped without a word (the
+  page spaces inputs 50 ms apart, the server saw 35 to 45 ms). Then draw and aim at the eyes moved
+  forward to the server's present time, on the match clock of D1233. [run not recorded]
 - AR Eye Hunter holds a guest's shots for some seconds after a reconnect,
   because the director's state still counts as stale
   (`use-arena-combat-actions.ts`, `!director.isFresh`). Two runs with D1200:
@@ -1566,8 +1592,7 @@ fault that was only read before building its repair.
   Snapshots dropped that way today: in 7 of 10 older-match joins and 1 of 10
   young ones; in the trial in 0 of 20. The trial cost 2 or 3 more WS messages a
   join, about 17 or 22 KB. Measure the sign alone first: that it gives most of the
-  gain in older matches is inferred, not run. #1317 changes the same match code, so
-  take it after that. Run on `e16a19513`, one machine, three pages, in-memory API.
+  gain in older matches is inferred, not run. #1317 changed the same match code (merged 2026-12-24). Run on `e16a19513`, one machine, three pages, in-memory API.
   Not run: PostgreSQL, real networks, more players, spectators, a change of
   director during a join. The trial patch is on no branch.
 - Grumpy Town: the host sends an acknowledgement of its own checkpoint

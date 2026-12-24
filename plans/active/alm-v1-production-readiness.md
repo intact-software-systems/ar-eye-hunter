@@ -217,7 +217,7 @@ it (read, not run here). It leaves one case in which a send ends `expired`: a pa
 
 Also on `main` since 2026-12-24, and counted under no criterion: a star room above its degree limit gets a layout (D1300, #1328), later room changes of a
 batch are pulled (D1301, #1329), a room with a degree limit of 2 gets a tree that reaches every player (D1303, #1330), a page whose clock went back
-connects again at once (D1298, #1327), and a guest is told that the seat has ended (D1296, #1324).
+connects again at once (D1298, #1327), a guest is told that the seat has ended (D1296, #1324), and AR Eye Hunter's matches run on the server's clock (D1207, D1233, D1299, #1317).
 
 **The limits read as without a ruling under criterion 2 are ruled since 2026-12-23** (D1241, D1249, D1280, D1281, D1282, D1285, D1286). What was read and asked:
 
@@ -242,8 +242,9 @@ connects again at once (D1298, #1327), and a guest is told that the seat has end
 round trip over 500 ms is refused, the last good one expires after 30 s, and the page then closes its own connection. One
 limit on the total uncertainty in place of both bounds is built in the draft, by its text at `7a7c8f019` (read on 2026-12-23, not reviewed here): 1 s, not the
 2 s first planned, because Dropworks' control messages live 1 s. A page whose round trip is always about 1 s or more then cannot connect. Its browser repeats were still running. The 500 ms bound was kept under the overnight instruction of 2026-12-02 and is
-"to be confirmed" below, so the maintainer confirms before #1268 merges. On 2026-12-23 the maintainer asked for more evidence before choosing; it is being gathered
-(the coordinating session's word).
+"to be confirmed" below, so the maintainer confirms before #1268 merges. On 2026-12-23 the maintainer asked for more evidence before choosing. On 2026-12-24 the maintainer
+said yes to #1268 with a limit of 0.88 s for getting in, on the condition that repeated runs on the final version confirm the figures (relayed by the
+coordinating session; #1268's D1199 records it).
 
 **What #1233's local runs found for the first rung (section 11 of `plans/active/alm-hosted-chain-preparation.md`; read here, not run).**
 
@@ -557,7 +558,7 @@ ruling and its entry are not edited.
 
 Can start now, each beside the others:
 
-- For the maintainer: the confirmation of the 500 ms bound's change before #1268 merges (section 1). The cases of
+- #1268's repeated runs on its final version, the condition of the maintainer's yes of 2026-12-24 (section 1). The cases of
   section 1's note on the later rulings of 2026-12-22 are all ruled since 2026-12-23.
 
 Already under way in other sessions: #1227's fix (row 3, merged since), the evidence for a game consumer per 1.0 mode (row 15),

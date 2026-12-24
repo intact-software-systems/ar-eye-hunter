@@ -1037,7 +1037,9 @@ does not add a top-level `rallar.match` facade in V1. Import named helpers from
 
 Use `createRallarBrowserMatch` for browser-director matches where a live
 room session holds the director lease and routes commands, snapshots, and
-events. Its `participants(input)` function is the pure
+events. Its required `nowEpochMs` is the time every page of the match shares,
+such as `createRallarGameMatchClock`'s; it dates and judges the reports a host
+is elected by, and dates the result. Its `participants(input)` function is the pure
 `deriveRallarMatchParticipants(...)` helper: applications supply either a group
 snapshot with members and active sessions or already-normalized browser member
 rows. Configure `readStandingRows` to supply app-owned metrics and

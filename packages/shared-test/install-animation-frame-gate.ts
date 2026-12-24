@@ -32,8 +32,10 @@ export function installAnimationFrameGate(): void {
             native.delete(id);
         }
     };
-    window.addEventListener('test-pause-animation-frames', () => {
+    window.addEventListener('test-pause-animation-frames', (event) => {
         paused = true;
+        // Tells the sender of a cancelable event that this page has a gate.
+        event.preventDefault();
     });
     window.addEventListener('test-resume-animation-frames', () => {
         paused = false;

@@ -7966,7 +7966,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1206
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; amended by D1207, D1233
 - Other entries: completes D1166, whose "not corrected here" names this fault.
 - Question: Relic Hunters and AR Eye Hunter judged server times (presence leases, the end of a
   round, the director's heartbeat) by the device's own clock, so a player with a wrong clock was
@@ -7991,6 +7991,222 @@ Record, the question as it was put and the answer, word for word:
 - Also not corrected: a page whose clock runs fast cannot schedule a session that starts soon
   (`packages/shared-react/scheduled-sessions-panel.tsx`).
 - Source: the coordinating session, 2026-12-23, under the maintainer's delegation; #1264.
+
+### D1207
+
+- Date: 2026-12-23
+- Status: In force; amended by D1299
+- Other entries: completes D1206, which names this fault; builds on D1233, which says what the clock does
+  without a server reading; amends D1183, D1208 and D1245, whose limits came from the devices' clocks.
+- Question: AR Eye Hunter dated and judged a match by each device's own clock. D1206 lists what a wrong
+  clock did to hits, the match time, a player's time out and the pickups. Which clock should a match read?
+- Options: none were put to the maintainer; the coordinating session decided it on their behalf.
+- Decision: one clock for the whole page, the server's time. The network code and the scene read the same
+  one. No match message, server code or stored row changes.
+- As built, `main.tsx` creates one `ArenaPageClock` (`apps/ar-eye-hunter-v1/src/game/arena-page-clock.ts`)
+  and hands it down. It has three times, and each reading names the one it needs:
+  - `nowMatchEpochMs`, the match clock of D1233: poses, shots, hits, pickups, waves, a player's time out,
+    the match's start and end, the countdown, and the age of the director's heartbeat in the diagnostics.
+  - `nowDeviceEpochMs`: the age of a match start, which stays there by D1234; the squad notices; the
+    page's own diagnostics; the wait for a new WebSocket ticket, which the browser code dates that way.
+  - `nowMonotonicMs`: the length of a drawn frame, a hit stop, the speed a page states of its player, the
+    interval between poses and between snapshots, the second for which the director publishes a pose it
+    took, when a page last heard of another player, and the drawing of that player. The match clock may
+    stand still for a moment, and none of these must.
+- As built, `match.startedAtEpochMs` and a player's `updatedAtEpochMs` are on the match clock, as D1183
+  needs, and so are the two times `finishArenaMatchWithDeparted` compares (D1245). The clocks of two
+  directors no longer differ by what their devices do.
+- As built, the totals a tab keeps over a reload (D1183, D1208) are dated by the match clock. Their ages
+  are compared with a length the director works out from match times, the page counts them only in a room,
+  so after its first server reading, and a device clock that is corrected between the two loads does not
+  move them.
+- As built, waits that belong to one page run on elapsed time: the 20 s of a director hand-over, the retry
+  of an appointment, the watch for an absent director, the age of a stated capability and the spacing of
+  the tournament controls. A device clock that is set back no longer lengthens them.
+- The first reading: until a page has connected, its match clock shows the device's time, so it steps once.
+  A page has the reading before it names a room, because the browser connection starts its server clock
+  before it reports itself connected. The scene of a room is made anew for that room, so its player starts
+  on the server's time. The preview without a room is not made anew when the page connects, so it runs on a
+  time of its own that no reading steps (`to-arena-scene-clock.ts`). A shot or dash in the preview so holds
+  nothing back, there or in the arena.
+- Known limits, each by the server clock's policy of 2026-12-23 and `rallar-game-match-clock.test.ts`:
+  - After an outage or a closer reading the match clock steps forward at once, or stands still until the
+    time has caught up. Either is at most about one round trip, 500 ms by that policy, and 0.1 % of the
+    outage, so 60 ms more for each minute. That assumes a server clock and a monotonic clock that run at
+    nearly the same rate.
+  - A longer stand comes only from the server's side: its clock is set back, or a page reconnects to a
+    process whose clock is behind. The match clock then stands still for the whole difference.
+  - While it stands still, the page moves its player, sends their poses and draws the others. What waits
+    for a match time does not come: after one shot, dash or slide the next is not ready, a dead player does
+    not return, and the countdown and the pickups stand. A dash or slide begun then lasts until the stand
+    ends. A page also dates its messages with the time it holds, so a hit from it is refused if that is
+    more than 1.5 s from the director's time.
+  - After a sleep that stopped the monotonic clock, the match time is behind by the whole sleep for as long
+    as a reading from before the sleep still counts. With a simulated clock on `main`, 60 s of sleep left it
+    60 s behind for 14 s awake, until the connection ended; #1268 (D1199) ends that at the first read after
+    waking. This needs a page that was not reported hidden or frozen, and was not checked on a device that
+    slept.
+  - A page of an earlier version still dates by its device, so a room that mixes versions behaves as before.
+- As built, the election of a director reads the match clock: a page dates its capability report by it and
+  judges the others' by it. `nowEpochMs` is a required input of `createRallarGameMatch` and
+  `electRallarGameHost`, with no device clock behind it. Two members whose devices are 20 s apart elect the
+  same host once they have heard each other, where each elected itself before. No sent field changed.
+- As built, a page that holds no server time reports nothing and elects nobody, before its first reading and
+  in an outage (D1206), so no report is dated by a device. It drops a report it hears then, as it cannot
+  place the sender, and hears the page's next one.
+- Known limit: a page that has not yet heard another page's report still elects itself. Just after a
+  director has left, that is usual: in 2 of 2 browser runs, the devices 20 s apart, both pages asked within
+  0.2 s of each other and the server refused the second, which then showed the text below.
+- As built, that refusal is an answer of its own (`refused`), shown in the server's words and not as the
+  request with its JSON, and it stays on screen while the page waits. The page asks again by itself at its
+  next read of the director, once a second, when its room has a new revision, and otherwise after 15 s. The
+  server judges the room's members and the presence leases that have not ended when it answers. Most changes
+  of these give the room a new revision, but not all: a lease may end, or an owner come and go before the
+  room's presence is summed up again, with none. A page that waited for a revision alone could so leave
+  its room without a director.
+- As built, the player's own click skips every such wait. It still sends no appointment when the page is not
+  the elected host or may not appoint. A failure that is no refusal is tried again as before, 1 s apart,
+  doubling to 8 s. So is a claim refused in a room on director succession: that room keeps its own retry,
+  without the 15 s.
+- Measured without the match clock, in unit tests with two directors whose devices are 10 s to either side:
+  a returning player who had 100 points at the start was measured from 80 or from 160, and D1245's 20 s
+  kept a player who left 25 s before the end or dropped one who left 15 s before it. A tab whose device
+  clock was corrected by 20 s over its reload was measured wrongly in the same way. All are right with it.
+- The 1.5 s limit on a hit stays (2026-12-24): a director refuses a hit when its match time is more than 1.5
+  s from the hit's (`resolvePlayerHitIntent`). With right clocks that is the hit's age. The target is judged
+  where the director has it at that moment, so in a simulation a hit on a target that walks or runs sideways
+  failed by itself after 0.07 to 0.18 s; the limit matters for one that stands still. It keeps out what a
+  stalled connection or a waiting director delivers late, and it is shorter than the 1.65 s until a player
+  returns, so with right clocks a shot fired before a player fell does not hurt them after their return.
+- Measured with two pages in Chromium on one machine, with the added delay in software and no real device.
+  Age of a hit when it was judged, in ms:
+
+  | Case                                                          | Hits | Median | Highest | Over 1.5 s |
+  | ------------------------------------------------------------- | ---- | ------ | ------- | ---------- |
+  | RTC, no added delay, 5 hits a second                          | 124  | 19     | 56      | 0          |
+  | RTC, 100 ms round trip                                        | 124  | 111    | 133     | 0          |
+  | RTC, 300 ms round trip                                        | 124  | 319    | 354     | 0          |
+  | RTC, 1 s round trip, jitter, 4% of messages held 1.2 s        | 199  | 761    | 1941    | 32         |
+  | RTC, both pages draw the scene at 6 to 7 fps                  | 76   | 116    | 235     | 0          |
+  | WebSocket, one hit in 2.5 s, no added delay                   | 10   | 33     | 52      | 0          |
+  | WebSocket, the same, both pages 300 ms from the server        | 15   | 336    | 347     | 0          |
+  | WebSocket, the same, director 500 ms from it, jitter, 2% loss | 29   | 617    | 1324    | 0          |
+  | WebSocket, 5 hits a second, no added delay                    | 124  | 2493   | 7093    | 99         |
+
+- After an outage the clocks still agreed: from 5 s after a guest's socket had been away for 3 s its hits
+  were at most 102 ms old, and hits fired during the outage were not judged. A connection that stood
+  still for 3 s without closing delivered its hits afterwards, up to 3.05 s old: 9 of 16 were refused.
+- The clock's part: a page's match clock is ahead of the server by at most the round trip of its best
+  reading and 2 ms, 502 ms with `BROWSER_SERVER_CLOCK_DEFAULTS`, and by up to 562 ms at the end of a
+  reading's 30 s when the clocks drift as far as that policy allows. That leaves a hit about 1.0 s for its
+  way in the worst case. A policy that takes round trips of 1000 ms would leave about 0.5 s. In a
+  simulation with that policy, 0.03% of the hits between two pages 500 ms from the server, with 100 ms of
+  jitter and 2% loss, came over 1.5 s. A higher limit would come within the 1.65 s, and a lower one would
+  refuse more hits on a poor connection.
+- The last row is neither the clock nor the network. RTC was cut off there, and the director's page waited up
+  to 1 s after each counted hit before it judged the next. D1299 ends that.
+- Known limit: with RTC cut off, all of a guest's hits were refused as `player-missing` in two cases: after
+  its socket had been away for 3 s, and with the guest 500 ms from the server. D1299 has the cause.
+- As built, a refused hit is counted by its reason on the page that refuses it: "Hits refused here" in the
+  diagnostics drawer, and `playerHitRefusals` in the JSON it copies. Each room starts from none. The
+  shooter is not told.
+- Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-page-clock.ts`,
+  `apps/ar-eye-hunter-v1/src/game/scene/to-arena-scene-clock.ts`,
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/use-rallar-arena.ts`
+  and `apps/ar-eye-hunter-v1/src/game/scene/arena-scene-step.ts`,
+  `packages/shared-web/game/director/rallar-game-host-election-runtime.ts` and
+  `rallar-game-director-appointment-runtime.ts` beside it, and
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-automatic-appointment-retry.ts`;
+  `packages/tests/shared-web/rallar-game-host-election-clock.test.ts`,
+  `packages/tests/ar-eye-hunter-v1/arena-match-clock.test.ts`, `arena-director-retry.test.ts`,
+  `arena-match-start.test.ts` and `app-diagnostics-lifecycle.test.ts` beside it, and
+  `tests/playwright/ar-eye-hunter/device-clock.spec.ts`.
+- Source: the coordinating session, 2026-12-23, under the maintainer's delegation.
+
+### D1299
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: amends D1207, whose known limit of about one counted hit a second it ends, and gives the cause
+  of its other one.
+- Question: without a direct connection (RTC), only about one player hit a second counted in AR Eye Hunter.
+  How does the director's page judge them all in time?
+- Finding: the page takes WebSocket messages one after the other. After each counted hit or pickup it waited
+  until its snapshot was sent over RTC, up to 1 s while no lane is open (`arena-rallar-defaults.ts`). The next
+  hits waited behind it and were refused once they were more than 1.5 s old.
+- Options: none were put to the maintainer. Waiting only 0.1 s for a lane was tried for D1207 and helps, but a
+  hit then still waits for a send.
+- Decision: judging a hit or a pickup waits for no snapshot. No match message, server code or stored row
+  changes, and neither does the 1.5 s limit.
+- As built, each counted hit or pickup starts a best-effort send of the arena the page holds at that moment
+  (`sendHeldArenaSnapshot`), and nothing waits for it. Several sends can wait for a lane at once, each for up to 1 s.
+  The shared realtime send keeps only the newest of them: on the snapshot lane a newer value of the same key replaces
+  one that waits (`packages/shared-web/browser/realtime/browser-realtime-waiting-sends.ts`), and one older than 0.5 s
+  is not sent. Snapshots are numbered as they are sent, so a page also refuses an older one that arrives late.
+- As built, none of these is sent while a new director still asks its players for their arena. A send without an open
+  lane ends as `not-ready` and is not shown; one that throws shows in the diagnostics drawer.
+- As built, the snapshot that follows a match start or a rematch is also the arena held at that moment. It was
+  the one from before the start was announced, which a hit could have moved on meanwhile.
+- Measured with two pages in Chromium, RTC cut off, 25 s of fire, no added delay. The machine had other work
+  too; "free" is the share of its processor time left as a run began. "First" is the first build of this change,
+  which had a class of its own that ran one send at a time; "final" is the build described above:
+
+  | Case                    | Build  | Free | Hits | Counted | Median age | Highest  | Over 1.5 s |
+  | ----------------------- | ------ | ---- | ---- | ------- | ---------- | -------- | ---------- |
+  | 5 hits a second         | before | 29%  | 124  | 24      | 2418 ms    | 7673 ms  | 100        |
+  | 5 hits a second         | before | 0%   | 87   | 8       | 2442 ms    | 10768 ms | 79         |
+  | 5 hits a second         | before | 0%   | 83   | 9       | 2316 ms    | 5563 ms  | 74         |
+  | 5 hits a second         | first  | 27%  | 124  | 124     | 35 ms      | 152 ms   | 0          |
+  | 5 hits a second         | first  | 22%  | 124  | 124     | 54 ms      | 358 ms   | 0          |
+  | 5 hits a second         | first  | 2%   | 124  | 122     | 703 ms     | 1642 ms  | 2          |
+  | 5 hits a second         | first  | 2%   | 124  | 124     | 406 ms     | 925 ms   | 0          |
+  | 5 hits a second         | final  | 8%   | 124  | 124     | 105 ms     | 288 ms   | 0          |
+  | 5 hits a second         | final  | 6%   | 124  | 124     | 148 ms     | 586 ms   | 0          |
+  | 2 hits a second         | before | 4%   | 49   | 25      | 1498 ms    | 4734 ms  | 24         |
+  | 2 hits a second         | first  | 2%   | 49   | 49      | 33 ms      | 136 ms   | 0          |
+  | RTC on, 5 hits a second | before | 33%  | 124  | 124     | 17 ms      | 48 ms    | 0          |
+  | RTC on, 5 hits a second | first  | 10%  | 124  | 124     | 21 ms      | 61 ms    | 0          |
+  | RTC on, 5 hits a second | final  | 9%   | 124  | 124     | 23 ms      | 52 ms    | 0          |
+
+  Over WebSocket a hit waits in the director's page for at most 19 ms with the final build; before, it was up to
+  7.7 s in the first run of the table and 3.1 and 3.9 s in the two busy ones. The rest of its age passed between the two sockets.
+- Order: after the change every run judged and announced the hits in the order they were fired. Before, each
+  WebSocket run of the table judged some out of order; why is not traced. In no run, before or after, did a snapshot have an older
+  revision than the one before it; the unit test forces that case.
+- WebSocket messages: the snapshots of a hit never go over it, and several sends that wait for a lane cost no more
+  signalling: one message a page, before and after. In 25 s the guest sent 261 before and 251 with the final build.
+  The director sent 605 in the first run before, and 722 and 718 with the final build. Its announcements to the room
+  grew by 120: 100 more hits that count, and about 20 more shots that it reached within the 25 s. Its confirmations
+  of what the guest sent grew by 18, and its position frames were about 20 fewer.
+- Known limit, with the cause of `player-missing`: a player's position reaches the director over RTC alone
+  (`sendInput`), and the director adds a player to the arena only from a position. So:
+  - A guest whose RTC stops keeps its place, at the last position the director has.
+  - A guest whose socket was away for 3 s left the room's presence, so the director's page dropped it. No
+    position could bring it back, and 26 of its 33 judged hits, all after the outage, were refused.
+  - A guest 500 ms from the server had sent no position before RTC was cut, and never entered the director's arena:
+    15 of 15 refused. With RTC off from the start, the director's page did not show the guest within 60 s.
+
+  A relay service is configured for the live API; its effect is not measured. A repair would send positions over the
+  WebSocket, which means more messages, so it is not part of this (`plans/backlog.md`).
+- Known limit: with both pages 500 ms from the server and RTC cut off, a guest's shots hit nobody. The director's
+  position frames live 1 s (`AL_LIVE_CHANNEL_TTL_MS`). About 0.17 s of it was left when they arrived, and a page
+  judges expiry by the latest time the server's clock can show, which at that distance is further ahead. So it
+  drops them, and removes the director after 10 s without a position. As a trial with 2 s, 15 of 15 hits counted;
+  with 1 s it fired one hit in 40 s. That value belongs to every live channel, so it is not changed here.
+- Known limit: with RTC cut off, no snapshot of the director reached the guest while it fired in these runs, before or
+  after this change. The director relay tries plain `rtc` before the WebSocket for the once-a-second snapshot. A lane that is
+  closed or connecting answers `queued`, which counts as sent, and the message then expires. Only without any
+  connection object does it go on to the WebSocket. Answers to a sync request and the snapshots of a rematch and a
+  hand-over take the same way. The guest still gets positions and announced hits.
+- Other games, from reading: Relic Hunters, Dropworks and Grumpy Town do not wait for a lane while they take a message.
+  The shared send is unchanged: its wait for a lane is what a caller asks for.
+- Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/acceptance/accept-arena-match-intent.ts` and
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-state-acceptance.ts`;
+  `packages/tests/ar-eye-hunter-v1/arena-hit-delivery.test.ts`, which sends through the shared realtime send, and
+  `arena-incoming-publication.test.ts` beside it.
+- Database writes outside AppInbox: none.
+- Source: the coordinating session's order of 2026-12-24. The scripts that ran the figures are not in the
+  repository.
 
 ### D1209
 
@@ -8099,6 +8315,33 @@ Record, the question as it was put and the answer, word for word:
   and 0 refused, 3,032 of 4,970 and 0 of 4,970 rounds waiting.
 - Source: the maintainer in person, 2026-12-23, by a question card of the coordinating session,
   relayed by it.
+
+### D1233
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: an exception to D1206, whose build note says that no game keeps an offset of its own.
+- Question: D1207 gives a match one clock, the server's time. What does that clock show while the page has
+  no server reading: before it connects, and during an outage?
+- Options:
+  - A: it runs on from the last reading by the device's monotonic clock. Before the first reading it shows
+    the device's time.
+  - B: without a reading it stops, or falls back to the device's clock. It needs no kept offset. It costs
+    the match: a clock that stops freezes shots, pickups and the countdown for as long as the outage lasts,
+    and one that falls back brings the device's error into the middle of a match, and out of it again.
+- Decision: A. The coordinating session chose it, 2026-12-23, under the maintainer's delegation.
+- The exception: the match clock keeps one offset between the device's monotonic clock and the server's
+  time. It is the shared match code's, one for each page, and it is time to play and to draw by. Whether a
+  player is present, a lease has run out or a deadline has passed is still answered by the `rallar` facade,
+  which says when it does not know (D1206).
+- As built, every reading gives the latest possible server time, so the smallest offset is the closest one
+  and is kept. An offset that has fallen behind the earliest possible time, as after a sleep that stopped
+  the monotonic clock, is replaced. After the first reading the clock never runs backwards: it stands still
+  until the time has caught up.
+- Nothing is written to a database and no message changes.
+- Code and tests: `packages/shared-web/game/match/rallar-game-match-clock.ts`;
+  `packages/tests/shared-web/rallar-game-match-clock.test.ts`.
+- Source: the coordinating session, 2026-12-23, under the maintainer's delegation.
 
 ### D1234
 
@@ -12034,7 +12277,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1183
 
 - Date: 2026-12-22
-- Status: In force
+- Status: In force; amended by D1207
 - Question: "AR Eye Hunter: after a guest reloads the page, the host can't start a match for a
   while. Shall I have it fixed in its own small pull request? The host clicks Start as soon as the
   room shows the guest is back. On main, that first click was refused in 6 of 6 browser runs. In 3
@@ -12094,7 +12337,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1208
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; amended by D1207
 - Question: found by the session of #1264 and passed on by the coordinating session: when AR Eye
   Hunter's director reloads the page in the middle of a match, the match goes on, but their score is
   0 (191 to 0, 108 to 0). Measured afterwards for a guest: 191 points, a reload, 40 more points. The
@@ -12137,7 +12380,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1245
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; amended by D1207
 - Question: put to the maintainer by the coordinating session: "AR Eye Hunter: what should happen
   to the score of a player whose page is reloading when the match ends?" Options: "Keep it for 20 s
   (Recommended): Every page remembers the score of a removed player for 20 s, and the standings use

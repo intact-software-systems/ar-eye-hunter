@@ -12,7 +12,7 @@ export interface ArenaSessionSubscriptionsInput {
     readonly attemptDirectorAppointment: (source: DirectorAttemptSource) => Promise<void>;
     readonly isDirectorAway: (roomId: string) => boolean;
     readonly directorAttemptRef: RefObject<DirectorAttemptState>;
-    readonly nowMs: () => number;
+    readonly nowMonotonicMs: () => number;
     readonly clearRoomScopedArenaState: () => void;
     readonly bumpNetworkGeneration: () => number;
     readonly roomIdRef: RefObject<string | undefined>;
@@ -92,10 +92,10 @@ function registerArenaSessionTimers(
     subscriptions.add(() => window.clearInterval(directorPoll));
 
     const prune = window.setInterval(() => {
-        const cutoff = input.nowMs() - 10_000;
+        const cutoff = input.nowMonotonicMs() - 10_000;
         input.setRemotePlayers((previous) => {
             const next = new Map(
-                [...previous].filter(([, remote]) => remote.lastSeenEpochMs >= cutoff)
+                [...previous].filter(([, remote]) => remote.lastSeenMonotonicMs >= cutoff)
             );
             return next.size === previous.size ? previous : next;
         });
