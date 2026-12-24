@@ -77,6 +77,28 @@ describe('general agent guidance routing', () => {
         expect(publishing).toContain('Do not update the branch, merge `main`, or rebase');
     });
 
+    it('lets only a go-ahead session merge a green, settled pull request without a request', () => {
+        const agents = normalize(readRepo('AGENTS.md'));
+        const claude = normalize(readRepo('CLAUDE.md'));
+        const publishing = normalize(readRepo('.agents/skills/publishing-plan-progress/SKILL.md'));
+
+        expectAll(agents, [
+            'One operation is excepted from the two rules above: merging a pull request into `main` through GitHub',
+            'by an agent session to which the maintainer has given that go-ahead',
+            'The go-ahead does not pass from one session to another',
+            'Green: `Branch Release Gate result` succeeded for the current head revision, read from GitHub and not taken from a report',
+            'no maintainer question on it is unanswered, no review thread or finding is unresolved, no condition in a ruling is unmet, GitHub reports it mergeable',
+            'gives no decision id under `docs/decisions/` to two entries',
+            'Pin the merge to the verified head SHA',
+            'uses administrator rights, which the go-ahead covers only where the maintainer has said so',
+            'report the merge commit, the files and the message to the maintainer',
+            'A pull request that changes `docs/app-inbox-direct-write-registry.md` is not covered',
+            'direct commit to `main`, direct push, force push and history rewrite'
+        ]);
+        expect(claude).toContain('The one exception is the merge of a green, settled pull request through GitHub');
+        expect(publishing).toContain('The one exception is the merge of a green, settled pull request through GitHub');
+    });
+
     it('preserves default-branch safety, meaningful legacy review, and high-risk proofs', () => {
         const agents = normalize(readRepo('AGENTS.md'));
         const testing = normalize(readRepo('.agents/skills/rallar-testing/SKILL.md'));

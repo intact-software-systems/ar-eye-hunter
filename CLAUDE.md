@@ -367,6 +367,8 @@ Highest-frequency rules:
 `AGENTS.md` requires explicit, per-operation human approval before **any** commit to or push of
 `main` — including amend, merge, revert, cherry-pick, rebase, and squash. Commit approval and push
 approval are separate. Read the exact disclosure requirements in `AGENTS.md` before asking.
+The one exception is the merge of a green, settled pull request through GitHub by a session the
+maintainer has given that go-ahead; `AGENTS.md` defines its conditions.
 
 Branch CI (`branch-release-gate.yml` → `release-gate.yml` and `games-release-gate.yml`) runs on pull
 requests (`opened`, `synchronize`, `reopened`, `ready_for_review`, `converted_to_draft`, `labeled`,
