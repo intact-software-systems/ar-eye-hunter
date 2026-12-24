@@ -12466,8 +12466,10 @@ Card G, a dead tab's message, asked on its own after the six:
   of a room is counted from the recorded time and not from the number of commands.
 - Not part of this: an active room still gets one command an interval while someone is in it or its grace time runs. Its
   row does not say whether someone is present, so skipping it needs another read.
-- Evidence: the test named below counts the commands of three processes on the test database: three a room and minute
-  before, one after; for an archived room none until its retirement is due.
+- Evidence: three API processes on PostgreSQL with 40 active and 40 archived temporary rooms, one run each way, counted
+  over 6 minutes. Before: 680 commands for the active rooms and 680 for the archived ones, up to three a room and minute.
+  After: 240, one a room and minute, and none. The write-ahead log grew by 14.8 MB before and 5.5 MB after. The test
+  named below counts the same on the test database.
 - Code and tests: `packages/shared-server/rallar-system/group-state/retention/reconcile-group-retention.ts`,
   `packages/shared-server/rallar-system/group-state/retention/is-archived-group-retirement-due.ts`;
   `packages/tests/shared-server/rallar-system/group-state/retention/group-retention-shared-command.test.ts`.
