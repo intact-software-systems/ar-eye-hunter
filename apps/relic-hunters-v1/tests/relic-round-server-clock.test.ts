@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createRelicGame, RELIC_LATE_PLAN_MS, toPublicRelicSnapshot, type RelicPublicSnapshot } from '@relic-hunters/mod.ts';
+import { createRelicGame, toPublicRelicSnapshot, type RelicPublicSnapshot } from '@relic-hunters/mod.ts';
 import { compareTestDeadline } from '../../../packages/tests/shared-web/compare-test-deadline.ts';
 import { createManualTimers } from '../../../packages/tests/shared/resilience/manual-timers.ts';
 import { readRelicRoundClock } from '../src/game/runtime/read-relic-round-clock.ts';
@@ -15,8 +15,8 @@ describe('Relic round clock', () => {
 
         expect(readRelicRoundClock(snapshot, serverTime(20_000))).toEqual({ remainingMs: 40_000, isOver: false, isClosed: false });
         expect(readRelicRoundClock(snapshot, serverTime(60_000))).toEqual({ remainingMs: 0, isOver: true, isClosed: false });
-        expect(readRelicRoundClock(snapshot, serverTime(60_000 + RELIC_LATE_PLAN_MS)))
-            .toEqual({ remainingMs: -RELIC_LATE_PLAN_MS, isOver: true, isClosed: true });
+        expect(readRelicRoundClock(snapshot, serverTime(65_000)))
+            .toEqual({ remainingMs: -5_000, isOver: true, isClosed: true });
     });
 
     it('does not end the round while the server time may still be before the deadline', () => {

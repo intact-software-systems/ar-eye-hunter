@@ -72,7 +72,7 @@ export interface RelicTurn {
     readonly sceneObjective: SceneObjective;
     readonly actions: RelicTurnActions;
     readonly timeRemainingMs: number | null;
-    /** The server certainly ends the round without its missing plans when a hunter asks. */
+    /** The server certainly accepts ending the round without its missing plans. */
     readonly isRoundClosed: boolean;
     readonly planning: boolean;
     readonly reviewing: boolean;

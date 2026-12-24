@@ -8,7 +8,6 @@ import {
     isRelicHunterEvent,
     isRelicRoundTransitionEvent,
     isRelicSnapshot,
-    RELIC_LATE_PLAN_MS,
     RELIC_PROTOCOL_VERSION,
     toPublicRelicSnapshot,
     toRelicPlannedRound,
@@ -86,7 +85,7 @@ describe('Relic Hunters game rules', () => {
             applyRelicCommand(state, forceResolve('Alice'), {
                 presentPlayerIds: ['alice'],
                 senderId: 'alice',
-                now: 4 + state.roundTimeLimitMs + RELIC_LATE_PLAN_MS
+                now: 4 + 65_000
             })
         );
 
@@ -122,7 +121,7 @@ describe('Relic Hunters game rules', () => {
         state = requireRelicCommandApplied(applyRelicCommand(state, join('Alice'), { presentPlayerIds: ['alice'], senderId: 'alice', now: 2 })).state;
         state = requireRelicCommandApplied(applyRelicCommand(state, join('Bob'), { presentPlayerIds: ['bob'], senderId: 'bob', now: 3 })).state;
         state = requireRelicCommandApplied(applyRelicCommand(state, start('Alice'), { presentPlayerIds: ['alice'], senderId: 'alice', now: 4 })).state;
-        const closesAt = 4 + state.roundTimeLimitMs + RELIC_LATE_PLAN_MS;
+        const closesAt = 4 + 65_000;
         const byAlice = { presentPlayerIds: ['alice', 'bob'], senderId: 'alice' };
         const byBob = { presentPlayerIds: ['alice', 'bob'], senderId: 'bob' };
 

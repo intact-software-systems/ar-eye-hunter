@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
     createRelicGame,
-    RELIC_LATE_PLAN_MS,
     RELIC_PROTOCOL_VERSION,
     toRelicPlannedRound,
     type RelicPublicSnapshot
@@ -32,7 +31,7 @@ describe('Native Relic tournament clock', () => {
         expect(state.roundTimeLimitMs).toBe(60000);
         expect(state.maxRounds).toBe(10);
     });
-    it('resolves only the due round and leaves stale deliveries harmless', () => {
+    it('resolves the round at the shown end for a delivery saved before rounds waited, and leaves stale ones harmless', () => {
         const state = startRelicTournament('match-room', players, start);
         const clock = { phase: 'planning' as const, round: 1, dueAtEpochMs: start + 60000 };
         expect(advanceRelicTournamentClock(state, clock, start + 59999)).toBe(state);
@@ -67,10 +66,9 @@ describe('Relic durable tournament transitions', () => {
     it('starts and completes through the same guarded mutation service with no authenticated clock actor', async () => {
         const game = await createTournamentGameFixture();
         try {
-            let due = game.nowEpochMs;
-            let clock: RelicGameMutationService.ClockCommand['clock'] = { phase: 'start', round: 1, dueAtEpochMs: due };
+            let clock: RelicGameMutationService.ClockCommand['clock'] = { phase: 'start', round: 1, dueAtEpochMs: game.nowEpochMs };
             for (let step = 0; step < 21; step++) {
-                game.nowEpochMs = due;
+                game.nowEpochMs = clock.dueAtEpochMs;
                 const command: RelicGameMutationService.ClockCommand = {
                     operation: 'tournament-clock',
                     gameId: game.ref.groupId,
@@ -91,10 +89,12 @@ describe('Relic durable tournament transitions', () => {
                 if (snapshot!.phase === 'finished') {
                     break;
                 }
-                expect(computed.outboxWrites.some((write) => write.entry.key.topicId === 'app:relic:tournament-clock')).toBe(true);
-                const phase = snapshot!.phase === 'planning' ? 'planning' : 'review';
-                due = snapshot!.updatedAtEpochMs + (phase === 'planning' ? 60000 : 10000);
-                clock = { phase, round: snapshot!.round, dueAtEpochMs: due };
+                clock = readScheduledClock(computed);
+                expect(clock).toEqual({
+                    phase: snapshot!.phase,
+                    round: snapshot!.round,
+                    dueAtEpochMs: snapshot!.updatedAtEpochMs + (snapshot!.phase === 'planning' ? 65_000 : 10_000)
+                });
             }
             const stored = await game.tournaments.read(game.binding);
             expect(stored.attempt?.status).toBe('finished');
@@ -159,13 +159,13 @@ it('recovers a persisted round deadline on a cold worker and replays it without 
     }
 }, 20000);
 
-it('counts a plan that arrives late in the wait after the round\'s time, and skips the hunter who sends none', async () => {
+it('counts a plan that arrives 4.9 s after the round\'s time, and skips the hunter who sends none', async () => {
     const game = await createTournamentGameFixture();
     try {
         const started = await runTournamentClock(game, { phase: 'start', round: 1, dueAtEpochMs: game.nowEpochMs });
         const round = (await game.service.readCurrentSnapshot(game.command, 'relic-clock'))!;
         const roundClock = readScheduledClock(started);
-        const lastPlanAtEpochMs = round.roundStartedAtEpochMs! + round.roundTimeLimitMs + RELIC_LATE_PLAN_MS - 1;
+        const lastPlanAtEpochMs = round.roundStartedAtEpochMs! + 64_900;
         await holdPresence(game, lastPlanAtEpochMs + 60_000);
         const events = [
             { atEpochMs: roundClock.dueAtEpochMs, run: async () => (await runTournamentClock(game, roundClock)).result.status },
