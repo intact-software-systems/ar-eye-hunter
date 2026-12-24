@@ -7688,8 +7688,12 @@ option texts were the drafted options with their costs. The shortened wording sh
   nothing back, there or in the arena.
 - Known limits: after an outage or a closer reading the match clock steps forward at once, or stands still
   until the time has caught up. `rallar-game-match-clock.test.ts` works out how much from the server
-  clock's own policy. While it stands still, another player is drawn where they were last. A page of an
-  earlier version still dates by its device, so a room that mixes versions behaves as before.
+  clock's own policy. While it stands still, another player is drawn where they were last. That policy
+  assumes a server clock and a monotonic clock that run at nearly the same rate. If the server's clock is
+  set back, or a page connects to a server whose clock is behind, the match clock stands still for the
+  whole difference, and that page's poses are not taken meanwhile: in a browser test that put the page's
+  monotonic clock 10 minutes ahead, none arrived in the 20 s it waited. A page of an earlier version still
+  dates by its device, so a room that mixes versions behaves as before.
 - Not changed here: how far apart a shot and its hit may be, and how a refused hit is shown; the election
   of a director, whose reports still carry device time.
 - Code and tests: the two files above, `apps/ar-eye-hunter-v1/src/game/arena-runtime/use-rallar-arena.ts`
