@@ -20,6 +20,7 @@ export const TIMING = {
     heartbeatIntervalMs: 250,
     heartbeatTimeoutMs: 1_000,
     reconnectBackoff: { baseMs: 100, maxMs: 2_000 },
+    neverUpMaxWaitMs: 500,
     stableAfterMs: 2_000
 } as const;
 export const STEP_MS = 50;

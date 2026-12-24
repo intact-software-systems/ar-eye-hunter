@@ -63,6 +63,7 @@ export class ReplicaLink {
     private readonly dependencies: ReplicaLink.Dependencies;
     private readonly dials: boolean;
     private readonly reconnectBackoff: FailureBackoff;
+    private hasBeenUp = false;
     private state: ReplicaLinkState;
     private phase: ReplicaLinkPhase = 'idle';
     private socket: ReplicaLinkSocket | undefined;
@@ -256,6 +257,7 @@ export class ReplicaLink {
         const { timers } = this.dependencies;
         const { timing } = this.config;
         this.phase = 'up';
+        this.hasBeenUp = true;
         this.heartbeat = new ReplicaLinkHeartbeat({
             timers,
             timing,
@@ -280,8 +282,9 @@ export class ReplicaLink {
         this.setState(this.toDownState(reason));
         if (this.dials && !this.stopped) {
             const nowMs = this.dependencies.timers.nowMs();
-            const waitMs = (this.reconnectBackoff.recordFailure(nowMs) - nowMs) *
-                (0.5 + this.dependencies.random() / 2);
+            const backoffMs = this.reconnectBackoff.recordFailure(nowMs) - nowMs;
+            const longestMs = this.hasBeenUp ? backoffMs : Math.min(backoffMs, this.config.timing.neverUpMaxWaitMs);
+            const waitMs = longestMs * (0.5 + this.dependencies.random() / 2);
             this.cancelRedial = this.dependencies.timers.schedule(() => this.dial(), waitMs);
         }
     }

@@ -20,17 +20,41 @@ import {
 
 describe('the wait before a replica link dials again', () => {
     it.each([
-        [1, [0, 100, 300, 700, 1_500, 3_100, 5_100, 7_100]],
-        [0.5, [0, 100, 250, 550, 1_150, 2_350, 3_850, 5_350, 6_850, 8_350]],
-        [0, [0, 50, 150, 350, 750, 1_550, 2_550, 3_550, 4_550, 5_550, 6_550, 7_550, 8_550]]
-    ])('is between half the backoff and all of it: with a random draw of %d', async (random, expected) => {
+        [1, [0, 100, 300, 700, 1_200, 1_700, 2_200, 2_700]],
+        [0.5, [0, 100, 250, 550, 950, 1_350, 1_750, 2_150, 2_550, 2_950]],
+        [0, [0, 50, 150, 350, 600, 850, 1_100, 1_350, 1_600, 1_850, 2_100, 2_350, 2_600, 2_850]]
+    ])('is between half the backoff and all of it, and at most 500 ms, for a link that was never up: with a random draw of %d', async (random, expected) => {
         const cluster = createCluster();
         const a = addProcess(cluster, A);
         a.random = random;
         await a.service.start();
         a.service.setPeers([{ streamId: B, address: addressOf(B) }]);
 
-        expect(await recordDialTimes(cluster, a, 9_000)).toEqual(expected);
+        expect(await recordDialTimes(cluster, a, 3_000)).toEqual(expected);
+    });
+
+    it('brings a link up within 500 ms of the peer learning of this process, however long it was refused before', async () => {
+        const cluster = createCluster();
+        const b = addProcess(cluster, B);
+        await b.service.start();
+        const { process: a } = await startAloneIn(cluster, A, B);
+        await advance(cluster, 750);
+        expect(linkTo(a, B)).toEqual({ status: 'down', reason: 'refused-by-peer' });
+
+        b.service.setPeers([{ streamId: A, address: addressOf(A) }]);
+        await advance(cluster, 500);
+
+        expect(linkTo(a, B)).toEqual({ status: 'up' });
+        expect(linkTo(b, A)).toEqual({ status: 'up' });
+    });
+
+    it('grows to 2 s for a link that was up once and whose peer is gone', async () => {
+        const { cluster, a, b } = await startPair();
+        expect(linkTo(a, B)).toEqual({ status: 'up' });
+        await b.service.stop();
+
+        // The first time is that of the dial that brought the link up.
+        expect(await recordDialTimes(cluster, a, 9_000)).toEqual([0, 100, 300, 700, 1_500, 3_100, 5_100, 7_100]);
     });
 
     it('keeps growing while each link comes up and is lost at once', async () => {

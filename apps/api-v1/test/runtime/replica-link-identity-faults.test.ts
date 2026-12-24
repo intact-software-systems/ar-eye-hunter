@@ -2,12 +2,7 @@ import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 
 import { createReplicaLinkCertificateIdentity } from '@shared-server/rallar-system/replica-link/create-replica-link-certificate-identity.ts';
 import { createReplicaLinkPeerVerifier } from '@shared-server/rallar-system/replica-link/create-replica-link-peer-verifier.ts';
-import {
-    REPLICA_LINK_HEARTBEAT_INTERVAL_MS,
-    REPLICA_LINK_HEARTBEAT_TIMEOUT_MS,
-    REPLICA_LINK_RECONNECT_BACKOFF,
-    REPLICA_LINK_STABLE_AFTER_MS
-} from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
+import { REPLICA_LINK_DEFAULT_TIMING, REPLICA_LINK_HEARTBEAT_TIMEOUT_MS } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
 import { REPLICA_LINK_MAX_FRAME_BYTES } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
 import type { ReplicaLinkCredential } from '@shared-server/rallar-system/replica-link/replica-link-identity-port.ts';
 import { ReplicaLinkService } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
@@ -55,12 +50,7 @@ async function startAcceptor() {
             streamId: ACCEPTOR,
             listen: { hostname: '127.0.0.1', port },
             tls: hostTls,
-            timing: {
-                heartbeatIntervalMs: REPLICA_LINK_HEARTBEAT_INTERVAL_MS,
-                heartbeatTimeoutMs: REPLICA_LINK_HEARTBEAT_TIMEOUT_MS,
-                reconnectBackoff: REPLICA_LINK_RECONNECT_BACKOFF,
-                stableAfterMs: REPLICA_LINK_STABLE_AFTER_MS
-            }
+            timing: REPLICA_LINK_DEFAULT_TIMING
         },
         {
             sockets: createBunReplicaLinkSocketPort(),

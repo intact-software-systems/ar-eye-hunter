@@ -3,10 +3,10 @@ import { X509Certificate } from 'node:crypto';
 
 import { createReplicaLinkCertificateIdentity } from '@shared-server/rallar-system/replica-link/create-replica-link-certificate-identity.ts';
 import {
+    REPLICA_LINK_DEFAULT_TIMING,
     REPLICA_LINK_HEARTBEAT_INTERVAL_MS,
     REPLICA_LINK_HEARTBEAT_TIMEOUT_MS,
-    REPLICA_LINK_RECONNECT_BACKOFF,
-    REPLICA_LINK_STABLE_AFTER_MS
+    REPLICA_LINK_RECONNECT_BACKOFF
 } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
 import { REPLICA_LINK_MAX_FRAME_BYTES } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
 import { ReplicaLinkService } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
@@ -24,12 +24,6 @@ import { createTestCertificateAuthority } from './replica-link-test-certificates
 const LOWER = '00000000-0000-4000-8000-00000000000a';
 const HIGHER = '00000000-0000-4000-8000-00000000000b';
 const PEER_PROCESS = new URL('./replica-link-peer-process.ts', import.meta.url).pathname;
-const TIMING = {
-    heartbeatIntervalMs: REPLICA_LINK_HEARTBEAT_INTERVAL_MS,
-    heartbeatTimeoutMs: REPLICA_LINK_HEARTBEAT_TIMEOUT_MS,
-    reconnectBackoff: REPLICA_LINK_RECONNECT_BACKOFF,
-    stableAfterMs: REPLICA_LINK_STABLE_AFTER_MS
-};
 /** A close code of the WebSocket protocol: the message was too big. */
 const MESSAGE_TOO_BIG = 1009;
 
@@ -68,7 +62,7 @@ async function startEnd(streamId: string, tls: ReplicaLinkTlsMaterial = hostTls,
     const claims: ReplicaLinkPeerClaim[] = [];
     const waiters = new Set<(state: ReplicaLinkState) => void>();
     const service = new ReplicaLinkService(
-        { streamId, listen: { hostname: '127.0.0.1', port }, tls, timing: TIMING },
+        { streamId, listen: { hostname: '127.0.0.1', port }, tls, timing: REPLICA_LINK_DEFAULT_TIMING },
         {
             sockets: createBunReplicaLinkSocketPort(),
             timers: createDefaultElapsedTimers(),

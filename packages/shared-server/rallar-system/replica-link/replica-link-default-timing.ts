@@ -1,5 +1,7 @@
 import type { FailureBackoff } from '@shared/resilience/failure-backoff.ts';
 
+import type { ReplicaLinkTiming } from './replica-link-state.ts';
+
 /**
  * How long a peer may be silent before its link counts as down (D1263: 1,000 ms for now). The transport reports
  * nothing while a peer is frozen: at 200 frames a second every send to a peer stopped for 5 s was reported as
@@ -22,8 +24,25 @@ export const REPLICA_LINK_HEARTBEAT_INTERVAL_MS = 250;
 export const REPLICA_LINK_RECONNECT_BACKOFF: FailureBackoff.Config = { baseMs: 100, maxMs: 2_000 };
 
 /**
+ * The cap on that wait while a link has never been up. A new process is refused by each peer it dials until that
+ * peer's next read of the lease rows, at most 1 s and the time of the read later, so with this cap it is dialed in
+ * again at most 500 ms after it can be admitted: within 1,500 ms of its registration plus four database answers
+ * and the handshake, against the 2,000 ms the cluster proof holds. A process that died before it was linked is
+ * dialed every 250 to 500 ms until its lease expires.
+ */
+const REPLICA_LINK_NEVER_UP_MAX_WAIT_MS = 500;
+
+/**
  * A link that is lost before it has been up this long counts as one more failed attempt. It equals the longest
  * wait, so a link that comes up and drops at once (a peer that refuses after the handshake, two processes
  * replacing each other's connections) is dialed at most every 1 to 2 s, not every 50 to 100 ms.
  */
-export const REPLICA_LINK_STABLE_AFTER_MS = 2_000;
+const REPLICA_LINK_STABLE_AFTER_MS = 2_000;
+
+export const REPLICA_LINK_DEFAULT_TIMING: ReplicaLinkTiming = {
+    heartbeatIntervalMs: REPLICA_LINK_HEARTBEAT_INTERVAL_MS,
+    heartbeatTimeoutMs: REPLICA_LINK_HEARTBEAT_TIMEOUT_MS,
+    reconnectBackoff: REPLICA_LINK_RECONNECT_BACKOFF,
+    neverUpMaxWaitMs: REPLICA_LINK_NEVER_UP_MAX_WAIT_MS,
+    stableAfterMs: REPLICA_LINK_STABLE_AFTER_MS
+};

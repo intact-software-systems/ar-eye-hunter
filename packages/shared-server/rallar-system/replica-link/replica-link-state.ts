@@ -48,6 +48,8 @@ export interface ReplicaLinkTiming {
     readonly heartbeatTimeoutMs: number;
     /** The dialing end's wait before each new dial, of which it takes between half and all, at random. */
     readonly reconnectBackoff: FailureBackoff.Config;
+    /** The most that wait grows to while the link has never been up. */
+    readonly neverUpMaxWaitMs: number;
     /** How long a link must stay up before the wait starts over; a link that is lost sooner lengthens it. */
     readonly stableAfterMs: number;
 }

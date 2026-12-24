@@ -2,10 +2,8 @@ import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { createReplicaLinkCertificateIdentity } from '@shared-server/rallar-system/replica-link/create-replica-link-certificate-identity.ts';
 import { createReplicaLinkPeerVerifier } from '@shared-server/rallar-system/replica-link/create-replica-link-peer-verifier.ts';
 import {
-    REPLICA_LINK_HEARTBEAT_INTERVAL_MS,
-    REPLICA_LINK_HEARTBEAT_TIMEOUT_MS,
-    REPLICA_LINK_RECONNECT_BACKOFF,
-    REPLICA_LINK_STABLE_AFTER_MS
+    REPLICA_LINK_DEFAULT_TIMING,
+    REPLICA_LINK_RECONNECT_BACKOFF
 } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
 import { ReplicaLinkService } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
 import type { ReplicaLinkTlsMaterial } from '@shared-server/rallar-system/replica-link/replica-link-socket-port.ts';
@@ -111,12 +109,7 @@ export function startApiReplicaLinks(input: StartApiReplicaLinksInput): ApiRepli
             streamId: input.streamId,
             listen: { hostname: settings.listenHostname, port: settings.listenPort },
             tls: settings.tls,
-            timing: {
-                heartbeatIntervalMs: REPLICA_LINK_HEARTBEAT_INTERVAL_MS,
-                heartbeatTimeoutMs: REPLICA_LINK_HEARTBEAT_TIMEOUT_MS,
-                reconnectBackoff: REPLICA_LINK_RECONNECT_BACKOFF,
-                stableAfterMs: REPLICA_LINK_STABLE_AFTER_MS
-            }
+            timing: REPLICA_LINK_DEFAULT_TIMING
         },
         {
             sockets: createBunReplicaLinkSocketPort(),

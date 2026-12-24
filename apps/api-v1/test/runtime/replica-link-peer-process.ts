@@ -1,10 +1,5 @@
 import { createReplicaLinkCertificateIdentity } from '@shared-server/rallar-system/replica-link/create-replica-link-certificate-identity.ts';
-import {
-    REPLICA_LINK_HEARTBEAT_INTERVAL_MS,
-    REPLICA_LINK_HEARTBEAT_TIMEOUT_MS,
-    REPLICA_LINK_RECONNECT_BACKOFF,
-    REPLICA_LINK_STABLE_AFTER_MS
-} from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
+import { REPLICA_LINK_DEFAULT_TIMING } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
 import { ReplicaLinkService } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
 import type { ReplicaLinkTlsMaterial } from '@shared-server/rallar-system/replica-link/replica-link-socket-port.ts';
 import { createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
@@ -33,12 +28,7 @@ const service = new ReplicaLinkService(
         streamId: ownStreamId,
         listen: { hostname: '127.0.0.1', port: Number(ownPort) },
         tls,
-        timing: {
-            heartbeatIntervalMs: REPLICA_LINK_HEARTBEAT_INTERVAL_MS,
-            heartbeatTimeoutMs: REPLICA_LINK_HEARTBEAT_TIMEOUT_MS,
-            reconnectBackoff: REPLICA_LINK_RECONNECT_BACKOFF,
-            stableAfterMs: REPLICA_LINK_STABLE_AFTER_MS
-        }
+        timing: REPLICA_LINK_DEFAULT_TIMING
     },
     {
         sockets: createBunReplicaLinkSocketPort(),
