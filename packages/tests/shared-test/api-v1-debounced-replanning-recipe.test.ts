@@ -219,6 +219,7 @@ function toBurstTopology(invalid: string): ApiJsonObject {
             },
             version: invalid === 'old accepted identity' ? 1 : invalid === 'wrong accepted version' ? 1 : 2
         },
+        kindFallback: null,
         pending: null
     };
 }

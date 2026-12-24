@@ -388,6 +388,7 @@ describe('admin support use cases', () => {
                 updatedAtEpochMs: NOW_EPOCH_MS - 1_000
             },
             acceptedSnapshot: null,
+            kindFallback: null,
             pending: null
         };
         const service = createService({

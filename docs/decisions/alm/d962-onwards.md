@@ -9419,6 +9419,37 @@ option texts were the drafted options with their costs. The shortened wording sh
   `plans/active/alm-hosted-chain-preparation.md`. No hosted run was made.
 - Source: #1233.
 
+### D1230
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: confirms the relay case printed beside D907 (R11) as a limit, and corrects its text: a second fault is
+  not needed. Leaves D645 and D648 as they are.
+- Question: "When a room's connection plan changes twice within a second, some live updates on their way are lost.
+  Should this be a stated limit for 1.0? How often it happens (15 players, local runs without the fix): never in 30
+  minutes of steady play, and 4 times in 262 plan changes over 24 minutes in which up to 8 players kept leaving and
+  rejoining. No update was lost in the 3 of those 4 cases that were checked. What a finished fix gives: when such
+  changes were forced every 6 seconds, losses fell from 52 to 2 of 10,080 updates, for 23% more copies sent. In the
+  rooms where 8 players kept leaving, it made no difference: 74 lost without it and 78 with it, of 6,480. Not run: page
+  reloads, and new players joining during play."
+- Options: as shown, in the order shown.
+  1. "State it as a limit (Recommended)": "Nothing is built. The limits page gives these figures, and the finished fix
+     is kept for later."
+  2. "Build it for 1.0": "Own pull request, redone on today's main. Fewer losses when plans change in quick succession,
+     for more traffic just after each change."
+- Decision: the maintainer, 2026-12-23: "State it as a limit (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- What ran: 15 Chromium pages on one machine, in-memory API, `rtc`, two updates a second, on 683485b4a. The 52 and 2 are
+  sums of 8 runs each (0, 14, 12, 2, 13, 10, 1, 0 and 0, 1, 0, 0, 0, 1, 0, 0); the first half of the fix alone lost 20.
+  With the first half alone, and with both, one more update reached nobody because it never left the publisher. The fix has two halves: a page
+  keeps the record of the layout it replaced when a newer layout than the named one arrives, and it forwards over every
+  replaced layout still inside the first half of its overlap.
+- Where the fix is kept: branch `claude/rtc-replaced-layout-overlap`, commits 809bb7d1f and 23d5beb23 with their
+  tests, on `main` of 2026-12-23 (c5968f0bb). It must be redone on a newer `main`.
+- Code and tests: none changed. The [limits page](../../rallar-alm-limits.md#delivery-and-repeats) states it.
+- Source: the maintainer, 2026-12-23, by a question card of the coordinating session, relayed by it; the traces are in
+  section 11.9 of `plans/active/alm-hosted-chain-preparation.md`; #1282.
+
 ### D1192
 
 - Date: 2026-12-23
@@ -11894,6 +11925,48 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the implementing session's runs and the orchestrator's messages of 2026-12-23; #1296.
 
+### D1298
+
+- Date: 2026-12-24
+- Status: In force; the task and the condition "no server change" were given by the orchestrating session under the
+  maintainer's delegation, the form was chosen by the implementing session; the maintainer can change it
+- Fault: a page that connected again after its device's clock had gone back could have its new direct connection refused
+  by the page that stayed. The number that tells a newer connection from an older one (`connectionGeneration`) came
+  from the device's clock, and each connect starts a new count. After a step back the new number was below the old one,
+  so the page that stayed took the new offer for a late one and did not answer it. Recorded in Chromium with three pages
+  that connect again while their clocks move: an offer numbered 4.9 s below the one before it was refused, and the pair
+  was connected again after 30.8 s.
+- Question: from what should a page number its direct connections, so that a new connect always counts above the one
+  before it?
+- Options:
+  - The server's time, which every connect of a page already measures.
+  - A number kept in the tab's storage across a reload. It is a second memory for the same order, and a tab that denies
+    its storage has none.
+  - A number the server gives with the connect. It needs a server change, which this task excluded.
+- Decision: the server's time, as D1166 uses it for a message's deadline. A connect reads it once and numbers its
+  connections upwards from there, one by one.
+  - Once, not for every connection: of two pages that share a session, the one that connected last then counts above the
+    other, whichever of them opens a connection last.
+  - The earliest that time can be, not the latest: with the latest, a page that returns within the measurement's
+    uncertainty could be numbered below itself. The test has that case.
+- What stays: the rule that refuses an older number, the shape of the signals, and the server.
+- Pages of an older version, during a deployment:
+  - The page that stays may be old or new. It only compares numbers of one other page, so it needs no change.
+  - A page that changes version between two connects can still be refused, when its device's clock is ahead of the server
+    by more than the time since the old version opened its last connection to that page (behind the server, for a page
+    that goes back to an older version). It is refused until the page that stayed drops the old direct connection. A
+    reload usually closes an established one at once; one that was still being set up, or that a crashed page held, ends
+    by its timeout.
+- Limit: a server whose own clock goes back, or two API servers whose clocks differ by more than the time between two
+  connects of a page, can still give a lower number. So can two pages of one session that connect within about 500 ms
+  of each other, the longest a reading of the server's time may take.
+- Code and tests: `initialiseRtcConnectionService` in `packages/shared-web/browser/rtc/initialise-browser-rtc-runtime.ts`,
+  `firstConnectionGeneration` in `packages/shared/services/web-rtc-connection-service.ts`;
+  `packages/tests/shared-web/rtc/rtc-reconnect-after-clock-step.test.ts`,
+  `packages/tests/shared-web/connection/initialise-browser-middleware.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's task of 2026-12-24, which gave the id. #1327.
+
 ### D1291
 
 - Date: 2026-12-23
@@ -11971,44 +12044,54 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answer, relayed by the orchestrating session on 2026-12-23. The scripts that ran the figures
   stood in a scratch tree and are not in the repository. #1320, #1322.
 
-### D1298
+### D1300
 
 - Date: 2026-12-24
-- Status: In force; the task and the condition "no server change" were given by the orchestrating session under the
-  maintainer's delegation, the form was chosen by the implementing session; the maintainer can change it
-- Fault: a page that connected again after its device's clock had gone back could have its new direct connection refused
-  by the page that stayed. The number that tells a newer connection from an older one (`connectionGeneration`) came
-  from the device's clock, and each connect starts a new count. After a step back the new number was below the old one,
-  so the page that stayed took the new offer for a late one and did not answer it. Recorded in Chromium with three pages
-  that connect again while their clocks move: an offer numbered 4.9 s below the one before it was refused, and the pair
-  was connected again after 30.8 s.
-- Question: from what should a page number its direct connections, so that a new connect always counts above the one
-  before it?
-- Options:
-  - The server's time, which every connect of a page already measures.
-  - A number kept in the tab's storage across a reload. It is a second memory for the same order, and a tab that denies
-    its storage has none.
-  - A number the server gives with the connect. It needs a server change, which this task excluded.
-- Decision: the server's time, as D1166 uses it for a message's deadline. A connect reads it once and numbers its
-  connections upwards from there, one by one.
-  - Once, not for every connection: of two pages that share a session, the one that connected last then counts above the
-    other, whichever of them opens a connection last.
-  - The earliest that time can be, not the latest: with the latest, a page that returns within the measurement's
-    uncertainty could be numbered below itself. The test has that case.
-- What stays: the rule that refuses an older number, the shape of the signals, and the server.
-- Pages of an older version, during a deployment:
-  - The page that stays may be old or new. It only compares numbers of one other page, so it needs no change.
-  - A page that changes version between two connects can still be refused, when its device's clock is ahead of the server
-    by more than the time since the old version opened its last connection to that page (behind the server, for a page
-    that goes back to an older version). It is refused until the page that stayed drops the old direct connection. A
-    reload usually closes an established one at once; one that was still being set up, or that a crashed page held, ends
-    by its timeout.
-- Limit: a server whose own clock goes back, or two API servers whose clocks differ by more than the time between two
-  connects of a page, can still give a lower number. So can two pages of one session that connect within about 500 ms
-  of each other, the longest a reading of the server's time may take.
-- Code and tests: `initialiseRtcConnectionService` in `packages/shared-web/browser/rtc/initialise-browser-rtc-runtime.ts`,
-  `firstConnectionGeneration` in `packages/shared/services/web-rtc-connection-service.ts`;
-  `packages/tests/shared-web/rtc/rtc-reconnect-after-clock-step.test.ts`,
-  `packages/tests/shared-web/connection/initialise-browser-middleware.test.ts`.
+- Status: In force. Not the maintainer's own answer: decided by the orchestrating session under delegation, and open to
+  being overturned by the maintainer.
+- Other entries: D661 and D662 refuse configurations that can never be planned; they stand
+- Question: What layout does a room get when a star is asked for and the room has more players than a star can hold? A
+  star links every player to every other, so each needs one link less than there are players. Past `degreeLimit + 1`
+  players every check refuses such a layout. The room then kept its last valid one, and the players who came later had
+  none.
+- Evidence, on `main` 29efe8329:
+
+  | Room                                          | Largest star that was stored | Refused (`degree-limit-exceeded`) |
+  | --------------------------------------------- | ---------------------------- | --------------------------------- |
+  | `star`, degree limit 5 (the default)          | 6 players                    | 7, 8 and 20 players               |
+  | `auto`, `RALLAR_RTC_TOPOLOGY_TREE_MIN_SIZE` 8 | 6 players                    | 7 players                         |
+  | `auto`, degree limit 2, `meshParamK` 1        | 3 players                    | 4 players                         |
+
+  In a star room of 8 real browsers, run by another session on 62fd5f90, the 4 later players received 0 of 120 updates
+  over `rtc`, 0 of 130 over `rtc-with-ws-fallback` and 129 of 129 over `ws`. The sender got no error.
+- Reach: no app or game in the repository chooses a star. A room's owner or admin can, by the topology configuration or
+  a temporary override, and so can the server's configuration. With the server's defaults `auto` never reaches it.
+- Options: plan another layout that fits; or refuse the setting when it is made, and plan another layout when the room
+  grows. The second needs the first as well: a room's configuration is written before its players come.
+- Decision: a star is planned only while the room has at most `degreeLimit + 1` sessions. A larger room gets the kind
+  `auto` selects for its size, a tree at least. The setting is accepted as before.
+- The way back: a room set to `star` gets its star as soon as it fits, because nothing holds back a kind that the
+  configuration names. A room that goes back and forth between 6 and 7 players therefore changes its layout each time.
+  Under `auto` the usual hysteresis and the reshape gate apply.
+- Reason, as the orchestrating session gives it: "a room never stays without a layout for its members".
+- The degree limit stands as the documents promise it: the most links a player may hold. It is not raised for a star.
+- The reason is visible in the room's topology read: `kindFallback` is `star-exceeds-degree-limit` with the kind that was
+  planned, and null otherwise. It explains the stored configuration, not the options of a single reconfigure. It is
+  computed at the read. The stored plan record keeps its shape, because an older
+  server process refuses a record with a field it does not know.
+- After the change: 3,744 layouts, rooms of 2 to 40 players growing and shrinking, degree limits 2, 3, 5 and 8, with and
+  without RTT measurements: none refused.
+- Not repaired here: with a degree limit of 2, a tree built from RTT measurements can be refused as `disconnected`. Of
+  600 first layouts of 12 players with random RTT values, 142 were refused in a room set to `tree` and 141 in one set to
+  `star`; with limits 3 and 5 none. The defect is older than this change, and a star that large was refused every time.
+- In the same star room of 8 real browsers, run by the same session on bb3196454, each of the 4 later players received
+  120 of 120 updates over `rtc` (two runs), 130 of 130 over `rtc-with-ws-fallback` and 130 of 130 over `ws` (one run
+  each). A room that grew from 6 to 7 while one player sent lost no update at the five receivers (one run). A room that
+  shrinks was not run in browsers.
+- Code and tests: `resolveConfiguredTopologyKind` in
+  `packages/shared-server/rallar-system/topology/planning/topology-kind-hysteresis.ts`,
+  `packages/shared-server/rallar-system/topology/config/resolve-topology-kind-fallback.ts`;
+  `packages/tests/shared-server/rallar-system/topology/planning/rtc-topology-star-degree-limit.test.ts`; the recipe
+  `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-topology-star-limit.json`.
 - Database writes outside AppInbox: none.
-- Source: the orchestrating session's task of 2026-12-24, which gave the id. #1327.
+- Source: the orchestrating session's task of 2026-12-24.
