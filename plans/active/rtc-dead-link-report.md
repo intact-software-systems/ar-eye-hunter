@@ -187,20 +187,31 @@ the replacement, about a healthy player.
 
 ### A page that loses its connection to the server
 
-While a page has no connection to the server, the others close their lanes to it for a good reason. So it watches nothing
-then, and when it is back every lane that is not open counts as just named: it has the 10 s to open. The price is that a
-link that is really dead is reported up to 10 s after the return instead of after 1.5 s.
+While a page has no connection to the server, the others may close their lanes to it for a good reason. So it reports
+nothing then. It still notes which lanes open and close, and its links keep their times over the gap, by room and
+neighbour. On its return:
 
-**The stays of both players in the room are part of a link.** The server ends a report for good when either player's stay
-ends, and a page that comes back gets a new one: every new connection to the server has an id of its own, and the page
-enters its room again under a new id unless the room already names that connection. So after a return the page reports a
-link that is still dead under a new id. The same holds when the neighbour comes back: the page reports it 10 s later, not
-after 165 s. While both stays last, a short loss gives no second report. No message is ever sent twice, so a report that
-was lost with the connection is replaced by the one after the return.
+- **A link that was dead already at the loss** keeps its time, and gets at least 1.5 s to open. Then a page that loses
+  its connection every 9 s no longer hides it. The room may name the link again only a moment after the return, so the
+  time is kept for 10 s.
+- **A lane that closed during the gap** gets 10 s, as a link that was just named. It gets only its own 1.5 s (5 s when
+  this page replaced the connection) if another lane of the page in the same room was open before it closed and is
+  still open when the time is up. Then the room did not drop the page, and the closed lane has no good reason.
+- **A server that had not answered the page's question** when the connection was lost may have been out of reach for
+  longer. Then every link starts anew with 10 s.
 
-In two real runs, relays with players behind them lost their server connection seven times, for 0.5 to 18 s. No page
-reported anything at the drop or at the return. The only reports, two in one run and four in the other, came 33 and 45 s
-after a return and were about the slow lanes above.
+The danger is a report about a healthy player after a page's own short loss, when its server is alive and ends its
+session at once. 24 such losses of 0.3 to 3 s in two real runs with 15 players gave no report. The page dropped all
+its old links within 0.1 s of its return, in one case before it, because the room had dropped it, so no old lane was
+left that could shorten a time. The room then named one link, about a second later. The same 12 losses without the
+change gave no report either.
+
+**The stays of both players in the room are part of a report.** The server ends a report for good when either player's
+stay ends, and a page that comes back gets a new one: every new connection to the server has an id of its own, and the
+page enters its room again under a new id unless the room already names that connection. So after a return the page
+reports a link that is still dead under a new id, at once if its time is up. A neighbour that comes back is a new link
+with 10 s of its own. While both stays last, a short loss gives no second report. No message is ever sent twice, so a
+report that was lost with the connection is replaced by the one after the return.
 
 ### What a page does while the link stays dead
 
@@ -406,53 +417,59 @@ the same never gets one.
 
 ### A server that stops cleanly leaves its players in the room
 
-A stopping process used to close each session at once ("Clean close" in `persistence-and-replay.md`), so the players
-around it lost their links while it reconnected. It now leaves the connection records and the room presence as a killed
-process does ("Ordered stop" there). It writes nothing for them, so there is no new write. A surviving process ends the
-sessions that do not come back once the stopped one's lease has lapsed, at most 126 s after the stop.
+A stopping process used to end each session at once ("Clean close" in `persistence-and-replay.md`), so the players
+around it lost their links while it reconnected. It now stores the same two commands for each socket, through AppInbox as
+before, but due 20 s later ("Ordered stop" there). They name the connection that closed. So they do nothing to a player
+who came back on a new one, and remove a player who did not. No row, table or write path is new: the queue's rows have
+always had a due time.
 
-- **No process survives**, as with one replica or in the hosted rollout: the next process does it, in its first look
-  after it started and the lease lapsed. Who returns before that keeps the place. Who returns later was gone from the
-  room from then until the return.
+- **Why 20 s:** with another process serving, players came back within 0.7 s. With none for 6 s, they came back after
+  16 s: behind a proxy that answers, a page tries again after about 0.05, 0.6, 1.6, 3.7, 7.7 and 15.7 s. 20 s cover all
+  six. Every second more keeps a player who is gone in the room for longer.
+- **Any process runs them** that is alive when they are due. When none is, as in the hosted rollout, the next one does
+  as it starts: who returns within 20 s of the stop keeps the place, who returns later is out of the room until then. On
+  `main` everybody was out from the stop on.
+- **A process that is killed halfway** leaves the rest as after a crash: a surviving process ends those sessions at most
+  126 s later. So does one that had already lost its lease, which stores nothing.
 - **Who leaves on purpose** while the process serves is removed at once, as before. Who closes the page or logs out
-  between the stop and the reconnect is removed with the others at the lapse.
+  between the stop and the reconnect is removed after the 20 s.
+- **One case is left to the presence's own end:** a page that still renews its presence over HTTP after the stop, but
+  never opens a new connection.
+- **Rows that name a connection** (D1154) are not touched by the late commands: a player who came back is still named
+  with the new connection, and no client-state row is written. A row that waits for a connection that has not opened
+  waits in the memory of one process, and only that connection's opening, its end or its time limit ends the wait.
 
 Measured with 15 players in a tree and three API processes, one of them stopped with five players on it, two updates a
-second:
+second. "Before" for the first row is `main`, for the others the first form of this slice, which left the sessions to
+the lapse of the stopped process's lease:
 
-| Case                                                | Before                                       | Now                                                |
-| --------------------------------------------------- | -------------------------------------------- | -------------------------------------------------- |
-| All five come back: missed updates of all players   | 41, 41, 23, the last sent after 1.1 to 1.5 s | 0, 0, 0                                            |
-| All five come back: links to them dropped by others | 20, 18, 20                                   | 0, 0, 1 (for a moment, the lane stayed open)       |
-| The largest relay does not: missed updates          | 39, 36, the last sent after 1.5 s            | 105, 123 by the players behind it, 17.4 and 14.9 s |
-| The largest relay does not: it leaves the room list | after 1.0, 0.7 s                             | after 97, 88 s                                     |
+| Case                                                                           | Before                              | Now                                   |
+| ------------------------------------------------------------------------------ | ----------------------------------- | ------------------------------------- |
+| All five come back: missed updates of all players                              | 41, 41, 23, the last after 1.5 s    | 0, 0, 0                               |
+| The largest relay goes to another page: missed updates                         | 39, 16, the last after 1.4, 1.9 s   | 20, 16, the last after 1.9 s          |
+| The largest relay's browser is closed: missed updates                          | 33, 516, the last after 5.4, 21.5 s | 126, 533, the last after 20.9, 20.4 s |
+| The relay leaves the room list                                                 | after 88, 97 s (two earlier runs)   | after 20.2 to 20.5 s                  |
+| The host of a full Relic lobby does not come back: another player has the role | after 85.6 s                        | after 21.9, 21.9 s                    |
+| The same, all processes stopped and back after 6 s                             | after 90.0 s                        | after 20.4 s                          |
 
-The cost is the last two rows. A player who leaves in the moment of the stop stays in the room list for up to about two
-minutes. If others were behind that player, they miss updates until the browsers notice the dead lane, about 17 s, and
-the report follows. It is the same after a killed server. Not built, and a question for the maintainer: a stopping
-process could give its lease a last, short term, so that the missing players go after about 20 s instead of two minutes.
-That is one more write to its own lease row, outside AppInbox like the renewals.
+On `main` the host role moved after 0.7 and 0.9 s, and after 16.1 and 16.4 s when all processes were stopped: that long
+the pages took to come back. How many updates are missed depends on how many players were behind the relay: 3 and 12
+before, 3 and 13 now, for the closed browser.
 
-What reads presence sees such a player for as long:
+**A silent leave is noticed only by the browser's own time.** A page that goes to another page closes its links, its
+neighbours hear it and report it after 1.5 s. A browser that is closed says nothing: its neighbours close their lanes
+after 15 to 21 s, as after "A link that is lost silently", and in both runs now the end of the 20 s came before a
+report. So the shorter times after a return did not help in that case, and the new layout came after 20.8 and 21.1 s.
+In the one run before that was over after 5.4 s, another change of the layout had moved the players.
+
+What reads presence sees a player who does not come back for the 20 s:
 
 - room lists, quick join and matchmaking count the player as there;
 - a send with a receipt expects the player and ends `timed-out`;
-- the host role moves on only after the lapse and the game's own reconnect time. A host who comes back keeps the role,
+- the host role moves on only after the 20 s and the game's own reconnect time. A host who comes back keeps the role,
   and before could lose it;
-- the lifetime of an empty room starts at the lapse. Tournaments read no presence.
-
-**The watch of a page that reconnects** (finding 7 of the review of slice 5). A page forgets the times of its links at
-each reconnect, because its neighbours closed their lanes while it was gone. That stays true when the page loses its own
-connection: its server is alive and ends the session at once. It is no longer true after a server's stop or loss: in
-the runs above no neighbour closed a lane to a player who came back. So the page should forget less:
-
-- a link that was already dead when the connection was lost keeps its time, and is reported as soon as the server
-  answers again. Then drops every 9 s no longer hide it;
-- a link whose lane was open at the loss and is closed at the return starts anew with 10 s, as now, because the
-  neighbour may have closed it for a good reason.
-
-The time has to be kept by room and neighbour. The page declares its presence again after each reconnect, which is a new
-stay, and a new stay is a new link in the page and ends its report on the server.
+- the lifetime of an empty temporary room counts from the stop, of any other from the end of the 20 s. Tournaments read
+  no presence.
 
 ## What one bad reporter can do at most
 
@@ -661,8 +678,7 @@ Each starts with a failing test, and each is reviewed before the next.
    the first layout still sends to it for the 7.5 s in which pages also forward by a replaced layout, and names it as
    served. So its real neighbour skips it, while nothing arrives. The fault is in the forwarding, not in the report.
 6. **The stopping server**, done: above. Tested with two processes on PostgreSQL, one that survives and none, and with a
-   black-box recipe (`api-v1-cluster-subscriber-server-stop`). What a page should keep over a reconnect is decided above
-   and not built.
+   black-box recipe (`api-v1-cluster-subscriber-server-stop`). What a page keeps over a reconnect is built too, above.
 7. **The figures**, in the final form and before the merge (D1227), three runs each:
    - recovery times in rooms of 8, 15 and 30 players, tree, and mesh and star where they apply: a link closed at both
      ends, a link lost silently (all packets between two healthy players dropped), a clean stop, a killed server, two
