@@ -737,8 +737,8 @@ rehearsal's local script (G5, D1116 Q5) ran two pairs of builds against one data
 four runs: it ran the signal to an open tab and the reclaim of a browser store of another schema,
 the last entry below; no other window below has been run against a previous build, since neither
 pair differs in those shapes and the reclaim empties the store before a row of the previous shape
-is read ([the rehearsal](rallar-alm-upgrade-rule.md#the-rehearsal)). Its hosted row
-waits for the maintainer's next real deploy and closes G5 (D1133).
+is read ([the rehearsal](rallar-alm-upgrade-rule.md#the-rehearsal)). Its hosted row,
+recorded at a real deploy on 2026-12-24, ran the signal and the reload only, and closes G5 (D1133).
 
 Since #1205 an open tab is told to reload ([upgrade rule](rallar-alm-upgrade-rule.md#telling-an-open-tab-to-reload)):
 a page signals `server-build-newer` on `rallar.pageReload` at its first clock answer from an API of a

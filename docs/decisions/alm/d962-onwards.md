@@ -8568,7 +8568,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1133
 
 - Date: 2026-12-21
-- Status: In force
+- Status: In force; fulfilled: the hosted row was recorded on 2026-12-24 (run 51541869422)
 - Other entries: completes D1116 Q5 (the rehearsal's two parts) and answers the question #1221 put;
   D733 (the two windows it named).
 - Question: as the coordinating session showed it on a question card: "Upgrade rehearsal (G5, exit

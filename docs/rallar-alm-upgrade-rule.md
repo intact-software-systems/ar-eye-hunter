@@ -54,10 +54,9 @@ compatibility window"; "no legacy is retained").
    how many records it deleted; see
    [Reclaiming an unreadable browser store](#reclaiming-an-unreadable-browser-store).
 6. **The rule is rehearsed once.** Before 1.0, one deploy is run against the previous build and
-   its record kept. Ruled in two parts (D1116 Q5): a local script, run on 2026-12-21, and a hosted
-   row at the maintainer's next real deploy, not recorded yet; see [The rehearsal](#the-rehearsal).
-   Ruled 2026-12-21 (D1133): the rehearsal is complete, and exit criterion 7 closes, when that hosted
-   row is recorded; D733's `copyCarriers` and `al.control.nack.v5` windows are not rehearsed and
+   its record kept. Done, in two parts (D1116 Q5): a local script, run on 2026-12-21, and a hosted
+   row at a real deploy, passed on 2026-12-24; see [The rehearsal](#the-rehearsal). With that row the
+   rehearsal is complete and exit criterion 7 closes, as ruled on 2026-12-21 (D1133); D733's `copyCarriers` and `al.control.nack.v5` windows are not rehearsed and
    stay stated limits.
 
 ## What an application developer does
@@ -504,14 +503,14 @@ Not run: an outage between 20 s and 60 s, other browsers than Chromium, a phone 
 | 2026-12-21 | `84b353ee88` (#1205's merge)      | `bc0aab0bae`: `main` `7463ca0023` with `AL_ADMISSION_SCHEMA_ID` changed, local | The same, with the final script, across #1195, #1217 and #1218                                                                | 8 of 8 checks passed                                                                                                                                                                                                                                                                                                                                       | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221)                          |
 | 2026-12-21 | `84b353ee88` (#1205's merge)      | `main` `7463ca0023` as it is, no schema change (`--same-schema`)               | What a deploy of `main` does today: stored rows, sends, health                                                                | 6 of 8; the two reclaim checks fail by design: no reclaim, no failing health, every send after the deploy acknowledged                                                                                                                                                                                                                                     | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221)                          |
 | 2026-12-24 | `29efe8329b`                      | `c4a82a6eaf` (#1282)                                                           | Hosted, a real deploy with the maintainer's page on a phone: does a connected page reload by itself?                          | Not passed. Connected before 07:34 UTC; API away 07:47:00 to 07:47:10; no reload by about 07:54, then one click on Check Direct Rallar reloaded the page. So the signal and the reload at a connect work live. Very likely, not measured: the page went to the background when the maintainer wrote in a chat on the same phone, which ends its connection | [run 51537037442](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/51537037442) |
-|            |                                   |                                                                                | Hosted: a second try, with the page in view all the time                                                                      | Not recorded                                                                                                                                                                                                                                                                                                                                               |                                                                                                      |
+| 2026-12-24 | `c4a82a6eaf`                      | `20e0f57c7`                                                                    | The same, the page connected just before the deploy and kept in view                                                          | Passed. API away 08:13:33 to 08:13:42 UTC; the maintainer: "Yes, it reloaded by itself". The moment of the reload was not noted                                                                                                                                                                                                                            | [run 51541869422](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/51541869422) |
 
 ## State
 
-| Part                                   | State                                                                                                               |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| The rule                               | Written (this document)                                                                                             |
-| The signal to an open tab              | Built (#1144, #1205); the platform's apps reload                                                                    |
-| The reclaim of a browser store         | Built; checked across two pages of one real browser                                                                 |
-| The `admittedConnections` field        | Built for client-state and personal CRDT rows; room rows not built (D1154)                                          |
-| The rehearsal against a previous build | Local script run (2026-12-21); one hosted try (2026-12-24) did not pass; closes with a hosted row that does (D1133) |
+| Part                                   | State                                                                                               |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| The rule                               | Written (this document)                                                                             |
+| The signal to an open tab              | Built (#1144, #1205); the platform's apps reload                                                    |
+| The reclaim of a browser store         | Built; checked across two pages of one real browser                                                 |
+| The `admittedConnections` field        | Built for client-state and personal CRDT rows; room rows not built (D1154)                          |
+| The rehearsal against a previous build | Complete (D1133): local script run (2026-12-21); a hosted row passed at the second try (2026-12-24) |
