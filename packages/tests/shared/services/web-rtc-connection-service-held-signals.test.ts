@@ -16,6 +16,7 @@ import { DeterministicRtcOfferIds } from '../webrtc/deterministic-rtc-offer-ids.
 
 interface HeldSignalFixture {
     readonly service: WebRtcConnectionService;
+    readonly sent: readonly QRtcSignalingMessage[];
     /** One entry per write to the transport: the envelopes it brought due. */
     readonly broughtDue: readonly (readonly ALMessage[])[];
     /** The peers the creation policy admits; every other peer is refused for its entry in `refusalReasons`. */
@@ -109,14 +110,85 @@ it('keeps a hold while the peer cap is full and brings it due once a slot frees'
     expect(fixture.broughtDue).toEqual([[offer]]);
 });
 
+// Baselines for live delivery slice 2: what a candidate that overtakes its offer meets at the recipient today.
+it.each([
+    { order: 'after', peerId: 'z-peer' },
+    { order: 'before', peerId: '0-peer' }
+])(
+    'baseline: a candidate ahead of its offer, from an admitted peer that sorts $order this one and has no connection here, creates the connection, waits in it and is applied to the offer, which is answered',
+    async (
+        { peerId }
+    ) => {
+        const fixture = await createHeldSignalFixture();
+        fixture.admittedPeerIds.add(peerId);
+
+        expect(await fixture.deliver(toSignalEnvelope(peerId, 'candidate-1', 'candidate-1'))).toBeUndefined();
+
+        const native = nativeRuntime.createdConnections.at(-1)!;
+        const applied: (string | undefined)[] = [];
+        const addIceCandidate = native.addIceCandidate.bind(native);
+        vi.spyOn(native, 'addIceCandidate').mockImplementation(async (candidate) => {
+            applied.push(candidate?.candidate);
+            await addIceCandidate(candidate ?? undefined);
+        });
+        expect(nativeRuntime.createdConnections).toHaveLength(1);
+        expect(fixture.service.readPeer(peerId)?.connection.readDiagnostics().pendingIceCandidateQueueLength).toBe(1);
+        expect(fixture.sent).toEqual([]);
+
+        expect(await fixture.deliver(toSignalEnvelope(peerId, 'offer-1'))).toBeUndefined();
+
+        expect(applied).toEqual(['candidate-1']);
+        expect(fixture.service.readPeer(peerId)?.connection.status.pc).toBe(native);
+        expect(native.remoteDescription?.sdp).toBe('offer-1-sdp');
+        expect(fixture.sent.map((signal) => signal.signalType)).toEqual(['Answer']);
+    }
+);
+
+it('baseline: a candidate from a peer the creation policy holds is answered `retry`, creates nothing, and is brought due when the policy admits the peer', async () => {
+    const fixture = await createHeldSignalFixture();
+    const candidate = toSignalEnvelope('z-peer', 'candidate-1', 'candidate-1');
+
+    // The hand-over that answers `retry` leaves the candidate to its queue: nothing here keeps it for a later offer.
+    expect(await fixture.deliver(candidate)).toBe('retry');
+
+    expect(nativeRuntime.createdConnections).toEqual([]);
+    expect(fixture.service.knownPeerIds()).toEqual([]);
+    fixture.admittedPeerIds.add('z-peer');
+    await fixture.service.writeHeldInboundSignalsDueNow(LAYOUT_REASON);
+    expect(fixture.broughtDue).toEqual([[candidate]]);
+});
+
+it('baseline: a candidate from a peer the creation policy denies is answered nothing, creates nothing and is not kept', async () => {
+    const fixture = await createHeldSignalFixture();
+    fixture.deniedPeerIds.add('z-peer');
+    const candidate = toSignalEnvelope('z-peer', 'candidate-1', 'candidate-1');
+
+    expect(await fixture.deliver(candidate)).toBeUndefined();
+
+    expect(nativeRuntime.createdConnections).toEqual([]);
+    fixture.deniedPeerIds.delete('z-peer');
+    fixture.admittedPeerIds.add('z-peer');
+    await fixture.service.writeHeldInboundSignalsDueNow(LAYOUT_REASON);
+    expect(fixture.broughtDue).toEqual([]);
+    // The offer that follows creates the connection with no candidate waiting for it.
+    expect(await fixture.deliver(toSignalEnvelope('z-peer', 'offer-1'))).toBeUndefined();
+    expect(fixture.service.readPeer('z-peer')?.connection.readDiagnostics()).toMatchObject({
+        inboundIceCandidateCount: 0,
+        pendingIceCandidateQueueLength: 0
+    });
+});
+
 async function createHeldSignalFixture(maxPeerConnections?: number): Promise<HeldSignalFixture> {
     let connected: QRtcSignalingTransportInput | undefined;
     const signaler: QRtcSignalingTransport = {
         connect: async (input) => {
             connected = input;
         },
-        send: async () => {}
+        send: async (signal) => {
+            sent.push(signal);
+        }
     };
+    const sent: QRtcSignalingMessage[] = [];
     const broughtDue: (readonly ALMessage[])[] = [];
     const admittedPeerIds = new Set<string>();
     const deniedPeerIds = new Set<string>();
@@ -154,6 +226,7 @@ async function createHeldSignalFixture(maxPeerConnections?: number): Promise<Hel
     await service.connectSignaler();
     return {
         service,
+        sent,
         broughtDue,
         admittedPeerIds,
         deniedPeerIds,
@@ -162,19 +235,31 @@ async function createHeldSignalFixture(maxPeerConnections?: number): Promise<Hel
     };
 }
 
-function toSignalEnvelope(senderId: string, msgId: string): ALMessage {
-    const signal: QRtcSignalingMessage = {
-        channel: 'RtcSignal',
-        type: 'Signal',
-        fromId: senderId,
-        toId: SELF,
-        sessionId: senderId,
-        token: 'test-token',
-        signalType: 'Offer',
-        offerId: msgId,
-        connectionGeneration: 1,
-        payload: { description: { type: 'offer', sdp: `${msgId}-sdp` }, candidate: null }
-    };
+function toSignalEnvelope(senderId: string, msgId: string, candidate?: string): ALMessage {
+    const signal: QRtcSignalingMessage = candidate !== undefined
+        ? {
+            channel: 'RtcSignal',
+            type: 'Signal',
+            fromId: senderId,
+            toId: SELF,
+            sessionId: senderId,
+            token: 'test-token',
+            signalType: 'IceCandidate',
+            connectionGeneration: 1,
+            payload: { description: null, candidate: { candidate } }
+        }
+        : {
+            channel: 'RtcSignal',
+            type: 'Signal',
+            fromId: senderId,
+            toId: SELF,
+            sessionId: senderId,
+            token: 'test-token',
+            signalType: 'Offer',
+            offerId: msgId,
+            connectionGeneration: 1,
+            payload: { description: { type: 'offer', sdp: `${msgId}-sdp` }, candidate: null }
+        };
     const message = newALUnicastMessage({
         createdAtEpochMs: Date.now(),
         senderId,
