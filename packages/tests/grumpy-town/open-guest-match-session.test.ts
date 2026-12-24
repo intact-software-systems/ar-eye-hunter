@@ -81,11 +81,11 @@ async function openGuestPage() {
 describe('a Grumpy Town guest match in a browser that stores an account', () => {
     let opened: Awaited<ReturnType<typeof openGuestPage>> | undefined;
 
-    let respond: () => Response;
+    let respond: (url: string) => Response;
 
     beforeAll(() => {
         configureTestCacheRepositories();
-        vi.stubGlobal('fetch', async () => respond());
+        vi.stubGlobal('fetch', async (url: string) => respond(url));
     });
 
     beforeEach(() => {
@@ -102,6 +102,7 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
         await rallar.auth.endLocalSession();
         resetAuthSessionStorage();
         localStorage.clear();
+        document.body.replaceChildren();
     });
 
     it('runs a tab that already read the account as the guest, and leaves the stored account in place', async () => {
@@ -179,6 +180,33 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
         opened = await openGuestPage();
 
         await vi.waitFor(() => expect(warnings).toEqual(['Guest session cleanup incomplete: rows are locked']));
+    });
+
+    it('is told that the seat has ended by the platform, without asking the room itself after a policy close', async () => {
+        const lifecycle = vi.spyOn(rallar.ws, 'onLifecycle');
+        const auth = vi.spyOn(rallar.auth, 'onChange');
+        onTestFinished(() => {
+            lifecycle.mockRestore();
+            auth.mockRestore();
+        });
+        opened = await openGuestPage();
+        await vi.waitFor(() => expect(document.body.textContent).toContain('Your seat is saved.'));
+        const requests: string[] = [];
+        respond = (url) => {
+            requests.push(url);
+            return new Response('{}', { status: 403 });
+        };
+
+        for (const [listener] of lifecycle.mock.calls) {
+            listener({ kind: 'close', status: rallar.ws.status(), code: 1008, atEpochMs: Date.now() });
+        }
+        expect(requests).toEqual([]);
+        expect(document.body.textContent).toContain('Your seat is saved.');
+
+        // The last listener is the match's own; the first belongs to this test.
+        auth.mock.calls.at(-1)?.[0]({ authenticated: false, reason: 'expired' });
+        expect(document.querySelector('[role=alert]')?.textContent)
+            .toBe('Guest access has ended. Ask the owner for a fresh invitation.');
     });
 
     // D120, D1135: the guest's entry is a login over the stored account, which no tab then runs as.

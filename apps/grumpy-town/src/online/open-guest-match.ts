@@ -82,9 +82,6 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
         if (event.kind === 'disconnected') {
             showRetry();
         }
-        if (event.kind === 'close' && event.code === 1008) {
-            void recheckAccess();
-        }
     }, { emitCurrent: false });
     const cancelRecovery = watchTownClockLoss(rallar, signal, async (attempt) => {
         await rallar.connect({ signal: attempt });
