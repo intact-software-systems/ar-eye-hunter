@@ -52,6 +52,8 @@ interface Started {
     readonly statementTimes: readonly number[];
     /** Whether the database refuses the links' statements from now on. */
     setDatabaseDown(down: boolean): void;
+    /** Keeps the answer to every statement sent from now on back, until the function it returns is called. */
+    holdDatabaseAnswers(): () => void;
     /** Writes the lease row of another process that says it listens at `address`. */
     registerPeer(address: string): Promise<void>;
 }
@@ -70,14 +72,22 @@ interface StartOptions {
 function start(options: StartOptions = {}): Started {
     const statementTimes: number[] = [];
     let databaseDown = false;
+    let released: Promise<void> | undefined;
     const database: PSqlSql = new Proxy(lifecycle.database, {
         apply: (target, thisArgument, argumentList) => {
             statementTimes.push(performance.now());
-            return databaseDown
-                ? Promise.reject(new Error('the database is down'))
-                : Reflect.apply(target, thisArgument, argumentList);
+            const answer = () =>
+                databaseDown
+                    ? Promise.reject(new Error('the database is down'))
+                    : Reflect.apply(target, thisArgument, argumentList);
+            return released === undefined ? answer() : released.then(answer);
         }
     });
+    const holdDatabaseAnswers = (): () => void => {
+        const { promise, resolve } = Promise.withResolvers<void>();
+        released = promise;
+        return resolve;
+    };
     const setDatabaseDown = (down: boolean): void => {
         databaseDown = down;
     };
@@ -101,7 +111,7 @@ function start(options: StartOptions = {}): Started {
     const registerPeer = async (address: string): Promise<void> => {
         await register(PEER, address);
     };
-    return { links, port, lines, statementTimes, setDatabaseDown, registerPeer };
+    return { links, port, lines, statementTimes, setDatabaseDown, holdDatabaseAnswers, registerPeer };
 }
 
 async function register(streamId: string, linkAddress: string): Promise<void> {
@@ -252,6 +262,28 @@ describe('the peer read of an API process whose database fails', () => {
         setDatabaseDown(true);
         await readsUntil(3);
         expect(peerReadLines(lines)).toEqual([failed, recovered, failed]);
+    });
+
+    test.each(
+        [
+            ['fails, in no outage before', false, []],
+            ['works again after an outage', true, ['failed']]
+        ] as const
+    )('says nothing when a read under way at the stop %s', async (_name, downBefore, statusesBefore) => {
+        const { links, lines, statementTimes, setDatabaseDown, holdDatabaseAnswers } = start();
+        setDatabaseDown(downBefore);
+        links.followRegistration(Promise.resolve());
+        await waitFor('the first read', () => Promise.resolve(statementTimes.length > 0 ? true : undefined));
+        await pause(20);
+        const release = holdDatabaseAnswers();
+        const answered = statementTimes.length;
+        await waitFor('a read under way', () => Promise.resolve(statementTimes.length > answered ? true : undefined));
+        await links.stop();
+        setDatabaseDown(!downBefore);
+        release();
+        await pause(100);
+
+        expect(peerReadLines(lines).map((line) => line.status)).toEqual([...statusesBefore]);
     });
 
     test('says nothing while every read works', async () => {
