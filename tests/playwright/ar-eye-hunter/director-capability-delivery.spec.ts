@@ -21,6 +21,9 @@ import { getArenaDiagnosticsValue } from './get-arena-diagnostics-value.ts';
 /** A page drops a player 10 s after the last new pose, looking every 2 s; the rest is room for a stalled page. */
 const POSE_FORGOTTEN_MS = 14_000;
 
+const LIVE_VALUE_LIFETIME_MS = 1_000;
+/** A message is dated at the earliest possible server time and its lifetime starts at the latest: they are this far apart. */
+const MAX_CLOCK_UNCERTAINTY_MS = 1_000;
 const DIRECTOR_SNAPSHOT_MARK = 'room.ar-eye-hunter.director.snapshot.v1';
 
 /** The arena's snapshots: the director topic's, and those on the game's own RTC lane. */
@@ -138,15 +141,18 @@ roomBrowserTest(
             reportLongestPoseFrameGap(poseFrames, testInfo);
         }
 
-        for (const { delivery } of poseFrames) {
+        for (const { delivery: { lifetimeMs, ...delivery } } of poseFrames) {
+            expect(lifetimeMs, 'a pose frame has the whole lifetime of a live value')
+                .toBeGreaterThanOrEqual(LIVE_VALUE_LIFETIME_MS);
+            expect(lifetimeMs, 'a pose frame lives no longer than a live value may')
+                .toBeLessThanOrEqual(LIVE_VALUE_LIFETIME_MS + MAX_CLOCK_UNCERTAINTY_MS);
             expect(delivery, 'a pose frame is a live value').toEqual({
                 topicId: 'room.ar-eye-hunter.director',
                 resourceId: 'rallar-game-live',
                 reliability: 'best-effort',
                 ack: 'none',
                 durability: 'volatile',
-                supersedence: 'latest-wins',
-                lifetimeMs: 1_000
+                supersedence: 'latest-wins'
             });
         }
         const streams = [...new Set(poseFrames.map(({ stream }) => stream))];
