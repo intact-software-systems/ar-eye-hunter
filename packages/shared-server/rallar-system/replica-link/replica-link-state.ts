@@ -13,7 +13,7 @@ export type ReplicaLinkDownReason =
     | 'refused-by-peer'
     /** The link was up and nothing arrived from the peer for the heartbeat timeout. */
     | 'heartbeat-timeout'
-    /** The peer sent a frame over the size bound, one that is not of the protocol, or a hello out of turn. */
+    /** The peer sent a frame over the size bound, one that is not of the protocol, or a hello or a second challenge out of turn. */
     | 'protocol-error'
     /** The link was up and the peer opened a new connection, which took its place. */
     | 'superseded'

@@ -72,6 +72,10 @@ export class ReplicaLink {
     private transport: ReplicaLinkTransportIdentity = { remoteAddress: undefined, certificateNames: [] };
     private lastHeardAtMs = 0;
     private roundTripMs: number | undefined;
+    /** When this end sent the pings of the current connection that no pong has answered, oldest first. */
+    private unansweredPingsSentAtMs: number[] = [];
+    /** Whether this end has signed the challenge of the current connection; it signs one. */
+    private proved = false;
     /** The timers of the current connection: the handshake's deadline or the silence check, the pings, the stable mark. */
     private cancelConnectionTimers: Array<() => void> = [];
     private cancelRedial: (() => void) | undefined;
@@ -197,18 +201,45 @@ export class ReplicaLink {
         }
         else {
             this.lastHeardAtMs = this.dependencies.timers.nowMs();
-            this.roundTripMs = this.lastHeardAtMs - frame.sentAtMs;
+            this.readPong(frame.sentAtMs);
         }
     }
 
     /**
+     * The round trip is measured from a ping this end sent to the first pong that returns its time. A pong that
+     * names no such ping, or one already answered, says only that the peer is there.
+     */
+    private readPong(sentAtMs: number): void {
+        const answered = this.unansweredPingsSentAtMs.indexOf(sentAtMs);
+        if (answered >= 0) {
+            this.unansweredPingsSentAtMs.splice(0, answered + 1);
+            this.roundTripMs = this.lastHeardAtMs - sentAtMs;
+        }
+    }
+
+    /** Remembers no ping older than the heartbeat timeout: a pong that late is not measured. */
+    private sendPing(): void {
+        const nowMs = this.dependencies.timers.nowMs();
+        this.unansweredPingsSentAtMs = this.unansweredPingsSentAtMs
+            .filter((sentAtMs) => sentAtMs > nowMs - this.config.timing.heartbeatTimeoutMs);
+        this.unansweredPingsSentAtMs.push(nowMs);
+        this.sendFrame({ kind: 'ping', sentAtMs: nowMs });
+    }
+
+    /**
      * The dialing end's half of the handshake. A challenge is answered with this end's certificate and proof, in
-     * two frames so that each fits the frame bound. The answer after that must be the hello of this pair before
-     * the verifier is asked. While it is asked the accepting end already pings, and those pings are answered; a
-     * second hello is out of turn and ends the connection.
+     * two frames so that each fits the frame bound, and once: a second challenge on the connection is out of turn,
+     * so no peer has this end sign more than one proof per connection. The answer after that must be the hello of
+     * this pair before the verifier is asked. While it is asked the accepting end already pings, and those pings
+     * are answered; a second hello is out of turn and ends the connection.
      */
     private readAnswer(connection: number, frame: ReplicaLinkFrame): void {
+        if (frame.kind === 'challenge' && this.proved) {
+            this.drop('protocol-error', REPLICA_LINK_CLOSE.refused);
+            return;
+        }
         if (frame.kind === 'challenge') {
+            this.proved = true;
             const { certificate, signature } = this.dependencies.prove({
                 protocolVersion: REPLICA_LINK_PROTOCOL_VERSION,
                 dialerStreamId: this.config.ownStreamId,
@@ -248,6 +279,7 @@ export class ReplicaLink {
         const { timing } = this.config;
         this.phase = 'up';
         this.roundTripMs = undefined;
+        this.unansweredPingsSentAtMs = [];
         this.lastHeardAtMs = timers.nowMs();
         this.scheduleSilenceCheck(connection, timing.heartbeatTimeoutMs);
         this.cancelConnectionTimers.push(
@@ -255,7 +287,7 @@ export class ReplicaLink {
                 timers,
                 intervalMs: timing.heartbeatIntervalMs,
                 firstRun: 'after-interval',
-                run: () => this.sendFrame({ kind: 'ping', sentAtMs: timers.nowMs() })
+                run: () => this.sendPing()
             }),
             timers.schedule(() => this.reconnectBackoff.recordSuccess(), timing.stableAfterMs)
         );
@@ -305,6 +337,7 @@ export class ReplicaLink {
         }
         this.socket = undefined;
         this.phase = 'idle';
+        this.proved = false;
     }
 
     private cancelTimers(): void {

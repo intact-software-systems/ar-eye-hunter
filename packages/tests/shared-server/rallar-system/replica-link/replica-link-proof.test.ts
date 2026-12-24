@@ -185,6 +185,7 @@ describe('the proof the dialing end of a replica link gives', () => {
         const accepted = cluster.sockets.listenRaw(addressOf(B));
         const { process: a } = await startAloneIn(cluster, A, B);
         accepted[0]!.socket.send(JSON.stringify({ kind: 'challenge', nonce: 'n' }));
+        await cluster.sockets.settle();
         accepted[0]!.socket.send(JSON.stringify({ kind: 'challenge', nonce: 'm' }));
         await cluster.sockets.settle();
 
