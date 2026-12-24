@@ -397,6 +397,20 @@ it('counts the local sends, and those among them that issued a query: a local se
     expect(report.summary.Answer.localSends).toEqual({ attempts: 0, withQueries: 0 });
 });
 
+it('reports a relay whose publication failed, with no local send that reached a socket, as a relay error', async () => {
+    const failed = { ...relay, status: 'error', details: { ...relay.details, publicationMs: 1 } };
+    const local = { ...relay, operation: 'local-send', details: { ...relay.details, recipientCount: 1, sentCount: 1 } };
+    const submission = diagnostic('a', { ...outbound, disposition: 'submission' });
+
+    const errored = await readTrace([submission], [failed]);
+    expect(errored.negotiations[0].offer.messages[0]).toMatchObject({ outcome: 'relay-error' });
+    expect(errored.summary.Offer.outcomes).toEqual({ 'relay-error': 1 });
+
+    // A local send that reached the socket is the message's outcome, whatever a later relay row says.
+    const sent = await readTrace([submission], [local, failed]);
+    expect(sent.summary.Offer.outcomes).toEqual({ 'socket-sent': 1 });
+});
+
 function nativeIdentity(value: string) {
     return { peerConnectionId: { status: 'observed', value }, channelId: { status: 'unavailable', reason: 'not-applicable' } };
 }
