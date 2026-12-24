@@ -34,9 +34,10 @@ Four findings change what the go-ahead is about.
    (`agent_source` `hetzner` or `mixed`).
 3. **The secret alone would move nothing.** No per-role secret name exists, and the workflows would have to be split
    over two hosts before a worker starts anywhere but the api host (section 2.1).
-4. **Three of the chain's pieces are not built**: the hosted step that stops one API replica, the hosted manifests of
-   the rung's own points, and the recorders for most of the figures "measured capacity" must report. Manifest 25 also
-   cannot run hosted yet. Sections 3, 4 and 6 say what each needs.
+4. **Two of the chain's pieces are not whole**: the hosted step that stops one API replica, of which only the script
+   exists (11.1), and the recorders of "measured capacity", of which the API replicas' memory, the store's row counts and
+   the delivered ages are built (section 6). The rung's manifests are built (11.2). What manifest 25 needs is built too,
+   and no hosted run has proven it (3.1).
 
 ## 2. Row 12: hosted prerequisites
 
@@ -239,7 +240,7 @@ All use `Run GitHub Free Distributed Recipe` (`github-free-distributed-recipe.ym
 | - | ---------------------------------- | ------------------------------------------------------------------------ | ------- | ---------------------------- | ---------------------------------------------------------------------- | ------------------------------ |
 | 1 | Guidance run, manifest 07          | `manifest_path` 07 (the workflow's default), `target_agent_count` 50     | 17 + 3  | about 10 min wall,75 job-min | 49 receivers at 570 of 600 or more with make-before-break routing (P2) | Yes; approved since 2026-11-13 |
 | 2 | Guidance run, manifest 09          | `manifest_path` 09, `target_agent_count` 50                              | 17 + 3  | about 10 min wall,75 job-min | 50 senders at 0.95 send success or more                                | Yes; approved since 2026-11-13 |
-| 3 | Manifest 25, the granted room of 5 | `manifest_path` 25, `target_agent_count` 5, a `room_id` of the run's own | 2 + 3   | under 17 min (timeout 975 s) | A granted topic over `rtc` hosted; the runner's principal step         | No: three things missing (3.1) |
+| 3 | Manifest 25, the granted room of 5 | `manifest_path` 25, `target_agent_count` 5, a `room_id` of the run's own | 2 + 3   | under 17 min (timeout 975 s) | A granted topic over `rtc` hosted; the runner's principal step         | Built; needs a rollout (3.1)   |
 | 4 | Clock offset between machines      | carried by run 3 and by every rung run                                   | none    | none of its own              | Each hosted delivered age stated with its offset range                 | Built locally (11.6)           |
 | 5 | The baseline's hosted half (P3)    | one manifest twice at one build                                          | as run  | as run                       | A hosted same-build pair inside a declared band                        | No: no hosted step feeds it    |
 
@@ -250,26 +251,35 @@ re-plan loss. Both manifests set `metadata.rtcTopologyEnv`, so each needs the pr
 
 ### 3.1 What manifest 25 needs before it can run hosted
 
-- **The principal step.** Ran: materialising manifest 25 as the runner does is refused in all three shapes, "The
-  manifest needs the principals of agents controller-02, controller-03, controller-04 (--principals); the runner's
-  step that reads each agent's principal is not built yet." With a principals file it materialises, no
-  `{principal:` is left, and the three grant paths are well formed. A file that lacks an agent or gives one a blank id
-  is refused by name. The missing step, before `Materialize run manifest` (runner `:293`): list the agents the
-  manifest names, derive each username (`<agentId>-<first 12 hex digits of the SHA-256 of the room id>`,
-  `rallar-headless-worker-env.sh:45-61`), register each user at the deployed API and take the `clientId` from the
-  answer (201 on a new user; a login on 409), write the JSON file, pass `--principals`.
-  - In `hetzner-control` mode the room is the `room_id` input, known before materialisation, so the step is one pass.
-    For `agent_source=hetzner` the room is the isolated group the materialiser itself computes, so the step needs the
-    group computed first.
-  - The prepare phase materialises too and would refuse manifest 25 in the same way.
-  - The runner has no `api_base_url` input; the GitHub Free workflow has one.
-  - Ran, locally: the whole sequence against a local API (register each user and read `clientId` from the 201, write the file keyed by agent id, materialise with `--principals`, start the workers with the same password, run) passed with 5 of 5 agents. Not verified: reading the principal of a user that already exists through the login answer. The hosted step calls the deployed API from the GitHub runner, so only a hosted run proves that part. The local spec does the
-    same thing against a local API (`tests/playwright/rallar-black-box/full-stack-publication-workload.spec.ts:659-689`).
-- **The topic declaration.** Read: the family's granted topic is `room.publication-workload.granted`. Declarations
-  come from `RALLAR_GRANTED_WS_TOPICS_JSON`, which only the local test servers set; no controller script writes it.
-  The hosted API needs that declaration in its environment, which is a rollout of the api role.
-- **The dispatch helper cannot start it.** Read: `scripts/hosted-rallar/dispatch-distributed-recipe.sh` dispatches
-  `hetzner-distributed-recipe.yml` unless told another workflow, has no dry-run mode, and does not refuse manifest 25 before dispatch.
+Both missing parts are built. Nothing of them has run hosted.
+
+- **The principal step (built).** The runner's step `Read agent principals` runs before `Materialize run manifest`, in
+  the prepare and the operator phase. `write-hetzner-run-manifest-principals.ts` lists the agents the manifest names,
+  takes each username from the workers' own function (`rallar-headless-worker-env.sh`), registers the user at the
+  deployed API, or signs it in when it exists (409), and writes each `clientId` to the file `--principals` reads. A
+  failure names the agent. A second run gives the same file. The password comes from the existing production secret
+  `RALLAR_BLACK_BOX_PASSWORD`, in that step's environment only; no new secret.
+  - It works for `agent_source=external`, so for the GitHub Free workflow's `hetzner-control` mode, which now passes its
+    `api_base_url` on. With `agent_source=hetzner` or `mixed` manifest 25 is refused by name before anything reaches a
+    host. This also covers `dispatch-distributed-recipe.sh`, which starts such a run unless told another workflow.
+  - A manifest that names no principal makes no request and gets no file. Ran: the runner's own step bodies over all 85
+    manifests in the tree, in three shapes, before and after: manifest, record, outputs and log are byte for byte the
+    same for the other 84.
+  - Each phase signs in, so a user that exists gets one more session, which ends at its own expiry.
+- **The topic declaration (built, takes effect at the next rollout of the api role).** `02-deploy-controller.sh` and
+  `08-rollout-controller.sh` write `RALLAR_GRANTED_WS_TOPICS_JSON` with the one topic
+  `room.publication-workload.granted`, `live-only`, no server producer. It is safe as a permanent setting because it
+  takes a right away and gives none: an undeclared `room.*` topic is open to every member of a room
+  (`allowImplicitUserTopics` is on), and a declared granted topic only to those the room's owner granted. No other topic
+  changes, and no new row is written: grants and subscriptions can be stored for any topic today.
+- **Ran locally:** the two runner steps, twice, against an in-memory API: the first registered, the second signed in, and
+  both gave the same manifest. Five agents with the hosted usernames then ran it: passed, 60 of 60 frames to each of two
+  subscribers, and the judge's command passed. The password is in no file and no log of the run.
+- **What only a hosted run proves:** that a GitHub runner reaches the deployed API with the secret's password; that the
+  users of the chosen room exist with that password or are new; that systemd hands the declaration to the API as written
+  (`GET /api/config` then lists the topic under `wsTopicPolicy`); and delivery over real networks.
+- **What the maintainer must approve first:** a rollout of the api role, which restarts the API. It can be the run's own
+  (`rollout_control_plane=true`), then the run itself: `manifest_path` 25, `target_agent_count` 5, a `room_id` of its own.
 
 ### 3.2 The clock offset
 
@@ -374,7 +384,8 @@ pinned to 25 entries at `:205-232`), and to the entry code's profile label, whic
 
 ### 4.3 The hosted fault step: what existed, and the design
 
-Item 1 of the design is built (section 11.1); items 2 to 4 are not.
+Item 1 of the design is built (section 11.1). Items 2 to 4 are not, and come in a pull request of their own after #1289
+(11.5, item 3).
 
 Exists (read):
 
@@ -437,11 +448,11 @@ build.
 | Figure                                               | Recorder today                                                                              |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | Delivered age, median, 95th and 99th; missed windows | The family's figures record, on the API's clock (11.6); no hosted step computes it (11.3)   |
-| Resident memory of each API replica                  | None found: the journal export holds journals only                                          |
+| Resident memory of each API replica                  | `api-host-figures.json` in the run's artifacts, every 5 s (11.5, item 4)                    |
 | Connect time                                         | None found                                                                                  |
 | Browser pairs that could not connect directly        | None found                                                                                  |
 | Regions                                              | A statement only: agents are tagged `github-hosted`                                         |
-| The store's row counts                               | None found in a run's artifacts; the `inspect` action prints them                           |
+| The store's row counts                               | The same file, before and after the run: the six tables a run adds rows to (11.5, item 4)   |
 | Send duration, 95th and 99th                         | The recipes' budgets and the run analysis                                                   |
 | ALM per-session counters every 5 s                   | None found: no workflow sets the sampling interval and the family's manifest has no sampler |
 | The same-build pair's band                           | `to-distributed-run-baseline-figures.ts`, local only                                        |
@@ -571,11 +582,13 @@ removes it (section 9).
 
 Not ready, in the order the chain needs them:
 
-1. The rung's manifests in the catalogue, with their tests (4.2). Local work.
-2. The principal step and the topic declaration for manifest 25 (3.1). Workflow work, proven only by a hosted run.
+1. The rung's manifests in the catalogue, with their tests: built (11.2). Not run hosted.
+2. Manifest 25 (3.1). The principal step and the topic declaration are built; only a hosted run proves them.
 3. The clock offset (3.2). The local work is done (11.6); the hosted reading is not.
-4. The hosted fault step (4.3). Local work for the script and its tests, then a hosted run.
-5. The recorders of section 6. Local work.
+4. The hosted fault step (4.3). The script is built (11.1). The rest is local work in a pull request of its own, after
+   #1289 (11.5, item 3), then a hosted run.
+5. The recorders section 6 still lists as "None found". Those of the API replicas' memory and the store's row counts are
+   built (11.5, item 4); only a hosted run proves them.
 6. A hosted 15-agent delivery pass: none is on record; the rung's first steady-state run over `rtc` is that pass.
 
 ## 11. Rulings of 2026-12-22 and what has been built since
@@ -591,6 +604,13 @@ the manifest and so no restart per run; fault 1 on a `live` point passes on the 
 and a run in which no session dropped is void.
 
 Nothing below ran on a host. No workflow was dispatched.
+
+**What merging this pull request starts by itself.** It changes the hosted runner and the controller scripts, so the push
+to `main` selects `hetzner-supported-distributed-manifests.yml` (risk family `deployment-runner`). That is the repository's
+routine after such a merge: it rolls the API out, which stops and starts every replica and declares manifest 25's topic,
+and then runs the hosted manifests 01, 02, 03, 04 and 05a, two agents each. It is not part of the proof chain, proves
+nothing of the rung, and is not the go-ahead: manifest 25 and the rung still wait for the maintainer, and the two guidance
+runs start only when someone dispatches them.
 
 ### 11.1 The one-replica fault script (built, proven against stubs)
 
@@ -650,8 +670,8 @@ Dispatch inputs a rung run needs (read; nothing dispatched): `manifest_path` the
 `agents_per_job` 3, a `room_id` of its own for every run (the default is the fixed `hetzner-headless-room`, and a
 reused room carries its last layout), and `rollout_control_plane` `false` (its default is `true`, the restart the
 topology ruling avoids). A run with `rollout_control_plane` `false` still restarts the API when its `server_timing`
-input differs from what the last rollout left in `/etc/rallar/api-v1.env` (runner `:678-685`); the dispatch does
-not say so up front, and making it say so is not built. After a guidance run of manifest 07 or 09, every rung run
+input differs from what the last rollout left in `/etc/rallar/api-v1.env` (`rallar-api-rollout-cause.sh`); see 11.5,
+item 6, for what says so up front. After a guidance run of manifest 07 or 09, every rung run
 fails at the owner's config assert until a clearing rollout, as designed.
 
 ### 11.3 What a hosted rung run still cannot produce (read)
@@ -685,17 +705,38 @@ window.
 
 1. Done: the fix of the re-plan loss (11.7) is on `main` (#1249), which the go-ahead waited for. It ends the losses
    the clocks cause. What remains is in 11.8: overtaken frames, which the judge lists apart (D1181), and two
-   platform gaps when layout changes come close together (11.9), which are with the maintainer.
+   platform gaps when layout changes come close together (11.9), ruled a stated limit for 1.0 (D1230).
 2. Done: the judge step (11.10), and the log setting with which a subscriber's page can prove a skip
-   (`subscriberAlmDiagnostics: 'admissions'`), which manifests 26 to 31 state. Its load, ran on one 4-vCPU machine with
-   all 15 pages, manifest 26 in full, two runs each way: no delivery lost in any; 87 and 92 % of one core for the pages
-   against 83 and 85; an event log of 54 MB against 42 and 43. The slowest delivery was 630 and 837 ms against 262 and
-   202, the worst ones in the seconds in which this session used the machine itself; without those, 396 ms.
-3. Fault 1: first the ruling that 11.11 needs, then a point variant whose gates fit the ruling, the hook in `14` timed from the window, the workflow's
-   `always()` restart step, the judge's pass, fail or void.
-4. The recorders of section 6 (replica memory, store row counts).
-5. Manifest 25's principal step and topic declaration (3.1).
-6. The dispatch's statement of whether it will restart the API.
+   (`subscriberAlmDiagnostics: 'admissions'`), which manifests 26 to 31 state. It does not slow deliveries. Ran on one
+   4-vCPU machine with all 15 pages and no other work on it, manifest 26 in full, three runs each way in turn, every
+   one of the 8,400 deliveries there in each. Without and with the setting: median 38, 42, 41 and 45, 41, 44 ms; 99 %
+   within 142, 146, 166 and 145, 113, 137 ms; the slowest 434, 356, 454 and 467, 287, 368 ms; an event log of 42 to 43
+   and 52 to 54 MB; the same CPU and memory. An earlier pair of runs had a slower slowest delivery with the setting,
+   while this session used the machine itself.
+3. Fault 1: not in this pull request. The platform change comes first: ruled as D1225 (a page reports a dead neighbour,
+   and a cleanly stopping server leaves its players in the room) and D1227, built in #1289. Both ids have no entry in
+   `docs/decisions/` until #1289 is on `main`. The hosted parts follow it in a small pull request of their own: a point
+   variant whose gates fit the ruling, the hook in `14` timed from the window, the workflow's `always()` restart step, the
+   judge's pass, fail or void.
+4. Built, nothing hosted: `19-record-api-host-figures.sh`, which `14` starts beside every run and ends with it. It leaves
+   the memory of each API replica every 5 s and the store's row counts before and after in `api-host-figures.json`, among
+   the run's artifacts; no workflow changed. The counts cover the tables a run adds rows to and leaves them in: the
+   runtime state, the queue (inbox and outboxes) and its results, client and group events, and the topology delivery log.
+   Ran here with real processes and PostgreSQL 16: about 30 ms of CPU a sample, 0.6 % of one core, without systemd's own
+   answer time; the count over 2.2 million rows, 3 GB, took 0.13 s after a vacuum, 1.5 s before one, and 3 s from a cold
+   disk. The database server cuts a count off after 2 s of waiting for a lock or 4 s in all. With a table locked and
+   systemd silent the run waited 2 s for the recorder at its end, where it waited 20 s before (up to 40 s), and no query stayed
+   in the server; 9 s is the worst, with neither answering at all. Only a hosted run shows systemd's answers on the api
+   host, the count's time on the real store, and how soon a lost connection is noticed.
+5. Built, nothing hosted: manifest 25's principal step and topic declaration (3.1). What remains is the maintainer's
+   approval of an api rollout and of the run.
+6. Built for `dispatch-distributed-recipe.sh`: it prints whether the run WILL, MAY or WILL NOT restart the API, from the
+   function the runner itself decides by (`rallar-api-rollout-cause.sh`), and `--dry-run` prints that and the inputs and
+   dispatches nothing. With no rollout asked for, the answer is always MAY, except in the `run` phase
+   (`--operator-phase run`), which never rolls out. Not covered: a rung run, which starts through the GitHub Free workflow.
+   The helper cannot dispatch it, its prepare job has no input that rules a restart out, and its answer for
+   `rollout_control_plane` `false` is MAY. Proposed, not built: an input with which the runner fails on a server timing
+   difference instead of rolling out, which makes the answer WILL NOT.
 
 The rung's go-ahead is not due until these exist: decision 13's condition is unchanged.
 
@@ -846,13 +887,14 @@ Ran, 15 agents, pairs of layout changes 200 to 500 ms apart every 6 s. Lost of t
 In the trial no delivery was lost to gap 1. The two single losses are skips (D1181); the 69 are mostly gap 2, which the
 trial does not touch. One more trial run did not start. The trial is a scratch edit without tests, not a proposal of code.
 
-Not verified: how often two changes come this close in a real or hosted room. The pairs were made on purpose. Among the
-runs with changes 9 s apart, one loss of this kind was seen, where an RTT refinement fell beside a requested change. Fault
+The pairs were made on purpose. How often two changes come this close by themselves was counted later (D1230): 4 times in
+262 layout changes while up to 8 of 15 players kept leaving and rejoining, never in 30 minutes of steady play. Not
+verified: a hosted room. Among the runs with changes 9 s apart, one loss of this kind was seen, where an RTT refinement fell beside a requested change. Fault
 1 makes sessions leave and return together, which may do the same; that was not run.
 
 Both gaps were known as text: the first was accepted as a stated limit on 2026-12-02 (D907, R11), and D648 keeps the
-history "only for the identity the newest record names". Fixes for both are built on a local branch that is not pushed;
-the maintainer has not ruled. The table above counts skips as lost and leaves out frames that reached nobody. Recounted by the judge
+history "only for the identity the newest record names". Ruled 2026-12-23 (D1230): a
+stated limit for 1.0, with the finished fix kept. The table above counts skips as lost and leaves out frames that reached nobody. Recounted by the judge
 of 11.10, which lists proven skips apart, with #1249: neither fix lost 27 of 4,984 deliveries in 4 runs, the second gap's trial fix alone 56 of 10,066 in 8, both
 trial fixes 17 of 10,010 in 8. Of these, 42 and 14 were frames sent while the publisher's page held no layout: over
 `rtc` alone an unreceipted send is not held then (D96), and its handle ends `failed`, `unroutable`/`no-route` (ran on
@@ -910,5 +952,5 @@ D1042 accepts a crashed relay as a 1.0 limit, printed as 0.8 to 1.6 s. Three run
 sent up to 0.7, 1.0 and 1.1 s after the relay left were missed, two or three per player. The limits page now names the
 killed server's case beside it.
 
-The maintainer has the question with three options: state the loss as a limit, leave the removals to the lease, or let
-fault 1 kill the server instead. A follow-up in which the neighbour reports the closed peer is being tried locally.
+The maintainer was asked with three options: state the loss as a limit, leave the removals to the lease, or let fault 1
+kill the server instead. The answer is D1225, built in #1289 (11.5, item 3).

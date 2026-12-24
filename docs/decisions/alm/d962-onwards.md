@@ -9419,6 +9419,37 @@ option texts were the drafted options with their costs. The shortened wording sh
   `plans/active/alm-hosted-chain-preparation.md`. No hosted run was made.
 - Source: #1233.
 
+### D1230
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: confirms the relay case printed beside D907 (R11) as a limit, and corrects its text: a second fault is
+  not needed. Leaves D645 and D648 as they are.
+- Question: "When a room's connection plan changes twice within a second, some live updates on their way are lost.
+  Should this be a stated limit for 1.0? How often it happens (15 players, local runs without the fix): never in 30
+  minutes of steady play, and 4 times in 262 plan changes over 24 minutes in which up to 8 players kept leaving and
+  rejoining. No update was lost in the 3 of those 4 cases that were checked. What a finished fix gives: when such
+  changes were forced every 6 seconds, losses fell from 52 to 2 of 10,080 updates, for 23% more copies sent. In the
+  rooms where 8 players kept leaving, it made no difference: 74 lost without it and 78 with it, of 6,480. Not run: page
+  reloads, and new players joining during play."
+- Options: as shown, in the order shown.
+  1. "State it as a limit (Recommended)": "Nothing is built. The limits page gives these figures, and the finished fix
+     is kept for later."
+  2. "Build it for 1.0": "Own pull request, redone on today's main. Fewer losses when plans change in quick succession,
+     for more traffic just after each change."
+- Decision: the maintainer, 2026-12-23: "State it as a limit (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- What ran: 15 Chromium pages on one machine, in-memory API, `rtc`, two updates a second, on 683485b4a. The 52 and 2 are
+  sums of 8 runs each (0, 14, 12, 2, 13, 10, 1, 0 and 0, 1, 0, 0, 0, 1, 0, 0); the first half of the fix alone lost 20.
+  With the first half alone, and with both, one more update reached nobody because it never left the publisher. The fix has two halves: a page
+  keeps the record of the layout it replaced when a newer layout than the named one arrives, and it forwards over every
+  replaced layout still inside the first half of its overlap.
+- Where the fix is kept: branch `claude/rtc-replaced-layout-overlap`, commits 809bb7d1f and 23d5beb23 with their
+  tests, on `main` of 2026-12-23 (c5968f0bb). It must be redone on a newer `main`.
+- Code and tests: none changed. The [limits page](../../rallar-alm-limits.md#delivery-and-repeats) states it.
+- Source: the maintainer, 2026-12-23, by a question card of the coordinating session, relayed by it; the traces are in
+  section 11.9 of `plans/active/alm-hosted-chain-preparation.md`; #1282.
+
 ### D1192
 
 - Date: 2026-12-23
