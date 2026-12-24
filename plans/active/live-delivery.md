@@ -420,7 +420,9 @@ Still to be asked, each when its slice has the evidence:
   publication and deletes its cases. The memory and the later-handler case stay for as long as the
   lane can hand the relay a copy it already wrote.
 - **Decision numbers.** D1118 is #1207's, D1119 #1204's and D1120 #1195's. This plan holds D1121
-  to D1124, D1132, D1136, D1140, D1149, D1154, D1251, D1252 and D1254; D1253 is reserved.
+  to D1124, D1132, D1136, D1140, D1149, D1154, D1251, D1252 and D1254. D1253 is reserved for the record of the
+  maintainer's "Promise no order" ruling on inbound arrival order, which the ALM 1.0 track writes
+  (unmerged when this was written).
   D1142 is #1236's.
 
 ## First two implementation slices
@@ -656,8 +658,10 @@ Facts the build must respect:
   hand-over answers `retry` for any signal and leaves it to its queue. An immediate hand-over has
   no queue, so the recipient step must keep such a candidate itself or it is lost
   (`packages/tests/shared/services/web-rtc-connection-service-held-signals.test.ts`).
-- Among messages that wait behind a running claim, the work queue hands on by key, not by arrival.
-  No baseline asserts arrival order among queued messages.
+- Messages that wait behind a running claim are not handed on in arrival order. Observed on
+  2026-12-24 in the browser, on its memory store: eight events received 10 ms apart behind a held
+  handler were handed on close to the order of their message ids, which are random. Not observed
+  on PostgreSQL. No baseline asserts arrival order among queued messages.
 
 Steps, each its own pull request, a test red first:
 
@@ -699,17 +703,26 @@ To be decided before code. Each is named here, not decided:
   "does not replace the production signaling path on a cluster". Cutover says "No migration,
   compatibility shim, temporary switch or parallel live implementation". Read together they leave
   no way stated for step 1's code to be on `main` and not run on a cluster. Three readings, for the
-  maintainer: (a) the immediate path is composed only where the relay has no publication, which is
-  a server that runs alone; that is an input the composition already has, but the old and the new
-  path are then both live until slice 3; (b) step 1's code and tests merge, and API-v1 composes the
-  path only in slice 3; (c) the path applies wherever the recipient is connected here and
-  `not-here` keeps today's path until slice 3, which the sentence "nothing falls back to the old
-  path" rules out as written.
+  maintainer: (a) the immediate path is composed only where the relay has no publication. API-v1
+  has none only when it does not run on PostgreSQL
+  (`apps/api-v1/src/composition/create-api-v1-ws-live-publication.ts`); one process on PostgreSQL
+  has one. So (a) means the in-memory API only, and this slice's "Done when" (one replica on
+  PostgreSQL, 75 agents) could not exercise it. (b) Step 1's code and proofs merge, the measurement
+  composes the path on one replica, and API-v1's production composition takes it in slice 3. The
+  reviewer of the baselines reads the plan's words as pointing here. Its cost is merged code that
+  API-v1 does not compose, which sits against "Delete dead code". This is the reviewer's reading,
+  not a decision. (c) The path applies wherever the recipient is connected here and `not-here`
+  keeps today's path until slice 3, which the sentence "nothing falls back to the old path" rules
+  out as written.
 - **How a frame is known to be immediate.** By its topic and signal type, read from the envelope
   that exists, or by a new envelope field. A new field is a message-format change and a question
   for the maintainer.
 - **Where "dropped and counted" is read.** Slice 1 added its counter to the admin realtime read. A
   new counter there changes a public read surface and is named in the step that adds it.
+- **D1251's premise, before step 4.** The question the maintainer answered said of the five
+  server-side handlers "None checks or changes the message". Three of them check it. D1251 records
+  the correction and this session's reading that the ruling needs no change. Step 4 builds on that
+  ruling, so the maintainer confirms it against the corrected sentence first.
 - **How an application asks for an immediate send** (see "Still to be asked"), before step 4.
 - **Whether an immediate room event may be authorized from the room list a process holds in
   memory**, before step 4.

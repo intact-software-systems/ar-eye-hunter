@@ -7068,7 +7068,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1121
 
 - Date: 2026-12-19
-- Status: In force
+- Status: In force; amended by D1251
 - Question: What is the live delivery contract?
 - Options: recorded below, selected option first unless the answer supplies a separate ruling.
 - Decision: ALM offers immediate events and paced latest values. After any sender pacing, attempt delivery once end to end. Drop on pressure, return the local result without waiting for a queue, a worker or the network (over RTC after signing, as ruled below) and never infer receipt. Enforce topic permission, bounded capacity, duplicate suppression and expiry. WebSocket unicast and ICE candidates come first. Offers and answers require separate evidence.
@@ -7530,8 +7530,11 @@ option texts were the drafted options with their costs. The shortened wording sh
 
 - Date: 2026-12-23
 - Status: In force
-- Other entries: follows D1121 ("Invoke immediately without awaiting completion (recommended)");
-  amends nothing.
+- Other entries: amends D1121 ("Invoke immediately without awaiting completion (recommended)"): it
+  extends that answer, given for application code, to a server-side handler on a topic that allows
+  immediate delivery. This line and D1121's `amended by D1251` were set on 2026-12-24 by the session
+  that corrected this entry, under the status rule of `docs/decisions/README.md` ("change, narrow,
+  extend or retire a part of it"). They were not ruled separately.
 - Question: Live delivery, slice 2 (`plans/active/live-delivery.md`): on a topic that allows
   immediate delivery, what happens to a server-side handler, which today runs and is awaited before
   the message is written to the recipient's socket?
