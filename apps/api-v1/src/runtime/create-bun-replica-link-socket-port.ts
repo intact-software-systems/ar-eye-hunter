@@ -83,7 +83,16 @@ function listenForReplicaLinks(input: ReplicaLinkListenInput): Promise<ReplicaLi
     return Promise.resolve({ stop: () => server.stop(true) });
 }
 
-/** Dials `wss:` only: an address of any other scheme throws, so nothing of a link is ever sent in the clear. */
+/**
+ * Dials `wss:` only: an address of any other scheme throws, so nothing of a link is ever sent in the clear.
+ *
+ * The dialing end has no frame bound before delivery. Bun's client `WebSocket` takes protocols, headers, TLS, a
+ * proxy and `perMessageDeflate`, and nothing that limits a message (Bun 1.4.5: `maxPayloadLength`, `maxPayload`
+ * and `maxMessageSize` were each passed and ignored). A frame of 64 MiB from the accepting end was delivered
+ * whole, and the dialing process's resident memory went from 23 MB to 156 to 159 MB (5 runs each). The link ends
+ * the connection at the first frame over the bound, so the cost is one such frame per dial, and only the host
+ * whose certificate TLS accepted for the address dialed can send it.
+ */
 function dialReplicaLink(input: ReplicaLinkDialInput): ReplicaLinkSocket {
     if (new URL(input.address).protocol !== 'wss:') {
         throw new TypeError('A replica link address must be a wss: URL.');
