@@ -26,7 +26,7 @@ import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-w
 
 import { SimulatedWebSocket } from '../../../shared/native-websocket-fixture.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
-import { deliverToOpenSocket } from '../websocket/session-route/deliver-to-open-socket.ts';
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { createRallarMiddlewareTestRuntime } from './rallar-middleware-test-runtime.ts';
 
 const invalidIngressCases = [

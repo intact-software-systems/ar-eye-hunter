@@ -1,6 +1,6 @@
 import type { LiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
 import type { RallarServerWsRouterOptions } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
-import { deliverToOpenSocket } from '../session-route/deliver-to-open-socket.ts';
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 
 export interface RecordingLiveWsPublication {
     readonly livePublication: NonNullable<RallarServerWsRouterOptions['livePublication']>;

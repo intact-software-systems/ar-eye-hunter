@@ -46,7 +46,7 @@ import {
     type ReceiptClusterState,
     type ReceiptInstanceStores
 } from '../../../../shared/services/ws-queue-box-server-receipt-fixture.ts';
-import { deliverToOpenSocket } from '../session-route/deliver-to-open-socket.ts';
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { createLiveNoticeBus, type LiveNoticeBus } from './live-notice-bus.ts';
 import { createLiveRoomSend, LIVE_ROOM_ORIGIN, LIVE_ROOM_REF, type LiveRoom } from './live-room.ts';
 

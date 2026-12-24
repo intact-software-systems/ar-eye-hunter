@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import type { LiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
 import type { QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 
-import { deliverToOpenSocket } from '../../../../packages/tests/shared-server/rallar-system/websocket/session-route/deliver-to-open-socket.ts';
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { createApiV1WsLivePublication } from '../../src/composition/create-api-v1-ws-live-publication.ts';
 import type { ApiV1DatabaseNotificationPort } from '../../src/db/api-v1-database-lifecycle.ts';
 import { API_V1_LIVE_WS_NOTICE_CHANNEL, createApiV1LiveWsNoticeTransport } from '../../src/db/api-v1-live-ws-notice-transport.ts';

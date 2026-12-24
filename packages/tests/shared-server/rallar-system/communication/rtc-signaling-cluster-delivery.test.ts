@@ -20,7 +20,7 @@ import {
     type ServerIngressFixture
 } from '../../../shared/services/ws-queue-box-server-ingress-fixture.ts';
 import { TestWebSocket } from '../../../shared/websocket/test-web-socket.ts';
-import { deliverToOpenSocket } from '../websocket/session-route/deliver-to-open-socket.ts';
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { SESSION, TestCluster, TestProcess } from '../websocket/session-route/session-route-test-cluster.ts';
 import {
     connectRtcSignalingReceiver,
@@ -204,6 +204,52 @@ describe('the RTC signaling relay', () => {
         expect([b.refusedDeliveries, cluster.heldReads.length]).toEqual([1, 0]);
     });
 
+    it('reaches both sockets from a third process while the old holder has not heard of the reconnect, and publishes from a lapsed process that holds no socket of the addressee', async () => {
+        const bus = createLiveWsNoticeBus();
+        const cluster = new TestCluster();
+        const fixtures = await Promise.all(['a', 'b', 'c'].map(async (holderId) => {
+            const server = await createServerIngressFixture(undefined, 'sender');
+            const process = new TestProcess(cluster, holderId, server.server);
+            const publisherId = `publisher-${holderId}`;
+            await installLiveWsNoticeBusSubscriber(server, bus, publisherId, process.handover.decideDelivery);
+            installRtcSignalingWsTopic({
+                service: server.service,
+                publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId },
+                decideDelivery: process.handover.decideDelivery,
+                nowEpochMs: Date.now,
+                timing: undefined
+            });
+            return { server, process };
+        }));
+        const [a, b, c] = fixtures.map((fixture) => fixture.process);
+        const sendFromThird = async (offerId: string): Promise<string> => {
+            const message = createRtcSignalingMessage(offerId, { toId: SESSION });
+            const { server } = fixtures[2];
+            expect((await server.service.acceptIncomingMessage(message, 'sender')).right?.kind).toBe('admitted');
+            await expect.poll(() => server.delivered.at(-1)).toEqual(message);
+            return JSON.stringify(message);
+        };
+        const older = await a.connect(1);
+        const newer = await b.connect(2);
+
+        // The stated limit: the third process publishes, and the old holder, which has not heard, writes its socket too.
+        const unheard = await sendFromThird('unheard');
+        await expect.poll(() => [older!.sent, newer!.sent]).toEqual([[unheard], [unheard]]);
+        expect(bus.published).toHaveLength(1);
+
+        // Once the old holder heard, the newest connection alone takes a signal.
+        await cluster.deliverAll();
+        const heard = await sendFromThird('heard');
+        await expect.poll(() => newer!.sent).toEqual([unheard, heard]);
+        expect([older!.sent, bus.published.length]).toEqual([[unheard], 2]);
+
+        // A lapsed process that holds no socket of the addressee has nothing to refuse: it publishes, and counts no drop.
+        c.isOwnLeaseValid = false;
+        const fromLapsed = await sendFromThird('from-lapsed');
+        await expect.poll(() => newer!.sent).toEqual([unheard, heard, fromLapsed]);
+        expect([bus.published.length, c.refusedDeliveries, cluster.heldReads.length]).toEqual([3, 0, 0]);
+    });
+
     it('publishes a signal whose local recipient is not current for its scope', async () => {
         const fixture = await createServerIngressFixture(
             undefined,
@@ -340,6 +386,23 @@ describe('the RTC signaling relay', () => {
         if (outcome === 'publish failure') {
             expect(timing[0].error?.message).toBe(outcome);
         }
+    });
+
+    it('reports a signal undelivered when the addressee has no connection here and the process has no publication', async () => {
+        const fixture = await createServerIngressFixture(undefined, 'sender');
+        const timing: RallarTimingEvent[] = [];
+        installRtcSignalingWsTopic({
+            service: fixture.service,
+            publication: undefined,
+            decideDelivery: () => 'not-here',
+            nowEpochMs: () => 0,
+            timing: (event) => timing.push(event)
+        });
+
+        await fixture.service.acceptIncomingMessage(createRtcSignalingMessage('nowhere'), 'sender');
+
+        await expect.poll(() => timing.length).toBe(1);
+        expect(timing[0]).toMatchObject({ operation: 'undelivered', status: 'ok' });
     });
 
     it('records a successful local relay even if the query observer cannot report its measurements', async () => {

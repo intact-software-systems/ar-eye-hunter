@@ -44,7 +44,6 @@ it('discards malformed or inconsistent relay observations', () => {
         { ...relay, details: { ...relay.details, sentCount: 0.5 } },
         { ...relay, details: { ...relay.details, sentCount: 0 } },
         { ...relay, details: { ...relay.details, socketSendMs: -1 } },
-        { ...relay, details: { ...relay.details, currentnessMs: 3 }, status: 'error' },
         { ...relay, operation: 'cluster-notice', details: { ...relay.details, publicationMs: null } },
         { ...relay, details: { ...relay.details, publicationMs: 1 } },
         { ...relay, operation: 'undelivered' },

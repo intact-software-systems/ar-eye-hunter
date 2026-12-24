@@ -23,10 +23,10 @@ import {
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import type { RallarServerWsRoomAuthorizer } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
-import type { DecideSessionRouteDelivery } from '@shared-server/rallar-system/websocket/session-route/session-route-delivery.ts';
 import { createWsServerTargetResolver } from '@shared-server/rallar-system/websocket/targets/create-ws-server-target-resolver.ts';
 import { writeViewResync } from '@shared-server/rallar-system/websocket/write-view-resync.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
@@ -236,9 +236,6 @@ function createRoomSendStores(sql: PSqlSql, runId: string): RoomSendStores {
         volatileNamespace: `${namespace}:volatile`
     };
 }
-
-/** The workload moves no session between its instances: an open socket is its session's connection. */
-const deliverToOpenSocket: DecideSessionRouteDelivery = (connection) => connection?.isOpen ? 'write' : 'not-here';
 
 /** The API's two channel names, each with the run's id after it. */
 function toRoomSendNoticeChannels(runId: string): RoomSendNoticeChannels {

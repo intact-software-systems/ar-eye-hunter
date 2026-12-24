@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import type { DecideSessionRouteDelivery } from '@shared-server/rallar-system/websocket/session-route/session-route-delivery.ts';
 import type { ClientSession } from '@shared/api/client-types.ts';
 
-import { deliverToOpenSocket } from '../../../../packages/tests/shared-server/rallar-system/websocket/session-route/deliver-to-open-socket.ts';
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { createApiV1WsLivePublication } from '../../src/composition/create-api-v1-ws-live-publication.ts';
 import { createClientSnapshot, TEST_SCOPE } from '../client-state/client-state-route-test-runtime.ts';
 

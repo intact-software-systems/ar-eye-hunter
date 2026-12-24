@@ -50,6 +50,18 @@ describe('the delivery of a unicast to a session\'s socket on this process (D125
         expect([a.refusedDeliveries, b.refusedDeliveries]).toEqual([0, 0]);
     });
 
+    it('leaves a session it holds no open socket of to another process also when its own lease is not valid, and counts nothing', async () => {
+        const { a } = createProcesses();
+        const socket = await a.connect(1);
+        a.isOwnLeaseValid = false;
+        expect(a.handover.decideDelivery(undefined)).toBe('not-here');
+
+        socket!.close();
+
+        expect(a.decideDelivery()).toBe('not-here');
+        expect(a.refusedDeliveries).toBe(0);
+    });
+
     it('refuses, and counts each refusal, once its own lease is not valid, whether or not it awaits a holder', async () => {
         const { a, b } = createProcesses();
         await a.connect(1);

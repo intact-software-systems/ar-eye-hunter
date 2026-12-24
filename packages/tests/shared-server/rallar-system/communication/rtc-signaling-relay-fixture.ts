@@ -8,7 +8,7 @@ import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 import { SimulatedWebSocket } from '../../../shared/native-websocket-fixture.ts';
 import type { ServerIngressFixture } from '../../../shared/services/ws-queue-box-server-ingress-fixture.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
-import { deliverToOpenSocket } from '../websocket/session-route/deliver-to-open-socket.ts';
+import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 
 export const RTC_SIGNALING_NOTICE_CHANNEL = 'ws-channel';
 

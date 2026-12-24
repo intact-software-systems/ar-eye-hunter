@@ -83,8 +83,9 @@ function toUncertainBatchPlan(
  * between the resume and the fence, a stated limit of `docs/rallar-alm-limits.md`; it is not what is judged here.
  *
  * A second sender is on B itself, and sends to the session just before the resume: its batch waits in B's socket
- * buffer and is the first thing resumed B could read. B's lease is not valid then, so no signal of it reaches any
- * socket of the session, and B closes the sender's socket too (D1254). The sender loses what it sent.
+ * buffer and is the first thing resumed B could read. The fence closes the sender's socket before B reads it, so no
+ * signal of it reaches any socket of the session, and the sender loses what it sent. That is the fence at work
+ * (#1225): the unicast rule's own refusal on a lapsed lease is behind it and is reached by no cluster run.
  */
 async function provePausePastExpiry(trial: SessionOwnershipTrial): Promise<readonly string[]> {
     const parties = await trial.connectParties(PLACEMENT);

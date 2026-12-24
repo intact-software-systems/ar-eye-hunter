@@ -55,15 +55,22 @@ export async function askSessionOwnUnicast(input: SessionOwnUnicastInput): Promi
             afterSequence: 0
         })
     });
+    const askedAtEpochMs = Date.now();
     successor.send(toALOutboundMessage(request, normalizeALQosPolicy(request).effective));
     const countAnswers = (socket: SessionOwnershipProofSocket) =>
         socket.frames.filter((frame) =>
             frame.payload.typeId === RALLAR_CRDT_CATCH_UP_RESPONSE_TYPE_ID && frame.payload.resource.includes(requestId)
         ).length;
-    await waitForOutcome(() => countAnswers(successor) > 0, OWN_UNICAST_TIMEOUT_MS);
+    const hasArrived = await waitForOutcome(() => countAnswers(successor) > 0, OWN_UNICAST_TIMEOUT_MS);
+    // Read on the proof's poll, so it is late by one poll interval at most.
+    const ownUnicastArrivalMs = hasArrived ? Date.now() - askedAtEpochMs : null;
     return () => {
         const [onSuccessor, onPredecessor] = [countAnswers(successor), countAnswers(predecessor)];
-        trial.setReadings({ ownUnicastOnSuccessor: onSuccessor, ownUnicastOnPredecessor: onPredecessor });
+        trial.setReadings({
+            ownUnicastOnSuccessor: onSuccessor,
+            ownUnicastOnPredecessor: onPredecessor,
+            ownUnicastArrivalMs
+        });
         return [
             ...(onSuccessor === 1
                 ? []
