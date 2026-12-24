@@ -98,16 +98,17 @@ export function createPostgresSqlClient(
     census: PostgresStatementCensus | undefined
 ): PostgresSql {
     const recording: PostgresStatementRecording = { counters: { statements: 0, executorWaitMs: 0 }, census };
+    const root = {
+        begin: async <T>(write: (transaction: PSqlSql) => Promise<T>): Promise<T> =>
+            await unwrapTransactionResult(
+                client.begin(async (transaction) => ({
+                    value: await write(createTransactionSql(transaction, recording))
+                }))
+            ),
+        getExecutorCounters: (): PSqlExecutorCounters => ({ ...recording.counters })
+    };
     const createRootSql = (source: PostgresSqlSource) =>
-        Object.assign(createCountingSql(source, recording, startUnpreparedStatement), {
-            begin: async <T>(write: (transaction: PSqlSql) => Promise<T>): Promise<T> =>
-                await unwrapTransactionResult(
-                    client.begin(async (transaction) => ({
-                        value: await write(createTransactionSql(transaction, recording))
-                    }))
-                ),
-            getExecutorCounters: (): PSqlExecutorCounters => ({ ...recording.counters })
-        });
+        Object.assign(createCountingSql(source, recording, startUnpreparedStatement), root);
     return Object.assign(createRootSql(client), {
         endingStatementsAfter: (timeoutMs: number) => createRootSql(toEndingSource(client, timeoutMs)),
         notify: (channel: string, payload: string) => client.notify(channel, payload),
