@@ -40,11 +40,12 @@
 - Question: none was put for the go-ahead itself; the maintainer said it to one agent session. Asked afterwards: "Does
   your go-ahead include merging without an approving review, which uses administrator rights?" `main` requires one
   approving review, and GitHub does not let an author approve their own pull request.
-- Options, for the question asked afterwards: "A. Yes, included (recommended). Every report says administrator rights
-  were used. Cost: no person looks at a change before it reaches `main`; the green check and the "settled" conditions
-  are the only guard." "B. No, only with an approving review. Cost: with one account, nothing can be merged under the
-  go-ahead until a second account reviews, so in practice you merge or approve each one." "C. Ask for administrator
-  rights each time. Cost: one request per merge, which is close to today's rule."
+- Options, for the question asked afterwards: "A (recommended): yes. I merge #1339, #1352 and #1353 one at a time,
+  rechecking each against the latest `main`, and #1355 once its question is settled." "B: no. You approve or merge each
+  one yourself." "C: ask each time." An earlier message gave the costs. A: "Every report says when administrator rights
+  were used. The cost is that nobody has to look at a change before it reaches `main`". B: "With one account, you'd have
+  to merge each one yourself or have a second account approve it". C: "One request per merge, which is close to today's
+  rule".
 - Decision: "Note, when a branch is green and all is settled you can merge it to main". A session to which the
   maintainer has given this go-ahead may merge a pull request into `main` through GitHub without a permission request
   for that merge. To the question on administrator rights: "yes, included, report when administrator rights were used"
