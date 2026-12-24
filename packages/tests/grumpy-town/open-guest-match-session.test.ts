@@ -147,7 +147,7 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
 
     it('ends the guest session in the tab when guest access ends, and leaves the stored account in place', async () => {
         localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(ACCOUNT));
-        respond = () => new Response('{}', { status: 404 });
+        respond = () => new Response('{}', { status: 403 });
 
         opened = await openGuestPage();
         const page = opened;
@@ -160,13 +160,13 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
             storedAccount: localStorage.getItem(AUTH_SESSION_STORAGE_KEY)
         }).toEqual({
             session: undefined,
-            reasons: ['login', 'logout'],
+            reasons: ['login', 'expired'],
             storedAccount: JSON.stringify(ACCOUNT)
         });
     });
 
     it('reports a guest session it could not end when guest access ends', async () => {
-        respond = () => new Response('{}', { status: 404 });
+        respond = () => new Response('{}', { status: 403 });
         const warnings: string[] = [];
         const warn = vi.spyOn(console, 'warn').mockImplementation((...parts) => {
             warnings.push(parts.join(' '));
@@ -180,6 +180,17 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
         opened = await openGuestPage();
 
         await vi.waitFor(() => expect(warnings).toEqual(['Guest session cleanup incomplete: rows are locked']));
+    });
+
+    it('is not asked about by the match itself when its connect fails', async () => {
+        const requests: string[] = [];
+        respond = (url) => {
+            requests.push(url);
+            return new Response('{}', { status: 503 });
+        };
+        opened = await openGuestPage();
+        await vi.waitFor(() => expect(document.body.textContent).toContain('Your seat is saved.'));
+        expect(requests.filter((url) => url.includes(`/groups/${VISIT.room}`))).toEqual([]);
     });
 
     it('is told that the seat has ended by the platform, without asking the room itself after a policy close', async () => {

@@ -1,6 +1,5 @@
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
-import { findStateGroup } from '@shared-web/browser/state-read/state-snapshot-http-api.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { townPageReload } from '../town-page-reload.ts';
@@ -113,20 +112,6 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
     }, { signal });
     void connect();
 
-    async function recheckAccess(): Promise<void> {
-        try {
-            await findStateGroup(visit.room, GRUMPY_TOWN_SCOPE, {
-                signal,
-                authSession: { ...visit.access, username: visit.nickname }
-            });
-        }
-        catch (error) {
-            if (!signal.aborted && error instanceof ApiHttpError && [401, 403, 404].includes(error.status)) {
-                endAccess();
-            }
-        }
-    }
-
     function endAccess(): void {
         if (signal.aborted) {
             return;
@@ -163,7 +148,6 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
             await enterVerifiedRoom(signal);
         }
         catch {
-            await recheckAccess();
             showRetry();
         }
     }
