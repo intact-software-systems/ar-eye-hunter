@@ -143,6 +143,8 @@ describe('the RTC signaling relay whose publication fails', () => {
     });
 });
 
+// These signals are offers, which keep today's queued path through slice 2 of `plans/active/live-delivery.md`. Slice 3,
+// which replaces the notice to another process, changes or deletes this baseline.
 describe('the RTC signaling relay behind a notice that is not yet published', () => {
     it.each([
         { outcome: 'is written once the notice is published within its lifetime', waitMs: 20_000, written: true, noticesInAll: 2 },
@@ -194,7 +196,8 @@ describe('the RTC signaling relay behind a notice that is not yet published', ()
         published.resolve();
         await vi.advanceTimersByTimeAsync(WORKER_TURN_MS);
         expect(receiver.sent).toEqual(written ? [JSON.stringify(here)] : []);
-        // The worker is free again: a signal admitted now is written, so one still unwritten was dropped, not held.
+        // The worker is free again: a signal admitted now is written, so one still unwritten was dropped, not held. The
+        // work queue drops it at its end: the relay is never handed it.
         const later = createRtcSignalingMessage('offer-3');
         expect((await fixture.service.acceptIncomingMessage(later, 'sender')).right?.kind).toBe('admitted');
         await vi.advanceTimersByTimeAsync(WORKER_TURN_MS);

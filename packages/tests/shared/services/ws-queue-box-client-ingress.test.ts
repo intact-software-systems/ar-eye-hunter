@@ -173,6 +173,8 @@ describe('WS client typed ingress and transport effects', () => {
         expect(fixture.delivered).toEqual(offsetMs < 0 ? [message] : []);
     });
 
+    // Slice 2 step 4 of `plans/active/live-delivery.md` (the application event) deletes this test and the two rows after
+    // it, for an event its application sends as immediate.
     it('baseline of the outbox path: writes an application event to an open socket after its admission has returned, before any timer', async () => {
         // Timers are held and never advanced: whatever is written below was written without one.
         vi.useFakeTimers();

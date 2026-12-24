@@ -504,6 +504,7 @@ describe('QRtcPeerConnection', () => {
         });
     });
 
+    // Slice 2 step 2 of `plans/active/live-delivery.md` takes a candidate off this chain and deletes this test.
     it('baseline of the shared chain: starts an ICE candidate send only after an earlier offer\'s 250 ms admission retry pause', async () => {
         vi.useFakeTimers();
         const service = createSignalingQueueBox('self');
@@ -536,6 +537,7 @@ describe('QRtcPeerConnection', () => {
         await Promise.all([offer, candidate]);
     });
 
+    // Slice 2 step 3 hands a candidate to the peer in the socket's turn and deletes this test and the two rows after it.
     it('baseline of the inbound worker path: applies a received candidate after the socket message turn, before any timer', async () => {
         // Timers are held and never advanced: whatever is applied below was applied without one.
         vi.useFakeTimers();
