@@ -37,6 +37,29 @@ export interface RallarBlackBoxTestAlmUsage extends ALVolatileSessionReport {
     readonly edgeOrder: RallarEdgeOrderUsage;
 }
 
+/**
+ * How the page reaches one peer over RTC, as its connection's own statistics say. Each optional field is absent where
+ * the browser states none: before a candidate pair is selected, and once the connection is gone. It holds no address,
+ * port or server name.
+ */
+export interface RallarBlackBoxRtcPeerPath {
+    readonly peerId: string;
+    readonly connectionState?: string;
+    /** The byte counts below are this pair's own: another pair counts from its own zero. */
+    readonly candidatePairId?: string;
+    readonly localCandidateType?: string;
+    readonly remoteCandidateType?: string;
+    readonly bytesSent?: number;
+    readonly bytesReceived?: number;
+}
+
+/** Every peer the page knows at the reading; none on a page that knows no RTC peer. */
+export interface RallarBlackBoxRtcPaths {
+    /** The page's own id among its peers; absent on a page whose session is gone. */
+    readonly sessionId?: string;
+    readonly peers: readonly RallarBlackBoxRtcPeerPath[];
+}
+
 export interface RallarBlackBoxIndexedDbStoreCensus {
     readonly name: string;
     readonly rows: number;
@@ -110,16 +133,22 @@ export interface RallarBlackBoxTestStatsSnapshot {
         peerCount?: number;
         laneHealth?: ApiJsonValue;
         /**
-         * The page's session ledger, read by the `stats` command through `rallar.messages.readUsage()` (D180), and
-         * its ordering snapshots. Absent before the page connects, on a runtime that drives no Rallar page, and in
-         * the control client's periodic stats and final report, which read no page.
+         * The page's session ledger, read through `rallar.messages.readUsage()` (D180), and its ordering snapshots.
+         * The `stats` command reads it, and so do the control client's periodic stats while a recipe runs. Absent before
+         * the page connects, on a runtime that drives no Rallar page, in a periodic stats whose ledger reading failed or
+         * did not settle in time, and in every other stats and the final report, which read no page.
          */
         alm?: RallarBlackBoxTestAlmUsage;
         /**
-         * The congestion decisions the page counted since its last `close`, read by the `stats` command (D186).
-         * Absent exactly where `alm` is.
+         * The congestion decisions the page counted since its last `close` (D186). It is read where `alm` is, and absent
+         * by its own failure.
          */
         congestion?: ALCongestionCounters;
+        /**
+         * How the page reaches each RTC peer. It is read where `alm` is, and absent by its own failure, which fails no
+         * `stats` command.
+         */
+        rtcPaths?: RallarBlackBoxRtcPaths;
     }>;
     /**
      * The page's census, present only in the stats the control client sends every `browserCensusIntervalMs` while the
@@ -136,4 +165,10 @@ export interface RallarBlackBoxTestStatsSnapshot {
         latestStreamCommandId?: string;
         latestStream?: Omit<RallarBlackBoxTestRtcStreamResultValue, 'observations'>;
     }>;
+}
+
+/** The stats beside a running recipe, with why a page reading is missing from it: one text for each. */
+export interface RallarBlackBoxRecipeStats {
+    readonly stats: RallarBlackBoxTestStatsSnapshot;
+    readonly readingFailures: readonly string[];
 }

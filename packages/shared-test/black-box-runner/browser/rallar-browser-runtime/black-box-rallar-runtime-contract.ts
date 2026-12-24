@@ -1,5 +1,6 @@
 import type { WaitForLayout } from '@shared-test/rallar-bb-test/barrier/wait-for-layout.ts';
 import type { RallarBlackBoxTestAlmUsage } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
+import type { RallarBlackBoxRtcPaths } from '@shared-test/rallar-bb-test/runtime/runtime-stats-contracts.ts';
 import type { RallarMessagePayload } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarOperationOptions } from '@shared-web/browser/rallar-operation-options.ts';
 import type { RallarRoomTransportStatus } from '@shared-web/browser/rallar-rtc-facade.ts';
@@ -116,6 +117,8 @@ export interface BlackBoxRallarRuntime {
     readAlmUsage(): Promise<RallarBlackBoxTestAlmUsage | undefined>;
     /** The congestion decisions the page counted since its last `close`; `undefined` until the facade's connect completes. */
     readCongestionCounters(): Promise<ALCongestionCounters | undefined>;
+    /** How the page reaches each RTC peer it knows, without any address; `undefined` until the facade's connect completes. */
+    readRtcPaths(): Promise<RallarBlackBoxRtcPaths | undefined>;
     refreshRoom(options: BlackBoxRallarRoomRefreshOptions): Promise<void>;
     /** `rooms.leave`: the page leaves the room its connection names through its own `rallar.rooms.leave`. */
     leaveRoom(): Promise<BlackBoxRallarRoomLeaveDiagnostics>;
