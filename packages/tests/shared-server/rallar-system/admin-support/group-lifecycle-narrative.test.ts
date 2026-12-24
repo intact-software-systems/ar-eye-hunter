@@ -238,6 +238,7 @@ function toTopologyView(pending: PendingTopologyReplan | null): GroupTopologyMan
         config: { serverDefaults: effective, durable: null, temporary: null, requestOptions: null, effective },
         snapshot: null,
         acceptedSnapshot: null,
+        kindFallback: null,
         pending
     };
 }
