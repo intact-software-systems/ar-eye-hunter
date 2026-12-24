@@ -95,7 +95,8 @@ Use the [home Wi-Fi field test](field-test.md) to check a full evening on phones
 
 Start the local API as above and launch the browser with
 `VITE_GAME_NIGHT=true npm --workspace rallar-table run dev`. Choose **Host Game Night**,
-choose Checkers or Battleship, enter a name and optionally select **Two tables** for four
+choose Checkers, Battleship, Hex, Reversi or Four in a Row, enter a name and
+optionally select **Two tables** for four
 simultaneous players. The game applies to both tables for the evening. A guest can check
 the game before joining, then accept or decline the seat separately. The short code by
 each guest's name helps the host distinguish guests who chose the same name.

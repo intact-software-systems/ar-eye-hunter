@@ -1,4 +1,4 @@
-import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
+import { isApiJsonObject, type ApiJsonValue } from '../../../../packages/shared/api/api-json-value.ts';
 
 import type { Outcome } from '../table-match.ts';
 

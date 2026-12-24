@@ -539,3 +539,18 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 - Code and tests: `apps/rallar-table/src/game-night/transfer/`,
   `apps/rallar-table/browser/game-night/transfer.spec.ts`
 - Source: [Connected Game Night, guest transfer](https://github.com/intact-software-systems/ar-eye-hunter/blob/9eec9904af514dc9152c8954443a1b210aa2f397/plans/active/rallar-table-connected-game-night.md#remaining-phase-6-outcomes)
+
+### RT33
+
+- Date: 2026-12-24
+- Status: In force
+- Question: Which parts of each new game belong in the Game Night referee?
+- Options: Build a separate engine per mode or call the existing rules and validators.
+- Decision: Share the public position types, validate each turn through its game and
+  let the existing match rules enforce turn order. Keep Battleship projection separate.
+  Reuse the same boards for seats and read-only spectators.
+- Reason: The server owns accepted moves and reconnect snapshots. A watcher may see
+  the entire Hex, Reversi or Four in a Row board. A Battleship fleet must remain private.
+- Code and tests: `apps/rallar-table/server/round-match.ts`,
+  `apps/rallar-table/src/game-night/round-table.tsx`, `apps/rallar-table/browser/game-night/titles.spec.ts`
+- Source: [Connected Game Night, more games](https://github.com/intact-software-systems/ar-eye-hunter/blob/9eec9904af514dc9152c8954443a1b210aa2f397/plans/active/rallar-table-connected-game-night.md#remaining-phase-6-outcomes)

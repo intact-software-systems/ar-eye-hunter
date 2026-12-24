@@ -1,6 +1,6 @@
-import { isApiJsonObject } from '@shared/api/api-json-value.ts';
-import { matchesOutcome } from '../online/matches-outcome.ts';
+import { isApiJsonObject } from '../../../../packages/shared/api/api-json-value.ts';
 
+import { matchesOutcome } from '../online/matches-outcome.ts';
 import {
     fourInARow,
     height,

@@ -62,7 +62,7 @@ export class EventCourts {
         }
         if (round.config.occurrence < occurrence) {
             round.end();
-            round = new TableRound({ target, occurrence, newMatchId, game, interrupted: false });
+            round = new TableRound({ target, timers, occurrence, newMatchId, game, interrupted: false });
             lobby.courts.set(groupId, round);
         }
         round.connect({ socket, ticket, access });
@@ -82,7 +82,7 @@ export class EventCourts {
             // An occupied court seen before this referee has any state may have lost a position.
             rounds.set(
                 groupId,
-                new TableRound({ target, newMatchId, game, occurrence, interrupted: availableSeats < capacity })
+                new TableRound({ target, timers, newMatchId, game, occurrence, interrupted: availableSeats < capacity })
             );
         }
         const cancelExpiry = timers.schedule(() => this.endLobby(lobbyId), closesAt - timers.nowMs());

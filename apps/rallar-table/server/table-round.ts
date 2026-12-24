@@ -2,18 +2,17 @@ import { WebSocket } from 'ws';
 
 import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import { KeyedSerialRuns } from '../../../packages/shared/resilience/keyed-serial-runs.ts';
+import type { Timers } from '../../../packages/shared/resilience/timers.ts';
 
 import { battleship } from '../src/battleship/battleship.ts';
-import { checkers, type Position } from '../src/checkers/checkers.ts';
-import { isPath } from '../src/checkers/is-position.ts';
 import type { NightGame, RoundView } from '../src/game-night/round.ts';
-import { createMatch, playTurn, type Match, type Seat } from '../src/table-match.ts';
+import type { Seat } from '../src/table-match.ts';
+import {
+    computeRoundTurn,
+    createRoundMatch,
+    type RoundMatch
+} from './round-match.ts';
 import { verifyRound, type RoundAccess } from './verify-round.ts';
-
-const navalRules = battleship.rules(2);
-type RoundMatch =
-    | { readonly game: 'checkers'; readonly match: Match<Position>; }
-    | { readonly game: 'battleship'; readonly match: Match<ReturnType<typeof navalRules.initial>>; };
 
 export namespace TableRound {
     export interface Peer {
@@ -31,6 +30,7 @@ export namespace TableRound {
         readonly interrupted: boolean;
         readonly occurrence: number;
         readonly newMatchId: () => string;
+        readonly timers: Pick<Timers, 'nowMs'>;
     }
 }
 
@@ -92,10 +92,7 @@ export class TableRound {
         const players = current.filter((peer) => peer.access.offerRevision !== null);
         if (!this.play && !this.interrupted && players.length === 2) {
             this.roster = players.map((peer) => peer.access).sort(compareSeats);
-            const id = this.config.newMatchId();
-            this.play = this.config.game === 'checkers'
-                ? { game: 'checkers', match: createMatch(checkers, id) }
-                : { game: 'battleship', match: createMatch(navalRules, id) };
+            this.play = createRoundMatch(this.config.game, this.config.newMatchId());
         }
         const ready = players.length;
         if (command && players.includes(command.sender)) {
@@ -124,7 +121,7 @@ export class TableRound {
             if (
                 typeof access === 'number' || access.kind !== 'court' ||
                 access.offerRevision !== peer.access.offerRevision ||
-                access.closesAt <= Date.now() ||
+                access.closesAt <= this.config.timers.nowMs() ||
                 this.play && access.offerRevision !== null && this.resolveSeat(access) === null
             ) {
                 this.peers.delete(peer);
@@ -146,7 +143,7 @@ export class TableRound {
         if (!this.play) {
             return { game: this.config.game };
         }
-        if (this.play.game === 'checkers') {
+        if (this.play.game !== 'battleship') {
             return this.play;
         }
         const { game, match } = this.play;
@@ -160,27 +157,15 @@ export class TableRound {
     private accept({ sender, action }: TableRound.Command, ready: number) {
         const seat = this.resolveSeat(sender.access);
         const play = this.play;
-        if (
-            seat === null || !play || play.match.result || this.interrupted || !isApiJsonObject(action) ||
-            action.id !== play.match.id || action.revision !== play.match.revision
-        ) {
+        if (seat === null || !play || this.interrupted || !isApiJsonObject(action)) {
             return;
         }
-        if (action.kind === 'interrupt') {
-            this.interrupted = true;
+        const { id, revision, kind } = action;
+        if (kind === 'interrupt') {
+            this.interrupted = !play.match.result && id === play.match.id && revision === play.match.revision;
         }
-        if (ready !== 2 || action.kind !== 'turn') {
-            return;
-        }
-        const turn = { id: action.id, revision: action.revision, seat };
-        if (play.game === 'checkers' && isPath(action.action)) {
-            this.play = { game: play.game, match: playTurn(checkers, play.match, { ...turn, action: action.action }) };
-        }
-        if (play.game === 'battleship' && battleship.isAction(action.action)) {
-            this.play = {
-                game: play.game,
-                match: playTurn(navalRules, play.match, { ...turn, action: action.action })
-            };
+        else if (ready === 2 && kind === 'turn' && typeof id === 'string' && typeof revision === 'number') {
+            this.play = computeRoundTurn(play, { id, revision, seat, action: action.action });
         }
     }
 }

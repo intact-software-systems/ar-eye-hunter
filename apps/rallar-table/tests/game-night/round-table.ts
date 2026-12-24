@@ -13,7 +13,7 @@ import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { createGroupSnapshotFixture } from '../../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
 
 import { attachTables } from '../../server/attach-tables.ts';
-import type { NightGame } from '../../src/game-night/round.ts';
+import { nightTitle, type NightGame } from '../../src/game-night/round.ts';
 
 export interface RoundClient {
     readonly socket: WebSocket;
@@ -127,7 +127,7 @@ export async function startTable(game: NightGame = 'checkers'): Promise<RoundTab
 }
 
 export async function openTable(game: NightGame): Promise<RoundTable> {
-    const event = new GuestEvent(game === 'checkers' ? 'Checkers · Alex' : 'Battleship · Alex');
+    const event = new GuestEvent(nightTitle(game, 'Alex'));
     vi.stubGlobal('fetch', event.read.bind(event));
     const host = await startReferee();
     function connect(principalId: string, ticket: ApiJsonObject) {

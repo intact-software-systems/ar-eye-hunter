@@ -1,4 +1,4 @@
-import { Either } from '@shared/resilience/Either.ts';
+import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
 import { reversiGame } from '../games.ts';
 import type {

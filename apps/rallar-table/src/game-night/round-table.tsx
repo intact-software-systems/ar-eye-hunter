@@ -3,8 +3,14 @@ import { useState } from 'react';
 import { BattleshipBoard, PublicWaters } from '../battleship/battleship-board.tsx';
 import { battleship } from '../battleship/battleship.ts';
 import { CheckersBoard } from '../checkers/checkers-board.tsx';
-import { colours } from '../checkers/checkers-game.tsx';
+import * as Checkers from '../checkers/checkers-game.tsx';
+import { FourInARowBoard } from '../four-in-a-row/four-in-a-row-board.tsx';
+import * as FourInARow from '../four-in-a-row/four-in-a-row.ts';
 import { History } from '../game-table.tsx';
+import { HexBoard } from '../hex/hex-board.tsx';
+import * as Hex from '../hex/hex.ts';
+import { ReversiBoard } from '../reversi/reversi-board.tsx';
+import * as Reversi from '../reversi/reversi.ts';
 import { nightGames, type RoundView } from './round.ts';
 import { useRound, type RoundConnection } from './use-round.ts';
 
@@ -12,9 +18,13 @@ interface RoundTableProps extends RoundConnection {
     onBack(): void;
 }
 
-function sides(game: RoundView['game']) {
-    return game === 'battleship' ? battleship.colours(2) : colours;
-}
+const sides = {
+    checkers: Checkers.colours,
+    battleship: battleship.colours(2),
+    hex: Hex.colours,
+    reversi: Reversi.colours,
+    'four-in-a-row': FourInARow.colours
+};
 
 function turnLabel({ game, seat, match, paused, interrupted }: RoundView) {
     if (interrupted) {
@@ -29,7 +39,7 @@ function turnLabel({ game, seat, match, paused, interrupted }: RoundView) {
             return 'Draw';
         }
         if (seat === null) {
-            return sides(game)[winner] + ' won';
+            return sides[game][winner] + ' won';
         }
         return seat === winner ? 'You won' : 'You lost';
     }
@@ -37,7 +47,7 @@ function turnLabel({ game, seat, match, paused, interrupted }: RoundView) {
         return 'Waiting for reconnect…';
     }
     if (seat === null) {
-        return sides(game)[match.position.side] + ' to move';
+        return sides[game][match.position.side] + ' to move';
     }
     return seat === match.position.side ? 'Your turn' : 'Opponent’s turn';
 }
@@ -69,7 +79,7 @@ function RoundStatus({ round, mode }: RoundStatusProps) {
             <div className="round-status" role="status">
                 <span>
                     {mode === 'play'
-                        ? (view && seat != null ? 'You · ' + sides(view.game)[seat] : 'Player')
+                        ? (view && seat != null ? 'You · ' + sides[view.game][seat] : 'Player')
                         : 'Watching'}
                 </span>
                 <strong>{label}</strong>
@@ -122,16 +132,16 @@ function PlayingSurface({ round, ended }: { readonly round: ReturnType<typeof us
     }
     const { seat, paused, match } = view;
     const disabled = status !== 'online' || paused || ended || seat !== match.position.side;
-    if (view.game === 'checkers') {
-        return (
-            <CheckersBoard
-                position={view.match.position}
-                seat={seat ?? 0}
-                disabled={disabled}
-                ended={ended}
-                onTurn={send}
-            />
-        );
+    const controls = { seat: seat ?? 0, disabled, ended, onTurn: send };
+    switch (view.game) {
+        case 'checkers':
+            return <CheckersBoard {...controls} position={view.match.position} />;
+        case 'hex':
+            return <HexBoard {...controls} position={view.match.position} />;
+        case 'reversi':
+            return <ReversiBoard {...controls} position={view.match.position} />;
+        case 'four-in-a-row':
+            return <FourInARowBoard {...controls} position={view.match.position} />;
     }
     const { position } = view.match;
     if (seat === null || !('fleet' in position)) {

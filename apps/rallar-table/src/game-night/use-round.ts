@@ -49,7 +49,7 @@ export function useRound({ game, lobbyId, groupId, occurrence, watch, event, set
         };
     }, [game, lobbyId, groupId, occurrence, watch, event, setInterrupted, attempt]);
 
-    function send(action?: readonly string[] | Action) {
+    function send(action?: readonly string[] | Action | string | number) {
         const ws = socket.current;
         const match = view?.match;
         if (!match || ws?.readyState !== WebSocket.OPEN || status !== 'online') {
