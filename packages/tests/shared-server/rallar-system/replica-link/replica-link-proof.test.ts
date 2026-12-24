@@ -52,7 +52,7 @@ describe('the proof the accepting end of a replica link asks of the dialing end'
         await cluster.sockets.settle();
 
         expect(linkTo(b, A)).toEqual({ status: 'up' });
-        expect(b.claims).toEqual([{ streamId: A, transport: { remoteAddress: 'raw', certificateNames: [hostOf(A)] } }]);
+        expect(b.claims).toEqual([{ streamId: A, transport: { remoteAddress: 'link://raw', certificateNames: [hostOf(A)] } }]);
         expect(b.service.getRefusalCounts()).toEqual(NONE);
     });
 

@@ -1,3 +1,4 @@
+import { createReplicaLinkCertificateIdentity } from '@shared-server/rallar-system/replica-link/create-replica-link-certificate-identity.ts';
 import {
     REPLICA_LINK_HEARTBEAT_INTERVAL_MS,
     REPLICA_LINK_HEARTBEAT_TIMEOUT_MS,
@@ -43,6 +44,7 @@ const service = new ReplicaLinkService(
         sockets: createBunReplicaLinkSocketPort(),
         timers: createDefaultElapsedTimers(),
         random: Math.random,
+        identity: createReplicaLinkCertificateIdentity(tls, Date.now),
         verifyPeer: (claim) => Promise.resolve(claim.streamId === peerStreamId),
         onLinkStateChanged: (state) => console.log(JSON.stringify(state))
     }

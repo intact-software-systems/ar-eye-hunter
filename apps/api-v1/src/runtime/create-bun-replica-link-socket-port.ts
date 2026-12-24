@@ -1,5 +1,6 @@
-import { checkServerIdentity, type PeerCertificate } from 'node:tls';
+import { checkServerIdentity } from 'node:tls';
 
+import { readSubjectAlternativeNames } from '@shared-server/rallar-system/replica-link/read-subject-alternative-names.ts';
 import type {
     ReplicaLinkDialInput,
     ReplicaLinkListener,
@@ -15,6 +16,13 @@ interface AcceptedSocketData {
     readonly remoteAddress: string | undefined;
 }
 
+/**
+ * `Bun.serve` closes a connection that sends a frame over `maxPayloadLength` and tells its own close handler
+ * code 1006 with this reason (observed on Bun 1.4.5); the peer is told 1009. The port reports what the peer was told.
+ */
+const BUN_TOO_BIG_REASON = 'Received too big message';
+const MESSAGE_TOO_BIG = 1009;
+
 /** The names Bun's TLS options give the material of a link. */
 interface BunTlsMaterial {
     readonly key: string;
@@ -27,7 +35,8 @@ interface BunTlsMaterial {
  * require a certificate of the link authority from the other end. What each end learns of the other beyond that
  * differs. The dialing end sees the accepting end's certificate, and TLS has already checked that it names the
  * host dialed. The accepting end sees only the address the connection came from: `Bun.serve` does not show a
- * client's certificate to its handlers.
+ * client's certificate to its handlers, so the dialing end proves which certificate it holds inside the
+ * connection (D1268) and the service fills in the names.
  */
 export function createBunReplicaLinkSocketPort(): ReplicaLinkSocketPort {
     return { listen: listenForReplicaLinks, dial: dialReplicaLink };
@@ -67,7 +76,8 @@ function listenForReplicaLinks(input: ReplicaLinkListenInput): Promise<ReplicaLi
                     socket.data.events?.onText(message);
                 }
             },
-            close: (socket, code) => socket.data.events?.onClose(code)
+            close: (socket, code, reason) =>
+                socket.data.events?.onClose(reason === BUN_TOO_BIG_REASON ? MESSAGE_TOO_BIG : code)
         }
     });
     return Promise.resolve({ stop: () => server.stop(true) });
@@ -83,7 +93,7 @@ function dialReplicaLink(input: ReplicaLinkDialInput): ReplicaLinkSocket {
         tls: {
             ...toBunTls(input.tls),
             checkServerIdentity: (hostname, certificate) => {
-                certificateNames = readCertificateNames(certificate);
+                certificateNames = readSubjectAlternativeNames(certificate.subjectaltname);
                 return checkServerIdentity(hostname, certificate);
             }
         }
@@ -108,14 +118,6 @@ function dialReplicaLink(input: ReplicaLinkDialInput): ReplicaLinkSocket {
  */
 function openTlsWebSocket(address: string, options: Bun.WebSocketOptions): WebSocket {
     return Reflect.construct(WebSocket, [address, options]);
-}
-
-/** The subject alternative names of a certificate, without their kind: `IP Address:10.0.0.2, DNS:a.test` gives both values. */
-function readCertificateNames(certificate: PeerCertificate): readonly string[] {
-    return (certificate.subjectaltname ?? '')
-        .split(', ')
-        .map((entry) => entry.slice(entry.indexOf(':') + 1))
-        .filter((name) => name.length > 0);
 }
 
 function toBunTls(tls: ReplicaLinkTlsMaterial): BunTlsMaterial {

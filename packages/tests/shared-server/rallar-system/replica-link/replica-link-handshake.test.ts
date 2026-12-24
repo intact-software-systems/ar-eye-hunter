@@ -152,7 +152,7 @@ describe('what a replica link\'s verifier is asked', () => {
         await b.service.start();
         const raw = cluster.sockets.dialRaw(addressOf(B));
         await cluster.sockets.settle();
-        await claim(cluster, raw, A, B);
+        raw.socket.send(hello(A, B));
         await cluster.sockets.settle();
 
         expect(raw.closeCode()).toBe(REPLICA_LINK_CLOSE.refused);

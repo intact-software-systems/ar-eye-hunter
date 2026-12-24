@@ -2,10 +2,13 @@ import type { Timers } from '@shared/resilience/timers.ts';
 
 import {
     decodeReplicaLinkFrame,
+    encodeReplicaLinkFrame,
     REPLICA_LINK_CLOSE,
     REPLICA_LINK_MAX_FRAME_BYTES,
-    REPLICA_LINK_PROTOCOL_VERSION
+    REPLICA_LINK_PROTOCOL_VERSION,
+    type ReplicaLinkFrame
 } from './replica-link-frame.ts';
+import type { ReplicaLinkIdentityPort } from './replica-link-identity-port.ts';
 import type {
     ReplicaLinkListener,
     ReplicaLinkPeerClaim,
@@ -37,14 +40,21 @@ export type ReplicaLinkRefusalCause =
     | 'busy'
     /** No hello, or no answer of the verifier, within the heartbeat timeout. */
     | 'silent'
-    /** The first frame was over the size bound or not a hello of this version for this process from its dialing end. */
+    /** The first frame was not a hello of this version for this process from its dialing end. */
     | 'hello-refused'
     /** The hello claimed a stream id this process was not told about: with peers read from lease rows, one without a valid lease. */
     | 'unknown-peer'
+    /** The certificate was not one of the link authority within its dates, or its key did not sign this handshake. */
+    | 'proof-refused'
     /** The verifier refused the claim, or failed. */
     | 'verifier-refused'
-    /** A frame arrived while the verifier was asked. */
-    | 'out-of-turn';
+    /** A frame other than the one the handshake waits for, or any frame while the verifier was asked. */
+    | 'out-of-turn'
+    /** A frame over the size bound, seen here or reported by the transport as its reason to close. */
+    | 'frame-too-large';
+
+/** The WebSocket close code of a transport that closed a connection for a message over its bound. */
+const MESSAGE_TOO_BIG = 1009;
 
 export namespace ReplicaLinkService {
     export interface Config {
@@ -64,9 +74,12 @@ export namespace ReplicaLinkService {
         readonly timers: Timers;
         /** A number in [0, 1); see `ReplicaLink.Dependencies`. */
         readonly random: () => number;
+        /** Proves this host to the ends it dials and checks the hosts that dial it. */
+        readonly identity: ReplicaLinkIdentityPort;
         /**
-         * Whether the peer that claims this stream id may hold a link; asked on both ends of every handshake, and
-         * only for a stream id this process was told about. A rejection counts as a refusal.
+         * Whether the peer that claims this stream id, with the certificate names it showed, may hold a link; asked
+         * on both ends of every handshake, and only for a stream id this process was told about. On the accepting
+         * end the names are those of the certificate whose key the peer proved. A rejection counts as a refusal.
          */
         readonly verifyPeer: (claim: ReplicaLinkPeerClaim) => Promise<boolean>;
         /** Called once per change of a link's status or of the reason it is down. */
@@ -80,9 +93,15 @@ export namespace ReplicaLinkService {
     }
 }
 
-/** An accepted connection on its way to a link: its hello has not come, or the verifier has not answered. */
+/**
+ * An accepted connection on its way to a link: it waits for the hello, then for the certificate and the proof that
+ * answer this end's challenge, then for the verifier.
+ */
 interface UnadmittedConnection {
-    phase: 'awaiting-hello' | 'verifying' | 'admitted' | 'closed';
+    phase: 'awaiting-hello' | 'awaiting-certificate' | 'awaiting-proof' | 'verifying' | 'admitted' | 'closed';
+    /** The stream id the hello claimed, and the challenge it was answered with. */
+    claim: { readonly streamId: string; readonly nonce: string; } | undefined;
+    certificate: string | undefined;
     /** The link's events, once admitted. */
     events: ReplicaLinkSocketEvents | undefined;
     readonly cancelTimeout: () => void;
@@ -102,8 +121,10 @@ export class ReplicaLinkService {
         silent: 0,
         'hello-refused': 0,
         'unknown-peer': 0,
+        'proof-refused': 0,
         'verifier-refused': 0,
-        'out-of-turn': 0
+        'out-of-turn': 0,
+        'frame-too-large': 0
     };
     private listener: ReplicaLinkListener | undefined;
     private stopped = false;
@@ -181,6 +202,7 @@ export class ReplicaLinkService {
                 dial: (input) => this.dependencies.sockets.dial(input),
                 timers: this.dependencies.timers,
                 random: this.dependencies.random,
+                prove: (subject) => this.dependencies.identity.prove(subject),
                 verifyPeer: this.dependencies.verifyPeer,
                 onStateChanged: this.dependencies.onLinkStateChanged
             }
@@ -198,6 +220,8 @@ export class ReplicaLinkService {
         }
         const connection: UnadmittedConnection = {
             phase: 'awaiting-hello',
+            claim: undefined,
+            certificate: undefined,
             events: undefined,
             cancelTimeout: this.dependencies.timers.schedule(
                 () => this.refuseUnadmitted(socket, 'silent'),
@@ -209,12 +233,18 @@ export class ReplicaLinkService {
             onText: (text) => this.readUnadmitted(socket, connection, identity, text),
             onClose: (code) => {
                 connection.events?.onClose(code);
+                this.refusalCounts['frame-too-large'] += code === MESSAGE_TOO_BIG && this.unadmitted.has(socket)
+                    ? 1
+                    : 0;
                 this.endUnadmitted(socket, undefined);
             }
         };
     }
 
-    /** The first frame goes to `admit`; anything sent before the verifier has answered is out of turn. */
+    /**
+     * The handshake of an accepted connection, one frame at a time: a hello this end may admit is answered with a
+     * challenge, then come the certificate and the proof, in that order. Any other frame is out of turn.
+     */
     private readUnadmitted(
         socket: ReplicaLinkSocket,
         connection: UnadmittedConnection,
@@ -223,48 +253,97 @@ export class ReplicaLinkService {
     ): void {
         if (connection.phase === 'admitted') {
             connection.events?.onText(text);
+            return;
         }
-        else if (connection.phase === 'awaiting-hello') {
+        if (text.length > REPLICA_LINK_MAX_FRAME_BYTES) {
+            this.refuseUnadmitted(socket, 'frame-too-large');
+            return;
+        }
+        const frame = decodeReplicaLinkFrame(text);
+        if (connection.phase === 'awaiting-hello') {
+            this.challenge(socket, connection, frame);
+        }
+        else if (connection.phase === 'awaiting-certificate' && frame?.kind === 'certificate') {
+            connection.certificate = frame.certificate;
+            connection.phase = 'awaiting-proof';
+        }
+        else if (connection.phase === 'awaiting-proof' && frame?.kind === 'proof') {
             connection.phase = 'verifying';
-            void this.admit(socket, connection, identity, text);
+            void this.admit(socket, connection, identity, frame.signature);
         }
         else {
             this.refuseUnadmitted(socket, 'out-of-turn');
+            this.links.get(connection.claim?.streamId ?? '')?.refuse();
         }
     }
 
     /**
-     * Admits a hello that names this process as its target, comes from a peer this process was told about and is
-     * the dialing end of, and whose claim the verifier accepts. Anything else closes the connection as refused.
-     * The connection may have closed, timed out or been stopped while the verifier was asked; it is then left.
+     * Answers with a challenge a hello that names this process as its target and comes from a peer this process
+     * was told about and is the dialing end of. Anything else closes the connection as refused.
+     */
+    private challenge(
+        socket: ReplicaLinkSocket,
+        connection: UnadmittedConnection,
+        frame: ReplicaLinkFrame | undefined
+    ): void {
+        const streamId = this.readDialerStreamId(frame);
+        if (streamId === undefined || !this.links.has(streamId)) {
+            this.refuseUnadmitted(socket, streamId === undefined ? 'hello-refused' : 'unknown-peer');
+            return;
+        }
+        connection.claim = { streamId, nonce: this.dependencies.identity.createNonce() };
+        connection.phase = 'awaiting-certificate';
+        socket.send(encodeReplicaLinkFrame({ kind: 'challenge', nonce: connection.claim.nonce }));
+    }
+
+    /**
+     * Admits the peer whose certificate and proof answer this connection's challenge and whose claim, with the
+     * certificate's names, the verifier accepts. The connection may have closed, timed out or been stopped while
+     * the verifier was asked; it is then left.
      */
     private async admit(
         socket: ReplicaLinkSocket,
         connection: UnadmittedConnection,
         identity: ReplicaLinkTransportIdentity,
-        text: string
+        signature: string
     ): Promise<void> {
-        const peerStreamId = this.readDialerStreamId(text);
-        const link = peerStreamId === undefined ? undefined : this.links.get(peerStreamId);
-        const accepted = peerStreamId !== undefined && link !== undefined &&
-            await this.dependencies.verifyPeer({ streamId: peerStreamId, transport: identity }).catch(() => false);
+        const { claim, certificate } = connection;
+        if (claim === undefined || certificate === undefined) {
+            return;
+        }
+        const link = this.links.get(claim.streamId);
+        const proof = this.dependencies.identity.check(
+            {
+                protocolVersion: REPLICA_LINK_PROTOCOL_VERSION,
+                dialerStreamId: claim.streamId,
+                acceptorStreamId: this.config.streamId,
+                nonce: claim.nonce
+            },
+            { certificate, signature }
+        );
+        if (proof.status === 'refused') {
+            this.refuseUnadmitted(socket, 'proof-refused');
+            link?.refuse();
+            return;
+        }
+        const transport = { remoteAddress: identity.remoteAddress, certificateNames: proof.certificateNames };
+        const accepted = await this.dependencies.verifyPeer({ streamId: claim.streamId, transport }).catch(() => false);
         if (connection.phase !== 'verifying') {
             return;
         }
-        if (accepted && link !== undefined && this.links.get(peerStreamId ?? '') === link) {
+        if (accepted && link !== undefined && this.links.get(claim.streamId) === link) {
             connection.cancelTimeout();
             this.unadmitted.delete(socket);
             connection.phase = 'admitted';
             connection.events = link.acceptSocket(socket);
             return;
         }
-        this.refuseUnadmitted(socket, toAdmissionRefusal(peerStreamId, link));
+        this.refuseUnadmitted(socket, 'verifier-refused');
         link?.refuse();
     }
 
-    /** The sender of a hello that is within the frame bound, of this protocol version, for this process, from the end that dials. */
-    private readDialerStreamId(text: string): string | undefined {
-        const hello = text.length > REPLICA_LINK_MAX_FRAME_BYTES ? undefined : decodeReplicaLinkFrame(text);
+    /** The sender of a hello of this protocol version, for this process, from the end that dials. */
+    private readDialerStreamId(hello: ReplicaLinkFrame | undefined): string | undefined {
         return hello?.kind === 'hello' &&
                 hello.protocolVersion === REPLICA_LINK_PROTOCOL_VERSION &&
                 hello.peerStreamId === this.config.streamId &&
@@ -293,11 +372,4 @@ export class ReplicaLinkService {
             socket.close(closeCode, '');
         }
     }
-}
-
-function toAdmissionRefusal(peerStreamId: string | undefined, link: ReplicaLink | undefined): ReplicaLinkRefusalCause {
-    if (peerStreamId === undefined) {
-        return 'hello-refused';
-    }
-    return link === undefined ? 'unknown-peer' : 'verifier-refused';
 }

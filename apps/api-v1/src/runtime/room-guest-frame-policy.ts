@@ -1,5 +1,5 @@
 import type { RoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
-import { type ALMessage, readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
+import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isALControlTypeId } from '@shared/al-contracts/al-control-type-ids.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
@@ -22,21 +22,35 @@ export interface GuestRoomFrameContext {
 export function allowsGuestRoomFrame(message: ALMessage, context: GuestRoomFrameContext): boolean {
     const { direction, guest, snapshot, now } = context;
     const inbound = direction === 'inbound';
-    if (inbound && message.id.senderId !== guest.sessionId) return false;
+    if (inbound && message.id.senderId !== guest.sessionId) {
+        return false;
+    }
     const topic = message.route.topicId;
     if (topic === AppTopics.rtcSignaling) {
         const signal = decodeRtcSignalingEnvelope(message).right;
-        if (!signal || (inbound ? signal.fromId : signal.toId) !== guest.sessionId) return false;
+        if (!signal || (inbound ? signal.fromId : signal.toId) !== guest.sessionId) {
+            return false;
+        }
         const peerId = inbound ? signal.toId : signal.fromId;
         return isLiveRoomPeer(snapshot, peerId, now);
     }
-    if (crdtTopics.has(topic) || crdtTopics.has(message.payload.typeId)) return false;
-    if (inbound && middlewareTopics.has(message.payload.typeId)) return false;
-    if (middlewareTopics.has(topic) || isALControlTypeId(message.payload.typeId)) {
-        if (inbound) return false;
-        if (topic !== AppTopics.groupStateEvent) return allowsGuestStateSync(message, guest);
+    if (crdtTopics.has(topic) || crdtTopics.has(message.payload.typeId)) {
+        return false;
     }
-    if (message.targets?.mode === 'broadcast' && message.targets.scope === 'principal') return false;
+    if (inbound && middlewareTopics.has(message.payload.typeId)) {
+        return false;
+    }
+    if (middlewareTopics.has(topic) || isALControlTypeId(message.payload.typeId)) {
+        if (inbound) {
+            return false;
+        }
+        if (topic !== AppTopics.groupStateEvent) {
+            return allowsGuestStateSync(message, guest);
+        }
+    }
+    if (message.targets?.mode === 'broadcast' && message.targets.scope === 'principal') {
+        return false;
+    }
     const peerId = message.targets?.mode === 'unicast' ? message.targets.toPeerId : undefined;
     const target = readALTargetGroupRef(message);
     return target !== undefined && isSameGroupRef(target, guest.roomRef) &&
@@ -44,8 +58,11 @@ export function allowsGuestRoomFrame(message: ALMessage, context: GuestRoomFrame
 }
 
 function isLiveRoomPeer(snapshot: GroupSnapshot, sessionId: string, now: number): boolean {
-    const peer = snapshot.activeSessions.find(row => row.sessionId === sessionId &&
-        row.disconnectedAtEpochMs === null && row.expiresAtEpochMs > now);
-    const member = peer && snapshot.members.find(row => row.principalId === peer.principalId);
-    return member?.status === 'active' && (!member.guestLease || roomGuestAccessMode(snapshot.group, member, now) !== 'expired');
+    const peer = snapshot.activeSessions.find((row) =>
+        row.sessionId === sessionId &&
+        row.disconnectedAtEpochMs === null && row.expiresAtEpochMs > now
+    );
+    const member = peer && snapshot.members.find((row) => row.principalId === peer.principalId);
+    return member?.status === 'active' &&
+        (!member.guestLease || roomGuestAccessMode(snapshot.group, member, now) !== 'expired');
 }

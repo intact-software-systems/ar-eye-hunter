@@ -1,5 +1,6 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 
+import { createReplicaLinkCertificateIdentity } from '@shared-server/rallar-system/replica-link/create-replica-link-certificate-identity.ts';
 import {
     REPLICA_LINK_HEARTBEAT_INTERVAL_MS,
     REPLICA_LINK_HEARTBEAT_TIMEOUT_MS,
@@ -70,6 +71,7 @@ async function startEnd(streamId: string, tls: ReplicaLinkTlsMaterial = hostTls)
             sockets: createBunReplicaLinkSocketPort(),
             timers: createDefaultElapsedTimers(),
             random: Math.random,
+            identity: createReplicaLinkCertificateIdentity(tls, Date.now),
             verifyPeer: (claim) => {
                 claims.push(claim);
                 return Promise.resolve(true);
@@ -195,7 +197,7 @@ describe('replica links over the native Bun WebSocket with mutual TLS', () => {
         higher.service.setPeers([{ streamId: LOWER, address: addressOf(lower.port) }]);
         await Promise.all([lower.waitFor(isUp, 2_000), higher.waitFor(isUp, 2_000)]);
 
-        expect(higher.claims).toEqual([{ streamId: LOWER, transport: { remoteAddress: '127.0.0.1', certificateNames: [] } }]);
+        expect(higher.claims).toEqual([{ streamId: LOWER, transport: { remoteAddress: '127.0.0.1', certificateNames: ['127.0.0.1'] } }]);
         expect(lower.claims).toEqual([{ streamId: HIGHER, transport: { remoteAddress: undefined, certificateNames: ['127.0.0.1'] } }]);
     });
 

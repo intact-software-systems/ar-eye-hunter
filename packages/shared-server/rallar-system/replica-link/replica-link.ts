@@ -10,6 +10,7 @@ import {
     REPLICA_LINK_PROTOCOL_VERSION,
     type ReplicaLinkFrame
 } from './replica-link-frame.ts';
+import type { ReplicaLinkCredential, ReplicaLinkProofSubject } from './replica-link-identity-port.ts';
 import type {
     ReplicaLinkDialInput,
     ReplicaLinkPeerClaim,
@@ -36,6 +37,8 @@ export namespace ReplicaLink {
         readonly timers: Timers;
         /** A number in [0, 1) that spreads the waits of ends that lost their links at the same moment. */
         readonly random: () => number;
+        /** This end's certificate and its key's signature over a handshake; asked when the accepting end challenges. */
+        readonly prove: (subject: ReplicaLinkProofSubject) => ReplicaLinkCredential;
         /** A rejection counts as a refusal. An answer that comes after the handshake's time is not used. */
         readonly verifyPeer: (claim: ReplicaLinkPeerClaim) => Promise<boolean>;
         /** Called once per change of status or of the reason a link is down. */
@@ -185,7 +188,7 @@ export class ReplicaLink {
         if (this.phase === 'awaiting-answer' && frame !== undefined) {
             this.readAnswer(connection, frame);
         }
-        else if (frame === undefined || frame.kind === 'hello') {
+        else if (frame === undefined || (frame.kind !== 'ping' && frame.kind !== 'pong')) {
             this.drop('protocol-error', REPLICA_LINK_CLOSE.refused);
         }
         else if (frame.kind === 'ping') {
@@ -199,11 +202,23 @@ export class ReplicaLink {
     }
 
     /**
-     * The dialing end's half of the handshake: the answer must be the hello of this pair before the verifier is
-     * asked. While it is asked the accepting end already pings, and those pings are answered; a second hello is
-     * out of turn and ends the connection.
+     * The dialing end's half of the handshake. A challenge is answered with this end's certificate and proof, in
+     * two frames so that each fits the frame bound. The answer after that must be the hello of this pair before
+     * the verifier is asked. While it is asked the accepting end already pings, and those pings are answered; a
+     * second hello is out of turn and ends the connection.
      */
     private readAnswer(connection: number, frame: ReplicaLinkFrame): void {
+        if (frame.kind === 'challenge') {
+            const { certificate, signature } = this.dependencies.prove({
+                protocolVersion: REPLICA_LINK_PROTOCOL_VERSION,
+                dialerStreamId: this.config.ownStreamId,
+                acceptorStreamId: this.config.peerStreamId,
+                nonce: frame.nonce
+            });
+            this.sendFrame({ kind: 'certificate', certificate });
+            this.sendFrame({ kind: 'proof', signature });
+            return;
+        }
         const answersThisPair = frame.kind === 'hello' &&
             frame.protocolVersion === REPLICA_LINK_PROTOCOL_VERSION &&
             frame.streamId === this.config.peerStreamId &&

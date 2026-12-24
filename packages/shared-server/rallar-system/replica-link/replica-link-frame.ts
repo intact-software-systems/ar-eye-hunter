@@ -4,12 +4,13 @@ import { decodeJsonWireText, type JsonWireObject, type JsonWireValue } from '../
  * Stated in every hello. During a rollout that restarts the API processes one after another (D1261), a process
  * refuses a peer that speaks another version instead of guessing what its frames mean.
  */
-export const REPLICA_LINK_PROTOCOL_VERSION = 1;
+export const REPLICA_LINK_PROTOCOL_VERSION = 2;
 
 /**
- * The largest frame an end reads. The largest frame of this protocol is the hello, about 150 bytes with two UUIDs,
- * so 1 KiB leaves room and keeps anything that reaches the port from making a process parse megabytes. The step
- * that puts messages on a link raises it to what those need.
+ * The largest frame an end reads. The largest frame of this protocol is the certificate, about 600 bytes for an
+ * EC P-256 certificate with a few names; it travels apart from its proof so that each fits. 1 KiB keeps anything
+ * that reaches the port from making a process parse megabytes. The step that puts messages on a link raises it to
+ * what those need.
  */
 export const REPLICA_LINK_MAX_FRAME_BYTES = 1_024;
 
@@ -37,7 +38,30 @@ export interface ReplicaLinkHeartbeatFrame {
     readonly sentAtMs: number;
 }
 
-export type ReplicaLinkFrame = ReplicaLinkHelloFrame | ReplicaLinkHeartbeatFrame;
+/** The accepting end's answer to a hello it may admit: the dialing end must sign this nonce. */
+export interface ReplicaLinkChallengeFrame {
+    readonly kind: 'challenge';
+    readonly nonce: string;
+}
+
+/** The dialing end's certificate, as base64 of its DER form. */
+export interface ReplicaLinkCertificateFrame {
+    readonly kind: 'certificate';
+    readonly certificate: string;
+}
+
+/** The signature of the dialing end's certificate key over the handshake; see `ReplicaLinkProofSubject`. */
+export interface ReplicaLinkProofFrame {
+    readonly kind: 'proof';
+    readonly signature: string;
+}
+
+export type ReplicaLinkFrame =
+    | ReplicaLinkHelloFrame
+    | ReplicaLinkChallengeFrame
+    | ReplicaLinkCertificateFrame
+    | ReplicaLinkProofFrame
+    | ReplicaLinkHeartbeatFrame;
 
 export function encodeReplicaLinkFrame(frame: ReplicaLinkFrame): string {
     return JSON.stringify(frame);
@@ -52,7 +76,16 @@ export function decodeReplicaLinkFrame(text: string): ReplicaLinkFrame | undefin
     if (wire.kind === 'hello') {
         return toHelloFrame(wire);
     }
-    const { sentAtMs } = wire;
+    const { sentAtMs, nonce, certificate, signature } = wire;
+    if (wire.kind === 'challenge' && isNonEmptyWireString(nonce)) {
+        return { kind: 'challenge', nonce };
+    }
+    if (wire.kind === 'certificate' && isNonEmptyWireString(certificate)) {
+        return { kind: 'certificate', certificate };
+    }
+    if (wire.kind === 'proof' && isNonEmptyWireString(signature)) {
+        return { kind: 'proof', signature };
+    }
     if ((wire.kind === 'ping' || wire.kind === 'pong') && typeof sentAtMs === 'number') {
         return { kind: wire.kind, sentAtMs };
     }
