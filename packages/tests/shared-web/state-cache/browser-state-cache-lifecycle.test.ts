@@ -525,6 +525,7 @@ describe('browser state cache lifecycle scope filtering', () => {
         });
         manager.acceptGroupUpdate.mockClear();
         manager.delete.mockClear();
+        manager.ensureAllGroupsConnected.mockClear();
         listener.mockClear();
         const rawKinds: string[] = [];
         const unsubscribeRaw = groupStateSnapshotsRepository.onGroupStateSnapshotChange((change) => {
@@ -542,6 +543,7 @@ describe('browser state cache lifecycle scope filtering', () => {
         expect(groupStateSnapshotsRepository.findGroupStateSnapshotByRef(current.group)).toBe(renewed);
         expect(manager.acceptGroupUpdate).not.toHaveBeenCalled();
         expect(manager.delete).not.toHaveBeenCalled();
+        expect(manager.ensureAllGroupsConnected).not.toHaveBeenCalled();
         expect(listener.mock.calls).toEqual(expectedChanges);
         expect(rawKinds).toEqual(['updated']);
 

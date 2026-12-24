@@ -294,6 +294,7 @@ export class BrowserStateCacheLifecycle implements BrowserStateCacheLifecyclePor
             ) {
                 return;
             }
+            // Only the page's own renewal wakes, once per room and heartbeat: other members do not multiply the wakes.
             if (isLeaseRenewalOnly(change)) {
                 return hasRenewedOwnLease(change, sessionId)
                     ? this.trackStateRepositoryObserverTask(this.notifyStateCacheChange({ clients: [], groups: [] }))
@@ -364,7 +365,6 @@ function isLeaseRenewalOnly(
         isGroupHeartbeatSnapshotRenewal(previous, snapshot);
 }
 
-/** Once a heartbeat, so that a room's other members do not multiply the wakes. */
 function hasRenewedOwnLease(
     { previous, snapshot }: groupStateSnapshotsRepository.GroupStateSnapshotChange,
     sessionId: string

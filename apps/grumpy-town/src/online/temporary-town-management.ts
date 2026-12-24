@@ -56,11 +56,18 @@ export class TemporaryTownManagement {
         if (!root.firstElementChild) root.innerHTML = '<div class="invitation"></div><ul></ul><p role="alert"></p>';
         const link = this.secret ? guestInvitationUrl(visit.room, this.secret) : null;
         renderGuestSharing(root.querySelector('.invitation')!, link, this.busy);
-        root.querySelector('[role=alert]')!.textContent = this.error;
-        const roster = root.querySelector('ul')!;
-        roster.replaceChildren();
+        const alert = root.querySelector('[role=alert]')!;
+        if (alert.textContent !== this.error) alert.textContent = this.error;
+        const shown = root.querySelector('ul')!;
+        const roster = this.createRoster(snapshot);
+        // The room is observed again at every lease renewal; an unchanged roster keeps its buttons and their focus.
+        if (!shown.isEqualNode(roster)) shown.replaceWith(roster);
+    }
+
+    private createRoster(snapshot: GroupSnapshot): HTMLUListElement {
+        const roster = document.createElement('ul');
         for (const player of snapshot.members) {
-            if (player.status !== 'active' || player.principalId === visit.access.clientId) continue;
+            if (player.status !== 'active' || player.principalId === this.input.visit.access.clientId) continue;
             const row = document.createElement('li');
             row.textContent = player.guestLease?.displayName ?? player.principalId;
             row.append(this.button('Remove guest', 'remove', player.principalId));
@@ -69,6 +76,7 @@ export class TemporaryTownManagement {
             }
             roster.append(row);
         }
+        return roster;
     }
 
     private button(label: string, action: string, principal: string): HTMLButtonElement {
