@@ -19,7 +19,7 @@ code or the plan) or **estimate**.
 | Memory of each API replica, store rows                        | proven hosted  | hosted: manifests 01 to 05a. The first count was cut off once in ten; its limit is now 15 s |
 | Deliveries survive a clean stop of a replica                  | open           | needs #1289; without it ran: 45 of 8,400 frames lost                                        |
 | Fault 1 inside a hosted run                                   | open           | designed in section 4; waits for #1289                                                      |
-| Connect times, direct or relayed pairs, periodic ALM counters | open           | in work in #1333                                                                            |
+| Connect times, direct or relayed pairs, periodic ALM counters | open           | in work, in a pull request of its own                                                       |
 | 15 browsers on five runners against the hosted API            | open           | only a hosted run proves it: no hosted 15-agent delivery pass is on record                  |
 
 ## 2. Local runs
@@ -83,5 +83,5 @@ To build after #1289, in this order:
 ## 6. Before the go-ahead
 
 - #1289 on `main` and live, then fault 1's hosted parts.
-- The recorders of section 1, with their cost measured.
+- The recorders of section 1, with their cost measured with 15 pages.
 - The maintainer's word on the runs.
