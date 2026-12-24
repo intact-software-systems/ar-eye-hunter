@@ -1,0 +1,176 @@
+import { expect, test } from 'bun:test';
+
+import { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
+import { InMemoryGroupStateEventStore } from '@shared-server/rallar-system/state-events/in-memory-group-state-event-store.ts';
+import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
+import { SessionOwnershipProofSocket } from '@shared-test/black-box-runner/cluster-proofs/session-ownership/session-ownership-proof-socket.mts';
+import { SessionOwnershipSignalBatch } from '@shared-test/black-box-runner/cluster-proofs/session-ownership/session-ownership-signal-batch.mts';
+import { waitForOutcome } from '@shared-test/black-box-runner/cluster-proofs/session-ownership/wait-for-outcome.mts';
+import {
+    ApiV1RtcTopologyProofApi,
+    type ProofPrincipal,
+    type ProofSession
+} from '@shared-test/black-box-runner/topology-replay/api-v1-rtc-topology-proof-api.mts';
+import type { GroupMember, GroupRef } from '@shared/api/group-types.ts';
+
+import { createNativeSessionTestFixture, type NativeSessionTestFixture } from '../db/native-session-test-fixture.ts';
+import { canonicalAuditStamp } from '../db/pglite-state-mutation-test-runtime.ts';
+
+const SCOPE = { applicationId: 'rallar-server', workspaceId: 'default' };
+const ROOM: GroupRef = { ...SCOPE, groupId: 'signal-room' };
+const PROOF_ROOM = { proofId: 'rtc-signal-room-members', ...ROOM };
+/** How long a signal the server does deliver may take. */
+const DELIVERY_TIMEOUT_MS = 20_000;
+const TEST_TIMEOUT_MS = 120_000;
+
+interface RoomClient {
+    readonly session: ProofSession;
+    readonly socket: SessionOwnershipProofSocket;
+}
+
+/** Three sessions live in one room, each of a member of its own: its owner, one that departs and one that stays. */
+interface RoomScene {
+    readonly owner: RoomClient;
+    readonly departing: RoomClient;
+    readonly staying: RoomClient;
+}
+
+const proofApi = new ApiV1RtcTopologyProofApi({
+    alice: { username: 'alice', password: 'unused' },
+    bob: { username: 'bob', password: 'unused' },
+    admin: { username: 'admin', password: 'unused' }
+});
+
+test.each(['left', 'removed'] as const)(
+    'the composed API relays a signal between the members the store holds now, after one was stored as %s',
+    async (status) => {
+        const fixture = await createNativeSessionTestFixture();
+        const sockets: SessionOwnershipProofSocket[] = [];
+        let primaryFailure: Error | undefined;
+        try {
+            const { owner, departing, staying } = await openRoomScene(fixture, sockets);
+            // The process has read the room, and a kept copy of it shows all three.
+            await expectDelivered(sendSignal(owner, departing), departing);
+            await expectDelivered(sendSignal(departing, owner), owner);
+
+            await storeDeparture(fixture, departing.session.clientId, status);
+            const toDeparted = sendSignal(owner, departing);
+            const fromDeparted = sendSignal(departing, owner);
+            // One lane relays the process's signals: a second round is sent once the first arrived, after both above.
+            for (let round = 0; round < 2; round += 1) {
+                await expectDelivered(sendSignal(owner, staying), staying);
+                await expectDelivered(sendSignal(staying, owner), owner);
+            }
+
+            expect({
+                departingOpen: departing.socket.open,
+                toDeparted: toDeparted.isWholeOn(departing.socket),
+                fromDeparted: fromDeparted.isWholeOn(owner.socket)
+            }).toEqual({ departingOpen: true, toDeparted: false, fromDeparted: false });
+        }
+        catch (error) {
+            primaryFailure = error instanceof Error ? error : new Error(String(error));
+            throw primaryFailure;
+        }
+        finally {
+            await fixture.stop(sockets.map(closeSocket), primaryFailure);
+        }
+    },
+    TEST_TIMEOUT_MS
+);
+
+/** Stores the member's departure as another API process does: it is in the store, and this process is told nothing. */
+async function storeDeparture(
+    fixture: NativeSessionTestFixture,
+    principalId: string,
+    status: 'left' | 'removed'
+): Promise<void> {
+    const repository = new GroupStateRepository(
+        new PSqlRuntimeStateRepository(fixture.databaseLifecycle.database),
+        new InMemoryGroupStateEventStore()
+    );
+    const snapshot = await repository.readSnapshot(ROOM);
+    const member = snapshot?.members.find((candidate) => candidate.principalId === principalId);
+    if (snapshot === undefined || member?.status !== 'active') {
+        throw new Error(`${principalId} is an active member of the room before it departs.`);
+    }
+    const departed: GroupMember = status === 'left'
+        ? { ...member, status, left: canonicalAuditStamp(Date.now()) }
+        : { ...member, status, removed: canonicalAuditStamp(Date.now()) };
+    await repository.putMember(departed);
+    await repository.putGroup({ ...snapshot.group, activeMemberCount: snapshot.group.activeMemberCount - 1 });
+}
+
+async function openRoomScene(
+    fixture: NativeSessionTestFixture,
+    sockets: SessionOwnershipProofSocket[]
+): Promise<RoomScene> {
+    const baseUrl = await fixture.start();
+    const owner = await issueSession(fixture, baseUrl, 'alice');
+    const departing = await issueSession(fixture, baseUrl, 'bob');
+    const staying = await issueSession(fixture, baseUrl, 'admin');
+    await proofApi.createGroup({ ...PROOF_ROOM, owner });
+    for (const actor of [owner, departing, staying]) {
+        await proofApi.activateMember({ ...PROOF_ROOM, actor, memberClientId: actor.clientId });
+        await proofApi.connectPresence({ ...PROOF_ROOM, actor });
+    }
+    const openClient = async (session: ProofSession): Promise<RoomClient> => {
+        const socket = await SessionOwnershipProofSocket.connect({ api: proofApi, session, scope: SCOPE, process: 'A' });
+        sockets.push(socket);
+        expect(await socket.settleOpen()).toBe('open');
+        return { session, socket };
+    };
+    return {
+        owner: await openClient(owner),
+        departing: await openClient(departing),
+        staying: await openClient(staying)
+    };
+}
+
+async function issueSession(
+    fixture: NativeSessionTestFixture,
+    baseUrl: string,
+    principal: ProofPrincipal
+): Promise<ProofSession> {
+    const issued = await fixture.runtime.appAuthInboxService.issueSession({
+        requestId: `rtc-signal-room-members-${principal}`,
+        traceId: `trace-rtc-signal-room-members-${principal}`,
+        clientId: principal,
+        username: principal,
+        authority: { kind: 'static-client', clientId: principal, normalizedUsername: principal },
+        ttlMs: fixture.sessionTtlMs
+    });
+    if (!issued.right) {
+        throw new Error(`The API issues no session for ${principal}.`);
+    }
+    return {
+        label: principal,
+        principal,
+        apiBaseUrl: baseUrl,
+        wsBaseUrl: baseUrl.replace(/^http/u, 'ws'),
+        clientId: issued.right.clientId,
+        sessionId: issued.right.sessionId,
+        accessToken: issued.right.accessToken
+    };
+}
+
+/** One signal over the sender's socket, naming the room. */
+function sendSignal(sender: RoomClient, recipient: RoomClient): SessionOwnershipSignalBatch {
+    return SessionOwnershipSignalBatch.send({
+        phase: 'settled',
+        signalCount: 1,
+        sender: sender.socket,
+        senderSessionId: sender.session.sessionId,
+        recipientSessionId: recipient.session.sessionId,
+        room: ROOM
+    });
+}
+
+async function expectDelivered(signal: SessionOwnershipSignalBatch, recipient: RoomClient): Promise<void> {
+    expect(await waitForOutcome(() => signal.isWholeOn(recipient.socket), DELIVERY_TIMEOUT_MS)).toBe(true);
+}
+
+async function closeSocket(socket: SessionOwnershipProofSocket): Promise<void> {
+    socket.close();
+    await waitForOutcome(() => socket.readyState === WebSocket.CLOSED, DELIVERY_TIMEOUT_MS);
+}
