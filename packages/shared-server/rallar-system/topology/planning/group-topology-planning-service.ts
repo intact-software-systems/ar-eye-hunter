@@ -26,6 +26,7 @@ import {
     requireFrozenTopology,
     validateComputedGroupTopology
 } from './compute-group-topology-from-authority.ts';
+import { isCredibleLayoutTime } from './dead-link/is-credible-layout-time.ts';
 import {
     resolveDeadLinkEndSessionIds,
     resolveDeadLinkReportsInForce,
@@ -41,7 +42,6 @@ import type {
     ReconcileGroupTopologyResult,
     ReconfigureGroupTopologyInput
 } from './group-topology-planning-contracts.ts';
-import { isCredibleLayoutTime } from './is-credible-layout-time.ts';
 import { materializeRtcOverlayTopologyMessages } from './materialize-rtc-overlay-topology-messages.ts';
 import { toTopologyReshapeBounds } from './reshape-gate/to-topology-reshape-bounds.ts';
 import {

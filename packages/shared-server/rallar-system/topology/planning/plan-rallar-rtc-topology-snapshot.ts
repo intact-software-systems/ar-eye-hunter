@@ -13,7 +13,7 @@ import type { HeldTopologyReshapeReason } from '@shared/api/topology-plan/topolo
 import { compareRtcTopologyIdentifiers } from '../persistence/rtc-topology-identifiers.ts';
 import { rtcTopologySemanticEqual } from '../persistence/rtc-topology-semantic-equal.ts';
 import type { RallarRtcTopologyUpdateResult } from '../runtime/rallar-rtc-topology-service.ts';
-import { isCredibleLayoutTime } from './is-credible-layout-time.ts';
+import { isCredibleLayoutTime } from './dead-link/is-credible-layout-time.ts';
 import type { RtcTopologyPlanDerivation } from './plan-record/rtc-topology-plan-derivation.ts';
 
 export function planRallarRtcTopologySnapshot(
