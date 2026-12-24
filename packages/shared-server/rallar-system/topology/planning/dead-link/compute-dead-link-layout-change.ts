@@ -25,8 +25,9 @@ export function computeDeadLinkLayoutChange(
     if (replaced === null) {
         return { started: false, ended: false };
     }
-    const { nextHopsBySessionId } = replaced;
+    const { nextHopsBySessionId, topology } = replaced;
     const endedSessionIds = deadLinkEndSessionIds.filter((sessionId) =>
+        topology === 'tree' &&
         nextHopsBySessionId[sessionId]?.length === 1 &&
         planned.nextHopsBySessionId[sessionId]?.toSorted().join() !== nextHopsBySessionId[sessionId].join()
     );
@@ -40,8 +41,8 @@ export function computeDeadLinkLayoutChange(
     };
 }
 
-/** The reported player has one link, and it is not to the reporter. */
+/** A tree in which the reported player has one link, and not to the reporter. No other kind follows a report. */
 function followsReport(layout: RallarOverlayTopologySnapshot, report: RtcDeadLinkReport): boolean {
     const nextHops = layout.nextHopsBySessionId[report.reportedSessionId] ?? [];
-    return nextHops.length === 1 && nextHops[0] !== report.reporterSessionId;
+    return layout.topology === 'tree' && nextHops.length === 1 && nextHops[0] !== report.reporterSessionId;
 }

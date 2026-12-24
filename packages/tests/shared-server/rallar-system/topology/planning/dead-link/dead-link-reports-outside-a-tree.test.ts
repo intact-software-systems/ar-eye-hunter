@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { GroupTopologyConfigPatch } from '@shared/api/graph-topology-management-types.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 
@@ -63,6 +64,23 @@ describe('a dead-link report in a room whose kind follows its size', () => {
         expect(usedWithoutReport).toBeGreaterThan(0);
     });
 
+    it('is followed by no mesh, where only the part of the room without the reported player keeps the mesh while the kind is held', () => {
+        const config = { degreeLimit: 3 };
+        const formed = formRoom(createDeadLinkFixtureRoom(MESH_ROOM_SIZE), config);
+        const group = createRtcTopologyGroupSnapshot('dead-link-group', createRtcTopologyMemberIds(TREE_ROOM_SIZE));
+        let plannedTrees = 0;
+        for (const [from, to] of readLinks(formed).filter((link) => link.every((sessionId) => isIn(group, sessionId)))) {
+            const room = { group, previous: formed, config, reshape: { reshape: 'held' } as const };
+            const without = computeDeadLinkFixturePlan({ ...room, reports: [] }).snapshot;
+
+            const planned = computeDeadLinkFixturePlan({ ...room, reports: [createDeadLinkFixtureReport(from, to)] }).snapshot;
+
+            expect(planned.topology).toBe(without.topology);
+            plannedTrees += planned.topology === 'tree' ? 1 : 0;
+        }
+        expect(plannedTrees).toBeGreaterThan(0);
+    });
+
     it('ends when the room grows to a mesh: the reported player gets links as every other, and the end changes nothing', () => {
         const small = createDeadLinkFixtureRoom(MESH_ROOM_SIZE - 1);
         const tree = formRoom(small);
@@ -83,8 +101,8 @@ describe('a dead-link report in a room whose kind follows its size', () => {
     });
 });
 
-function formRoom(group: GroupSnapshot): RallarOverlayTopologySnapshot {
-    return computeDeadLinkFixturePlan({ group, previous: undefined, reports: [] }).snapshot;
+function formRoom(group: GroupSnapshot, config: GroupTopologyConfigPatch = {}): RallarOverlayTopologySnapshot {
+    return computeDeadLinkFixturePlan({ group, previous: undefined, config, reports: [] }).snapshot;
 }
 
 function readLinks(layout: RallarOverlayTopologySnapshot): readonly (readonly [string, string])[] {

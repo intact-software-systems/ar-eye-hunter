@@ -1763,3 +1763,14 @@ and it has no status list.
   part (3 of 3 runs, 2026-12-23). The controller serves it and answers a missing file with 404. Keep the
   older builds' files there too, or load the parts with the page. `scripts/keep-older-page-files` reads
   the older files from a live site and is not tied to Cloudflare.
+- A mesh could follow a dead-link report when the room would fall apart without
+  the reported connection, and only then. Today only a tree follows reports,
+  because in browser runs they brought a mesh nothing and cost up to six more
+  layouts. After joins and leaves 75 of 1,200 simulated meshes had such a
+  connection, and none of the 45 rooms in which it died was connected again
+  (`docs/rallar-alm-limits.md`). It needs its own proof in the browser: such a
+  connection dying, no new layout from any other report, and a lying player.
+- The transport's room routing keeps no trace when a message that arrives just
+  before its layout is in use is held and never given out. Seen once in 171
+  browser runs of #1289: a copy came 50 ms early, was refused as pending, and
+  its player never got the update. Start with a trace of the pending copies.

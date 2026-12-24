@@ -88,6 +88,26 @@ describe('a reported player in the topology plan', () => {
         expect(readNextHops(leaf.snapshot, 'peer-4')).not.toContain('peer-3');
     });
 
+    it('is hung on the player with the fewest links when it only had its reporter', () => {
+        const group = createDeadLinkFixtureRoom(6);
+        const previous = withLinks(formRoom(group, TREE), [
+            ['peer-1', 'peer-2'],
+            ['peer-1', 'peer-3'],
+            ['peer-1', 'peer-4'],
+            ['peer-4', 'peer-5'],
+            ['peer-5', 'peer-6']
+        ]);
+
+        const planned = computeDeadLinkFixturePlan({
+            group,
+            previous,
+            config: TREE,
+            reports: [createDeadLinkFixtureReport('peer-5', 'peer-6')]
+        });
+
+        expect(readNextHops(planned.snapshot, 'peer-6')).toEqual(['peer-2']);
+    });
+
     it.each([3, 4])('is never hung on the other end of a cut link in a tree players joined and left: %i links', (degreeLimit) => {
         const config = { ...TREE, degreeLimit };
         const random = createSeededRandom(degreeLimit);

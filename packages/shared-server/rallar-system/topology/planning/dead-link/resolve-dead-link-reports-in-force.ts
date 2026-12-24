@@ -71,7 +71,7 @@ function resolveFollowableDeadLinkReports(
  * The players in the room about whom no plan can follow a report any more that the stored layout may have been planned
  * with. A plan follows a report only before its end and stamps the layout with the time it judged by, so one from after
  * the end was planned without it, whatever the clock of the server that accepted it. One from before the end may never
- * have followed the report. Then the player keeps its links, or is given those of a player that joins.
+ * have followed the report.
  */
 export function resolveDeadLinkEndSessionIds(
     { layoutUpdatedAtEpochMs, ...input }: ResolveDeadLinkEndSessionIdsInput

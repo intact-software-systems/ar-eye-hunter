@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import { computeDeadLinkLayoutChange } from '@shared-server/rallar-system/topology/planning/dead-link/compute-dead-link-layout-change.ts';
 
-import { createLayout } from '../../dead-link-report/rtc-dead-link-report-test-fixtures.ts';
+import { createLayout, toTreeLayout } from '../../dead-link-report/rtc-dead-link-report-test-fixtures.ts';
 import { createDeadLinkFixtureReport } from './dead-link-planning-fixtures.ts';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 const REPORT = createDeadLinkFixtureReport('alice', 'bob');
-const BOB_IN_THE_MIDDLE = createLayout(ROOM, 1, [['bob', 'alice'], ['bob', 'carol'], ['bob', 'dave']]);
-const BOB_ON_CAROL = createLayout(ROOM, 2, [['alice', 'carol'], ['carol', 'bob'], ['carol', 'dave']]);
-const BOB_ON_ALICE = createLayout(ROOM, 2, [['alice', 'carol'], ['alice', 'bob'], ['carol', 'dave']]);
+const BOB_IN_THE_MIDDLE = toTreeLayout(createLayout(ROOM, 1, [['bob', 'alice'], ['bob', 'carol'], ['bob', 'dave']]), 5);
+const BOB_ON_CAROL = toTreeLayout(createLayout(ROOM, 2, [['alice', 'carol'], ['carol', 'bob'], ['carol', 'dave']]), 5);
+const BOB_ON_ALICE = toTreeLayout(createLayout(ROOM, 2, [['alice', 'carol'], ['alice', 'bob'], ['carol', 'dave']]), 5);
 
 describe('computeDeadLinkLayoutChange', () => {
     it.each([
@@ -37,6 +37,24 @@ describe('computeDeadLinkLayoutChange', () => {
     ])('ends when the player $player: $ended', ({ replaced, planned, ended }) => {
         expect(computeDeadLinkLayoutChange({ replaced, planned, deadLinkReports: [], deadLinkEndSessionIds: ['bob'] }))
             .toEqual({ started: false, ended });
+    });
+
+    it.each(['star', 'mesh'] as const)('does not start with a %s: it follows no report', (topology) => {
+        expect(computeDeadLinkLayoutChange({
+            replaced: BOB_IN_THE_MIDDLE,
+            planned: { ...BOB_ON_CAROL, topology },
+            deadLinkReports: [REPORT],
+            deadLinkEndSessionIds: []
+        })).toEqual({ started: false, ended: false });
+    });
+
+    it.each(['star', 'mesh'] as const)('does not end when a %s is replaced: it had followed no report', (topology) => {
+        expect(computeDeadLinkLayoutChange({
+            replaced: { ...BOB_ON_CAROL, topology },
+            planned: BOB_IN_THE_MIDDLE,
+            deadLinkReports: [],
+            deadLinkEndSessionIds: ['bob']
+        })).toEqual({ started: false, ended: false });
     });
 
     it('only ends when the end of one report lets the layout follow another one', () => {

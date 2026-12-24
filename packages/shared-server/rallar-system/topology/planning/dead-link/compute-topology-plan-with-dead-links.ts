@@ -26,8 +26,8 @@ type ReportsBySessionId = ReadonlyMap<string, readonly RtcDeadLinkReport[]>;
  * the reported players get their role back, those with the oldest reports, and the room is planned again. With every
  * role back the plan is the one without reports, so a report never leaves a player out.
  *
- * Only a tree follows the reports: in a star or a mesh the players have other ways to one another. A report still
- * counts there, so the next tree of the room follows it.
+ * Only a tree follows the reports: every player of a star is linked to every other, and a mesh nearly always has another
+ * way between two players. A report still counts there, so the next tree of the room follows it.
  */
 export function computeTopologyPlanWithDeadLinks(
     input: ComputeTopologyPlanWithDeadLinksInput
@@ -40,7 +40,7 @@ export function computeTopologyPlanWithDeadLinks(
     while (receivers.length > 0) {
         const plan = computePlanWithReceivers(input, new Map(receivers));
         if (plan !== undefined) {
-            return plan;
+            return plan.snapshot.topology === 'tree' ? plan : planWithoutReports;
         }
         receivers = receivers.slice(Math.max(1, Math.floor(receivers.length / 2)));
     }
