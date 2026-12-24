@@ -5,16 +5,16 @@ import type { RallarBlackBoxDistributedGroupRef } from '../../../distributed-run
 import type {
     RallarBlackBoxTestBarrierCommand,
     RallarBlackBoxTestCommand,
-    RallarBlackBoxTestLoopCommand,
     RallarBlackBoxTestRecipe
 } from '../../../rallar-black-box-test-contracts.ts';
 
-import { NON_EXPIRING_SEND_TIMEOUT_MS, RESPONSE_MARGIN_MS, STATS_TIMEOUT_MS } from '../alm-conformance-budgets.ts';
+import { RESPONSE_MARGIN_MS, STATS_TIMEOUT_MS } from '../alm-conformance-budgets.ts';
 import { computeCommandsTimeoutMs } from '../cell/compute-commands-timeout-ms.ts';
 import { createAlmCohortBarrier } from '../cohort/create-alm-cohort-barrier.ts';
 import {
     computeAlmCohortGroupRequestTimeoutMs,
     createAlmCohortSetupCommands,
+    type AlmCohortChannel,
     type AlmCohortRole,
     type AlmCohortSetupInput
 } from '../cohort/create-alm-cohort-setup-commands.ts';
@@ -45,9 +45,9 @@ import {
 } from './create-publication-workload-loss-commands.ts';
 import { createPublicationWorkloadPublisherGate } from './lateness/create-publication-workload-publisher-gate.ts';
 import {
+    PUBLICATION_WORKLOAD_COMMAND_TYPE_ID,
     PUBLICATION_WORKLOAD_FRAME_TYPE_ID,
-    PUBLICATION_WORKLOAD_SENT_AT_FIELD,
-    toPublicationWorkloadPayload
+    PUBLICATION_WORKLOAD_SENT_AT_FIELD
 } from './to-publication-workload-payload.ts';
 import {
     createPublicationWorkloadTopologyCommands,
@@ -58,6 +58,14 @@ import {
     type PublicationWorkloadParameters
 } from './validate-publication-workload-parameters.ts';
 import { toPublicationWorkloadTopicId } from './validate-publication-workload-topic.ts';
+import {
+    createPublicationWorkloadFramesLoop,
+    createPublicationWorkloadObservedStreams
+} from './window/create-publication-workload-publish-commands.ts';
+import {
+    validatePublicationWorkloadWindow,
+    type PublicationWorkloadWindow
+} from './window/validate-publication-workload-window.ts';
 
 export interface PublicationWorkloadRecipes {
     /** One entry per group of the point, in the point's order. */
@@ -110,9 +118,10 @@ interface PublicationWorkloadRecipeRoleShape {
     readonly grant: PublicationWorkloadGrant;
 }
 
-/** One room of a point: the point and its plan, beside what tells the room from the point's others. */
+/** One room of a point: the point, its window and its plan, beside what tells the room from the point's others. */
 interface PublicationWorkloadRoom {
     readonly parameters: PublicationWorkloadParameters;
+    readonly window: PublicationWorkloadWindow;
     readonly plan: PublicationWorkloadPlan;
     readonly group: RallarBlackBoxDistributedGroupRef;
     /** The room's place among the point's groups, counted from 1. */
@@ -157,22 +166,28 @@ const RECIPE_ROLES: Readonly<Record<PublicationWorkloadRecipeRole, PublicationWo
 /**
  * A subscriber's count reads its page's whole inbound log, an excluded member's gates its whole history of copies and
  * diagnostics, and the record of a publisher that measures its lateness its whole history of staging and opportunity
- * diagnostics, so those pages keep all of it.
+ * diagnostics, so those pages keep all of it. So does every page of an observed window, which nothing but its events
+ * describes.
  */
 const FULL_EVENT_HISTORY = { mode: 'full' } as const;
-/** A live send names its stream. Every publisher names this one: a stream's key holds its sender, so each has its own. */
-const STREAM_RESOURCE_ID = 'publication-workload';
-/**
- * A loop pauses one interval after each send returns, so the sends' own durations stretch its window. A loop still
- * running at twice its window has sent at under half the configured rate, and ends there instead of holding the cohort.
- */
-const LOOP_TIMEOUT_WINDOWS = 2;
 
-/** The left holds every issue of `validatePublicationWorkloadParameters`; a point with one has no plan and no payload. */
+/** The recipes of the point's own run: its live frames, held to its gates. */
 export function createPublicationWorkloadRecipes(
     parameters: PublicationWorkloadParameters
 ): Either<readonly RallarValidationIssue[], PublicationWorkloadRecipes> {
-    const issues = validatePublicationWorkloadParameters(parameters);
+    return createPublicationWorkloadWindowRecipes(parameters, { kind: 'gated' });
+}
+
+/**
+ * The left holds every issue of `validatePublicationWorkloadParameters`, since a point with one has no plan and no
+ * payload, and for a point with none every issue of `validatePublicationWorkloadWindow`.
+ */
+export function createPublicationWorkloadWindowRecipes(
+    parameters: PublicationWorkloadParameters,
+    window: PublicationWorkloadWindow
+): Either<readonly RallarValidationIssue[], PublicationWorkloadRecipes> {
+    const pointIssues = validatePublicationWorkloadParameters(parameters);
+    const issues = pointIssues.length > 0 ? pointIssues : validatePublicationWorkloadWindow(window, parameters);
     if (issues.length > 0) {
         return Either.ofLeft(issues);
     }
@@ -182,6 +197,7 @@ export function createPublicationWorkloadRecipes(
             group,
             roles: createRoomRoles({
                 parameters,
+                window,
                 plan,
                 group,
                 roomNumber: index + 1,
@@ -359,10 +375,10 @@ function createLatenessSetupCommands(
 
 /**
  * Every publisher runs the same window, meets the subscribers at the complete barrier and then answers its own gates,
- * under a loss the loss's too; a subscriber that stays waits at that barrier through a publisher's whole window and
- * then counts, and one that churns runs its cycles before it waits there. The owner of a point that states its topology
- * reads the settled room's layout before its window. The barrier's timeout holds the longer of that read with the
- * publisher's window and the churner's cycles.
+ * under a loss the loss's too, and in an observed window none; a subscriber that stays waits at that barrier through a
+ * publisher's whole window and then counts, and one that churns runs its cycles before it waits there. The owner of a
+ * point that states its topology reads the settled room's layout before its window. The barrier's timeout holds the
+ * longer of that read with the publisher's window and the churner's cycles.
  */
 function createRoleWindowCommands(
     room: PublicationWorkloadRoom
@@ -373,26 +389,28 @@ function createRoleWindowCommands(
         commandPrefix: toPublicationWorkloadCommandPrefix('publisher'),
         typeId: PUBLICATION_WORKLOAD_FRAME_TYPE_ID
     });
-    const window = createPublisherWindowCommands(room, lossCommands);
+    const publisherWindow = createPublisherWindowCommands(room, lossCommands);
     const churnerCycles = parameters.churn.kind === 'cycles'
         ? createPublicationWorkloadChurnerCycles({ cohort: toCohortInput(room, 'subscriber'), churn: parameters.churn })
         : [];
     const completeTimeoutMs = Math.max(
-        topologyCommands.readTimeoutMs + computeCommandsTimeoutMs(window, 'the complete barrier'),
+        topologyCommands.readTimeoutMs + computeCommandsTimeoutMs(publisherWindow, 'the complete barrier'),
         computeCommandsTimeoutMs(churnerCycles, 'the complete barrier')
     );
     const complete = createBarrier('subscriber', 'complete', completeTimeoutMs);
     const publisherCommands = [
-        ...window,
+        ...publisherWindow,
         createBarrier('publisher', 'complete', completeTimeoutMs),
         ...toClockCommands(parameters, 'publisher').measureAgain,
-        createPublicationWorkloadPublisherGate(plan, toPublicationWorkloadCommandPrefix('publisher')),
-        ...lossCommands.asserts
+        ...(room.window.kind === 'observed' ? [] : [
+            createPublicationWorkloadPublisherGate(plan, toPublicationWorkloadCommandPrefix('publisher')),
+            ...lossCommands.asserts
+        ])
     ];
     return {
         publisher: [...topologyCommands.layout, ...publisherCommands],
         'joining-publisher': publisherCommands,
-        subscriber: [complete, ...createSubscriberCountCommands(parameters, plan, plan.minExpectedInboundMessages)],
+        subscriber: [complete, ...createSubscriberCountCommands(room, plan.minExpectedInboundMessages)],
         'churning-subscriber': [...churnerCycles, complete, ...createChurnerCountCommands(room)],
         'unsubscribed-holder': createExcludedWindowCommands(completeTimeoutMs),
         'non-holder': createExcludedWindowCommands(completeTimeoutMs)
@@ -414,11 +432,10 @@ function createExcludedWindowCommands(completeTimeoutMs: number): readonly Ralla
 
 /** A churner's count after the complete barrier; a point with no churn has no churner to run it. */
 function createChurnerCountCommands(room: PublicationWorkloadRoom): readonly RallarBlackBoxTestCommand[] {
-    const { parameters, plan } = room;
+    const { parameters } = room;
     return parameters.churn.kind === 'cycles'
         ? createSubscriberCountCommands(
-            parameters,
-            plan,
+            room,
             computePublicationWorkloadChurnerMinimumCount(parameters, parameters.churn)
         )
         : [];
@@ -442,7 +459,7 @@ function createRoleRecipe(
             recipeId: `${SCOPE}-room-${room.roomNumber}-${input.role}`,
             name: `Publication workload room ${room.roomNumber} ${title}`,
             continueOnFailure: false,
-            ...(kind === 'publisher' && room.parameters.lateness.kind === 'not-measured'
+            ...(kind === 'publisher' && room.parameters.lateness.kind === 'not-measured' && room.window.kind === 'gated'
                 ? {}
                 : { eventHistory: FULL_EVENT_HISTORY }),
             commands: [...createSetupCommands(room, input), ...input.windowCommands]
@@ -504,14 +521,12 @@ function createSetupCommands(
 }
 
 /**
- * The room's cohort, its member named by the kind whose commands and connection it runs. On a granted topic every
- * connect hears the topic as granted. A page's ALM diagnostics put several events per send and per arrival on the page,
- * so only a page whose diagnostics are read records them: an excluded member's, which its gates read, a publisher's of a
- * point that measures its lateness, which the record reads, and a subscriber's as the point states, which the verdict
- * reads.
+ * The room's cohort, its member named by the kind whose commands and connection it runs. A page's ALM diagnostics put
+ * several events per send and per arrival on the page, so only a page whose diagnostics are read records them: an
+ * excluded member's, which its gates read, a publisher's of a point that measures its lateness, which the record reads,
+ * and a subscriber's as the point states, which the verdict reads.
  */
 function toCohortInput(room: PublicationWorkloadRoom, memberKind: PublicationWorkloadRoleKind): AlmCohortSetupInput {
-    const topicId = toPublicationWorkloadTopicId(room.parameters.topic);
     return {
         group: room.group,
         participantCount: room.parameters.participantCount,
@@ -523,80 +538,66 @@ function toCohortInput(room: PublicationWorkloadRoom, memberKind: PublicationWor
             : memberKind === 'excluded' || room.parameters.lateness.kind === 'measured',
         scope: SCOPE,
         roleNames: { owner: 'publisher', member: memberKind },
-        channel: room.parameters.topic.kind === 'granted'
-            ? {
-                typeId: PUBLICATION_WORKLOAD_FRAME_TYPE_ID,
-                topicId,
-                messageSelector: { topicId, access: 'granted' }
-            }
-            : { typeId: PUBLICATION_WORKLOAD_FRAME_TYPE_ID, topicId }
+        channel: toCohortChannel(room)
     };
+}
+
+/**
+ * On a granted topic every connect hears the topic as granted. In an observed window every connect, a publisher's too,
+ * hears the commands beside the frames: over WS its selector takes every type of the topic, over RTC the types it names.
+ */
+function toCohortChannel({ parameters, window }: PublicationWorkloadRoom): AlmCohortChannel {
+    const topicId = toPublicationWorkloadTopicId(parameters.topic);
+    const channel = { typeId: PUBLICATION_WORKLOAD_FRAME_TYPE_ID, topicId };
+    if (parameters.topic.kind === 'granted') {
+        return { ...channel, messageSelector: { topicId, access: 'granted' } };
+    }
+    return window.kind === 'observed'
+        ? { ...channel, messageSelector: { topicId }, messageTypeIds: [PUBLICATION_WORKLOAD_COMMAND_TYPE_ID] }
+        : channel;
 }
 
 /**
  * The sends, and the stats once the stage holds nothing of the window. A staged value leaves the stage at an
  * opportunity, admitted or, past its lifetime, expired, and the next opportunity is at most one cadence away: one
  * lifetime and one cadence after the last send, the stage's counters are final. A loss stands from before the first
- * send to that point, when no frame of the window is still resubmitted either.
+ * send to that point, when no frame of the window is still resubmitted either. In an observed window the drain also
+ * outlasts the last command, which is receipted or expired by its end.
  */
 function createPublisherWindowCommands(
     room: PublicationWorkloadRoom,
     lossCommands: PublicationWorkloadLossCommands
 ): readonly RallarBlackBoxTestCommand[] {
-    const { parameters } = room;
+    const { parameters, window, group } = room;
     const prefix = toPublicationWorkloadCommandPrefix('publisher');
+    const publishInput = {
+        parameters,
+        group,
+        commandPrefix: prefix,
+        clockReference: toClockCommands(parameters, 'publisher').reference
+    };
+    const longestTtlMs = window.kind === 'observed'
+        ? Math.max(parameters.ttlMs, window.commandTtlMs)
+        : parameters.ttlMs;
     return [
         ...lossCommands.arm,
-        createPublishLoop(room),
-        toPauseWait(`${prefix}-drain`, parameters.publication.cadenceMs + parameters.ttlMs),
+        window.kind === 'observed'
+            ? createPublicationWorkloadObservedStreams(publishInput, window)
+            : createPublicationWorkloadFramesLoop(publishInput),
+        toPauseWait(`${prefix}-drain`, parameters.publication.cadenceMs + longestTtlMs),
         ...lossCommands.release,
         { kind: 'stats', commandId: `${prefix}-stats`, timeoutMs: STATS_TIMEOUT_MS }
     ];
 }
 
 /**
- * One child, so each iteration is one frame. The loop stays at the top level of its recipe: inside another loop, that
- * loop would resolve the payload's placeholders with its own position. A send's budget is the harness's own, as a live
- * send of the conformance lane has: the command returns once its value is staged, and a budget of the frame's lifetime
- * would have the harness abort, under a short lifetime, sends the product still publishes.
- */
-function createPublishLoop(room: PublicationWorkloadRoom): RallarBlackBoxTestLoopCommand {
-    const { parameters, plan, group } = room;
-    const prefix = toPublicationWorkloadCommandPrefix('publisher');
-    return {
-        kind: 'loop',
-        commandId: `${prefix}-frames`,
-        count: plan.frameCount,
-        intervalMs: parameters.publishIntervalMs,
-        continueOnFailure: true,
-        timeoutMs: LOOP_TIMEOUT_WINDOWS * parameters.windowMs,
-        ...toClockCommands(parameters, 'publisher').reference,
-        commands: [{
-            kind: 'messages.send',
-            commandId: `${prefix}-send`,
-            connection: prefix,
-            carrier: parameters.carrier,
-            roomRef: { ...group },
-            topicId: toPublicationWorkloadTopicId(parameters.topic),
-            typeId: PUBLICATION_WORKLOAD_FRAME_TYPE_ID,
-            purpose: 'live',
-            publication: parameters.publication,
-            resourceId: STREAM_RESOURCE_ID,
-            ttlMs: parameters.ttlMs,
-            payload: toPublicationWorkloadPayload(parameters),
-            timeoutMs: NON_EXPIRING_SEND_TIMEOUT_MS
-        }]
-    };
-}
-
-/**
  * The count starts once the publishers have drained and settles at once when `count` messages are on the log; short of
  * them it waits one more lifetime, the longest a message still on its way is worth waiting for. A churner's guards are
- * a stable subscriber's: no frame reaches it twice, whenever it was present.
+ * a stable subscriber's: no frame reaches it twice, whenever it was present. In an observed window the count asks for
+ * no message, so it reads what the log holds, passes on any number, and no guard follows it.
  */
 function createSubscriberCountCommands(
-    parameters: PublicationWorkloadParameters,
-    plan: PublicationWorkloadPlan,
+    { parameters, plan, window }: PublicationWorkloadRoom,
     count: number
 ): readonly RallarBlackBoxTestCommand[] {
     const prefix = toPublicationWorkloadCommandPrefix('subscriber');
@@ -607,14 +608,14 @@ function createSubscriberCountCommands(
             commandId: `${prefix}-received`,
             connection: prefix,
             typeId: PUBLICATION_WORKLOAD_FRAME_TYPE_ID,
-            count,
+            count: window.kind === 'observed' ? 0 : count,
             ageFrom: PUBLICATION_WORKLOAD_SENT_AT_FIELD,
             ...clockCommands.reference,
             windowMs: parameters.ttlMs,
             timeoutMs: parameters.ttlMs + RESPONSE_MARGIN_MS
         },
         ...clockCommands.measureAgain,
-        ...createSubscriberCountGuards(plan.maxInboundMessages),
+        ...(window.kind === 'observed' ? [] : createSubscriberCountGuards(plan.maxInboundMessages)),
         { kind: 'stats', commandId: `${prefix}-stats`, timeoutMs: STATS_TIMEOUT_MS }
     ];
 }

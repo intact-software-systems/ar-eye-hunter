@@ -431,6 +431,63 @@ its own. A subscriber whose count fails stops there: its `received` value is rec
 is not. A publisher that fails in its window fails every other agent of the run, in every room, at
 the `complete` barrier.
 
+### An observed window
+
+`createPublicationWorkloadRecipes(parameters)` builds a point's own run: its live frames, held to its
+gates. `createPublicationWorkloadWindowRecipes(parameters, window)` builds the same rooms and roles with
+the window stated beside the point. `{ kind: 'gated' }` is the point's own run, and
+`publication-workload-pinned-recipes.test.ts` holds the recipes of every local and hosted point to the
+hashes they had before a window could be stated. `{ kind: 'observed', commandIntervalMs, commandTtlMs }`
+is for a run on a bad network, which must record its figures and not end on them. The window is no field
+of a point: a point says what is sent and what is owed, and its manifest, its record and its verdict
+are of a gated run only.
+
+An observed window changes four things:
+
+- **Each publisher sends two streams at once.** `publication-workload-publisher-streams` is a `parallel`
+  of two groups, `live` with the loop `publication-workload-publisher-frames` and `command` with the loop
+  `publication-workload-publisher-commands`. A command is `purpose: 'command'` of the type
+  `room.publication-workload.command.v1`, every `commandIntervalMs`, with `ttlMs: commandTtlMs`. It states
+  no reliability and no receipt, so it has the product's own for a command: at least once, receipted by its
+  receivers. Its payload is built as a frame's is, `{ seq, sentAtEpochMs, pad }` of `payloadBytes`, with
+  a sequence of its own. A child of a `parallel` runs under an id its parent extends, so the loops'
+  results stand under `publication-workload-publisher-streams:g1:live:c1:publication-workload-publisher-frames`
+  and `...:g2:command:c1:publication-workload-publisher-commands`.
+- **Both loops end by the clock.** Each has `durationMs: windowMs` beside the count of its stream, and
+  ends at whichever comes first. A loop pauses one interval after each send returns, so a send that waits
+  makes it offer fewer messages: the loop's child results say how many it offered, and the count how
+  many were scheduled. It reads the clock between iterations only, so a window ends up to one send later,
+  10 s at most by the send's budget. Its timeout holds that send and a pause, so it cuts neither short.
+  Only a page that stalls longer times a loop out; that fails the loop, not the `parallel`, whose own
+  timeout is one `windowMs` later. A page that stalls past that one too does fail its run.
+- **No figure of the window fails the run.** The publisher's gate and the subscriber's three guards are
+  not there. The subscriber's `messages.received` asks for 0 frames, so it settles at once on what the
+  log holds. What still ends a run is what is no figure: the whole setup, with its clock measurement and
+  the asserts of a stated topology; the `complete` barrier; and the `stats` command.
+- **Every page hears both types and keeps its whole event history**, publishers too, since each receives
+  the others' messages. Each connect selects the family's topic and names the command's type beside the
+  frame's. The publisher's drain is the cadence and the longer of the two lifetimes, so the last command
+  has been receipted or has expired by its end.
+
+`validatePublicationWorkloadWindow` states its issues; they come only for a point that has none of its own:
+
+| Code                                           | Path                         | When                                                                                                                      |
+| ---------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `invalid-window`                               | `$.window`                   | The window is of neither kind.                                                                                            |
+| `invalid-command-interval-ms`                  | `$.window.commandIntervalMs` | Not a positive whole number of milliseconds.                                                                              |
+| `window-not-multiple-of-command-interval`      | `$.window.commandIntervalMs` | `windowMs` is no multiple of it.                                                                                          |
+| `send-count-above-limit`                       | `$.window.commandIntervalMs` | A publisher's frames and commands together are more than 2,000. The runtime holds each loop alone to that.                |
+| `invalid-command-ttl-ms`                       | `$.window.commandTtlMs`      | Not a positive whole number of milliseconds.                                                                              |
+| `payload-bytes-below-command-template-minimum` | `$.payloadBytes`             | Smaller than a command's payload with no filler at its widest sequence number, which can have more digits than a frame's. |
+| `observed-window-above-loop-duration-limit`    | `$.windowMs`                 | More than 3,600,000 ms, the longest a loop may run by the clock.                                                          |
+| `observed-window-with-loss`                    | `$.loss`                     | The point has a loss of its own: the network its agents meet is what the window observes.                                 |
+| `observed-window-with-churn`                   | `$.churn`                    | The point churns: a rejoin that fails would end the run.                                                                  |
+| `observed-window-with-granted-topic`           | `$.topic`                    | The point is on the granted topic: the members it excludes are there to be gated.                                         |
+
+The record's and the verdict's decoders take a frame by its type, so they leave every command's arrival
+out: a frame lost under a command's own number and sender stays lost. They do not judge an observed run:
+the publisher's loop has another id there, so its figures cannot be read. No decoder reads commands yet.
+
 ## The local points
 
 ```sh
@@ -451,8 +508,9 @@ RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=one-room-motion-frames npm run test:
 RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT=one-room-snapshot-frames npm run test:rallar:full-stack:memory:publication-workload
 ```
 
-`tests/playwright/rallar-black-box/full-stack-publication-workload.spec.ts` holds fifteen points, one
-test each, and a sixteenth test that fails the run when `RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT`
+`tests/playwright/rallar-black-box/publication-workload-local-points.ts` holds fifteen points.
+`full-stack-publication-workload.spec.ts` beside it runs them, one
+test each, and has a sixteenth test that fails the run when `RALLAR_BLACK_BOX_PUBLICATION_WORKLOAD_POINT`
 names none of them. No generated local point can prove a frame overtaken: each states `subscriberAlmDiagnostics: false`, so any missing frame fails the test ("The verdict"). A run of the script runs the point the variable names, `one-room` where it is
 unset, and skips the other points' tests. A point is a distributed run on headless agents against
 the in-memory API. Every point's frames have a 5 s lifetime, and but for two lateness points and the three game-frame points every point sends 256-byte payloads 500 ms apart. The two
@@ -1310,7 +1368,7 @@ annotation points to the step's log.
 
 ## Reading a figure under loss
 
-The family runs one purpose and one receipt mode: every frame is `purpose: 'live'`, so its send is
+The family's points run one purpose and one receipt mode: every frame is `purpose: 'live'`, so its send is
 `best-effort`, unreceipted and unordered, latest-wins on its stream. Nothing in it asks for a
 receipt, a gap request or a retransmission. What the product does with a frame the loss drops
 depends on the carrier:
@@ -1454,6 +1512,8 @@ With these limits:
 
 ## Not built
 
+- A browser run of an observed window: its recipes are admitted by the recipe schema, the control
+  validation and the preflight, and its publisher and subscriber commands run by the runtime in tests only.
 - At or above the cadence: a point under loss, with churn, or retaining more than one value
   (each refused); several publishers, `ws` or a granted topic in a browser run (built and admitted,
   run nowhere); and a hosted point that measures its lateness.
