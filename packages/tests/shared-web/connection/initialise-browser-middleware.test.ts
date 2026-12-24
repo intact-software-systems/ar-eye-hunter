@@ -461,8 +461,10 @@ describe('browser RTC layout adoption composition', () => {
         const nativeRuntime = installNativeRtcRuntime();
         onTestFinished(() => nativeRuntime.dispose());
         const inboundEvents: ALInboundRuntimeDiagnosticsEvent[] = [];
+        const group = createAcceptedGroupSnapshotFixture([SESSION.sessionId, 'startup-peer']);
         const options: BrowserConnectOptions = {
             ...OPTIONS,
+            scope: group.group,
             diagnosticsPorts: toRallarDiagnosticsPorts({ inboundDiagnostics: (event) => inboundEvents.push(event) })
         };
 
@@ -473,7 +475,6 @@ describe('browser RTC layout adoption composition', () => {
         await vi.waitFor(() => expect(readRetriedOfferCount(inboundEvents)).toBe(6), { timeout: 5_000 });
         expect(nativeRuntime.createdConnections).toEqual([]);
 
-        const group = createAcceptedGroupSnapshotFixture([SESSION.sessionId, 'startup-peer']);
         groupStateSnapshotsRepository.setGroupStateSnapshot(group);
         // The room is known before its layout, so the pass this update runs dials no one.
         await webRtcGroupManager.acceptGroupUpdate(group);

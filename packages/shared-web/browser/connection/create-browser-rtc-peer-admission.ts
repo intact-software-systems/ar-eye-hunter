@@ -15,13 +15,22 @@ const BROWSER_RTC_EARLY_DIAL_CAPACITY_REASON = 'early-dial-capacity';
 /** The rooms' answers the browser's admission reads; the ledger's retention stays out of its reach. */
 type BrowserRtcPeerAdmissionLedger = Pick<
     WebRtcGroupPeerLedger,
-    'isPeerDialAllowedByAnyGroup' | 'resolveInboundPeer' | 'hasClosablePeer' | 'admitInboundPeer'
+    | 'isPeerDialAllowedByAnyGroup'
+    | 'resolveSignalRoomOfPeer'
+    | 'resolveInboundPeer'
+    | 'hasClosablePeer'
+    | 'admitInboundPeer'
 >;
 
 export function createBrowserRtcPeerAdmission(
     ledger: BrowserRtcPeerAdmissionLedger
 ): WebRtcConnectionService.PeerAdmission {
     return {
+        // The answer names a room of the peer (D1256), and the layout that gives one can still be on its way.
+        decideOfferToKnownPeer: ({ peerId }) =>
+            ledger.resolveSignalRoomOfPeer(peerId)
+                ? { decision: 'allow' }
+                : { decision: 'retry', reason: BROWSER_RTC_STAGE_LAYOUT_MISMATCH_REASON },
         decideInbound: ({ peerId }, peers) =>
             ledger.isPeerDialAllowedByAnyGroup(peerId)
                 ? toInboundPeerCreationDecision(ledger.admitInboundPeer(peerId, peers))

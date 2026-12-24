@@ -610,7 +610,10 @@ outbound dial with `deny`, both under the reason `stage-layout-mismatch`, and a
 layout adoption releases the held offers it now admits. Automatic reconciliation, direct lane requests, and incoming offers
 use the same cached group permission. Signaling
 is decoded before retry-budget consumption or native allocation. Reusable live
-peers can process subsequent signaling even when new-peer admission is denied.
+peers can process subsequent signaling even when new-peer admission is denied;
+an offer waits, under the same reason, while no room of the connection's
+application and workspace allows dialing its peer, because the answer names that
+room.
 Replacement first tears down the unusable owner, then applies current admission
 and attempt accounting. Creation observers run after native allocation and before
 data/media lane startup; deletion observers run after owned teardown. Reentrant
