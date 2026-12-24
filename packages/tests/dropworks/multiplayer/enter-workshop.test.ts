@@ -59,6 +59,14 @@ function endSession(reason: 'expired' | 'logout'): void {
     }
 }
 
+/** The server refuses the seat of the next connect, and the platform ends its session. */
+function refuseSeat(): void {
+    mocks.setup.mockImplementationOnce(async () => {
+        endSession('expired');
+        throw new Error('Refused');
+    });
+}
+
 let page: AbortController;
 let room: string;
 
@@ -98,15 +106,29 @@ describe('a guest who is told that the seat has ended takes a new one with a fre
         await vi.waitFor(async () => expect(await openInvitation('fresh')).not.toBe(first));
     });
 
-    it('when the workshop refused the seat as the page opened it', async () => {
+    it('in the same entry, when the workshop refuses the stored seat', async () => {
         const first = await openInvitation('first');
-        mocks.setup.mockImplementationOnce(async () => {
-            endSession('expired');
-            throw new Error('Refused');
-        });
-        await expect(openInvitation('first')).rejects.toThrow('Refused');
-        await vi.waitFor(async () => expect(await openInvitation('fresh')).not.toBe(first));
+        refuseSeat();
+        const second = await openInvitation('fresh');
+        expect(second).toBeDefined();
+        expect(second).not.toBe(first);
+        expect(mocks.redeem.mock.calls.map(([, proof]) => proof.invitationSecret)).toEqual(['first', 'fresh']);
+        expect(await openInvitation('fresh')).toBe(second);
     });
+
+    it('and is told of the refusal when the link carries no invitation', async () => {
+        await openInvitation('first');
+        refuseSeat();
+        await expect(openInvitation('')).rejects.toThrow('Refused');
+    });
+});
+
+it('keeps the seat and the fresh invitation when the connection fails', async () => {
+    const first = await openInvitation('first');
+    mocks.setup.mockRejectedValueOnce(new TypeError('No network'));
+    await expect(openInvitation('fresh')).rejects.toThrow('No network');
+    expect(await openInvitation('fresh')).toBe(first);
+    expect(mocks.redeem.mock.calls.map(([, proof]) => proof.invitationSecret)).toEqual(['first']);
 });
 
 it('keeps the seat for a reload, and after a connection that failed', async () => {
