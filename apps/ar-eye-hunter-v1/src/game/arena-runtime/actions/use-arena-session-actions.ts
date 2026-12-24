@@ -27,7 +27,7 @@ import type {
     ArenaConnectionState,
     DirectorAttemptSource
 } from '../arena-connection-contracts.ts';
-import { ARENA_ROOM_SCOPE, arenaLeaves, arenaRoomEntry, waitForArenaLeaves } from '../arena-room-entry.ts';
+import { ARENA_ROOM_SCOPE, arenaRoomEntry, leaveArena } from '../arena-room-entry.ts';
 import { ARENA_ROOM_NAME_THEME } from './arena-room-name-theme.ts';
 import {
     OPEN_ARENA_DIRECTORY_QUERY,
@@ -45,6 +45,7 @@ interface ArenaSessionActionsInput extends ArenaDirectoryActionsInput {
     readonly rooms: readonly RallarRoomSummary[];
     readonly setConnectionState: Dispatch<SetStateAction<ArenaConnectionState>>;
     readonly setError: Dispatch<SetStateAction<string | undefined>>;
+    readonly setLeaving: Dispatch<SetStateAction<boolean>>;
     readonly setSession: Dispatch<SetStateAction<AuthSession | undefined>>;
 }
 
@@ -171,16 +172,28 @@ function useArenaRoomActions(
             refreshRooms
         ]
     );
-    const joinRoom = useCallback((roomId: string) => enterArenaRoom(refreshRooms, roomId, 'preserve'), [refreshRooms]);
+    const joinRoom = useCallback((roomId: string) => enterArenaRoom(input, refreshRooms, roomId), [
+        input.sessionRef,
+        input.setRoomId,
+        input.clearRoomScopedArenaState,
+        refreshRooms
+    ]);
     const quickJoinArenaRoom = useCallback(() => quickJoinArena(input, refreshRooms), [
         input.sessionRef,
         input.setRoomId,
         input.clearRoomScopedArenaState,
         refreshRooms
     ]);
-    const watchRoom = useCallback((roomId: string) => enterArenaRoom(refreshRooms, roomId, 'spectator'), [
-        refreshRooms
-    ]);
+    const watchRoom = useCallback(async (roomId: string) => {
+        arenaRoomEntry.enter({
+            intent: 'join',
+            roomRef: { ...ARENA_ROOM_SCOPE, groupId: roomId },
+            joinCode: null,
+            participation: 'spectator'
+        });
+        await arenaRoomEntry.resume();
+        await refreshRooms();
+    }, [refreshRooms]);
     const joinAsPlayer = useCallback(() => promoteArenaSpectator(input, refreshRooms), [input.roomIdRef, refreshRooms]);
     const leaveRoom = useCallback(() => leaveArenaRoom(input, refreshRooms), [input.roomIdRef, refreshRooms]);
     return { createArenaRoom, quickJoinArenaRoom, joinRoom, watchRoom, joinAsPlayer, leaveRoom };
@@ -198,10 +211,6 @@ async function quickJoinArena(
     const isCurrent = () =>
         input.sessionRef.current?.sessionId === session.sessionId &&
         input.sessionRef.current?.clientId === session.clientId;
-    await waitForArenaLeaves();
-    if (!isCurrent()) {
-        return undefined;
-    }
     let result: QuickJoinGroupResult;
     try {
         result = await rallar.rooms.quickJoin({ kind: 'room', q: OPEN_ARENA_DIRECTORY_QUERY });
@@ -305,17 +314,21 @@ async function createAndSelectArenaRoom(
 }
 
 async function enterArenaRoom(
+    input: ArenaSessionActionsInput,
     refreshRooms: ArenaConnection['refreshRooms'],
-    roomId: string,
-    participation: 'spectator' | 'preserve'
+    nextRoomId: string
 ): Promise<void> {
-    arenaRoomEntry.enter({
-        intent: 'join',
-        roomRef: { ...ARENA_ROOM_SCOPE, groupId: roomId },
-        joinCode: null,
-        participation
-    });
-    await arenaRoomEntry.resume();
+    const { sessionRef } = input;
+    const session = sessionRef.current;
+    if (!session) {
+        return;
+    }
+    arenaRoomEntry.cancel();
+    const room = await rallar.rooms.enter(nextRoomId);
+    if (sessionRef.current?.sessionId !== session.sessionId || sessionRef.current?.clientId !== session.clientId) {
+        return;
+    }
+    adoptArenaRoom(input, room.roomId);
     await refreshRooms();
 }
 
@@ -350,24 +363,14 @@ async function leaveArenaRoom(
         return;
     }
     input.setError(undefined);
+    input.setLeaving(true);
     try {
-        await arenaLeaves.run(roomId, () => leaveAndForgetArena(roomId));
+        await leaveArena(roomId, session.clientId).finally(() => input.setLeaving(false));
         await refreshRooms();
     }
     catch (error) {
         if (input.roomIdRef.current === roomId && input.sessionRef.current === session) {
             input.setError(error instanceof Error ? error.message : String(error));
         }
-    }
-}
-
-/** Room entry hears of no leave once the page was hidden, and would return its player to the arena they left. */
-async function leaveAndForgetArena(roomId: string): Promise<void> {
-    const left = arenaRoomEntry.getState().destination;
-    await rallar.rooms.leave(roomId);
-    const { status, destination } = arenaRoomEntry.getState();
-    // The same arena chosen again since then is another destination, and is not entered before this leave ends.
-    if (destination?.roomRef.groupId === roomId && (destination === left || status === 'entered')) {
-        arenaRoomEntry.cancel();
     }
 }

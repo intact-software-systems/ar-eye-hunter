@@ -1,25 +1,78 @@
 // @vitest-environment happy-dom
 import {
+    arenaMembershipSnapshot,
     arenaRoomRef,
     ArenaRuntimeTestHarness,
     mockRallar,
+    requireButton,
     session,
     waitForState
 } from './arena-runtime-test-harness.ts';
 
-import { act, createElement } from 'react';
+import { act, createElement, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { ArenaMatchState } from '@ar-eye-hunter/arena-contracts.ts';
 import { toRoomEntryUrl } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import type { RallarJoinRoomOptions } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
+import { toRallarRoomSummary } from '@shared-web/browser/rooms/room-group-state-translation.ts';
+import type { GroupDirectoryEntry } from '@shared/api/group-directory/group-directory-types.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import { ArenaOperations } from '../../../apps/ar-eye-hunter-v1/src/arena-ui/arena-operations.tsx';
 import { ArenaRoomEntry } from '../../../apps/ar-eye-hunter-v1/src/arena-ui/arena-room-entry.tsx';
+import { MatchWinnerOverlay } from '../../../apps/ar-eye-hunter-v1/src/arena-ui/match-winner-overlay.tsx';
+import type { ArenaConnection } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-connection-contracts.ts';
 import { arenaRecentRooms, arenaRoomEntry } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
+import { startQuietPageReloadAtSafePoint } from '../shared-web/page-reload/page-reload-fixtures.ts';
 
 /** How long the page prepares a join before it sends it; an entry that ended meanwhile sends none. */
 const JOIN_PREPARATION_MS = 20;
+const LEAVE_LIMIT_MS = 20_000;
+/** What enters or leaves an arena at once. */
+const CONTROLS = [
+    'Quick Join',
+    'New Arena',
+    'New unlisted arena',
+    'New code arena',
+    'New invite-only arena',
+    'Leave arena',
+    'Join as player',
+    'joined row',
+    'open row',
+    'Watch',
+    'Move together',
+    'Leave arena in the result',
+    'Join as player in the result',
+    'Watch next match'
+];
+const OPEN_ARENA: GroupDirectoryEntry = {
+    groupRef: { applicationId: 'ar-eye-hunter', workspaceId: 'default', groupId: 'open-arena' },
+    displayName: 'Open',
+    kind: 'room',
+    joinMode: 'open',
+    memberCount: 1,
+    onlineMemberCount: 1,
+    playerCount: 1,
+    onlinePlayerCount: 1,
+    spectatorCount: 0,
+    maxSpectators: 16,
+    maxMembers: 4,
+    isFull: false,
+    lifecycleState: 'active',
+    peerRttMs: null
+};
+const COMPLETED_MATCH: ArenaMatchState = {
+    matchId: 'finished-match',
+    status: 'complete',
+    enrollment: 'open',
+    durationMs: 60_000,
+    directorSessionId: session.sessionId,
+    startedAtEpochMs: 1,
+    endsAtEpochMs: 60_001,
+    baseline: {}
+};
 
 describe('an arena chosen while its player is leaving one', () => {
     const arena = new ArenaRuntimeTestHarness();
@@ -49,6 +102,7 @@ describe('an arena chosen while its player is leaving one', () => {
     });
 
     afterEach(async () => {
+        vi.useRealTimers();
         leave.resolve();
         await arena.dispose();
         window.history.replaceState(null, '', '/');
@@ -68,6 +122,59 @@ describe('an arena chosen while its player is leaving one', () => {
             joinCode: null,
             participation: 'preserve'
         });
+    }
+
+    /** Every arena a join was sent for. */
+    function toArenasAskedFor(): readonly string[] {
+        return mockRallar.rooms.join.mock.calls.map(([room]) => room.groupId);
+    }
+
+    /** Which of `CONTROLS` are disabled, for a player who watches an arena while another is open. */
+    async function readDisabledControls(): Promise<readonly string[]> {
+        const connection = {
+            ...arena.current!,
+            roomId: 'arena-1',
+            rooms: [{
+                ...toRallarRoomSummary({
+                    snapshot: arenaMembershipSnapshot(),
+                    sessionId: session.sessionId,
+                    currentRoomRef: arenaRoomRef
+                }),
+                name: 'AR Eye Hunter Arena: Joined'
+            }],
+            openRooms: [OPEN_ARENA]
+        };
+        const page = document.createElement('div');
+        const root = createRoot(page);
+        const show = async (view: ReactElement) => await act(async () => root.render(view));
+        const isDisabled = (selector: string) => page.querySelector<HTMLButtonElement>(selector)!.disabled;
+        const watching = { ...connection, spectating: true };
+        await show(createElement(ArenaOperations, { arena: watching, localColor: '#00ffff', matchRemainingMs: 0 }));
+        const disabled = ['Quick Join', 'New Arena', 'New unlisted arena', 'New code arena', 'New invite-only arena', 'Leave arena', 'Join as player']
+            .filter((label) => requireButton(page, label).disabled);
+        disabled.push(
+            ...[
+                ['joined row', '[data-room-id="arena-1"]'],
+                ['open row', '[data-room-id="open-arena"]'],
+                ['Watch', '[aria-label="Watch Open"]']
+            ].filter(([, selector]) => isDisabled(selector)).map(([name]) => name)
+        );
+        if (page.textContent?.includes('Wait until you have left the arena before moving together.')) {
+            disabled.push('Move together');
+        }
+        const showResult = async (shown: ArenaConnection) =>
+            await show(createElement(MatchWinnerOverlay, {
+                match: COMPLETED_MATCH,
+                arena: shown,
+                pageReload: startQuietPageReloadAtSafePoint(),
+                onReturn: () => {}
+            }));
+        await showResult(watching);
+        disabled.push(...['Leave arena', 'Join as player'].filter((label) => requireButton(page, label).disabled).map((label) => `${label} in the result`));
+        await showResult({ ...connection, spectating: false });
+        disabled.push(...['Watch next match'].filter((label) => requireButton(page, label).disabled));
+        await act(async () => root.unmount());
+        return disabled;
     }
 
     function openLink(groupId: string): void {
@@ -159,9 +266,7 @@ describe('an arena chosen while its player is leaving one', () => {
             control: 'Return in the recent rooms',
             choose: () => useEntryPanel((panel) => panel.querySelector<HTMLElement>('[aria-label="Return to arena-1"]')!.click())
         },
-        { control: 'Watch', choose: () => act(async () => void arena.current?.watchRoom('arena-1')) },
-        { control: 'the row in the room list', choose: () => act(async () => void arena.current?.joinRoom('arena-1')) },
-        { control: 'Quick Join', choose: () => act(async () => void arena.current?.quickJoinArenaRoom()) }
+        { control: 'Watch', choose: () => act(async () => void arena.current?.watchRoom('arena-1')) }
     ])('is entered by $control once the leave is finished', async ({ choose }) => {
         await pressLeave();
         await choose();
@@ -175,28 +280,73 @@ describe('an arena chosen while its player is leaving one', () => {
     it('is not entered when its player cancels the entry while it waits', async () => {
         await pressLeave();
         await act(async () => openLink('arena-2'));
+        await passJoinPreparation();
+        expect(arenaRoomEntry.getState().status).toBe('joining');
         await act(async () => arenaRoomEntry.cancel());
 
         await endLeave('finished');
 
+        expect(toArenasAskedFor()).toEqual(['arena-1']);
         expect(inside).toBeUndefined();
         expect(arenaRoomEntry.getState().status).toBe('idle');
     });
 
     it('is not entered when its player chooses another while it waits', async () => {
-        const visited: string[] = [];
-        mockRallar.rooms.join.mockImplementation(async (room: GroupRef, options: RallarJoinRoomOptions) => {
-            const snapshot = await join(room, options);
-            visited.push(room.groupId);
-            return snapshot;
-        });
         await pressLeave();
         await act(async () => openLink('arena-2'));
+        await passJoinPreparation();
+        expect(arenaRoomEntry.getState().status).toBe('joining');
         await act(async () => openLink('arena-3'));
 
         await endLeave('finished');
 
-        expect(visited).toEqual(['arena-3']);
+        expect(toArenasAskedFor()).toEqual(['arena-1', 'arena-3']);
         expect(inside).toBe('arena-3');
+    });
+
+    it('is entered when the leave does not end in time', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        await pressLeave();
+        await act(async () => openLink('arena-2'));
+        await act(async () => vi.advanceTimersByTimeAsync(LEAVE_LIMIT_MS - 1_000));
+        expect(arenaRoomEntry.getState().status).toBe('joining');
+        expect(arena.current?.leaving).toBe(true);
+
+        await act(async () => vi.advanceTimersByTimeAsync(1_000 + JOIN_PREPARATION_MS));
+
+        expect(inside).toBe('arena-2');
+        expect(arena.current?.leaving).toBe(false);
+        expect(arena.current?.error).toBe('The server did not confirm in time that you left the arena. Try again.');
+        expect(mockRallar.rooms.leave).toHaveBeenLastCalledWith({
+            roomId: 'arena-1',
+            signal: expect.objectContaining({ aborted: true })
+        });
+    });
+
+    it('is entered by the form although an entry for the same arena had failed before the leave', async () => {
+        mockRallar.rooms.join.mockRejectedValueOnce(new Error('Failed to fetch'));
+        await act(async () => chooseByEntry('arena-1'));
+        expect(arenaRoomEntry.getState().status).toBe('failed');
+
+        await pressLeave();
+        expect(arenaRoomEntry.getState()).toMatchObject({ status: 'idle', destination: null });
+        await useEntryPanel((panel) => expect(panel.textContent).not.toContain('Retry room entry'));
+        await useEntryPanel(submitForm);
+        await endLeave('finished');
+
+        expect(inside).toBe('arena-1');
+        expect(arenaRoomEntry.getState().status).toBe('entered');
+    });
+
+    it.each(['finished', 'refused'] as const)('leaves its controls disabled until the leave is %s', async (outcome) => {
+        expect(await readDisabledControls()).toEqual([]);
+
+        await pressLeave();
+        expect(await readDisabledControls()).toEqual(CONTROLS);
+
+        await endLeave(outcome);
+        expect(await readDisabledControls()).toEqual([]);
+        expect(arena.current?.error).toBe(outcome === 'refused' ? 'Cannot remove the last owner' : undefined);
+        expect(toArenasAskedFor()).toEqual(['arena-1']);
     });
 });

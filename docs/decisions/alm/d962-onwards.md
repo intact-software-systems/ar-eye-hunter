@@ -12392,9 +12392,11 @@ Card G, a dead tab's message, asked on its own after the six:
 - Date: 2026-12-24
 - Status: In force. Not the maintainer's own answer: decided by the orchestrating session under delegation, and open to
   being overturned by the maintainer.
-- Other entries: D1171 (Relic Hunters already waits for the leave), D1158 (a leave that was running when the page was
-  hidden stays a leave)
+- Other entries: D1171 (Relic Hunters has this rule for a room link, and disables its controls), D1158 (a leave that
+  was running when the page was hidden stays a leave)
 - Question: AR Eye Hunter: what happens to an arena that a player chooses while they are still leaving one?
+- Options: one was put to the orchestrating session: the entry waits for the leave, as in Relic Hunters. Putting joins
+  and leaves in order in the platform, for every app, was considered in review and left out as too wide.
 - Fault: a player who pressed "Leave arena" and opened a room link right after was left outside. They saw "Entering"
   for under a second, then the lobby, and no message.
 - Evidence, in the browser, with nothing held back: outside 8 of 8 times when the link opened 0.2 s after the press, 7
@@ -12403,20 +12405,34 @@ Card G, a dead tab's message, asked on its own after the six:
   old entry, but it also ended the one just chosen. Of the 15 failures, 9 never sent a join. In 2 the server took the
   join after the leave, but the page stopped before it was present there. In 4 the join arrived first, so the leave
   removed the player again.
-- Decision: an entry chosen while a leave is in progress waits until that leave has ended, finished or refused. Then it
-  goes on, for the same arena and for another one. An entry that is cancelled or replaced while it waits is not made.
-- Ways to choose that wait: a room link, the entry form, Watch, Return in the recent rooms, a row in the room list, and
-  Quick Join. A row now enters through room entry, as Watch does, so a refusal is shown to the player.
+- Decision: room entry waits until the leave has ended, finished, refused or out of time. Then it goes on, for the same
+  arena and for another one. The controls that enter or leave an arena at once are disabled until then. An entry that is
+  cancelled or replaced while it waits is not made.
+- Reason: Relic Hunters has the rule and disables its controls (D1171). Controls that waited instead could override a
+  later choice of the player; that was tried first and found in review.
+- Ways that wait: a room link, the entry form, Return in the recent rooms, a matched room, a friend's arena, a scheduled
+  session, a guest's reservation and a tournament match. All of them use room entry. The first three are tested; the
+  others are by reading only.
+- Controls that are disabled: Leave arena and Join as player, in the room list and after a match; Watch, and "Watch next
+  match" after a match; every row in the room list; Quick Join; New Arena and the three other buttons that make an
+  arena; Move together, which says why.
+- Room entry that had failed or was still trying before the leave ends when the leave starts, and "Retry room entry" goes
+  with it. A reservation that is only shown stays.
+- Time limit: a leave ends after 20 s at most (`ARENA_LEAVE_LIMIT_MS`). A player whose connection passes on other
+  players' messages can need up to 12.5 s before the requests of the leave (by reading: 5 s for a new layout, and half
+  of the 15 s overlap of two layouts). One attempt to rejoin has 30 s. When the limit runs out, the player is shown "The
+  server did not confirm in time that you left the arena. Try again.", the controls work again, and an entry that waited
+  goes on. The message then stays on the page although the entry succeeded.
 - Still true: a leave that was running when the page was hidden stays a leave. A page shown again waits for it before it
-  reads its saved arena.
-- Limits: the wait is as long as the leave. A player who other players' messages pass through can take some seconds to
-  leave. New Arena does not wait; it makes another arena than the one being left. When an arena refused the player,
-  the page was then hidden during a leave of the arena they were in, and that leave is refused too, the page returns to
-  the refused arena and says that the player is in none.
+  reads its saved arena. If the leave was refused, the page returns to the arena the player is still in.
+- Ways that neither wait nor are disabled: a Quick Join, a new arena, a row or a move that was already running when the
+  player pressed Leave arena. Login, sign-out and the match controls enter no other arena.
+- Limits: the server can still carry out a leave after the limit ran out. If the player entered the same arena again
+  meanwhile, that leave removes them. This is by reading only.
 - Database writes outside AppInbox: none.
-- Code: `apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts`,
-  `apps/ar-eye-hunter-v1/src/game/arena-runtime/actions/use-arena-session-actions.ts`,
-  `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-connection-session-lifecycle.ts`.
+- Code: `arena-room-entry.ts` (the wait and the limit), `actions/use-arena-session-actions.ts` and
+  `transport/use-arena-connection-session-lifecycle.ts` in `apps/ar-eye-hunter-v1/src/game/arena-runtime/`; the controls
+  in `apps/ar-eye-hunter-v1/src/arena-ui/`.
 - Tests: `packages/tests/ar-eye-hunter-v1/arena-entry-during-leave.test.ts`,
   `packages/tests/ar-eye-hunter-v1/arena-disconnection.test.ts`,
   `tests/playwright/ar-eye-hunter/room-entry-recovery.spec.ts`.

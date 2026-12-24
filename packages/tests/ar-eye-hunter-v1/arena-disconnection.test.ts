@@ -23,6 +23,7 @@ const SUSPENDED = {
 } as const;
 /** Longer than every wait between the attempts to rejoin. */
 const ALL_ATTEMPTS_MS = 20_000;
+const LEAVE_LIMIT_MS = 20_000;
 
 describe('an arena tab the platform disconnected', () => {
     const arena = new ArenaRuntimeTestHarness();
@@ -55,6 +56,19 @@ describe('an arena tab the platform disconnected', () => {
             joinCode: null,
             participation: 'preserve'
         });
+    }
+
+    /** Lets a test tell the page which arena the platform has it in; room entry must start after this. */
+    function observeRooms(): (currentGroupId: string) => Promise<void> {
+        const listeners = new Set<(state: ReturnType<typeof mockRallar.rooms.state>) => void>();
+        mockRallar.rooms.onChange.mockImplementation((listener) => {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+        });
+        return async (currentGroupId) => {
+            const currentRoomRef = { ...arenaRoomRef, workspaceId: 'default', groupId: currentGroupId };
+            await act(async () => listeners.forEach((listener) => listener({ ...mockRallar.rooms.state(), currentRoomRef })));
+        };
     }
 
     function toNotInArenaNotices(): readonly string[] {
@@ -319,11 +333,7 @@ describe('an arena tab the platform disconnected', () => {
     });
 
     it('stays out of an arena its player was leaving when the page was hidden', async () => {
-        const roomListeners = new Set<(state: ReturnType<typeof mockRallar.rooms.state>) => void>();
-        mockRallar.rooms.onChange.mockImplementation((listener) => {
-            roomListeners.add(listener);
-            return () => roomListeners.delete(listener);
-        });
+        const tellRooms = observeRooms();
         arenaRoomEntry.stop();
         const entered = await renderInArena();
         const leaving = Promise.withResolvers<void>();
@@ -334,10 +344,7 @@ describe('an arena tab the platform disconnected', () => {
         });
         await setVisibility('hidden');
         // The platform tells of its rooms, still with the arena being left, before it tells of the end.
-        await act(async () => {
-            const rooms = { ...mockRallar.rooms.state(), currentRoomRef: { ...arenaRoomRef, workspaceId: 'default' } };
-            roomListeners.forEach((listener) => listener(rooms));
-        });
+        await tellRooms('arena-1');
         await emitSocketLifecycle(SUSPENDED);
         await act(async () => {
             leaving.resolve();
@@ -393,7 +400,10 @@ describe('an arena tab the platform disconnected', () => {
         expect(entered).toEqual(['arena-1', 'arena-1']);
     });
 
-    it('stays out of the arena it was leaving when hidden after another arena had refused its player', async () => {
+    it.each([
+        { outcome: 'finished', entries: 1 },
+        { outcome: 'refused', entries: 2 }
+    ])('returns to its arena only if the leave is not $outcome when another arena had refused its player', async ({ outcome, entries }) => {
         const entered = await renderInArena();
         mockRallar.rooms.join.mockRejectedValueOnce(new ApiHttpError('PUT', '/groups/typo', 404, 'Group not found'));
         await act(async () => {
@@ -404,11 +414,44 @@ describe('an arena tab the platform disconnected', () => {
         mockRallar.rooms.leave.mockReturnValueOnce(leaving.promise);
         await act(async () => void arena.current?.leaveRoom());
         await hidePage();
-        await act(async () => leaving.resolve());
+        await act(async () => outcome === 'refused' ? leaving.reject(new Error('Refused')) : leaving.resolve());
         await setVisibility('visible');
         await waitForState(() => arena.current?.connectionState === 'connected');
 
-        expect(entered.filter((groupId) => groupId === 'arena-1')).toHaveLength(1);
+        expect(entered.filter((groupId) => groupId === 'arena-1')).toHaveLength(entries);
+    });
+
+    it('rejoins once a leave has run out of time, and connects no earlier', async () => {
+        const entered = await renderInArena();
+        mockRallar.rooms.leave.mockReturnValueOnce(new Promise(() => {}));
+        vi.useFakeTimers();
+        await act(async () => void arena.current?.leaveRoom());
+        await hidePage();
+        await setVisibility('visible');
+        await act(async () => vi.advanceTimersByTimeAsync(LEAVE_LIMIT_MS - 1_000));
+        expect(arena.current?.connectionState).toBe('rejoining');
+        expect(entered).toEqual(['arena-1']);
+
+        await act(async () => vi.advanceTimersByTimeAsync(2_000));
+
+        expect(arena.current?.connectionState).toBe('connected');
+        expect(entered).toEqual(['arena-1', 'arena-1']);
+    });
+
+    it('does not connect after the leave when the page was hidden again while it waited', async () => {
+        await renderInArena();
+        const leaving = Promise.withResolvers<void>();
+        mockRallar.rooms.leave.mockReturnValueOnce(leaving.promise);
+        await act(async () => void arena.current?.leaveRoom());
+        await hidePage();
+        await setVisibility('visible');
+        await hidePage();
+        const connects = mockRallar.start.mock.calls.length;
+
+        await act(async () => leaving.resolve());
+
+        expect(mockRallar.start).toHaveBeenCalledTimes(connects);
+        expect(arena.current?.connectionState).toBe('rejoining');
     });
 
     it('says so when the arena its player was entering while hidden refused them', async () => {
@@ -482,6 +525,22 @@ describe('an arena tab the platform disconnected', () => {
         });
 
         expect(arenaRoomEntry.getState().destination?.roomRef.groupId).toBe('arena-2');
+    });
+
+    it('keeps another arena that a control pressed before the leave brought its player into', async () => {
+        const tellRooms = observeRooms();
+        arenaRoomEntry.stop();
+        await renderInArena();
+        const leaving = Promise.withResolvers<void>();
+        mockRallar.rooms.leave.mockReturnValueOnce(leaving.promise);
+        await act(async () => void arena.current?.leaveRoom());
+        await tellRooms('arena-2');
+        await act(async () => leaving.resolve());
+
+        expect(arenaRoomEntry.getState()).toMatchObject({
+            status: 'entered',
+            destination: { roomRef: { groupId: 'arena-2' } }
+        });
     });
 
     it('tells a new account nothing of the arena of the one before it', async () => {
