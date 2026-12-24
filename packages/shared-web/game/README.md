@@ -99,6 +99,9 @@ latest values, such as a frame of every player's pose, beside the events that mu
 and draw by, the server's. It runs on without a server reading and never backwards after its first one
 (D1233). Presence, leases and deadlines are not judged by it, but as the next section says.
 
+This clock can stand still, for as long as a new reading puts the server behind it. So the length of a
+frame, a send limit, and any other duration on one page use elapsed time (`performance.now()`).
+
 ## Spectator authorization
 
 `match/rallar-game-participation.ts` reads the current scoped session's participation: `present` with

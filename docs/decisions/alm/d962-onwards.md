@@ -7669,7 +7669,9 @@ option texts were the drafted options with their costs. The shortened wording sh
   - `nowDeviceEpochMs`: the age of a match start, which stays there by D1234; the squad notices; the
     page's own diagnostics; the wait for a new WebSocket ticket, which the browser code dates that way.
   - `nowMonotonicMs`: the length of a drawn frame, a hit stop, the speed a page states of its player, the
-    interval between snapshots. The match clock may stand still for a moment, and movement must not.
+    interval between poses and between snapshots, the second for which the director publishes a pose it
+    took, when a page last heard of another player, and the drawing of that player. The match clock may
+    stand still for a moment, and none of these must.
 - As built, `match.startedAtEpochMs` and a player's `updatedAtEpochMs` are on the match clock, as D1183
   needs, and so are the two times `finishArenaMatchWithDeparted` compares (D1245). The clocks of two
   directors no longer differ by what their devices do.
@@ -7686,14 +7688,24 @@ option texts were the drafted options with their costs. The shortened wording sh
   on the server's time. The preview without a room is not made anew when the page connects, so it runs on a
   time of its own that no reading steps (`to-arena-scene-clock.ts`). A shot or dash in the preview so holds
   nothing back, there or in the arena.
-- Known limits: after an outage or a closer reading the match clock steps forward at once, or stands still
-  until the time has caught up. `rallar-game-match-clock.test.ts` works out how much from the server
-  clock's own policy. While it stands still, another player is drawn where they were last. That policy
-  assumes a server clock and a monotonic clock that run at nearly the same rate. If the server's clock is
-  set back, or a page connects to a server whose clock is behind, the match clock stands still for the
-  whole difference, and that page's poses are not taken meanwhile: in a browser test that put the page's
-  monotonic clock 10 minutes ahead, none arrived in the 20 s it waited. A page of an earlier version still
-  dates by its device, so a room that mixes versions behaves as before.
+- Known limits, each by the server clock's policy of 2026-12-23 and `rallar-game-match-clock.test.ts`:
+  - After an outage or a closer reading the match clock steps forward at once, or stands still until the
+    time has caught up. Either is at most about one round trip, 500 ms by that policy, and 0.1 % of the
+    outage, so 60 ms more for each minute. That assumes a server clock and a monotonic clock that run at
+    nearly the same rate.
+  - A longer stand comes only from the server's side: its clock is set back, or a page reconnects to a
+    process whose clock is behind. The match clock then stands still for the whole difference.
+  - While it stands still, the page moves its player, sends their poses and draws the others. What waits
+    for a match time does not come: after one shot, dash or slide the next is not ready, a dead player does
+    not return, and the countdown and the pickups stand. A dash or slide begun then lasts until the stand
+    ends. A page also dates its messages with the time it holds, so a hit from it is refused if that is
+    more than 1.5 s from the director's time.
+  - After a sleep that stopped the monotonic clock, the match time is behind by the whole sleep for as long
+    as a reading from before the sleep still counts. With a simulated clock on `main`, 60 s of sleep left it
+    60 s behind for 14 s awake, until the connection ended; #1268 (D1199) ends that at the first read after
+    waking. This needs a page that was not reported hidden or frozen, and was not checked on a device that
+    slept.
+  - A page of an earlier version still dates by its device, so a room that mixes versions behaves as before.
 - Not changed here: how far apart a shot and its hit may be, and how a refused hit is shown; the election
   of a director, whose reports still carry device time.
 - Code and tests: the two files above, `apps/ar-eye-hunter-v1/src/game/arena-runtime/use-rallar-arena.ts`
