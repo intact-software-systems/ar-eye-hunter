@@ -680,7 +680,11 @@ the pinned frame table; no `rtcTopologyEnv`; no principals.
   | 28, one of the three stopped for 30 s in the window | three processes on PostgreSQL | 8,355    | 2,507 ms      | failed |
 
   All 15 agents passed in the first five. Manifest 30's 756 missing are the seeded loss: the same 54 of 600 frames at
-  every subscriber. The failed run is without #1289, which is built for that loss (11.11). Not verified: anything hosted.
+  every subscriber. The failed run is without #1289, which is built for that loss (11.11): 42 of its 45 missing
+  frames lie around the stop. The other three are one frame, 317, at three subscribers, about a minute after the replica
+  was back: a relay waited about 0.7 s for a room change that came with a new layout, and the next frame overtook the one
+  it held. The maintainer has ruled that such a frame counts as skipped, not lost (D1313, which amends D1181 and comes
+  with the recorders' pull request); judged so, the run has 42 lost and still fails. Its record is in #1333. Not verified: anything hosted.
 
 Dispatch inputs a rung run needs (read; nothing dispatched): `manifest_path` the manifest, `target_agent_count` 15,
 `agents_per_job` 3, a `room_id` of its own for every run (the default is the fixed `hetzner-headless-room`, and a
