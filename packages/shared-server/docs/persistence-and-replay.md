@@ -47,10 +47,11 @@ application-data table. Application data enters through
 - **Read:** every plan of a room reads its reports beside the room's authority, with one indexed prefix scan, and
   leaves out a report that is over or whose reporter or reported session is gone.
 - **Lifetime:** the report counts for 150 seconds, and then the next one can take its place. The row stays for ten
-  minutes more, so that the plan for the end can still see which report ended, and then the runtime-state expiry worker
+  minutes more, so that the plan for the end can still name it as the cause, and then the runtime-state expiry worker
   deletes it.
-- **After its end:** a report that ended later than the stored layout was made may have shaped that layout. The next
-  plan of a mesh gives such a player links again if it has only one. Nothing else says what a layout was planned with.
+- **After its end:** a report that ended later than the stored layout was made may have shaped that layout. When the
+  next plan gives such a player other links, its record names the end of the report as a cause. The end itself changes
+  no plan's rules.
 - **Copies:** they carry the same id, which the page drew at random, and the AppInbox result of the command answers them. It is kept
   for the finished retention, at least one hour and 24 hours by default, so a copy cannot start the time again.
 

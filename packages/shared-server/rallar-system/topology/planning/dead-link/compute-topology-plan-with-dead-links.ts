@@ -26,8 +26,9 @@ type ReportsBySessionId = ReadonlyMap<string, readonly RtcDeadLinkReport[]>;
  * the reported players get their role back, those with the oldest reports, and the room is planned again. With every
  * role back the plan is the one without reports, so a report never leaves a player out.
  *
- * Only a tree follows the reports: every player of a star is linked to every other, and a mesh nearly always has another
- * way between two players. A report still counts there, so the next tree of the room follows it.
+ * Only a tree follows the reports. Every player of a star is linked to every other, so no layout can add a way. In a mesh
+ * they cost more layouts than they saved updates in browser runs; what a mesh loses by it is a stated limit
+ * (`docs/rallar-alm-limits.md`). A report still counts there, so the next tree of the room follows it.
  */
 export function computeTopologyPlanWithDeadLinks(
     input: ComputeTopologyPlanWithDeadLinksInput
