@@ -334,12 +334,12 @@ work for the end in the same transaction, and the reports in force are part of t
 rooms skip planning.
 
 **A player whom two users have reported is not reported again** while a report of each counts, whoever sends it:
-`already-reported-by-two-users`. A reported player passes nothing on already, so one more report protects nobody else.
-Users are counted, not reports: a user who reports one player several times spends only his own places. A player who
-vanished is hung on one page after another until its session is closed, and each of these pages would report it. That
-fills the places the pages need when another link dies. In a simulation of the planning step, 200 rooms each, some
-players vanished and a healthy link was cut 60 s later. "Cannot report" is the share of rooms where neither end could
-report that link:
+`already-reported-by-two-users`. Only reports that plans follow count here. Such a player passes nothing on already,
+so one more report protects nobody else. Users are counted, not reports: a user who reports one player several times
+spends only his own places. A player who vanished is hung on one page after another until its session is closed, and
+each of these pages would report it. That fills the places the pages need when another link dies. In a simulation of
+the planning step, 200 rooms each, some players vanished and a healthy link was cut 60 s later. "Cannot report" is the
+share of rooms where neither end could report that link:
 
 | Players, vanished | Layout | Reports: no limit, limit | Layouts: no limit, limit | Cannot report: no limit, limit |
 | ----------------- | ------ | ------------------------ | ------------------------ | ------------------------------ |
@@ -360,11 +360,11 @@ If it cannot, as a guest cannot, it waits until the reports of one of the two en
 Two servers that judge at the same moment can each accept a report too many. That does no harm, so nothing prevents
 it.
 
-**A link that both ends report takes the role from one player.** The planner follows one of the two reports: the one about
-the player that more users report, and if the numbers are equal the one accepted first. One player without the role is
-enough to take the link out of the layout. The other report is accepted, takes a place and is stored, but no plan
-follows it while the first one counts. So it does not matter whether a plan has followed the first report before the
-second one is judged, or which server judges it.
+**A link that both ends report takes the role from one player.** The planner follows one of the two reports: the one
+about the player that more users report, and if the numbers are equal the one accepted first. One player without the
+role is enough to take the link out of the layout. The other report is accepted, takes a place and is stored, but no
+plan follows it unless more users report its player later. So it does not matter whether a plan has followed the first
+report before the second one is judged, or which server judges it.
 
 The rule was in the acceptance at first: the second report was refused once the layout was without the link. But both
 ends notice a cut link 0 to 59 ms apart (29 real runs; up to 0.5 s on a loaded machine), and the first layout is stored
@@ -379,21 +379,62 @@ before and then refuses copies that its old neighbours still send, for 6.5 s in 
 - **The second report is stored as the later one**, 1 ms after the first if its server's clock says less. A server whose
   clock is behind would otherwise turn the choice round after a plan has followed the first report.
 
-Simulation of the planning step with the measured times between the reports: 300 rooms for each of 3, 4, 5, 8, 15 and 30
-players, tree and mesh, 5 links and for 5 and 8 players also 3. "Two" is the share of rooms that got two layouts within a
-second when the reports started. "Without role" counts healthy players that had passed messages on:
+- **A report that no plan follows does not count for the limit of two users.** A player that lost all its links can
+  report two neighbours first, and each of them can lose one more link. Then every player is reported by two users,
+  and the one whose report came first keeps its role although it is the broken one. A third user's report about it is
+  now accepted and turns the choice. At first it was refused for up to 150 s. The number of places still bounds
+  everything: a user has three, over all tabs, so a liar still takes the role from three players at most.
 
-| Event                                              | Layouts | Two  | Without role | A player cut off |
-| -------------------------------------------------- | ------- | ---- | ------------ | ---------------- |
-| One link cut, refused by the acceptance, as before | 1.26    | 26 % | 1.55         | 0                |
-| One link cut, now                                  | 1.00    | 0    | 0.99         | 0                |
-| A player loses all links but the server's: before  | 2.52    | 60 % | 1.77         | 6.8 %            |
-| The same, now                                      | 2.06    | 35 % | 0.99         | 0                |
-| A player gone: before and now                      | 1.54    | 5 %  | 0            | 0                |
-| A third gone: before and now                       | 8.0     | 98 % | 0            | 0.2 %            |
+Simulation of the planning step with the measured times between the reports, 300 rooms a row, at most 5 links a player,
+in brackets at most 3. "Two" is the share of rooms that got two layouts within a second when the reports started.
+"Without role" counts healthy players that had passed messages on. "Cut off" is the share of rooms in which a player who
+stayed is cut off at the end of the reporting. "Before" is the refusal by the acceptance:
 
-When the reports of one cut link end, a tree got no new layout and a mesh one, before and now, and no player lost the role
-in between. In a mesh of three both ends lose it, because without their link both hang on the third.
+| Event, room                               | Layouts: before, now     | Two, %: before, now  | Without role: before, now | Cut off, %: before, now |
+| ----------------------------------------- | ------------------------ | -------------------- | ------------------------- | ----------------------- |
+| One link cut, tree of 8                   | 1.2 (1.3), 1.0 (1.0)     | 25 (26), 0 (0)       | 1.3 (1.3), 0.8 (0.8)      | 0.0 (0.0), 0.0 (0.0)    |
+| One link cut, tree of 15                  | 1.3 (1.2), 1.0 (1.0)     | 29 (22), 0 (0)       | 1.1 (1.4), 0.6 (0.9)      | 0.0 (0.0), 0.0 (0.0)    |
+| One link cut, tree of 30                  | 1.2 (1.3), 1.0 (1.0)     | 22 (30), 0 (0)       | 1.3 (1.3), 0.8 (0.8)      | 0.0 (0.0), 0.0 (0.0)    |
+| One link cut, mesh of 8                   | 1.4 (1.3), 1.0 (1.0)     | 39 (34), 0 (0)       | 1.9 (1.9), 1.0 (1.1)      | 0.0 (0.0), 0.0 (0.0)    |
+| One link cut, mesh of 15                  | 1.4 (1.3), 1.0 (1.0)     | 39 (34), 0 (0)       | 1.9 (1.9), 1.0 (1.0)      | 0.0 (0.0), 0.0 (0.0)    |
+| One link cut, mesh of 30                  | 1.4 (1.4), 1.0 (1.0)     | 39 (39), 0 (0)       | 1.9 (1.9), 1.0 (0.9)      | 0.0 (0.0), 0.0 (0.0)    |
+| A player gone, tree of 8                  | 1.8 (1.7), 1.8 (1.7)     | 5 (2), 5 (2)         | 0.0 (0.0), 0.0 (0.0)      | 0.0 (0.0), 0.0 (0.0)    |
+| A player gone, tree of 15                 | 1.8 (1.6), 1.8 (1.6)     | 3 (4), 3 (4)         | 0.0 (0.0), 0.0 (0.0)      | 0.0 (0.0), 0.0 (0.0)    |
+| A player gone, tree of 30                 | 1.7 (1.6), 1.7 (1.6)     | 5 (3), 5 (3)         | 0.0 (0.0), 0.0 (0.0)      | 0.0 (0.0), 0.0 (0.0)    |
+| A player gone, mesh of 8                  | 1.5 (1.5), 1.5 (1.5)     | 12 (11), 12 (11)     | 0.0 (0.0), 0.0 (0.0)      | 0.0 (0.0), 0.0 (0.0)    |
+| A player gone, mesh of 15                 | 1.4 (1.5), 1.4 (1.5)     | 7 (8), 7 (8)         | 0.0 (0.0), 0.0 (0.0)      | 0.0 (0.0), 0.0 (0.0)    |
+| A player gone, mesh of 30                 | 1.4 (1.5), 1.4 (1.5)     | 5 (8), 5 (8)         | 0.0 (0.0), 0.0 (0.0)      | 0.0 (0.0), 0.0 (0.0)    |
+| A player loses all links, tree of 8       | 2.8 (2.8), 2.5 (2.3)     | 41 (44), 26 (22)     | 1.4 (1.4), 0.8 (0.6)      | 0.0 (0.0), 0.0 (0.0)    |
+| A player loses all links, tree of 15      | 3.0 (2.7), 2.5 (2.4)     | 46 (51), 32 (28)     | 1.1 (1.7), 0.7 (0.8)      | 0.0 (0.0), 0.0 (0.0)    |
+| A player loses all links, tree of 30      | 2.9 (2.7), 2.6 (2.3)     | 46 (51), 27 (31)     | 1.4 (1.5), 0.8 (0.8)      | 0.0 (0.0), 0.0 (0.0)    |
+| A player loses all links, mesh of 8       | 2.4 (2.2), 2.0 (1.8)     | 79 (76), 60 (51)     | 3.2 (3.0), 1.7 (1.4)      | 0.0 (0.0), 0.0 (0.0)    |
+| A player loses all links, mesh of 15      | 2.4 (2.2), 2.0 (1.7)     | 84 (75), 72 (54)     | 3.3 (2.9), 1.8 (1.2)      | 0.0 (0.0), 0.0 (0.0)    |
+| A player loses all links, mesh of 30      | 2.4 (2.2), 2.0 (1.7)     | 84 (78), 65 (56)     | 3.3 (2.9), 1.8 (1.1)      | 0.0 (0.0), 0.0 (0.0)    |
+| A third gone, tree of 8                   | 3.5 (3.4), 3.5 (3.4)     | 90 (95), 90 (95)     | 0.0 (0.0), 0.0 (0.0)      | 0.0 (0.0), 0.0 (0.0)    |
+| A third gone, tree of 15                  | 8.7 (8.4), 8.7 (8.4)     | 100 (100), 100 (100) | 0.0 (0.0), 0.0 (0.0)      | 0.0 (0.3), 0.0 (0.3)    |
+| A third gone, tree of 30                  | 17.3 (16.2), 17.3 (16.2) | 100 (100), 100 (100) | 0.0 (0.0), 0.0 (0.0)      | 1.7 (0.3), 1.7 (0.3)    |
+| A third gone, mesh of 8                   | 3.2 (3.3), 3.2 (3.3)     | 100 (100), 100 (100) | 0.0 (0.0), 0.0 (0.0)      | 0.0 (0.0), 0.0 (0.0)    |
+| A third gone, mesh of 15                  | 8.3 (8.1), 8.3 (8.1)     | 100 (100), 100 (100) | 0.0 (0.0), 0.0 (0.0)      | 0.0 (0.0), 0.0 (0.0)    |
+| A third gone, mesh of 30                  | 16.5 (15.6), 16.5 (15.6) | 100 (100), 100 (100) | 0.0 (0.0), 0.0 (0.0)      | 0.0 (1.0), 0.0 (1.0)    |
+| The same, neighbours one more, tree of 8  | 3.3 (3.2), 3.0 (2.8)     | 68 (72), 59 (56)     | 2.1 (2.1), 1.6 (1.5)      | 1.3 (6.7), 0.0 (0.0)    |
+| The same, neighbours one more, tree of 15 | 3.3 (3.2), 2.9 (2.9)     | 71 (75), 61 (69)     | 1.7 (2.6), 1.4 (1.9)      | 0.0 (0.0), 0.0 (0.0)    |
+| The same, neighbours one more, tree of 30 | 3.2 (3.1), 3.0 (2.9)     | 67 (73), 59 (69)     | 2.2 (2.3), 1.7 (1.9)      | 0.0 (0.0), 0.0 (0.0)    |
+| The same, neighbours one more, mesh of 8  | 3.0 (2.8), 2.9 (2.7)     | 96 (88), 92 (85)     | 4.4 (3.7), 2.9 (2.5)      | 12.7 (13.7), 0.0 (0.0)  |
+| The same, neighbours one more, mesh of 15 | 3.1 (2.9), 2.8 (2.7)     | 98 (91), 95 (85)     | 5.2 (4.0), 3.1 (2.4)      | 0.0 (0.0), 0.0 (0.0)    |
+| The same, neighbours one more, mesh of 30 | 3.0 (2.9), 2.8 (2.7)     | 95 (93), 93 (87)     | 5.3 (4.0), 3.2 (2.4)      | 0.0 (0.0), 0.0 (0.0)    |
+
+The last event is a player that loses all its links while two of its neighbours lose one more each. With the limit
+counting every report, a player was cut off in 1.0 to 4.7 % of its trees (1.0 to 5.3 %) and in 0.3 to 1.0 % of its
+meshes (1.3 to 4.7 %). In rooms of 3 to 5 players this event leaves players cut off in up to 64 % of the trees and in
+all meshes of 3, because there is hardly anyone left to hang on.
+
+**With a third gone, large rooms are not always whole.** None of 300 trees of 15 had a player cut off with 5 links,
+0.3 % with 3 links. It was 1.7 % of the trees of 30 (0.3 %), and 1.0 % of the meshes of 30 with 3 links.
+
+When the reports of one cut link end, a tree got no new layout and a mesh one, before and now, and no player lost the
+role in between. When a player lost all its links, a healthy one lost the role for a moment at the end in 1.7 % of the
+meshes of 15 with 3 links and 0.7 % of those of 30, and in up to 5 % of the meshes of 8 and more if its neighbours
+lost one more. In a mesh of three both ends lose it, because without their link both hang on the third.
 
 In 12 real runs with 8 players, a link closed at both ends or losing its packets, tree and mesh, three each, both ends
 reported in 10. Every run got one layout for the dead link and none within a second of it. In the mesh a second one came
@@ -409,17 +450,20 @@ as the later one, which matters only for reports of the same millisecond or cloc
   delayed row is due. Today nothing about the start of a report depends on a clock.
 - **Two servers that judge at the same moment** do not see each other's report, so the second one ends some milliseconds
   after the first. If a plan runs just then, the role changes sides for that moment. It did not happen in the simulation.
-- **A player that lost its role to a player who is then found to be the broken one** has its role back in a mesh only when
-  the reports end. In a tree it can pass messages on again as soon as a change gives it a second link.
+- **A player that lost its role to a player who is then found to be the broken one** has its role back as after the
+  end of a report, below, and not before the reports about it end.
 - **A dishonest player who reports first** keeps its role, and the other end alone cannot answer in kind. The others can
   still report it. The rule gives it no more than it had: its report already took the role from the player it names.
 
-**What players notice at the end.** In a mesh the player gets links like one that joins, so a few neighbours open a new
-connection. In a tree usually nothing: the player keeps its one link, which is what a player that joins a tree gets, and
-passes messages on again when a later change gives it a second. A star links everyone again. A tree with a leader is
-different: the first plan after the last report can rebuild it around the leader. So one link cut for a moment can cause
-a rebuild of the room 150 s later. Players whose neighbours change then open new connections, and messages can be late
-while they do. The reshape gate counts this rebuild or holds it back.
+**Between a tree and a mesh, the role comes back by itself only in a mesh.** There the plan for the end of the report
+gives the player new links. In a tree without a leader that plan changes nothing: the player keeps its one link and passes nothing on until a later change of the
+layout, as when someone joins or leaves, gives it a second one. How long that takes nobody can say.
+
+**What players notice at the end.** In a mesh the player gets links like one that joins, so a few neighbours open a
+new connection. In a tree usually nothing: one link is what a player that joins a tree gets. A star links everyone
+again. A tree with a leader is different: the first plan after the last report can rebuild it around the leader. So
+one link cut for a moment can cause a rebuild of the room 150 s later. Players whose neighbours change then open new
+connections, and messages can be late while they do. The reshape gate counts this rebuild or holds it back.
 
 **Links come back.** At first a mesh left the player with its one link, and every ended report made the room thinner.
 Nothing stores which reports a layout was planned with. The next plan finds it out: a report that does not count any more
@@ -507,18 +551,18 @@ What reads presence sees a player who does not come back for the 20 s:
 
 ## What one bad reporter can do at most
 
-| Reporter                                 | At most                                                                                                                                             |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Lies                                     | Three players at a time, for 150 s each, pass nothing on. At most three starts and three ends of a report in that time, each at most one new layout |
-| Uses several tabs, or reconnects         | The same three: the places belong to the user                                                                                                       |
-| Is in several rooms                      | Three in each room                                                                                                                                  |
-| Is itself the broken end                 | The same. Its neighbours report it too, and it loses the role                                                                                       |
-| Sends the same report again              | Nothing: the receipt answers it                                                                                                                     |
-| Draws a new id each time                 | The same three. Each refused report costs an inbox entry, as every refused command does, and no layout is read for it                               |
-| Reports someone who is not its neighbour | No layout change. It costs an inbox entry and the read of two layouts                                                                               |
-| Several users together                   | Three players each. They can take the role from all but those who hold the rest, and nobody is left out                                             |
-| Reports one player more than once        | It spends its own places. Others can still report that player                                                                                       |
-| Two users report the same player         | Nobody else can report that player for up to 150 s, only the player itself can report its links. It costs each a place                              |
+| Reporter                                 | At most                                                                                                                                                                                                                                                                                            |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lies                                     | Three players at a time, for 150 s each, pass nothing on. Each start and each end of a report gives at most one new layout: three of each in that time. A report of a link that the other end reported before ends early with that one and frees its place, so three more can follow each such end |
+| Uses several tabs, or reconnects         | The same three: the places belong to the user                                                                                                                                                                                                                                                      |
+| Is in several rooms                      | Three in each room                                                                                                                                                                                                                                                                                 |
+| Is itself the broken end                 | The same. Its neighbours report it too, and it loses the role                                                                                                                                                                                                                                      |
+| Sends the same report again              | Nothing: the receipt answers it                                                                                                                                                                                                                                                                    |
+| Draws a new id each time                 | The same three. Each refused report costs an inbox entry, as every refused command does, and no layout is read for it                                                                                                                                                                              |
+| Reports someone who is not its neighbour | No layout change. It costs an inbox entry and the read of two layouts                                                                                                                                                                                                                              |
+| Several users together                   | Three players each. They can take the role from all but those who hold the rest, and nobody is left out                                                                                                                                                                                            |
+| Reports one player more than once        | It spends its own places. Others can still report that player                                                                                                                                                                                                                                      |
+| Two users report the same player         | If plans follow these reports, nobody else can report that player for up to 150 s, only the player itself can report its links. It costs each a place                                                                                                                                              |
 
 **What the design does not prevent:** a reported player receives through one player. If that player withholds the
 messages and keeps the connection open, the reported player misses them. A player who passes messages on can do this to
@@ -588,6 +632,15 @@ player closed its connection. A row counts each time it is inserted, updated or 
 | **Together: statements**                                    | 30            | 19          | 58              |
 | **Together: rows**                                          | 19            | 12          | 43              |
 
+**The number of players does not change this.** Counted again with the rule for two ends, in rooms of 8 and 15
+players, mesh and tree, one run each: 7 rows for each report and 12 for each layout. The second end's report costs its
+own 7 rows and two works that change nothing, 2 rows each. In a tree the end gives no layout, so both works for it are
+such. In the test with recorded statements a layout took 21 in rooms of 4, 8 and 15, and a work that changes nothing 16.
+
+**The delivery of a layout costs far more, and grows with the room.** These rows are not in the table: 292 to 368 for
+a room of 8 and 418 for one of 15, for one new layout. The player who left cost 429 and 618. So the layout that a
+second report no longer causes saves some 300 to 400 rows.
+
 A report costs 49 statements and 31 rows with its end. Not counted: BEGIN and COMMIT, the queue's empty rounds, the WebSocket
 queue that carries the report in, and everything after the layout is published, which is the same for every new layout.
 The layout was published 60 ms after the command was queued.
@@ -626,8 +679,9 @@ Settled while building it:
 - **The receipt** is the result AppInbox keeps: at least one hour, 24 hours by default.
 - **A second report of the same link under a new id, while the first still counts**, takes a place of its own, with
   its own 150 s, and the first one keeps its end. So a page that repeats too early only uses up its user's places.
-- **A report of the same link by its other end** takes a place of that end's user. It writes the same rows as any accepted
-  report, but its work for the start changes nothing.
+- **A report of the same link by its other end** takes a place of that end's user. It writes the same rows as any
+  accepted report. Its work for the start mostly changes nothing. It changes the layout if more users now report that
+  player than the other one.
 - **The three places are three keys per user and room.** Two servers that both see the last place free write the same
   key, as an insert or over the version of the ended report that both read. One is a conflict, reads again and is
   refused.
