@@ -63,6 +63,56 @@ describe('the session a tab runs as (D1135)', () => {
         }
     );
 
+    describe('while the browser blocks the storage', () => {
+        let isBlocked: boolean;
+
+        beforeEach(() => {
+            isBlocked = true;
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+        });
+
+        afterEach(() => vi.restoreAllMocks());
+
+        function createBlockableTab(readStored: () => AuthSession | undefined): BrowserTabSession {
+            return new BrowserTabSession({
+                readStoredSession: () => {
+                    if (isBlocked) {
+                        throw new DOMException('The storage is blocked.', 'SecurityError');
+                    }
+                    return readStored();
+                },
+                holds: undefined
+            });
+        }
+
+        it('reads no session and reports it once, then goes on as the session it had', () => {
+            const tab = createBlockableTab(() => OWN);
+            isBlocked = false;
+            tab.read();
+            isBlocked = true;
+
+            expect(() => tab.read()).toThrow('The storage is blocked.');
+            expect([tab.readUnlessBlocked(), tab.readUnlessBlocked()]).toEqual([undefined, undefined]);
+            expect(console.error).toHaveBeenCalledOnce();
+            expect({ pinned: tab.readPinned(), isReplaced: tab.isReplaced() }).toEqual({ pinned: OWN, isReplaced: false });
+            isBlocked = false;
+            expect(tab.readUnlessBlocked()).toEqual(OWN);
+        });
+
+        it('stops afterwards when another user was stored meanwhile', () => {
+            let stored: AuthSession = OWN;
+            const tab = createBlockableTab(() => stored);
+            isBlocked = false;
+            tab.read();
+            isBlocked = true;
+            stored = OTHER;
+            tab.readUnlessBlocked();
+            isBlocked = false;
+
+            expect({ read: tab.readUnlessBlocked(), isReplaced: tab.isReplaced() }).toEqual({ read: undefined, isReplaced: true });
+        });
+    });
+
     it('follows quietly when the same user\'s newer session is stored, running as it from that read on', () => {
         const tab = createTab(OWN);
         tab.session.read();
