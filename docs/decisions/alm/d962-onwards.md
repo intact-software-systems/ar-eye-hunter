@@ -8534,6 +8534,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 - When the member's page is still present in another shared room, the connection stays by the ordinary rules. The room that removed the member delivers nothing more from it to its `realtime.room(...)` listeners until it admits it again. Media, `realtime.onJson(...)`, `realtime.onBinary(...)`, targeted channels and call channels belong to the connection, not to a room, and go on.
 - A removal counts once, in the first reconcile pass after it: a later drop or departure from another room gets the ordinary grace. So does a member that was removed, admitted again and removed again while this page was out of the room.
 - Reason: the room snapshot already tells a removal from an absence, so nothing on the server changes.
+- The maintainer's ruling of 2026-12-23, relayed by the coordinating session. Question, in short: two members share two rooms and one is removed or banned from the first; should camera and sound between them stop although both are still in the second? Options: "State it as a limit (Recommended)"; "Stop camera and sound" (also stops in the second room); "Let apps choose the room" (new public interface). Answer: "State it as a limit (Recommended)". `docs/rallar-api-reference.md` states it.
 - Code and tests: `packages/shared/services/group-dial/revoked-room-peers.ts`, `packages/shared/services/group-dial/retained-peer-connections.ts`, `packages/shared-web/browser/realtime/browser-room-realtime-runtime.ts`, `packages/tests/shared/web-rtc-group-manager-removed-member.test.ts`, `packages/tests/shared-web/realtime/browser-room-realtime-runtime.test.ts`
 - Source: the coordinating session's message of 2026-12-23.
 
@@ -9518,6 +9519,67 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: the `grumpy-town` lane of `.github/workflows/games-release-gate.yml`;
   `packages/tests/repo/games-release-gate-lanes.test.ts`.
 - Source: the Grumpy Town session's messages of 2026-12-23, which name the orchestrator; #1235.
+
+### D1294
+
+- Date: 2026-12-23
+- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
+  overturned by the maintainer.
+- Other entries: D1211 (runs the file as an observation; stands), D1188 (the same kind of question for
+  the smoothness test)
+- Question, in short: the browser case in which two survivors replace a silent host fails now and then
+  because the new host took longer than 14.5 s. Is that a promise of the game, or only the test's limit?
+- Finding: 14.5 s is a number of the game, but for something else. `TOWN_MATCH_MAX_COMMIT_SILENCE_MS`
+  interrupts a round after 14.5 s without a confirmed checkpoint. The test timed from the network cut
+  until it had read both pages, and compared that with 14.5 s.
+- Options, in short:
+  - Check the promise itself, and only record the time (recommended).
+  - Leave the case as an observation that fails now and then.
+  - Raise 14.5 s in the game: more margin for the players, but a round that cannot recover stays paused
+    longer.
+- Decision: the coordinating session, 2026-12-23: the first. The game does not change. The test fails if
+  a survivor shows results at any moment from the cut until play goes on, also when they are gone again
+  before the test looks, and still requires play to go on in the same match. It prints how long the
+  pause and the recovery took.
+- The case had two more waits of 5 s, Playwright's default. The game pauses after 4.5 s without a
+  confirmation: the README says so, and `town-match-recovery-window.test.ts` pins that it does not pause at
+  4 s and does at 4.5 s. How soon a loaded machine then draws "Waiting for confirmed match state", or shows
+  that play goes on, is promised nowhere. Those waits are now 10 s and 20 s, and the limit for the whole
+  case is 150 s instead of 90 s, which two loaded runs of the total outage reached after play had resumed.
+- Figures, time from the cut until the test had read both pages:
+
+  | Where                                                 | Runs | Over 14.5 s | Longest |
+  | ----------------------------------------------------- | ---- | ----------- | ------- |
+  | Quiet machine                                         | 20   | 0           | 13.0 s  |
+  | The same machine with 6 busy processes                | 10   | 1           | 14.8 s  |
+  | GitHub, 18 logs of 2026-12-23, both cases of the file | 36   | 5           | 15.3 s  |
+
+  One of the 10 failed on the 5 s wait for the text instead.
+- Earlier runs on `main` on the same machine, which the backlog named: 3 of 8 over 14.5 s, mean 14.2 s. Why
+  they were slower than the 20 quiet runs is not known; what else the machine did then was not recorded.
+- Traced inside the game afterwards, with 8 busy processes (the 14.8 s run itself was not traced). 9 runs
+  gave figures; one more ran into the test's own 90 s limit, cause not found. The test's clock read up to
+  16.5 s, and the longest time without a confirmation was 14.56 s. In a run the test timed at 15.4 s it was
+  14.4 s.
+- The game can interrupt later than 14.5 s. It checks the time only once in each pass of its match loop. A
+  pass can wait up to 1 s for a room refresh, and on the page that takes over also for its appointment, which
+  has no such limit. The page that went 14.56 s without a confirmation had last checked at 14.38 s and was
+  not interrupted. On the busy machine up to 2.4 s passed between two checks.
+- Proof that the test fails when the promise breaks, with messages between the survivors held back until
+  after 14.5 s (not kept). With the new host's commits held until 15.2 s, one survivor showed "Round
+  interrupted" and then played on: every check before the new one passed, and the new one failed, in 3 of 3
+  runs. With the answers and proposals held until 14.8 s, play did not go on, and the case failed on that.
+- Runs of the changed file, both cases:
+  - Quiet machine: 8 of 8 passed.
+  - 6 busy processes: 8 of 10 passed, two of them with play going on only after 14.8 and 16.1 s. No survivor
+    saw an interruption. The two failures came later in the test, in checks this decision does not touch: the
+    old host plays again within 12 s of its return, and moves within 5 s of a key press.
+  - 6 busy processes and other heavy work beside them, before the 150 s limit: 5 of 10 passed. In two a
+    survivor did see "Round interrupted", and play went on after 17.8 and 16.7 s; two reached the 90 s limit;
+    one failed in the lobby, before the cut. So on an overloaded machine the case can still fail, and then
+    says what a player saw.
+- Code and tests: `tests/playwright/grumpy-town/online-host-loss.spec.ts`.
+- Source: the coordinating session's message of 2026-12-23.
 
 ### D1145
 
