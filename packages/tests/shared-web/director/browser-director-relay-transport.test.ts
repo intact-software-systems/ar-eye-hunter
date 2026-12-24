@@ -48,34 +48,8 @@ const commandInput = {
     claim: undefined
 };
 
-describe('director delivery admission', () => {
+describe('director heartbeat admission', () => {
     afterEach(() => vi.useRealTimers());
-
-    it.each(['queued', 'superseded'] as const)('waits for RTC then treats %s as sent without stale WS fallback', async (state) => {
-        const rtc = createMessageDelivery('rtc', undefined);
-        const ws = vi.fn(async () => createMessageDelivery('ws', { kind: 'admitted', durable: true, queuedAttempts: 1 }).handle);
-        const transport = createTransport(rtc, ws);
-        let completed = false;
-        const sending = transport.sendBestEffortRoomEnvelope(envelopeInput).then((result) => {
-            completed = true;
-            return result;
-        });
-        await Promise.resolve();
-        await Promise.resolve();
-        expect(completed).toBe(false);
-        expect(ws).not.toHaveBeenCalled();
-        rtc.registry.record({
-            kind: 'admission',
-            carrier: 'rtc',
-            msgId: rtc.handle.msgId,
-            atMs: Date.now(),
-            verdict: state === 'queued' ? { kind: 'admitted', durable: true, queuedAttempts: 1 } : { kind: 'superseded', detail: 'Newer state' },
-            trackedReceiptAlgo: rtc.handle.lifecycle().receiptAlgo,
-            traceId: 'trace-browser-director-relay-transport'
-        });
-        expect(await sending).toEqual({ status: 'sent', rtc: rtc.handle });
-        expect(ws).not.toHaveBeenCalled();
-    });
 
     it('admits a director heartbeat once on the room WebSocket even when local RTC accepts sends', async () => {
         const rtc = createMessageDelivery('rtc', { kind: 'admitted', durable: true, queuedAttempts: 1 });
@@ -90,7 +64,7 @@ describe('director delivery admission', () => {
                 return rtc.handle;
             }
         });
-        const result = await transport.sendBestEffortRoomEnvelope({ ...envelopeInput, bestEffortFirst: 'ws' });
+        const result = await transport.sendHeartbeat(envelopeInput);
         expect(result).toEqual({ status: 'sent', ws: ws.handle });
         expect(delivered).toEqual([{ carrier: 'ws', roomRef: current.roomRef }]);
     });
@@ -98,11 +72,10 @@ describe('director delivery admission', () => {
     it('lets a director heartbeat use RTC if the WS carrier failed, and honors a WS refusal', async () => {
         const rtc = createMessageDelivery('rtc', { kind: 'admitted', durable: true, queuedAttempts: 1 });
         const ws = createMessageDelivery('ws', { kind: 'failed', detail: 'WS disconnected' });
-        const options = { ...envelopeInput, bestEffortFirst: 'ws' as const };
-        expect(await createTransport(rtc, async () => ws.handle).sendBestEffortRoomEnvelope(options))
+        expect(await createTransport(rtc, async () => ws.handle).sendHeartbeat(envelopeInput))
             .toEqual({ status: 'sent', ws: ws.handle, rtc: rtc.handle });
         const denied = createMessageDelivery('ws', { kind: 'refused', reason: 'unauthorized', detail: 'Room denied' });
-        expect(await createTransport(rtc, async () => denied.handle).sendBestEffortRoomEnvelope(options))
+        expect(await createTransport(rtc, async () => denied.handle).sendHeartbeat(envelopeInput))
             .toEqual({ status: 'failed', ws: denied.handle, reason: 'Room denied' });
     });
 
@@ -111,32 +84,20 @@ describe('director delivery admission', () => {
         const ws = async (): Promise<never> => {
             throw new Error('A down room WebSocket must not carry the heartbeat.');
         };
-        const options = { ...envelopeInput, bestEffortFirst: 'ws' as const };
-        expect(await createTransport(rtc, ws, { isWebSocketDown: true }).sendBestEffortRoomEnvelope(options))
+        expect(await createTransport(rtc, ws, { isWebSocketDown: true }).sendHeartbeat(envelopeInput))
             .toEqual({ status: 'sent', rtc: rtc.handle });
         const failed = createMessageDelivery('rtc', { kind: 'failed', detail: 'RTC failed' });
-        expect(await createTransport(failed, ws, { isWebSocketDown: true }).sendBestEffortRoomEnvelope(options))
+        expect(await createTransport(failed, ws, { isWebSocketDown: true }).sendHeartbeat(envelopeInput))
             .toEqual({ status: 'failed', rtc: failed.handle, reason: 'RTC failed' });
     });
 
-    it('falls back after failed RTC and reports WS refusal reason', async () => {
-        const rtc = createMessageDelivery('rtc', { kind: 'failed', detail: 'RTC failed' });
-        const ws = createMessageDelivery('ws', { kind: 'refused', reason: 'unauthorized', detail: 'Room denied' });
-        expect(await createTransport(rtc, async () => ws.handle).sendBestEffortRoomEnvelope(envelopeInput)).toEqual({
-            status: 'failed',
-            rtc: rtc.handle,
-            ws: ws.handle,
-            reason: 'Room denied'
-        });
-    });
-
-    it('bounds RTC admission at the existing budget and releases its wait before fallback', async () => {
+    it('waits for the WS admission no longer than the heartbeat lives, then uses RTC and releases its wait', async () => {
         vi.useFakeTimers();
-        const rtc = createMessageDelivery('rtc', undefined);
-        const ws = createMessageDelivery('ws', { kind: 'admitted', durable: true, queuedAttempts: 1 });
-        const sending = createTransport(rtc, async () => ws.handle).sendBestEffortRoomEnvelope(envelopeInput);
+        const rtc = createMessageDelivery('rtc', { kind: 'admitted', durable: false, queuedAttempts: 1 });
+        const ws = createMessageDelivery('ws', undefined);
+        const sending = createTransport(rtc, async () => ws.handle).sendHeartbeat(envelopeInput);
         await vi.advanceTimersByTimeAsync(5_000);
-        expect(await sending).toEqual({ status: 'sent', rtc: rtc.handle, ws: ws.handle });
+        expect(await sending).toEqual({ status: 'sent', ws: ws.handle, rtc: rtc.handle });
         expect(vi.getTimerCount()).toBe(0);
     });
 });
@@ -147,7 +108,7 @@ describe('director output', () => {
         const room = createRoomChannel(async () => output.handle);
         const transport = createTransport(output, rejectCarrierSend, { rtcSend: rejectCarrierSend });
 
-        expect(await transport.sendOutputEnvelope({ ...envelopeInput, channel: room.channel, ack: undefined }))
+        expect(await transport.sendRoomEnvelope({ ...envelopeInput, channel: room.channel, ack: undefined }))
             .toEqual({ status: 'sent', receipt: output.handle });
         expect(room.sends).toEqual([[
             expect.objectContaining({ protocol: 'rallar.director.relay.v1', typeId: 'output', payload: { revision: 1 } }),
@@ -160,7 +121,7 @@ describe('director output', () => {
         const room = createRoomChannel(async () => receipt.handle);
         const transport = createTransport(receipt, rejectCarrierSend, { rtcSend: rejectCarrierSend });
 
-        expect(await transport.sendOutputEnvelope({ ...envelopeInput, channel: room.channel, ack: 'all-logical-recipients' }))
+        expect(await transport.sendRoomEnvelope({ ...envelopeInput, channel: room.channel, ack: 'all-logical-recipients' }))
             .toEqual({ status: 'sent', receipt: receipt.handle });
         expect(room.sends).toEqual([[
             expect.objectContaining({ protocol: 'rallar.director.relay.v1', typeId: 'output', payload: { revision: 1 } }),
@@ -179,7 +140,7 @@ describe('director output', () => {
         const room = createRoomChannel(async () => refused.handle);
         const transport = createTransport(refused, rejectCarrierSend, { rtcSend: rejectCarrierSend });
 
-        expect(await transport.sendOutputEnvelope({ ...envelopeInput, channel: room.channel, ack }))
+        expect(await transport.sendRoomEnvelope({ ...envelopeInput, channel: room.channel, ack }))
             .toEqual({ status: 'failed', receipt: refused.handle, reason: 'Room denied' });
         expect(room.sends).toEqual([[expect.objectContaining({ typeId: 'output' }), expect.objectContaining({ roomRef: current.roomRef })]]);
     });
@@ -188,7 +149,7 @@ describe('director output', () => {
         const room = createRoomChannel(rejectCarrierSend);
         const transport = createTransport(createMessageDelivery('rtc', undefined), rejectCarrierSend, { rtcSend: rejectCarrierSend });
 
-        expect(await transport.sendOutputEnvelope({ ...envelopeInput, current: clientStatus, channel: room.channel, ack: undefined }))
+        expect(await transport.sendRoomEnvelope({ ...envelopeInput, current: clientStatus, channel: room.channel, ack: undefined }))
             .toMatchObject({ status: 'not-director' });
         expect(room.sends).toEqual([]);
     });
@@ -481,7 +442,7 @@ describe('director notification fence', () => {
         const channel = new BrowserDirectorOutputChannels({ messages: facade.messages })
             .open<OutputPayload>({ topicId: 'room.director', typeId: 'output' });
 
-        await transport.sendOutputEnvelope({ ...envelopeInput, channel, ack: 'all-logical-recipients' });
+        await transport.sendRoomEnvelope({ ...envelopeInput, channel, ack: 'all-logical-recipients' });
 
         expect(vi.mocked(mocks.apiMiddleware.middleware.rtcRxStreamer).enqueueOutboxIfAbsent.mock.calls[0][0].targets).toMatchObject({
             mode: 'multicast',

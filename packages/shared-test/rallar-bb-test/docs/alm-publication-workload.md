@@ -664,7 +664,7 @@ What the figures show about the drift:
   on the same branch had 3 to 5 ms and 14 ms.
 - **The stage charged a payload and about 1,005 bytes**: 1,260 to 1,262 bytes for 256, 1,466 to
   1,470 for 464, 2,870 to 2,873 for 1,867 and 22,088 to 22,090 for 21,084 (`envelopeBytes`). A game's
-  own envelope for the same payload is larger, 3,058 and 24,425 bytes for the pose event of #1078's time and the
+  own envelope for the same payload is larger, 3,058 and 24,466 bytes for the pose event of #1078's time and the
   snapshot: its payload is JSON inside a JSON string, so each quote is escaped, and the family's
   filler holds none.
 
@@ -1391,7 +1391,7 @@ carriers that record what they are handed.
 | AR Eye | peer shot, no fresh director         | lane `combat`                              | lane                                        | per shot                                                                                | 648                                                                                  |                                |
 | AR Eye | heartbeat                            | `room.ar-eye-hunter.director.heartbeat.v1` | ALM over `ws`                               | every 5 s                                                                               | 292                                                                                  | 1,177                          |
 | AR Eye | snapshot                             | lane `arena-snapshot`                      | lane                                        | after each accepted hit or pickup                                                       | 6,710 (2 players, empty), 20,855 (8 players, 3 minutes in), 25,553 (16 players)      |                                |
-| AR Eye | snapshot                             | `room.ar-eye-hunter.director.snapshot.v1`  | ALM over `rtc`, `ws` fallback               | at most once a second                                                                   | 6,939, 21,084, 25,782                                                                | 8,752, 24,425, 29,635          |
+| AR Eye | snapshot                             | `room.ar-eye-hunter.director.snapshot.v1`  | ALM over `rtc`, `ws` fallback               | at most once a second                                                                   | 6,939, 21,084, 25,782                                                                | 8,793, 24,466, 29,676          |
 | Relic  | `relic-motion`                       | lane `realtime`                            | lane                                        | every 33 ms moving, 150 ms idle                                                         | 328, 464, about 490                                                                  |                                |
 | Relic  | snapshot repair                      | `relic-hunters.authority.snapshot.v1`      | ALM over `rtc`                              | every 2 s a player                                                                      | 3,892 (1 hunter, round 1), 14,819 (4 hunters, round 4), 19,780 (4 hunters, finished) | 5,490, 17,727, 23,238          |
 | Relic  | command to the server                | `relic.command.v1`                         | ALM over `ws`, unicast                      | per command                                                                             | 117, 249                                                                             | 999, 1,147                     |

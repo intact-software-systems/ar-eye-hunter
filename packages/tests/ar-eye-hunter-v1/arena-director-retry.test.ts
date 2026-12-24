@@ -400,7 +400,7 @@ describe('an AR Eye owner page that loads into a room another session directs', 
         expect(arena.current?.directorAttempt).toEqual(NO_ATTEMPT);
     });
 
-    // A director's heartbeats reach the page on its socket first (`sendHeartbeat`, `bestEffortFirst: 'ws'`), so a page
+    // A director's heartbeats reach the page on its socket first (`sendHeartbeat`), so a page
     // whose socket is down reads every director as silent.
     it('counts a present director\'s silence only while its own socket is open', async () => {
         mockRallar.director.status.mockImplementation(directorSilent);

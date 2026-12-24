@@ -73,10 +73,10 @@ describe('a director at its volatile bound (D78)', () => {
         ]);
     });
 
-    it('has its own heartbeat refused for capacity, on the RTC handle and without an RTC copy', async () => {
+    it('has its own heartbeat refused for capacity while its socket is down, on the RTC handle and without an RTC copy', async () => {
         const director = createDirectorAtTheBound();
 
-        const result = await director.transport.sendBestEffortRoomEnvelope({
+        const result = await director.transport.sendHeartbeat({
             current: DIRECTOR_STATUS,
             topicId: 'room.director',
             typeId: 'room.director.heartbeat.v1',
@@ -123,7 +123,7 @@ function createDirectorAtTheBound(): DirectorAtTheBound {
             }
         },
         readSession: () => fixture.middleware.session,
-        isWebSocketDown: () => false
+        isWebSocketDown: () => true
     });
     return { rtc, transport };
 }

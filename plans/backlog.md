@@ -379,6 +379,10 @@ and it has no status list.
   - With both pages 500 ms from the server, the director's position frames, which live 1 s
     (`AL_LIVE_CHANNEL_TTL_MS`), arrived with about 0.17 s left, and the page dropped them. One hit was
     fired in 40 s; with 2 s, as a trial, 15 of 15 counted. Every live channel shares that value.
+  - With RTC cut off, the server's send limit refuses about 28% of the director's messages other than its
+    snapshots, announced hits among them, once it sends 9 position frames and 25 announcements a second; at 9
+    and 16 about 3%, and at 9 and 10, the traffic of the browser runs, none. 25 announcements are about 10
+    hits a second in the room. (Run: limiter alone, not in a browser; D1302.)
 - The flood of distinct forged statements at a relay (S8-ii, D600, D602): a
   child may send any number of distinct forged statements about a recipient,
   and each is stored, forwarded once and refused at the origin; each retried
