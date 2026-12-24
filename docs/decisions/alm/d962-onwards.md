@@ -12347,13 +12347,15 @@ Card G, a dead tab's message, asked on its own after the six:
   Chromium refused its offer by itself ("Fingerprint provided but no identity available"); at 1004 ms it was released
   and connection 3 created; at 1006 ms the wait ended; at 1180 ms the peer was established.
 
-  | Browser runs, `main` 20e0f57c7 against this change | Without            | With           |
-  | -------------------------------------------------- | ------------------ | -------------- |
-  | Two offers refused                                 | 0 of 6 rooms ready | 12 of 12 ready |
-  | One offer refused, 600 ms late                     | 0 of 5 rooms ready | 10 of 10 ready |
+  | Browser runs, rooms that became ready | Without, `main` 20e0f57c7 | With, two sessions |
+  | ------------------------------------- | ------------------------- | ------------------ |
+  | Two offers refused                    | 0 of 6                    | 28 of 28           |
+  | One offer refused, 600 ms late        | 0 of 5                    | 34 of 34           |
 
-  Another session met the early end once in 96 unchanged runs on 20e0f57c7, with a single refusal: the wait had
-  attached to the first connection just before its release.
+  The runs with it are of the first two versions of the repair; the wait on a lane is the same in both. With the
+  unchanged test another session met the early end once in 96 runs on 20e0f57c7, where the wait had attached to the first
+  connection just before its release, and never in 104 runs with the repair. So few failures prove little; the forced
+  cases carry the proof.
 - Cause: releasing a connection resets its channels, which ends their waits. The lane wait took every such end for its
   own timeout, and the room wait took the first lane's end for its answer.
 - Decision: the wait for a room goes on within its own budget when its connection is replaced.
