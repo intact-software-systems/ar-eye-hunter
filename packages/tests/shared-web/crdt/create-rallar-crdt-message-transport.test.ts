@@ -23,6 +23,9 @@ function createTransport(delivery: MessageDeliveryFixture): RallarCrdtMessageTra
         onOrderingTrackBreak: () => () => undefined,
         readUsage: () => {
             throw new Error('Not a ledger test');
+        },
+        readLinkEstimateDiagnostics: () => {
+            throw new Error('Not a link estimate test');
         }
     };
     return createRallarCrdtMessageTransport(messages);
@@ -47,6 +50,9 @@ describe('built-in CRDT message admission', () => {
             onOrderingTrackBreak: () => () => undefined,
             readUsage: () => {
                 throw new Error('Not a ledger test');
+            },
+            readLinkEstimateDiagnostics: () => {
+                throw new Error('Not a link estimate test');
             }
         };
         const received: Array<typeof payload> = [];

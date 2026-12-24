@@ -599,6 +599,9 @@ function createTransport(
             onOrderingTrackBreak: () => () => undefined,
             readUsage: () => {
                 throw new Error('Not a ledger test');
+            },
+            readLinkEstimateDiagnostics: () => {
+                throw new Error('Not a link estimate test');
             }
         },
         readSession: () => ({ clientId: 'client', sessionId: 'session', username: 'user', accessToken: 'test', expiresAtEpochMs: 60_000 }),

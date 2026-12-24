@@ -23,6 +23,7 @@ import type {
     ALOutboundMessageRuntime,
     ALOutboundSettlementEmitter
 } from '../al-outbound-message-runtime.ts';
+import { toALOutboundQueueClaimIdentity } from '../attempt-identity/al-outbound-attempt-identity.ts';
 import type { ALOutboundComputedDto } from '../compute-al-outbound-dispatch.ts';
 import type { ALOutboundReceiptWorkEvidence } from './al-outbound-receipt-observation.ts';
 import {
@@ -378,11 +379,10 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
                     observedOutboxEntry: effect.entry,
                     claimedOutboxEntry: effect.entry,
                     // The first reservation names the attempt: a renewal moves its stamp, never its sends' identity.
-                    attemptIdentity: JSON.stringify([
-                        'queue',
+                    attemptIdentity: toALOutboundQueueClaimIdentity(
                         effect.attempts,
                         effect.entry.dequeueAudit.startTs?.toString() ?? null
-                    ])
+                    )
                 }
             }
         };
