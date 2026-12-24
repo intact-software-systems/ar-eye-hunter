@@ -33,6 +33,7 @@ import type {
     ShotAccepted,
     ShotIntent
 } from '@ar-eye-hunter/arena-contracts.ts';
+import type { PlayerHitRefusalReason } from '@ar-eye-hunter/simulation.ts';
 import type {
     ArenaMatchLifecycleMessage,
     PlayerPose,
@@ -104,7 +105,7 @@ interface PendingDirectorAttempt {
 }
 
 export interface FinishedDirectorAttempt {
-    readonly status: 'succeeded' | 'not-elected' | 'not-ready' | 'failed';
+    readonly status: 'succeeded' | 'not-elected' | 'not-ready' | 'refused' | 'failed';
     readonly source: DirectorAttemptSource;
     readonly startedAtEpochMs: number;
     readonly finishedAtEpochMs: number;
@@ -140,6 +141,9 @@ export interface ArenaHttpDiagnostics {
     readonly ice: HttpProbeDiagnostics;
 }
 
+/** How many player hits this page has refused while it directed the room, by reason; a reason without any is absent. */
+export type PlayerHitRefusals = Readonly<Partial<Record<PlayerHitRefusalReason, number>>>;
+
 export interface ArenaDiagnosticsRefreshOptions {
     readonly includeRtcStats?: boolean;
 }
@@ -163,6 +167,7 @@ export interface ArenaConnection {
     readonly gameDiagnostics?: RallarGameDiagnostics;
     readonly transportDiagnostics: ArenaTransportDiagnostics;
     readonly httpDiagnostics: ArenaHttpDiagnostics;
+    readonly playerHitRefusals: PlayerHitRefusals;
     readonly linkState: ArenaLinkState;
     readonly presenceNotices: readonly ArenaPresenceNotice[];
     readonly authStorageKind: AuthSessionStorageKind;

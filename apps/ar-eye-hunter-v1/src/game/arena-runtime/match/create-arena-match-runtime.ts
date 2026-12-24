@@ -9,6 +9,7 @@ import type {
 import { rallar } from '@shared-web/browser/rallar.ts';
 
 import { GAME_PROTOCOL, type ArenaEvent, type ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
+import type { PlayerHitRefusalReason } from '@ar-eye-hunter/simulation.ts';
 import type { GameRealtimeMessage } from '../../arena-contracts.ts';
 import { createArenaRallarGameMatch, type ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
 import { isCurrentArenaSpectator, keepsArenaPlayerSession } from '../arena-participation.ts';
@@ -29,6 +30,7 @@ export interface ArenaMatchRuntimeInput
         >,
         ArenaPeerMessageAcceptance {
     readonly nowMs: () => number;
+    readonly nowMonotonicMs: () => number;
     readonly acceptDirectorOutput: (message: GameRealtimeMessage, isCurrent: () => boolean) => void;
     readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
     readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
@@ -37,6 +39,11 @@ export interface ArenaMatchRuntimeInput
     readonly stateRecovery: Pick<ArenaDirectorStateRecovery, 'attach' | 'observe' | 'holds' | 'waitForRelease'>;
     readonly isCurrentNetworkGeneration: (generation: number) => boolean;
     readonly roomIdRef: RefObject<string | undefined>;
+    readonly runBestEffortNetworkTask: <T>(
+        task: () => Promise<T> | undefined,
+        generation?: number
+    ) => void;
+    readonly countPlayerHitRefusal: (reason: PlayerHitRefusalReason) => void;
     readonly setActiveEvent: Dispatch<SetStateAction<ArenaEvent | undefined>>;
     readonly setArenaSnapshot: (snapshot: ArenaSnapshot | undefined) => void;
     readonly setRemoteEvents: Dispatch<SetStateAction<readonly ArenaEvent[]>>;
@@ -51,6 +58,7 @@ export function createArenaMatchRuntime(
     const acceptedPoses = new Map<string, ArenaAcceptedPose>();
     const match = createArenaRallarGameMatch({
         rallar,
+        nowEpochMs: input.nowMs,
         roomId,
         // A director that is recovering its players' arena answers no sync with its own.
         readSnapshot: () => input.stateRecovery.holds() ? undefined : input.arenaSnapshotRef.current,

@@ -22,6 +22,7 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import App from '../../../apps/ar-eye-hunter-v1/src/app.tsx';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 import { startQuietPageReloadAtSafePoint } from '../shared-web/page-reload/page-reload-fixtures.ts';
+import { TRUE_DEVICE_CLOCK } from './page-clock-fixture.ts';
 
 vi.mock('../../../apps/ar-eye-hunter-v1/src/game/babylon-arena.tsx', () => ({ BabylonArena: () => null }));
 
@@ -113,7 +114,7 @@ describe('the results of a finished match, when a guest is told that the seat ha
         });
         const readButtons = () => [...container.querySelectorAll('[aria-label="Match results"] button')].map((button) => button.textContent);
         await seatPlayer(GUEST);
-        await act(async () => root.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() })));
+        await act(async () => root.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint(), clock: TRUE_DEVICE_CLOCK })));
         await waitForState(() => vi.mocked(createArenaRallarGameMatch).mock.calls.length > 0);
         await deliverMatch(GUEST, 'complete');
         expect(readButtons()).toContain('Play again');

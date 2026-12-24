@@ -54,6 +54,7 @@ interface ArenaStateAcceptanceInput
         Pick<ArenaMatchDelivery, 'publishMatchLifecycleOutput'>,
         Pick<ArenaMatchStartState, 'completeMatchStart' | 'refuseMatchStart'> {
     readonly nowMs: () => number;
+    readonly nowDeviceEpochMs: () => number;
     readonly arenaMatchRef: RefObject<
         Pick<ArenaRallarGameMatchHandle, 'publishEvent' | 'publishSnapshot' | 'status'> | undefined
     >;
@@ -97,6 +98,7 @@ export function useArenaStateAcceptance(input: ArenaStateAcceptanceInput): Arena
         input.completeMatchStart,
         input.refuseMatchStart,
         input.nowMs,
+        input.nowDeviceEpochMs,
         input.publishMatchLifecycleOutput,
         input.arenaMatchRef,
         input.arenaSnapshotRef,
@@ -194,7 +196,7 @@ async function acceptArenaMatchStart(
         accepted: result.acceptedMatch
     });
     if (isCurrent()) {
-        await match.publishSnapshot(snapshot, { reliable: false });
+        await publishHeldArenaSnapshot(input, match, { reliable: false });
     }
 }
 
@@ -208,7 +210,8 @@ interface ArenaMatchStartAttempt {
 /**
  * What stops a start, read again after each wait. The waits end within 15 s (one reconnect window of
  * `ArenaDirectorStateRecovery`, then 10 s of `startScheduledGameplay`), so a start older than the bound belongs to a
- * page that slept, whose host no longer expects it, or to a device whose clock was put forward.
+ * page that slept, whose host no longer expects it, or to a device whose clock was put forward. The device's own date
+ * tells it: this page dated the start by it, and the match clock can stand still while the page sleeps.
  */
 function readArenaMatchStartRefusal(
     input: ArenaStateAcceptanceInput,
@@ -221,7 +224,9 @@ function readArenaMatchStartRefusal(
     if (current?.match !== undefined) {
         return { reason: 'match-active' };
     }
-    return input.nowMs() - intent.sentAtEpochMs > START_AGE_BOUND_MS ? { reason: 'not-in-time' } : undefined;
+    return input.nowDeviceEpochMs() - intent.sentAtEpochMs > START_AGE_BOUND_MS
+        ? { reason: 'not-in-time' }
+        : undefined;
 }
 
 /** A scheduled room's session starts on the server before its match does. */
@@ -309,7 +314,19 @@ async function acceptArenaRematch(
         });
     }
     if (isCurrentOwner()) {
-        await match.publishSnapshot(snapshot, { reliable: true });
+        await publishHeldArenaSnapshot(input, match, { reliable: true });
+    }
+}
+
+/** A hit or pickup can move the arena on while a match's start is sent, so what follows is the arena held then. */
+async function publishHeldArenaSnapshot(
+    input: ArenaStateAcceptanceInput,
+    match: Pick<ArenaRallarGameMatchHandle, 'publishSnapshot'>,
+    options: Readonly<{ reliable: boolean; }>
+): Promise<void> {
+    const held = input.arenaSnapshotRef.current;
+    if (held) {
+        await match.publishSnapshot(held, options);
     }
 }
 

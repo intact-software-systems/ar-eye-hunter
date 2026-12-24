@@ -7,8 +7,11 @@ match result and diagnostics surfaces in `src/arena-ui/`.
 ## Read-first runtime map
 
 Start at `src/game/arena-runtime/use-rallar-arena.ts`. It constructs the hook
-inputs from React-owned state and supplies production clocks at the composition
-boundary. The runtime families have these entry and exit owners:
+inputs from React-owned state. `src/main.tsx` creates the page's one clock
+(`src/game/arena-page-clock.ts`), and the runtime, the scene and the panels read
+it: the match clock, the server's time, for everything a match dates or judges;
+the device's date for a start's age, notices and diagnostics; elapsed time for
+frames and waits (D1207). The runtime families have these entry and exit owners:
 
 | Flow                                         | Entry and policy                                                                                                                                                                                | Result and cleanup                                                                                                                                   |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |

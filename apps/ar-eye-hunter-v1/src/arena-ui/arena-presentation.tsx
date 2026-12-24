@@ -17,6 +17,7 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import { ModelQualitySelect } from '../../../../packages/game-assets/model-quality-select.tsx';
 import type { ModelQuality } from '../../../../packages/game-assets/model-quality.ts';
 
+import type { ArenaPageClock } from '../game/arena-page-clock.ts';
 import type { ArenaConnection } from '../game/arena-runtime/arena-connection-contracts.ts';
 import { BabylonArena } from '../game/babylon-arena.tsx';
 import { colorForId } from '../game/color.ts';
@@ -51,6 +52,7 @@ export interface ArenaPresentationProps {
     readonly reconnecting: boolean;
 }
 interface ArenaSceneProps extends ArenaPresentationProps {
+    readonly clock: ArenaPageClock;
     readonly diagnosticsAttributes: Readonly<Record<string, string>>;
 }
 interface ArenaHudProps extends ArenaPresentationProps {
@@ -89,13 +91,14 @@ export function useArenaPresentation(arena: ArenaConnection, nowMs: () => number
     };
 }
 
-export function ArenaScene({ arena, presentation, reconnecting, diagnosticsAttributes }: ArenaSceneProps) {
+export function ArenaScene({ arena, presentation, clock, reconnecting, diagnosticsAttributes }: ArenaSceneProps) {
     const roomReady = isArenaRoomReady(arena);
     return (
         <>
             <ArenaCanvas
                 arena={arena}
                 presentation={presentation}
+                clock={clock}
                 roomReady={roomReady}
                 diagnosticsAttributes={diagnosticsAttributes}
             />
@@ -117,7 +120,7 @@ interface ArenaCanvasProps extends Omit<ArenaSceneProps, 'reconnecting'> {
     readonly roomReady: boolean;
 }
 
-function ArenaCanvas({ arena, presentation, roomReady, diagnosticsAttributes }: ArenaCanvasProps) {
+function ArenaCanvas({ arena, presentation, clock, roomReady, diagnosticsAttributes }: ArenaCanvasProps) {
     return (
         <BabylonArena
             modelQuality={presentation.quality}
@@ -149,6 +152,7 @@ function ArenaCanvas({ arena, presentation, roomReady, diagnosticsAttributes }: 
                         arena.directorStatus.appointment.heartbeatTtlMs
                     : 0
             }}
+            clock={clock}
             compareDeadline={rallar.compareDeadline}
             linkState={arena.linkState}
             presenceNotices={arena.presenceNotices}

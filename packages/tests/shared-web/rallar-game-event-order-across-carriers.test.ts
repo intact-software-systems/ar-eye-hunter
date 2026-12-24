@@ -91,6 +91,7 @@ const matches: GameMatch[] = [];
 async function startMatch(page: DirectorRelayPage, roomState: RallarRoomState, seen: number[]): Promise<GameMatch> {
     const match = createRallarGameMatch<never, never, never, GameEvent>({
         rallar: createMatchFacade(page, roomState),
+        nowEpochMs: Date.now,
         protocol: 'test.game.v1',
         topicId: TOPIC_ID,
         roomRef: ROOM_REF,

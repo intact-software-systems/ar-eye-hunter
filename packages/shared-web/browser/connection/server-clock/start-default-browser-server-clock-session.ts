@@ -19,7 +19,7 @@ export interface StartDefaultBrowserServerClockSessionInput {
 }
 
 /** A connection is usable only within these explicit clock-rate and monotonic precision assumptions. */
-const BROWSER_SERVER_CLOCK_DEFAULTS = {
+export const BROWSER_SERVER_CLOCK_DEFAULTS = {
     requestTimeoutMs: 2_000,
     policy: {
         // Up to an even round trip of this length, a message that lives 1 s still arrives in time by its receiver's clock.

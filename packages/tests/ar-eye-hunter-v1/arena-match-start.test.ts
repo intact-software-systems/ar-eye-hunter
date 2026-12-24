@@ -27,6 +27,7 @@ import {
 // The harness registers the mocked match adapter, so it is imported first.
 import { arenaRoomEntry } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
+import { TRUE_DEVICE_CLOCK } from './page-clock-fixture.ts';
 import { createPlayerPoseFixture } from './player-pose-fixture.ts';
 
 /**
@@ -112,6 +113,24 @@ describe('the host\'s match start', () => {
         // A device clock put forward reads the same as a page that slept.
         vi.setSystemTime(Date.now() + ageMs - 1_000);
         await pass(550);
+
+        expect(arena.current?.arenaSnapshot?.match !== undefined).toBe(starts);
+        expect(readRefusal()).toBe(starts ? undefined : NOT_IN_TIME);
+    });
+
+    // The match clock catches up with the server in one step, and stands still while the page sleeps.
+    it.each([
+        { shows: 'the server time 40 s on', elapsedMs: 500, matchStepMs: 40_000, starts: true },
+        { shows: 'the time before a sleep of 3 min', elapsedMs: 180_000, matchStepMs: -180_000, starts: false }
+    ])('judges the start\'s age by the device while the match clock shows $shows: $starts', async ({ elapsedMs, matchStepMs, starts }) => {
+        let stepMs = 0;
+        arena.clock = { ...TRUE_DEVICE_CLOCK, nowMatchEpochMs: () => Date.now() + stepMs };
+        const server = await openScheduledArena([session.sessionId, 'peer-1']);
+        server.delaysMs = [1_000];
+        await clickStart('1m');
+        vi.setSystemTime(Date.now() + elapsedMs);
+        stepMs = matchStepMs;
+        await pass(1_050);
 
         expect(arena.current?.arenaSnapshot?.match !== undefined).toBe(starts);
         expect(readRefusal()).toBe(starts ? undefined : NOT_IN_TIME);
