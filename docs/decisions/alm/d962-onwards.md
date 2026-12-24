@@ -13502,3 +13502,128 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer of 2026-12-24 to the orchestrator's question, relayed by it word for word;
   [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2, ruling 7; #1339.
+
+### D1327
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: D1322 (where the impairment is applied)
+- Question: "Adaptive ALM slice 2: when should the severe-environment profile's bad network begin: before the
+  players connect, or after? It matters because a browser session refuses to connect at all when a round trip
+  to the server takes more than 500 ms."
+- Options:
+  - "After they connect, with one point past the limit (Recommended)": "players connect and form the room on a
+    good network, then the network turns bad, then it recovers. Most points stay under the 500 ms limit, so
+    they measure how today's fixed figures behave. One point goes past it for a stated time, to show how long
+    a connected room survives. Cost: it says nothing about joining a room on a bad network, and the lane must
+    learn to change the network during a run (the harness can already do this)."
+  - "Before they connect, all points under the limit": "the whole run is impaired, joining included. Simplest,
+    because the lane can do it today. Loses: no time to recover, which slice 2 must record, and nothing about
+    conditions past the limit."
+  - "Both": "the recommended profile, plus one point impaired from the start, under the limit, to measure
+    joining. Cost: one more operating point in every run."
+  - "Before they connect, past the limit too": "Loses: beyond the limit it records only 'cannot connect',
+    which is already measured below."
+- Decision: "after they connect, with one point past the limit", which is the first option. Accepted cost: the
+  profile says nothing about joining a room on a bad network. The limit is read from the build, because #1268
+  changes it.
+- Reason: not recorded beyond the option's text.
+- Code and tests: the severe-environment profile,
+  `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/`. No product code changes.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-24; the orchestrator put the options in this order in condensed
+  wording and relayed the answer word for word. The question and options are quoted as the slice's session
+  wrote them. [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2,
+  ruling 8; the profile's pull request.
+
+### D1328
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: D1322 (where the impairment is applied), D1327 (the same design)
+- Question: "Adaptive ALM slice 2: what should run on the bad network? The plan says the lane's existing test
+  cells. But a cell stops at its first failure, so on a bad network it mostly tells us 'passed' or 'failed'. A
+  steady stream of messages tells us how many arrived, how late, and how long recovery took."
+- Options:
+  - "The steady stream, plus a few existing cells (Recommended)": "the stream gives the figures. A handful of
+    cells, for example one each for receipts, ordering, carrier hand-over and rejoin after a reload, show
+    which features stop working. Cost: roughly 3 to 5 minutes per carrier and network condition. Loses: most
+    cells are never tried on a bad network."
+  - "The steady stream only": "about 1 to 2 minutes per carrier and condition. Loses: nothing says which
+    features break, and the plan's 'existing cells' is dropped."
+  - "Every existing cell, plus the stream": "closest to the plan. Cost: at least 106 runner-minutes per
+    condition for one pass over the three carriers, so three conditions repeated five times is about 26
+    runner-hours. Failing cells take longer, because they wait out their time limits."
+  - "Existing cells only": "the plan as written. Loses: time to recover and message age, which slice 2 must
+    record, because no existing cell sends a steady timed stream."
+- Decision: "1", which is the first option, numbered 1. Accepted loss: most cells are never tried on a bad
+  network. Slice 2's "runs existing cells" is amended.
+- Reason: not recorded beyond the option's text.
+- Code and tests: the severe-environment profile,
+  `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/`. No product code changes.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-24; the orchestrator put the options in this order in condensed
+  wording and relayed the answer word for word. The question and options are quoted as the slice's session
+  wrote them. [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2,
+  ruling 9; the profile's pull request.
+
+### D1329
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: D1322 (where the impairment is applied), D1327 (the same design)
+- Question: "Adaptive ALM slice 2: which network conditions should the profile use? Every later adaptive
+  mechanism must beat today's fixed figures on these. In each run players connect on a good network, then it
+  turns bad for about a minute, then it recovers."
+- Options:
+  - "Five conditions from everyday to extreme (Recommended)": "good, mobile-like, poor, narrow and past the
+    limit, as listed below. Five repeats over three carriers: about 6 runner-hours. The baseline is taken
+    after #1268 merges, because "poor" is over today's connection limit and under the new one. Loses: when a
+    figure moves, a condition that mixes delay, stalls and loss does not say which of them caused it."
+  - "A ladder of steady delays": "good, then 50, 150 and 300 ms each way with nothing else wrong, then past
+    the limit. About 6 runner-hours. Easy to read, and based on published delay levels. Loses: no stalls, no
+    loss and no narrow bandwidth, which are the conditions under which retries and slowing down matter."
+  - "Three conditions": "good, poor and past the limit. About 4 runner-hours. Loses: nothing between good and
+    poor, and no bandwidth limit, which the plan asks for."
+- Decision: "option 1", which is the first option. The conditions and the origin of each figure are in the
+  plan, section 6, slice 2. The orchestrator added, before the answer and not in the maintainer's words, that
+  a one-minute bad period of "mobile-like" holds only about two stalls; it is 2.5 minutes. The cost is about
+  7.2 runner-hours, not 6.
+- Reason: not recorded beyond the option's text.
+- Code and tests: the severe-environment profile,
+  `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/`. No product code changes.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-24; the orchestrator put the options in this order in condensed
+  wording and relayed the answer word for word. The question and options are quoted as the slice's session
+  wrote them. [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2,
+  ruling 10; the profile's pull request.
+
+### D1330
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: D1322 (where the impairment is applied), D1327 (the same design)
+- Question: "Adaptive ALM slice 2: when should the profile call a room online? The plan promises that a room
+  stays online at a minimum level before it goes offline, so that minimum needs a definition we can measure.
+  This only defines the measurement. It adds nothing for applications."
+- Options:
+  - "Connected, listed and delivering (Recommended)": "a player is online while their page is connected, the
+    server lists them in the room, and the important messages (`command`) sent to them arrive before their 30
+    s deadline. The room is online while every player is. Late or missing `live` updates do not count against
+    it, because the maintainer ruled that they are given up first. Loses: strict, since one player dropping
+    out makes the room offline. The record therefore also states it per player."
+  - "Connected and listed": "what the platform itself tracks today. Loses: a room where nothing arrives still
+    counts as online."
+  - "Delivering only": "important messages arrive in time, whatever the connection state. Loses: a player who
+    dropped out and came back within 30 s counts as online throughout."
+- Decision: "connected, listed and delivering", which is the first option. It defines a measurement and adds
+  nothing for applications. The profile's two recovery figures are the session's and the orchestrator's
+  definitions, not part of this ruling.
+- Reason: not recorded beyond the option's text.
+- Code and tests: the severe-environment profile,
+  `packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/`. No product code changes.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-24; the orchestrator put the options in this order in condensed
+  wording and relayed the answer word for word. The question and options are quoted as the slice's session
+  wrote them. [`plans/active/alm-adaptiveness.md`](../../../plans/active/alm-adaptiveness.md), section 2,
+  ruling 11; the profile's pull request.

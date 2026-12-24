@@ -146,6 +146,86 @@ Asked on 2026-12-24 by the plan's orchestrator, as slice 2 started. Recorded as 
      and the control socket included, unless filtered by port, and RTC ports are ephemeral.
    - Answer: **"Option 1."**, which is "Relays below the application (Recommended)".
 
+Asked on 2026-12-24 by the plan's orchestrator, as the severe-environment profile was designed. The questions
+are quoted as the slice's session wrote them; the orchestrator put the options in this order in condensed wording and relayed the answer word for word.
+Recorded as D1327, D1328, D1329, D1330.
+
+8. **When the bad network begins.** "Adaptive ALM slice 2: when should the severe-environment
+   profile's bad network begin: before the players connect, or after? It matters because a browser
+   session refuses to connect at all when a round trip to the server takes more than 500 ms."
+   - "After they connect, with one point past the limit (Recommended)": players connect and form
+     the room on a good network, then the network turns bad, then it recovers. Most points stay
+     under the 500 ms limit, so they measure how today's fixed figures behave. One point goes past
+     it for a stated time, to show how long a connected room survives. Cost: it says nothing about
+     joining a room on a bad network, and the lane must learn to change the network during a run
+     (the harness can already do this).
+   - "Before they connect, all points under the limit": the whole run is impaired, joining
+     included. Simplest, because the lane can do it today. Loses: no time to recover, which slice
+     2 must record, and nothing about conditions past the limit.
+   - "Both": the recommended profile, plus one point impaired from the start, under the limit, to
+     measure joining. Cost: one more operating point in every run.
+   - "Before they connect, past the limit too": Loses: beyond the limit it records only 'cannot
+     connect', which is already measured below.
+   - Answer: **"after they connect, with one point past the limit"**, which is the first option.
+     Accepted cost: the profile says nothing about joining a room on a bad network. The limit is
+     read from the build, because #1268 changes it.
+9. **What runs on the bad network.** "Adaptive ALM slice 2: what should run on the bad network?
+   The plan says the lane's existing test cells. But a cell stops at its first failure, so on a
+   bad network it mostly tells us 'passed' or 'failed'. A steady stream of messages tells us how
+   many arrived, how late, and how long recovery took."
+   - "The steady stream, plus a few existing cells (Recommended)": the stream gives the figures. A
+     handful of cells, for example one each for receipts, ordering, carrier hand-over and rejoin
+     after a reload, show which features stop working. Cost: roughly 3 to 5 minutes per carrier
+     and network condition. Loses: most cells are never tried on a bad network.
+   - "The steady stream only": about 1 to 2 minutes per carrier and condition. Loses: nothing says
+     which features break, and the plan's 'existing cells' is dropped.
+   - "Every existing cell, plus the stream": closest to the plan. Cost: at least 106
+     runner-minutes per condition for one pass over the three carriers, so three conditions
+     repeated five times is about 26 runner-hours. Failing cells take longer, because they wait
+     out their time limits.
+   - "Existing cells only": the plan as written. Loses: time to recover and message age, which
+     slice 2 must record, because no existing cell sends a steady timed stream.
+   - Answer: **"1"**, which is the first option, numbered 1. Accepted loss: most cells are never
+     tried on a bad network. Slice 2's "runs existing cells" is amended.
+10. **Which network conditions.** "Adaptive ALM slice 2: which network conditions should the
+    profile use? Every later adaptive mechanism must beat today's fixed figures on these. In each
+    run players connect on a good network, then it turns bad for about a minute, then it recovers."
+
+- "Five conditions from everyday to extreme (Recommended)": good, mobile-like, poor, narrow and
+  past the limit, as listed below. Five repeats over three carriers: about 6 runner-hours. The
+  baseline is taken after #1268 merges, because "poor" is over today's connection limit and
+  under the new one. Loses: when a figure moves, a condition that mixes delay, stalls and loss
+  does not say which of them caused it.
+- "A ladder of steady delays": good, then 50, 150 and 300 ms each way with nothing else wrong,
+  then past the limit. About 6 runner-hours. Easy to read, and based on published delay levels.
+  Loses: no stalls, no loss and no narrow bandwidth, which are the conditions under which
+  retries and slowing down matter.
+- "Three conditions": good, poor and past the limit. About 4 runner-hours. Loses: nothing
+  between good and poor, and no bandwidth limit, which the plan asks for.
+- Answer: **"option 1"**, which is the first option. The conditions and the origin of each
+  figure are in the plan, section 6, slice 2. The orchestrator added, before the answer and not
+  in the maintainer's words, that a one-minute bad period of "mobile-like" holds only about two
+  stalls; it is 2.5 minutes. The cost is about 7.2 runner-hours, not 6.
+
+11. **When a room is online.** "Adaptive ALM slice 2: when should the profile call a room online?
+    The plan promises that a room stays online at a minimum level before it goes offline, so that
+    minimum needs a definition we can measure. This only defines the measurement. It adds nothing
+    for applications."
+
+- "Connected, listed and delivering (Recommended)": a player is online while their page is
+  connected, the server lists them in the room, and the important messages (`command`) sent to
+  them arrive before their 30 s deadline. The room is online while every player is. Late or
+  missing `live` updates do not count against it, because the maintainer ruled that they are
+  given up first. Loses: strict, since one player dropping out makes the room offline. The
+  record therefore also states it per player.
+- "Connected and listed": what the platform itself tracks today. Loses: a room where nothing
+  arrives still counts as online.
+- "Delivering only": important messages arrive in time, whatever the connection state. Loses: a
+  player who dropped out and came back within 30 s counts as online throughout.
+- Answer: **"connected, listed and delivering"**, which is the first option. It defines a
+  measurement and adds nothing for applications. The profile's two recovery figures are the
+  session's and the orchestrator's definitions, not part of this ruling.
+
 ## 3. Principles
 
 1. **A promise is never adapted** (ruling 3). Receipt mode, durability, ordering, audience and
@@ -412,7 +492,8 @@ What the code settled, read on 2026-12-23 (the pull request holds the citations)
 
 ### Slice 2: the severe-environment profile and the definition of online
 
-The ALM conformance lane gains a profile that runs existing cells under stated impairments
+The ALM conformance lane gains a profile that runs a steady stream of messages and a few existing
+cells (ruling 9) under stated impairments
 (latency, jitter, loss, a bandwidth cap, backpressure) as an observation that no merge waits on,
 and records how today's fixed figures behave: completion within the deadline, copies written
 twice, delivered age, time to recover after the impairment ends.
@@ -466,13 +547,43 @@ twice, delivered age, time to recover after the impairment ends.
   - **IPv4 UDP host candidates only**, so a relayed page connects only to pages of the same test.
   - **No router queue model** beyond the relay's own: a serialisation queue behind the cap and a
     tail drop at a stated backlog on UDP. TCP's congestion control sees only the delay.
-- **More than one severe point.** The profile is a small set of stated operating points, not one,
-  so that a later mechanism is not tuned to a single one.
+- **A run** (ruling 8). Three players connect through the relays on a good network and settle for 15 s.
+  The network is then bad for 60 s, returns, and is watched for 60 s more, and the last commands are
+  given their lifetime to arrive. Joining on a bad network is not measured.
+- **More than one severe point** (ruling 10), so that a later mechanism is not tuned to a single one.
+  Each figure's origin stands beside it, here and in every record:
+
+  | Condition                     | Each way                               | Stalls                       | Loss, `rtc` only | Origin                                                                                                                                               |
+  | ----------------------------- | -------------------------------------- | ---------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Good                          | nothing added                          | none                         | none             | the nominal profile                                                                                                                                  |
+  | Mobile-like, bad for 150 s    | 40 to 150 ms                           | 0.5 to 2 s, about every 30 s | 2%               | chosen, in #1268; the 150 s by the orchestrator and the session, so that a run holds about five stalls                                               |
+  | Poor                          | 100 to 400 ms                          | 1 to 5 s, about every 15 s   | 5%               | chosen, in #1268                                                                                                                                     |
+  | Narrow                        | 50 ms, 240 kbit/s                      | none                         | none             | 50 ms published (RFC 8868, read in a search extract); 240 kbit/s from a third-party copy of Apple's EDGE preset; the load, slightly above it, chosen |
+  | Past the limit, bad for 120 s | half of 1.5 times the connection limit | none                         | none             | computed from the build; the 1.5 and the 120 s chosen                                                                                                |
+
+  The profile refuses to run a condition meant to be under the connection limit that is not. Loss is an
+  `rtc` figure. A stall delays bytes on `ws` and drops packets on `rtc`. Nothing was measured on real
+  phones.
+- **Online** (ruling 11) is judged for each second and player: the page is connected, the server lists
+  the player in the room, and every `command` due to them in that second was sent and arrived before the
+  deadline the message itself carries. A second can be judged only once its commands have arrived or
+  expired. A silent socket stays listed until its 120 s lease lapses, so "listed" lags a real drop.
+- **Recovery is two figures**, defined by this slice's session and the orchestrator. "Until online" is
+  the time from the network's return to the moment from which the room stays online; short stalls leave
+  it near zero, because a delayed command still meets its deadline. "Until back to normal" is the time
+  to the first ten seconds in a row in which the median delivered age is within the 95th percentile of the
+  run's own settled phase and every message sent arrived. If there are none, the result is "not
+  recovered". Past the limit, whether and when a page gave up is recorded first, and the return after a
+  triggered reconnect separately.
 - **The noise of the baseline.** The record repeats the fixed figures enough times to state the
   run-to-run spread of each measure. The benefit gate reads that spread (section 7).
+- **In-memory API.** Database time is left out, so the figures are a floor set by the network and not
+  production figures.
 - It writes down the platform floor per carrier (section 5.2): which frames are ALM's, which are
-  not, and whether anything orders the two on a shared connection. It gives a measured definition
-  of a room being online: which leases, layout and sends must keep completing.
+  not, and whether anything orders the two on a shared connection. It records slice 1's link estimate
+  in each phase, which section 5.1 needs to decide how many levels can be told apart.
+- **The baseline is taken after #1268 merges** (ruling 10), five times per condition and carrier:
+  enough for a spread, not for a failure rate. A run on an earlier build is a trial and is named one.
 - Acceptance: each operating point's impairment schedule is reproducible from a seed, within the
   limits above; the record, with its spread, is
   the baseline every later mechanism is compared against; it claims nothing about hosted scale.
@@ -516,6 +627,9 @@ benefit gate, and the order follows what slice 2 measures.
   - A mechanism that ends a send early also reports sends ended that would have arrived, counted
     in the lane by letting the same seeded run deliver them. That count is a measure the gate
     names, with a stated ceiling.
+- **Comparable runs only.** A mechanism is compared against a baseline with the same connection limit,
+  server settings, workload and API mode. The profile's summary refuses to join or compare runs that
+  differ in any of them.
 - **Determinism.** Every estimator and every adaptive computation is a pure function with an
   injected clock; the lane seeds its impairments.
 - **Hosted runs are guidance** until the first hosted rung of the readiness plan has passed.
