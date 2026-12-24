@@ -7068,7 +7068,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1121
 
 - Date: 2026-12-19
-- Status: In force
+- Status: In force; amended by D1251
 - Question: What is the live delivery contract?
 - Options: recorded below, selected option first unless the answer supplies a separate ruling.
 - Decision: ALM offers immediate events and paced latest values. After any sender pacing, attempt delivery once end to end. Drop on pressure, return the local result without waiting for a queue, a worker or the network (over RTC after signing, as ruled below) and never infer receipt. Enforce topic permission, bounded capacity, duplicate suppression and expiry. WebSocket unicast and ICE candidates come first. Offers and answers require separate evidence.
@@ -7525,6 +7525,164 @@ option texts were the drafted options with their costs. The shortened wording sh
 > Answer: “Use existing Rallar separation of concerns. Use existing Rallar libraries. Do not duplicate implementations. Do not retain legacy. Do not migrate, clean cut off. Keep repo consistent. Delete unused code. Follow repo code guidelines.”
 >
 > Options: “Adopt this separation within the existing Rallar packages.” / “Introduce a separate reusable replica networking package.” / “Keep replica networking inside `apps/api-v1` initially.”
+
+### D1251
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: amends D1121 ("Invoke immediately without awaiting completion (recommended)"): it
+  extends that answer, given for application code, to a server-side handler on a topic that allows
+  immediate delivery. This line and D1121's `amended by D1251` were set on 2026-12-24 by the session
+  that corrected this entry, under the status rule of `docs/decisions/README.md` ("change, narrow,
+  extend or retire a part of it"). They were not ruled separately.
+- Question: Live delivery, slice 2 (`plans/active/live-delivery.md`): on a topic that allows
+  immediate delivery, what happens to a server-side handler, which today runs and is awaited before
+  the message is written to the recipient's socket?
+- Options: three, quoted below word for word, in the order shown.
+- Decision: the maintainer, 2026-12-23, in their own words: "yes, write first then run the handler,
+  continue". That is option 1. Worded by the session that asked, not said by the maintainer:
+  - On a topic that allows immediate delivery the server writes first and then runs the topic's
+    handlers without waiting for them. A handler that rejects or throws there is observed, never
+    awaited, and cannot stop or repeat the delivery; the plan's words for application code are
+    "handle synchronous throws and observe asynchronous rejection without awaiting completion".
+  - A topic is not eligible for immediate delivery when it has a proxy rule or an asynchronous
+    `validate` or `authorize`. The question states this under every option, so it is taken as
+    accepted with the answer.
+  - Ordinary topics keep today's order: handlers, then proxy rules, then the topic's fan-out.
+- Reason, as the question and the chosen option give it: the immediate path "must write before the
+  originating callback yields", which cannot hold beside a handler that is awaited first. "None of
+  the five loses anything. The cost is a documented difference between immediate and ordinary
+  topics." Not measured: how long today's handlers hold a message back.
+- What the code shows, read on 2026-12-23 at `b8d21852b`:
+  - Today's order is in `RallarServerWsRouter.route`
+    (`packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts:259-293`):
+    it awaits `notifyListeners` (270), then `dispatchProxyRules` (272), then `publishDefaultFanout`
+    (286). `notifyListeners` awaits each matching listener in turn
+    (`packages/shared-server/rallar-system/websocket/router/rallar-server-ws-topic-registry.ts:156-166`).
+  - Five calls register a handler outside tests and examples, each with a function that returns a
+    promise:
+    `packages/shared-server/rallar-system/crdt/realtime/install-rallar-crdt-ws-topics.ts:85`
+    (CRDT), `apps/relic-hunter-server-v1/src/relic-game-service.ts:129` (the Relic command),
+    `packages/shared-server/rallar-ai/install-rallar-server-ai-websocket-topic.ts:115` (the AI
+    request, which Relic's planning reaches through
+    `apps/relic-hunter-server-v1/src/relic-planning-ai-topic.ts:95`), and
+    `packages/shared-server/game/install-rallar-game-authority-server.ts:224` and `:230` (the game
+    authority's command and sync request).
+  - The proxy rules are the three `createPrincipalPeerRelayRule` rules, one per peer envelope kind
+    (`install-rallar-crdt-ws-topics.ts:61,80,150`); the rule's `targets` awaits
+    `readSenderPrincipalId` (160).
+  - The baseline that records today's order: "an application event behind a topic handler that has
+    not returned" is written once the handler returns within the event's lifetime and never after
+    it (`packages/tests/shared-server/rallar-system/middleware/rtc-signaling-relay-lane.test.ts`, the
+    rows titled "an application event behind a topic handler that has not returned").
+    The event that is never written is dropped by the work queue at its end; the router is not handed it.
+- Corrected on 2026-12-24, read on #1229's code: the question's sentence "None checks or changes
+  the message. They observe, enqueue or reply." is wrong as worded. None of the five changes the
+  message, but three check it before their own work: the game authority's command handler checks
+  the room, decodes the command and accepts the envelope
+  (`packages/shared-server/game/install-rallar-game-authority-server.ts`, `receiveCommandMessage`),
+  the Relic command handler checks the room and reads the sender's session
+  (`apps/relic-hunter-server-v1/src/relic-game-service.ts`), and Relic's planning wrapper awaits a
+  permission read (`apps/relic-hunter-server-v1/src/relic-planning-ai-topic.ts`). Each check gates
+  only the handler's own work, never the topic's fan-out. None of the five topics would be
+  immediate: four declare `fanout: 'none'` and the CRDT topics have proxy rules. So, as the
+  session that made this correction reads it, "none of the five loses anything" still holds and the
+  ruling needs no change. That reading is the session's, not the maintainer's: the maintainer
+  answered the question with the wrong sentence in it and has not yet confirmed the ruling against
+  the corrected one.
+- Code and tests: none beyond that baseline; the immediate path is built in slice 2.
+  `plans/active/live-delivery.md`.
+- Source: the maintainer's answer of 2026-12-23 to the live delivery orchestrating session, in that
+  session's own conversation. The question was not written down in the repository before this
+  entry, so it is quoted here with every option. The id was given by that session.
+
+Record, the question as it was put and the answer, word for word:
+
+> On a topic that allows immediate delivery, what happens to a server-side handler?
+>
+> Today the server runs a topic's handler, and waits for it, before it writes the message to the
+> recipient's socket. A slow handler delays its own message. A handler that throws stops that
+> attempt, and the message is retried. Slice 2's immediate path must write before the originating
+> callback yields, so both cannot hold.
+>
+> What exists today, from reading `main`:
+>
+> - 5 places register handlers in production code, all asynchronous: CRDT, the Relic command, the
+>   Relic AI planning request and the game authority. None checks or changes the message. They
+>   observe, enqueue or reply.
+> - Checks do not need a handler. A topic's own `validate` and `authorize` run before the write and
+>   can refuse.
+> - No application sends a best-effort message to one peer today. The best-effort room sends in
+>   Dropworks and Grumpy Town are on topics with no handler.
+> - No public document promises that a handler runs before delivery or can stop it.
+> - D1121, your answer on application code: "Invoke immediately without awaiting completion
+>   (recommended)". It does not say whether that covers server-side handlers or only the receiving
+>   page's callback.
+>
+> Options:
+>
+> 1. Write first, then run the handler without waiting for it (recommended). A handler can no
+>    longer delay or stop its message. None of the five loses anything. The cost is a documented
+>    difference between immediate and ordinary topics.
+> 2. A topic with a handler cannot be immediate. It excludes nothing that exists today and keeps
+>    one ordering rule everywhere. The cost is that a server can never observe an immediate topic.
+> 3. Handlers on immediate topics must be synchronous. All five would have to be rewritten, and a
+>    synchronous handler can still block or throw before the write.
+>
+> Under every option, a topic would also be ineligible for immediate delivery when it has a proxy
+> rule or an asynchronous `validate` or `authorize`. The three proxy rules that exist redirect CRDT
+> frames and read the database to do it, so they cannot run after the write. The plan already
+> forbids an unawaited authorizer.
+>
+> Not measured: how long today's handlers hold a message back.
+>
+> Answer: "yes, write first then run the handler, continue"
+
+### D1252
+
+- Date: 2026-12-23
+- Status: In force. Decided by the live delivery orchestrating session under delegation, not by the
+  maintainer.
+- Other entries: follows D1121 (the local result of a live send); amends nothing.
+- Question: Live delivery, slice 2 (`plans/active/live-delivery.md`, "Still to be asked", item 2:
+  "Slice 2: the public result names, after the fit check against the existing send results"): does
+  an immediate send need a new public result name?
+- Options: not recorded. No question was put to the maintainer.
+- Decision: no new public result name. An immediate send returns the `RallarMessageHandle` every
+  `rallar.messages` send returns, and its outcome is read from states and reasons that exist:
+
+  | The plan's local result | The handle's state   | Reason                             |
+  | ----------------------- | -------------------- | ---------------------------------- |
+  | `accepted`              | `transport-accepted` | none                               |
+  | `expired`               | `expired`            | none                               |
+  | `rejected`              | `rejected`           | a refusal reason that exists       |
+  | `dropped`, no route     | `failed`             | unroutable, `no-route`             |
+  | `dropped`, no capacity  | `rejected`           | refused, `capacity` or `congested` |
+
+  The plan's word `accepted` is not used for the result: the handle's `accepted` is the state an
+  admission gives a message before any carrier has sent it.
+- Not decided here, and still to be asked: how an application asks for an immediate send (a new
+  channel purpose, an option on `live`, or nothing public yet).
+- Basis: the maintainer's instruction to the session, 2026-12-23: "When there are questions for me
+  I want to choose recommended when the evidence is clear and points to recommended." The
+  maintainer was told this choice in the session and can overrule it.
+- Reason, as the plan states it: "One vocabulary is kept; the maintainer is asked before a new
+  public name is added".
+- What the code shows, read on 2026-12-23 at `b8d21852b`:
+  - Every lane's `send` resolves a `RallarMessageHandle`, whose `lifecycle()` returns an
+    `ALDeliveryLifecycle` (`packages/shared-web/browser/messages/rallar-message-contracts.ts:202,212,226`)
+    with a `state` of type `ALDeliveryState`
+    (`packages/shared/alm/delivery/al-delivery-lifecycle.ts:441`).
+  - `ALDeliveryState` holds `rejected`, `accepted`, `transport-accepted`, `expired` and `failed`
+    (`al-delivery-lifecycle.ts:15-28`). `no-route` is an unroutable reason (64); `capacity` and
+    `congested` are refusal reasons (69-78).
+  - A failure of kind `refused` reads `rejected`, `unroutable` reads `failed` and `expired` reads
+    `expired` (`packages/shared/alm/delivery/compute-al-delivery-lifecycle.ts:306-316`); the
+    failure carries its reason (`packages/shared/alm/delivery/al-delivery-failure.ts:30-44`).
+  - An admitted message with no queued attempt reads `accepted`
+    (`compute-al-delivery-lifecycle.ts:366-382`).
+- Code and tests: none; the immediate send is built in slice 2. `plans/active/live-delivery.md`.
+- Source: the live delivery orchestrating session, 2026-12-23, which gave the id.
 
 ### D1126
 
