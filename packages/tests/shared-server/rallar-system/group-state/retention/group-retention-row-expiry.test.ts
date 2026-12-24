@@ -12,13 +12,14 @@ import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../../app-inbox/test-suppo
 import {
     commitRetention,
     createRetentionDatabaseFixture,
-    prepareRetention,
     RETENTION_REF,
     seedRetentionRoom,
     type RetentionDatabaseFixture
 } from './group-retention-database-fixture.ts';
 
 const ARCHIVED_ROOM_LIFETIME_MS = 604_800_000;
+/** Between a command's capture and its attempt: the end counts from the attempt. */
+const QUEUED_MS = 250;
 
 let fixture: RetentionDatabaseFixture | undefined;
 
@@ -39,7 +40,11 @@ describe('the end of the rows a retention write leaves', () => {
         for (const { requestId, waitMs, publications } of steps) {
             fixture.nowEpochMs += waitMs;
             const queuedBefore = await readQueuedExpiries(fixture);
-            const { ingress, computed } = await prepareRetention(fixture, requestId);
+            const ingress = fixture.retention.capture({ groupRef: RETENTION_REF, requestId, observedAtEpochMs: fixture.nowEpochMs });
+            fixture.nowEpochMs += QUEUED_MS;
+            const read = await fixture.retention.read(ingress, { attemptCount: 1, traceId: 'trace-group-retention-row-expiry' });
+            const computed = fixture.retention.compute(read);
+            expect(fixture.retention.validate(read, computed)).toEqual([]);
             await commitRetention(fixture, computed);
 
             const windowEnd = fixture.nowEpochMs + TEST_APP_INBOX_FINISHED_RETENTION_MS;

@@ -12446,8 +12446,12 @@ Card G, a dead tab's message, asked on its own after the six:
 - Decision: the entry and the receipt end like the notices, one finished-retention window
   (`RALLAR_APP_INBOX_FINISHED_RETENTION_MS`) after the attempt. A receipt is only read to replay its own command, and
   the command's own row ends after the same window.
-- Unchanged: the permanent identity of a deleted room keeps no end, because it reserves the room's name.
-- Rows that are already stored keep the expiry they were written with.
+- From the attempt, not from the ingress as for other commands: the write's notices already count from it, and a command
+  that waited longer than the window would otherwise write rows that have already ended.
+- Unchanged, and without an end: the permanent identity of a deleted room, which reserves the room's name; the room's
+  event rows; and its topology rows. None of them is a publication or a receipt of the retention write.
+- Rows that are already stored keep the expiry they were written with. A stored topology queue row keeps the later of its
+  own end and that of the work merged into it.
 - Evidence: ten temporary rooms, created and archived on three API processes with PostgreSQL, once before and once after
   the change. Queue rows without an end: 90 before, none after. Receipts and publication proofs without an end: 40
   before, none after.
