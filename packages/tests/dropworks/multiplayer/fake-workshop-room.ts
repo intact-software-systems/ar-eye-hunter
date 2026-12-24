@@ -312,9 +312,9 @@ export class FakeWorkshopSeat {
                 rooms,
                 ws: this.createSocket(),
                 auth: {
+                    isLoggedIn: () => this.authenticated,
                     onChange: (listener) => {
                         this.authListeners.add(listener);
-                        listener({ authenticated: this.authenticated });
                         return () => this.authListeners.delete(listener);
                     }
                 },
@@ -341,6 +341,11 @@ export class FakeWorkshopSeat {
         for (const listener of this.authListeners) {
             listener({ authenticated: false });
         }
+    }
+
+    /** Whether a connection still listens to the seat's session. */
+    get isFollowed(): boolean {
+        return this.authListeners.size > 0;
     }
 
     closeSocket(): void {

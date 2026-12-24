@@ -93,8 +93,11 @@ export namespace WorkshopConnection {
     }
 
     export interface Auth {
-        /** Tells the current state at once, then every change. */
-        onChange(listener: (state: { readonly authenticated: boolean; }) => void): () => void;
+        isLoggedIn(): boolean;
+        onChange(
+            listener: (state: { readonly authenticated: boolean; }) => void,
+            options: { readonly emitCurrent: false; }
+        ): () => void;
     }
 
     export interface Rallar {
@@ -239,6 +242,7 @@ export class WorkshopConnection {
                 }
             }, { emitCurrent: false }),
             rallar.ws.onStatus(({ isOpen }) => this.followSocket(isOpen)),
+            rallar.auth.onChange(({ authenticated }) => this.followSession(authenticated), { emitCurrent: false }),
             startRepeating({ timers, intervalMs: HEARTBEAT_MS, firstRun: 'after-interval', run: () => this.beat() })
         ];
         signal.addEventListener('abort', () => {
@@ -249,7 +253,7 @@ export class WorkshopConnection {
             void drafts.close();
             void rallar.disconnect().catch(() => {});
         }, { once: true });
-        stops.push(rallar.auth.onChange(({ authenticated }) => this.followSession(authenticated)));
+        this.followSession(rallar.auth.isLoggedIn());
         await this.reconnect().catch((error) => {
             // The board already says that the seat has ended; nothing went wrong beside it.
             if (!this.ended.signal.aborted) {

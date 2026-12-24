@@ -8,6 +8,8 @@ import {
 } from '@shared-web/browser/rooms/entry/redeem-guest-invitation.ts';
 import { TemporaryRoomCreation } from '@shared-web/browser/rooms/entry/temporary-room-creation.ts';
 import type { RallarRoomSession } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
+import { isGuestSeatEnd } from '@shared-web/browser/session/is-guest-seat-end.ts';
+import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { hashRoomInvitationSecret } from '@shared/api/room-guests/invitation.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
@@ -174,6 +176,7 @@ async function startWorkshopSession(
     const { claim: { room, seat }, apiBaseUrl, signal } = input;
     try {
         signal.throwIfAborted();
+        forgetEndedSeat(input.claim, signal);
         const username = seat.invitationSecret === undefined ? 'Workshop player' : 'Workshop host';
         await rallar.auth.activateGuest({ room, access: seat.access, username });
         await rallar.setup({
@@ -195,6 +198,19 @@ async function startWorkshopSession(
         release();
         throw error;
     }
+}
+
+/** A fresh invitation to the same workshop then takes a new seat; a seat stored since is kept. */
+function forgetEndedSeat({ room, seat }: WorkshopSeatClaim, signal: AbortSignal): void {
+    let previous: AuthSession | undefined;
+    const stop = rallar.auth.onChange((state) => {
+        if (isGuestSeatEnd(previous, state)) {
+            void browserCredentialStore.removeIfEqual(toWorkshopSeatKey(room.groupId), JSON.stringify(seat))
+                .catch((error) => console.warn('Could not forget the ended workshop seat:', error));
+        }
+        previous = state.session;
+    });
+    signal.addEventListener('abort', stop, { once: true });
 }
 
 function toInviteUrl(room: GroupRef, seat: WorkshopSeat): string | undefined {

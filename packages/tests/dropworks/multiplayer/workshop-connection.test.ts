@@ -329,6 +329,7 @@ describe('a guest is told that the seat has ended', () => {
         await connection.start();
         expect(events.seatEnds).toHaveLength(1);
         expect(events.problems).toEqual([]);
+        expect(seat.isFollowed).toBe(false);
     });
 
     it('but not while only the connection is lost', async () => {
