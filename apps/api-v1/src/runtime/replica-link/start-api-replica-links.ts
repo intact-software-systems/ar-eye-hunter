@@ -23,6 +23,8 @@ export const API_REPLICA_LINK_PEER_READ_INTERVAL_MS = 1_000;
 export interface ApiReplicaLinkSettings {
     readonly listenHostname: string;
     readonly listenPort: number;
+    /** The `wss:` address this process publishes in its lease row, for the others to dial. */
+    readonly advertisedAddress: string;
     readonly tls: ReplicaLinkTlsMaterial;
 }
 
@@ -31,14 +33,24 @@ export interface StartApiReplicaLinksInput {
     readonly settings: ApiReplicaLinkSettings | undefined;
     readonly database: PSqlSql;
     readonly streamId: string;
-    /** Resolves once this process's lease row, with its address, is written; no link starts before. */
-    readonly registered: Promise<void>;
     readonly wallClockEpochMs: () => number;
     readonly log: (line: string) => void;
 }
 
 export interface ApiReplicaLinks {
+    /**
+     * The address to write into this process's lease row. It resolves once the listener listens, so no row ever
+     * names an address nobody listens on; it rejects when the listener cannot listen, and the process must then
+     * not start. Without links it resolves to `undefined`.
+     */
+    readonly advertisedAddress: Promise<string | undefined>;
+    /**
+     * Reads the peers and dials them once `registered` resolved: a process that dials before its own lease row is
+     * written is refused as unknown. A registration that fails starts nothing here; its owner reports it.
+     */
+    followRegistration(registered: Promise<void>): void;
     read(): AdminOperationsReplicaLinks;
+    /** Does not wait for the registration. */
     stop(): Promise<void>;
 }
 
@@ -57,6 +69,10 @@ const NO_REFUSALS: AdminOperationsReplicaLinks['refusals'] = {
  * This API process's links to the others (live delivery, slice 3). They carry no traffic yet: the process keeps
  * one link per other process that holds a valid lease and an address, and says which are up. Without settings it
  * starts nothing and says so once.
+ *
+ * With settings, a process that cannot hold links does not start: this throws when the certificate, the key and
+ * the authority do not make an identity a peer would take, and `advertisedAddress` rejects when the listener
+ * cannot listen. The order is listen, then register with the address, then read and dial the peers.
  */
 export function startApiReplicaLinks(input: StartApiReplicaLinksInput): ApiReplicaLinks {
     const { settings } = input;
@@ -68,6 +84,8 @@ export function startApiReplicaLinks(input: StartApiReplicaLinksInput): ApiRepli
                 'No replica link is started: none of the RALLAR_REPLICA_LINK_* settings is given. This process reaches the others through PostgreSQL only.'
         }));
         return {
+            advertisedAddress: Promise.resolve(undefined),
+            followRegistration: () => {},
             read: () => ({ mode: 'disabled', links: [], refusals: NO_REFUSALS, processLocal: true }),
             stop: () => Promise.resolve()
         };
@@ -100,36 +118,46 @@ export function startApiReplicaLinks(input: StartApiReplicaLinksInput): ApiRepli
         }
     );
     let stopped = false;
-    const refreshPeers = async (): Promise<void> => {
-        const peers = await readPeers();
-        if (!stopped) {
-            service.setPeers(peers);
+    let stopPeerReads: (() => void) | undefined;
+    const listening = service.start().then(
+        () => {
+            input.log(JSON.stringify({
+                event: 'api-v1.replica-links',
+                mode: 'mutual-tls',
+                listenHostname: settings.listenHostname,
+                listenPort: settings.listenPort
+            }));
+        },
+        (error) => {
+            throw new Error(
+                `The replica link listener could not listen on ${settings.listenHostname}:${settings.listenPort}: ${
+                    toError(error).message
+                }`,
+                { cause: error }
+            );
         }
-    };
-    let stopRefresh: (() => void) | undefined;
-    const started = input.registered.then(async () => {
+    );
+    const startPeerReads = (): void => {
         if (stopped) {
             return;
         }
-        await service.start();
-        input.log(JSON.stringify({
-            event: 'api-v1.replica-links',
-            mode: 'mutual-tls',
-            listenHostname: settings.listenHostname,
-            listenPort: settings.listenPort
-        }));
-        stopRefresh = startRepeating({
+        stopPeerReads = startRepeating({
             timers: createDefaultBackgroundTimers(),
             intervalMs: API_REPLICA_LINK_PEER_READ_INTERVAL_MS,
             firstRun: 'now',
             retryBackoff: REPLICA_LINK_RECONNECT_BACKOFF,
-            run: refreshPeers
+            run: async () => {
+                const peers = await readPeers();
+                if (!stopped) {
+                    service.setPeers(peers);
+                }
+            }
         });
-    });
-    void started.catch((error) => {
-        input.log(JSON.stringify({ event: 'api-v1.replica-links', mode: 'failed', message: toError(error).message }));
-    });
+    };
     return {
+        advertisedAddress: listening.then(() => settings.advertisedAddress),
+        // Neither failure is dropped: the listener's rejects `advertisedAddress`, the registration's its own promise.
+        followRegistration: (registered) => void Promise.all([listening, registered]).then(startPeerReads, () => undefined),
         read: () => ({
             mode: 'mutual-tls',
             links: service.getLinkStates().map((state) => ({
@@ -144,8 +172,8 @@ export function startApiReplicaLinks(input: StartApiReplicaLinksInput): ApiRepli
         }),
         stop: async () => {
             stopped = true;
-            await started.catch(() => undefined);
-            stopRefresh?.();
+            stopPeerReads?.();
+            await listening.catch(() => undefined);
             await service.stop();
         }
     };

@@ -90,9 +90,7 @@ describe('three API processes composed with replica links, on three hosts and on
         const downOf = (process: ComposedProcess) => linksOf(process).find((link) => link.peerStreamId === third!.streamId && link.status === 'down');
         const downs = await waitFor('the two others to list the stopped process down', () =>
             Promise.resolve(downOf(first!) !== undefined && downOf(second!) !== undefined ? [downOf(first!)!, downOf(second!)!] : undefined));
-        for (const down of downs) {
-            expect(['closed-by-peer', 'connect-failed']).toContain(down.reason);
-        }
+        expect(downs.every((down) => down.reason === 'closed-by-peer' || down.reason === 'connect-failed')).toBe(true);
     });
 });
 

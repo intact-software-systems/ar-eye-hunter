@@ -55,8 +55,11 @@ export interface CreateApiRtcTopologyRuntimeInput {
     readonly onCompactionFailure: (error: Error) => void;
     readonly replay: ApiV1TopologyReplayConfiguration;
     readonly delivery: ApiV1TopologyDeliveryConfiguration;
-    /** Written into this process's lease row by its registration, and by nothing after it (D1267). */
-    readonly linkAddress?: string;
+    /**
+     * Written into this process's lease row by its registration, and by nothing after it (D1267). The registration
+     * waits for it, so the row is written only once the link listener listens; a rejection fails the registration.
+     */
+    readonly linkAddress: Promise<string | undefined>;
     readonly streamRetirement: RtcTopologyReplayStreamRetirementPolicy;
     readonly readHydrationIdentity: (
         connection: ConnectionContext
@@ -196,8 +199,8 @@ function startTopologyDelivery(
     return startApiRtcTopologyDelivery({
         streamId: input.publisherStreamId,
         repository: {
-            registerStream: (registration) =>
-                repositories.delivery.registerStream({ ...registration, linkAddress: input.linkAddress }),
+            registerStream: async (registration) =>
+                await repositories.delivery.registerStream({ ...registration, linkAddress: await input.linkAddress }),
             renewStreamLease: (renewal) => repositories.delivery.renewStreamLease(renewal),
             compactExpiredEntries: (compaction) => repositories.delivery.compactExpiredEntries(compaction),
             retireExpiredConsumerCursors: (retirement) => repositories.replay.retireExpiredConsumerCursors(retirement),

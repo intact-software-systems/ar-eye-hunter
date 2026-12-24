@@ -190,7 +190,7 @@ export interface CreateApiV1RuntimeInput {
     readonly topologyReplay: ApiV1TopologyReplayConfiguration;
     readonly topologyDelivery: ApiV1TopologyDeliveryConfiguration;
     /** The link listener, this process's certificate and the address it publishes; absent, it starts no links. */
-    readonly replicaLink?: ApiReplicaLinkSettings & { readonly advertisedAddress: string; };
+    readonly replicaLink?: ApiReplicaLinkSettings;
     readonly adminClientIds: readonly string[];
     readonly rtcTopologyOptions: CreateApiV1TopologyServicesInput['rtcTopologyOptions'];
     readonly rttRefinementGateConfig: CreateApiV1TopologyServicesInput['rttRefinementGateConfig'];
@@ -545,6 +545,14 @@ function createRuntimeTopology(
     input: CreateApiV1RuntimeInput,
     mutation: ApiV1MutationRuntime
 ): ApiV1RuntimeTopology {
+    const replicaLinks = startApiReplicaLinks({
+        settings: input.replicaLink,
+        database: input.database,
+        streamId: input.publisherStreamId,
+        wallClockEpochMs: input.nowEpochMs,
+        log: (line) => console.log(line)
+    });
+    input.backgroundTasks.register(replicaLinks.stop);
     const rtcTopology = createApiRtcTopologyRuntime({
         database: input.database,
         runtimeStateRepository: mutation.runtimeStateRepository,
@@ -557,20 +565,12 @@ function createRuntimeTopology(
         },
         replay: input.topologyReplay,
         delivery: input.topologyDelivery,
-        linkAddress: input.replicaLink?.advertisedAddress,
+        linkAddress: replicaLinks.advertisedAddress,
         streamRetirement: API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT,
         readHydrationIdentity: readAuthorisedWsConnectionIdentity
     });
     input.backgroundTasks.register(rtcTopology.stop);
-    const replicaLinks = startApiReplicaLinks({
-        settings: input.replicaLink,
-        database: input.database,
-        streamId: input.publisherStreamId,
-        registered: rtcTopology.registered,
-        wallClockEpochMs: input.nowEpochMs,
-        log: (line) => console.log(line)
-    });
-    input.backgroundTasks.register(replicaLinks.stop);
+    replicaLinks.followRegistration(rtcTopology.registered);
     const topology = createApiV1TopologyServices({
         pendingReplanReader: mutation.resourceInboxRepository.entries,
         pendingPresenceSummaryWorkReader: mutation.resourceInboxRepository.entries,
