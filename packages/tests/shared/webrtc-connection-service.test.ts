@@ -809,10 +809,10 @@ describe('WebRtcConnectionService peer and lane lifecycle', () => {
         fixture.service.removePeerIfPresent('z-peer', { resetAttemptBudget: false });
         const replacement = fixture.service.ensurePeerConnectionStarted('z-peer', true).right?.peer;
         const replacementNative = fixture.nativePeer('z-peer');
+        await vi.advanceTimersByTimeAsync(25);
         const result = await pending;
 
-        expect(result.status).not.toBe('open');
-        expect(result).toMatchObject({ peerId: 'z-peer', laneId: 'reliable' });
+        expect(result).toMatchObject({ status: 'timeout', peerId: 'z-peer', laneId: 'reliable' });
         expect(result.peer).toBe(original);
         expect(originalNative.connectionState).toBe('closed');
         expect(fixture.service.knownPeerIds()).toContain('z-peer');
@@ -823,6 +823,55 @@ describe('WebRtcConnectionService peer and lane lifecycle', () => {
             consumedCount: 2,
             resetOnRemovalCount: 0
         });
+    });
+
+    it('goes on with the replacement when the connection it waits on closes', async () => {
+        vi.useFakeTimers();
+        const fixture = createFixture();
+        const pending = fixture.service.ensurePeerLaneOpen('z-peer', 'reliable', { isInitiator: true, timeoutMs: 100 });
+        await vi.advanceTimersByTimeAsync(40);
+        const original = fixture.nativePeer('z-peer');
+        await original.closeRemotely();
+        await vi.advanceTimersByTimeAsync(40);
+        const replacement = fixture.nativePeer('z-peer');
+        expect(replacement).not.toBe(original);
+        await replacement.channels[0].open();
+
+        expect(await pending).toMatchObject({
+            status: 'open',
+            peer: fixture.service.readPeer('z-peer'),
+            channel: fixture.service.readPeerChannel('z-peer')
+        });
+    });
+
+    it('spends one budget over the connection and its replacement, and only then reports a timeout', async () => {
+        vi.useFakeTimers();
+        const fixture = createFixture();
+        let settledAtMs: number | undefined;
+        const startedAtMs = Date.now();
+        const pending = fixture.service.ensurePeerLaneOpen('z-peer', 'reliable', { isInitiator: true, timeoutMs: 100 });
+        void pending.then(() => {
+            settledAtMs = Date.now() - startedAtMs;
+        });
+        await vi.advanceTimersByTimeAsync(60);
+        await fixture.nativePeer('z-peer').closeRemotely();
+        await vi.advanceTimersByTimeAsync(200);
+
+        expect(await pending).toMatchObject({ status: 'timeout' });
+        expect(settledAtMs).toBe(100);
+        expect(runtime.createdConnections).toHaveLength(2);
+    });
+
+    it('ends as closed, and dials nothing, when the peer is disconnected on purpose', async () => {
+        vi.useFakeTimers();
+        const fixture = createFixture();
+        const pending = fixture.service.ensurePeerLaneOpen('z-peer', 'reliable', { isInitiator: true, timeoutMs: 100 });
+        await vi.advanceTimersByTimeAsync(40);
+        fixture.service.disconnectPeer('z-peer');
+
+        expect(await pending).toMatchObject({ status: 'closed' });
+        expect(fixture.service.knownPeerIds()).toEqual([]);
+        expect(runtime.createdConnections).toHaveLength(1);
     });
 
     it('cancels an actual lane wait and prevents creation when already aborted', async () => {

@@ -46,7 +46,7 @@ export namespace BrowserRtcRoomRuntime {
     }
 
     export type Readiness =
-        | Readonly<{ waitStatus: 'open' | 'timeout' | 'aborted'; }>
+        | Readonly<{ waitStatus: 'open' | 'empty' | 'timeout' | 'aborted'; }>
         | Readonly<{ lane: RallarRtcRoomLaneWaitResult; }>;
 }
 
@@ -230,13 +230,15 @@ export class BrowserRtcRoomRuntime {
         const abort = (): void => controller.abort(options.signal?.reason);
         options.signal?.addEventListener('abort', abort, { once: true });
         const waiting = { ...options, signal: controller.signal, expect: { min: options.minReadyPeers } };
-        const lanes = this.input.waitForRoomLane(room, laneId, waiting)
-            .then((lane): BrowserRtcRoomRuntime.Readiness =>
-                lane.status === 'aborted' || lane.status === 'timeout'
-                    ? { waitStatus: lane.status }
-                    : { lane }
-            );
         const readiness = this.waitForObservedRoomReadiness(room, laneId, waiting);
+        const lanes = this.input.waitForRoomLane(room, laneId, waiting)
+            .then((lane): BrowserRtcRoomRuntime.Readiness | Promise<BrowserRtcRoomRuntime.Readiness> => {
+                if (lane.status === 'aborted' || lane.status === 'timeout') {
+                    return { waitStatus: lane.status };
+                }
+                // A peer that went away leaves the room to its other and later peers (D1306).
+                return isRoomLaneReady(lane) || !this.input.isConnected() ? { lane } : readiness;
+            });
         try {
             return await Promise.race([readiness, lanes]);
         }
@@ -256,20 +258,22 @@ export class BrowserRtcRoomRuntime {
         const readReadiness = (
             status: RoomTransportObservation['status'] = 'current'
         ): RoomTransportObservation => this.readObservation(room, laneId, status);
+        const startedInRoom = readReadiness().target.isInRoom;
         const observation = await waitForSettledRead({
             readResult: readReadiness,
-            isSettled: (current) => isRoomTransportReadinessSettled(current, minReadyPeers),
+            isSettled: (current) =>
+                (startedInRoom && !current.target.isInRoom) ||
+                isRoomTransportReadinessSettled(current, minReadyPeers),
             subscribe: (listener) => this.subscribeReadiness(room, laneId, listener),
             signal: options.signal,
             timeoutMs: normalizeWaitTimeoutMs(this.input.resolveWaitTimeoutMs(options.timeoutMs)),
             toTimedOut: () => readReadiness('timeout'),
             toAborted: () => readReadiness('aborted')
         });
-        return {
-            waitStatus: observation.status === 'current'
-                ? 'open'
-                : observation.status
-        };
+        if (observation.status !== 'current') {
+            return { waitStatus: observation.status };
+        }
+        return { waitStatus: startedInRoom && !observation.target.isInRoom ? 'empty' : 'open' };
     }
 
     private readObservation(
@@ -301,6 +305,10 @@ export class BrowserRtcRoomRuntime {
             unsubscribeRtc();
         };
     }
+}
+
+function isRoomLaneReady(lane: RallarRtcRoomLaneWaitResult): boolean {
+    return lane.status === 'open' || lane.status === 'partial';
 }
 
 function isRoomTransportConnectTargetSettled(

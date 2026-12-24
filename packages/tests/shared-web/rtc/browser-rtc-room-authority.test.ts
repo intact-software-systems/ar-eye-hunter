@@ -185,6 +185,59 @@ describe('room RTC authority and native progress', () => {
         }
     });
 
+    it('goes on with the replacement when the only connection of a minimum wait ends', async () => {
+        const room = createGroupSnapshot('room-1', ['session-1', 'peer-a']);
+        const fixture = await createNativeRoomFixture([room]);
+        const pending = fixture.facade.rtc.waitForRoom(room.group, { minReadyPeers: 1, timeoutMs: 1_000 });
+        await waitForNextTask();
+        await fixture.peer.closeRemotely();
+        await waitForNextTask();
+        const replacement = fixture.nativePeer('peer-a');
+        expect(replacement).not.toBe(fixture.peer);
+        await replacement.channels.find((channel) => channel.label === 'reliable')?.open();
+
+        await expect(pending).resolves.toMatchObject({ rtc: { state: 'open', readyPeerIds: ['peer-a'], reason: undefined } });
+    });
+
+    it('goes on for the peer that comes when the one it waited on left the room', async () => {
+        const room = createGroupSnapshot('room-1', ['session-1', 'peer-a', 'peer-b']);
+        const fixture = await createNativeRoomFixture([room]);
+        const listeners = captureCacheListeners();
+        mockAcceptedOverlay(room, ['peer-a']);
+        const pending = fixture.facade.rtc.waitForRoom(room.group, { minReadyPeers: 1, timeoutMs: 1_000 });
+        await waitForNextTask();
+        fixture.service.disconnectPeer('peer-a');
+        changeRoomAuthority(room, 'replacement');
+        await notifyCacheListeners(listeners, room);
+        await waitForNextTask();
+        fixture.service.ensurePeerConnectionStarted('peer-b', true);
+        await fixture.nativePeer('peer-b').channels.find((channel) => channel.label === 'reliable')?.open();
+        await notifyCacheListeners(listeners, room);
+
+        await expect(pending).resolves.toMatchObject({ rtc: { state: 'open', readyPeerIds: ['peer-b'] } });
+    });
+
+    it.each(['room-left', 'disconnect'] as const)('ends a minimum wait at once, and not as a timeout, on %s', async (change) => {
+        const room = createGroupSnapshot('room-1', ['session-1', 'peer-a']);
+        const fixture = await createNativeRoomFixture([room]);
+        const listeners = captureCacheListeners();
+        const startedAtMs = performance.now();
+        const pending = fixture.facade.rtc.waitForRoom(room.group, { minReadyPeers: 1, timeoutMs: 2_000 });
+        await waitForNextTask();
+        if (change === 'disconnect') {
+            await fixture.facade.disconnect();
+        }
+        else {
+            changeRoomAuthority(room, 'local-departure');
+            await notifyCacheListeners(listeners, room);
+        }
+
+        const result = await pending;
+        expect(performance.now() - startedAtMs).toBeLessThan(1_000);
+        expect(result.rtc).toMatchObject({ state: 'idle', readyPeerIds: [] });
+        expect(result.rtc.reason).not.toContain('timeout');
+    });
+
     it('does not start peer work for a pre-aborted minimum wait even if one lane is ready', async () => {
         const room = createGroupSnapshot('room-1', ['session-1', 'peer-a', 'peer-b']);
         const fixture = await createNativeRoomFixture([room]);
@@ -425,6 +478,25 @@ describe('room RTC authority and native progress', () => {
         });
     });
 });
+
+function captureCacheListeners(): ReadonlySet<StateCacheChangeListener> {
+    const listeners = new Set<StateCacheChangeListener>();
+    readRtcWaitMocks().onCacheChange.mockImplementation((listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+    });
+    return listeners;
+}
+
+async function notifyCacheListeners(listeners: ReadonlySet<StateCacheChangeListener>, room: GroupSnapshot): Promise<void> {
+    for (const listener of [...listeners]) {
+        await listener({ clients: [], groups: [room] });
+    }
+}
+
+async function waitForNextTask(): Promise<void> {
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
 
 async function createNativeRoomFixture(snapshots: readonly GroupSnapshot[]): Promise<NativeRoomFixture> {
     const mocks = readRtcWaitMocks();

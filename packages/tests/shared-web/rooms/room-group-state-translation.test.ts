@@ -171,6 +171,7 @@ describe('room state projection translation', () => {
             snapshot,
             acceptedOverlay: accepted
         })).toEqual({
+            isInRoom: true,
             transportState: 'halted',
             acceptedLayoutIdentity: snapshot.group.acceptedLayoutIdentity,
             acceptedLayoutCoversCurrentPresence: true,
@@ -190,6 +191,7 @@ describe('room state projection translation', () => {
             snapshot,
             acceptedOverlay: undefined
         })).toEqual({
+            isInRoom: true,
             transportState: 'flowing',
             acceptedLayoutCoversCurrentPresence: false,
             peerIds: []
@@ -216,6 +218,7 @@ describe('room state projection translation', () => {
             snapshot,
             acceptedOverlay: accepted
         })).toEqual({
+            isInRoom: true,
             transportState: 'flowing',
             acceptedLayoutIdentity: snapshot.group.acceptedLayoutIdentity,
             acceptedLayoutCoversCurrentPresence: true,

@@ -14,10 +14,17 @@ interface PeerLaneIdentity {
 }
 
 export interface PeerLaneWaitInput extends PeerLaneIdentity {
-    readonly existingPeer: WebRtcConnectionService.Peer | undefined;
     readonly connected: WebRtcConnectionService.PeerConnectionResult;
-    readonly timeoutMs: number | undefined;
+    readonly timeoutMs: number;
+    /** Ends the wait; it aborts when the caller cancels and when the wait's budget is used up. */
     readonly signal: AbortSignal | undefined;
+    /** The peer's connection now, dialled again if `ended` has gone; undefined when `ended` was disconnected on purpose. */
+    continueAfter(ended: WebRtcConnectionService.Peer): WebRtcConnectionService.PeerConnectionResult | undefined;
+}
+
+export interface OpenPeerLane {
+    readonly peer: WebRtcConnectionService.Peer;
+    readonly channel: QRtcDataChannel;
 }
 
 class WebRtcPeerLaneOpenFailure extends Error {
@@ -36,32 +43,50 @@ class WebRtcPeerLaneOpenFailure extends Error {
     }
 }
 
-export async function waitForRtcPeerLane(input: PeerLaneWaitInput): Promise<QRtcDataChannel> {
-    if (input.connected.left) {
-        throw toPeerLaneOpenFailureFromConnectLeft(input.connected.left, input.laneId);
+/**
+ * Waits for the lane on the peer's connection, and on the one that replaces it while the budget lasts: a connection that
+ * fails is dialled again, so its end says nothing about the peer (D1306).
+ */
+export async function waitForRtcPeerLane(input: PeerLaneWaitInput): Promise<OpenPeerLane> {
+    let connected = input.connected;
+    while (true) {
+        const lane = readStartedPeerLane(connected, input);
+        if (
+            isOpenRtcChannelHealth(lane.channel.readHealth()) ||
+            await waitForRtcChannelOpenOrAbort(lane.channel, input.timeoutMs, input.signal)
+        ) {
+            return lane;
+        }
+        if (input.timeoutMs <= 0) {
+            throw new WebRtcPeerLaneOpenFailure('timeout', input);
+        }
+        const continued = input.continueAfter(lane.peer);
+        if (continued === undefined) {
+            throw new WebRtcPeerLaneOpenFailure('closed', input);
+        }
+        connected = continued;
     }
-    const peer = input.connected.right?.peer ?? input.existingPeer;
+}
+
+function readStartedPeerLane(
+    connected: WebRtcConnectionService.PeerConnectionResult,
+    identity: PeerLaneIdentity
+): OpenPeerLane {
+    if (connected.left) {
+        throw toPeerLaneOpenFailureFromConnectLeft(connected.left, identity.laneId);
+    }
+    const peer = connected.right?.peer;
     if (!peer) {
-        throw new WebRtcPeerLaneOpenFailure('no-peer', input);
+        throw new WebRtcPeerLaneOpenFailure('no-peer', identity);
     }
-    const channel = peer.channels.get(input.laneId);
+    const channel = peer.channels.get(identity.laneId);
     if (!channel) {
-        throw new WebRtcPeerLaneOpenFailure('no-lane', input);
+        throw new WebRtcPeerLaneOpenFailure('no-lane', identity);
     }
-    const initialHealth = channel.readHealth();
-    if (isOpenRtcChannelHealth(initialHealth)) {
-        return channel;
+    if (isClosedRtcChannelHealth(channel.readHealth())) {
+        throw new WebRtcPeerLaneOpenFailure('closed', identity);
     }
-    if (isClosedRtcChannelHealth(initialHealth)) {
-        throw new WebRtcPeerLaneOpenFailure('closed', input);
-    }
-    if (await waitForRtcChannelOpenOrAbort(channel, input.timeoutMs, input.signal)) {
-        return channel;
-    }
-    throw new WebRtcPeerLaneOpenFailure(
-        isClosedRtcChannelHealth(channel.readHealth()) ? 'closed' : 'timeout',
-        input
-    );
+    return { peer, channel };
 }
 
 function toPeerLaneOpenFailureFromConnectLeft(
