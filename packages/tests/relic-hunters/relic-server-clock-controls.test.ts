@@ -107,19 +107,17 @@ describe('Relic controls judged by server time', () => {
 
     it('says that the time is up only while it sends the plan the hunter did not submit', async () => {
         const snapshot = createPlanningSnapshot();
-        const endsAtEpochMs = 1_000 + snapshot.roundTimeLimitMs;
-        const readTimer = async (serverEpochMs: number, submittedPlayerIds: readonly string[]) => {
-            await render(createElement(RoundPlan, {
-                serverClock: serverTime(serverEpochMs),
-                snapshot: { ...snapshot, submittedPlayerIds }
-            }));
+        const answer = Promise.withResolvers<'accepted'>();
+        const readTimer = async (serverEpochMs: number) => {
+            await render(createElement(RoundPlan, { serverClock: serverTime(serverEpochMs), submitAction: () => answer.promise }));
             await act(async () => vi.advanceTimersByTime(250));
             return container.querySelector('.round-timer')?.textContent;
         };
 
-        expect(await readTimer(endsAtEpochMs - 1, [])).toBe('Time left0:01');
-        expect(await readTimer(endsAtEpochMs, [])).toBe('Time is up — submitting your plan…');
-        expect(await readTimer(endsAtEpochMs, ['alice'])).toBe('Time left0:00');
+        expect(await readTimer(1_000 + snapshot.roundTimeLimitMs - 1)).toBe('Time left0:01');
+        expect(await readTimer(1_000 + snapshot.roundTimeLimitMs)).toBe('Time is up — submitting your plan…');
+        await act(async () => answer.resolve('accepted'));
+        expect(container.querySelector('.round-timer')?.textContent).toBe('Time left0:00');
     });
 
     it('offers no resolving while a plan sent at the round\'s end can still be on its way', async () => {
@@ -162,10 +160,11 @@ describe('Relic controls judged by server time', () => {
 
 interface RoundPlanProps extends Pick<RelicHuntersRuntime.Connection, 'serverClock'> {
     readonly snapshot?: RelicPublicSnapshot;
+    readonly submitAction?: RelicHuntersRuntime.Connection['submitAction'];
 }
 
-function RoundPlan({ serverClock, snapshot = createPlanningSnapshot() }: RoundPlanProps) {
-    const game = { ...createConnection('planning', serverClock), snapshot, submitAction: async () => 'accepted' as const };
+function RoundPlan({ serverClock, snapshot = createPlanningSnapshot(), submitAction = async () => 'accepted' }: RoundPlanProps) {
+    const game = { ...createConnection('planning', serverClock), snapshot, submitAction };
     return createElement(RelicRoundPlan, { game, turn: useRelicTurn(game, createPreferences(), []), lang: 'en' });
 }
 

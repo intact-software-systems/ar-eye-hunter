@@ -30,7 +30,7 @@ import type { RelicPreferences } from './use-relic-preferences.ts';
 /** An answered command shows in a snapshot a moment later; until then it is not sent again. */
 const COMMAND_ECHO_MS = 5_000;
 
-/** A plan that failed to reach the server goes again this soon, while the round may still take it (`RELIC_LATE_PLAN_MS`). */
+/** A plan whose send failed goes again this soon, while the round certainly waits for it (`RELIC_LATE_PLAN_MS`). */
 const FAILED_PLAN_RETRY_MS = 1_500;
 
 export interface RelicTurnSelection {
@@ -58,8 +58,10 @@ const NO_CHOICE: RelicPlanChoice = { action: RELIC_DEFAULT_ACTION, sentForRound:
 export interface RelicTurnActions {
     readonly lockedAction: RelicActionInput | undefined;
     submit(): Promise<RelicCommandResult>;
+    /** The plan the page sends at this round's end has no answer yet, or failed and goes again. */
+    readonly isSendingAtRoundEnd: boolean;
     /** Sends the plan unless the server already accepted or refused it: again after a failure, a moment later. */
-    submitAtRoundEnd(): Promise<void>;
+    submitAtRoundEnd(isRoundClosed: boolean): Promise<void>;
     selectKind(kind: RelicActionKind): void;
     selectMove(roomId: string): void;
     selectSteal(playerId: string): void;
@@ -75,7 +77,7 @@ export interface RelicTurn {
     readonly sceneObjective: SceneObjective;
     readonly actions: RelicTurnActions;
     readonly timeRemainingMs: number | null;
-    /** The round's time is over and the page sends the plan the hunter did not submit. */
+    /** The page sends the plan the hunter did not submit, and the server has not taken or refused it yet. */
     readonly isSendingAtRoundEnd: boolean;
     /** The server certainly accepts ending the round without its missing plans. */
     readonly isRoundClosed: boolean;
@@ -121,7 +123,7 @@ export function useRelicTurn(
         primedAction,
         actions,
         timeRemainingMs: roundClock.remainingMs,
-        isSendingAtRoundEnd: roundClock.isOver && viewModel.turnStatus.canSubmit,
+        isSendingAtRoundEnd: actions.isSendingAtRoundEnd && !viewModel.turnStatus.isLocked,
         isRoundClosed: roundClock.isClosed,
         sceneObjective: deriveSceneObjective({
             snapshot: game.snapshot,
@@ -186,8 +188,10 @@ interface RelicTurnActionsInput {
 
 function useRelicTurnActions({ game, selection, viewModel, enableAmbient }: RelicTurnActionsInput): RelicTurnActions {
     const [lockedAction, setLockedAction] = useState<RelicActionInput | undefined>();
-    const nextSendAtMonotonicMs = useRef(0);
+    const lastAnswer = useRef<{ readonly atMonotonicMs: number; readonly failed: boolean; } | undefined>(undefined);
     const endedRound = useRef<string | undefined>(undefined);
+    const [sendingRound, setSendingRound] = useState<string | undefined>();
+    const round = game.snapshot && toRelicRoundKey(game.snapshot);
     const continueReview = useRelicReviewContinuation(game, viewModel.isAdmin);
     useEffect(() => {
         setLockedAction(undefined);
@@ -204,23 +208,27 @@ function useRelicTurnActions({ game, selection, viewModel, enableAmbient }: Reli
         // A submission cut off by a disconnection has no answer, and the round clock sends it again.
         const result = await game.submitAction(action, toRelicPlannedRound(game.snapshot));
         if (result !== 'interrupted') {
-            nextSendAtMonotonicMs.current = performance.now() +
-                (result === 'failed' ? FAILED_PLAN_RETRY_MS : COMMAND_ECHO_MS);
+            lastAnswer.current = { atMonotonicMs: performance.now(), failed: result === 'failed' };
         }
         return result;
     };
     return {
         lockedAction,
         submit,
-        submitAtRoundEnd: async () => {
-            const { snapshot } = game;
-            const round = snapshot && toRelicRoundKey(snapshot);
-            if (endedRound.current === round || performance.now() < nextSendAtMonotonicMs.current) {
+        isSendingAtRoundEnd: sendingRound !== undefined && sendingRound === round,
+        submitAtRoundEnd: async (isRoundClosed) => {
+            const { current: answer } = lastAnswer;
+            const waitMs = answer?.failed && !isRoundClosed ? FAILED_PLAN_RETRY_MS : COMMAND_ECHO_MS;
+            if (endedRound.current === round || answer && performance.now() - answer.atMonotonicMs < waitMs) {
                 return;
             }
+            setSendingRound(round);
             const result = await submit();
             if (result === 'accepted' || result === 'refused') {
                 endedRound.current = round;
+            }
+            if (result !== 'failed') {
+                setSendingRound(undefined);
             }
         },
         continueReview,
@@ -322,18 +330,16 @@ function useRelicReviewContinuation(game: RelicHuntersRuntime.Connection, isAdmi
 function useRelicRoundClock(
     { snapshot, serverClock }: Pick<RelicHuntersRuntime.Connection, 'snapshot' | 'serverClock'>,
     canSubmit: boolean,
-    submitAtRoundEnd: () => Promise<void>
-): RelicRoundClock {
+    submitAtRoundEnd: RelicTurnActions['submitAtRoundEnd']
+): Pick<RelicRoundClock, 'remainingMs' | 'isClosed'> {
     const [remainingMs, setRemainingMs] = useState<number | null>(null);
-    const [isOver, setIsOver] = useState(false);
     const [isClosed, setIsClosed] = useState(false);
     const tick = useEffectEvent(() => {
         const clock = readRelicRoundClock(snapshot, serverClock);
         setRemainingMs(clock.remainingMs);
-        setIsOver(clock.isOver);
         setIsClosed(clock.isClosed);
         if (clock.isOver && canSubmit) {
-            void submitAtRoundEnd();
+            void submitAtRoundEnd(clock.isClosed);
         }
     });
     useEffect(() => {
@@ -348,7 +354,7 @@ function useRelicRoundClock(
         snapshot?.roundTimeLimitMs,
         snapshot?.round
     ]);
-    return { remainingMs, isOver, isClosed };
+    return { remainingMs, isClosed };
 }
 
 interface RelicTurnKeyboardInput {

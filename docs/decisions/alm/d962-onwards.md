@@ -12783,8 +12783,8 @@ Card G, a dead tab's message, asked on its own after the six:
     and that button follow it, in tournaments and in lobby games. Any hunter could press the button before, and skip a
     plan that was on its way.
   - Nobody learns another hunter's plan by waiting: until the round ends, the page is told only who has planned.
-  - The page says "Time is up — submitting your plan…" while it sends the plan. A send that failed goes again after
-    1.5 s, no longer after 5 s, so that it can still arrive in time.
+  - The page says "Time is up — submitting your plan…" from the send until the server has answered. While the round
+    still waits, a send that failed goes again after 1.5 s; after that every 5 s, as before.
 - The repair counted in the same way, on PostgreSQL:
 
   | Added round trip | Plans that counted | Sent plan decided after the shown end |
@@ -12794,9 +12794,11 @@ Card G, a dead tab's message, asked on its own after the six:
   | 0.4 s            | 23 of 24           | 0.6 s to 1.6 s, one 4.6 s             |
 
   The first row is two full matches. These runs had the earlier 5 s retry. The plan missing at 0.4 s was never sent: its
-  page had received nothing for the last two minutes of the run. Pages refuse a clock answer that took over 0.5 s, so
+  page had received nothing for the last two minutes of the run; why is not traced. Pages refuse a clock answer that took over 0.5 s, so
   they hardly stay connected at that delay; longer ones could not be measured.
-- Limits: a plan that arrives more than 5 s after the shown end is lost, as from a page without a connection.
+- Limits: in a tournament, a plan that arrives more than 5 s after the shown end is lost, as from a page without a
+  connection. A send over the socket that gets no answer counts as failed only after up to 30 s, so it is not tried
+  again in time. In a lobby game a late plan counts until a hunter presses the button.
 - Rollout: the games server has to be rolled out. A round deadline saved before the rollout is due at the shown end and
   still ends its round. A page loaded before it offers the button 5 s too early, and the server refuses the press.
 - AR Eye Hunter's tournaments do not have this fault, by reading: their controls are sent while the match runs, and no

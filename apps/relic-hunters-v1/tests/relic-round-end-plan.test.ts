@@ -21,6 +21,7 @@ import {
 } from '@relic-hunters/mod.ts';
 
 import { requireRelicCommandApplied } from '../../../packages/tests/relic-hunters/require-relic-command-applied.ts';
+import { RelicCommandRefusedError } from '../src/game/api.ts';
 import type { RelicHuntersRuntime } from '../src/game/relic-hunters-runtime.ts';
 import { useRelicHunters } from '../src/game/use-relic-hunters.ts';
 import type { RelicPreferences } from '../src/game/use-relic-preferences.ts';
@@ -96,6 +97,38 @@ describe('The plan a page sends when its round ends', () => {
         expect(page.turn().isRoundClosed).toBe(false);
     });
 
+    it.each([
+        ['accepted', undefined],
+        ['refused', new RelicCommandRefusedError('rule-refused', 'Not possible here')]
+    ])('says that it sends the plan until the server has answered: %s', async (_result, refusal) => {
+        const page = await openPlanningPage();
+        await page.chooseMove();
+        const answer = page.holdSends();
+        await page.pass(59_750);
+        expect(page.turn().isSendingAtRoundEnd).toBe(false);
+
+        await page.pass(1_250);
+        expect(page.sentPlans()).toHaveLength(1);
+        expect(page.turn().isSendingAtRoundEnd).toBe(true);
+
+        await act(async () => refusal ? answer.reject(refusal) : answer.resolve());
+        expect(page.turn().isSendingAtRoundEnd).toBe(false);
+        await page.pass(10_000);
+        expect(page.turn().isSendingAtRoundEnd).toBe(false);
+    });
+
+    it('sends a failing plan again every 5 s once the round no longer waits for it', async () => {
+        const page = await openPlanningPage();
+        await page.chooseMove();
+        page.failSends();
+        await page.pass(65_250);
+        const sentInTheWait = page.sentPlans().length;
+        expect(page.turn().isSendingAtRoundEnd).toBe(true);
+
+        await page.pass(30_000);
+        expect(page.sentPlans().length - sentInTheWait).toBe(6);
+    });
+
     it('sends the plan while the game cannot be read', async () => {
         const page = await openPlanningPage();
         const chosen = await page.chooseMove();
@@ -169,6 +202,16 @@ async function openPlanningPage() {
                 backend.commands.push({ transport: 'rest', roomId: gameId, command });
                 throw new Error('network');
             };
+        },
+        holdSends: () => {
+            const answer = Promise.withResolvers<void>();
+            const send = backend.sendRestCommand.bind(backend);
+            backend.sendRestCommand = async (request) => {
+                const snapshot = await send(request);
+                await answer.promise;
+                return snapshot;
+            };
+            return answer;
         },
         failReads: () => {
             backend.fetchSnapshot = async () => {
