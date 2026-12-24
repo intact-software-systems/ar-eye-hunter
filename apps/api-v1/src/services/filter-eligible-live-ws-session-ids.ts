@@ -1,4 +1,5 @@
 import type { LiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
+import type { DecideSessionRouteDelivery } from '@shared-server/rallar-system/websocket/session-route/session-route-delivery.ts';
 import { validateALOutboundRecipientScope } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
 import { readWsQueueBoxServerScopedTargetScope } from '@shared/services/ws-queue-box-server/scope/requires-ws-queue-box-server-recipient-scope.ts';
 import type { CapturedWsRecipientEligibilityInputDto } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
@@ -11,6 +12,8 @@ export interface FilterEligibleLiveWsSessionIdsInput {
     readonly candidateSessionIds: readonly string[];
     readonly notice: LiveWsNotice;
     readonly nowMs: number;
+    /** Asked for a unicast notice alone: this process received it, so it writes only where the route says `write`. */
+    readonly decideDelivery: DecideSessionRouteDelivery;
 }
 
 /** The socket and scope half of a captured re-check: a granted row's generations are the publication port's to compare. */
@@ -53,6 +56,8 @@ export function filterEligibleDurableWsSessionIds(input: FilterEligibleDurableWs
 }
 
 export function filterEligibleLiveWsSessionIds(input: FilterEligibleLiveWsSessionIdsInput): readonly string[] {
+    const isUnicast = (input.notice.delivery === 'inline' ? input.notice.audience.mode : input.notice.audienceMode) ===
+        'peer';
     const eligible: string[] = [];
     for (const sessionId of new Set(input.candidateSessionIds)) {
         const connection = input.socketServer.connections.get(sessionId);
@@ -72,6 +77,9 @@ export function filterEligibleLiveWsSessionIds(input: FilterEligibleLiveWsSessio
             continue;
         }
         if (audience?.mode === 'principal' && facts.principalId !== audience.principalRef.principalId) {
+            continue;
+        }
+        if (isUnicast && input.decideDelivery(connection) !== 'write') {
             continue;
         }
         eligible.push(sessionId);

@@ -24,6 +24,7 @@ export function createTestSessionRouteHandover(
         cluster,
         timers: createDefaultBackgroundTimers(),
         nowMs,
+        onDeliveryRefused: () => undefined,
         onFailure: (error) => console.error(error)
     });
     sessionRoutes.start();

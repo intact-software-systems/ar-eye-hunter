@@ -26,7 +26,7 @@ describe('The end of a claim nobody answers', () => {
         a.receive = undefined;
         await b.connect(2);
         await run(cluster, 12);
-        expect(b.route(2)).toBe('uncertain');
+        expect(b.route(2)).toBe('awaiting-holders');
         expect(cluster.recordReads.every(({ recordKeys }) => recordKeys.join() === 'a:session-1:g1')).toBe(true);
 
         cluster.disconnect(1);
@@ -80,7 +80,7 @@ describe('The end of a claim nobody answers', () => {
 
         await cluster.timers.advance(16_000);
 
-        expect(b.route(2)).toBe('uncertain');
+        expect(b.route(2)).toBe('awaiting-holders');
         expect(cluster.published.map(({ atMs }) => atMs - 1_000)).toEqual([0, 1_000, 3_000, 7_000, 15_000]);
         expect(new Set(b.failures.map(({ message, cause }) => `${message}: ${String(cause)}`)))
             .toEqual(new Set(['Session route holder read failed: Error: database gone']));

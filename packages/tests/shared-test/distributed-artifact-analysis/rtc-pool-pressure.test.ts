@@ -248,15 +248,12 @@ it('reports only complete connection partitions from a blocked transaction at th
 });
 
 interface PublisherOptions {
-    readonly unrelatedGenerationRead?: boolean;
     readonly firstCleanupAtEpochMs?: number | null;
     readonly operation?: string;
-    readonly generationRead?: boolean;
-    readonly reserved?: boolean;
 }
 
 function publisherPool(replicas: number, options: PublisherOptions = {}) {
-    const { firstCleanupAtEpochMs = null, operation = 'local-send', generationRead = true, reserved = false } = options;
+    const { firstCleanupAtEpochMs = null, operation = 'cluster-notice' } = options;
     const signal = { signalType: 'IceCandidate', candidateIndex: 0 } as const;
     const work = { ...dispatch.details, signal, status: 'ok', resumedAtEpochMs: 102, pendingAtDequeue: 0, drainEndedAtEpochMs: null };
     const expiration = {
@@ -285,11 +282,9 @@ function publisherPool(replicas: number, options: PublisherOptions = {}) {
     const pool = [{
         ...query,
         assignmentMs: 75,
-        generationRead,
-        reserved,
         ahead: { queries: 0, transactions: 2, reserves: 0, head: 'transaction' },
         transactionPick: { connections: 5, opening: 0, leased: 5, inflight: 0, unavailable: 0, typesPending: false }
-    }, { ...query, generationRead: options.unrelatedGenerationRead ?? false, reserved, queryPreSendMs: 50 }];
+    }, { ...query, queryPreSendMs: 50 }];
     const records = Array.from({ length: replicas }, () => [dispatch, { ...relay, operation }]);
     return computePublisherPool({
         firstCleanupAtEpochMs,
@@ -311,22 +306,7 @@ it('separates dispatches completed strictly before cleanup and retains the full 
     expect(publisherPool(1, { firstCleanupAtEpochMs: 102 })[0].beforeCleanup).toMatchObject({
         matchedDispatches: 1,
         assignments: 1,
-        byRoute: { localShared: { preSendMs: 80, waiting: 1 } }
-    });
-});
-
-it('does not count an unrelated generation read as a local assignment when only cluster publication matched', () => {
-    const [report] = publisherPool(1, {
-        operation: 'cluster-notice',
-        generationRead: false,
-        unrelatedGenerationRead: true,
-        firstCleanupAtEpochMs: 102
-    });
-    expect(report.generationReads).toBe(1);
-    expect(report.beforeCleanup?.byRoute).toMatchObject({
-        clusterNotice: { assignments: 1 },
-        localShared: { assignments: 0, preSendMs: null },
-        localReserved: { assignments: 0, preSendMs: null }
+        byRoute: { clusterNotice: { preSendMs: 80, waiting: 1 } }
     });
 });
 
@@ -336,13 +316,11 @@ it('attributes whole publisher dispatches to the API driver, partitioning pre-se
         publisher: 3,
         dispatches: 1,
         matchedDispatches: 1,
-        generationReads: 1,
-        reservedReads: 0,
-        byRoute: { localShared: { assignments: 1, preSendMs: 80 } },
+        byRoute: { clusterNotice: { assignments: 1, preSendMs: 80 } },
         waitingToAssignmentMs: 74,
         transactionHeadToAssignmentMs: 74,
         assignments: 1,
-        otherPreSendMs: { measured: 1, max: 50 },
+        queryPreSendMs: { measured: 2, max: 80 },
         expiryWindows: [
             { assignments: 1, preSendMs: 80, beforeDeferralMs: 1, deferredToAssignmentMs: 74, assignedToSendMs: 5, blockedTransaction: 1, fullyLeased: 1 },
             { assignments: 0, preSendMs: null }
@@ -357,17 +335,17 @@ it('does not infer API placement from ordinal and time shared by two replicas', 
     }
 });
 
-it('separates reserved local currentness reads from shared cluster publication and rejects conflicting attribution', () => {
-    const [local] = publisherPool(1, { reserved: true });
-    expect(local.byRoute).toMatchObject({
-        localReserved: { assignments: 1, preSendMs: 80 },
-        localShared: { assignments: 0, preSendMs: null },
-        clusterNotice: { assignments: 0 },
-        unclassified: { assignments: 0 }
+it('classifies an assignment on the operation of its relay alone: a publication, or unclassified', () => {
+    const [cluster] = publisherPool(1);
+    expect(cluster.byRoute).toEqual({
+        clusterNotice: expect.objectContaining({ assignments: 1, waitingToAssignmentMs: 74 }),
+        unclassified: expect.objectContaining({ assignments: 0 })
     });
-    const [cluster] = publisherPool(1, { operation: 'cluster-notice', generationRead: false });
-    expect(cluster.byRoute.clusterNotice).toMatchObject({ assignments: 1, waitingToAssignmentMs: 74 });
-    for (const [report] of [publisherPool(1, { operation: 'cluster-notice' }), publisherPool(1, { generationRead: false, reserved: true })]) {
-        expect(report.byRoute.unclassified).toMatchObject({ assignments: 1, preSendMs: 80 });
-    }
+    // A local send asks the route in memory, so a query beside one belongs to no treatment.
+    const [local] = publisherPool(1, { operation: 'local-send' });
+    expect(local.byRoute).toMatchObject({
+        clusterNotice: { assignments: 0, preSendMs: null },
+        unclassified: { assignments: 1, preSendMs: 80 }
+    });
+    expect(JSON.stringify([cluster, local])).not.toMatch(/generationRead|reservedRead|localShared|localReserved/);
 });

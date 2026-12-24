@@ -215,6 +215,12 @@ export class ApiV1RtcTopologyProofApi {
         return readCausalRevision(body);
     }
 
+    async readGroupCausalRevision(input: ProofGroupInput, reader: ProofSession): Promise<ProofCausalRevision> {
+        return readCausalRevision(
+            await requestJson(reader.apiBaseUrl, groupPath(input), { method: 'GET', session: reader })
+        );
+    }
+
     /**
      * The group display name is part of the topology-input fingerprint, so a
      * distinct name per phase drives exactly one publication under the damped
