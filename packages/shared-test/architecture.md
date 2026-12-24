@@ -21,7 +21,12 @@ server facade.
 - `json-compare/` and fixtures support stable artifact and result comparisons.
 - `network-impairment/` is the seeded schedule a network impairment relay follows for one flow and
   direction: `createNetworkImpairmentLink` decides, per unit, a release time or a drop. It holds no
-  clock, timer or socket; the relay that moves the traffic supplies each arrival time.
+  clock, timer or socket; the relay that moves the traffic supplies each arrival time. Two
+  user-space loopback relays move real traffic by it, and both replace their impairment while they
+  run: `NetworkImpairmentDatagramRelay` gives each UDP port a stand-in port, for WebRTC, and
+  `NetworkImpairmentStreamRelay` stands in front of a TCP server and stops reading a sender whose
+  bytes it holds. `NetworkImpairmentRelayLinks` names each direction and derives its seed;
+  `NetworkImpairmentHeldUnits` holds each unit until its time. These are Node-only modules.
 - `create-test-group.ts` is the single construction point for `Group` in tests.
   Its defaults are annotated `Group`, so a new required field on the aggregate
   fails to compile here instead of failing at runtime in every test that omits
