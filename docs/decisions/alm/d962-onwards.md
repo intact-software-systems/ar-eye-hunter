@@ -12954,7 +12954,8 @@ Card G, a dead tab's message, asked on its own after the six:
   - What a guest's socket receives stays unchanged too. The REST answer to a plan is the expedition's snapshot, whose
     `submittedPlayerIds` already confirms the plan. When a rule refuses a command, the REST answer carries the rule's
     text. The page shows it as the command error and clears it by the same rules as an account's refusal, so a guest
-    needs none of the hunter's own feedback messages.
+    needs none of the hunter's own feedback messages. One text differs: a start before the scheduled time keeps its
+    text for a guest until the next command.
   - A guest may read, initialize, join, start, plan, pick up, end a round whose time is up, join a rematch and leave. A
     guest can be Keeper, also by taking over from one who is gone, and then continues reviews, sets the round limit and
     starts the rematch. Being Keeper gives no right over the room.
@@ -12976,7 +12977,9 @@ Card G, a dead tab's message, asked on its own after the six:
   and the server answers with the seat the guest has.
 - Code and tests: `packages/shared-server/http/room-guest-request.ts`,
   `apps/relic-hunter-server-v1/src/relic-game-routes.ts`, `packages/relic-hunters/server/relic-guest-participation.ts`,
-  `apps/relic-hunters-v1/src/game/runtime/deliver-relic-command.ts`;
+  `apps/relic-hunters-v1/src/game/runtime/deliver-relic-command.ts`,
+  `apps/relic-hunters-v1/src/game/runtime/relic-hunter-feedback.ts`;
+  `apps/relic-hunters-v1/tests/relic-hunters-runtime.test.ts`,
   `apps/relic-hunter-server-v1/test/relic-guest-play.test.ts`,
   `apps/relic-hunter-server-v1/test/recipes/relic-guest-play.json`,
   `packages/tests/relic-hunters/relic-guest-participation.test.ts`.
