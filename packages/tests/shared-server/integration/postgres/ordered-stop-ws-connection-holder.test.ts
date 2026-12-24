@@ -12,7 +12,9 @@ import {
     expectPresentUnder,
     expectReconnectedUnder,
     expectSessionsClosed,
+    readClientStateRowCount,
     readCloseCommandCounts,
+    readNamedConnections,
     readServerLostCommandCounts
 } from './test-support/lost-ws-connection-holder-close-expectations.ts';
 import {
@@ -58,7 +60,9 @@ describe('An API process that stops in order on PostgreSQL', () => {
             await expectHeldSocketsUntouched(cluster, { holders: [a], sockets: stopped.slice(RETURNING_SESSIONS) });
             expect(await readCloseCommandCounts(cluster, SOCKET_CLOSED)).toMatchObject({ disconnects: 0, cleanups: 0 });
 
+            const rowsAtReturn = await readClientStateRowCounts(cluster, returned);
             await b.runtime.dequeueUntilSettled(waitForStoppedCloses(cluster));
+            expect(await readClientStateRowCounts(cluster, returned)).toEqual(rowsAtReturn);
             expect(await readDatabaseEpochMs(cluster.setupSql)).toBeGreaterThanOrEqual(stoppedAtEpochMs + CLOSE_DELAY_MS);
             await expectOnlyTheMissingClosed(cluster, { stopped, returned, stoppedAtEpochMs });
 
@@ -197,6 +201,15 @@ interface OrderedStop {
     readonly stoppedAtEpochMs: number;
 }
 
+async function readClientStateRowCounts(
+    cluster: OrderedStopCluster,
+    players: readonly HeldSocket[]
+): Promise<readonly number[]> {
+    return await Promise.all(
+        players.map(({ authSession }) => readClientStateRowCount(cluster, authSession.sessionId))
+    );
+}
+
 async function waitForStoppedCloses(cluster: OrderedStopCluster): Promise<void> {
     await vi.waitFor(async () => {
         expect(await readCloseCommandCounts(cluster, SOCKET_CLOSED)).toMatchObject({
@@ -216,8 +229,10 @@ async function expectOnlyTheMissingClosed(
     const end = { atEpochMs: stoppedAtEpochMs, reason: SOCKET_CLOSED };
     await expectSessionsClosed(cluster, missing, end);
     await expectPresenceClosed(cluster, missing, end);
+    const named = await readNamedConnections(cluster);
     for (const player of returned) {
         await expectReconnectedUnder(cluster, b, player);
+        expect(named[player.authSession.sessionId]).toMatchObject({ generationId: player.generationId });
     }
     expect(await readPostgresHeldGenerations(cluster.setupSql, a.holderId)).toEqual([]);
 }

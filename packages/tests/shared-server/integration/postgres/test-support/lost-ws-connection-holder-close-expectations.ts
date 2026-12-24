@@ -4,7 +4,9 @@ import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { CLIENT_STATE_SESSIONS_NAMESPACE } from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
 import { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
 import { PSqlGroupStateEventRepository } from '@shared-server/rallar-system/state-events/postgres/p-sql-group-state-event-repository.ts';
+import { toClientSessionAdmittedConnections } from '@shared-server/rallar-system/websocket/outbox/to-client-session-admitted-connections.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
+import { EnqueuedType } from '@shared/api/api-config.ts';
 import type { ClientSession } from '@shared/api/client-types.ts';
 import type { GroupPresenceSession, GroupRef } from '@shared/api/group-types.ts';
 
@@ -185,6 +187,23 @@ function toClosedState(session: ClosedState | undefined): ClosedState | undefine
     return session === undefined
         ? undefined
         : { status: session.status, disconnectedAtEpochMs: session.disconnectedAtEpochMs, disconnectReason: session.disconnectReason };
+}
+
+/** The connection that each session's client row names: stored client-state and personal CRDT rows are only for it. */
+export async function readNamedConnections(
+    run: LostHolderRun
+): Promise<ReturnType<typeof toClientSessionAdmittedConnections>> {
+    return toClientSessionAdmittedConnections([...(await readClientSessions(run)).values()]);
+}
+
+/** The client-state rows stored for the session, sent or not. */
+export async function readClientStateRowCount(run: LostHolderRun, sessionId: string): Promise<number> {
+    const rows = await run.setupSql<{ stored: number; }[]>`
+        select count(*)::int as stored from resource_inbox
+        where ri_type_id = ${EnqueuedType.WS_OUTBOX} and ri_resource like '%client-state.%'
+          and ri_resource like ${`%${sessionId}%`}
+    `;
+    return rows[0]!.stored;
 }
 
 async function readClientSessions(run: LostHolderRun): Promise<ReadonlyMap<string, ClientSession>> {
