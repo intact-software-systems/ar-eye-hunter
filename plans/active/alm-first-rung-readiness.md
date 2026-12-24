@@ -18,6 +18,7 @@ code or the plan) or **estimate**.
 | Stopping and starting one replica on systemd                  | proven locally | ran: section 3                                                                              |
 | Memory of each API replica, store rows                        | proven hosted  | hosted: manifests 01 to 05a. The first count was cut off once in ten; its limit is now 15 s |
 | Deliveries survive a clean stop of a replica                  | open           | needs #1289; without it ran: 45 of 8,400 frames lost                                        |
+| Fault 1 on `rtc`, and `rtc` and `ws` on three processes       | open           | only fallback ran with a stopped replica, and at full length on three processes             |
 | Fault 1 inside a hosted run                                   | open           | designed in section 4; waits for #1289                                                      |
 | Connect times, direct or relayed pairs, periodic ALM counters | open           | in work, in a pull request of its own                                                       |
 | 15 browsers on five runners against the hosted API            | open           | only a hosted run proves it: no hosted 15-agent delivery pass is on record                  |
@@ -80,7 +81,7 @@ To build after #1289, in this order:
 | Players during the 4 fault runs            | each stops one of three API processes for 30 s; every player connected to it reconnects, and until #1289 is live can lose updates (ran, with the run's own pages)                     |
 | API restart                                | none asked for with `rollout_control_plane` `false`, but a different `server_timing` can still cause one (read)                                                                       |
 | Left behind for good, a run                | 15 users with about 7 state rows each, and one room with about 7 (ran)                                                                                                                |
-| Left behind for a day, a run               | about 3,000 inbox and outbox rows (ran); the hosted table holds about 800,000 (hosted)                                                                                                |
+| Left behind for a day, a run               | about 3,000 inbox and outbox rows (ran)                                                                                                                                               |
 | Relayed traffic                            | cannot be bounded by a run: the pages use whatever ICE servers the API returns. In `local` mode it returns none, so nothing is relayed; which mode the hosted API uses is open (read) |
 
 ## 6. Before the go-ahead
@@ -88,3 +89,12 @@ To build after #1289, in this order:
 - #1289 on `main` and live, then fault 1's hosted parts.
 - The recorders of section 1, with their cost measured with 15 pages.
 - The maintainer's word on the runs.
+
+At the start, and for each run (read, from sections 4.1 and 11.2 of the plan):
+
+- The operator's `inspect` shows no `RALLAR_RTC_TOPOLOGY_*` key in the API's environment. With the
+  `MESH_MIN_SIZE=51` that manifests 07 and 09 set, every run fails at the owner's config assert.
+- `target_agent_count` 15, `agents_per_job` 3, and a `room_id` of the run's own: the default is one fixed room.
+- No merge to `main` between the two runs of a pair. GitHub does not hold a deployment back for a run.
+- Proposal: judge the first steady run whole, with its recorder's file and its artifacts, before the other 15 are
+  started. No hosted delivery pass with 15 agents is on record.

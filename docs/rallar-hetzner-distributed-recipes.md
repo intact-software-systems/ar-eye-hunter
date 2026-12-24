@@ -555,6 +555,7 @@ by store size. A run that ends during the first count is not counted again, and 
 
 The run waits for the recorder at its end: 1 to 3 s on the hosted store, about 13 s at worst, when neither
 systemd nor the database server answers. A run that ends during the first count waits for it, 17 s at most.
+The first memory sample and the file itself come after the first count, so a recorder killed before then leaves none.
 
 A recorder that fails never fails the run. The run's log says "The api host figures were not recorded" when
 there is no file, and "The api host figures end before the run did" when the file could not be written any

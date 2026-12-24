@@ -215,35 +215,45 @@ COMMIT;" 2>/dev/null)" || {
 	printf '%s' "${database}"
 }
 
-# The queue table and its results by type, state, creation month and expiry year: how many rows wait for their end, and
-# how many have none. The inspect does not depend on it, so a count that is cut off is recorded as such. Topics stay out:
-# a client can choose one, and the workflow's log is public.
+# The queue table and its results by type, state, creation month, expiry year and whether the expiry has passed: how many
+# rows wait for their end, are due for removal, or have no end yet. The inspect does not depend on it, so a count that
+# fails is recorded with its reason. Topics stay out: they are not reviewed for a public log.
 inspect_queue_rows() {
-	local answer rows
+	local answer rows reason
 	answer="$(
 		PGOPTIONS='-c statement_timeout=20s -c lock_timeout=2s -c max_parallel_workers_per_gather=0' \
-			runuser -u postgres -- psql --no-psqlrc --quiet -At -v ON_ERROR_STOP=1 -d rallar_api_v1 -c "
+			runuser -u postgres -- psql --no-psqlrc --quiet -At -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate -d rallar_api_v1 -c "
 BEGIN TRANSACTION READ ONLY;
-SELECT json_build_object(
-  'resourceInbox', (SELECT coalesce(json_agg(g ORDER BY g.rows DESC), '[]'::json) FROM (
+SELECT jsonb_build_object(
+  'resourceInbox', (SELECT coalesce(jsonb_agg(g ORDER BY g.rows DESC), '[]'::jsonb) FROM (
     SELECT coalesce(substring(type_id from '^([A-Z_]+)(:|\$)'), 'OTHER') AS type, status, to_char(created, 'YYYY-MM') AS \"createdMonth\",
-      extract(year FROM expires)::int AS \"expiryYear\", sum(rows)::bigint AS rows FROM (
+      extract(year FROM expires)::int AS \"expiryYear\", expired, sum(rows)::bigint AS rows FROM (
       SELECT ri_type_id AS type_id, ri_status AS status, date_trunc('month', created_ts) AS created, date_trunc('year', expire_ts) AS expires,
-        count(*) AS rows FROM resource_inbox GROUP BY 1, 2, 3, 4) raw GROUP BY 1, 2, 3, 4) g),
-  'resourceInboxResults', (SELECT coalesce(json_agg(g ORDER BY g.rows DESC), '[]'::json) FROM (
+        expire_ts <= (now() AT TIME ZONE 'UTC') AS expired,
+        count(*) AS rows FROM resource_inbox GROUP BY 1, 2, 3, 4, 5) raw GROUP BY 1, 2, 3, 4, 5) g),
+  'resourceInboxResults', (SELECT coalesce(jsonb_agg(g ORDER BY g.rows DESC), '[]'::jsonb) FROM (
     SELECT coalesce(substring(type_id from '^([A-Z_]+)(:|\$)'), 'OTHER') AS type, status, to_char(created, 'YYYY-MM') AS \"createdMonth\",
-      extract(year FROM expires)::int AS \"expiryYear\", sum(rows)::bigint AS rows FROM (
+      extract(year FROM expires)::int AS \"expiryYear\", expired, sum(rows)::bigint AS rows FROM (
       SELECT ris_type_id AS type_id, ris_status AS status, date_trunc('month', created_ts) AS created, date_trunc('year', expire_ts) AS expires,
-        count(*) AS rows FROM resource_inbox_results GROUP BY 1, 2, 3, 4) raw GROUP BY 1, 2, 3, 4) g)
+        expire_ts <= (now() AT TIME ZONE 'UTC') AS expired,
+        count(*) AS rows FROM resource_inbox_results GROUP BY 1, 2, 3, 4, 5) raw GROUP BY 1, 2, 3, 4, 5) g)
 );
-COMMIT;" 2>/dev/null
+COMMIT;" 2>&1
 	)" || true
-	rows="$(jq -ce 'select(type == "object") | {resourceInbox, resourceInboxResults} |
+	rows="$(jq -cR 'fromjson? | objects | {resourceInbox, resourceInboxResults} |
 		select(all(.[]; type == "array")) |
-		map_values(map({type, status, createdMonth, expiryYear, rows})) |
+		map_values(map({type, status, createdMonth, expiryYear, expired, rows})) |
 		select(all(.[][]; (.type | test("^[A-Z_]{1,40}$")) and (.status | test("^[A-Z_]{1,20}$")) and
-			(.createdMonth | test("^[0-9]{4}-[0-9]{2}$")) and (.expiryYear | type == "number") and (.rows | type == "number")))' \
-		<<<"${answer}" 2>/dev/null)" || rows='{"notRecorded":"the queue rows could not be counted; the count is cut off after 20 s"}'
+			(.createdMonth | test("^[0-9]{4}-[0-9]{2}$")) and (.expiryYear | type == "number") and (.expired | type == "boolean") and (.rows | type == "number")))' \
+		<<<"${answer}" 2>/dev/null)" || rows=''
+	if [[ -z "${rows}" ]]; then
+		case "${answer}" in
+		*"  57014"*) reason='cut off after 20 s in the database server' ;;
+		*"  55P03"*) reason='cut off after 2 s of waiting for a lock' ;;
+		*) if [[ "${answer}" =~ ERROR:\ \ ([0-9A-Z]{5}) ]]; then reason="database error ${BASH_REMATCH[1]}"; else reason='no usable answer'; fi ;;
+		esac
+		rows="{\"notRecorded\":\"the queue rows could not be counted: ${reason}\"}"
+	fi
 	printf '%s' "${rows}"
 }
 

@@ -25,7 +25,7 @@ interface ControllerWorkflow {
 }
 
 const QUEUE_ANSWER = JSON.stringify({
-    resourceInbox: [{ type: 'APP_INBOX', status: 'COMPLETED', createdMonth: '2026-10', expiryYear: 9999, rows: 7, topic: 'never-print-topic' }],
+    resourceInbox: [{ type: 'APP_INBOX', status: 'COMPLETED', createdMonth: '2026-10', expiryYear: 9999, expired: false, rows: 7, topic: 'never-print-topic' }],
     resourceInboxResults: [],
     secret: 'never-print-queue-secret'
 });
@@ -254,7 +254,7 @@ describe('hosted operator inspect', () => {
             migrations: [{ name: '20261018000000_fixture', checksum: '0'.repeat(64), applied: true, failed: false }]
         });
         expect(evidence.queueRows).toEqual({
-            resourceInbox: [{ type: 'APP_INBOX', status: 'COMPLETED', createdMonth: '2026-10', expiryYear: 9999, rows: 7 }],
+            resourceInbox: [{ type: 'APP_INBOX', status: 'COMPLETED', createdMonth: '2026-10', expiryYear: 9999, expired: false, rows: 7 }],
             resourceInboxResults: []
         });
         expect(evidence.sourceMigrations).toEqual([{
@@ -333,11 +333,19 @@ describe('hosted operator inspect', () => {
         });
     });
 
-    it('records a queue count that was cut off and keeps the rest of the evidence', async (context) => {
-        const fixture = await inspect(context, { INSPECT_QUEUE_ANSWER: '' });
-        const evidence = JSON.parse((await fixture.run()).stdout);
-        expect(evidence.queueRows).toEqual({ notRecorded: 'the queue rows could not be counted; the count is cut off after 20 s' });
+    it.for([
+        ['ERROR:  57014', 'the queue rows could not be counted: cut off after 20 s in the database server'],
+        ['ERROR:  55P03', 'the queue rows could not be counted: cut off after 2 s of waiting for a lock'],
+        ['ERROR:  42P01', 'the queue rows could not be counted: database error 42P01'],
+        ['', 'the queue rows could not be counted: no usable answer'],
+        [QUEUE_ANSWER.replace('COMPLETED', 'never-print-status'), 'the queue rows could not be counted: no usable answer']
+    ])('says why the queue rows are missing and keeps the rest of the evidence (%#)', async ([answer, notRecorded], context) => {
+        const fixture = await inspect(context, { INSPECT_QUEUE_ANSWER: answer });
+        const { stdout } = await fixture.run();
+        const evidence = JSON.parse(stdout);
+        expect(evidence.queueRows).toEqual({ notRecorded });
         expect(evidence.database.totalRows).toBe(5);
+        expect(stdout).not.toContain('never-print');
     });
 
     it('fails without partial output for missing or invalid database projection data', async (context) => {
@@ -373,14 +381,17 @@ describe('hosted operator inspect', () => {
             groupRows: 1,
             migrations: [{ name: '20261018000000_fixture', checksum: '0'.repeat(64), applied: true, failed: false }]
         });
-        const row = { status: 'COMPLETED', createdMonth: '2026-10', expiryYear: 9999, rows: 1 };
+        const row = { status: 'COMPLETED', createdMonth: '2026-10', expiryYear: 9999, expired: false, rows: 1 };
         expect(evidence.queueRows.resourceInbox).toHaveLength(3);
         expect(evidence.queueRows.resourceInbox).toEqual(expect.arrayContaining([
             { ...row, type: 'APP_INBOX', rows: 2 },
             { ...row, type: 'AL_OUTBOUND' },
             { ...row, type: 'OTHER' }
         ]));
-        expect(evidence.queueRows.resourceInboxResults).toEqual([{ ...row, type: 'APP_INBOX', expiryYear: 2026 }]);
+        expect(evidence.queueRows.resourceInboxResults).toEqual(expect.arrayContaining([
+            { ...row, type: 'APP_INBOX', expiryYear: 2026, expired: true },
+            { ...row, type: 'APP_INBOX', expiryYear: 9998 }
+        ]));
         expect(stdout).not.toMatch(/auth-users:by-username|group-state:groups|other|private-topic/);
     }, 30_000);
 

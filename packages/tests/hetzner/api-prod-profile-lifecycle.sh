@@ -16,9 +16,9 @@ if [[ "${1:-}" == --inspect-query ]]; then
 	psql -d rallar_api_v1 -qc 'CREATE TABLE _prisma_migrations (migration_name text NOT NULL, checksum text NOT NULL, finished_at timestamptz, rolled_back_at timestamptz)'
 	psql -d rallar_api_v1 -qc "INSERT INTO _prisma_migrations VALUES ('20261018000000_fixture', repeat('0', 64), now(), NULL)"
 	psql -d rallar_api_v1 -qc 'CREATE TABLE resource_inbox (ri_type_id text, ri_topic_id text, ri_status text, created_ts timestamp, expire_ts timestamp)'
-	psql -d rallar_api_v1 -qc "INSERT INTO resource_inbox SELECT type, 'private-topic', 'COMPLETED', '2026-10-20', '9999-12-31' FROM unnest(ARRAY['APP_INBOX', 'APP_INBOX', 'AL_OUTBOUND:32lar29n00kd5', 'chosen by a client']) AS type"
+	psql -d rallar_api_v1 -qc "INSERT INTO resource_inbox SELECT type, 'private-topic', 'COMPLETED', '2026-10-20', '9999-12-31' FROM unnest(ARRAY['APP_INBOX', 'APP_INBOX', 'AL_OUTBOUND:32lar29n00kd5', 'another type']) AS type"
 	psql -d rallar_api_v1 -qc 'CREATE TABLE resource_inbox_results (ris_type_id text, ris_status text, created_ts timestamp, expire_ts timestamp)'
-	psql -d rallar_api_v1 -qc "INSERT INTO resource_inbox_results VALUES ('APP_INBOX', 'COMPLETED', '2026-10-20', '2026-10-21')"
+	psql -d rallar_api_v1 -qc "INSERT INTO resource_inbox_results VALUES ('APP_INBOX', 'COMPLETED', '2026-10-20', '2026-10-21'), ('APP_INBOX', 'COMPLETED', '2026-10-20', '9998-10-21')"
 	psql "$@"
 	pg_ctl -D /tmp/inspect-pg -m immediate -w stop >/dev/null
 	exit 0
