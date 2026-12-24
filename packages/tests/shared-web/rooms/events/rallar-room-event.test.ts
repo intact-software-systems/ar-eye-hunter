@@ -47,10 +47,10 @@ function trial(beforeActivation?: () => Promise<void>) {
     let active: AuthSession | undefined = grant;
     let selected = lobby;
     const session = () => active;
-    const switchSession = (next: AuthSession | undefined) => {
+    const switchSession = (next: AuthSession | undefined, end: 'logout' | 'expired' = 'logout') => {
         active = next;
         for (const listener of listeners) {
-            listener(active ? { authenticated: true, session: active, reason: 'login' } : { authenticated: false, reason: 'logout' });
+            listener(active ? { authenticated: true, session: active, reason: 'login' } : { authenticated: false, reason: end });
         }
     };
     const push = new ViewPushBrowser(session);
@@ -178,6 +178,26 @@ it('recovers the released guest seat through the saved lobby when the court sock
         fixture.push.close(1008);
         await vi.advanceTimersByTimeAsync(300_000);
         expect(authorityFailures).toBe(1);
+    }
+    finally {
+        event.stop();
+    }
+});
+
+it('tells a guest in a court that the seat has ended when the court session ends', async () => {
+    const fixture = trial();
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) =>
+        init.method === 'GET'
+            ? Response.json({ ...view, offer: { ...view.offer, deadline: null } })
+            : Response.json({ revision: 4, room: court, access: courtAccess }));
+    const event = fixture.open();
+    try {
+        await event.start();
+        await event.enterCourt();
+        expect(fixture.session()?.guestRoom).toEqual(court);
+        expect(event.getState().error).toBeNull();
+        fixture.switchSession(undefined, 'expired');
+        expect(event.getState()).toMatchObject({ view: null, error: expect.stringContaining('Your seat has ended.') });
     }
     finally {
         event.stop();

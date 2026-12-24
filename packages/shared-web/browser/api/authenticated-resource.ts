@@ -113,7 +113,7 @@ export class AuthenticatedResource<View, Request> {
     start(): Promise<void> {
         if (this.subscriptions === null) {
             this.subscriptions = new SubscriptionScope();
-            this.startWithSession();
+            this.observeStartSession();
             this.subscriptions.add(
                 this.dependencies.auth.onChange((state) => this.authenticationChanged(state), { emitCurrent: false })
             );
@@ -127,6 +127,9 @@ export class AuthenticatedResource<View, Request> {
                     this.dependencies.activity.isActive() ? this.readLatest() : Promise.resolve()
                 )
             );
+            if (this.guestSeatEnded) {
+                this.publishEmpty();
+            }
         }
         return this.dependencies.activity.isActive() ? this.readLatest() : Promise.resolve();
     }
@@ -316,12 +319,11 @@ export class AuthenticatedResource<View, Request> {
     }
 
     /** A stopped resource hears no auth change; the guest session it knew is gone, so the seat is. */
-    private startWithSession(): void {
+    private observeStartSession(): void {
         const previous = this.session;
         this.session = this.dependencies.auth.session();
         this.guestSeatEnded = this.session === undefined &&
             (this.guestSeatEnded || previous?.guestRoom !== undefined);
-        this.publishGuestSeatEnd();
     }
 
     private authenticationChanged(state: RallarAuthState): void {
@@ -333,17 +335,8 @@ export class AuthenticatedResource<View, Request> {
         this.session = next;
         this.guestSeatEnded = isGuestSeatEnd(previous, state);
         this.invalidate();
-        this.publishGuestSeatEnd();
         if (this.dependencies.activity.isActive()) {
             void this.readLatest();
-        }
-    }
-
-    /** Set as a read's error, which a requested refresh does not dismiss. */
-    private publishGuestSeatEnd(): void {
-        if (this.guestSeatEnded) {
-            this.errorFromRead = true;
-            this.publish({ ...this.state, error: GUEST_SEAT_ENDED });
         }
     }
 
@@ -374,7 +367,14 @@ export class AuthenticatedResource<View, Request> {
         this.reads = null;
         void reads?.stop();
         this.pending = null;
-        this.publish({ view: null, busy: false, retryPending: false, error: null });
+        this.publishEmpty();
+    }
+
+    /** The seat's end stands as a read's error, which a requested refresh does not dismiss. */
+    private publishEmpty(): void {
+        const isTold = this.guestSeatEnded && this.subscriptions !== null;
+        this.errorFromRead ||= isTold;
+        this.publish({ view: null, busy: false, retryPending: false, error: isTold ? GUEST_SEAT_ENDED : null });
     }
 
     private authKey(): string | null {

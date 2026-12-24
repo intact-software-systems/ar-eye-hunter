@@ -219,6 +219,21 @@ describe('the end of a guest seat', () => {
         expect(test.owner.getState()).toMatchObject({ view: null, error: null });
     });
 
+    it('is told once, and a listener may stop the resource on it', async () => {
+        const test = await startAsGuest();
+        const errors: (string | null)[] = [];
+        test.owner.onChange(({ view, error }) => {
+            if (view === null) {
+                errors.push(error);
+                test.owner.stop();
+            }
+        });
+        test.login(undefined, 'expired');
+        expect(errors[0]).toBe(seatEnded.error);
+        expect(test.owner.getState()).toMatchObject({ view: null, error: null });
+        await expect(test.owner.start()).resolves.toBeUndefined();
+    });
+
     it('is not told to a guest who left, nor by a resource that never had a session', async () => {
         const left = await startAsGuest();
         left.login(undefined, 'logout');

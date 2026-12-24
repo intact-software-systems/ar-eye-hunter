@@ -136,9 +136,9 @@ by passing their previously saved room admission to `activateGuest` again; for a
 lobby as `eventLobby` too, or the end of the court seat ends the session. A guest visit is a login
 in its tab: it leaves a signed-in account's stored session in place, but deletes that account
 session's unsent local messages unless another open tab still runs as it (D1135). A signed-out event
-watcher waits for authentication. When a guest's seat ends, the watcher's `error` says so, also when it is
-started again afterwards (D1312). With an active court visit, the watcher retrieves the
-same player's lobby grant from the protected credential store before reading the event.
+watcher waits for authentication. When a guest's session ends because the seat has, the `error`
+of the watcher and of its `organizerView()` says so, also when it is started again
+afterwards (D1312). With an active court visit, the watcher retrieves the same player's lobby grant from the protected credential store before reading the event.
 
 A signed-in event organizer can mount `event.organizerView()` independently of the player view.
 Call `start()`, subscribe with `onChange`, and call `stop()` when the roster closes.

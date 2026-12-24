@@ -10003,12 +10003,14 @@ Record, the question as it was put and the answer, word for word:
   - `AuthenticatedResource`, the shared base of these views, says "Your seat has ended. Open a new invitation or sign
     in to continue." as its error when a guest's session ends as `isGuestSeatEnd` tells it. The base and not the event
     class, since the organizer's roster is a plain resource of the base.
-  - A resource that is started again after its guest session has gone says the same, until another player signs in. It
-    heard no auth change while it was stopped, so it says so after a guest's own leave too.
+  - A resource that is started again after its guest session has gone says the same, until it runs with another
+    session. It heard no auth change while it was stopped, so it says so after a guest's own leave too.
   - A resource that has had no session stays silent and waits for a sign-in, as before.
   - The pickup example shows "Event unavailable." beside it, no longer "Recovering your event…".
 - Reason: a page must not be left with neither a view nor an error once nothing will bring the view back.
-- Not covered: a registered player whose session expires.
+- Not covered: a registered player whose session expires; an object first created after the seat has ended, which has
+  had no session; `RallarRoomMove`, which keeps its own copy of this session handling and which no guest of the games
+  uses.
 - Code and tests: `packages/shared-web/browser/api/authenticated-resource.ts`,
   `examples/pickup-event/pickup-event-view.ts`; `packages/tests/shared-web/api/authenticated-resource.test.ts`,
   `tests/playwright/rallar-black-box/full-stack-room-event.spec.ts`.
