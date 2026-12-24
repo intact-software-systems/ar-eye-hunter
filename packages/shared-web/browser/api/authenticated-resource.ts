@@ -10,6 +10,8 @@ import { toError } from '@shared/resilience/to-error.ts';
 import { toAuthSessionKey } from '../auth/to-auth-session-key.ts';
 import type { BrowserActivity } from '../browser-activity.ts';
 import type { RallarRoomEntry } from '../rooms/entry/rallar-room-entry.ts';
+import { isGuestSeatEnd } from '../session/is-guest-seat-end.ts';
+import type { RallarAuthState } from '../session/rallar-auth-facade.ts';
 import { ApiHttpError } from './http-error.ts';
 import { isDefinitiveApiMutationFailure } from './is-definitive-api-mutation-failure.ts';
 import { isRetryableApiViewFailure } from './read-api-view.ts';
@@ -60,6 +62,9 @@ export namespace AuthenticatedResource {
 /** A read that failed on the way, a timeout, a lost connection or an overloaded server, is read again after this wait. */
 const READ_RETRY_BACKOFF: FailureBackoff.Config = { baseMs: 1000, maxMs: 30_000 };
 
+/** The server names no cause to a guest whose seat has ended, so neither does this. */
+const GUEST_SEAT_ENDED = 'Your seat has ended. Open a new invitation or sign in to continue.';
+
 /** Owns private HTTP view lifetime and exact command recovery across browser authentication changes. */
 export class AuthenticatedResource<View, Request> {
     private readonly dependencies: AuthenticatedResource.Dependencies;
@@ -77,7 +82,10 @@ export class AuthenticatedResource<View, Request> {
     private subscriptions: SubscriptionScope | null = null;
     private controller = new AbortController();
     private revision = 0;
-    private sessionKey: string | null = null;
+    /** The session of the last start or auth change. */
+    private session: AuthSession | undefined;
+    /** Kept until another sign-in, so a resource started again without a session still says why it has no view. */
+    private guestSeatEnded = false;
     private pending: AuthenticatedResource.Pending<Request> | null = null;
     private state: AuthenticatedResource.State<View> = { view: null, busy: false, retryPending: false, error: null };
     /** A later read clears only a failed read's error; an operation's error stays until the next operation. */
@@ -105,9 +113,9 @@ export class AuthenticatedResource<View, Request> {
     start(): Promise<void> {
         if (this.subscriptions === null) {
             this.subscriptions = new SubscriptionScope();
-            this.sessionKey = this.authKey();
+            this.observeStartSession();
             this.subscriptions.add(
-                this.dependencies.auth.onChange(() => this.authenticationChanged(), { emitCurrent: false })
+                this.dependencies.auth.onChange((state) => this.authenticationChanged(state), { emitCurrent: false })
             );
             this.subscriptions.add(this.dependencies.activity.onChange(() => {
                 if (this.dependencies.activity.isActive()) {
@@ -119,6 +127,9 @@ export class AuthenticatedResource<View, Request> {
                     this.dependencies.activity.isActive() ? this.readLatest() : Promise.resolve()
                 )
             );
+            if (this.guestSeatEnded) {
+                this.publishEmpty();
+            }
         }
         return this.dependencies.activity.isActive() ? this.readLatest() : Promise.resolve();
     }
@@ -307,12 +318,22 @@ export class AuthenticatedResource<View, Request> {
         }
     }
 
-    private authenticationChanged(): void {
-        const key = this.authKey();
-        if (key === this.sessionKey) {
+    /** A stopped resource hears no auth change; the guest session it knew is gone, so the seat is. */
+    private observeStartSession(): void {
+        const previous = this.session;
+        this.session = this.dependencies.auth.session();
+        this.guestSeatEnded = this.session === undefined &&
+            (this.guestSeatEnded || previous?.guestRoom !== undefined);
+    }
+
+    private authenticationChanged(state: RallarAuthState): void {
+        const previous = this.session;
+        const next = this.dependencies.auth.session();
+        if (toSessionKey(next) === toSessionKey(previous)) {
             return;
         }
-        this.sessionKey = key;
+        this.session = next;
+        this.guestSeatEnded = isGuestSeatEnd(previous, state);
         this.invalidate();
         if (this.dependencies.activity.isActive()) {
             void this.readLatest();
@@ -346,12 +367,18 @@ export class AuthenticatedResource<View, Request> {
         this.reads = null;
         void reads?.stop();
         this.pending = null;
-        this.publish({ view: null, busy: false, retryPending: false, error: null });
+        this.publishEmpty();
+    }
+
+    /** The seat's end stands as a read's error, which a requested refresh does not dismiss. */
+    private publishEmpty(): void {
+        const isTold = this.guestSeatEnded && this.subscriptions !== null;
+        this.errorFromRead ||= isTold;
+        this.publish({ view: null, busy: false, retryPending: false, error: isTold ? GUEST_SEAT_ENDED : null });
     }
 
     private authKey(): string | null {
-        const session = this.dependencies.auth.session();
-        return session === undefined ? null : toAuthSessionKey(session);
+        return toSessionKey(this.dependencies.auth.session());
     }
 
     protected attempt(): AuthenticatedResource.ReadInput | null {
@@ -365,4 +392,8 @@ export class AuthenticatedResource<View, Request> {
         this.state = state;
         this.notifications.publishLatest(state);
     }
+}
+
+function toSessionKey(session: AuthSession | undefined): string | null {
+    return session === undefined ? null : toAuthSessionKey(session);
 }

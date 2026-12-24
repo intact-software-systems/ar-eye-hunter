@@ -10001,7 +10001,8 @@ Record, the question as it was put and the answer, word for word:
 - Date: 2026-12-24
 - Status: In force. Not the maintainer's own answer: decided by the session that built it, under the
   coordinating session's task, and open to being overturned by the maintainer.
-- Other entries: D1135 (a guest visit is a login in its tab, kept in memory; stands)
+- Other entries: D1135 (a guest visit is a login in its tab, kept in memory; stands), D1312 (what a view that needs
+  the session says once the seat has ended)
 - Question, in short: when a guest's seat ends before the session's own expiry, the server closes the guest's
   socket with code 1008. The page kept asking for socket tickets, heartbeats and the room, and Dropworks showed
   "Waiting for the host to reconnect…" for good. How is a guest told that the seat has ended?
@@ -10056,6 +10057,42 @@ Record, the question as it was put and the answer, word for word:
   `packages/tests/grumpy-town/open-guest-match-session.test.ts`,
   `packages/tests/shared-react/guest-seat-ended-notice.test.ts`.
 - Source: the coordinating session's task of 2026-12-24.
+
+### D1312
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: D1296 (a guest is told that the seat has ended; its sign-out opened this gap)
+- Question: What does a view that needs the session, such as a room event, say to a guest whose seat has ended?
+- Evidence. `full-stack-room-event.spec.ts` failed in a gate: a guest was removed, `event.start()` followed, and the
+  event kept neither a view nor an error. The guest's own read is refused with 403 and, since D1296, the session ends
+  as well, in either order. When the session ended first no error came; when the refusal came first, the end cleared it
+  85 to 1626 ms later. Memory API, one machine:
+
+  | Browser runs                                           | Before D1296, cd97a34bd | With D1296, d18b04006 |
+  | ------------------------------------------------------ | ----------------------- | --------------------- |
+  | The spec's removal test fails                          | 0 of 48                 | 14 of 48              |
+  | The event ends without view and error                  | 0 of 30                 | 30 of 30              |
+  | The pickup example shows only "Recovering your event…" | 0 of 10                 | 3 of 10               |
+
+  In the other runs the pickup example showed the raw refusal, before D1296 always. None of the four games uses the
+  event object; one run each showed a removed guest the game's own notice.
+- Decision:
+  - `AuthenticatedResource`, the shared base of these views, says "Your seat has ended. Open a new invitation or sign
+    in to continue." as its error when a guest's session ends as `isGuestSeatEnd` tells it. The base and not the event
+    class, since the organizer's roster is a plain resource of the base.
+  - A resource that is started again after its guest session has gone says the same, until it runs with another
+    session. It heard no auth change while it was stopped, so it says so after a guest's own leave too.
+  - A resource that has had no session stays silent and waits for a sign-in, as before.
+  - The pickup example shows "Event unavailable." beside it, no longer "Recovering your event…".
+- Reason: a page must not be left with neither a view nor an error once nothing will bring the view back.
+- Not covered: a registered player whose session expires; an object first created after the seat has ended, which has
+  had no session; `RallarRoomMove`, which keeps its own copy of this session handling and which no guest of the games
+  uses.
+- Code and tests: `packages/shared-web/browser/api/authenticated-resource.ts`,
+  `examples/pickup-event/pickup-event-view.ts`; `packages/tests/shared-web/api/authenticated-resource.test.ts`,
+  `tests/playwright/rallar-black-box/full-stack-room-event.spec.ts`.
+- Source: decided by the orchestrating session of 2026-12-24 under the maintainer's delegation, on this evidence.
 
 ### D1178
 
