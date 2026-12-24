@@ -171,7 +171,12 @@ export class RallarRoomEvent extends AuthenticatedResource<RoomEvent.View | null
             }
             if (session.guestRoom && access) {
                 this.grants.switchTo(attempt.session, this.browser.session(), access);
-                await this.browser.auth.activateGuest({ room, access, username: session.username });
+                await this.browser.auth.activateGuest({
+                    room,
+                    access,
+                    username: session.username,
+                    eventLobby: this.lobby
+                });
             }
             await this.selectRoom(room, signal);
         }

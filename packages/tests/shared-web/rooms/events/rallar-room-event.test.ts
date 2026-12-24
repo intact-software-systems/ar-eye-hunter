@@ -65,9 +65,9 @@ function trial(beforeActivation?: () => Promise<void>) {
                     listeners.delete(listener);
                 };
             },
-            activateGuest: async ({ room, access, username }) => {
+            activateGuest: async ({ room, access, username, eventLobby }) => {
                 await beforeActivation?.();
-                switchSession({ ...access, guestRoom: room, username });
+                switchSession({ ...access, guestRoom: room, username, ...(eventLobby && { eventLobby }) });
             }
         },
         connect: vi.fn<RallarRoomEvent.Browser['connect']>(),
@@ -282,6 +282,7 @@ it('uses the playing guest’s current court session to observe and accept host 
         await event.act({ action: 'accept-handover', offerId: 'handover-4' });
         await event.act({ action: 'claim-organizer', lossId: 'loss-4' });
         expect(actions).toEqual(['release', 'accept-handover', 'claim-organizer']);
+        expect(fixture.session()?.eventLobby).toEqual(lobby);
         expect(reads.at(-1)).toBe('Bearer court-proof');
     }
     finally {

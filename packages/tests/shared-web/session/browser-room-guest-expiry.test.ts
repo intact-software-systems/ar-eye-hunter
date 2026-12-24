@@ -1,4 +1,8 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { AuthSession } from '@shared/api/api-config.ts';
+import type { WebSocketClientCallbacks } from '@shared/websocket/json-web-socket-client.ts';
+
 import { createAuthSessionApiHttpError, createAuthSessionGroupSnapshot } from '../auth-session-contract-fixtures.ts';
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
 import { readAuthSessionContractMocks, resetAuthSessionContractMocks } from './browser-auth-session-contract-fixture.ts';
@@ -142,5 +146,200 @@ it('verifies the seat again when a retired clock is replaced during a finishing 
     expect(facade.isConnected()).toBe(false);
     read.mockRejectedValueOnce(createAuthSessionApiHttpError(403, 'Room access ended'));
     await expect(facade.connect()).rejects.toThrow();
+    expect(stored()).toBeUndefined();
+});
+
+/** The page's socket reports the event to every callback the page registered on it. */
+function deliverToSocket(deliver: (callbacks: WebSocketClientCallbacks) => void): void {
+    for (const [, callbacks] of mocks.webSocket.onWebsocketCallbacksDo.mock.calls) {
+        deliver(callbacks);
+    }
+}
+
+function closeSocket(code: number, reason = ''): void {
+    deliverToSocket((callbacks) => callbacks.onClose?.(new CloseEvent('close', { code, reason })));
+}
+
+const SEAT_DENIED = 'Guest access to this room has ended.';
+
+/** A guest of a court or a room with most of the visit still ahead, and what its app hears about the session. */
+async function seatedGuest(session: Partial<AuthSession> = {}) {
+    const fixture = await guestRound(1_000);
+    fixture.active.members[0].guestLease.expiresAtEpochMs = 10_000_000;
+    const guest = { ...fixture.guest, expiresAtEpochMs: 10_000_000, ...session };
+    mocks.readSession.mockReturnValue(guest);
+    mocks.clearSession.mockImplementation(() => {
+        mocks.readSession.mockReturnValue(undefined);
+    });
+    const heard: string[] = [];
+    fixture.facade.auth.onChange(({ reason }) => void heard.push(reason), { emitCurrent: false });
+    await fixture.facade.connect();
+    return { ...fixture, heard };
+}
+
+describe('a guest is told that the seat has ended', () => {
+    it.each([401, 403, 404])('when the server ends the seat before its own expiry and the room answers %i', async (status) => {
+        const { facade, read, heard } = await seatedGuest();
+        read.mockRejectedValue(createAuthSessionApiHttpError(status, SEAT_DENIED));
+
+        closeSocket(1008, 'Guest membership ended');
+        await vi.advanceTimersByTimeAsync(0);
+
+        // No word of a removal: the server closes and answers the same way for every ended seat.
+        expect(heard).toEqual(['expired']);
+        expect(facade.auth.isLoggedIn()).toBe(false);
+        expect(facade.isConnected()).toBe(false);
+    });
+
+    it('once: the socket, the heartbeat and the room reads stop with the session', async () => {
+        const { read, heard } = await seatedGuest();
+        read.mockRejectedValue(createAuthSessionApiHttpError(403, SEAT_DENIED));
+
+        closeSocket(1008);
+        closeSocket(1008);
+        await vi.advanceTimersByTimeAsync(0);
+        const readsAtTheEnd = read.mock.calls.length;
+        await vi.advanceTimersByTimeAsync(600_000);
+
+        expect(heard).toEqual(['expired']);
+        expect(read).toHaveBeenCalledTimes(readsAtTheEnd);
+        expect(mocks.webSocketQueueBox.close).toHaveBeenCalledOnce();
+        expect(mocks.heartbeat.stop).toHaveBeenCalledOnce();
+    });
+
+    it('when the seat ended while the page had no connection, so no policy close reached it', async () => {
+        const { read, heard } = await seatedGuest();
+        read.mockRejectedValue(new TypeError('No network'));
+
+        closeSocket(1006);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(heard).toEqual([]);
+
+        read.mockRejectedValue(createAuthSessionApiHttpError(403, SEAT_DENIED));
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(heard).toEqual(['expired']);
+    });
+
+    it('when the server refuses the connect of a seat that has ended', async () => {
+        const { facade, read } = await guestRound(1_000);
+        const heard: string[] = [];
+        facade.auth.onChange(({ reason }) => void heard.push(reason), { emitCurrent: false });
+        mocks.initialiseMiddleware.mockRejectedValue(createAuthSessionApiHttpError(403, SEAT_DENIED));
+        read.mockRejectedValue(createAuthSessionApiHttpError(403, SEAT_DENIED));
+
+        await expect(facade.connect()).rejects.toThrow(SEAT_DENIED);
+
+        expect(heard).toEqual(['expired']);
+    });
+});
+
+describe('a guest whose seat stands is told nothing', () => {
+    it('when the room cannot be read: it is asked again with growing waits, and never more than 30 s apart', async () => {
+        const { facade, read, heard } = await seatedGuest();
+        const askedAt: number[] = [];
+        const failures = [
+            new TypeError('No network'),
+            createAuthSessionApiHttpError(503, 'Restarting'),
+            new DOMException('The read timed out', 'TimeoutError')
+        ];
+        const closedAt = Date.now();
+        read.mockImplementation(async () => {
+            askedAt.push(Date.now() - closedAt);
+            throw failures[askedAt.length % failures.length];
+        });
+
+        closeSocket(1008);
+        await vi.advanceTimersByTimeAsync(120_000);
+
+        expect(askedAt).toEqual([0, 2_000, 6_000, 14_000, 30_000, 60_000, 90_000, 120_000]);
+        expect(heard).toEqual([]);
+        expect(facade.auth.isLoggedIn()).toBe(true);
+    });
+
+    it('when the room still seats the guest after a policy close', async () => {
+        const { facade, heard } = await seatedGuest();
+        closeSocket(1008);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(heard).toEqual([]);
+        expect(facade.isConnected()).toBe(true);
+    });
+
+    it('when the socket opens again: a denied read that was under way no longer counts, and none follows', async () => {
+        const { read, heard } = await seatedGuest();
+        const answer = Promise.withResolvers<never>();
+        read.mockImplementation(() => answer.promise);
+        closeSocket(1008);
+        await vi.advanceTimersByTimeAsync(0);
+        const readsBeforeOpen = read.mock.calls.length;
+
+        deliverToSocket((callbacks) => callbacks.onOpen?.(new Event('open')));
+        answer.reject(createAuthSessionApiHttpError(403, SEAT_DENIED));
+        await vi.advanceTimersByTimeAsync(600_000);
+
+        expect(heard).toEqual([]);
+        expect(readsBeforeOpen).toBe(1);
+        expect(read).toHaveBeenCalledOnce();
+    });
+
+    it('when a second tab of the visit takes the connection', async () => {
+        const { facade, read, heard } = await seatedGuest();
+        read.mockRejectedValue(createAuthSessionApiHttpError(403, SEAT_DENIED));
+        closeSocket(1000, 'connection-replaced');
+        await vi.advanceTimersByTimeAsync(600_000);
+        expect(heard).toEqual([]);
+        expect(facade.auth.isLoggedIn()).toBe(true);
+    });
+
+    it('when the server refuses the connect for another reason than the seat', async () => {
+        const { facade } = await guestRound(1_000);
+        const heard: string[] = [];
+        facade.auth.onChange(({ reason }) => void heard.push(reason), { emitCurrent: false });
+        mocks.initialiseMiddleware.mockRejectedValue(createAuthSessionApiHttpError(403, 'Not allowed'));
+        await expect(facade.connect()).rejects.toThrow('Not allowed');
+        expect(heard).toEqual([]);
+    });
+});
+
+it('keeps the guest of an event court signed in when the court seat ends, and stops the court connection', async () => {
+    const { facade, read, heard } = await seatedGuest({
+        eventLobby: { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'lounge' }
+    });
+    read.mockRejectedValue(createAuthSessionApiHttpError(403, SEAT_DENIED));
+    closeSocket(1008);
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(heard).toEqual([]);
+    expect(facade.auth.isLoggedIn()).toBe(true);
+    expect(facade.isConnected()).toBe(false);
+});
+
+it('never asks a room about a registered player whose socket closes', async () => {
+    const { facade, read, heard } = await seatedGuest({ guestRoom: undefined });
+    read.mockRejectedValue(createAuthSessionApiHttpError(403, 'Forbidden'));
+    for (const code of [1008, 1006]) {
+        closeSocket(code);
+        await vi.advanceTimersByTimeAsync(600_000);
+    }
+    expect(read).not.toHaveBeenCalled();
+    expect(heard).toEqual([]);
+    expect(facade.isConnected()).toBe(true);
+});
+
+it('asks the room again at the seat\'s own expiry, so a round that began after a policy close is played to its end', async () => {
+    const { facade, read, active, closed, stored, guest } = await guestRound(1_000);
+    read.mockResolvedValueOnce({ snapshot: closed(1), source: 'durable', groupRevision: 1, presenceRevision: 1 });
+    await facade.connect();
+    closeSocket(1008);
+    await vi.advanceTimersByTimeAsync(0);
+    deliverToSocket((callbacks) => callbacks.onOpen?.(new Event('open')));
+    read.mockResolvedValue({
+        snapshot: { ...active, causalRevision: { groupRevision: 2, presenceRevision: 1 } },
+        source: 'durable',
+        groupRevision: 2,
+        presenceRevision: 1
+    });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(stored()).toEqual(guest);
+    expect(facade.isConnected()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(stored()).toBeUndefined();
 });
