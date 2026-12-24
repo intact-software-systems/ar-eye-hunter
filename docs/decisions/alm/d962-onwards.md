@@ -12383,13 +12383,18 @@ Card G, a dead tab's message, asked on its own after the six:
   lane, 650 ms at a time, every 2.5 s: such an end showed a lane as closed until the next round. Relic Hunters' motion
   sends wait by the same path: one motion sample was not sent, and the next one was. An app that follows the documented
   `waitForRoom` was told that the room's RTC had timed out while its peer was about to connect.
+- Who tells `closed` from `timeout`: no game rule. A room lane's status names an ended lane `not-ready`, where it was
+  `timeout`. The shared match status then shows the lanes as `warming` with the issue `rtc-warming`, not `timeout` with
+  `rtc-timeout`; only AR Eye Hunter's diagnostics drawer shows it. AR Eye Hunter's own lane status is `closed` for both.
 - The 1 s of RTC2 stays: it spreads the attempts when Chromium goes on refusing, and a wait that lasts its budget
   outlives it.
 - Code and tests: `packages/shared/webrtc/wait-for-rtc-peer-lane.ts`,
   `packages/shared/services/web-rtc-connection-service.ts`,
   `packages/shared-web/browser/rtc/browser-rtc-room-runtime.ts`;
   `packages/tests/shared/webrtc-connection-service.test.ts`,
-  `packages/tests/shared-web/rtc/browser-rtc-room-authority.test.ts`.
+  `packages/tests/shared-web/rtc/browser-rtc-room-authority.test.ts`,
+  `packages/tests/shared-web/rallar-game-match.test.ts`,
+  `packages/tests/ar-eye-hunter-v1/arena-rtc-lane-readiness.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's task of 2026-12-24.
 
