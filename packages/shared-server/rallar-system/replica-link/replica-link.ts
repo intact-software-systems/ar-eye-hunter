@@ -1,6 +1,5 @@
 import { FailureBackoff } from '@shared/resilience/failure-backoff.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
-import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 
 import {
     decodeReplicaLinkFrame,
@@ -10,6 +9,7 @@ import {
     REPLICA_LINK_PROTOCOL_VERSION,
     type ReplicaLinkFrame
 } from './replica-link-frame.ts';
+import { ReplicaLinkHeartbeat } from './replica-link-heartbeat.ts';
 import type { ReplicaLinkCredential, ReplicaLinkProofSubject } from './replica-link-identity-port.ts';
 import type {
     ReplicaLinkDialInput,
@@ -70,13 +70,11 @@ export class ReplicaLink {
     private connection = 0;
     /** What the transport knew of the peer when the dialed connection opened. */
     private transport: ReplicaLinkTransportIdentity = { remoteAddress: undefined, certificateNames: [] };
-    private lastHeardAtMs = 0;
-    private roundTripMs: number | undefined;
-    /** When this end sent the pings of the current connection that no pong has answered, oldest first. */
-    private unansweredPingsSentAtMs: number[] = [];
+    /** Runs while the current connection is up. */
+    private heartbeat: ReplicaLinkHeartbeat | undefined;
     /** Whether this end has signed the challenge of the current connection; it signs one. */
     private proved = false;
-    /** The timers of the current connection: the handshake's deadline or the silence check, the pings, the stable mark. */
+    /** The timers of the current connection: the handshake's deadline, then the stable mark. */
     private cancelConnectionTimers: Array<() => void> = [];
     private cancelRedial: (() => void) | undefined;
     private stopped = false;
@@ -91,7 +89,9 @@ export class ReplicaLink {
     }
 
     getState(): ReplicaLinkState {
-        return this.state.status === 'up' ? { ...this.state, roundTripMs: this.roundTripMs } : this.state;
+        return this.state.status === 'up'
+            ? { ...this.state, roundTripMs: this.heartbeat?.getRoundTripMs() }
+            : this.state;
     }
 
     /** Opens the connection when this end is the one that dials; the other end waits. */
@@ -115,7 +115,7 @@ export class ReplicaLink {
         const connection = this.connection;
         this.socket = socket;
         this.sendFrame(this.toHello());
-        this.raise(connection);
+        this.raise();
         return this.toSocketEvents(connection);
     }
 
@@ -196,34 +196,12 @@ export class ReplicaLink {
             this.drop('protocol-error', REPLICA_LINK_CLOSE.refused);
         }
         else if (frame.kind === 'ping') {
-            this.lastHeardAtMs = this.dependencies.timers.nowMs();
+            this.heartbeat?.recordPing();
             this.sendFrame({ kind: 'pong', sentAtMs: frame.sentAtMs });
         }
         else {
-            this.lastHeardAtMs = this.dependencies.timers.nowMs();
-            this.readPong(frame.sentAtMs);
+            this.heartbeat?.recordPong(frame.sentAtMs);
         }
-    }
-
-    /**
-     * The round trip is measured from a ping this end sent to the first pong that returns its time. A pong that
-     * names no such ping, or one already answered, says only that the peer is there.
-     */
-    private readPong(sentAtMs: number): void {
-        const answered = this.unansweredPingsSentAtMs.indexOf(sentAtMs);
-        if (answered >= 0) {
-            this.unansweredPingsSentAtMs.splice(0, answered + 1);
-            this.roundTripMs = this.lastHeardAtMs - sentAtMs;
-        }
-    }
-
-    /** Remembers no ping older than the heartbeat timeout: a pong that late is not measured. */
-    private sendPing(): void {
-        const nowMs = this.dependencies.timers.nowMs();
-        this.unansweredPingsSentAtMs = this.unansweredPingsSentAtMs
-            .filter((sentAtMs) => sentAtMs > nowMs - this.config.timing.heartbeatTimeoutMs);
-        this.unansweredPingsSentAtMs.push(nowMs);
-        this.sendFrame({ kind: 'ping', sentAtMs: nowMs });
     }
 
     /**
@@ -266,7 +244,7 @@ export class ReplicaLink {
             }
             if (accepted) {
                 this.cancelTimers();
-                this.raise(connection);
+                this.raise();
             }
             else {
                 this.drop('identity-refused', REPLICA_LINK_CLOSE.refused);
@@ -274,21 +252,18 @@ export class ReplicaLink {
         });
     }
 
-    private raise(connection: number): void {
+    private raise(): void {
         const { timers } = this.dependencies;
         const { timing } = this.config;
         this.phase = 'up';
-        this.roundTripMs = undefined;
-        this.unansweredPingsSentAtMs = [];
-        this.lastHeardAtMs = timers.nowMs();
-        this.scheduleSilenceCheck(connection, timing.heartbeatTimeoutMs);
+        this.heartbeat = new ReplicaLinkHeartbeat({
+            timers,
+            timing,
+            sendPing: (sentAtMs) => this.sendFrame({ kind: 'ping', sentAtMs }),
+            onSilent: () => this.drop('heartbeat-timeout', REPLICA_LINK_CLOSE.silent)
+        });
+        this.heartbeat.start();
         this.cancelConnectionTimers.push(
-            startRepeating({
-                timers,
-                intervalMs: timing.heartbeatIntervalMs,
-                firstRun: 'after-interval',
-                run: () => this.sendPing()
-            }),
             timers.schedule(() => this.reconnectBackoff.recordSuccess(), timing.stableAfterMs)
         );
         this.setState({
@@ -297,23 +272,6 @@ export class ReplicaLink {
             sinceMs: timers.nowMs(),
             roundTripMs: undefined
         });
-    }
-
-    /** One pending check per connection: it ends the connection once the peer has been silent for the timeout. */
-    private scheduleSilenceCheck(connection: number, delayMs: number): void {
-        this.cancelConnectionTimers.push(this.dependencies.timers.schedule(() => {
-            if (connection !== this.connection) {
-                return;
-            }
-            const remainingMs = this.lastHeardAtMs + this.config.timing.heartbeatTimeoutMs -
-                this.dependencies.timers.nowMs();
-            if (remainingMs > 0) {
-                this.scheduleSilenceCheck(connection, remainingMs);
-            }
-            else {
-                this.drop('heartbeat-timeout', REPLICA_LINK_CLOSE.silent);
-            }
-        }, delayMs));
     }
 
     /** Ends the current connection as down for `reason`; the dialing end then waits and dials again. */
@@ -332,6 +290,8 @@ export class ReplicaLink {
     private release(closeCode: number | undefined): void {
         this.connection += 1;
         this.cancelTimers();
+        this.heartbeat?.stop();
+        this.heartbeat = undefined;
         if (closeCode !== undefined) {
             this.socket?.close(closeCode, '');
         }
