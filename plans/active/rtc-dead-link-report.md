@@ -365,6 +365,8 @@ before and then refuses copies that its old neighbours still send, for 6.5 s in 
   neighbours too, and if it is first, the rule by time alone would keep it passing messages on.
 - **Both reports end together.** The second one gets the end of the first when it is accepted. Else it would take the role
   from the player at the other end for the moment between the two ends.
+- **The second report is stored as the later one**, 1 ms after the first if its server's clock says less. A server whose
+  clock is behind would otherwise turn the choice round after a plan has followed the first report.
 
 Simulation of the planning step with the measured times between the reports: 300 rooms for each of 3, 4, 5, 8, 15 and 30
 players, tree and mesh, 5 links and for 5 and 8 players also 3. "Two" is the share of rooms that got two layouts within a
@@ -381,6 +383,11 @@ second when the reports started. "Without role" counts healthy players that had 
 
 When the reports of one cut link end, a tree got no new layout and a mesh one, before and now, and no player lost the role
 in between. In a mesh of three both ends lose it, because without their link both hang on the third.
+
+In 12 real runs with 8 players, a link closed at both ends or losing its packets, tree and mesh, three each, both ends
+reported in 10. Every run got one layout for the dead link and none within a second of it. In the mesh a second one came
+19 to 43 s later, for changed RTTs. The runs end before the reports do, and were made before the second report was stored
+as the later one, which matters only for reports of the same millisecond or clocks that differ.
 
 - **What remains: several neighbours of one player.** Each new report can move the reported player away from the neighbour
   that it was just given. When a player is gone, that is seldom within a second: either its neighbours notice it within
