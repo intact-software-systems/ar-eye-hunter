@@ -417,32 +417,50 @@ The ALM conformance lane gains a profile that runs existing cells under stated i
 and records how today's fixed figures behave: completion within the deadline, copies written
 twice, delivered age, time to recover after the impairment ends.
 
-- **The impairment harness comes first, and is most of the slice.** The repository has no network
-  impairment below the application for the lane today, and the "+5 ms" figures of the limits page
+- **The impairment harness comes first, and is most of the slice.** Before it, the repository had no
+  network impairment below the application for the lane, and the "+5 ms" figures of the limits page
   are database latency. The search of 2026-12-23 that found "none for latency, jitter, loss or a
   bandwidth cap on WS or on WebRTC" was too broad, and is corrected here from the code read on
-  2026-12-24: the lane already has a scripted fault port in the sending page
+  2026-12-24: the lane already had a scripted fault port in the sending page
   ([`transport-fault-port.ts`](../../packages/shared/transport-faults/transport-fault-port.ts)),
   with seeded loss on `ws` and `rtc` and seeded jitter and a fixed delay on `ws` only, and full-scope
   cells use it. That port acts on one page's own sends of one message type. It does not delay or
   silently lose an RTC frame, reaches no frame the page receives, no receipt, heartbeat or
   signalling frame, composes no two impairments on one frame, and counts no bytes, so it cannot
-  state an operating point for a whole path. The harness is therefore still to be built. The design
-  chooses where each impairment is applied on each carrier, shows that a seed reproduces it, and
-  states what it cannot impair. If the harness is larger than one pull request, it is its own slice
-  and the profile follows it.
+  state an operating point for a whole path. The harness is one pull request of its own (#1339), and
+  the profile follows it in the next.
 - **Where it is applied, by ruling 7: relays below the application.** A TCP relay stands in front
-  of the API for `ws`, and a UDP relay carries each peer connection for `rtc`, the page's ICE host
-  candidates rewritten to it by the test. Both follow one seeded schedule per flow and direction
-  (`packages/shared-test/network-impairment/`). Four things the relays cannot do are stated limits
-  of the profile, and every record it writes repeats them:
+  of the API, and a UDP relay carries each peer connection, the page's ICE host candidates rewritten
+  to it by the test (`packages/shared-test/network-impairment/`). A lane run opts in through
+  `RALLAR_BLACK_BOX_ALM_RELAYED_API_PORT` and may state one impairment per relay for the whole run
+  in `RALLAR_BLACK_BOX_ALM_NETWORK_IMPAIRMENT`; without the first the lane is unchanged. In test code
+  a relay's impairment can be replaced or stalled during a run, which answers the time of the change
+  and the traffic up to it. No lane cell does so yet: the profile's "time to recover" is built on it.
+- **How a seed reproduces an impairment.** Each link, one direction of one connection, follows a
+  sequence derived from the seed and the link's name. A UDP link is named by its two pages' roles and
+  the order of their connections (`sender>receiver#1`), never by a port. Every TCP connection follows
+  the one sequence of its direction.
+- **Stated limits of the profile.** Every record it writes repeats them:
   - **No single-frame loss on `ws`.** TCP delivers or closes. A `ws` operating point states
     latency, jitter, a cap and stalls; a loss figure is an `rtc` figure only.
-  - **No impairment of one message type.** A relay acts on a path. The lane's fault port keeps
-    the per-type cells.
-  - **No bit-for-bit reproduction.** The seed fixes the decision for the n-th unit of each flow
-    and direction, not which bytes that unit carries, so two runs share an impairment schedule
-    and not a history. The run-to-run spread states the rest.
+  - **No impairment of one message type, and no reading of frames.** A relay acts on a path and
+    counts its bytes and packets. The lane's fault port keeps the per-type cells, and which frames
+    are ALM's (the platform floor below) is answered from the page, the server and the code.
+  - **No bit-for-bit reproduction.** The seed fixes the decision for the n-th unit of each link,
+    not which bytes that unit carries, so two runs share an impairment schedule and not a history.
+    Two runs that send different numbers of packets meet the same losses at different moments. The
+    run-to-run spread states the rest.
+  - **Link names are not fully stable.** Two connections of one pair of pages that start together
+    are numbered by whichever carries a packet first, and two pages of one browser context share a
+    role, so the page that sends first decides their links' names.
+  - **One impairment per relay.** It applies to every link of it. A point for one member or one
+    direction is not built, and is hard on TCP, where every page connects from one address.
+  - **The whole path, set-up included.** The TCP relay impairs a page's HTTP requests and RTC
+    signalling with its WebSocket, on every carrier; the UDP relay impairs the ICE checks and the
+    DTLS handshake with the data.
+  - **A latency is also a cap on TCP.** The relay holds at most 256 KiB a direction, so a direction
+    carries no more than that per latency: 2.6 MB a second at 100 ms.
+  - **IPv4 UDP host candidates only**, so a relayed page connects only to pages of the same test.
   - **No router queue model** beyond the relay's own: a serialisation queue behind the cap and a
     tail drop at a stated backlog on UDP. TCP's congestion control sees only the delay.
 - **More than one severe point.** The profile is a small set of stated operating points, not one,
@@ -452,7 +470,8 @@ twice, delivered age, time to recover after the impairment ends.
 - It writes down the platform floor per carrier (section 5.2): which frames are ALM's, which are
   not, and whether anything orders the two on a shared connection. It gives a measured definition
   of a room being online: which leases, layout and sends must keep completing.
-- Acceptance: each operating point is reproducible from a seed; the record, with its spread, is
+- Acceptance: each operating point's impairment schedule is reproducible from a seed, within the
+  limits above; the record, with its spread, is
   the baseline every later mechanism is compared against; it claims nothing about hosted scale.
 - Validation: the lane's own run of the profile, plus the reachability check for any new test file.
 
