@@ -107,8 +107,11 @@ opens or closes, and when a time is due. The times run on a clock that a change 
   own dial. The other side cannot know this: a neighbour that a full page has no connection for reports the page after
   10 s. That lane really never opens. In a real run of three rooms of five, all three with the page in the middle, the
   page reported two healthy players before this rule and nobody after it; those two reported the page both times.
-- **A connection that this page closes itself gets the 10 s again**, as its lane must be set up anew. That includes one
-  that was only disturbed for a moment, which the next change of the room replaces.
+- **An open connection that this page closes itself has 5 s to open again**, as long as a disturbed connection has
+  anyway (`DISCONNECT_TIMEOUT_MSECS`). A player who joins during a disturbance makes the page replace the connection at
+  once; a disturbance that is over within 5 s after that is not reported. The price of a longer one: a healthy neighbour
+  is reported. It passes nothing on for up to 150 s, one of the user's three places is taken, and the layout changes when
+  the report starts and mostly again when it ends.
 - **The server must answer before a report is sent.** When the page's own network is gone, its lanes all close, but its
   server connection can look open for 30 s. In a real run such a page reported a healthy neighbour after 8.5 s. So a page
   that has a link to report first asks the server for its time, on the same connection. An answer within 2 s lets the
@@ -162,11 +165,24 @@ fault of the dialling, not of the report.
 
 ### A link that is lost silently
 
-When packets are lost without a word, the browser says "disconnected" after about 7 s, and the page replaces the
-connection after 10.5 s. The new one has 10 s to open, so both ends report after 20.5 s. One real run each, 15 players,
-both ends healthy, all packets between them dropped for 40 s: without the report 6 players missed 40 s of updates, with it
-4 players missed 21.0 s, and 4 more missed one update when the layout changed. The 10 s are the price for not reporting a
-link that was only disturbed; with the 1.5 s of a closed lane it would be about 12 s.
+When packets are lost without a word, the browser says "disconnected" after about 7 s. The page then replaces the
+connection: 7 s later at the latest (it waits 5 s, then 2 s before the new attempt), or sooner when a change in the room
+makes it check its connections. The new connection has 5 s to open, so both ends report after 19 s at the latest.
+
+One real run each, 15 players, both ends healthy, all packets between them dropped for 40 s:
+
+| Run                      | Connection replaced | Reports | Last missed update, players behind the link |
+| ------------------------ | ------------------- | ------- | ------------------------------------------- |
+| Without the report       | 11.2 s              | none    | 39.9 s, 6 players                           |
+| New connection with 10 s | 10.5 s              | 20.5 s  | 21.0 s, 4 players                           |
+| New connection with 5 s  | 14.2 s              | 19.2 s  | 19.4 s, 6 players                           |
+
+The last run waited its full 7 s for the replacement. Replaced after 10.5 s, it would have reported after about 15.5 s.
+
+**A disturbance during which someone joins** was tried six times with 8 players: when one end said "disconnected",
+another player left and joined, and both ends replaced the connection at once. Four times the packets passed again 3 s
+later: the lanes were back at once and nobody was reported. Twice they passed only after 9 s: a report came 5.0 s after
+the replacement, about a healthy player.
 
 ### A page that loses its connection to the server
 
@@ -207,8 +223,8 @@ One real run, 15 players, a relay with 13 players behind it vanished without a w
 it after 16.6 and 17.7 s, when their lanes had closed, which ended the gap for everyone. Seven more players reported it,
 one every 10 s, until its session was closed after 92 s: nine places and nine layouts. Without the report the 13 players
 missed 90 s. Nobody sent more than one report, so every user kept two places.
-Both runs in this section were made when a replaced connection had 1 s. Now it has 10 s, so the first reports are
-expected after about 20 s, as after a silent loss. That was not run again; slice 7 does.
+Both runs in this section were made when a replaced connection had 1 s. Now it has 5 s, so the first reports are
+expected after 15 to 19 s, as after a silent loss. That was not run again; slice 7 does.
 
 With five of 15 vanished at once: 29 reports and 22 layouts. Nobody who was still there missed an update after 18 s.
 Several users had all three places taken.
