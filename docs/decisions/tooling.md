@@ -3,7 +3,7 @@
 | Id              | Decision                                                                    | Status   |
 | --------------- | --------------------------------------------------------------------------- | -------- |
 | [TOOL1](#tool1) | A Node version below the declared one stops Vitest before any test, by name | In force |
-| [TOOL2](#tool2) | CI fails a pull request on newly unformatted files and lists old ones       | In force |
+| [TOOL4](#tool4) | CI fails a pull request on newly unformatted files and lists old ones       | In force |
 
 ### TOOL1
 
@@ -33,7 +33,7 @@
 - Source: the maintainer's answer of 2026-12-24, relayed by the coordinating session;
   [PR #1321](https://github.com/intact-software-systems/ar-eye-hunter/pull/1321)
 
-### TOOL2
+### TOOL4
 
 - Date: 2026-12-24
 - Status: In force
@@ -52,7 +52,10 @@
   494 files stay until someone formats them, and an already unformatted file can get worse without failing. It departs
   from the AGENTS.md rule above for formatting only, and the decision record would say so."
 - Decision: "B". `npm run check:changed-format` compares the worktree with the merge base of `origin/main` and `HEAD`. A
-  renamed file is judged by its old path there. dprint failing to run, a missing `shfmt` included, fails the check. It is
+  file is judged there by the version, the path and the `dprint.json` the merge base has: a renamed file by its old path,
+  and a file `dprint.json` excluded there counts as new. `npm run check:changed-format -- --fix` formats exactly the
+  failing files. dprint failing to check a file, a missing `shfmt` included, fails the check, and so does a file name
+  dprint cannot be given (one with `*`, `?`, a backslash or a line break, or one that is not UTF-8). It is
   a phase of the Governance Gate, so it runs on draft and ready pull requests and not on the main-push deploy. The
   `skip-changed-gates` label does not reach it: a full reformat leaves its files formatted and passes without it.
 - Correction: #1181 has 139 failing files, not the 108 the question gave; the measurement had read only part of its
@@ -62,6 +65,6 @@
 - Reason, as the question or the chosen option gives it: "it stops new drift without putting unrelated changes into other
   people's pull requests."
 - Code and tests: `scripts/check-changed-format.mjs`, `scripts/changed-format/`, `.github/workflows/governance-gate.yml`,
-  `packages/tests/repo/changed-format/`
+  `scripts/format-changed.mjs`, `packages/tests/repo/changed-format/`
 - Source: the maintainer's answer of 2026-12-24, relayed by the coordinating session, which put the question to them in
   condensed wording; [PR #1353](https://github.com/intact-software-systems/ar-eye-hunter/pull/1353)

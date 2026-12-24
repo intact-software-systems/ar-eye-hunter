@@ -128,13 +128,15 @@ npm run format          # dprint fmt
 npm run format:check    # dprint check
 npm run format:changed  # dprint fmt, uncommitted files only
 npm run check:changed-format   # files changed since the merge base with origin/main; a Governance Gate phase
+npm run check:changed-format -- --fix   # format exactly the files that check fails on
 ```
 
 `dprint` shells out to `shfmt` for `*.sh` and `*.bash`. Without it on `PATH`, these commands fail
 on such a file with `Cannot start formatter process`, so any CI job running them needs a `shfmt` setup step.
 `check:changed-format` fails on a file that is new, or was formatted at the merge base, and is not formatted
-now; it prints the `npx dprint fmt` command that fixes it. A file that was already unformatted is only
-listed (TOOL2). It runs on draft and ready pull requests, never on the main-push deploy.
+now; `-- --fix` formats exactly those files. The merge base's versions are judged by the merge base's own
+`dprint.json`. A file that was already unformatted is only listed (TOOL4). It runs on draft and ready pull
+requests, never on the main-push deploy.
 
 Broad local suite, selected when change risk or investigation requires it; not a per-commit
 requirement. Ordinary iteration uses focused tests, with broad release verification at handoff:

@@ -48,7 +48,7 @@ requested behavior. Every support file changed by that remediation enters the
 closure recursively. Independent untouched code remains outside the closure.
 Do not treat warning-only full-repository checks or new/worsened changed checks
 as authority to retain touched-file noncompliance. Formatting is the exception:
-a file already unformatted at the merge base may stay so (TOOL2).
+a file already unformatted at the merge base may stay so (TOOL4).
 
 During touched-file standards closure, actively remove affected legacy code when no
 independent requirement or verified consumer requires it. Do not retain affected legacy solely

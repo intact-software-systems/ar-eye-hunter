@@ -277,7 +277,7 @@ and it has no status list.
   the comparison a platform a gate runs.
 - `npm run format:check` (`dprint check`) reports 494 unformatted files on
   `main` (2026-12-24). `npm run check:changed-format` stops new ones and only
-  lists these (TOOL2). Format them in a commit listed in `.git-blame-ignore-revs`.
+  lists these (TOOL4). Format them in a commit listed in `.git-blame-ignore-revs`.
 - A logically receipted RTC unicast that names no room (S8-i, D585) is refused
   `unsupported`, since no presence row can key its addressee; before Slice 8
   it was admitted. No product caller sends one; one that did degrades to WS

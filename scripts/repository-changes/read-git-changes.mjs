@@ -2,6 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { lstatSync } from 'node:fs';
 import path from 'node:path';
 
+import { commandOutputMaxBuffer } from '../command-output-max-buffer.mjs';
+
 export function readChangedPaths(repoRoot, base) {
     validateGitRevision(repoRoot, base);
     const changes = parseRawChanges(
@@ -113,7 +115,7 @@ function readUntrackedGitMode(repoRoot, relativePath) {
 }
 
 function runGit(repoRoot, args) {
-    return execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8' });
+    return execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', maxBuffer: commandOutputMaxBuffer });
 }
 
 function sortChanges(changes) {

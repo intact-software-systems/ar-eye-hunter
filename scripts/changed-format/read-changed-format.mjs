@@ -1,58 +1,90 @@
 import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { commandOutputMaxBuffer } from '../command-output-max-buffer.mjs';
 import { readMergeBase } from '../repository-changes/read-git-changes.mjs';
 import { readFormattableChanges } from './read-formattable-changes.mjs';
-import { runDprintOnContent, runDprintOnFiles } from './run-dprint.mjs';
+import { runDprintOnFiles } from './run-dprint.mjs';
 
 const dprintUnformattedStatus = 20;
 
 /**
  * Splits the unformatted files of a branch into the ones it must fix (new, or formatted at the merge
- * base) and the ones that were already unformatted there (TOOL2). Throws when dprint cannot check a file.
+ * base) and the ones that were already unformatted there (TOOL4). Throws when dprint cannot check a file.
  */
 export function readChangedFormat(repoRoot, base) {
     const mergeBase = readMergeBase(repoRoot, base, 'HEAD');
     const changes = readFormattableChanges(repoRoot, mergeBase);
-    const unformattedPaths = readUnformattedPaths(repoRoot, changes.map((change) => change.path));
+    const unformattedPaths = readUnformattedPaths(
+        repoRoot,
+        changes.map((change) => change.path),
+        'dprint could not check the files of this branch.'
+    );
     const unformatted = changes.filter((change) => unformattedPaths.has(change.path));
-    if (unformatted.length !== unformattedPaths.size) {
-        throw new Error(`dprint named files outside the changed ones: ${[...unformattedPaths].join(', ')}`);
-    }
-    const alreadyUnformatted = unformatted.filter((change) => wasUnformatted(repoRoot, mergeBase, change));
+    const unformattedBasePaths = readUnformattedBasePaths(
+        repoRoot,
+        mergeBase,
+        unformatted.map(toBasePath).filter(Boolean)
+    );
+    const wasUnformatted = (change) => unformattedBasePaths.has(toBasePath(change));
     return {
         changedCount: changes.length,
-        mustFix: unformatted.filter((change) => !alreadyUnformatted.includes(change)).map((change) => change.path),
-        alreadyUnformatted: alreadyUnformatted.map((change) => change.path)
+        mustFix: unformatted.filter((change) => !wasUnformatted(change)).map((change) => change.path),
+        alreadyUnformatted: unformatted.filter(wasUnformatted).map((change) => change.path)
     };
 }
 
-function readUnformattedPaths(repoRoot, files) {
-    const result = runDprintOnFiles(repoRoot, ['check', '--list-different'], files);
-    if (result.status !== 0 && result.status !== dprintUnformattedStatus) {
-        throw toDprintError(result);
+/** Checks the merge base's versions in a directory of their own, by the merge base's own `dprint.json`. */
+function readUnformattedBasePaths(repoRoot, mergeBase, basePaths) {
+    if (basePaths.length === 0) {
+        return new Set();
     }
-    return new Set(
-        result.stdout.split('\n').filter(Boolean).map((file) => path.relative(repoRoot, file).replaceAll(path.sep, '/'))
-    );
+    // dprint prints real paths, and the temporary directory can be a symlink.
+    const directory = realpathSync(mkdtempSync(path.join(tmpdir(), 'merge-base-format-')));
+    try {
+        for (const file of ['dprint.json', ...basePaths]) {
+            const target = path.join(directory, file);
+            mkdirSync(path.dirname(target), { recursive: true });
+            writeFileSync(target, readFileAtRevision(repoRoot, mergeBase, file));
+        }
+        return readUnformattedPaths(
+            directory,
+            basePaths,
+            'dprint could not check the merge base\'s version of these files. ' +
+                'That version is not read once the branch\'s file is formatted: run `npx dprint fmt <file>`.'
+        );
+    }
+    finally {
+        rmSync(directory, { recursive: true, force: true });
+    }
 }
 
-function wasUnformatted(repoRoot, mergeBase, change) {
-    const basePath = toBasePath(change);
-    if (basePath === undefined) {
-        return false;
-    }
-    const content = execFileSync('git', ['show', `${mergeBase}:${basePath}`], {
+function readFileAtRevision(repoRoot, revision, file) {
+    return execFileSync('git', ['cat-file', 'blob', `${revision}:${file}`], {
         cwd: repoRoot,
-        encoding: 'utf8',
         maxBuffer: commandOutputMaxBuffer
     });
-    const result = runDprintOnContent(repoRoot, basePath, content);
-    if (result.status !== 0) {
-        throw toDprintError(result);
+}
+
+function readUnformattedPaths(directory, files, failureMessage) {
+    const result = runDprintOnFiles(directory, ['check', '--list-different'], files);
+    if (result.status !== 0 && result.status !== dprintUnformattedStatus) {
+        const output = (result.error?.message ?? result.stderr).trim().replaceAll(`${directory}${path.sep}`, '');
+        const shfmtAdvice = output.includes('Cannot start formatter process')
+            ? ' Install shfmt and put it on PATH.'
+            : '';
+        throw new Error(`${failureMessage}${shfmtAdvice}\n${output}`);
     }
-    return result.stdout !== content;
+    const unformatted = result.stdout.split('\n').filter(Boolean).map((file) =>
+        path.relative(directory, file).replaceAll(path.sep, '/')
+    );
+    const unexpected = unformatted.filter((file) => !files.includes(file));
+    if (unexpected.length > 0) {
+        throw new Error(`dprint named files it was not given: ${unexpected.join(', ')}`);
+    }
+    return new Set(unformatted);
 }
 
 /** A copy is a new file; only a rename or an edit has a file of its own at the merge base. */
@@ -61,12 +93,4 @@ function toBasePath(change) {
         return change.oldPath;
     }
     return change.status === 'M' ? change.path : undefined;
-}
-
-function toDprintError(result) {
-    const output = (result.error?.message ?? result.stderr).trim();
-    return new Error(
-        `dprint could not check every changed file (exit ${result.status ?? result.signal}). ` +
-            `It needs shfmt on PATH for .sh and .bash files.\n${output}`
-    );
 }
