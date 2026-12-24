@@ -39,8 +39,7 @@ export type RtcDeadLinkReportRefusal =
     | 'not-live-in-room'
     | 'already-reported-by-two-users'
     | 'no-free-place'
-    | 'not-neighbours'
-    | 'reported-by-other-end';
+    | 'not-neighbours';
 
 /** What AppInbox keeps for the command and answers every copy of it with. */
 export type RtcDeadLinkReportResult =
@@ -82,16 +81,19 @@ export interface RtcDeadLinkReportComputed {
 export function computeRtcDeadLinkReport(input: RtcDeadLinkReportInput): RtcDeadLinkReportComputed {
     const { command, completionFacts } = input;
     const requestId = toRtcDeadLinkReportQueueIdentity(command).resourceId;
-    const acceptedAtEpochMs = completionFacts.completedAtEpochMs;
-    const endsAtEpochMs = acceptedAtEpochMs + RTC_DEAD_LINK_REPORT_DURATION_MS;
+    const times = computeReportTimes(input);
     return resolveAcceptedPlace(input).fold<RtcDeadLinkReportComputed>(
         (reason) => ({
             acceptance: null,
             completion: computeCompletion(completionFacts, { status: 'refused', requestId, reason })
         }),
         (freePlace) => ({
-            acceptance: computeAcceptance(input, freePlace, { acceptedAtEpochMs, endsAtEpochMs }),
-            completion: computeCompletion(completionFacts, { status: 'accepted', requestId, endsAtEpochMs })
+            acceptance: computeAcceptance(input, freePlace, times),
+            completion: computeCompletion(completionFacts, {
+                status: 'accepted',
+                requestId,
+                endsAtEpochMs: times.endsAtEpochMs
+            })
         })
     );
 }
@@ -155,36 +157,42 @@ function resolveAcceptedPlace(
     if (place.right === undefined) {
         return place;
     }
-    if (!read.layouts.some((layout) => isDeadLinkInLayout(layout, command))) {
-        return Either.ofLeft('not-neighbours');
-    }
-    return isSettledByOtherEnd(input) ? Either.ofLeft('reported-by-other-end') : place;
+    return read.layouts.some((layout) => isDeadLinkInLayout(layout, command)) ? place : Either.ofLeft('not-neighbours');
 }
 
+type RtcDeadLinkReportTimes = Pick<StoredRtcDeadLinkReport, 'acceptedAtEpochMs' | 'endsAtEpochMs'>;
+
 /**
- * Whether the reported player's own report of this link counts and the stored layout is without the link. One more
- * report would only take a second player out of its part. While the layout still has the link, both ends may report it:
- * in a small room a player can hang on nobody but the one that reported it.
+ * A report counts for 150 seconds. If the other end of the link has reported it before, this report is the later one, also
+ * by the clock of a server that is behind, so that a plan which followed the first one stays; and it ends with the first,
+ * or it would take the role from the player at that end when the first one gives the role back.
  */
-function isSettledByOtherEnd({ command, read, completionFacts }: RtcDeadLinkReportInput): boolean {
-    const { group, reports, layouts: [storedLayout] } = read;
-    return group !== null && !isDeadLinkInLayout(storedLayout, command) &&
-        resolveCountingDeadLinkReports({ reports, group, atEpochMs: completionFacts.completedAtEpochMs })
-            .some((report) =>
-                report.reporterSessionId === command.reportedSessionId &&
-                report.reportedSessionId === command.reporterSessionId
-            );
+function computeReportTimes({ command, read, completionFacts }: RtcDeadLinkReportInput): RtcDeadLinkReportTimes {
+    const atEpochMs = completionFacts.completedAtEpochMs;
+    const reportsOfOtherEnd = read.group === null
+        ? []
+        : resolveCountingDeadLinkReports({ reports: read.reports, group: read.group, atEpochMs }).filter((report) =>
+            report.reporterSessionId === command.reportedSessionId &&
+            report.reportedSessionId === command.reporterSessionId
+        );
+    return {
+        acceptedAtEpochMs: Math.max(atEpochMs, ...reportsOfOtherEnd.map((report) => report.acceptedAtEpochMs + 1)),
+        endsAtEpochMs: Math.min(
+            atEpochMs + RTC_DEAD_LINK_REPORT_DURATION_MS,
+            ...reportsOfOtherEnd.map((report) => report.endsAtEpochMs)
+        )
+    };
 }
 
 function computeAcceptance(
     { command, read, completionFacts, traceId }: RtcDeadLinkReportInput,
     { place, ended }: FreeRtcDeadLinkReportPlace,
-    accepted: Pick<StoredRtcDeadLinkReport, 'acceptedAtEpochMs' | 'endsAtEpochMs'>
+    times: RtcDeadLinkReportTimes
 ): RtcDeadLinkReportAcceptance {
     const { groupRef, reporterPrincipalId, reporterSessionId, reportedSessionId, reportId } = command;
     return {
         reportWrite: computeRtcDeadLinkReportWrite(groupRef, {
-            ...accepted,
+            ...times,
             place,
             reporterPrincipalId,
             reporterSessionId,
@@ -195,7 +203,7 @@ function computeAcceptance(
             replaced: ended && { reportedSessionId: ended.reportedSessionId, endsAtEpochMs: ended.endsAtEpochMs }
         }, ended?.revision ?? null),
         planWorkWrites: computeRtcTopologyDeadLinkReportEntries({
-            ...accepted,
+            ...times,
             place,
             groupRef,
             reporterSessionId,

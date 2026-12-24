@@ -20,15 +20,6 @@ const STAR = createLayout(ROOM, 7, [
     ['bob-session', 'alice-second-session'],
     ['bob-session', 'carol-session']
 ]);
-const PAIR = createLayout(ROOM, 7, [['alice-session', 'bob-session']]);
-/** The layout after `MESH` that no longer has the link between Alice and Bob. */
-const WITHOUT_ALICE_TO_BOB = createLayout(ROOM, 8, [
-    ['alice-session', 'alice-second-session'],
-    ['alice-session', 'carol-session'],
-    ['bob-session', 'alice-second-session'],
-    ['bob-session', 'carol-session']
-]);
-
 /** Every two players are neighbours. */
 const MESH = createLayout(ROOM, 7, [
     ['alice-session', 'alice-second-session'],
@@ -297,53 +288,102 @@ describe('a player that two users have reported', () => {
         expect((await room.readLayout()).nextHopsBySessionId['bob-session']).not.toContain(dead);
     });
 });
-
 describe('a dead link that both ends report', () => {
-    it('gives one layout: the second report is refused once the first one took the link away, and takes no place', async () => {
+    it.each([
+        { when: 'before a plan has followed the first report', planned: false },
+        { when: 'after a plan has followed the first report', planned: true }
+    ])('gives one layout when the reports start and one when they end, if the second is judged $when', async ({ planned }) => {
+        const room = await createDeadLinkRoomHarness([STAR]);
+        await room.useMesh();
+        const { version } = await room.readLayout();
+        await room.report({});
+        if (planned) {
+            await room.runPlanWork();
+        }
+        const acceptedAtEpochMs = room.clock.nowEpochMs;
+
+        room.clock.nowEpochMs += 200;
+        await room.report({ reporterSessionId: 'bob-session', reportedSessionId: 'alice-session' });
+        await room.runPlanWork();
+
+        const during = await room.readLayout();
+        expect(during.version).toBe(version + 1);
+        expect(during.nextHopsBySessionId['bob-session']).toHaveLength(1);
+        expect(during.nextHopsBySessionId['alice-session'].length).toBeGreaterThan(1);
+
+        room.clock.nowEpochMs = acceptedAtEpochMs + 150_000;
+        await room.runPlanWork();
+
+        const after = await room.readLayout();
+        expect(after.version).toBe(version + 2);
+        expect(after.nextHopsBySessionId['bob-session'].length).toBeGreaterThan(1);
+        expect(after.nextHopsBySessionId['alice-session'].length).toBeGreaterThan(1);
+        room.clock.nowEpochMs += 200;
+        await room.runPlanWork();
+        expect(await room.readLayout()).toEqual(after);
+    });
+
+    it.each([0, -30])('counts the second report as the later one also when it is judged by a clock that is %d ms off', async (offsetMs) => {
+        const room = await createDeadLinkRoomHarness([STAR]);
+        room.clock.nowEpochMs += 1000;
+        await room.report({});
+        const firstAcceptedAtEpochMs = room.clock.nowEpochMs;
+
+        room.clock.nowEpochMs += offsetMs;
+        await room.report({ reporterSessionId: 'bob-session', reportedSessionId: 'alice-session' });
+
+        const second = (await room.readReports()).find((report) => report.reporterSessionId === 'bob-session');
+        expect(second?.acceptedAtEpochMs).toBeGreaterThan(firstAcceptedAtEpochMs);
+    });
+
+    it('takes the role from the player that reported first, once two users report that player', async () => {
+        const room = await createDeadLinkRoomHarness([STAR]);
+        await room.useMesh();
+        await room.report({ reporterSessionId: 'bob-session', reportedSessionId: 'alice-session' });
+        await room.runPlanWork();
+        expect((await room.readLayout()).nextHopsBySessionId['alice-session']).toHaveLength(1);
+
+        await room.report({});
+        await room.report({ reporterSessionId: 'carol-session' });
+        await room.runPlanWork();
+
+        expect((await room.readLayout()).nextHopsBySessionId['bob-session']).toHaveLength(1);
+    });
+
+    it('is reported until the first of the two reports ends, and the page of the second is told so', async () => {
         const room = await createDeadLinkRoomHarness([STAR]);
         await room.report({});
-        await room.runPlanWork();
-        const layout = await room.readLayout();
+        const endsAtEpochMs = room.clock.nowEpochMs + 150_000;
 
+        room.clock.nowEpochMs += 100_000;
         await room.report({ reporterSessionId: 'bob-session', reportedSessionId: 'alice-session' });
-        await room.runPlanWork();
 
-        expect(room.readResults().at(-1)).toMatchObject({ status: 'refused', reason: 'reported-by-other-end' });
-        expect((await room.readReports()).map((report) => report.reporterPrincipalId)).toEqual(['alice']);
-        expect(await room.readLayout()).toEqual(layout);
+        expect(room.readResults().map((result) => 'endsAtEpochMs' in result && result.endsAtEpochMs)).toEqual([endsAtEpochMs, endsAtEpochMs]);
+        expect((await room.readReports()).map((report) => report.endsAtEpochMs)).toEqual([endsAtEpochMs, endsAtEpochMs]);
     });
 
-    it('takes the second report while the layout still has the link, also when the first one is planned: nobody else is there to hang on', async () => {
-        const room = await createDeadLinkRoomHarness([PAIR]);
-        await room.leave('alice-second-session');
-        await room.leave('carol-session');
+    it('has the full time of its own for a report by a player that someone else reported', async () => {
+        const room = await createDeadLinkRoomHarness([MESH]);
+        await room.report({ reporterSessionId: 'carol-session' });
+
+        room.clock.nowEpochMs += 100;
+        await room.report({ reporterSessionId: 'bob-session', reportedSessionId: 'alice-session' });
+
+        expect((await room.readReports()).map((report) => report.endsAtEpochMs).sort())
+            .toEqual([room.clock.nowEpochMs + 149_900, room.clock.nowEpochMs + 150_000]);
+    });
+
+    it('has the full time of its own for a report that a third player makes, or one that comes after the end of the first', async () => {
+        const room = await createDeadLinkRoomHarness([MESH]);
         await room.report({});
-        await room.runPlanWork();
-
-        await room.report({ reporterSessionId: 'bob-session', reportedSessionId: 'alice-session' });
-
-        expect(room.readResults().at(-1)).toMatchObject({ status: 'accepted' });
-    });
-
-    it('is not refused for the reports that a third player makes about one end, or gets from the other', async () => {
-        const room = await createDeadLinkRoomHarness([MESH, WITHOUT_ALICE_TO_BOB]);
+        room.clock.nowEpochMs += 100;
         await room.report({ reporterSessionId: 'carol-session', reportedSessionId: 'alice-session' });
-        await room.report({ reporterSessionId: 'bob-session', reportedSessionId: 'carol-session' });
-
-        await room.report({});
-
-        expect(room.readResults().map((result) => result.status)).toEqual(['accepted', 'accepted', 'accepted']);
-    });
-
-    it('takes the second report again when the first one has ended', async () => {
-        const room = await createDeadLinkRoomHarness([STAR]);
-        await room.report({});
-        await room.runPlanWork();
-
-        room.clock.nowEpochMs += 150_000;
+        const thirdPlayersEnd = room.clock.nowEpochMs + 150_000;
+        room.clock.nowEpochMs += 149_900;
         await room.report({ reporterSessionId: 'bob-session', reportedSessionId: 'alice-session' });
 
-        expect(room.readResults().at(-1)).toMatchObject({ status: 'accepted' });
+        expect((await room.readReports()).slice(1).map((report) => report.endsAtEpochMs).sort())
+            .toEqual([thirdPlayersEnd, room.clock.nowEpochMs + 150_000]);
     });
 });
 

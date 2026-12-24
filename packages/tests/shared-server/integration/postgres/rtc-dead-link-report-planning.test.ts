@@ -90,7 +90,7 @@ describe('Postgres planning of a room with dead-link reports on two servers', ()
         });
     }, 15_000);
 
-    postgresIt('takes the reports of both ends of a link while the plan of the first one is not stored, and changes the layout twice', async () => {
+    postgresIt('takes the reports of both ends of a link while the plan of the first one is not stored, and changes the layout once', async () => {
         await withDeadLinkPostgresRoom(Date.now(), async (room) => {
             const [first, second] = room.servers;
             const bob = room.session('bob');
@@ -106,9 +106,8 @@ describe('Postgres planning of a room with dead-link reports on two servers', ()
 
             expect(otherEnd.status).toBe('accepted');
             const layout = await room.readLayout();
-            expect(layout.version).toBe(9);
+            expect(layout.version).toBe(8);
             expect(layout.nextHopsBySessionId[bob]).toHaveLength(1);
-            expect(layout.nextHopsBySessionId[room.session('phone')]).toHaveLength(1);
         });
     }, 15_000);
 
