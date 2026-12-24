@@ -8211,7 +8211,7 @@ Record, the question as it was put and the answer, word for word:
 
 - Date: 2026-12-24
 - Status: In force
-- Other entries: amends D1299, whose third known limit it ends. The gap it leaves is the one D1295 describes.
+- Other entries: amends D1299, whose third known limit it ends.
 - Question: without a direct connection (RTC), a director's reliable snapshot reached nobody. How does it get to
   the players?
 - Finding: the director relay sent a snapshot over RTC and turned to the WebSocket only when RTC did not take it.
@@ -8266,8 +8266,8 @@ Record, the question as it was put and the answer, word for word:
   beside 30 a second none was, so it depends on how the sends fall. Before the change none arrived at all.
 - Known limit: with one lane open and another closed, the snapshot goes over the open one alone and the other
   player misses it, as before. So does a player who joins, whose lane is still connecting, and asks for the arena. A
-  test shows the same outcome on both builds. Handing a message over for one
-  recipient is what D1295 is about.
+  test shows the same outcome on both builds. A repair would hand a message over to the WebSocket for
+  the one recipient whose lane is closed; that is planned as work of its own.
 - Code and tests: `packages/shared-web/browser/director/browser-director-relay-transport.ts` and
   `browser-director-relay-session.ts` beside it; `packages/tests/shared-web/director/director-snapshot-carriers.test.ts`
   and `packages/tests/shared-web/rallar-game-order-across-carriers.test.ts`.
