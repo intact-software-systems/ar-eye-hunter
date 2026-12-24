@@ -462,7 +462,7 @@ export class QRtcDataChannel {
         return {
             peerId: this.input.peerId,
             label: this.input.dataChannelName,
-            state: this.status.state,
+            state: this.getLaneState(),
             role: this.status.role,
             readyState: this.getLaneReadyState(),
             binaryType: dc?.binaryType,
@@ -582,9 +582,15 @@ export class QRtcDataChannel {
      */
     private async openAcceptedDataChannel(dataChannel: RTCDataChannel): Promise<void> {
         await waitForNextTask();
-        if (dataChannel.readyState === 'open' && !this.isOpen()) {
-            await this.openDataChannel(dataChannel);
+        if (dataChannel.readyState !== 'open' || this.status.dc !== dataChannel) {
+            return;
         }
+        if (this.status.state === RtcSessionState.Open) {
+            // The channel fell back and is open again: the lane opened before, only later waiters are to be told.
+            this.resolveOpenWaiters(true);
+            return;
+        }
+        await this.openDataChannel(dataChannel);
     }
 
     private setupDataChannelCallbacks(
@@ -922,6 +928,13 @@ export class QRtcDataChannel {
     private getLaneReadyState(): RTCDataChannelState | undefined {
         const readyState = this.status.dc?.readyState;
         return readyState === 'open' && this.status.state !== RtcSessionState.Open ? 'connecting' : readyState;
+    }
+
+    /** An opened lane whose channel fell back to `connecting` is not open to anyone who reads its health. */
+    private getLaneState(): RtcSessionState {
+        return this.status.state === RtcSessionState.Open && this.status.dc?.readyState === 'connecting'
+            ? RtcSessionState.Connecting
+            : this.status.state;
     }
 
     isReadyToConnect() {

@@ -11,6 +11,7 @@ import {
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { QRtcDataChannel, type RtcDataChannelFlowControlPolicy, type RtcDataChannelPayload } from '@shared/webrtc/qrtc-data-channel.ts';
 import { QRtcPeerConnection } from '@shared/webrtc/qrtc-peer-connection.ts';
+import { isOpenRtcChannelHealth } from '@shared/webrtc/rtc-data-channel-open-state.ts';
 
 import {
     installNativeRtcRuntime,
@@ -230,6 +231,72 @@ describe('a lane that accepted its channel', () => {
         await vi.advanceTimersByTimeAsync(ACCEPTED_CHANNEL_SETTLE_MS);
         expect(lifecycle).toEqual(['open', 'close', 'open']);
         expect(lane.sendRaw('later').status).toBe('sent');
+    });
+
+    it('ends the lane itself when the browser reports no close for the half-open channel', async () => {
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const lane = createLane({});
+        const lifecycle: string[] = [];
+        lane.onRtcCallbacksDo('observer', {
+            onClose: async () => {
+                lifecycle.push('close');
+            }
+        });
+        lane.connect(false);
+        const halfDead = await receiveChromiumChannel();
+        await openChromiumChannel(lane, halfDead);
+        halfDead.readyState = 'connecting';
+        const nativeClose = vi.spyOn(halfDead, 'close').mockResolvedValue(undefined);
+
+        await vi.advanceTimersByTimeAsync(ACCEPTED_CHANNEL_SETTLE_MS);
+        expect(nativeClose).toHaveBeenCalled();
+        expect(lifecycle).toEqual(['close']);
+        expect(lane.isReadyToConnect()).toBe(true);
+    });
+
+    it('leaves a channel alone that the peer replaced before the check', async () => {
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const lane = createLane({});
+        lane.connect(false);
+        const first = await receiveChromiumChannel();
+        await openChromiumChannel(lane, first);
+        await vi.advanceTimersByTimeAsync(ACCEPTED_CHANNEL_SETTLE_MS / 2);
+        const replacement = await receiveChromiumChannel();
+        await openChromiumChannel(lane, replacement);
+        first.readyState = 'connecting';
+
+        await vi.advanceTimersByTimeAsync(ACCEPTED_CHANNEL_SETTLE_MS / 2);
+        expect(lane.sendRaw('later').status).toBe('sent');
+        expect(replacement.sent).toEqual(['later']);
+    });
+
+    it('tells every reader that it is not open while its channel fell back, and ends a wait when it is open again', async () => {
+        const lane = createLane({});
+        const opened: string[] = [];
+        lane.onRtcCallbacksDo('observer', {
+            onOpen: async () => {
+                opened.push('open');
+            }
+        });
+        lane.connect(false);
+        const channel = await receiveChromiumChannel();
+        await openChromiumChannel(lane, channel);
+        channel.readyState = 'connecting';
+
+        expect(lane.readHealth()).toMatchObject({ state: 'Connecting', readyState: 'connecting' });
+        expect(isOpenRtcChannelHealth(lane.readHealth())).toBe(false);
+        const waiting = lane.waitUntilOpen(500);
+        void channel.open();
+
+        await expect(waiting).resolves.toBe(true);
+        expect(lane.readHealth()).toMatchObject({ state: 'Open', readyState: 'open' });
+        expect(opened).toEqual(['open']);
     });
 
     it('keeps a channel that is open again after it read as connecting', async () => {
