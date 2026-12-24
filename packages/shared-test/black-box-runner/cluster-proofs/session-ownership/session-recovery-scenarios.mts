@@ -22,6 +22,9 @@ const ROUTE_RECOVERY_BOUND_MS = 10_000;
 const CLAIM_SILENCE_MS = 18_000;
 
 /** The sender is on A; B, behind the database relay, holds the recipient's socket, and C takes the session over. */
+/** How long one batch from the process that has not heard waits for B to close the old socket before the next leaves. */
+const UNHEARD_BATCH_INTERVAL_MS = 1_000;
+
 const PLACEMENT: SessionOwnershipTrial.Placement = { recipientOn: 'B', senderOn: 'A' };
 
 /**
@@ -80,16 +83,25 @@ async function provePlannedRestart(trial: SessionOwnershipTrial): Promise<readon
  * (j) Every notice to B is lost while its queries and its lease renewals go on, and the recipient connects on C: the
  * claim of C and its repeats never reach B. B must find the newer connection in the database and close its socket, and
  * C, which B never answers, must find that B's record of the old connection is gone.
+ *
+ * A second sender is on B itself. Until B finds the newer connection it holds the session's connection by its own
+ * view, so what that sender sends reaches the old socket alone: the stated limit of D1254, which lasts no longer
+ * than B takes to close that socket. Those batches are held to at-most-once; once B closed the socket, a batch from
+ * the sender on B arrives whole on C.
  */
 async function proveLostNotices(trial: SessionOwnershipTrial): Promise<readonly string[]> {
     await trial.faults.routeThroughDatabaseRelay('B');
     const parties = await trial.connectParties(PLACEMENT);
+    const senderSession = await trial.login('bob', 'sender on B');
+    const local = { ...parties, senderSession, sender: await trial.openSocket(senderSession, 'B') };
     trial.faults.loseNotices();
     const successor = await trial.openSocket(parties.recipient, 'C');
     const handoverAtEpochMs = trial.setHandover();
-    await waitForOutcome(() => parties.predecessor.closedByServer, UNTOLD_RETIREMENT_BOUND_MS);
+    await sendWhileUnheard(trial, local, successor, handoverAtEpochMs + UNTOLD_RETIREMENT_BOUND_MS);
     setUntoldCloseReadings(trial, parties.predecessor, handoverAtEpochMs);
-    const recovered = await trial.sendUntilWhole(parties, { survivors: [successor], retired: [parties.predecessor] });
+    const recipients = { survivors: [successor], retired: [parties.predecessor] };
+    const recovered = await trial.sendUntilWhole(parties, recipients);
+    const recoveredFromUnheardProcess = await trial.sendUntilWhole(local, recipients);
     return [
         ...await readRouteRecoveryViolations(trial, parties, handoverAtEpochMs),
         ...computeSessionOwnershipViolations({
@@ -98,10 +110,42 @@ async function proveLostNotices(trial: SessionOwnershipTrial): Promise<readonly 
             retired: [parties.predecessor.toState()],
             successors: [successor.toState()],
             batches: trial.getBatches(),
-            recovered,
+            recovered: recovered && recoveredFromUnheardProcess,
             lateClose: null
         })
     ];
+}
+
+/**
+ * Batches from the sender on B, one after another, until B closed the session's old socket or the bound passed.
+ * Where each signal arrived is a reading; the first batch finding the socket already closed exercises nothing.
+ */
+async function sendWhileUnheard(
+    trial: SessionOwnershipTrial,
+    local: SessionOwnershipTrial.Parties,
+    successor: SessionOwnershipProofSocket,
+    deadlineEpochMs: number
+): Promise<void> {
+    const { predecessor } = local;
+    const totals = { unheardSignalsSent: 0, unheardSignalsOnPredecessor: 0, unheardSignalsOnSuccessor: 0 };
+    while (!predecessor.closedByServer && Date.now() < deadlineEpochMs) {
+        const batch = await trial.sendBatch(local, {
+            phase: 'handover',
+            recipientSockets: [predecessor, successor],
+            isSettled: () => predecessor.closedByServer,
+            timeoutMs: UNHEARD_BATCH_INTERVAL_MS,
+            senderRefusal: 'fails-setup'
+        });
+        totals.unheardSignalsSent += batch.signalsSent;
+        totals.unheardSignalsOnPredecessor += batch.deliveries[0]?.distinctSignals ?? 0;
+        totals.unheardSignalsOnSuccessor += batch.deliveries[1]?.distinctSignals ?? 0;
+    }
+    trial.setReadings(totals);
+    if (totals.unheardSignalsOnPredecessor === 0) {
+        trial.addNotExercised(
+            'a sender on the process that has not heard: B closed the old socket before a signal reached it'
+        );
+    }
 }
 
 /**
@@ -182,7 +226,8 @@ export const SESSION_RECOVERY_SCENARIOS: readonly SessionOwnershipScenario[] = [
         name: 'lost-notices',
         property:
             'a session moves to C from B, to which every notice is lost: B closes the socket it held within the ' +
-            'reconciliation bound, and C then awaits B no longer than the recovery bound',
+            'reconciliation bound, and C then awaits B no longer than the recovery bound; what a sender on B ' +
+            'sends until then arrives at most once, and after it a batch from that sender arrives whole on C',
         waitsOutLossBound: false,
         prove: proveLostNotices
     },

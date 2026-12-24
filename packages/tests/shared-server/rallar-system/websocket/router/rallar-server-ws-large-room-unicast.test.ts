@@ -3,6 +3,7 @@
 // limit, and the same bytes to the same session as a room broadcast.
 import { describe, expect, it } from 'vitest';
 
+import type { DecideSessionRouteDelivery } from '@shared-server/rallar-system/websocket/session-route/session-route-delivery.ts';
 import { newALBroadcastMessage, newALRoute, type ALMessage, type ALTargets } from '@shared/al-contracts/al-contract.ts';
 
 import {
@@ -127,7 +128,7 @@ describe('a room unicast on an undeclared topic, live-only across two instances'
 
 describe('a server unicast with no stored row, live-only across two instances', () => {
     it('reaches its session\'s connection on instance b alone when instance a still holds the session\'s old socket', async () => {
-        const current = new Set<unknown>();
+        const current = new Set<Parameters<DecideSessionRouteDelivery>[0]>();
         const fixture = await createLiveRoomClusterFixture({
             room: new LiveRoom(LIVE_ROOM_SESSION_IDS),
             volatileInbound: false,

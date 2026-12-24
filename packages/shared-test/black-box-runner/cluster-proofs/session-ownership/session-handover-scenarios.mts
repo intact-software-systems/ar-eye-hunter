@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { computeSessionOwnershipViolations } from './compute-session-ownership-violations.mts';
 import { readSessionGeneration } from './read-session-generation.mts';
+import { askSessionOwnUnicast } from './session-own-unicast.mts';
 import { SESSION_RETIREMENT_BOUND_MS, type SessionOwnershipScenario } from './session-ownership-scenario.mts';
 import type { SessionOwnershipTrial } from './session-ownership-trial.mts';
 import { pauseFor, waitForOutcome } from './wait-for-outcome.mts';
@@ -76,6 +77,9 @@ async function proveSimultaneousReconnect(trial: SessionOwnershipTrial): Promise
  * lets A run: A takes the close, or B's claim, whichever it reads first, and either way enqueues the disconnect of a
  * generation the session left. The pause is far shorter than A's lease. The holder record of A's generation proves
  * that the disconnect was withheld until B owned the session, and that it then ran.
+ *
+ * While A is frozen the session asks on its socket on B for an answer the server sends as a unicast of its own: B
+ * holds the newest connection and writes it there while it still awaits A, and the socket on A never takes it.
  */
 async function proveDelayedClose(trial: SessionOwnershipTrial): Promise<readonly string[]> {
     const parties = await trial.connectParties({ recipientOn: 'A', senderOn: 'C' });
@@ -91,6 +95,7 @@ async function proveDelayedClose(trial: SessionOwnershipTrial): Promise<readonly
     const pausedAtEpochMs = Date.now();
     const successor = await trial.openSocket(session, 'B');
     const handoverAtEpochMs = trial.setHandover();
+    const readOwnUnicastViolations = await askSessionOwnUnicast({ trial, session, successor, predecessor });
     const activeGenerationBeforeClose = await readSessionGeneration({
         trial,
         session,
@@ -107,16 +112,19 @@ async function proveDelayedClose(trial: SessionOwnershipTrial): Promise<readonly
     const recovered = await trial.sendUntilWhole(parties, { survivors: [successor], retired: [predecessor] });
     const activeGenerationAfterBatches = await trial.readActiveGeneration(session, 'B');
     trial.setReadings({ ...lateClose, activeGenerationAfterBatches, pausedAtEpochMs, lateDisconnectAfterResumeMs });
-    return computeSessionOwnershipViolations({
-        handoverAtEpochMs,
-        boundMs: SESSION_RETIREMENT_BOUND_MS,
-        retired: [],
-        successors: [successor.toState()],
-        batches: trial.getBatches(),
-        recovered,
-        // The later reading is the one judged: what the disconnect changed after it ran still shows in it.
-        lateClose: { ...lateClose, activeGenerationAfterClose: activeGenerationAfterBatches }
-    });
+    return [
+        ...readOwnUnicastViolations(),
+        ...computeSessionOwnershipViolations({
+            handoverAtEpochMs,
+            boundMs: SESSION_RETIREMENT_BOUND_MS,
+            retired: [],
+            successors: [successor.toState()],
+            batches: trial.getBatches(),
+            recovered,
+            // The later reading is the one judged: what the disconnect changed after it ran still shows in it.
+            lateClose: { ...lateClose, activeGenerationAfterClose: activeGenerationAfterBatches }
+        })
+    ];
 }
 
 /**
@@ -169,7 +177,8 @@ export const SESSION_HANDOVER_SCENARIOS: readonly SessionOwnershipScenario[] = [
     {
         name: 'delayed-close',
         property: 'the late disconnect of the socket on A leaves the session connected under the generation of its ' +
-            'socket on B, which stays open and takes a batch whole, each signal once',
+            'socket on B, which stays open and takes a batch whole, each signal once; while A is frozen the ' +
+            'server\'s own unicast to the session arrives once on B and never on A',
         waitsOutLossBound: false,
         prove: proveDelayedClose
     }
