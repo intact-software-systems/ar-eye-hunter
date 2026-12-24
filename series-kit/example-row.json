@@ -1,0 +1,203 @@
+{
+ "block": "calibrate",
+ "machineName": "one",
+ "build": "ours 1cf9abfb",
+ "unit": "silent-15-tree-1",
+ "attempt": 1,
+ "slot": 0,
+ "of": 2,
+ "session": "1798108051-9000",
+ "series": "calibrate",
+ "commit": "1cf9abfb",
+ "event": "silent",
+ "players": 15,
+ "kind": "tree",
+ "reports": "on",
+ "run": 1,
+ "rateMs": 500,
+ "perBrowser": 5,
+ "trace": "on",
+ "restS": 0,
+ "warmS": 15,
+ "at": "2026-12-24T10:31:41.547Z",
+ "valid": true,
+ "why": [],
+ "seats": {
+  "ends": [
+   5,
+   7
+  ],
+  "behind": [
+   12
+  ],
+  "gone": []
+ },
+ "link": [
+  5,
+  7
+ ],
+ "heldS": 40,
+ "proof": {
+  "ports": 2,
+  "dropped": [
+   712,
+   0
+  ]
+ },
+ "lossesEndedBeforeFirstReport": "too close to tell",
+ "lastMissedS": 18.46,
+ "behind": {
+  "players": 1,
+  "missedBy": 1,
+  "missed": 37,
+  "lastMissedS": 18.46,
+  "each": {
+   "12": [
+    37,
+    0.46,
+    18.46
+   ]
+  }
+ },
+ "atEvent": {
+  "players": 2,
+  "missedBy": 1,
+  "missed": 37,
+  "lastMissedS": 18.46,
+  "each": {
+   "7": [
+    37,
+    0.46,
+    18.46
+   ]
+  }
+ },
+ "others": {
+  "players": 11,
+  "missedBy": 0,
+  "missed": 0,
+  "lastMissedS": null,
+  "each": {}
+ },
+ "missed": 74,
+ "notOver": false,
+ "judgedUntilS": 73.03,
+ "duplicates": 0,
+ "duplicatesBySeat": {},
+ "updates": 210,
+ "sendsFailed": 0,
+ "reportsSent": 2,
+ "reportsWithheld": 0,
+ "firstReportS": 18.52,
+ "reporters": [
+  5,
+  7
+ ],
+ "accepted": 2,
+ "refused": {},
+ "refusedAll": 0,
+ "layouts": 1,
+ "layoutReasons": {
+  "dead-link": 1
+ },
+ "newLayout": {
+  "publishedS": 18.61,
+  "usedBehindS": 18.99,
+  "usedByAllS": 19.04
+ },
+ "layoutsBefore": 0,
+ "layoutGapsMs": [],
+ "layoutsUnder1s": 0,
+ "layoutVersions": [
+  9
+ ],
+ "layoutsAtEvent": {
+  "5": {
+   "got": 1,
+   "notGot": [],
+   "notUsed": []
+  },
+  "7": {
+   "got": 1,
+   "notGot": [],
+   "notUsed": []
+  },
+  "12": {
+   "got": 1,
+   "notGot": [],
+   "notUsed": []
+  }
+ },
+ "playersWithoutALayout": [],
+ "layoutAtS": [
+  18.61
+ ],
+ "delayBefore": {
+  "p50": 39,
+  "p99": 69,
+  "max": 80
+ },
+ "delayAfter": {
+  "p50": 33,
+  "p99": 72,
+  "max": 212
+ },
+ "stepsBefore": {
+  "mean": 1.71,
+  "longest": 3
+ },
+ "stepsAfter": {
+  "mean": 1.69,
+  "longest": 2.75
+ },
+ "lossStates": [
+  [
+   5,
+   "disconnected",
+   6.5
+  ],
+  [
+   5,
+   "connecting",
+   13.55
+  ],
+  [
+   5,
+   "failed",
+   28.6
+  ],
+  [
+   5,
+   "connecting",
+   30.61
+  ],
+  [
+   7,
+   "disconnected",
+   6.46
+  ],
+  [
+   7,
+   "connecting",
+   30.62
+  ]
+ ],
+ "wsClosed": 0,
+ "machine": {
+  "busyCores": 1.18,
+  "otherCores": 0.02,
+  "otherCoresMax": 0.04,
+  "otherAbove2ForS": 0,
+  "stealCores": 0.01,
+  "loadAvg": 2.64,
+  "otherCpuS": {
+   "process_api": 1.18,
+   "claude": 0.56,
+   "python3": 0.18,
+   "bash": 0.17,
+   "rcu_preempt": 0.11,
+   "postgres": 0.1
+  }
+ },
+ "wallS": 139
+}

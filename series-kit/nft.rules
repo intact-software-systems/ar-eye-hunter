@@ -1,0 +1,8 @@
+table inet s7run {
+ set dark { type inet_service; }
+ chain in {
+  type filter hook input priority 0; policy accept;
+  udp dport @dark counter drop
+  udp sport @dark counter drop
+ }
+}

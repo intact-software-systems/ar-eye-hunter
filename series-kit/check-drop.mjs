@@ -1,0 +1,5 @@
+// Proves that packets to one UDP port can be dropped and come back. The kit's table is removed again.
+import dgram from 'node:dgram'; import { execFileSync } from 'node:child_process'; const nft = (...a) => execFileSync('nft', a, { stdio: 'ignore' }), off = () => { try { nft('delete', 'table', 'inet', 's7run'); } catch { /* none */ } };
+const a = dgram.createSocket('udp4'), b = dgram.createSocket('udp4'); let n = 0; b.on('message', () => n++); await new Promise((r) => b.bind(0, '127.0.0.1', r)); const port = b.address().port;
+const send = async () => { n = 0; for (let i = 0; i < 20; i++) a.send('x', port, '127.0.0.1'); await new Promise((r) => setTimeout(r, 300)); return n; };
+off(); let ok = false; try { const free = await send(); nft('-f', new URL('./nft.rules', import.meta.url).pathname); nft('add', 'element', 'inet', 's7run', 'dark', `{ ${port} }`); const dark = await send(); nft('flush', 'set', 'inet', 's7run', 'dark'); const back = await send(); ok = free === 20 && dark === 0 && back === 20; console.log({ free, dark, back }); } finally { off(); } process.exit(ok ? 0 : 1);
