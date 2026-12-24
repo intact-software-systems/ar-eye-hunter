@@ -994,20 +994,57 @@ describe('the rooms a page returns to when its socket is replaced', { timeout: 2
         let document: EventTarget & { visibilityState: string; };
         let page: RallarFacade;
 
+        function readBlockedSession(): never {
+            throw new DOMException('The storage is blocked.', 'SecurityError');
+        }
+
         beforeEach(async () => {
             document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
             vi.stubGlobal('document', document);
             vi.spyOn(console, 'error').mockImplementation(() => {});
             page = await openPage(server);
             await page.rooms.join('a', { scope });
-            runtime.readSession.mockImplementation(() => {
-                throw new DOMException('The storage is blocked.', 'SecurityError');
-            });
+            runtime.readSession.mockImplementation(readBlockedSession);
         });
 
         it('disconnects when asked', async () => {
             await page.disconnect().catch(() => {});
             expect(page.isConnected()).toBe(false);
+        });
+
+        it('disconnects when asked while it waits for the lane of a room', async () => {
+            runtime.readSession.mockImplementation(() => runtime.session);
+            const abort = new AbortController();
+            void page.rtc.waitForRoom({ ...scope, groupId: 'a' }, { minReadyPeers: 1, connect: false, signal: abort.signal });
+            await settle();
+            runtime.readSession.mockImplementation(readBlockedSession);
+
+            await Promise.resolve().then(() => page.disconnect()).catch(() => {});
+
+            expect(page.isConnected()).toBe(false);
+            runtime.readSession.mockImplementation(() => runtime.session);
+            abort.abort();
+        });
+
+        it('ends a wait for the lane of a room at its limit', async () => {
+            runtime.readSession.mockImplementation(() => runtime.session);
+            const waiting = page.rtc.waitForRoom({ ...scope, groupId: 'a' }, { minReadyPeers: 1, connect: false, timeoutMs: 300 });
+            await settle();
+            runtime.readSession.mockImplementation(readBlockedSession);
+
+            expect((await waiting).rtc.reason).toBe('Room has no RTC peer targets.');
+        });
+
+        it('tells the app that it is out of its room once it is hidden', async () => {
+            runtime.readSession.mockImplementation(() => runtime.session);
+            const named: (string | undefined)[] = [];
+            onTestFinished(page.rooms.onChange((state) => void named.push(state.currentRoomRef?.groupId)));
+            runtime.readSession.mockImplementation(readBlockedSession);
+
+            document.visibilityState = 'hidden';
+            document.dispatchEvent(new Event('visibilitychange'));
+
+            expect(named).toEqual(['a', undefined]);
         });
 
         it('is out of its rooms once it is hidden', async () => {
