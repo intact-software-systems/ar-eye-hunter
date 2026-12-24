@@ -449,8 +449,8 @@ build.
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | Delivered age, median, 95th and 99th; missed windows | The family's figures record, on the API's clock (11.6); no hosted step computes it (11.3)   |
 | Resident memory of each API replica                  | `api-host-figures.json` in the run's artifacts, every 5 s (11.5, item 4)                    |
-| Connect time                                         | None found                                                                                  |
-| Browser pairs that could not connect directly        | None found                                                                                  |
+| Connect time                                         | None found; #1333 is to add it                                                              |
+| Browser pairs that could not connect directly        | None found; #1333 is to add it                                                              |
 | Regions                                              | A statement only: agents are tagged `github-hosted`                                         |
 | The store's row counts                               | The same file, before and after the run: the six tables a run adds rows to (11.5, item 4)   |
 | Send duration, 95th and 99th                         | The recipes' budgets and the run analysis                                                   |
@@ -612,7 +612,7 @@ and then runs the hosted manifests 01, 02, 03, 04 and 05a, two agents each. It i
 nothing of the rung, and is not the go-ahead: manifest 25 and the rung still wait for the maintainer, and the two guidance
 runs start only when someone dispatches them.
 
-### 11.1 The one-replica fault script (built, proven against stubs)
+### 11.1 The one-replica fault script (built, proven against stubs and on real systemd units)
 
 `scripts/hosted-rallar/controller/18-fault-api-replica.sh`, with
 `packages/tests/hetzner/api-replica-fault-script.test.ts` (ran: 30 tests pass; the whole `packages/tests/hetzner`
@@ -636,15 +636,18 @@ directory passes but the two container-only tests of section 7).
   arguments are unchanged (ran: byte-identical call logs against stubs for `05`; `08` was not stub-run).
 - Not verified: the script's shell formatting locally (`shfmt` is not installed here, and no
   workflow runs `shfmt` or `dprint`, so no check has covered it: `npm run format:check` on a machine with `shfmt`
-  settles it); anything against real systemd, a real `flock` held by `08`, or a dropped
-  SSH session. A kill by `SIGKILL`, an out-of-memory kill or a reboot runs no trap: the workflow step of item 3 in
+  settles it). A kill by `SIGKILL`, an out-of-memory kill or a reboot runs no trap: the workflow step of item 3 in
   4.3 is for those, and is not built.
+
+- Ran on real systemd units on 2026-12-24 (#1333), eight cases once each, among them a 30 s hold (down 30.0 s, healthy
+  1.0 s after the start), the lock held, another replica down, the terminal gone and a stop signal: it works. A `SIGKILL`
+  of the script leaves the replica stopped, so the hosted workflow needs a last step that starts every unit.
 
 Corrected from 4.3: `14-run-distributed-recipe.sh` runs on the same machine as the replica units (read: one SSH
 session to `HETZNER_HOST` runs `08` and `14`, runner `:533-737`; no workflow sets the role, so it is `api`). The hook
 needs no second host.
 
-### 11.2 The rung's manifests (built; 26 and 31 proven locally, 27 to 30 not yet at the final payload)
+### 11.2 The rung's manifests (built, proven locally)
 
 Manifests 26 to 31 in `apps/rallar-black-box/manifests/hetzner/`: steady state and 10 % seeded loss (seed 7) over
 `rtc`, `ws` and `rtc-with-ws-fallback`; 15 agents, one publisher, 600 frames at 500 ms, the lane pose payload from
@@ -664,7 +667,20 @@ the pinned frame table; no `rtcTopologyEnv`; no principals.
 - One point of the local browser spec, `one-room`, now carries the check with a stated `star` (three sessions); ran
   here: passed. No workflow runs that spec (ran: a search of `.github/workflows` for the family's name finds
   nothing), so in CI the check is proven by the unit tests of the recipe runtime only.
-- Not run end to end: manifests 27 to 30 at the final payload. Not verified: anything hosted.
+- Ran on 2026-12-24 (#1333), one run each at the final payload, 15 pages on one machine; frames observed of 8,400 by
+  the 14 subscribers together:
+
+  | Manifest                                            | API                           | Observed | Slowest frame | Judge  |
+  | --------------------------------------------------- | ----------------------------- | -------- | ------------- | ------ |
+  | 27                                                  | one process, in memory        | 8,400    | 267 ms        | passed |
+  | 28                                                  | one process, in memory        | 8,400    | 135 ms        | passed |
+  | 29                                                  | one process, in memory        | 8,400    | 226 ms        | passed |
+  | 30                                                  | one process, in memory        | 7,644    | 446 ms        | passed |
+  | 28                                                  | three processes on PostgreSQL | 8,400    | 835 ms        | passed |
+  | 28, one of the three stopped for 30 s in the window | three processes on PostgreSQL | 8,355    | 2,507 ms      | failed |
+
+  All 15 agents passed in the first five. Manifest 30's 756 missing are the seeded loss: the same 54 of 600 frames at
+  every subscriber. The failed run is without #1289, which is built for that loss (11.11). Not verified: anything hosted.
 
 Dispatch inputs a rung run needs (read; nothing dispatched): `manifest_path` the manifest, `target_agent_count` 15,
 `agents_per_job` 3, a `room_id` of its own for every run (the default is the fixed `hetzner-headless-room`, and a
@@ -724,7 +740,7 @@ window.
    runtime state, the queue (inbox and outboxes) and its results, client and group events, and the topology delivery log.
    Ran here with real processes and PostgreSQL 16: about 30 ms of CPU a sample, 0.6 % of one core, without systemd's own
    answer time; the count over 2.2 million rows, 3 GB, took 0.13 s after a vacuum, 1.5 s before one, and 3 s from a cold
-   disk. The database server cuts a count off after 2 s of waiting for a lock or 4 s in all. With a table locked and
+   disk. The database server cuts a count off after 2 s of waiting for a lock or 4 s in all (#1333, open, gives the first count 15 s and the last 8 s). With a table locked and
    systemd silent the run waited 2 s for the recorder at its end, where it waited 20 s before (up to 40 s), and no query stayed
    in the server; 9 s is the worst, with neither answering at all. Only a hosted run shows systemd's answers on the api
    host, the count's time on the real store, and how soon a lost connection is noticed.
